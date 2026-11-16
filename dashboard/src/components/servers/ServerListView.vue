@@ -2,6 +2,7 @@
 import { Tooltip } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import BorderSpinner from '@/components/common/BorderSpinner.vue'
 import {
 	createListViewQuery,
 	ListView,
@@ -272,6 +273,10 @@ const filters = computed<ListViewFilter<ResourceRow>[]>(() => [
 						class="relative grid size-8 shrink-0 place-items-center rounded-4 bg-surface-gray-2 text-ink-gray-5 dark:bg-surface-gray-1"
 					>
 						<ImageIcon class="size-4" :offering="row.server?.image_offering" />
+						<BorderSpinner
+							v-if="row.visual.key === 'resizing'"
+							class="text-ink-gray-7"
+						/>
 					</span>
 				</Tooltip>
 				<span class="truncate text-base-medium text-ink-gray-9">
