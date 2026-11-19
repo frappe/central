@@ -669,7 +669,7 @@ class StripeAdapter(GatewayAdapter):
 
 	def create_customer(self, team) -> str:
 		self._configure()
-		# Team.owner_user is a Link to User, whose name IS the email address.
+		# `owner_user` here is the owner's email, from `gateway_customer_info`.
 		with _stripe_errors():
 			customer = _to_dict(
 				stripe.Customer.create(
