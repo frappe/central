@@ -35,6 +35,9 @@ SITE_LOGIN_TIMEOUT_SECONDS = 120
 SITE_PING_TIMEOUT_SECONDS = (0.5, 1.5)
 # A server that a resize just started needs some minutes before its pilot answers.
 PILOT_WAKE_DELAYS_SECONDS = (5, 10, 20, 40, 60, 60, 60)
+USAGE_ALERT_LIMIT_FIELDS = ("cpu_usage_limit", "memory_usage_limit", "disk_space_limit")
+# An alert above this fires with no room left to act.
+USAGE_ALERT_LIMIT_MAXIMUM = 95
 
 
 def get_bootstrap_metadata(action) -> dict[str, str]:
@@ -170,6 +173,18 @@ def delete_bundled_bucket(action: str) -> None:
 			ObjectStorageClient.from_region(request.region).delete_bucket(name)
 		except ObjectStorageNotFound:
 			pass
+
+
+def get_usage_alert_limits(server: str) -> dict[str, int]:
+	"""Read the usage alert percentages that a server's Pilot holds."""
+	settings = read_pilot(server, "/api/v1/settings")
+
+	return {key: settings["resource_limits"][key] for key in USAGE_ALERT_LIMIT_FIELDS}
+
+
+def set_usage_alert_limits(server: str, limits: dict[str, int]) -> None:
+	"""Set the usage alert percentages that a server's Pilot holds."""
+	write_pilot(server, "PATCH", "/api/v1/settings", {"resource_limits": limits})
 
 
 def get_telemetry_configuration(action) -> dict:
