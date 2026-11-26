@@ -366,7 +366,7 @@ watch(
 					:progress="details.server.resize_progress"
 				/>
 
-				<Tabs v-model="activeTab" class="mt-4 shrink-0 overflow-x-auto md:mt-8">
+				<Tabs v-model="activeTab" class="mt-4 shrink-0 md:mt-8">
 					<TabList variant="browser-tab" size="md">
 						<TabTrigger
 							v-for="tab in tabs"
