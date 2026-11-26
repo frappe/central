@@ -4,6 +4,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from central.api.activity import server_activity
+from central.api.models.servers import TeamSshKey
 from central.api.servers import (
 	change_kernel,
 	get_idle_sleep,
@@ -26,7 +27,7 @@ from central.infrastructure.doctype.virtual_machine.virtual_machine import Virtu
 from central.resource_actions import submit_command
 from central.tests.test_iam import ensure_user
 from central.tests.test_server_overview import make_public_key
-from central.tests.utils import ensure_atlas_instance
+from central.tests.utils import assert_matches_model, ensure_atlas_instance
 
 
 class TestServerAccess(IntegrationTestCase):
@@ -116,7 +117,10 @@ class TestServerAccess(IntegrationTestCase):
 	def test_the_key_list_says_which_keys_the_caller_can_change(self):
 		admin_key = self._key(self.team, "Admin laptop")
 		frappe.set_user(self.developer)
-		can_change = {key["name"]: key["can_change"] for key in list_team_ssh_keys(self.team)}
+		keys = list_team_ssh_keys(self.team)
+		for key in keys:
+			assert_matches_model(self, key, TeamSshKey)
+		can_change = {key["name"]: key["can_change"] for key in keys}
 
 		self.assertEqual(can_change[self.first_key.name], True)
 		self.assertEqual(can_change[admin_key.name], False)
