@@ -2833,6 +2833,9 @@
    },
    "TeamSshKey": {
     "properties": {
+     "can_change": {
+      "type": "boolean"
+     },
      "fingerprint": {
       "type": "string"
      },
@@ -2856,6 +2859,7 @@
      }
     },
     "required": [
+     "can_change",
      "fingerprint",
      "name",
      "public_key",
@@ -3288,7 +3292,7 @@
   },
   "securitySchemes": {
    "apiKey": {
-    "description": "`token <api key>:<api secret>`. The caller's own capabilities apply.",
+    "description": "`token <api key>:<api secret>`, sent with `Frappe-Authorization-Source: API Key`. The key's team and permissions, within its user's role, apply.",
     "in": "header",
     "name": "Authorization",
     "type": "apiKey"
@@ -3296,9 +3300,9 @@
   }
  },
  "info": {
-  "description": "Central is the control plane for Frappe Cloud v2. It owns identity, teams, servers, sites and billing. Send the header `Authorization: token <api key>:<api secret>`. The capabilities of the token's user decide access.",
+  "description": "Central is the control plane for Frappe Cloud v2. It owns identity, teams, servers, sites and billing. Send `Authorization: token <api key>:<api secret>` and `Frappe-Authorization-Source: API Key`. A key acts on one team, within its permissions and its user's role.",
   "title": "Central API",
-  "version": "0.4.2"
+  "version": "0.7.0"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -3722,7 +3726,7 @@
   "/api/method/central.api.identity.my_invitations": {
    "get": {
     "deprecated": false,
-    "description": "Pending, unexpired invitations addressed to the signed-in user \u2014 the invitee's\ninbox. Each carries the inviting team's and the role's labels, because a custom role\nbelongs to the inviting team and the console cannot resolve it.\n\nRead-only.",
+    "description": "Pending, unexpired invitations addressed to the signed-in user \u2014 the invitee's\ninbox. Each carries the inviting team's, the role's and the inviter's labels, because the\ninvitee is not in that team yet and the console cannot resolve them.\n\nRead-only.",
     "operationId": "identity.my_invitations",
     "parameters": [],
     "responses": {
@@ -5793,7 +5797,7 @@
   "/api/method/central.api.ssh_keys.list_team_ssh_keys": {
    "get": {
     "deprecated": false,
-    "description": "Return the public keys that this Team can select for servers.\n\nRead-only.",
+    "description": "Return the public keys that this Team can select for servers. `can_change` says whether the\ncaller may rotate, delete, add or remove the key, so the console shows only actions that work.\n\nRead-only.",
     "operationId": "ssh_keys.list_team_ssh_keys",
     "parameters": [
      {
