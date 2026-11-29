@@ -1,0 +1,112 @@
+# Copyright (c) 2026, Frappe and contributors
+# For license information, please see license.txt
+
+import frappe
+from frappe.model.document import Document
+from frappe.utils import add_days, add_months, get_first_day, getdate, now_datetime
+
+from central.billing.platform.jobs import each_isolated
+from central.billing.report import _month_figures as figures
+from central.billing.report._economics import BilledMonth
+from central.billing.report._inventory import Inventory
+from central.billing.revenue.tax import internal_teams
+
+DOCTYPE = "Billing Month Snapshot"
+# Late payments of a month's invoices count until this day of the next month.
+FREEZE_DAY = 10
+
+# Each map is figure key -> snapshot field.
+HEADLINE_FIELDS = {
+	key: key
+	for key in (
+		"billed",
+		"cash_collected",
+		"paid_by_free_credit",
+		"held",
+		"held_invoices",
+		"waived",
+		"unpriced_usd",
+	)
+}
+CUSTOMER_FIELDS = {
+	"paying": "paying_customers",
+	"first_payments": "first_payments",
+	"failed_invoices": "failed_invoices",
+	"payment_success_percent": "payment_success_percent",
+	"top_customers_share_percent": "top_customers_share_percent",
+}
+CREDIT_FIELDS = {
+	"bought_left": "bought_credit_left",
+	"free_left": "free_credit_left",
+	"free_expiring_in_30_days": "free_expiring_in_30_days",
+	"free_expiring_in_60_days": "free_expiring_in_60_days",
+	"teams_on_free_credit": "teams_on_free_credit",
+}
+MARGIN_FIELDS = {
+	"customers_who_pay": "customers_who_pay",
+	"metal_cost": "metal_cost",
+	"idle_cost": "idle_cost",
+	"list_value": "list_value",
+	"revenue": "paying_list_value",
+	"margin_at_list": "margin_at_list",
+	"actual_margin": "actual_margin",
+}
+
+
+class BillingMonthSnapshot(Document):
+	pass
+
+
+def record_snapshots() -> None:
+	"""Daily job: record this month's state, then the figures of the last closed month until they freeze."""
+	this_month = get_first_day(getdate())
+	work = {this_month: record_month_end_state, add_months(this_month, -1): record_month_figures}
+	each_isolated(DOCTYPE, DOCTYPE, list(work), lambda month: work[month](month))
+
+
+def record_month_end_state(month) -> None:
+	"""Overwrite the month-end state of `month` with the state now. The last write in the month is its end."""
+	internal = internal_teams()
+	state = {
+		"mrr": figures.mrr(internal),
+		"with_payment_method": figures.teams_with_a_payment_method(internal),
+		**figures.collections(),
+		**_renamed(figures.credit(internal), CREDIT_FIELDS),
+		**_renamed(figures.margins(Inventory()), MARGIN_FIELDS),
+	}
+	_save(_snapshot(month), state)
+
+
+def record_month_figures(month) -> None:
+	"""Write the figures of the invoices of `month`. They freeze on the 10th of the next month."""
+	snapshot = _snapshot(month)
+	if snapshot.month_closed_on:
+		return
+
+	billed = BilledMonth({"month": snapshot.month})
+	internal = internal_teams()
+	invoices = figures.month_invoices(billed.start)
+	values = {
+		**_renamed(figures.headline(billed, invoices, internal), HEADLINE_FIELDS),
+		**_renamed(figures.customers(billed, invoices, internal), CUSTOMER_FIELDS),
+	}
+	if getdate() >= add_days(add_months(billed.start, 1), FREEZE_DAY - 1):
+		values["month_closed_on"] = getdate()
+	_save(snapshot, values)
+
+
+def _renamed(values: dict, fields: dict) -> dict:
+	return {field: values[key] for key, field in fields.items()}
+
+
+def _snapshot(month) -> Document:
+	month = get_first_day(month)
+	if frappe.db.exists(DOCTYPE, str(month)):
+		return frappe.get_doc(DOCTYPE, str(month))
+	return frappe.new_doc(DOCTYPE, month=month)
+
+
+def _save(snapshot: Document, values: dict) -> None:
+	snapshot.update({**values, "recorded_at": now_datetime()})
+	# Only this job writes a snapshot: no role can create or edit one.
+	snapshot.save(ignore_permissions=True)
