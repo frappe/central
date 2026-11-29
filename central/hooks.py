@@ -299,6 +299,10 @@ scheduler_events = {
 		"30 7 * * *": ["central.billing.revenue.usage_checks.check_yesterday"],
 		# 08:00 IST on the 1st: usage days are UTC, and the UTC month closes at 05:30 IST.
 		"0 8 1 * *": ["central.billing.revenue.invoicing.draft_monthly_invoices"],
+		# 23:45 IST: the last write of a month is its month-end state.
+		"45 23 * * *": [
+			"central.billing.doctype.billing_month_snapshot.billing_month_snapshot.record_snapshots"
+		],
 		"*/5 * * * *": [
 			# Credit a recent top-up whose callback and webhook are late.
 			"central.billing.payments.reconciliation.reconcile_recent_top_up_orders",
