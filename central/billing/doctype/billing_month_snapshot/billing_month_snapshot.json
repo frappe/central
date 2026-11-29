@@ -12,6 +12,8 @@
   "recorded_at",
   "column_break_meta",
   "month_closed_on",
+  "has_month_figures",
+  "has_month_end_state",
   "section_month",
   "billed",
   "cash_collected",
@@ -39,6 +41,7 @@
   "bought_credit_left",
   "free_credit_left",
   "free_expiring_in_30_days",
+  "free_expiring_share_percent",
   "free_expiring_in_60_days",
   "teams_on_free_credit",
   "metal_cost",
@@ -78,6 +81,20 @@
    "label": "Month Figures Frozen On",
    "read_only": 1,
    "description": "From this day the month figures no longer change. Empty while the job still updates them."
+  },
+  {
+   "fieldname": "has_month_figures",
+   "fieldtype": "Check",
+   "label": "Has Month Figures",
+   "read_only": 1,
+   "description": "Set when the job wrote the month figures. A dashboard reads only these months, so a month with no figures does not count as 0."
+  },
+  {
+   "fieldname": "has_month_end_state",
+   "fieldtype": "Check",
+   "label": "Has Month End State",
+   "read_only": 1,
+   "description": "Set when the job wrote the month end state."
   },
   {
    "fieldname": "section_month",
@@ -271,6 +288,13 @@
    "options": "currency"
   },
   {
+   "fieldname": "free_expiring_share_percent",
+   "fieldtype": "Percent",
+   "label": "Free Credit Expiring in 30 Days (Share)",
+   "read_only": 1,
+   "description": "Free credit that expires in 30 days, out of all free credit left."
+  },
+  {
    "fieldname": "free_expiring_in_60_days",
    "fieldtype": "Currency",
    "label": "Free Credit Expiring in 60 Days",
@@ -344,7 +368,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-29 12:00:00.000000",
+ "modified": "2026-11-29 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Month Snapshot",

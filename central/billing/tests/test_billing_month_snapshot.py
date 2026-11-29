@@ -37,6 +37,7 @@ class TestBillingMonthSnapshot(BillingTestCase):
 		)
 		self.assertEqual((first.paid_by_free_credit, first.paying_customers), (300, 1))
 		self.assertIsNone(first.month_closed_on)
+		self.assertTrue(first.has_month_figures)
 
 		invoice(OURS, 500, amount_paid=500)
 		frozen = self.record("2026-11-10")
