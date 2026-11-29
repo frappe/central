@@ -38,6 +38,7 @@
   "gst_status_daily_limit",
   "section_break_reports",
   "reporting_usd_to_inr",
+  "figure_thresholds",
   "section_break_exchange_rates",
   "exchange_rate_url",
   "tab_operator_alerts",
@@ -306,6 +307,13 @@
    "non_negative": 1,
    "precision": "2",
    "description": "Margin reports and dashboards turn USD revenue into INR at this rate, to compare it with the INR bare metal cost. Leave 0 to use the rate the rate API gave for each month (Monthly Exchange Rate)."
+  },
+  {
+   "fieldname": "figure_thresholds",
+   "fieldtype": "Table",
+   "label": "Figure Status Levels",
+   "options": "Billing Figure Threshold",
+   "description": "When a figure on Business Summary and Billing Ops shows Watch or Act. A figure with no row shows no status."
   },
   {
    "fieldname": "section_break_exchange_rates",
@@ -614,7 +622,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-28 13:00:00.000000",
+ "modified": "2026-11-29 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Settings",
