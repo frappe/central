@@ -51,6 +51,7 @@ class BillingSettings(Document):
 		self.validate_one_row_per_currency()
 		self.validate_one_minimum_per_currency()
 		self.validate_operator_alerts()
+		self.validate_figure_thresholds()
 		for row in self.muted_operator_alerts:
 			kinds.validate_mute(row)
 
@@ -128,6 +129,25 @@ class BillingSettings(Document):
 					title=_("Minimum Too High"),
 				)
 
+	def validate_figure_thresholds(self):
+		"""1. One row per figure.
+		2. Act is past Watch in the bad direction: lower for Higher, higher for Lower."""
+		seen = set()
+		for row in self.figure_thresholds:
+			if row.figure in seen:
+				frappe.throw(
+					_("Row {0}: {1} already has status levels.").format(row.idx, row.figure),
+					title=_("Duplicate Figure"),
+				)
+			seen.add(row.figure)
+			if not _is_act_past_watch(row):
+				frappe.throw(
+					_("Row {0}: Act At must be past Watch At, in the direction that is worse.").format(
+						row.idx
+					),
+					title=_("Invalid Status Levels"),
+				)
+
 	def validate_one_row_per_currency(self):
 		"""One grant amount per currency — two rows would make the grant ambiguous."""
 		seen = set()
@@ -138,3 +158,9 @@ class BillingSettings(Document):
 					title=_("Duplicate Currency"),
 				)
 			seen.add(row.currency)
+
+
+def _is_act_past_watch(row) -> bool:
+	if row.better == "Higher":
+		return frappe.utils.flt(row.act_at) <= frappe.utils.flt(row.watch_at)
+	return frappe.utils.flt(row.act_at) >= frappe.utils.flt(row.watch_at)

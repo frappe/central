@@ -39,10 +39,23 @@ There are two home dashboards, one for each reader. Each section title starts wi
 | Now | The state when you open the dashboard. A monthly figure, such as MRR, is the rate of the servers and subscriptions that run now. |
 | Last closed month | The invoices of the last calendar month that ended. Before the billing run on the 1st completes, it shows what the run has done so far. |
 
+Business Summary reads its tiles from [Billing Month Snapshot](#monthly-snapshot), so a tile is up to one day old. Each tile shows its change from the month before, and a line of the last months. A month without snapshot figures shows no change. Billing Ops tiles read live data.
+
+Each home starts with a **Status** table. It rates some figures OK, Watch or Act, with Act and Watch first. Set the levels in Billing Settings > Reports > Figure Status Levels. A figure with no levels, or with no value yet, shows No status.
+
+| Figure | Window | Home | First levels (Watch, Act) |
+|---|---|---|---|
+| Profit or Loss per Month | Now | Business Summary | below 0, below -2,00,000 |
+| Free Credit Expiring in 30 Days (Share) | Now | Business Summary | 50% or more, 80% or more |
+| Payment Success | Last closed month | both | below 95%, below 85% |
+| Failed Invoices | Last closed month | Billing Ops | 1 or more, 3 or more |
+| Overdue Invoices | Now | Billing Ops | 1 or more, 5 or more |
+| Stuck Webhooks | Now | Billing Ops | 1 or more, 5 or more |
+
 | Dashboard | Use it to |
 |---|---|
-| Business Summary | Leadership home. Last closed month: revenue, gross profit, cash collected, what free credit paid, and what our own teams used. Now: MRR, profit or loss per month, bare metal spent on servers that pay nothing, idle bare metal, customers who pay, teams with a payment method, and free and bought credit left. |
-| Billing Ops | Billing operations home. Last closed month: the billing run, with invoiced, waiting and failed invoices, invoices held for billing details, and failed payments. Now: money still to collect, overdue invoices, past due subscriptions, stuck webhooks, accounting sync failures and invoices on hold. |
+| Business Summary | Leadership home. Status, then last closed month: billed, cash collected, what free credit paid, what our own teams used, and customers who paid. Now: MRR, profit or loss per month, bare metal and idle bare metal per month, customers who pay, teams with a payment method, and free credit left, free credit that expires in 30 days and bought credit left. |
+| Billing Ops | Billing operations home. Status, then last closed month: the billing run, with invoiced, waiting and failed invoices, invoices held for billing details, and failed payments. Now: money still to collect, overdue invoices, past due subscriptions, stuck webhooks, accounting sync failures and invoices on hold. |
 | Cloud Overview | See the whole business on one page: MRR, revenue, gross profit, growth, customers who pay, servers that pay nothing, machines, capacity used and idle cost. |
 | Billing Health | See the state of billing: run rate, money still to collect, payment success, failed and stuck payments, stuck webhooks, accounting sync failures, held invoices and past due subscriptions. |
 | Billing Day | Watch the monthly run for the month that just closed. The top section explains the invoice count: teams by month end, active subscriptions, teams with a subscription, and each team counted once as Invoiced, Waiting, Needs Action, Waived (Internal), Below Minimum, Nothing to Bill or No Subscription. Below it: invoices drafted and settled, how each settled, failed invoices, stall signal, run time, time to sync, and run history. |
