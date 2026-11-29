@@ -73,7 +73,11 @@ def record_month_end_state(month) -> None:
 		**figures.collections(),
 		**_renamed(figures.credit(internal), CREDIT_FIELDS),
 		**_renamed(figures.margins(Inventory()), MARGIN_FIELDS),
+		"has_month_end_state": 1,
 	}
+	state["free_expiring_share_percent"] = _share(
+		state["free_expiring_in_30_days"], state["free_credit_left"]
+	)
 	_save(_snapshot(month), state)
 
 
@@ -89,10 +93,15 @@ def record_month_figures(month) -> None:
 	values = {
 		**_renamed(figures.headline(billed, invoices, internal), HEADLINE_FIELDS),
 		**_renamed(figures.customers(billed, invoices, internal), CUSTOMER_FIELDS),
+		"has_month_figures": 1,
 	}
 	if getdate() >= add_days(add_months(billed.start, 1), FREEZE_DAY - 1):
 		values["month_closed_on"] = getdate()
 	_save(snapshot, values)
+
+
+def _share(part: float, whole: float) -> float | None:
+	return 100 * part / whole if whole else None
 
 
 def _renamed(values: dict, fields: dict) -> dict:
