@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from frappe.utils import now_datetime
 
 from central.deploy.connection import DeployConnectionAttempt
@@ -105,10 +106,21 @@ def get_deploy_request(name: str) -> dict:
 	}
 
 
+<<<<<<< HEAD
 # Called via callback
 def finish_github_sign_in(state: str, code: str | None, installation_id: str | None) -> None:
 	"""The GitHub App's callback for a deploy attempt: after the sign-in, or after an install it sent the user to."""
 	if not code:
+=======
+# nosemgrep: guest-whitelisted-method -- the state binds the callback to the user who started it.
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=60, seconds=60)
+def oauth_callback(
+	state: str | None = None, code: str | None = None, installation_id: str | None = None, **kwargs
+) -> None:
+	"""GitHub returns here after an install. An install started on github.com has no state to link."""
+	if not (state and code and installation_id):
+>>>>>>> 37c60639 (fix(guest): declare HTTP methods and rate limits on guest endpoints)
 		return frappe.respond_as_web_page(
 			_("GitHub sign-in cancelled"),
 			_("Start the connection again to deploy this repository."),
