@@ -6984,7 +6984,7 @@
    "items": [
     {
      "type": "text",
-     "text": "<h3><a href=\"/insights/dashboards/billing-p-l\">Money →</a></h3>",
+     "text": "<h3>Last closed month · <a href=\"/insights/dashboards/billing-p-l\">Money →</a></h3>",
      "layout": {
       "i": "section-0",
       "x": 0,
@@ -6995,23 +6995,23 @@
     },
     {
      "type": "chart",
-     "chart": "billing-mrr",
+     "chart": "billing-revenue-last-month",
      "layout": {
       "i": "section-0-0",
       "x": 0,
       "y": 2,
-      "w": 5,
+      "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-revenue-last-month",
+     "chart": "billing-gross-profit-last-month",
      "layout": {
       "i": "section-0-1",
-      "x": 5,
+      "x": 4,
       "y": 2,
-      "w": 5,
+      "w": 4,
       "h": 5
      }
     },
@@ -7020,9 +7020,9 @@
      "chart": "billing-summary-cash-collected",
      "layout": {
       "i": "section-0-2",
-      "x": 10,
+      "x": 8,
       "y": 2,
-      "w": 5,
+      "w": 4,
       "h": 5
      }
     },
@@ -7031,15 +7031,26 @@
      "chart": "billing-summary-paid-by-free-credit",
      "layout": {
       "i": "section-0-3",
-      "x": 15,
+      "x": 12,
       "y": 2,
-      "w": 5,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-summary-waived-for-our-own-teams",
+     "layout": {
+      "i": "section-0-4",
+      "x": 16,
+      "y": 2,
+      "w": 4,
       "h": 5
      }
     },
     {
      "type": "text",
-     "text": "<h3><a href=\"/insights/dashboards/billing-billing-day\">Billing run →</a></h3>",
+     "text": "<h3>Now · <a href=\"/insights/dashboards/billing-unit-economics\">Run rate and margin →</a></h3>",
      "layout": {
       "i": "section-1",
       "x": 0,
@@ -7050,7 +7061,7 @@
     },
     {
      "type": "chart",
-     "chart": "billing-coverage-invoiced",
+     "chart": "billing-mrr",
      "layout": {
       "i": "section-1-0",
       "x": 0,
@@ -7061,7 +7072,7 @@
     },
     {
      "type": "chart",
-     "chart": "billing-paid-by-credit-only",
+     "chart": "billing-profit-or-loss-per-month",
      "layout": {
       "i": "section-1-1",
       "x": 5,
@@ -7072,7 +7083,7 @@
     },
     {
      "type": "chart",
-     "chart": "billing-held-for-billing-details",
+     "chart": "billing-spent-on-servers-that-pay-nothing",
      "layout": {
       "i": "section-1-2",
       "x": 10,
@@ -7083,7 +7094,7 @@
     },
     {
      "type": "chart",
-     "chart": "billing-run-errors",
+     "chart": "billing-idle-bare-metal-per-month",
      "layout": {
       "i": "section-1-3",
       "x": 15,
@@ -7094,7 +7105,7 @@
     },
     {
      "type": "text",
-     "text": "<h3><a href=\"/insights/dashboards/billing-billing-health\">Collections →</a></h3>",
+     "text": "<h3>Now · <a href=\"/insights/dashboards/billing-first-payment\">Customers →</a></h3>",
      "layout": {
       "i": "section-2",
       "x": 0,
@@ -7105,51 +7116,40 @@
     },
     {
      "type": "chart",
-     "chart": "billing-still-to-collect-inr",
+     "chart": "billing-customers-who-pay",
      "layout": {
       "i": "section-2-0",
       "x": 0,
       "y": 16,
-      "w": 5,
+      "w": 6,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-still-to-collect-usd",
+     "chart": "billing-summary-teams-with-a-payment-method",
      "layout": {
       "i": "section-2-1",
-      "x": 5,
+      "x": 6,
       "y": 16,
-      "w": 5,
+      "w": 6,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-overdue-invoices",
+     "chart": "billing-servers-that-pay-nothing",
      "layout": {
       "i": "section-2-2",
-      "x": 10,
+      "x": 12,
       "y": 16,
-      "w": 5,
-      "h": 5
-     }
-    },
-    {
-     "type": "chart",
-     "chart": "billing-payment-success-30-days",
-     "layout": {
-      "i": "section-2-3",
-      "x": 15,
-      "y": 16,
-      "w": 5,
+      "w": 6,
       "h": 5
      }
     },
     {
      "type": "text",
-     "text": "<h3><a href=\"/insights/dashboards/billing-first-payment\">Customers →</a></h3>",
+     "text": "<h3>Now · <a href=\"/desk/query-report/Team%20Credit%20Balance\">Credit in wallets →</a></h3>",
      "layout": {
       "i": "section-3",
       "x": 0,
@@ -7160,7 +7160,7 @@
     },
     {
      "type": "chart",
-     "chart": "billing-customers-who-pay",
+     "chart": "billing-summary-free-credit-left",
      "layout": {
       "i": "section-3-0",
       "x": 0,
@@ -7171,7 +7171,7 @@
     },
     {
      "type": "chart",
-     "chart": "billing-summary-teams-with-a-payment-method",
+     "chart": "billing-summary-free-credit-expiring",
      "layout": {
       "i": "section-3-1",
       "x": 5,
@@ -7182,7 +7182,7 @@
     },
     {
      "type": "chart",
-     "chart": "billing-converted-at-first-payment",
+     "chart": "billing-summary-bought-credit-left",
      "layout": {
       "i": "section-3-2",
       "x": 10,
@@ -7193,7 +7193,7 @@
     },
     {
      "type": "chart",
-     "chart": "billing-lost-at-first-payment",
+     "chart": "billing-summary-teams-on-free-credit",
      "layout": {
       "i": "section-3-3",
       "x": 15,
@@ -7201,157 +7201,126 @@
       "w": 5,
       "h": 5
      }
-    },
+    }
+   ],
+   "name": "billing-billing-summary",
+   "title": "Business Summary",
+   "vertical_compact_layout": 1,
+   "visible_to_roles": [
+    {
+     "role": "System Manager"
+    }
+   ],
+   "workbook": "billing"
+  },
+  "billing-billing-ops": {
+   "items": [
     {
      "type": "text",
-     "text": "<h3><a href=\"/desk/query-report/Team%20Credit%20Balance\">Credit →</a></h3>",
+     "text": "<h3>Last closed month · <a href=\"/insights/dashboards/billing-billing-day\">Billing run →</a></h3>",
      "layout": {
-      "i": "section-4",
+      "i": "section-0",
       "x": 0,
-      "y": 28,
+      "y": 0,
       "w": 20,
       "h": 2
      }
     },
     {
      "type": "chart",
-     "chart": "billing-summary-free-credit-left",
+     "chart": "billing-coverage-invoiced",
      "layout": {
-      "i": "section-4-0",
+      "i": "section-0-0",
       "x": 0,
-      "y": 30,
-      "w": 5,
+      "y": 2,
+      "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-summary-free-credit-expiring",
+     "chart": "billing-coverage-waiting",
      "layout": {
-      "i": "section-4-1",
-      "x": 5,
-      "y": 30,
-      "w": 5,
+      "i": "section-0-1",
+      "x": 4,
+      "y": 2,
+      "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-summary-bought-credit-left",
+     "chart": "billing-coverage-needs-action",
      "layout": {
-      "i": "section-4-2",
-      "x": 10,
-      "y": 30,
-      "w": 5,
+      "i": "section-0-2",
+      "x": 8,
+      "y": 2,
+      "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-summary-teams-on-free-credit",
+     "chart": "billing-held-for-billing-details",
      "layout": {
-      "i": "section-4-3",
-      "x": 15,
-      "y": 30,
-      "w": 5,
+      "i": "section-0-3",
+      "x": 12,
+      "y": 2,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-failed-payments",
+     "layout": {
+      "i": "section-0-4",
+      "x": 16,
+      "y": 2,
+      "w": 4,
       "h": 5
      }
     },
     {
      "type": "text",
-     "text": "<h3><a href=\"/insights/dashboards/billing-unit-economics\">Margins →</a></h3>",
+     "text": "<h3>Now · <a href=\"/insights/dashboards/billing-billing-health\">To collect →</a></h3>",
      "layout": {
-      "i": "section-5",
+      "i": "section-1",
       "x": 0,
-      "y": 35,
+      "y": 7,
       "w": 20,
       "h": 2
      }
     },
     {
      "type": "chart",
-     "chart": "billing-profit-or-loss-per-month",
+     "chart": "billing-still-to-collect-inr",
      "layout": {
-      "i": "section-5-0",
+      "i": "section-1-0",
       "x": 0,
-      "y": 37,
+      "y": 9,
       "w": 5,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-spent-on-servers-that-pay-nothing",
+     "chart": "billing-still-to-collect-usd",
      "layout": {
-      "i": "section-5-1",
+      "i": "section-1-1",
       "x": 5,
-      "y": 37,
+      "y": 9,
       "w": 5,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-idle-bare-metal-per-month",
+     "chart": "billing-overdue-invoices",
      "layout": {
-      "i": "section-5-2",
+      "i": "section-1-2",
       "x": 10,
-      "y": 37,
-      "w": 5,
-      "h": 5
-     }
-    },
-    {
-     "type": "chart",
-     "chart": "billing-summary-waived-for-our-own-teams",
-     "layout": {
-      "i": "section-5-3",
-      "x": 15,
-      "y": 37,
-      "w": 5,
-      "h": 5
-     }
-    },
-    {
-     "type": "text",
-     "text": "<h3><a href=\"/desk/query-report/Billing%20Invariant%20Violations\">Health →</a></h3>",
-     "layout": {
-      "i": "section-6",
-      "x": 0,
-      "y": 42,
-      "w": 20,
-      "h": 2
-     }
-    },
-    {
-     "type": "chart",
-     "chart": "billing-stuck-webhooks",
-     "layout": {
-      "i": "section-6-0",
-      "x": 0,
-      "y": 44,
-      "w": 5,
-      "h": 5
-     }
-    },
-    {
-     "type": "chart",
-     "chart": "billing-accounting-sync-failures",
-     "layout": {
-      "i": "section-6-1",
-      "x": 5,
-      "y": 44,
-      "w": 5,
-      "h": 5
-     }
-    },
-    {
-     "type": "chart",
-     "chart": "billing-invoices-on-hold",
-     "layout": {
-      "i": "section-6-2",
-      "x": 10,
-      "y": 44,
+      "y": 9,
       "w": 5,
       "h": 5
      }
@@ -7360,16 +7329,60 @@
      "type": "chart",
      "chart": "billing-past-due-subscriptions",
      "layout": {
-      "i": "section-6-3",
+      "i": "section-1-3",
       "x": 15,
-      "y": 44,
+      "y": 9,
       "w": 5,
+      "h": 5
+     }
+    },
+    {
+     "type": "text",
+     "text": "<h3>Now · <a href=\"/desk/query-report/Billing%20Invariant%20Violations\">Needs a fix →</a></h3>",
+     "layout": {
+      "i": "section-2",
+      "x": 0,
+      "y": 14,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-stuck-webhooks",
+     "layout": {
+      "i": "section-2-0",
+      "x": 0,
+      "y": 16,
+      "w": 6,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-accounting-sync-failures",
+     "layout": {
+      "i": "section-2-1",
+      "x": 6,
+      "y": 16,
+      "w": 6,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-invoices-on-hold",
+     "layout": {
+      "i": "section-2-2",
+      "x": 12,
+      "y": 16,
+      "w": 6,
       "h": 5
      }
     }
    ],
-   "name": "billing-billing-summary",
-   "title": "Billing Summary",
+   "name": "billing-billing-ops",
+   "title": "Billing Ops",
    "vertical_compact_layout": 1,
    "visible_to_roles": [
     {
@@ -7385,7 +7398,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-11-28 14:00:00.000000",
+ "modified": "2026-11-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
