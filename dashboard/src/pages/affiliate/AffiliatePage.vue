@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Alert, Button, Skeleton, TabList, Tabs, TabTrigger } from 'frappe-ui'
+import { Alert, Button, Skeleton, TabButtons } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import AffiliateLinkBuilder from '@/components/affiliate/AffiliateLinkBuilder.vue'
 import AffiliatePerformance from '@/components/affiliate/AffiliatePerformance.vue'
@@ -19,21 +19,17 @@ const { affiliate, cookieDays, isJoined, isPausedByFrappe, error, reload } =
 const tab = ref('performance')
 // An affiliate that Frappe paused keeps its numbers but cannot make links.
 const tabs = computed(() => [
-	{
-		value: 'performance',
-		label: __('Performance'),
-		iconLeft: 'lucide-chart-column-increasing',
-	},
+	{ value: 'performance', label: __('Performance') },
 	...(isPausedByFrappe.value
 		? []
-		: [{ value: 'link', label: __('Make a link'), iconLeft: 'lucide-link' }]),
+		: [{ value: 'link', label: __('Make a link') }]),
 ])
 </script>
 
 <template>
 	<div class="h-full overflow-y-auto" style="scrollbar-gutter: stable">
 		<!-- The gutter keeps room for the scrollbar, so a long and a short tab do not shift the page. -->
-		<div class="mx-auto w-full max-w-5xl p-3 md:p-4 lg:pt-8">
+		<div class="mx-auto w-full max-w-3xl p-3 md:p-4 lg:pt-8">
 			<EmptyState
 				v-if="error && cookieDays === null"
 				icon="lucide-cloud-off"
@@ -67,19 +63,11 @@ const tabs = computed(() => [
 			</EmptyState>
 
 			<template v-else>
-				<!-- Tabs only switches the view; the sections sit outside it, as on the server page.
-				     No overflow class: a scroll box would clip the active tab's mask over the rail. -->
-				<Tabs v-model="tab">
-					<TabList variant="browser-tab" size="md">
-						<TabTrigger
-							v-for="item in tabs"
-							:key="item.value"
-							:value="item.value"
-							:label="item.label"
-							:icon-left="item.iconLeft"
-						/>
-					</TabList>
-				</Tabs>
+				<TabButtons
+					v-model="tab"
+					:options="tabs"
+					:aria-label="__('Affiliate sections')"
+				/>
 
 				<Alert
 					v-if="isPausedByFrappe"
@@ -106,22 +94,3 @@ const tabs = computed(() => [
 		</div>
 	</div>
 </template>
-
-<style scoped>
-/* Same browser-tab borders as the server page, until frappe-ui ships them. */
-:deep([data-slot="tab-list"][data-variant="browser-tab"]) {
-	@apply border-b-outline-gray-2;
-}
-
-:deep([data-variant="browser-tab"] [data-slot="tab-indicator"]) {
-	@apply border-x-outline-gray-2 border-t-outline-gray-2;
-}
-
-/* The active tab hides the rail with a 1px strip. When text above the tabs puts the rail
-   on a half pixel, the browser can round the strip one row off and the rail shows. A 3px
-   strip centred on the rail covers it at any rounding. */
-:deep([data-variant="browser-tab"] [data-slot="tab-indicator"]::after) {
-	bottom: -3px;
-	height: 3px;
-}
-</style>
