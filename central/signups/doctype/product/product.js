@@ -5,6 +5,8 @@ const EMAILS = [
 	{ value: "signup_code", label: __("Signup code") },
 	{ value: "site_ready", label: __("Site ready") },
 	{ value: "trial_unopened", label: __("Site not opened yet") },
+	{ value: "trial_tips", label: __("Product tips") },
+	{ value: "trial_check_in", label: __("Trial check-in") },
 	{ value: "trial_expiring", label: __("Trial ending soon") },
 	{ value: "trial_ended", label: __("Trial ended") },
 	{ value: "trial_deletion_soon", label: __("Site deleted soon") },

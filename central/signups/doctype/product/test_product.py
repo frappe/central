@@ -156,6 +156,12 @@ class TestProductEmailSettings(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "at most one note"):
 			self.product("raven-notes", email_notes=notes).insert()
 
+	def test_a_scheduled_email_needs_its_day(self):
+		notes = [{"event_type": "trial_tips", "note": "Create a channel."}]
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Set the day to send the trial_tips email"):
+			self.product("raven-tips", email_notes=notes).insert()
+
 	def test_a_note_needs_content_in_its_format(self):
 		notes = [{"event_type": "site_ready", "note_format": "HTML", "note": "Only plain text"}]
 
@@ -314,9 +320,9 @@ class TestProductLifecycleEmails(SiteOnAMachine):
 		self.assertIn('fc-btn-secondary" href="https://raven.example.test/start"', html)
 		self.assertLess(html.index("Get started"), html.index("Documentation"))
 
-	def test_welcome_emails_link_the_created_site_and_product_landing_route(self):
+	def test_site_emails_link_the_created_site_and_product_landing_route(self):
 		product = self.product(landing_route="/raven")
-		for event_type in ("site_ready", "trial_unopened"):
+		for event_type in ("site_ready", "trial_unopened", "trial_tips", "trial_check_in"):
 			with self.subTest(event_type=event_type):
 				self.event = engine.get_event_type(event_type)
 				html = self.email_for(product)
