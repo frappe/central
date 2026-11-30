@@ -288,8 +288,8 @@
    "label": "Affiliates"
   },
   {
-   "default": "1",
-   "description": "Shows the affiliate program in the console. When off, affiliate links still open signup but credit no one.",
+   "default": "0",
+   "description": "Shows the affiliate program in the console. Off until an operator turns it on. When off, affiliate links still open signup but credit no one.",
    "fieldname": "enable_affiliates",
    "fieldtype": "Check",
    "label": "Enable Affiliates"
@@ -601,7 +601,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-30 13:00:00.000000",
+ "modified": "2026-11-30 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",
