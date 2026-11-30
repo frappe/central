@@ -1,11 +1,10 @@
-export type AffiliateStatus = 'Active' | 'Paused'
+/** The user switches Active and Paused. Only an operator sets or lifts Disabled. */
+export type AffiliateStatus = 'Active' | 'Paused' | 'Disabled'
 
 export interface Affiliate {
 	code: string
 	status: AffiliateStatus
 	link: string
-	/** 0 when an operator disabled the affiliate: it stays paused and cannot turn on again. */
-	enabled: 0 | 1
 }
 
 export interface AffiliateProduct {

@@ -18,9 +18,8 @@ class Affiliate(Document):
 		from frappe.types import DF
 
 		code: DF.Data | None
-		enabled: DF.Check
 		naming_series: DF.Literal["AFF-.#####"]
-		status: DF.Literal["Active", "Paused"]
+		status: DF.Literal["Active", "Paused", "Disabled"]
 		user: DF.Link
 	# end: auto-generated types
 
@@ -30,7 +29,7 @@ class Affiliate(Document):
 		affiliate = frappe.db.get_value(
 			"Affiliate",
 			{"user": user},
-			["code", "status", "enabled"],
+			["code", "status"],
 			as_dict=True,
 		)
 		if affiliate:
@@ -40,7 +39,7 @@ class Affiliate(Document):
 	@classmethod
 	def set_membership(cls, user: str, joined: bool) -> None:
 		"""Joining creates the user's affiliate or makes it Active again. Leaving pauses it.
-		An affiliate that an operator disabled cannot join again."""
+		A Disabled affiliate can do neither: only an operator lifts it."""
 		name = frappe.db.get_value("Affiliate", {"user": user})
 		if not name:
 			if joined:
@@ -48,7 +47,7 @@ class Affiliate(Document):
 			return
 
 		affiliate = frappe.get_doc("Affiliate", name)
-		if joined and not affiliate.enabled:
+		if affiliate.status == "Disabled":
 			frappe.throw(
 				_("Frappe paused your affiliate link. Contact support to turn it on again."),
 				frappe.PermissionError,
@@ -69,12 +68,6 @@ class Affiliate(Document):
 			if not frappe.db.exists("Affiliate", {"user": user}):
 				raise
 			frappe.clear_last_message()
-
-	def validate(self) -> None:
-		# A disabled affiliate is always paused, however it is saved. Enabling it again leaves
-		# it paused, so the user turns the link on themselves.
-		if not self.enabled:
-			self.status = "Paused"
 
 	def before_insert(self) -> None:
 		# The code goes in the share link, so it is random and set once. The ID is a series.
