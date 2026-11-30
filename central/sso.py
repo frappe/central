@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from urllib.parse import urlencode
 
 import frappe
 import jwt
@@ -86,6 +87,15 @@ def central_url() -> str:
 	"""Central's canonical base URL — the token issuer and JWKS host. Configured on
 	Central SSO Settings; falls back to the site URL when unset."""
 	return frappe.get_cached_doc("Central SSO Settings").issuer_url or frappe.utils.get_url()
+
+
+def console_url(route: str, team: str | None = None) -> str:
+	"""Console link for *route*. With *team*, the console opens on that team."""
+	url = f"{central_url()}/dashboard{route}"
+	if not team:
+		return url
+	separator = "&" if "?" in route else "?"
+	return f"{url}{separator}{urlencode({'team': team})}"
 
 
 def jwks_url() -> str:

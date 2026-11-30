@@ -1,5 +1,6 @@
 import frappe
 from frappe.oauth import generate_json_error_response
+from frappe.rate_limiter import rate_limit
 from oauthlib.oauth2 import FatalClientError, OAuth2Error
 from oauthlib.openid.connect.core.endpoints.pre_configured import Server
 from werkzeug.wrappers import Response
@@ -9,6 +10,7 @@ from central.oidc import OIDCRequestValidator
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep
+@rate_limit(limit=300, seconds=60)
 def get_token() -> None:
 	"""Frappe's OAuth token endpoint, with RS256 ID tokens."""
 	request = frappe.request
