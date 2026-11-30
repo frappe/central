@@ -84,32 +84,18 @@ const onAddCredits = (amount?: number) => {
 	if (requireSetup()) showTopup.value = true
 }
 
-// A top-up reminder links here with its team and the amount; billing managers get the dialog.
+// A top-up reminder links here with the amount; billing managers get the dialog.
 const route = useRoute()
 const router = useRouter()
-const { activeTeam, teams, setActiveTeam } = useSession()
+const { activeTeam } = useSession()
 const { canManageBilling, reload: reloadCapabilities } = useCapabilities()
-
-const isOtherTeam = (team: unknown) =>
-	team !== undefined && team !== activeTeam.value
 
 async function openTopupLink(value: unknown) {
 	await sessionReady
-	const team = route.query.team
-	if (isOtherTeam(team) && teams.value.some((row) => row.name === team)) {
-		try {
-			// Switching reloads the page with the same link, now on its team.
-			setActiveTeam(team as string)
-			return
-		} catch {
-			// No browser storage: stay on this team and drop the link.
-		}
-	}
-
-	const { topup: _topup, team: _team, ...query } = route.query
+	const { topup: _topup, ...query } = route.query
 	router.replace({ query })
 	const amount = parseTopupAmount(value)
-	if (!amount || !activeTeam.value || isOtherTeam(team)) return
+	if (!amount || !activeTeam.value) return
 	await Promise.all([fetchBillingSetup(activeTeam.value), reloadCapabilities()])
 	if (canManageBilling.value) onAddCredits(amount)
 }

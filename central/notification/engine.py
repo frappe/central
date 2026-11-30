@@ -10,7 +10,7 @@ from frappe.translate import get_user_lang, print_language
 from frappe.utils import escape_html
 
 from central.errors import build_envelope
-from central.sso import central_url
+from central.sso import console_url
 
 
 def queue_event(
@@ -483,7 +483,7 @@ def render_notification_email(event, ctx: dict, extras: dict) -> tuple[str, str]
 	subject = _render_template(event.in_app_title, ctx) or event.name
 	text = (_render_template(event.in_app_body, ctx) or "").strip()
 	route = _render_template(event.action_route, ctx) if event.action_route else None
-	action_url = extras.get("site_url") or (f"{central_url()}/dashboard{route}" if route else None)
+	action_url = extras.get("site_url") or (console_url(route, ctx.get("team")) if route else None)
 	# nosemgrep: frappe-ssti -- a fixed template that ships with the app, filled only with values.
 	body = frappe.render_template(
 		"templates/emails/notification.html",
