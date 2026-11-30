@@ -1,8 +1,10 @@
 import { useCall, useList } from 'frappe-ui'
-import { computed, watch } from 'vue'
+import { computed, onScopeDispose, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import { useBusyRunner } from '@/composables/useBusyRunner'
 import { useCapabilities } from '@/composables/useCapabilities'
+import { useFrappeDocEventListener } from '@/composables/useFrappeRealtime'
+import { useSession } from '@/composables/useSession'
 import { teamParams, whenTeamReady } from '@/composables/useTeamScope'
 import { getErrorMessage, isAbortError } from '@/lib/feedback'
 import { submitOrThrow } from '@/lib/frappeCall'
@@ -65,6 +67,19 @@ const revokeCall = useCall<{ revoked: boolean }, { invitation: string }>({
 const { busy, run } = useBusyRunner()
 
 export function useTeamInvitations() {
+	const reload = () => {
+		if (canManageMembers.value) invitationsCall.reload()
+	}
+	// Another manager's invite, or the invitee's answer, shows without a page reload.
+	// The team room, not the global doctype room, so no other tenant's change arrives here.
+	const { activeTeam } = useSession()
+	let reloadTimer: number | undefined
+	useFrappeDocEventListener('Team', activeTeam, 'activity_changed', () => {
+		window.clearTimeout(reloadTimer)
+		reloadTimer = window.setTimeout(reload, 300)
+	})
+	onScopeDispose(() => window.clearTimeout(reloadTimer))
+
 	function resend(invitation: InvitationRow) {
 		return run(
 			() => submitOrThrow(resendCall, { invitation: invitation.name }),
@@ -102,9 +117,7 @@ export function useTeamInvitations() {
 			)
 		}),
 		busy,
-		reload: () => {
-			if (canManageMembers.value) invitationsCall.reload()
-		},
+		reload,
 		resend,
 		revoke,
 	}
