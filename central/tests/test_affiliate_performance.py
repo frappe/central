@@ -87,15 +87,23 @@ class TestAffiliatePerformance(IntegrationTestCase):
 		)
 		self.assertEqual(
 			performance["funnel"],
-			{"signed_up": 3, "started_site": 2, "added_card": 2, "paying": 1, "waiting_to_pay": 1},
+			{"signed_up": 3, "started_site": 2, "added_card": 2, "paying": 1},
 		)
 		self.assertEqual(sum(week["signups"] for week in performance["weekly"]), 3)
+		# Products group by ID, so two products with one title stay apart.
+		self.assertEqual(
+			performance["by_product"],
+			[
+				{"product": None, "signups": 2, "paying": 0},
+				{"product": "test-crm", "signups": 1, "paying": 1},
+			],
+		)
 		self.assertEqual(
 			performance["campaigns"][0],
 			{
 				"campaign": "demo",
 				"source": "YouTube",
-				"product": "Test CRM",
+				"product": "test-crm",
 				"signups": 1,
 				"paying": 1,
 				"post_url": "https://www.youtube.com/watch?v=1",
@@ -106,6 +114,9 @@ class TestAffiliatePerformance(IntegrationTestCase):
 		post_urls = {row["post_url"] for row in self.performance()["campaigns"]}
 
 		self.assertEqual(post_urls, {"https://www.youtube.com/watch?v=1", None})
+
+	def test_frappe_cloud_filter_counts_teams_without_a_product(self):
+		self.assertEqual(self.performance(product="frappe-cloud")["totals"]["signups"], 2)
 
 	def test_all_time_includes_older_teams_but_never_another_affiliates(self):
 		self.assertEqual(self.performance("all")["totals"]["signups"], 4)
