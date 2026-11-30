@@ -1,6 +1,7 @@
 import { useCall } from 'frappe-ui'
 import { computed } from 'vue'
 import { API, method } from '@/api/methods'
+import { features } from '@/lib/features'
 import { submitOrThrow } from '@/lib/frappeCall'
 import { __ } from '@/lib/translate'
 import type { AffiliateProgram, AffiliateSource } from '@/types/affiliates'
@@ -58,7 +59,13 @@ function productLabel(value: string | null): string {
 export function useAffiliate() {
 	// Guarded so consumers that mount together fetch once. A failed read waits for Retry,
 	// since the sidebar reads this inside a computed and must not refetch on every change.
-	if (!programCall.data && !programCall.loading && !programCall.error)
+	// The backend refuses the read while the flag is off.
+	if (
+		features.affiliates &&
+		!programCall.data &&
+		!programCall.loading &&
+		!programCall.error
+	)
 		programCall.reload()
 
 	const affiliate = computed(() => programCall.data?.affiliate ?? null)

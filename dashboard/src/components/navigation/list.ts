@@ -75,7 +75,8 @@ export const sidebarSections = computed<SidebarSection[]>(() => {
 					icon: 'lucide-megaphone',
 					to: '/affiliate',
 					// A paused affiliate keeps its page, so it still sees its earlier numbers.
-					condition: isJoined.value || isPausedByFrappe.value,
+					condition:
+						features.affiliates && (isJoined.value || isPausedByFrappe.value),
 				},
 			],
 		},

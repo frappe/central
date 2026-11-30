@@ -15,6 +15,7 @@ FLAG_FIELDS = {
 	"public_ipv4": "enable_public_ipv4",
 	"public_ipv6": "enable_public_ipv6",
 	"firewall": "enable_firewall",
+	"affiliates": "enable_affiliates",
 }
 
 
@@ -49,6 +50,17 @@ class IntegrationTestCentralSettings(IntegrationTestCase):
 			self.assertEqual(
 				frappe.db.get_single_value("Central Settings", "signup_image_minimum_age_minutes"), minutes
 			)
+
+	def test_enable_affiliates_patch_turns_on_a_missing_flag_and_keeps_a_stored_one(self):
+		from central.patches.v0_0.seed_enable_affiliates import execute
+
+		frappe.db.delete("Singles", {"doctype": "Central Settings", "field": "enable_affiliates"})
+		execute()
+		self.assertEqual(frappe.db.get_single_value("Central Settings", "enable_affiliates"), 1)
+
+		frappe.db.set_single_value("Central Settings", "enable_affiliates", 0)
+		execute()
+		self.assertEqual(frappe.db.get_single_value("Central Settings", "enable_affiliates"), 0)
 
 	def test_feature_flags_reflect_the_checks(self):
 		self._set(enable_addons=1, enable_llm_service=1, enable_pdf_print_service=0)

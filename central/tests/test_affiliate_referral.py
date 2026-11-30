@@ -7,7 +7,7 @@ from frappe.auth import CookieManager
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime, set_request
 
-from central.api.affiliates import set_affiliate_program
+from central.api.affiliates import get_affiliate, get_affiliate_performance, set_affiliate_program
 from central.identity.doctype.team.team import Team
 from central.signups.affiliate_link import COOKIE_NAME, AffiliateLinkPage
 from central.tests.test_iam import ensure_user
@@ -26,6 +26,7 @@ class TestAffiliateReferral(IntegrationTestCase):
 		for attribute in ("request", "request_ip", "cookie_manager"):
 			self.addCleanup(setattr, frappe.local, attribute, getattr(frappe.local, attribute, None))
 		frappe.cache.delete_keys("rl:central.signups.affiliate_link")
+		frappe.db.set_single_value("Central Settings", "enable_affiliates", 1)
 		self.affiliate = frappe.get_doc(
 			{"doctype": "Affiliate", "user": ensure_user("referrer@example.com")}
 		).insert()
@@ -77,6 +78,13 @@ class TestAffiliateReferral(IntegrationTestCase):
 
 				self.assertEqual(team.affiliate, self.affiliate.name if counts else None)
 
+	def test_affiliates_flag_off_counts_no_click_and_credits_no_team(self):
+		cookie = self.click()
+		frappe.db.set_single_value("Central Settings", "enable_affiliates", 0)
+
+		self.assertIsNone(self.click())
+		self.assertIsNone(self.sign_up("while-off@example.com", cookie).affiliate)
+
 	def test_paused_affiliate_gets_no_team(self):
 		cookie = self.click()
 		self.affiliate.status = "Paused"
@@ -113,6 +121,7 @@ class TestAffiliateProgram(IntegrationTestCase):
 		self.addCleanup(frappe.db.rollback)
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("Administrator")
+		frappe.db.set_single_value("Central Settings", "enable_affiliates", 1)
 		frappe.set_user(ensure_user("joiner@example.com"))
 
 	def test_disabled_affiliate_is_paused_and_cannot_join_again(self):
@@ -126,3 +135,14 @@ class TestAffiliateProgram(IntegrationTestCase):
 
 		with self.assertRaises(frappe.PermissionError):
 			set_affiliate_program(True)
+
+	def test_affiliate_program_is_refused_while_its_flag_is_off(self):
+		frappe.db.set_single_value("Central Settings", "enable_affiliates", 0)
+
+		for name, call in (
+			("get_affiliate", get_affiliate),
+			("set_affiliate_program", lambda: set_affiliate_program(True)),
+			("get_affiliate_performance", get_affiliate_performance),
+		):
+			with self.subTest(api=name), self.assertRaises(frappe.PermissionError):
+				call()

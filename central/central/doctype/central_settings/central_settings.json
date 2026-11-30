@@ -39,6 +39,8 @@
   "enable_public_ipv6",
   "column_break_networking_firewall",
   "enable_firewall",
+  "affiliate_flags_section",
+  "enable_affiliates",
   "servers_tab",
   "server_creation_section",
   "require_payment_method",
@@ -279,6 +281,18 @@
    "fieldname": "enable_firewall",
    "fieldtype": "Check",
    "label": "Enable Firewall"
+  },
+  {
+   "fieldname": "affiliate_flags_section",
+   "fieldtype": "Section Break",
+   "label": "Affiliates"
+  },
+  {
+   "default": "1",
+   "description": "Shows the affiliate program in the console. When off, affiliate links still open signup but credit no one.",
+   "fieldname": "enable_affiliates",
+   "fieldtype": "Check",
+   "label": "Enable Affiliates"
   },
   {
    "fieldname": "servers_tab",
@@ -587,7 +601,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-30 12:00:00.000000",
+ "modified": "2026-11-30 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",
