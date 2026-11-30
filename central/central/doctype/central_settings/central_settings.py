@@ -21,6 +21,7 @@ class CentralSettings(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		affiliate_cookie_days: DF.Int
 		articles_enabled: DF.Check
 		block_disposable_emails: DF.Check
 		central_id: DF.Int
@@ -28,6 +29,7 @@ class CentralSettings(Document):
 		disk_iops: DF.Int
 		disk_throughput_mibps: DF.Int
 		enable_addons: DF.Check
+		enable_affiliates: DF.Check
 		enable_email_delivery_service: DF.Check
 		enable_firewall: DF.Check
 		enable_llm_service: DF.Check
@@ -119,7 +121,13 @@ class CentralSettings(Document):
 			"public_ipv4": bool(self.enable_public_ipv4),
 			"public_ipv6": bool(self.enable_public_ipv6),
 			"firewall": bool(self.enable_firewall),
+			"affiliates": bool(self.enable_affiliates),
 		}
+
+	def require_affiliates(self) -> None:
+		"""Refuse an affiliate program request while Enable Affiliates is off."""
+		if not self.enable_affiliates:
+			frappe.throw(_("The affiliate program is not available."), frappe.PermissionError)
 
 	def help_links(self) -> dict[str, str | bool | None]:
 		"""The console's Help menu links for window boot. An empty URL hides its menu item.
