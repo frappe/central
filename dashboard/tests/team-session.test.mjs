@@ -19,7 +19,13 @@ function startSession(
 	pathname,
 	storage,
 	storageBlocked = false,
-	{ search = '', tabStorage = new Map(), extraTeams = [], teams } = {},
+	{
+		search = '',
+		tabStorage = new Map(),
+		extraTeams = [],
+		teams,
+		guest = false,
+	} = {},
 ) {
 	const navigations = []
 	const rosterReads = []
@@ -42,6 +48,9 @@ function startSession(
 	const dependencies = {
 		vue: require('vue'),
 		'@/api/methods': { API: { myTeams: 'my_teams' }, method: (value) => value },
+		'@/composables/useAuth': {
+			useAuth: () => ({ isGuest: { value: guest } }),
+		},
 		'frappe-ui': {
 			useCall(options) {
 				rosterParams.push(options.params())
@@ -208,4 +217,44 @@ test('a suspended team is listed but an active team is selected first', () => {
 	assert.equal(session.activeTeam.value, 'team-b')
 	assert.equal(session.isActiveTeamSuspended.value, false)
 	assert.equal(session.teams.value.length, 2)
+})
+
+test('an email link opens on its team and saves it when the user is a member', () => {
+	const storage = new Map([[storageKey, 'team-a']])
+	const { session, addresses } = startSession(
+		'/dashboard/servers/vm-b',
+		storage,
+		false,
+		{
+			search: '?team=team-b',
+		},
+	)
+
+	assert.equal(session.activeTeam.value, 'team-b')
+	assert.equal(storage.get(storageKey), 'team-b')
+	assert.deepEqual(addresses, ['https://cloud.example/dashboard/servers/vm-b'])
+})
+
+test('an email link to a team the user is not in keeps the stored team', () => {
+	const storage = new Map([[storageKey, 'team-a']])
+	const { session } = startSession('/dashboard/servers/vm-x', storage, false, {
+		search: '?team=team-x',
+	})
+
+	assert.equal(session.activeTeam.value, 'team-a')
+	assert.equal(storage.get(storageKey), 'team-a')
+})
+
+test('a guest keeps the email link team in the address for the sign-in redirect', () => {
+	const { addresses } = startSession(
+		'/dashboard/servers/vm-b',
+		new Map(),
+		false,
+		{
+			search: '?team=team-b',
+			guest: true,
+		},
+	)
+
+	assert.deepEqual(addresses, [])
 })
