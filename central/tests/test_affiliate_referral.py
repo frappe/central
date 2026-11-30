@@ -65,11 +65,17 @@ class TestAffiliateReferral(IntegrationTestCase):
 		self.assertEqual(team.utm_content, "https://www.linkedin.com/posts/123")
 		self.assertIsNone(team.landing_product)
 
-	def test_expired_cookie_gives_no_affiliate(self):
-		visit = json.loads(self.click())
-		visit["clicked_on"] = str(add_days(now_datetime(), -31))
+	def test_cookie_days_decide_whether_an_old_click_counts(self):
+		# 0 means Affiliate Cookie Days was never set, so a click counts for 30 days.
+		for days, counts in ((0, False), (45, True)):
+			with self.subTest(days=days):
+				frappe.db.set_single_value("Central Settings", "affiliate_cookie_days", days)
+				visit = json.loads(self.click())
+				visit["clicked_on"] = str(add_days(now_datetime(), -31))
 
-		self.assertIsNone(self.sign_up("late@example.com", json.dumps(visit)).affiliate)
+				team = self.sign_up(f"signup-{days}@example.com", json.dumps(visit))
+
+				self.assertEqual(team.affiliate, self.affiliate.name if counts else None)
 
 	def test_paused_affiliate_gets_no_team(self):
 		cookie = self.click()
