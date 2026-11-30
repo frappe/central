@@ -416,7 +416,7 @@ def billing_record_has_permission(doc, user: str | None = None, ptype: str | Non
 	return user_has_operator_bypass(user or frappe.session.user)
 
 
-@frappe.whitelist(allow_guest=True)  # nosemgrep -- same surface as frappe.realtime.has_permission
+@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep -- same surface as frappe.realtime.has_permission  # fmt: skip
 def realtime_has_permission(doctype: str, name: str) -> bool:
 	"""1. A doctype room of a team-scoped DocType is for operators only: it carries every team's changes.
 	2. Everything else follows Frappe's own check."""

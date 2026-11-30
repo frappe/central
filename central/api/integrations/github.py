@@ -4,6 +4,7 @@ import urllib.parse
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 
 from central.api.pilot import pilot_credential_auth
 from central.deploy.api import finish_github_sign_in, queue_push_deploys
@@ -152,6 +153,7 @@ def complete_connection(attempt: str, grants: dict[str, list[str]] | str) -> dic
 
 # nosemgrep: guest-whitelisted-method -- the OAuth state binds the callback to the attempt and its user.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=60, seconds=60)
 def oauth_callback(state: str, code: str | None = None, installation_id: str | None = None, **kwargs) -> None:
 	"""GitHub returns here after an authorize or install, for a server's connection or a deploy. Only the
 	attempt's user gets the token."""

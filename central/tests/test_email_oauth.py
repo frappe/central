@@ -24,6 +24,8 @@ SITE_CALLBACK = "/api/method/frappe.integrations.frappe_providers.email_oauth.ca
 class TestEmailOAuth(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
+		frappe.local.request_ip = "127.0.0.1"
+		self.addCleanup(frappe.cache.delete_keys, "rl:")
 		self.enterContext(patch.object(VirtualMachine, "ensure_subscription_enabled"))
 		frappe.db.set_single_value("Central Settings", "wildcard_domain", "example.test")
 		ensure_email_oauth_providers()

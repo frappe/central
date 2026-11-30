@@ -27,7 +27,7 @@ RETRY_BATCH = 200
 REFUND_EVENTS = ("charge.refund.updated", "refund.failed", "refund.processed", "PAYMENT.CAPTURE.REFUNDED")
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
 def stripe() -> dict:
 	return process_webhook(
 		"Stripe",
@@ -36,7 +36,7 @@ def stripe() -> dict:
 	)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
 def razorpay() -> dict:
 	return process_webhook(
 		"Razorpay",
@@ -46,7 +46,7 @@ def razorpay() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- process_webhook verifies PayPal's signature before anything else.
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 def paypal() -> dict:
 	return process_webhook(
 		"Paypal",
