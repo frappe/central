@@ -94,12 +94,14 @@ Central sends the signup code and the [trial lifecycle emails](../../SPEC.md#ope
 
 | Email | Action destination |
 |---|---|
-| `site_ready`, `trial_unopened` | The created site's public URL and the product's Landing Route. A plain signup opens the site's root URL. |
+| `site_ready`, `trial_unopened`, `trial_tips`, `trial_check_in` | The created site's public URL and the product's Landing Route. A plain signup opens the site's root URL. |
 | `trial_expiring`, `trial_ended`, `trial_deletion_soon` | The server's Upgrade dialog (`/servers/<server>?action=resize`). |
 | `trial_converted` | Frappe Cloud's billing page. |
 | `trial_deleted` | No action link. |
 
 **Email Notes.** Each row adds content under the standard text of one email, only for sites of this product. Use it for product advice, such as what to do first. Central keeps the standard text, the dates and the button, so a note cannot change the trial terms.
+
+**Tips and check-in emails.** Central sends `trial_tips` and `trial_check_in` only for a product with a note for them. Set **Send on Day** on the note: the number of days after the trial starts. Example: with Trial Days 7 and Trial Notice Days 2, the warnings start on day 5, so use day 2 for the tips email and day 4 for the check-in email. A day on or after the first warning sends nothing. Use the tips email to show the product's main features, and the check-in email to offer help.
 
 **Replies.** With a **Reply-To Address**, every email about a site of this product sets that address as Reply-To. A customer who replies to a trial email then reaches the product team, for example an inbox that the CRM reads to create a lead. The sender stays notifications@frappecloud.com. **Send Test Email** uses the same Reply-To.
 
@@ -107,6 +109,8 @@ Central sends the signup code and the [trial lifecycle emails](../../SPEC.md#ope
 |---|---|
 | `site_ready` | Create a channel and invite your team. |
 | `trial_unopened` | Raven gives your team channels, threads and direct messages. |
+| `trial_tips` | Connect Raven to your other apps with webhooks and bots. |
+| `trial_check_in` | Reply to this email if you need help to move your team to Raven. |
 | `trial_expiring` | Your channels and message history stay when you add a payment method. |
 | `trial_converted` | Get the Raven mobile app from the App Store or Google Play. |
 | `trial_deletion_soon` | Export a channel from its menu before the site is deleted. |
