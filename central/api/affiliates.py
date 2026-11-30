@@ -9,18 +9,13 @@ from central.signups.doctype.affiliate.affiliate import Affiliate
 @frappe.whitelist(methods=["GET"])
 def get_affiliate() -> dict:
 	"""The signed-in user's affiliate, or None if they are not in the affiliate program. Also returns
-	cookie_days, and every product and source with whether Make a link offers it."""
+	cookie_days, and every product with whether Make a link offers it."""
 	return {
 		"affiliate": Affiliate.get_user_affiliate(frappe.session.user),
 		"cookie_days": get_cookie_days(),
 		# Public catalog data that Central User cannot read. Disabled products are kept, so
 		# signups that used one still show its name.
 		"products": frappe.get_all("Product", fields=["name", "title", "enabled"], order_by="title asc"),
-		# Public catalog data that Central User cannot read. Disabled sources are kept, so
-		# signups that used one still show its name.
-		"sources": frappe.get_all(
-			"Affiliate Source", fields=["name", "title", "enabled"], order_by="title asc"
-		),
 	}
 
 
