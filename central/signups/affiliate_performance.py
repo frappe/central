@@ -13,7 +13,8 @@ PERIOD_DAYS = {"30d": 30, "90d": 90, "12m": 365, "all": None}
 # A team that paid an invoice this recently still pays. Invoices are monthly, so 35 days
 # leaves room for a late payment.
 STILL_PAYING_DAYS = 35
-# The product filter value and label for a team that signed up without a product.
+# The product filter value for a team that signed up without a product. The console sends it
+# as NO_PRODUCT in useAffiliate.ts.
 FRAPPE_CLOUD = "frappe-cloud"
 
 
@@ -34,9 +35,9 @@ def get_performance(affiliate: str, period: str, product: str | None = None) -> 
 		"totals": get_totals(teams, steps, previous),
 		"funnel": get_funnel(teams, steps),
 		"weekly": get_weekly(teams, steps, start, end),
-		# A team without a source groups under None, which the console names Direct.
+		# Groups carry IDs, and None for no source or product. The console names them.
 		"by_source": group(teams, steps, lambda team: team.utm_source or None, "source"),
-		"by_product": group(teams, steps, lambda team: team.product_title, "product"),
+		"by_product": group(teams, steps, lambda team: team.product, "product"),
 		"campaigns": get_campaigns(teams, steps),
 	}
 
@@ -72,7 +73,7 @@ def get_referred_teams(
 
 def set_products(teams: list[frappe._dict]) -> None:
 	"""Each team's product: the one its first trial site was made for, else the one in its
-	signup link, else none, which reads as Frappe Cloud. It only groups the team: the affiliate
+	signup link, else None, which reads as Frappe Cloud. It only groups the team: the affiliate
 	is credited when the team is created, whatever product it starts."""
 	site_products = {}
 	if teams:
@@ -84,10 +85,8 @@ def set_products(teams: list[frappe._dict]) -> None:
 		):
 			site_products.setdefault(site.team, site.product)
 
-	titles = dict(frappe.get_all("Product", fields=["name", "title"], as_list=True))
 	for row in teams:
 		row.product = site_products.get(row.name) or row.landing_product
-		row.product_title = titles.get(row.product, row.product) if row.product else _("Frappe Cloud")
 
 
 def get_steps(teams: set[str]) -> dict[str, set[str]]:
@@ -153,7 +152,6 @@ def get_funnel(teams: list, steps: dict) -> dict:
 		"started_site": len(steps["started"]),
 		"added_card": len(steps["card"]),
 		"paying": len(steps["paying"]),
-		"waiting_to_pay": len(steps["card"] - steps["paying"]),
 	}
 
 
@@ -178,12 +176,12 @@ def get_campaigns(teams: list, steps: dict) -> list[dict]:
 	rows = group(
 		teams,
 		steps,
-		lambda team: (team.utm_campaign, team.utm_source or None, team.product_title),
+		lambda team: (team.utm_campaign, team.utm_source or None, team.product),
 		"key",
 	)
 	# The console makes the post a link, so only an http or https URL leaves this function.
 	post_urls = {
-		(team.utm_campaign, team.utm_source or None, team.product_title): url
+		(team.utm_campaign, team.utm_source or None, team.product): url
 		for team in sorted(teams, key=lambda team: team.creation)
 		if (url := get_post_url(team.utm_content))
 	}

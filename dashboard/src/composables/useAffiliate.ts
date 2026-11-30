@@ -23,11 +23,21 @@ async function setJoined(joined: boolean): Promise<void> {
 	await programCall.reload()
 }
 
+/** The product filter value for teams without a product. The backend reads it as FRAPPE_CLOUD. */
+export const NO_PRODUCT = 'frappe-cloud'
+
 /** The name of a source. No source reads as Direct; one typed by hand reads as typed. */
 function sourceLabel(value: string | null): string {
 	if (!value) return __('Direct')
 	const source = programCall.data?.sources.find((item) => item.name === value)
 	return source?.title ?? value
+}
+
+/** The name of a product. No product reads as Frappe Cloud. */
+function productLabel(value: string | null): string {
+	if (!value) return __('Frappe Cloud')
+	const product = programCall.data?.products.find((item) => item.name === value)
+	return product?.title ?? value
 }
 
 export function useAffiliate() {
@@ -45,11 +55,14 @@ export function useAffiliate() {
 		isNew: computed(() =>
 			Boolean(programCall.data && !programCall.data.affiliate),
 		),
-		products: computed(() => programCall.data?.products ?? []),
+		products: computed(() =>
+			(programCall.data?.products ?? []).filter((product) => product.enabled),
+		),
 		sources: computed(() =>
 			(programCall.data?.sources ?? []).filter((source) => source.enabled),
 		),
 		sourceLabel,
+		productLabel,
 		isJoined: computed(() => affiliate.value?.status === 'Active'),
 		isPausedByFrappe: computed(() =>
 			Boolean(affiliate.value && !affiliate.value.enabled),

@@ -28,6 +28,11 @@ const steps = computed(() => {
 		}
 	})
 })
+
+// Every paying team also has a card.
+const waitingToPay = computed(
+	() => props.funnel.added_card - props.funnel.paying,
+)
 </script>
 
 <template>
@@ -54,12 +59,12 @@ const steps = computed(() => {
 			</div>
 		</div>
 		<p
-			v-if="funnel.waiting_to_pay"
+			v-if="waitingToPay"
 			class="mt-4 flex items-center gap-2 text-p-sm text-ink-gray-6"
 		>
 			<span class="lucide-hourglass size-3.5" aria-hidden="true" />
 			{{ __('{0} added a card and haven\'t paid yet.', [
-					funnel.waiting_to_pay,
+					waitingToPay,
 				]) }}
 		</p>
 	</BillingCard>

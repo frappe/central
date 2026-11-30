@@ -11,6 +11,8 @@ export interface Affiliate {
 export interface AffiliateProduct {
 	name: string
 	title: string
+	/** 0 hides it from the product lists. Its title still names old signups. */
+	enabled: 0 | 1
 }
 
 /** Where an affiliate posts a link. `name` goes in the link as `utm_source`. */
@@ -25,7 +27,6 @@ export interface AffiliateProgram {
 	affiliate: Affiliate | null
 	/** Days a click on the link counts toward a signup. */
 	cookie_days: number
-	/** Enabled products a link can send people to. */
 	products: AffiliateProduct[]
 	sources: AffiliateSource[]
 }
@@ -50,13 +51,13 @@ export interface AffiliateFunnel {
 	started_site: number
 	added_card: number
 	paying: number
-	waiting_to_pay: number
 }
 
+/** Source and product are IDs, and null for none. `sourceLabel` and `productLabel` name them. */
 export interface AffiliateCampaign extends AffiliateCounts {
 	campaign: string | null
 	source: string | null
-	product: string
+	product: string | null
 	post_url: string | null
 }
 
@@ -65,6 +66,6 @@ export interface AffiliatePerformance {
 	funnel: AffiliateFunnel
 	weekly: (AffiliateCounts & { week: string })[]
 	by_source: (AffiliateCounts & { source: string | null })[]
-	by_product: (AffiliateCounts & { product: string })[]
+	by_product: (AffiliateCounts & { product: string | null })[]
 	campaigns: AffiliateCampaign[]
 }

@@ -2,7 +2,7 @@
 import { Button, FormControl, Skeleton } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { useAffiliate } from '@/composables/useAffiliate'
+import { NO_PRODUCT, useAffiliate } from '@/composables/useAffiliate'
 import { useAffiliatePerformance } from '@/composables/useAffiliatePerformance'
 import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
@@ -15,11 +15,11 @@ import AffiliateWeeklyChart from './AffiliateWeeklyChart.vue'
 
 const emit = defineEmits<{ makeLink: [] }>()
 
-// The backend reads an empty product as every product, and frappe-cloud as no product.
+// The backend reads an empty product as every product, and NO_PRODUCT as no product.
 const period = ref<AffiliatePeriod>('90d')
 const product = ref('')
 
-const { products, sourceLabel } = useAffiliate()
+const { products, sourceLabel, productLabel } = useAffiliate()
 const { performance, loading, error, reload } = useAffiliatePerformance(
 	period,
 	product,
@@ -32,6 +32,13 @@ const sourceRows = computed(() =>
 	})),
 )
 
+const productRows = computed(() =>
+	(performance.value?.by_product ?? []).map((row) => ({
+		...row,
+		product: productLabel(row.product),
+	})),
+)
+
 const periodOptions = [
 	{ label: __('Last 30 days'), value: '30d' },
 	{ label: __('Last 90 days'), value: '90d' },
@@ -41,7 +48,7 @@ const periodOptions = [
 
 const productOptions = computed(() => [
 	{ label: __('All products'), value: '' },
-	{ label: __('Frappe Cloud'), value: 'frappe-cloud' },
+	{ label: __('Frappe Cloud'), value: NO_PRODUCT },
 	...products.value.map((item) => ({ label: item.title, value: item.name })),
 ])
 </script>
@@ -109,7 +116,7 @@ const productOptions = computed(() => [
 				<AffiliateBreakdownChart
 					:title="__('By product')"
 					label-key="product"
-					:rows="performance.by_product"
+					:rows="productRows"
 				/>
 			</div>
 			<AffiliateCampaignsCard :campaigns="performance.campaigns" />

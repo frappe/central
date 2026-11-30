@@ -11,7 +11,7 @@ interface AffiliateCampaignsCardProps {
 
 defineProps<AffiliateCampaignsCardProps>()
 
-const { sourceLabel } = useAffiliate()
+const { sourceLabel, productLabel } = useAffiliate()
 
 const NUMBER = 'text-end tabular-nums'
 const columns = [
@@ -54,6 +54,9 @@ const toPaid = (row: AffiliateCampaign): string =>
 			</template>
 			<template #source="{ row }">
 				{{ sourceLabel(row.source) }}
+			</template>
+			<template #product="{ row }">
+				{{ productLabel(row.product) }}
 			</template>
 			<template #to_paid="{ row }">
 				<span class="text-ink-gray-5">{{ toPaid(row) }}</span>
