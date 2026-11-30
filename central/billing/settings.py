@@ -171,16 +171,20 @@ SNAPSHOT_DEFAULTS = {"daily_snapshot_retention_hours": 48, "free_snapshots_per_s
 
 
 def ensure_snapshot_settings() -> None:
-	"""Seed each snapshot setting that was never stored. A saved Single does not take a
-	new field's default, and a stored value, even 0, is the operator's and is kept."""
+	"""Seed each snapshot setting that was never stored."""
+	_seed_unstored(SNAPSHOT_DEFAULTS)
+
+
+def _seed_unstored(defaults: dict) -> None:
+	"""A saved Single does not take a new field's default, and a stored value, even 0, is the operator's and is kept."""
 	singles = frappe.qb.DocType("Singles")
 	stored = (
 		frappe.qb.from_(singles)
 		.select(singles.field)
-		.where((singles.doctype == SETTINGS) & singles.field.isin(list(SNAPSHOT_DEFAULTS)))
+		.where((singles.doctype == SETTINGS) & singles.field.isin(list(defaults)))
 		.run(pluck=True)
 	)
-	for field, value in SNAPSHOT_DEFAULTS.items():
+	for field, value in defaults.items():
 		if field not in stored:
 			frappe.db.set_single_value(SETTINGS, field, value)
 
@@ -224,6 +228,19 @@ def gst_status_daily_limit() -> int:
 def reporting_usd_to_inr() -> float:
 	"""Rate the margin reports turn USD revenue into INR at, or 0 to leave USD out."""
 	return frappe.utils.flt(_settings().reporting_usd_to_inr)
+
+
+GROWTH_DEFAULTS = {"growth_minimum_mrr": 1000, "segment_medium_from": 5000, "segment_large_from": 25000}
+
+
+def ensure_growth_levels() -> None:
+	"""Seed each customer growth level that was never stored."""
+	_seed_unstored(GROWTH_DEFAULTS)
+
+
+def growth_levels() -> dict:
+	"""The INR MRR levels of Customer Month: the minimum for growth figures, and where Medium and Large start."""
+	return {field: frappe.utils.flt(_settings().get(field)) for field in GROWTH_DEFAULTS}
 
 
 def exchange_rate_url() -> str:

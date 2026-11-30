@@ -39,6 +39,9 @@
   "section_break_reports",
   "reporting_usd_to_inr",
   "figure_thresholds",
+  "growth_minimum_mrr",
+  "segment_medium_from",
+  "segment_large_from",
   "section_break_exchange_rates",
   "exchange_rate_url",
   "tab_operator_alerts",
@@ -314,6 +317,33 @@
    "label": "Figure Status Levels",
    "options": "Billing Figure Threshold",
    "description": "When a figure on Business Summary and Billing Ops shows Watch or Act. A figure with no row shows no status."
+  },
+  {
+   "fieldname": "growth_minimum_mrr",
+   "fieldtype": "Float",
+   "label": "Minimum MRR for Growth Figures (INR)",
+   "non_negative": 1,
+   "precision": "2",
+   "default": "1000",
+   "description": "A team below this MRR at both ends of a month stays out of growth percentages, so a few small teams do not swing them."
+  },
+  {
+   "fieldname": "segment_medium_from",
+   "fieldtype": "Float",
+   "label": "Medium Customer From (INR MRR)",
+   "non_negative": 1,
+   "precision": "2",
+   "default": "5000",
+   "description": "A team with less MRR is Small."
+  },
+  {
+   "fieldname": "segment_large_from",
+   "fieldtype": "Float",
+   "label": "Large Customer From (INR MRR)",
+   "non_negative": 1,
+   "precision": "2",
+   "default": "25000",
+   "description": "A team with this MRR or more is Large. It must be more than the Medium level."
   },
   {
    "fieldname": "section_break_exchange_rates",
@@ -622,7 +652,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-29 17:00:00.000000",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Settings",
