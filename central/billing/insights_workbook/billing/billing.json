@@ -5469,12 +5469,515 @@
    },
    "description": null,
    "folder": null,
+<<<<<<< HEAD
    "info": "What our own teams used last month. Waived, never collected.",
    "name": "billing-summary-waived-for-our-own-teams",
    "query": "billing-summary-query",
    "title": "Our own teams' usage",
    "workbook": "billing",
    "sort_order": 124
+=======
+   "info": "Act and Watch come first. Set the levels in Billing Settings > Reports > Figure Status Levels.",
+   "name": "billing-ops-status",
+   "query": "billing-ops-status-query",
+   "sort_order": 140,
+   "title": "Status",
+   "workbook": "billing"
+  },
+  "billing-growth-paying": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "paying_customers",
+      "data_type": "Decimal",
+      "measure_name": "Customers who paid",
+      "id": "Customers who paid"
+     }
+    ],
+    "number_formats": {
+     "Customers who paid": {
+      "decimals": 0
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Teams that paid cash on the month's invoices.",
+   "name": "billing-growth-paying",
+   "query": "billing-customer-months-query",
+   "sort_order": 141,
+   "title": "Customers who paid",
+   "workbook": "billing"
+  },
+  "billing-growth-new": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "new_customers",
+      "data_type": "Decimal",
+      "measure_name": "New customers",
+      "id": "New customers"
+     }
+    ],
+    "number_formats": {
+     "New customers": {
+      "decimals": 0
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Teams with MRR at the month's end and none at any earlier month's end.",
+   "name": "billing-growth-new",
+   "query": "billing-customer-months-query",
+   "sort_order": 142,
+   "title": "New customers",
+   "workbook": "billing"
+  },
+  "billing-growth-churned": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      },
+      "negative_is_better": true
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "churned_customers",
+      "data_type": "Decimal",
+      "measure_name": "Churned customers",
+      "id": "Churned customers"
+     }
+    ],
+    "number_formats": {
+     "Churned customers": {
+      "decimals": 0
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Teams that had MRR at the start of the month and none at its end.",
+   "name": "billing-growth-churned",
+   "query": "billing-customer-months-query",
+   "sort_order": 143,
+   "title": "Churned customers",
+   "workbook": "billing"
+  },
+  "billing-growth-net-revenue-retention": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "net_revenue_retention",
+      "data_type": "Decimal",
+      "measure_name": "Net revenue retention",
+      "id": "Net revenue retention"
+     }
+    ],
+    "number_formats": {
+     "Net revenue retention": {
+      "decimals": 1,
+      "suffix": "%"
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "MRR at the month's end of the teams that had MRR at its start, as a percent of their MRR at the start. Only teams at or above the minimum MRR in Billing Settings count. Empty until a month has a month before it.",
+   "name": "billing-growth-net-revenue-retention",
+   "query": "billing-customer-months-query",
+   "sort_order": 144,
+   "title": "Net revenue retention",
+   "workbook": "billing"
+  },
+  "billing-growth-mrr-bridge": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {},
+    "x_axis": {
+     "dimension": {
+      "column_name": "month",
+      "data_type": "Date",
+      "dimension_name": "Month",
+      "granularity": "month"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "from_new_customers",
+        "data_type": "Decimal",
+        "measure_name": "New and reactivated customers"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "expansion",
+        "data_type": "Decimal",
+        "measure_name": "Expansion"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "contraction",
+        "data_type": "Decimal",
+        "measure_name": "Contraction"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "churn",
+        "data_type": "Decimal",
+        "measure_name": "Churn"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": true
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "How MRR moved each month, by customer. Contraction and churn are below 0.",
+   "name": "billing-growth-mrr-bridge",
+   "query": "billing-customer-months-query",
+   "sort_order": 145,
+   "title": "MRR bridge",
+   "workbook": "billing"
+  },
+  "billing-growth-servers-against-upgrades": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {},
+    "x_axis": {
+     "dimension": {
+      "column_name": "month",
+      "data_type": "Date",
+      "dimension_name": "Month",
+      "granularity": "month"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "new_servers",
+        "data_type": "Decimal",
+        "measure_name": "New servers"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "upgrades",
+        "data_type": "Decimal",
+        "measure_name": "Upgrades"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "downgrades",
+        "data_type": "Decimal",
+        "measure_name": "Downgrades"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "removed_servers",
+        "data_type": "Decimal",
+        "measure_name": "Removed servers"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": true
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "How MRR moved each month, by subscription. A pause counts as a removed server.",
+   "name": "billing-growth-servers-against-upgrades",
+   "query": "billing-customer-months-query",
+   "sort_order": 146,
+   "title": "New servers against upgrades",
+   "workbook": "billing"
+  },
+  "billing-growth-churn-by-reason": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {},
+    "x_axis": {
+     "dimension": {
+      "column_name": "month",
+      "data_type": "Date",
+      "dimension_name": "Month",
+      "granularity": "month"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "churned_for_non_payment",
+        "data_type": "Decimal",
+        "measure_name": "Non-payment"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "churned_by_cancelling",
+        "data_type": "Decimal",
+        "measure_name": "Cancelled"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "churned_by_pausing",
+        "data_type": "Decimal",
+        "measure_name": "Paused"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": true
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Customers who left each month. Non-payment is a team we suspended in the month.",
+   "name": "billing-growth-churn-by-reason",
+   "query": "billing-customer-months-query",
+   "sort_order": 147,
+   "title": "Churn by reason",
+   "workbook": "billing"
+  },
+  "billing-growth-mrr-by-segment": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {},
+    "x_axis": {
+     "dimension": {
+      "column_name": "month",
+      "data_type": "Date",
+      "dimension_name": "Month",
+      "granularity": "month"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "small_mrr",
+        "data_type": "Decimal",
+        "measure_name": "Small"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "medium_mrr",
+        "data_type": "Decimal",
+        "measure_name": "Medium"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "large_mrr",
+        "data_type": "Decimal",
+        "measure_name": "Large"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": true
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "MRR at each month's end, by customer size. Set the sizes in Billing Settings > Reports.",
+   "name": "billing-growth-mrr-by-segment",
+   "query": "billing-customer-months-query",
+   "sort_order": 148,
+   "title": "MRR by segment",
+   "workbook": "billing"
+  },
+  "billing-growth-cohorts": {
+   "chart_type": "Table",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "columns": [
+     {
+      "column_name": "months_since",
+      "data_type": "String",
+      "dimension_name": "Months since first payment"
+     }
+    ],
+    "limit": 1000,
+    "number_formats": {
+     "MRR kept %": {
+      "decimals": 1
+     }
+    },
+    "rows": [
+     {
+      "column_name": "cohort",
+      "data_type": "String",
+      "dimension_name": "First paid month"
+     }
+    ],
+    "show_row_totals": false,
+    "values": [
+     {
+      "aggregation": "sum",
+      "column_name": "mrr_kept",
+      "data_type": "Decimal",
+      "measure_name": "MRR kept %"
+     }
+    ]
+   },
+   "description": null,
+   "folder": null,
+   "info": "Each row is the teams that first paid in that month. Each cell is their MRR at the end of a later month, as a percent of their MRR at the end of the first month.",
+   "name": "billing-growth-cohorts",
+   "query": "billing-customer-cohorts-query",
+   "sort_order": 149,
+   "title": "MRR kept by cohort",
+   "workbook": "billing"
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
   }
  },
  "creation": "2026-10-21 00:00:00.000000",
@@ -7050,11 +7553,59 @@
     },
     {
      "type": "text",
+     "text": "<h3>Last closed month · <a href=\"/insights/dashboards/billing-customers-growth\">Customers →</a></h3>",
+     "layout": {
+      "i": "customers",
+      "x": 0,
+      "y": 13,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-new",
+     "layout": {
+      "i": "customers-0",
+      "x": 0,
+      "y": 15,
+      "w": 6,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-churned",
+     "layout": {
+      "i": "customers-1",
+      "x": 6,
+      "y": 15,
+      "w": 6,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-net-revenue-retention",
+     "layout": {
+      "i": "customers-2",
+      "x": 12,
+      "y": 15,
+      "w": 6,
+      "h": 5
+     }
+    },
+    {
+     "type": "text",
      "text": "<h3>Now · <a href=\"/insights/dashboards/billing-unit-economics\">Run rate and margin →</a></h3>",
      "layout": {
       "i": "section-1",
       "x": 0,
+<<<<<<< HEAD
       "y": 7,
+=======
+      "y": 20,
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
       "w": 20,
       "h": 2
      }
@@ -7065,7 +7616,11 @@
      "layout": {
       "i": "section-1-0",
       "x": 0,
+<<<<<<< HEAD
       "y": 9,
+=======
+      "y": 22,
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
       "w": 5,
       "h": 5
      }
@@ -7076,7 +7631,11 @@
      "layout": {
       "i": "section-1-1",
       "x": 5,
+<<<<<<< HEAD
       "y": 9,
+=======
+      "y": 22,
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
       "w": 5,
       "h": 5
      }
@@ -7087,7 +7646,11 @@
      "layout": {
       "i": "section-1-2",
       "x": 10,
+<<<<<<< HEAD
       "y": 9,
+=======
+      "y": 22,
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
       "w": 5,
       "h": 5
      }
@@ -7098,7 +7661,11 @@
      "layout": {
       "i": "section-1-3",
       "x": 15,
+<<<<<<< HEAD
       "y": 9,
+=======
+      "y": 22,
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
       "w": 5,
       "h": 5
      }
@@ -7109,7 +7676,11 @@
      "layout": {
       "i": "section-2",
       "x": 0,
+<<<<<<< HEAD
       "y": 14,
+=======
+      "y": 27,
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
       "w": 20,
       "h": 2
      }
@@ -7120,8 +7691,13 @@
      "layout": {
       "i": "section-2-0",
       "x": 0,
+<<<<<<< HEAD
       "y": 16,
       "w": 6,
+=======
+      "y": 29,
+      "w": 4,
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
       "h": 5
      }
     },
@@ -7130,9 +7706,15 @@
      "chart": "billing-summary-teams-with-a-payment-method",
      "layout": {
       "i": "section-2-1",
+<<<<<<< HEAD
       "x": 6,
       "y": 16,
       "w": 6,
+=======
+      "x": 4,
+      "y": 29,
+      "w": 4,
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
       "h": 5
      }
     },
@@ -7141,6 +7723,7 @@
      "chart": "billing-servers-that-pay-nothing",
      "layout": {
       "i": "section-2-2",
+<<<<<<< HEAD
       "x": 12,
       "y": 16,
       "w": 6,
@@ -7166,6 +7749,22 @@
       "x": 0,
       "y": 23,
       "w": 5,
+=======
+      "x": 8,
+      "y": 29,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-snapshot-free-credit-expiring",
+     "layout": {
+      "i": "section-2-3",
+      "x": 12,
+      "y": 29,
+      "w": 4,
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
       "h": 5
      }
     },
@@ -7173,6 +7772,7 @@
      "type": "chart",
      "chart": "billing-summary-free-credit-expiring",
      "layout": {
+<<<<<<< HEAD
       "i": "section-3-1",
       "x": 5,
       "y": 23,
@@ -7199,6 +7799,12 @@
       "x": 15,
       "y": 23,
       "w": 5,
+=======
+      "i": "section-2-4",
+      "x": 16,
+      "y": 29,
+      "w": 4,
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
       "h": 5
      }
     }
@@ -7390,6 +7996,162 @@
     }
    ],
    "workbook": "billing"
+  },
+  "billing-customers-growth": {
+   "items": [
+    {
+     "type": "text",
+     "text": "<h3>Last closed month · <a href=\"/desk/query-report/Customer%20Growth\">Customers →</a></h3>",
+     "layout": {
+      "i": "section-0",
+      "x": 0,
+      "y": 0,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-paying",
+     "layout": {
+      "i": "section-0-0",
+      "x": 0,
+      "y": 2,
+      "w": 5,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-new",
+     "layout": {
+      "i": "section-0-1",
+      "x": 5,
+      "y": 2,
+      "w": 5,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-churned",
+     "layout": {
+      "i": "section-0-2",
+      "x": 10,
+      "y": 2,
+      "w": 5,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-net-revenue-retention",
+     "layout": {
+      "i": "section-0-3",
+      "x": 15,
+      "y": 2,
+      "w": 5,
+      "h": 5
+     }
+    },
+    {
+     "type": "text",
+     "text": "<h3>Trend · 12 closed months</h3>",
+     "layout": {
+      "i": "section-1",
+      "x": 0,
+      "y": 7,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-mrr-bridge",
+     "layout": {
+      "i": "section-1-0",
+      "x": 0,
+      "y": 9,
+      "w": 10,
+      "h": 8
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-servers-against-upgrades",
+     "layout": {
+      "i": "section-1-1",
+      "x": 10,
+      "y": 9,
+      "w": 10,
+      "h": 8
+     }
+    },
+    {
+     "type": "text",
+     "text": "<h3>Trend · 12 closed months</h3>",
+     "layout": {
+      "i": "section-2",
+      "x": 0,
+      "y": 17,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-churn-by-reason",
+     "layout": {
+      "i": "section-2-0",
+      "x": 0,
+      "y": 19,
+      "w": 10,
+      "h": 8
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-mrr-by-segment",
+     "layout": {
+      "i": "section-2-1",
+      "x": 10,
+      "y": 19,
+      "w": 10,
+      "h": 8
+     }
+    },
+    {
+     "type": "text",
+     "text": "<h3>Trend · 12 closed months · <a href=\"/desk/query-report/Customer%20Lifetime\">Customer Lifetime →</a></h3>",
+     "layout": {
+      "i": "section-3",
+      "x": 0,
+      "y": 27,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-cohorts",
+     "layout": {
+      "i": "section-3-0",
+      "x": 0,
+      "y": 29,
+      "w": 20,
+      "h": 8
+     }
+    }
+   ],
+   "name": "billing-customers-growth",
+   "title": "Customers & Growth",
+   "vertical_compact_layout": 1,
+   "visible_to_roles": [
+    {
+     "role": "System Manager"
+    }
+   ],
+   "workbook": "billing"
   }
  },
  "data_backup": null,
@@ -7398,7 +8160,11 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
+<<<<<<< HEAD
  "modified": "2026-11-29 12:00:00.000000",
+=======
+ "modified": "2026-12-01 12:00:00.000000",
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -8220,6 +8986,42 @@
    ],
    "sort_order": 34,
    "title": "Billing summary",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-customer-months-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-customer-months-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "SELECT\n  month,\n  SUM(cash_paid > 0) AS paying_customers,\n  SUM(movement = 'New') AS new_customers,\n  SUM(movement = 'Reactivated') AS reactivated_customers,\n  SUM(movement = 'Churned') AS churned_customers,\n  SUM(mrr) AS mrr,\n  SUM(CASE WHEN movement IN ('New', 'Reactivated') THEN mrr ELSE 0 END) AS from_new_customers,\n  SUM(CASE WHEN movement = 'Expansion' THEN mrr - mrr_last_month ELSE 0 END) AS expansion,\n  -SUM(CASE WHEN movement = 'Contraction' THEN mrr_last_month - mrr ELSE 0 END) AS contraction,\n  -SUM(CASE WHEN movement = 'Churned' THEN mrr_last_month ELSE 0 END) AS churn,\n  SUM(new_server_mrr) AS new_servers,\n  SUM(upgrade_mrr) AS upgrades,\n  -SUM(downgrade_mrr) AS downgrades,\n  -SUM(removed_server_mrr) AS removed_servers,\n  SUM(churn_reason = 'Non-payment') AS churned_for_non_payment,\n  SUM(churn_reason = 'Cancelled') AS churned_by_cancelling,\n  SUM(churn_reason = 'Paused') AS churned_by_pausing,\n  SUM(CASE WHEN segment = 'Small' THEN mrr ELSE 0 END) AS small_mrr,\n  SUM(CASE WHEN segment = 'Medium' THEN mrr ELSE 0 END) AS medium_mrr,\n  SUM(CASE WHEN segment = 'Large' THEN mrr ELSE 0 END) AS large_mrr,\n  100 * SUM(CASE WHEN is_counted_in_growth = 1 AND mrr_last_month > 0 THEN mrr ELSE 0 END)\n    / NULLIF(SUM(CASE WHEN is_counted_in_growth = 1 THEN mrr_last_month ELSE 0 END), 0) AS net_revenue_retention\nFROM `tabCustomer Month`\nWHERE month < DATE_FORMAT(CURDATE(), '%Y-%m-01') AND month >= DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 12 MONTH\nGROUP BY month\nORDER BY month\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 39,
+   "title": "Customer Month: closed months",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-customer-cohorts-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-customer-cohorts-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH cohort_start AS (\n  SELECT first_paid_month AS cohort, SUM(mrr) AS start_mrr\n  FROM `tabCustomer Month`\n  WHERE month = first_paid_month AND first_paid_month >= DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 12 MONTH\n  GROUP BY first_paid_month\n)\nSELECT\n  DATE_FORMAT(c.first_paid_month, '%Y-%m') AS cohort,\n  CONCAT('Month ', LPAD(TIMESTAMPDIFF(MONTH, c.first_paid_month, c.month), 2, '0')) AS months_since,\n  ROUND(100 * SUM(c.mrr) / s.start_mrr, 1) AS mrr_kept\nFROM `tabCustomer Month` c\nJOIN cohort_start s ON s.cohort = c.first_paid_month\nWHERE s.start_mrr > 0 AND c.month >= c.first_paid_month AND c.month < DATE_FORMAT(CURDATE(), '%Y-%m-01')\nGROUP BY c.first_paid_month, TIMESTAMPDIFF(MONTH, c.first_paid_month, c.month), s.start_mrr\nORDER BY cohort, months_since\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 40,
+   "title": "Customer Month: cohorts",
    "use_live_connection": 1,
    "workbook": "billing"
   }

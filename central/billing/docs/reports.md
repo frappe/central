@@ -32,17 +32,24 @@ Used CPU, memory, disk and bandwidth come from the region's telemetry. Only serv
 
 ## Dashboards
 
-There are two home dashboards, one for each reader. Each section title starts with its time window and opens the dashboard or report behind it. A click on a tile shows the rows behind its number.
+There are two home dashboards, one for each reader. Customers & Growth is the leadership deep dive on customers. Each section title starts with its time window and opens the dashboard or report behind it. A click on a tile shows the rows behind its number.
 
 | Window | Meaning |
 |---|---|
 | Now | The state when you open the dashboard. A monthly figure, such as MRR, is the rate of the servers and subscriptions that run now. |
 | Last closed month | The invoices of the last calendar month that ended. Before the billing run on the 1st completes, it shows what the run has done so far. |
+| Trend · 12 closed months | One point for each of the last 12 calendar months that ended. |
 
 | Dashboard | Use it to |
 |---|---|
+<<<<<<< HEAD
 | Business Summary | Leadership home. Last closed month: revenue, gross profit, cash collected, what free credit paid, and what our own teams used. Now: MRR, profit or loss per month, bare metal spent on servers that pay nothing, idle bare metal, customers who pay, teams with a payment method, and free and bought credit left. |
 | Billing Ops | Billing operations home. Last closed month: the billing run, with invoiced, waiting and failed invoices, invoices held for billing details, and failed payments. Now: money still to collect, overdue invoices, past due subscriptions, stuck webhooks, accounting sync failures and invoices on hold. |
+=======
+| Business Summary | Leadership home. Status, then last closed month: billed, cash collected, what free credit paid, what our own teams used, and customers who paid. Last closed month: new customers, churned customers and net revenue retention. Now: MRR, profit or loss per month, bare metal and idle bare metal per month, customers who pay, teams with a payment method, and free credit left, free credit that expires in 30 days and bought credit left. |
+| Billing Ops | Billing operations home. Status, then last closed month: the billing run, with invoiced, waiting and failed invoices, invoices held for billing details, and failed payments. Now: money still to collect, overdue invoices, past due subscriptions, stuck webhooks, accounting sync failures and invoices on hold. |
+| Customers & Growth | See where MRR growth comes from. Last closed month: customers who paid, new customers, churned customers and net revenue retention. Trend of the last 12 closed months: the MRR bridge (new customers, expansion, contraction, churn), new servers against upgrades, churn by reason, MRR by segment, and the share of MRR each cohort keeps. It reads [Customer Month](#customer-month). |
+>>>>>>> 3c756dc (feat(billing): add customers and growth dashboard with growth and lifetime reports)
 | Cloud Overview | See the whole business on one page: MRR, revenue, gross profit, growth, customers who pay, servers that pay nothing, machines, capacity used and idle cost. |
 | Billing Health | See the state of billing: run rate, money still to collect, payment success, failed and stuck payments, stuck webhooks, accounting sync failures, held invoices and past due subscriptions. |
 | Billing Day | Watch the monthly run for the month that just closed. The top section explains the invoice count: teams by month end, active subscriptions, teams with a subscription, and each team counted once as Invoiced, Waiting, Needs Action, Waived (Internal), Below Minimum, Nothing to Bill or No Subscription. Below it: invoices drafted and settled, how each settled, failed invoices, stall signal, run time, time to sync, and run history. |
@@ -124,6 +131,8 @@ Revenue is the pre-tax amount of the Billable invoices of external teams. Cancel
 | Team Credit Balance | How much credit does each team hold now? |
 | Internal Usage and Waivers | What did our own teams use, and how much was waived? |
 | New Signups | Which teams signed up, and how far did each get: billing profile, payment method, first payment? A first payment is money the customer paid: an invoice paid by the gateway or by paid-in credit, or a credit top-up. Welcome credit alone does not count. |
+| Customer Growth | How did each customer's MRR move in one month, and why: new servers, upgrades, downgrades or removed servers? Which customers are new, and which left and for what reason? The summary shows MRR at the start and the end, new and churned customers, and net revenue retention. |
+| Customer Lifetime | What did each customer pay, cost and earn us over every month we recorded? It also shows the first month paid, the months paying, MRR and subscriptions now, active payment methods and the average days late. Customers that lose money come first. |
 | Trial Sites | How many trial sites started per product and month, how did they end, and what did they cost? |
 
 ### How the first payment is tracked
