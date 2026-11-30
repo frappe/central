@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 import BillingCard from '@/components/billing/BillingCard.vue'
 import { __ } from '@/lib/translate'
@@ -18,13 +19,14 @@ const steps = computed(() => {
 		{ label: __('Added a card'), count: funnel.added_card },
 		{ label: __('Paying'), count: funnel.paying },
 	]
-	return counts.map((step, index) => {
-		const previous = index ? counts[index - 1].count : null
+	// Every step is a share of the signups, so the bar and its percent always agree.
+	return counts.map((step) => {
+		const width = funnel.signed_up ? (step.count / funnel.signed_up) * 100 : 0
 		return {
 			...step,
-			width: funnel.signed_up ? (step.count / funnel.signed_up) * 100 : 0,
-			// Each step after the first shows the share of the step before it.
-			share: previous ? Math.round((step.count / previous) * 100) : null,
+			width,
+			share: Math.round(width),
+			people: __('{0} of {1} people', [step.count, funnel.signed_up]),
 		}
 	})
 })
@@ -44,17 +46,20 @@ const waitingToPay = computed(
 				class="grid grid-cols-[8rem_1fr_5.5rem] items-center gap-4 sm:grid-cols-[11rem_1fr_6rem]"
 			>
 				<span class="text-base text-ink-gray-8">{{ step.label }}</span>
-				<div class="h-6 overflow-hidden rounded-4 bg-surface-gray-2">
+				<Tooltip :text="step.people">
 					<div
-						class="h-full rounded-4 bg-surface-gray-4"
-						:style="{ width: `${step.width}%` }"
-					/>
-				</div>
+						class="h-6 overflow-hidden rounded-4 bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+						tabindex="0"
+						:aria-label="`${step.label}: ${step.people}`"
+					>
+						<div
+							class="h-full rounded-4 bg-surface-gray-4"
+							:style="{ width: `${step.width}%` }"
+						/>
+					</div>
+				</Tooltip>
 				<span class="text-end text-base tabular-nums text-ink-gray-8">
-					{{ step.count }}
-					<span v-if="step.share !== null" class="ms-1 text-ink-gray-5">
-						{{ step.share }}%
-					</span>
+					{{ step.share }}%
 				</span>
 			</div>
 		</div>
