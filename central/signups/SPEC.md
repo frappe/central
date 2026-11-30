@@ -182,8 +182,9 @@ An affiliate is a user who shares a link to Frappe Cloud. A user joins with the 
 |---|---|---|
 | Affiliate | User, Code, Status, Enabled | Status is Active or Paused, and the user's switch sets it. |
 | Team | Affiliate, UTM Content | The Affiliate who referred the Team, and the post that held the link. Only a System Manager sees Affiliate. |
-| Affiliate Source | Title, Enabled | The sources Make a link offers. The ID, made once from the title such as `frappe-forum`, goes in the link and never changes. A new site starts with ten. |
 | Central Settings | Affiliate Cookie Days | How long a click counts. The default is 30. |
+
+The sources that Make a link offers, such as Frappe Forum, are a fixed list in `dashboard/src/composables/useAffiliate.ts`. The source ID, such as `frappe-forum`, goes in the link as `utm_source` and must never change, because old signups keep it. Central accepts any `utm_source`, so an affiliate can also type their own.
 
 ### Click and referral
 

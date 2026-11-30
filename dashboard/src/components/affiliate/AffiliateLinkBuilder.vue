@@ -16,8 +16,7 @@ const OTHER = 'other'
 const { products, sources, cookieDays } = useAffiliate()
 
 const product = ref('')
-// The page shows this tab only once the program has loaded, so the sources are here.
-const source = ref<string>(sources.value[0]?.name ?? OTHER)
+const source = ref(sources[0].name)
 const otherSource = ref('')
 const campaign = ref('')
 const postUrl = ref('')
@@ -27,10 +26,10 @@ const productOptions = computed(() => [
 	...products.value.map((item) => ({ label: item.title, value: item.name })),
 ])
 
-const sourceOptions = computed(() => [
-	...sources.value.map((item) => ({ label: item.title, value: item.name })),
+const sourceOptions = [
+	...sources.map((item) => ({ label: item.title, value: item.name })),
 	{ label: __('Other'), value: OTHER },
-])
+]
 
 // The backend keeps only an http or https link with a host, so the builder says so here.
 const postUrlError = computed(() => {

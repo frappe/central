@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { API, method } from '@/api/methods'
 import { submitOrThrow } from '@/lib/frappeCall'
 import { __ } from '@/lib/translate'
-import type { AffiliateProgram } from '@/types/affiliates'
+import type { AffiliateProgram, AffiliateSource } from '@/types/affiliates'
 
 // One shared read, so the settings tab, its badge and the sidebar item change together.
 // immediate:false keeps the request out of module import; the first consumer loads it.
@@ -26,11 +26,26 @@ async function setJoined(joined: boolean): Promise<void> {
 /** The product filter value for teams without a product. The backend reads it as FRAPPE_CLOUD. */
 export const NO_PRODUCT = 'frappe-cloud'
 
+/** The sources Make a link offers. Old signups keep the ID, so never change one. */
+function getSources(): AffiliateSource[] {
+	return [
+		{ name: 'frappe-blog', title: __('Frappe Blog') },
+		{ name: 'frappe-docs', title: __('Frappe Docs') },
+		{ name: 'frappe-forum', title: __('Frappe Forum') },
+		{ name: 'frappe-school', title: __('Frappe School') },
+		{ name: 'instagram', title: __('Instagram') },
+		{ name: 'linkedin', title: __('LinkedIn') },
+		{ name: 'newsletter', title: __('Newsletter') },
+		{ name: 'reddit', title: __('Reddit') },
+		{ name: 'x', title: __('X') },
+		{ name: 'youtube', title: __('YouTube') },
+	]
+}
+
 /** The name of a source. No source reads as Direct; one typed by hand reads as typed. */
 function sourceLabel(value: string | null): string {
 	if (!value) return __('Direct')
-	const source = programCall.data?.sources.find((item) => item.name === value)
-	return source?.title ?? value
+	return getSources().find((item) => item.name === value)?.title ?? value
 }
 
 /** The name of a product. No product reads as Frappe Cloud. */
@@ -58,9 +73,7 @@ export function useAffiliate() {
 		products: computed(() =>
 			(programCall.data?.products ?? []).filter((product) => product.enabled),
 		),
-		sources: computed(() =>
-			(programCall.data?.sources ?? []).filter((source) => source.enabled),
-		),
+		sources: getSources(),
 		sourceLabel,
 		productLabel,
 		isJoined: computed(() => affiliate.value?.status === 'Active'),

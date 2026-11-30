@@ -19,8 +19,6 @@ export interface AffiliateProduct {
 export interface AffiliateSource {
 	name: string
 	title: string
-	/** 0 hides it from Make a link. Its title still names old signups. */
-	enabled: 0 | 1
 }
 
 export interface AffiliateProgram {
@@ -28,7 +26,6 @@ export interface AffiliateProgram {
 	/** Days a click on the link counts toward a signup. */
 	cookie_days: number
 	products: AffiliateProduct[]
-	sources: AffiliateSource[]
 }
 
 export type AffiliatePeriod = '30d' | '90d' | '12m' | 'all'
