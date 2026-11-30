@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="{{ theme }}">
+<html lang="en" data-theme="{{ theme }}" data-scene="{{ scene }}">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -58,6 +58,8 @@
 				justify-items: center;
 				gap: 24px;
 			}
+			/* A console popup opens a terminal, not a site, so it skips the runway. */
+			:root[data-scene='none'] .sky { display: none; }
 			.sky { width: 320px; max-width: 100%; mask-image: linear-gradient(0deg, #000 55%, transparent); }
 			.scene {
 				position: relative;
@@ -172,7 +174,8 @@
 			const scene = document.getElementById('scene')
 			const plane = document.getElementById('plane')
 			const trail = document.getElementById('trail')
-			const isMotionReduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+			const isMotionReduced =
+				matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.scene === 'none'
 			const lights = Array.from({ length: Math.floor(scene.clientWidth / LIGHT_SPACING) }, (_, index) => {
 				const light = document.createElement('span')
 				light.className = 'light'
