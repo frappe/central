@@ -253,7 +253,7 @@
  },
  {
   "action_label": "Open billing",
-  "action_route": "/billing?team={{ team }}&topup={{ context.topup }}",
+  "action_route": "/billing?topup={{ context.topup }}",
   "category": "Billing",
   "create_in_app": 1,
   "direct_recipients": "None",
