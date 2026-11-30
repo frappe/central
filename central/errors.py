@@ -48,6 +48,14 @@ class CargoConnectionError(frappe.ValidationError):
 	"""A regional Cargo health check or webhook configuration call failed."""
 
 
+class SuiteCloudError(frappe.ValidationError):
+	"""A Suite Cloud call failed. `type` is Suite Cloud's own error type, when the reply names one."""
+
+	def __init__(self, message: str | None = None, type: str | None = None):
+		super().__init__(message)
+		self.type = type
+
+
 class PilotStarting(frappe.ValidationError):
 	"""A Running server's Pilot does not answer yet, so a login link would open a proxy error.
 	The console retries on this error until Pilot answers."""

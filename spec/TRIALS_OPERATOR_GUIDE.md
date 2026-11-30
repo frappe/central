@@ -27,7 +27,7 @@ A team without a payment method can only have free trial sites. To create any ot
 | Central Settings, Trials tab | Trial Servers Limit | 1, counted across all teams of one owner |
 | Central Settings, Limits tab | Require Payment Method for Servers | On |
 | Central Settings, Trials tab | Trial Idle Shutdown (Minutes) | 10 |
-| Region | FrappeMail Service | Enabled. Keep enough free mailboxes, because an empty pool stops new trials. |
+| Region | FrappeMail Service | Enabled, with its Suite Cloud tenant set. Keep enough free mailboxes, because an empty pool stops new trials. See [Suite Cloud mailboxes](INTEGRATIONS.md#suite-cloud-mailboxes). |
 
 A Product can have its own Trial Days and Trial Deletion Days. Leave them at 0 to use Central Settings.
 

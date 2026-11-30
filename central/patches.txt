@@ -136,3 +136,5 @@ central.patches.v0_0.bill_public_ipv4_per_day
 central.patches.v0_0.rename_metal_servers_to_atlas_hosts
 # A server resumed before the pause code carried the rate billed 0 from its resume: give it its rate back.
 central.patches.v0_0.repair_resumed_billing_rates
+# Central calls Suite Cloud as a tenant: delete the Suite site credentials of each FrappeMail Service.
+central.patches.v0_0.remove_suite_site_credentials

@@ -4,26 +4,31 @@ from unittest.mock import Mock, patch
 import frappe
 import requests
 from frappe.tests import IntegrationTestCase
+from frappe.utils.password import set_encrypted_password
 
+from central.errors import SuiteCloudError
 from central.infrastructure.doctype.user_mail_account.user_mail_account import (
 	MailboxPoolEmpty,
 	UserMailAccount,
 	remove_mailbox,
 )
+from central.patches.v0_0.remove_suite_site_credentials import execute as remove_suite_site_credentials
 
 MAILBOX = "central.infrastructure.doctype.user_mail_account.user_mail_account"
 FRAPPEMAIL_SERVICE = "central.infrastructure.doctype.frappemail_service.frappemail_service"
+SUITE_CLOUD_URL = "https://suite-cloud.example.test"
+DOMAIN = "notifications.example.test"
 
 
-def response(status: int, text: str = "") -> requests.Response:
+def response(status: int, body: dict | None = None) -> requests.Response:
 	reply = requests.Response()
 	reply.status_code = status
-	reply._content = text.encode()
+	reply._content = json.dumps(body).encode() if body else b""
 	return reply
 
 
-def suite_reply(message) -> requests.Response:
-	return response(200, json.dumps({"message": message}))
+def refusal(status: int, error_type: str) -> requests.Response:
+	return response(status, {"errors": [{"type": error_type, "message": "Refused."}]})
 
 
 class TestServerMailbox(IntegrationTestCase):
@@ -33,23 +38,19 @@ class TestServerMailbox(IntegrationTestCase):
 		self.addCleanup(frappe.db.rollback)
 		# Provisioning commits so a record outlives a failed call; tests roll back instead.
 		self.enterContext(patch.object(frappe.db, "commit"))
-		self.post = self.enterContext(
-			patch(f"{FRAPPEMAIL_SERVICE}.requests.post", return_value=response(200))
+		self.replies = {
+			"ping": response(200, {"data": {"mail_hostname": "c1.example.test"}}),
+			"get_domain": response(200, {"data": {"enabled": True, "is_verified": True}}),
+			"create_account": response(201, {"data": {"app_password": "unused"}}),
+			"delete_account": response(204),
+		}
+		self.request = self.enterContext(
+			patch(
+				"central.integrations.suite_cloud.requests.request",
+				side_effect=lambda verb, url, **options: self.replies[url.rsplit(".", 1)[1]],
+			)
 		)
-		self.service = frappe.get_doc(
-			{
-				"doctype": "FrappeMail Service",
-				"service_name": frappe.generate_hash(length=8),
-				"domain": "notifications.example.test",
-				"smtp_server": "smtp.example.test",
-				"smtp_port": 587,
-				"minimum_available_mailboxes": 3,
-				"site_url": "https://suite.example.test",
-				"api_key": "key",
-				"api_secret": "secret",
-				"backup_email": "ops@example.test",
-			}
-		).insert()
+		self.service = self.new_service(smtp_server="smtp.example.test", minimum_available_mailboxes=3)
 		self.region = frappe.get_doc(
 			{
 				"doctype": "Region",
@@ -75,10 +76,20 @@ class TestServerMailbox(IntegrationTestCase):
 		self.service.refill()
 
 		self.assertEqual(self.statuses(), ["Available"] * 3)
-		payload = self.post.call_args.kwargs["json"]
-		self.assertTrue(payload["username"].startswith("notifications-"))
-		self.assertTrue(payload["disable_receiving"])
-		self.assertFalse(payload["send_invite"])
+
+	def test_a_mailbox_is_created_as_the_tenant_with_the_password_central_keeps(self):
+		mailbox = self.available_mailbox()
+
+		self.assertEqual(
+			self.request.call_args.args,
+			("POST", f"{SUITE_CLOUD_URL}/api/v2/method/suite_cloud.api.mail.accounts.create_account"),
+		)
+		options = self.request.call_args.kwargs
+		self.assertEqual(options["headers"]["Authorization"], "Tenant tenant-1:secret")
+		self.assertFalse(options["allow_redirects"])
+		self.assertEqual(options["json"]["email"], mailbox.email)
+		self.assertEqual(options["json"]["password"], mailbox.get_password())
+		self.assertIs(options["json"]["disable_receiving"], True)
 
 	def test_refill_creates_at_most_one_batch(self):
 		with patch(f"{FRAPPEMAIL_SERVICE}.REFILL_BATCH_SIZE", 2):
@@ -87,32 +98,72 @@ class TestServerMailbox(IntegrationTestCase):
 		self.assertEqual(self.statuses(), ["Available"] * 2)
 
 	def test_a_failed_creation_stops_the_batch_and_stays_pending(self):
-		self.post.return_value = response(500)
+		failures = {
+			"server error": response(500),
+			"redirect": response(302),
+			"refusal": refusal(422, "ValidationError"),
+			"timeout": requests.Timeout(),
+		}
+		for number, (failure, reply) in enumerate(failures.items(), start=1):
+			with self.subTest(failure), patch(f"{FRAPPEMAIL_SERVICE}.frappe.log_error"):
+				self.request.side_effect = [reply]
+				self.service.refill()
 
-		with patch(f"{FRAPPEMAIL_SERVICE}.frappe.log_error"):
+				self.assertEqual(self.statuses(), ["Pending"] * number)
+
+	def test_a_service_without_credentials_gives_mailboxes_but_creates_none(self):
+		mailbox = self.available_mailbox()
+		self.service.db_set({"suite_cloud_url": None, "tenant_id": None})
+		self.request.reset_mock()
+
+		with patch(f"{FRAPPEMAIL_SERVICE}.frappe.log_error") as log_error:
 			self.service.refill()
 
-		self.assertEqual(self.statuses(), ["Pending"])
+		log_error.assert_called_once()
+		self.request.assert_not_called()
+		self.assertEqual(self.statuses(), ["Available"])
+		self.assertEqual(UserMailAccount.assign(self.action()).name, mailbox.name)
 
-	def test_a_stale_pending_mailbox_is_removed_from_the_suite_site(self):
+	def test_a_stale_pending_mailbox_is_removed_from_suite_cloud(self):
+		for outcome, reply in {
+			"deleted": response(204),
+			"already gone": refusal(404, "DoesNotExistError"),
+		}.items():
+			with self.subTest(outcome):
+				mailbox = self.pending_mailbox()
+				self.replies["delete_account"] = reply
+				self.request.reset_mock()
+
+				UserMailAccount.clean_up_unfinished(self.service)
+
+				self.assertEqual(mailbox.reload().status, "Deleted")
+				deletion = self.request.call_args_list[0]
+				self.assertEqual(deletion.args[0], "DELETE")
+				self.assertEqual(deletion.kwargs["json"], {"email": mailbox.email})
+
+	def test_another_tenants_mailbox_is_not_marked_deleted(self):
+		"""Suite Cloud answers "not found" for another tenant's account, which can still send mail."""
 		mailbox = self.pending_mailbox()
-		self.post.return_value = response(403, '{"exception": "x is not a mail account."}')
-
-		UserMailAccount.clean_up_unfinished(self.service)
-
-		self.assertEqual(mailbox.reload().status, "Deleted")
-		self.assertTrue(self.post.call_args.args[0].endswith("delete_members"))
-
-	def test_a_refused_deletion_keeps_the_mailbox_pending(self):
-		mailbox = self.pending_mailbox()
-		self.post.return_value = response(403, '{"exception": "Not permitted"}')
+		self.replies["delete_account"] = refusal(404, "DoesNotExistError")
+		self.replies["get_domain"] = refusal(404, "DoesNotExistError")
 
 		with patch(f"{MAILBOX}.frappe.log_error") as log_error:
 			UserMailAccount.clean_up_unfinished(self.service)
 
 		log_error.assert_called_once()
-
 		self.assertEqual(mailbox.reload().status, "Pending")
+
+	def test_a_refused_deletion_keeps_the_mailbox_pending(self):
+		mailbox = self.pending_mailbox()
+
+		# A 404 that names no type comes from a proxy, not from Suite Cloud.
+		for reply in (refusal(403, "TenantAddressError"), response(404)):
+			with self.subTest(reply.status_code), patch(f"{MAILBOX}.frappe.log_error") as log_error:
+				self.replies["delete_account"] = reply
+				UserMailAccount.clean_up_unfinished(self.service)
+
+				log_error.assert_called_once()
+				self.assertEqual(mailbox.reload().status, "Pending")
 
 	def test_a_server_takes_a_mailbox_and_a_retry_gets_the_same_one(self):
 		first, second = self.available_mailbox(), self.available_mailbox()
@@ -169,43 +220,47 @@ class TestServerMailbox(IntegrationTestCase):
 
 		self.assertEqual((config["mail_port"], config["use_tls"], config["use_ssl"]), (465, 0, 1))
 
-	def test_a_new_service_takes_the_starttls_endpoint_from_the_suite_site(self):
-		endpoints = [
-			{"protocol": "IMAP", "hostname": "imap.example.test", "port": 993},
-			{"protocol": "SMTP", "hostname": "ssl.example.test", "port": 465},
-			{"protocol": "SMTP", "hostname": "tls.example.test", "port": 587},
-		]
-		with patch(f"{FRAPPEMAIL_SERVICE}.requests.get", return_value=suite_reply(endpoints)):
-			service = self.new_service()
+	def test_a_new_service_takes_the_mail_server_of_its_tenant(self):
+		service = self.new_service()
 
-		self.assertEqual((service.smtp_server, service.smtp_port), ("tls.example.test", 587))
+		self.assertEqual((service.smtp_server, service.smtp_port), ("c1.example.test", 587))
 
-	def test_a_new_service_fails_without_a_published_smtp_endpoint(self):
-		endpoints = [{"protocol": "SMTP", "hostname": "smtp.example.test", "port": 2525}]
-		with (
-			patch(f"{FRAPPEMAIL_SERVICE}.requests.get", return_value=suite_reply(endpoints)),
-			self.assertRaisesRegex(frappe.ValidationError, "no SMTP endpoint"),
-		):
+	def test_a_new_service_fails_when_its_tenant_has_no_mail_server(self):
+		self.replies["ping"] = response(200, {"data": {"mail_hostname": None}})
+
+		with self.assertRaisesRegex(frappe.ValidationError, "no mail server"):
 			self.new_service()
+
+	def test_a_changed_connection_needs_an_active_domain_of_the_tenant(self):
+		inactive = {"disabled": (False, True), "unverified": (True, False)}
+		for state, (enabled, is_verified) in inactive.items():
+			with self.subTest(state), self.assertRaisesRegex(frappe.ValidationError, "not active"):
+				self.replies["get_domain"] = response(
+					200, {"data": {"enabled": enabled, "is_verified": is_verified}}
+				)
+				self.new_service()
+
+		self.replies["get_domain"] = refusal(404, "DoesNotExistError")
+		for field in ("suite_cloud_url", "tenant_id", "tenant_secret", "domain"):
+			with self.subTest(field), self.assertRaises(SuiteCloudError):
+				service = frappe.get_doc("FrappeMail Service", self.service.name)
+				service.set(field, "https://other.example.test" if field == "suite_cloud_url" else "other")
+				service.save()
+
+	def test_an_unrelated_change_does_not_call_suite_cloud(self):
+		self.request.reset_mock()
+		service = frappe.get_doc("FrappeMail Service", self.service.name)
+		service.enabled = 0
+
+		service.save()
+
+		self.request.assert_not_called()
 
 	def test_an_unsupported_smtp_port_is_refused(self):
 		self.service.smtp_port = 2525
 
 		with self.assertRaisesRegex(frappe.ValidationError, "465 .* or 587"):
 			self.service.save()
-
-	def new_service(self):
-		return frappe.get_doc(
-			{
-				"doctype": "FrappeMail Service",
-				"service_name": frappe.generate_hash(length=8),
-				"domain": "notifications.example.test",
-				"site_url": "https://suite.example.test",
-				"api_key": "key",
-				"api_secret": "secret",
-				"backup_email": "ops@example.test",
-			}
-		).insert()
 
 	def test_a_terminated_server_queues_its_mailbox_removal(self):
 		self.available_mailbox()
@@ -240,23 +295,47 @@ class TestServerMailbox(IntegrationTestCase):
 
 	def test_a_removal_job_skips_a_mailbox_no_longer_queued_for_removal(self):
 		mailbox = self.available_mailbox()
-		self.post.reset_mock()
+		self.request.reset_mock()
 
 		remove_mailbox(mailbox.name)
 
-		self.post.assert_not_called()
+		self.request.assert_not_called()
 		self.assertEqual(mailbox.reload().status, "Available")
 
 	def test_a_disabled_service_still_retries_a_failed_removal_but_creates_none(self):
 		mailbox = self.stale(self.available_mailbox())
 		mailbox.db_set("status", "Removing", update_modified=False)
 		self.service.db_set("enabled", 0)
-		self.post.reset_mock()
+		self.request.reset_mock()
 
 		self.service.refill()
 
 		self.assertEqual(mailbox.reload().status, "Deleted")
-		self.post.assert_called_once()
+		self.request.assert_called_once()
+
+	def test_the_patch_deletes_only_the_suite_site_secret(self):
+		set_encrypted_password("FrappeMail Service", self.service.name, "old", "api_secret")
+
+		# DDL would commit the test's records.
+		with patch.object(frappe.db, "sql_ddl"):
+			remove_suite_site_credentials()
+
+		service = frappe.get_doc("FrappeMail Service", self.service.name)
+		self.assertIsNone(service.get_password("api_secret", raise_exception=False))
+		self.assertEqual(service.get_password("tenant_secret"), "secret")
+
+	def new_service(self, **values):
+		return frappe.get_doc(
+			{
+				"doctype": "FrappeMail Service",
+				"service_name": frappe.generate_hash(length=8),
+				"domain": DOMAIN,
+				"suite_cloud_url": SUITE_CLOUD_URL,
+				"tenant_id": "tenant-1",
+				"tenant_secret": "secret",
+				**values,
+			}
+		).insert()
 
 	def available_mailbox(self) -> UserMailAccount:
 		return UserMailAccount.provision(self.service)
@@ -265,7 +344,7 @@ class TestServerMailbox(IntegrationTestCase):
 		mailbox = frappe.get_doc(
 			{
 				"doctype": "User Mail Account",
-				"email": f"notifications-{frappe.generate_hash(length=6)}@notifications.example.test",
+				"email": f"notifications-{frappe.generate_hash(length=6)}@{DOMAIN}",
 				"frappemail_service": self.service.name,
 				"password": "password",
 			}
