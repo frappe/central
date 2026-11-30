@@ -16,6 +16,7 @@ import MyInvitationItem from '@/components/team/MyInvitationItem.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useMyInvitations } from '@/composables/useMyInvitations'
 import { useNotifications } from '@/composables/useNotifications'
+import { __ } from '@/lib/translate'
 import type { NotificationSeverity, TeamNotification } from '@/types/billing'
 
 const {
@@ -184,7 +185,7 @@ const onRowClick = async (notification: TeamNotification): Promise<void> => {
 					id="pending-invitations-heading"
 					class="px-4 pt-3 text-sm-medium text-ink-gray-5"
 				>
-					Pending invitations
+					{{ __('Pending invitations') }}
 				</h2>
 				<ul>
 					<li

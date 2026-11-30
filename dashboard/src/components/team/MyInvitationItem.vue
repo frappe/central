@@ -2,6 +2,7 @@
 import { Avatar, Badge, Button, Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 import { formatDate } from '@/lib/format'
+import { __ } from '@/lib/translate'
 import type { MyInvitation } from '@/types/api'
 
 interface Props {
@@ -44,7 +45,9 @@ const inviterHelp = computed(() => {
 				</Badge>
 			</p>
 			<p class="flex min-w-0 items-center gap-1 text-p-sm text-ink-gray-5">
-				<span v-if="invitation.invited_by" class="shrink-0">Invited by</span>
+				<span v-if="invitation.invited_by" class="shrink-0"
+					>{{ __('Invited by') }}</span
+				>
 				<Tooltip v-if="invitation.invited_by" :text="inviterHelp">
 					<span
 						tabindex="0"
@@ -59,13 +62,13 @@ const inviterHelp = computed(() => {
 					>·</span
 				>
 				<span v-if="invitation.expires_on" class="shrink-0 whitespace-nowrap"
-					>Expires {{ formatDate(invitation.expires_on) }}</span
+					>{{ __('Expires {0}', [formatDate(invitation.expires_on)]) }}</span
 				>
 			</p>
 		</div>
 		<Button
 			class="shrink-0"
-			label="Decline"
+			:label="__('Decline')"
 			:disabled="!!busy"
 			:loading="busy === invitation.name"
 			@click="emit('decline', invitation)"
@@ -73,7 +76,7 @@ const inviterHelp = computed(() => {
 		<Button
 			class="shrink-0"
 			variant="solid"
-			label="Accept"
+			:label="__('Accept')"
 			:disabled="!!busy"
 			:loading="busy === invitation.name"
 			@click="emit('accept', invitation)"
