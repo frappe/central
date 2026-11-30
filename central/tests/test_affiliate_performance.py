@@ -14,6 +14,7 @@ class TestAffiliatePerformance(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		self.addCleanup(frappe.db.rollback)
 		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.db.set_single_value("Central Settings", "enable_affiliates", 1)
 		self.user = ensure_user("performer@example.com")
 		self.affiliate = self.make_affiliate(self.user)
 		other = self.make_affiliate(ensure_user("other-performer@example.com"))

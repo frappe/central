@@ -3,6 +3,7 @@ import type { Component } from 'vue'
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { useCapabilities } from '@/composables/useCapabilities'
 import { MOBILE_BREAKPOINT } from '@/composables/useIsMobile'
+import { features } from '@/lib/features'
 import { __ } from '@/lib/translate'
 import { router } from '@/router'
 
@@ -66,7 +67,7 @@ export interface SettingsTabDef {
 	 * 'member' needs any standing on the team, 'teamAdmin' needs team:edit or
 	 * team:delete, 'wireguard' needs server:wireguard. Undefined is always available.
 	 */
-	requires?: 'member' | 'teamAdmin' | 'wireguard'
+	requires?: 'member' | 'teamAdmin' | 'wireguard' | 'affiliates'
 }
 
 export const SETTINGS_TABS: SettingsTabDef[] = [
@@ -106,6 +107,7 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
 		title: __('Affiliate'),
 		description: __('Share Frappe with a link and see the signups it brings.'),
 		component: AffiliateForm,
+		requires: 'affiliates',
 	},
 	{
 		value: 'team',
@@ -168,6 +170,7 @@ export function useSettingsTabs() {
 	const isAvailable = (tab: SettingsTabDef): boolean => {
 		if (tab.requires === 'member') return isMember.value
 		if (tab.requires === 'wireguard') return canManageWireGuard.value
+		if (tab.requires === 'affiliates') return features.affiliates
 		if (tab.requires === 'teamAdmin')
 			return canEditTeam.value || canDeleteTeam.value
 		return true

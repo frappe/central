@@ -133,7 +133,7 @@ const routes = [
 				path: 'affiliate',
 				name: 'Affiliate',
 				component: () => import('@/pages/affiliate/AffiliatePage.vue'),
-				meta: { title: __('Affiliate') },
+				meta: { title: __('Affiliate'), feature: 'affiliates' },
 			},
 			{
 				path: 'settings',

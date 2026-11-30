@@ -36,7 +36,7 @@ class AffiliateLinkPage(BaseRenderer):
 
 		code = LINK_PATH.fullmatch(self.path).group(1).lower()
 		visit = get_visit(code)
-		if is_person_clicking() and frappe.db.exists("Affiliate", {"code": code, "status": "Active"}):
+		if is_person_clicking() and is_counting_clicks(code):
 			try:
 				remember_visit(visit)
 			except frappe.RateLimitExceededError:
@@ -85,6 +85,13 @@ def get_post_url(value: str | None) -> str | None:
 	return url if parsed.scheme in ("http", "https") and parsed.netloc else None
 
 
+def is_counting_clicks(code: str) -> bool:
+	"""A click counts only while Enable Affiliates is on and the affiliate is Active."""
+	return bool(frappe.get_cached_doc("Central Settings").enable_affiliates) and bool(
+		frappe.db.exists("Affiliate", {"code": code, "status": "Active"})
+	)
+
+
 def is_person_clicking() -> bool:
 	user_agent = frappe.request.headers.get("User-Agent", "")
 	return frappe.request.method == "GET" and bool(user_agent) and not BOT_USER_AGENT.search(user_agent)
@@ -105,16 +112,17 @@ def get_signup_url(product: str | None) -> str:
 
 def get_referral(user: str) -> dict:
 	"""What a new team of `user` takes from the cookie: the affiliate, the link's product as the
-	Landing Product, and its UTM values. A broken or expired cookie, a Paused affiliate, or the
-	affiliate's own signup gives nothing."""
+	Landing Product, and its UTM values. A broken or expired cookie, a Paused affiliate, the
+	affiliate's own signup, or Enable Affiliates turned off gives nothing."""
 	visit = read_visit()
 	code = visit.get("code")
 	if not isinstance(code, str) or is_expired(visit.get("clicked_on")):
 		return {}
 
-	affiliate = frappe.db.get_value(
-		"Affiliate", {"code": code.lower(), "status": "Active"}, ["name", "user"], as_dict=True
-	)
+	if not is_counting_clicks(code.lower()):
+		return {}
+
+	affiliate = frappe.db.get_value("Affiliate", {"code": code.lower()}, ["name", "user"], as_dict=True)
 	if not affiliate or affiliate.user == user:
 		return {}
 
