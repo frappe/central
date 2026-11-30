@@ -127,14 +127,19 @@ export async function openRazorpayCheckout(
 			currency: order.currency,
 			name,
 			description,
-			handler: (resp: RazorpayHandles) =>
+			handler: (resp: RazorpayHandles) => {
+				releaseRazorpayCheckout()
 				resolve({
 					razorpay_order_id: resp.razorpay_order_id,
 					razorpay_payment_id: resp.razorpay_payment_id,
 					razorpay_signature: resp.razorpay_signature,
-				}),
+				})
+			},
 			modal: {
-				ondismiss: () => reject(new Error(failure || 'cancelled')),
+				ondismiss: () => {
+					releaseRazorpayCheckout()
+					reject(new Error(failure || 'cancelled'))
+				},
 			},
 		}
 		// Reuse the team's customer (also prefills top-ups); a mandate setup runs
@@ -168,8 +173,47 @@ export async function openRazorpayCheckout(
 				response.error?.description ||
 				"The payment didn't go through. Try again, or choose another payment method."
 		})
-		sheet.open()
+		holdRazorpayCheckout()
+		try {
+			sheet.open()
+		} catch (error) {
+			releaseRazorpayCheckout()
+			throw error
+		}
 	})
+}
+
+const RAZORPAY_STYLE_ID = 'razorpay-checkout-clicks'
+const RAZORPAY_CHECKOUT_SELECTOR = '.razorpay-container'
+
+let stopRazorpayGuard: (() => void) | undefined
+
+// Checkout is appended to body. An open dialog sets pointer-events:none on body,
+// which the checkout inherits, and a pointerdown outside the dialog closes it.
+function holdRazorpayCheckout() {
+	releaseRazorpayCheckout()
+
+	const style = document.createElement('style')
+	style.id = RAZORPAY_STYLE_ID
+	style.textContent = `${RAZORPAY_CHECKOUT_SELECTOR}{pointer-events:auto !important}`
+	document.head.append(style)
+
+	const guard = (event: Event) => {
+		const node = event.target
+		if (node instanceof Element && node.closest(RAZORPAY_CHECKOUT_SELECTOR))
+			event.stopPropagation()
+	}
+
+	document.body.addEventListener('pointerdown', guard)
+	stopRazorpayGuard = () => {
+		style.remove()
+		document.body.removeEventListener('pointerdown', guard)
+		stopRazorpayGuard = undefined
+	}
+}
+
+function releaseRazorpayCheckout() {
+	stopRazorpayGuard?.()
 }
 
 // PayPal Buttons — PayPal is a directly-settled gateway (ADR 0007), so it runs its
