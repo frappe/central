@@ -82,6 +82,7 @@ class BillingTestCase(IntegrationTestCase):
 		"Deleted Bucket",
 		"Monthly Exchange Rate",
 		"Billing Month Snapshot",
+		"Customer Month",
 		"Usage Rollup",
 		"Usage Check",
 		"Payment Method",

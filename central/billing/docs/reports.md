@@ -201,3 +201,29 @@ Billing Month Snapshot keeps the month figures, one row per month, so a dashboar
 | Month End State: MRR, customers who pay, money owed, credit left, bare metal cost and margins | For the current month, every day. The last write in the month is the state at the month's end. |
 
 The first migrate writes the month figures of every closed month that has invoices. It cannot rebuild the state at the end of a past month, so those fields are empty for months before the first migrate.
+
+## Customer month
+
+Customer Month keeps one row per external team per month: how its MRR moved and what it paid. Customers & Growth and the Customer Growth and Customer Lifetime reports read it. The same 23:45 IST job writes it.
+
+| Fields | Meaning | When the job writes them |
+|---|---|---|
+| MRR, MRR Last Month, Subscriptions | What the team's open subscriptions bill a month, in INR, at the end of the month and at the end of the month before. | For the current month, every day. The last write in the month is the month's end. |
+| From New Servers, From Removed Servers, From Upgrades, From Downgrades | The change in MRR, one subscription at a time. MRR minus MRR Last Month is new servers, minus removed servers, plus upgrades, minus downgrades. A pause counts as a removed server. | With the MRR. |
+| Movement | New, Reactivated, Expansion, Contraction, Flat or Churned. Reactivated is a team that had MRR in an earlier month. | With the MRR. |
+| Churn Reason | Non-payment when we suspended the team in the month. Paused when every subscription that billed is paused. Else Cancelled. | With the MRR, for a churned team. |
+| Billed, Cash Paid, Paid by Free Credit, Cost, Profit | The month's invoices, and what the team's servers and usage cost us. | For the last closed month, every day until the 10th of the next month. Then Month Closed On is set and they do not change. |
+| First Paid Month | The cohort: the first month whose invoice the team paid in cash. | On every write. |
+| Segment, Counted in Growth | Small, Medium or Large by MRR, and whether the team reaches the minimum MRR for growth percentages. | On every write. |
+
+Both ends of a month turn USD into INR at the rate of that month, so a USD team's MRR moves only when its price moves. Metered usage is in Billed, not in MRR.
+
+The levels are in Billing Settings > Reports:
+
+| Setting | First value |
+|---|---|
+| Minimum MRR for Growth Figures | ₹1,000 |
+| Medium Customer From | ₹5,000 |
+| Large Customer From | ₹25,000 |
+
+The first migrate rebuilds every month from the first subscription change, because the Subscription Change history holds every price a team was on. For a closed month the job cannot tell when a subscription went live. It counts a subscription from its Created change, so a server that was ordered and provisioned later counts from the order. From the first migrate on, the current month counts only enabled subscriptions, the same as the MRR figure.
