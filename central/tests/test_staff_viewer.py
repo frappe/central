@@ -121,8 +121,8 @@ class TestStaffViewer(IntegrationTestCase):
 				frappe.set_user(user)
 				team = frappe.get_doc("Team", self.team.name)
 				team.apply_fieldlevel_read_permissions()
-				self.assertEqual(team.affiliate, "AFF-00001" if visible else None)
-				self.assertEqual(team.utm_content, post if visible else None)
+				self.assertEqual(team.get("affiliate"), "AFF-00001" if visible else None)
+				self.assertEqual(team.get("utm_content"), post if visible else None)
 
 	def test_a_member_still_reads_customer_data_fields(self):
 		frappe.set_user(self.owner)
