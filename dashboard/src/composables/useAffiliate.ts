@@ -84,9 +84,7 @@ export function useAffiliate() {
 		sourceLabel,
 		productLabel,
 		isJoined: computed(() => affiliate.value?.status === 'Active'),
-		isPausedByFrappe: computed(() =>
-			Boolean(affiliate.value && !affiliate.value.enabled),
-		),
+		isPausedByFrappe: computed(() => affiliate.value?.status === 'Disabled'),
 		loading: computed(() => programCall.loading),
 		error: computed(() => programCall.error),
 		saving: computed(() => membershipCall.loading),

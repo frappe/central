@@ -176,11 +176,11 @@ When a stop, a terminate, or the conversion job fails, Central writes the reason
 
 ## Affiliates
 
-An affiliate is a user who shares a link to Frappe Cloud. A user joins with the switch in Settings, and gets an Affiliate with the ID `AFF-.#####` and a random Code that never changes. The link is `/r/<code>`. An operator stops an Affiliate in Desk by unticking **Enabled**: it is then Paused, and the user cannot turn it on again. An Affiliate cannot be deleted.
+An affiliate is a user who shares a link to Frappe Cloud. A user joins with the switch in Settings, and gets an Affiliate with the ID `AFF-.#####` and a random Code that never changes. The link is `/r/<code>`. An operator stops an Affiliate in Desk by setting its Status to Disabled: the link counts no clicks, and the user cannot turn it on or off. The operator lifts it by setting Paused, and the user turns the link on again. An Affiliate cannot be deleted.
 
 | Record | Field | Meaning |
 |---|---|---|
-| Affiliate | User, Code, Status, Enabled | Status is Active or Paused, and the user's switch sets it. |
+| Affiliate | User, Code, Status | Status is Active, Paused or Disabled. The user's switch sets Active or Paused. Only an operator sets Disabled. |
 | Team | Affiliate, UTM Content | The Affiliate who referred the Team, and the post that held the link. Only a System Manager sees Affiliate. |
 | Central Settings | Affiliate Cookie Days | How many days a click counts. 0, which is the value when nobody set it, uses 30. |
 | Central Settings | Enable Affiliates | On by default. When off, the console hides the Affiliate settings tab, sidebar item and page, and Central refuses the affiliate APIs. A link still opens signup, but Central saves no click and gives no new Team an Affiliate. Teams keep the Affiliate they already have. |

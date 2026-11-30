@@ -124,17 +124,17 @@ class TestAffiliateProgram(IntegrationTestCase):
 		frappe.db.set_single_value("Central Settings", "enable_affiliates", 1)
 		frappe.set_user(ensure_user("joiner@example.com"))
 
-	def test_disabled_affiliate_is_paused_and_cannot_join_again(self):
+	def test_disabled_affiliate_cannot_join_or_leave(self):
 		code = set_affiliate_program(True)["affiliate"].code
 		frappe.set_user("Administrator")
-		affiliate = frappe.get_doc("Affiliate", {"code": code})
-		affiliate.enabled = 0
-		affiliate.save()
-		self.assertEqual(affiliate.status, "Paused")
+		frappe.get_doc("Affiliate", {"code": code}).update({"status": "Disabled"}).save()
 		frappe.set_user("joiner@example.com")
 
-		with self.assertRaises(frappe.PermissionError):
-			set_affiliate_program(True)
+		for joined in (True, False):
+			with self.subTest(joined=joined), self.assertRaises(frappe.PermissionError):
+				set_affiliate_program(joined)
+
+		self.assertEqual(frappe.db.get_value("Affiliate", {"code": code}, "status"), "Disabled")
 
 	def test_affiliate_program_is_refused_while_its_flag_is_off(self):
 		frappe.db.set_single_value("Central Settings", "enable_affiliates", 0)
