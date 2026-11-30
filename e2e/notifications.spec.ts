@@ -23,8 +23,12 @@ test('A new member shows up as unread until it is read', async ({ page, users, t
 	const joined = page.getByRole('button', { name: /joined/ })
 	await expect(joined).toBeVisible()
 
+	// The notification opens the members page and closes the panel.
 	await joined.click()
+	await expect(page).toHaveURL(/\/dashboard\/team\/members/)
 
+	await page.getByRole('button', { name: 'Notifications' }).click()
+	await page.getByRole('radio', { name: 'Unread' }).click()
 	await expect(page.getByText("You're all caught up")).toBeVisible()
 })
 
