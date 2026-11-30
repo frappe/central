@@ -169,10 +169,22 @@ A month is final 30 days after it ends. Every failure keeps the gateway's failur
 | Section | What it contains | Read from |
 |---|---|---|
 | `headline`, `previous` | Billed revenue, cash collected, paid by free credit, held and waived, for the month and for the month before | The month's invoices and lines |
-| `customers` | Customers who paid cash, first payments, teams with a payment method, payment success rate, share of revenue from the 5 largest customers | Invoices, Payment Method, Payment Attempt |
+| `mrr` | What the open segments of enabled subscriptions of external teams bill a month | The Subscription Change ledger, today |
+| `customers` | Customers who paid cash, first payments, failed invoices, teams with a payment method, payment success rate, share of revenue from the 5 largest customers | Invoices, Billing Run Team, Payment Method, Payment Attempt |
 | `credit` | Bought and free credit left, free credit that expires in 30 and 60 days, teams on free credit | The wallet lots, today |
 | `collections` | Outstanding, overdue, invoices on hold, mandates to re-authorise | Owed invoices, today |
 | `services` | Revenue, cost and customers per service, and bundled plans against metered usage | The month's lines |
-| `margins` | Margin at list price against the actual margin, and the gap per funding class | Live servers, as a monthly run rate |
+| `margins` | Customers who pay, margin at list price against the actual margin, and the gap per funding class | Live servers, as a monthly run rate |
 
 All money is INR at the report rate of the month. `headline.unpriced_usd` is true when a USD amount had no rate and counts as 0.
+
+## Monthly snapshot
+
+Billing Month Snapshot keeps the month figures, one row per month, so a dashboard can compare a month with the month before. A job writes it every day at 23:45 IST.
+
+| Fields | When the job writes them |
+|---|---|
+| Month Figures: billed, cash collected, free credit, held, waived, customers, failed invoices, payment success | For the last closed month, every day until the 10th of the next month. On the 10th the job sets Month Figures Frozen On, and the figures do not change after that. |
+| Month End State: MRR, customers who pay, money owed, credit left, bare metal cost and margins | For the current month, every day. The last write in the month is the state at the month's end. |
+
+The first migrate writes the month figures of every closed month that has invoices. It cannot rebuild the state at the end of a past month, so those fields are empty for months before the first migrate.
