@@ -364,6 +364,23 @@ class TestEmailFanout(EngineTestBase):
 		self.assertNotIn("Reason", body)
 
 	@patch("central.notification.engine.frappe.sendmail")
+	def test_email_link_opens_the_console_on_the_event_team(self, mock_sendmail):
+		self._ensure_event_type(
+			"top_up_reminder",
+			category="Billing",
+			required_cap="billing:view",
+			action_label="Open billing",
+			action_route="/billing?topup=500",
+		)
+
+		from central.notification.engine import dispatch
+
+		dispatch(TEAM, "top_up_reminder", message="Add credit")
+
+		body = mock_sendmail.call_args.kwargs["message"]
+		self.assertIn(f"/dashboard/billing?topup=500&amp;team={TEAM}", body)
+
+	@patch("central.notification.engine.frappe.sendmail")
 	def test_a_failed_email_is_logged_under_its_event_type(self, mock_sendmail):
 		self._ensure_event_type("logged_event", category="Billing", required_cap="billing:view")
 		mock_sendmail.side_effect = Exception("smtp down")
