@@ -105,7 +105,9 @@ export const SETTINGS_TABS: SettingsTabDef[] = [
 		label: __('Affiliate'),
 		icon: 'lucide-megaphone',
 		title: __('Affiliate'),
-		description: __('Share Frappe with a link and see the signups it brings.'),
+		description: __(
+			'Share Frappe with your audience and see how many people sign up through your link.',
+		),
 		component: AffiliateForm,
 		requires: 'affiliates',
 	},

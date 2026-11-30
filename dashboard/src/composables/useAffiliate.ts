@@ -73,10 +73,6 @@ export function useAffiliate() {
 	return {
 		affiliate,
 		cookieDays: computed(() => programCall.data?.cookie_days ?? null),
-		/** Loaded, and the user never joined. Unknown while loading or after a failed read. */
-		isNew: computed(() =>
-			Boolean(programCall.data && !programCall.data.affiliate),
-		),
 		products: computed(() =>
 			(programCall.data?.products ?? []).filter((product) => product.enabled),
 		),

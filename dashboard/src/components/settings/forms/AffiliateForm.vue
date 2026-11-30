@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import {
-	Alert,
-	Button,
-	Divider,
-	SettingsRow,
-	Skeleton,
-	Switch,
-} from 'frappe-ui'
+import { Alert, Button, SettingsRow, Skeleton, Switch } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import AffiliateLinkBox from '@/components/affiliate/AffiliateLinkBox.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -34,33 +27,17 @@ const saveError = ref('')
 const confirmingLeave = ref<true | null>(null)
 const leaveError = ref('')
 
-const features = computed(() => [
-	{
-		icon: 'lucide-link',
-		title: __('One link for every product'),
-		description: __(
-			'Send people to Frappe Cloud or any product, and name each post or video with a campaign.',
-		),
-	},
+const howItWorks = computed(() => [
+	{ icon: 'lucide-link', title: __('One link for every Frappe product') },
 	{
 		icon: 'lucide-chart-column-increasing',
-		title: __('See what works'),
-		description: __(
-			'Signups and paying customers by source, campaign and product.',
-		),
+		title: __('Signups and paying customers for each campaign'),
 	},
 	{
-		icon: 'lucide-cookie',
-		title: __('{0} days to sign up', [cookieDays.value]),
-		description: __(
-			'People who click your link and sign up within {0} days count for you.',
-			[cookieDays.value],
-		),
-	},
-	{
-		icon: 'lucide-eye-off',
-		title: __('Counts, never names'),
-		description: __('You never see who signed up, only how many.'),
+		icon: 'lucide-clock',
+		title: __('Signups within {0} days of a click count toward your total', [
+			cookieDays.value,
+		]),
 	},
 ])
 
@@ -103,7 +80,7 @@ function openAffiliatePage(): void {
 </script>
 
 <template>
-	<div class="mt-6" data-affiliate-form>
+	<div class="mt-6">
 		<EmptyState
 			v-if="error && cookieDays === null"
 			icon="lucide-cloud-off"
@@ -129,11 +106,11 @@ function openAffiliatePage(): void {
 			/>
 
 			<SettingsRow
-				class="!items-start !py-0"
+				class="!py-0"
 				:title="__('Join the affiliate program')"
 				:description="
 					__(
-						'You get a link right away. Affiliate shows in your sidebar while you are in the program.',
+						'Get your link right away. Affiliate appears in your sidebar while you are a member.',
 					)
 				"
 			>
@@ -152,9 +129,7 @@ function openAffiliatePage(): void {
 				:description="__('Contact support to turn it on again.')"
 			/>
 
-			<Divider class="my-6" />
-
-			<template v-if="isJoined && affiliate">
+			<div v-if="isJoined && affiliate" class="mt-8">
 				<AffiliateLinkBox :link="affiliate.link" :label="__('Your link')" />
 
 				<Button
@@ -164,22 +139,26 @@ function openAffiliatePage(): void {
 					:label="__('Make links and see performance')"
 					@click="openAffiliatePage"
 				/>
-			</template>
+			</div>
 
-			<ul v-else class="space-y-5">
-				<li v-for="feature in features" :key="feature.icon" class="flex gap-3">
-					<span
-						:class="[feature.icon, 'mt-0.5 size-4 shrink-0 text-ink-gray-6']"
-						aria-hidden="true"
-					/>
-					<div>
-						<p class="text-base-medium text-ink-gray-8">{{ feature.title }}</p>
-						<p class="mt-1 text-p-sm text-ink-gray-6">
-							{{ feature.description }}
-						</p>
-					</div>
-				</li>
-			</ul>
+			<section v-else class="mt-8" aria-labelledby="affiliate-how-it-works">
+				<h3 id="affiliate-how-it-works" class="text-base text-ink-gray-5">
+					{{ __('How it works') }}
+				</h3>
+				<ul class="mt-3 space-y-3">
+					<li
+						v-for="point in howItWorks"
+						:key="point.icon"
+						class="flex items-center gap-3 text-base text-ink-gray-7"
+					>
+						<span
+							:class="[point.icon, 'size-4 shrink-0 text-ink-gray-5']"
+							aria-hidden="true"
+						/>
+						{{ point.title }}
+					</li>
+				</ul>
+			</section>
 		</template>
 
 		<ConfirmDialog
@@ -198,10 +177,3 @@ function openAffiliatePage(): void {
 		/>
 	</div>
 </template>
-
-<style scoped>
-/* SettingsRow descriptions read at 13px on this tab only. */
-[data-affiliate-form] :deep(.text-base.text-ink-gray-6) {
-	@apply text-p-sm;
-}
-</style>
