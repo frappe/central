@@ -19,7 +19,7 @@ from central.notification.doctype.user_notification_preference.user_notification
 	UserNotificationPreference,
 )
 from central.notification.engine import render_for_reader
-from central.sso import central_url
+from central.sso import console_url
 
 MAX_ITEMS = 50
 MAX_SCAN = 2000
@@ -246,31 +246,31 @@ def _render_digest(
 					count, format_datetime(_local_datetime(period_start, time_zone), "medium")
 				)
 			),
-			"groups": _digest_groups(rows),
+			"groups": _digest_groups(rows, team),
 			"more_text": escape_html(more_text) if more_text else None,
-			"preferences_url": escape_html(f"{central_url()}/dashboard/settings/notifications"),
+			"preferences_url": escape_html(console_url("/settings/notifications", team)),
 		},
 	)
 	return subject, body
 
 
-def _digest_groups(rows: list[frappe._dict]) -> list[dict]:
+def _digest_groups(rows: list[frappe._dict], team: str) -> list[dict]:
 	return [
 		{
 			"category": escape_html(_(category)),
-			"entries": [_digest_item(row) for row in rows if row.category == category],
+			"entries": [_digest_item(row, team) for row in rows if row.category == category],
 		}
 		for category in CATEGORIES
 		if any(row.category == category for row in rows)
 	]
 
 
-def _digest_item(row: frappe._dict) -> dict:
+def _digest_item(row: frappe._dict, team: str) -> dict:
 	parts = [escape_html(part.strip()) for part in (row.message or "").split("\n\n") if part.strip()]
 	action_url = None
 	if row.action_route:
 		route = row.action_route if row.action_route.startswith("/") else f"/{row.action_route}"
-		action_url = escape_html(f"{central_url()}/dashboard{route}")
+		action_url = escape_html(console_url(route, team))
 
 	return {
 		"summary": f"[{_(row.severity)}] {escape_html(row.title or row.event_type)}",

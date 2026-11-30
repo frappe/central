@@ -359,9 +359,10 @@ class TestProductLifecycleEmails(SiteOnAMachine):
 
 	def test_billing_emails_link_central_and_deleted_email_has_no_site_link(self):
 		product = self.product(landing_route="/raven")
-		upgrade = f'href="https://central.example.test/dashboard/servers/{self.site().server}?action=resize"'
-		billing = 'href="https://central.example.test/dashboard/billing"'
-		with patch("central.notification.engine.central_url", return_value="https://central.example.test"):
+		team = f"team={self.team.name}"
+		upgrade = f'href="https://central.example.test/dashboard/servers/{self.site().server}?action=resize&amp;{team}"'
+		billing = f'href="https://central.example.test/dashboard/billing?{team}"'
+		with patch("central.sso.central_url", return_value="https://central.example.test"):
 			for event_type in ("trial_expiring", "trial_ended", "trial_deletion_soon"):
 				with self.subTest(event_type=event_type):
 					self.event = engine.get_event_type(event_type)

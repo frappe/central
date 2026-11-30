@@ -8,6 +8,7 @@ from central.billing.revenue import credits
 from central.billing.states import transition
 from central.billing.tests.e2e import _enter_test_mode
 from central.infrastructure.doctype.site.plan_change import PlanChange
+from central.signups.trial import convert_team
 from central.site_provisioning import get_cheapest_trial_plan, signup_offering, trial_regions
 
 
@@ -44,7 +45,8 @@ def seed_server(team: str, trial_state: str = "Active", days_left: int = 5, stat
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def add_payment_method(team: str) -> dict:
 	"""Activate a card for `team`, as a gateway confirmation does. The real hook grants the welcome
-	credit and converts the trials. The conversion's power job is not sent, so no region is called."""
+	credit, and the conversion job it queues runs here. The conversion's power job is not sent,
+	so no region is called."""
 	_enter_test_mode()
 
 	method = frappe.get_doc(
@@ -60,6 +62,7 @@ def add_payment_method(team: str) -> dict:
 	with patch("frappe.enqueue"):
 		transition(method, "Active")
 		method.save(ignore_permissions=True)
+		convert_team(team)
 
 	frappe.db.commit()
 	return {"balance": credits.get_balance(team)["balance"]}
