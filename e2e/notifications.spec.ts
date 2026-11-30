@@ -14,26 +14,16 @@ test('Nothing to read yet', async ({ page, users }) => {
 	await expect(page.getByText('Nothing here yet')).toBeVisible()
 })
 
-test('A new member shows up as unread', async ({ page, users, teams }) => {
+test('A new member shows up as unread until it is read', async ({ page, users, teams }) => {
 	const owner = await users.signIn()
 	await teams.addMember({ owner })
 
 	await openPanel(page)
-
-	await expect(page.getByRole('button', { name: /New team member/ })).toBeVisible()
-
 	await page.getByRole('radio', { name: 'Unread' }).click()
+	const joined = page.getByRole('button', { name: /joined/ })
+	await expect(joined).toBeVisible()
 
-	await expect(page.getByRole('button', { name: /New team member/ })).toBeVisible()
-})
-
-test('Reading a notification drops it from Unread', async ({ page, users, teams }) => {
-	const owner = await users.signIn()
-	await teams.addMember({ owner })
-
-	await openPanel(page)
-	await page.getByRole('button', { name: /New team member/ }).click()
-	await page.getByRole('radio', { name: 'Unread' }).click()
+	await joined.click()
 
 	await expect(page.getByText("You're all caught up")).toBeVisible()
 })

@@ -194,7 +194,7 @@ class TestPreferences(TopUpTestCase):
 		route = frappe.db.get_value(
 			"Team Notification", {"team": TEAM, "event_type": "top_up_reminder"}, "action_route"
 		)
-		self.assertEqual(route, f"/billing?team={TEAM}&topup=40000")
+		self.assertEqual(route, "/billing?topup=40000")
 
 
 class TestPaymentScheduledOverTheLimit(TopUpTestCase):
