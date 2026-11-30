@@ -1,0 +1,395 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:month",
+ "creation": "2026-11-29 12:00:00.000000",
+ "description": "The billing figures of one month, written by a daily job. The home dashboards read them, so each figure has one value everywhere and can be compared with the month before.",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "month",
+  "recorded_at",
+  "column_break_meta",
+  "month_closed_on",
+  "has_month_figures",
+  "has_month_end_state",
+  "section_month",
+  "billed",
+  "cash_collected",
+  "paid_by_free_credit",
+  "held",
+  "held_invoices",
+  "waived",
+  "column_break_month",
+  "paying_customers",
+  "first_payments",
+  "failed_invoices",
+  "payment_success_percent",
+  "top_customers_share_percent",
+  "unpriced_usd",
+  "section_state",
+  "mrr",
+  "customers_who_pay",
+  "with_payment_method",
+  "outstanding",
+  "overdue",
+  "overdue_invoices",
+  "invoices_on_hold",
+  "mandates_to_reauthorise",
+  "column_break_state",
+  "bought_credit_left",
+  "free_credit_left",
+  "free_expiring_in_30_days",
+  "free_expiring_share_percent",
+  "free_expiring_in_60_days",
+  "teams_on_free_credit",
+  "metal_cost",
+  "idle_cost",
+  "list_value",
+  "paying_list_value",
+  "margin_at_list",
+  "actual_margin",
+  "currency"
+ ],
+ "fields": [
+  {
+   "fieldname": "month",
+   "fieldtype": "Date",
+   "label": "Month",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "read_only": 1,
+   "description": "The first day of the month."
+  },
+  {
+   "fieldname": "recorded_at",
+   "fieldtype": "Datetime",
+   "label": "Recorded At",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "When the daily job last wrote this row."
+  },
+  {
+   "fieldname": "column_break_meta",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "month_closed_on",
+   "fieldtype": "Date",
+   "label": "Month Figures Frozen On",
+   "read_only": 1,
+   "description": "From this day the month figures no longer change. Empty while the job still updates them."
+  },
+  {
+   "fieldname": "has_month_figures",
+   "fieldtype": "Check",
+   "label": "Has Month Figures",
+   "read_only": 1,
+   "description": "Set when the job wrote the month figures. A dashboard reads only these months, so a month with no figures does not count as 0."
+  },
+  {
+   "fieldname": "has_month_end_state",
+   "fieldtype": "Check",
+   "label": "Has Month End State",
+   "read_only": 1,
+   "description": "Set when the job wrote the month end state."
+  },
+  {
+   "fieldname": "section_month",
+   "fieldtype": "Section Break",
+   "label": "Month Figures",
+   "description": "The month's invoices. Updated until the 10th of the next month, so late payments count."
+  },
+  {
+   "fieldname": "billed",
+   "fieldtype": "Currency",
+   "label": "Billed",
+   "read_only": 1,
+   "description": "Revenue billed for the month, before tax, in INR. Internal teams and waived invoices are left out.",
+   "options": "currency",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cash_collected",
+   "fieldtype": "Currency",
+   "label": "Cash Collected",
+   "read_only": 1,
+   "description": "Card, UPI and bought credit paid on the month's invoices.",
+   "options": "currency",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "paid_by_free_credit",
+   "fieldtype": "Currency",
+   "label": "Paid by Free Credit",
+   "read_only": 1,
+   "description": "Promotional credit spent on the month's invoices. No cash comes in for it.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "held",
+   "fieldtype": "Currency",
+   "label": "Held",
+   "read_only": 1,
+   "description": "Amount of the month's invoices held for billing details, an accounting sync or a GSTIN.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "held_invoices",
+   "fieldtype": "Int",
+   "label": "Held Invoices",
+   "read_only": 1
+  },
+  {
+   "fieldname": "waived",
+   "fieldtype": "Currency",
+   "label": "Waived",
+   "read_only": 1,
+   "description": "What our own teams used in the month. Waived, never collected.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "column_break_month",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "paying_customers",
+   "fieldtype": "Int",
+   "label": "Paying Customers",
+   "read_only": 1,
+   "description": "Teams that paid cash on the month's invoices."
+  },
+  {
+   "fieldname": "first_payments",
+   "fieldtype": "Int",
+   "label": "First Payments",
+   "read_only": 1,
+   "description": "Paying customers that paid cash for the first time."
+  },
+  {
+   "fieldname": "failed_invoices",
+   "fieldtype": "Int",
+   "label": "Failed Invoices",
+   "read_only": 1,
+   "description": "Teams whose invoice for the month failed to generate."
+  },
+  {
+   "fieldname": "payment_success_percent",
+   "fieldtype": "Percent",
+   "label": "Payment Success",
+   "read_only": 1,
+   "description": "Captured payment attempts out of all attempts started in the month."
+  },
+  {
+   "fieldname": "top_customers_share_percent",
+   "fieldtype": "Percent",
+   "label": "Top 5 Customers' Share",
+   "read_only": 1,
+   "description": "Share of billed revenue from the 5 largest teams."
+  },
+  {
+   "fieldname": "unpriced_usd",
+   "fieldtype": "Check",
+   "label": "USD Not Priced",
+   "read_only": 1,
+   "description": "Set when the month had USD revenue and no USD to INR rate. That revenue counts as 0."
+  },
+  {
+   "fieldname": "section_state",
+   "fieldtype": "Section Break",
+   "label": "Month End State",
+   "description": "The state at the end of the month. Updated every day while the month is open."
+  },
+  {
+   "fieldname": "mrr",
+   "fieldtype": "Currency",
+   "label": "MRR",
+   "read_only": 1,
+   "description": "What every enabled subscription of an external team bills a month, at its locked rate.",
+   "options": "currency",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "customers_who_pay",
+   "fieldtype": "Int",
+   "label": "Customers Who Pay",
+   "read_only": 1,
+   "description": "Teams that own a server they pay for."
+  },
+  {
+   "fieldname": "with_payment_method",
+   "fieldtype": "Int",
+   "label": "With a Payment Method",
+   "read_only": 1,
+   "description": "External teams with an active card or UPI mandate."
+  },
+  {
+   "fieldname": "outstanding",
+   "fieldtype": "Currency",
+   "label": "Outstanding",
+   "read_only": 1,
+   "description": "What customers still owe, after credit.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "overdue",
+   "fieldtype": "Currency",
+   "label": "Overdue",
+   "read_only": 1,
+   "description": "The part of Outstanding that is past its due date.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "overdue_invoices",
+   "fieldtype": "Int",
+   "label": "Overdue Invoices",
+   "read_only": 1
+  },
+  {
+   "fieldname": "invoices_on_hold",
+   "fieldtype": "Int",
+   "label": "Invoices on Hold",
+   "read_only": 1
+  },
+  {
+   "fieldname": "mandates_to_reauthorise",
+   "fieldtype": "Int",
+   "label": "Mandates to Reauthorise",
+   "read_only": 1,
+   "description": "Active payment methods that need a new consent from the customer."
+  },
+  {
+   "fieldname": "column_break_state",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "bought_credit_left",
+   "fieldtype": "Currency",
+   "label": "Bought Credit Left",
+   "read_only": 1,
+   "description": "Credit customers paid for and did not spend.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "free_credit_left",
+   "fieldtype": "Currency",
+   "label": "Free Credit Left",
+   "read_only": 1,
+   "description": "Promotional credit still in customers' wallets.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "free_expiring_in_30_days",
+   "fieldtype": "Currency",
+   "label": "Free Credit Expiring in 30 Days",
+   "read_only": 1,
+   "options": "currency"
+  },
+  {
+   "fieldname": "free_expiring_share_percent",
+   "fieldtype": "Percent",
+   "label": "Free Credit Expiring in 30 Days (Share)",
+   "read_only": 1,
+   "description": "Free credit that expires in 30 days, out of all free credit left."
+  },
+  {
+   "fieldname": "free_expiring_in_60_days",
+   "fieldtype": "Currency",
+   "label": "Free Credit Expiring in 60 Days",
+   "read_only": 1,
+   "options": "currency"
+  },
+  {
+   "fieldname": "teams_on_free_credit",
+   "fieldtype": "Int",
+   "label": "Teams on Free Credit",
+   "read_only": 1
+  },
+  {
+   "fieldname": "metal_cost",
+   "fieldtype": "Currency",
+   "label": "Bare Metal Cost",
+   "read_only": 1,
+   "description": "The monthly cost of the active bare metal machines.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "idle_cost",
+   "fieldtype": "Currency",
+   "label": "Idle Bare Metal",
+   "read_only": 1,
+   "description": "The part of the bare metal cost that no server holds.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "list_value",
+   "fieldtype": "Currency",
+   "label": "List Value",
+   "read_only": 1,
+   "description": "What every live server bills a month at its rate, paid or not.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "paying_list_value",
+   "fieldtype": "Currency",
+   "label": "Paying List Value",
+   "read_only": 1,
+   "description": "The list value of servers that customers pay for.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "margin_at_list",
+   "fieldtype": "Currency",
+   "label": "Margin at List Price",
+   "read_only": 1,
+   "description": "List value minus the bare metal cost.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "actual_margin",
+   "fieldtype": "Currency",
+   "label": "Profit or Loss per Month",
+   "read_only": 1,
+   "description": "Paying list value minus the bare metal cost. Below 0 is a loss.",
+   "options": "currency",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "default": "INR",
+   "read_only": 1,
+   "hidden": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-29 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Billing",
+ "name": "Billing Month Snapshot",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 1,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "sort_field": "month",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

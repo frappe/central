@@ -4,6 +4,7 @@
 import frappe
 from frappe.utils import add_days, add_months, flt, getdate, today
 
+from central.billing.catalog.subscriptions import active_segments
 from central.billing.doctype.invoice.invoice import UNSETTLED, owed_filters
 from central.billing.report._economics import BilledMonth, to_inr
 from central.billing.report._inventory import FUNDING_CLASSES, PAID, Inventory
@@ -35,12 +36,13 @@ def month_figures(month=None) -> dict:
 	billed = BilledMonth({"month": month} if month else {})
 	previous = BilledMonth({"month": add_months(billed.start, -1)})
 	internal = internal_teams()
-	invoices = _invoices(billed.start)
+	invoices = month_invoices(billed.start)
 	return {
 		"month": str(billed.start),
 		"headline": headline(billed, invoices, internal),
-		"previous": headline(previous, _invoices(previous.start), internal),
+		"previous": headline(previous, month_invoices(previous.start), internal),
 		"customers": customers(billed, invoices, internal),
+		"mrr": mrr(internal),
 		"credit": credit(internal),
 		"collections": collections(),
 		"services": services(billed, internal),
@@ -84,10 +86,19 @@ def customers(billed: BilledMonth, invoices: list, internal: set) -> dict:
 	return {
 		"paying": len(payers),
 		"first_payments": len(payers - _paid_before(payers, billed.start)),
-		"with_payment_method": _teams_with_a_payment_method(internal),
+		"with_payment_method": teams_with_a_payment_method(internal),
 		"payment_success_percent": _payment_success(billed.start, billed.end),
 		"top_customers_share_percent": _top_customers_share(billed),
+		"failed_invoices": frappe.db.count(
+			"Billing Run Team", {"period_end": billed.end, "outcome": "Failed"}
+		),
 	}
+
+
+def mrr(internal: set) -> float:
+	"""What every open segment of an enabled subscription of an external team bills a month, in INR."""
+	segments = active_segments({"enabled": 1})
+	return flt(sum(_inr(s.locked_rate, s.currency) for s in segments if s.team not in internal), 2)
 
 
 def credit(internal: set) -> dict:
@@ -197,6 +208,7 @@ def margins(inventory: Inventory) -> dict:
 	revenue = by_funding[PAID]["list_value"]
 	return _rounded(
 		{
+			"customers_who_pay": _count_paying_teams(inventory),
 			"metal_cost": metal_cost,
 			"idle_cost": idle_cost,
 			"list_value": list_value,
@@ -208,7 +220,11 @@ def margins(inventory: Inventory) -> dict:
 	)
 
 
-def _invoices(month) -> list:
+def _count_paying_teams(inventory: Inventory) -> int:
+	return len({server.team for server in inventory.servers if server.funding == PAID})
+
+
+def month_invoices(month) -> list:
 	return frappe.get_all(
 		"Invoice",
 		filters={"invoice_type": "Billable", "status": ["!=", "Cancelled"], "period_start": month},
@@ -235,7 +251,7 @@ def _paid_before(teams: set, month) -> set:
 	)
 
 
-def _teams_with_a_payment_method(internal: set) -> int:
+def teams_with_a_payment_method(internal: set) -> int:
 	teams = frappe.get_all("Payment Method", filters={"status": "Active"}, pluck="team", distinct=True)
 	return len(set(teams) - internal)
 
