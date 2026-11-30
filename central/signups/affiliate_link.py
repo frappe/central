@@ -11,6 +11,7 @@ from werkzeug.wrappers import Response
 from central.site_provisioning import first_touch
 
 COOKIE_NAME = "central_affiliate"
+DEFAULT_COOKIE_DAYS = 30
 LINK_PATH = re.compile(r"r/([a-z0-9]{1,32})", re.IGNORECASE)
 CAMPAIGN_FIELDS = ("utm_source", "utm_medium", "utm_campaign")
 # Frappe URL-encodes the cookie, which can triple a value. This keeps it under the 4 KB browser limit.
@@ -92,13 +93,10 @@ def is_person_clicking() -> bool:
 @rate_limit(limit=CLICKS_PER_HOUR, seconds=60 * 60)
 def remember_visit(visit: dict) -> None:
 	"""Keep the visit in the browser. A newer click replaces an older one."""
-	days = get_cookie_days()
-	if days <= 0:
-		return
-
 	# Frappe URL-encodes the value when it sends the cookie.
 	value = json.dumps(visit, separators=(",", ":"))
-	frappe.local.cookie_manager.set_cookie(COOKIE_NAME, value, max_age=days * 24 * 60 * 60, httponly=True)
+	max_age = get_cookie_days() * 24 * 60 * 60
+	frappe.local.cookie_manager.set_cookie(COOKIE_NAME, value, max_age=max_age, httponly=True)
 
 
 def get_signup_url(product: str | None) -> str:
@@ -167,14 +165,7 @@ def forget_referral() -> None:
 
 
 def get_cookie_days() -> int:
-	return cint(frappe.db.get_single_value("Central Settings", "affiliate_cookie_days"))
-
-
-def ensure_cookie_days() -> None:
-	"""Seed Affiliate Cookie Days when it was never stored. A saved Single does not take a new
-	field's default, and a fresh install skips patches. A stored value, even 0, is kept."""
-	if "affiliate_cookie_days" in frappe.db.get_singles_dict("Central Settings"):
-		return
-
-	default = frappe.get_meta("Central Settings").get_field("affiliate_cookie_days").default
-	frappe.db.set_single_value("Central Settings", "affiliate_cookie_days", cint(default))
+	"""Affiliate Cookie Days from Central Settings. 0, the value of a field never set, uses the default."""
+	return (
+		cint(frappe.db.get_single_value("Central Settings", "affiliate_cookie_days")) or DEFAULT_COOKIE_DAYS
+	)
