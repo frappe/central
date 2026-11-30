@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 
 from central.api.pilot import pilot_credential_auth
 from central.iam import can
@@ -51,6 +52,7 @@ def get_active_providers() -> dict[str, str | None]:
 
 # nosemgrep: guest-whitelisted-method -- the provider sends the browser here; the code only goes to the site's team.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=60, seconds=60)
 def callback(
 	state: str | None = None,
 	code: str | None = None,

@@ -2,6 +2,7 @@ from urllib.parse import urlencode
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 
 
 @frappe.whitelist(methods=["GET"])
@@ -16,6 +17,7 @@ def get_bench_link(server: str, team: str | None = None) -> dict:
 
 # nosemgrep: guest-whitelisted-method -- a guest only gets the dashboard link, which signs them in first.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=30, seconds=60, user_based=True)
 def open_bench(pilot: str) -> None:
 	"""Send the browser straight into the bench whose Pilot audience is `pilot`.
 
