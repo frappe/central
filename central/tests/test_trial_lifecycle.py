@@ -234,6 +234,27 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		self.assertEqual(self.sent_events(), ["trial_unopened"])
 
+	def test_a_product_sends_its_tips_and_check_in_on_their_days_once_each(self):
+		product = frappe.get_doc(
+			{
+				"doctype": "Product",
+				"product_key": "raven-tips",
+				"title": "Raven",
+				"signup_app": "raven",
+				"email_notes": [
+					{"event_type": "trial_tips", "send_on_day": 3, "note": "Create a channel."},
+					{"event_type": "trial_check_in", "send_on_day": 7, "note": "Reply if you need help."},
+				],
+			}
+		).insert()
+		self.site().db_set(
+			{"product": product.name, "ready_at": now_datetime(), "claimed_at": now_datetime()}
+		)
+		for days in range(11):
+			self.run_on(days)
+
+		self.assertEqual(self.sent_events(), ["trial_tips", "trial_check_in"])
+
 	def test_an_opened_site_gets_no_reminder(self):
 		self.site().db_set({"ready_at": now_datetime(), "claimed_at": now_datetime()})
 		self.run_on(1)

@@ -16,6 +16,8 @@ class ProductEmailNote(Document):
 		event_type: DF.Literal[
 			"site_ready",
 			"trial_unopened",
+			"trial_tips",
+			"trial_check_in",
 			"trial_expiring",
 			"trial_ended",
 			"trial_deletion_soon",
@@ -27,6 +29,7 @@ class ProductEmailNote(Document):
 		parent: DF.Data
 		parentfield: DF.Data
 		parenttype: DF.Data
+		send_on_day: DF.Int
 	# end: auto-generated types
 
 	pass
