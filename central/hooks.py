@@ -143,6 +143,7 @@ after_install = [
 	"central.services.doctype.service.service.ensure_services",
 	"central.billing.revenue.public_ipv4_usage.start_on_install",
 	"central.billing.settings.ensure_snapshot_settings",
+	"central.billing.settings.ensure_growth_levels",
 	"central.billing.platform.constraints.ensure_constraints",
 	"central.billing.settings.ensure_welcome_credit_amounts",
 	"central.billing.settings.ensure_minimum_invoice_amounts",
@@ -301,7 +302,8 @@ scheduler_events = {
 		"0 8 1 * *": ["central.billing.revenue.invoicing.draft_monthly_invoices"],
 		# 23:45 IST: the last write of a month is its month-end state.
 		"45 23 * * *": [
-			"central.billing.doctype.billing_month_snapshot.billing_month_snapshot.record_snapshots"
+			"central.billing.doctype.billing_month_snapshot.billing_month_snapshot.record_snapshots",
+			"central.billing.doctype.customer_month.customer_month.record_customer_months",
 		],
 		"*/5 * * * *": [
 			# Credit a recent top-up whose callback and webhook are late.
@@ -370,6 +372,7 @@ after_migrate = [
 	"central.billing.catalog.taxonomy_setup.ensure_catalog_masters",
 	"central.services.doctype.service.service.ensure_services",
 	"central.billing.settings.ensure_snapshot_settings",
+	"central.billing.settings.ensure_growth_levels",
 	"central.billing.platform.constraints.ensure_constraints",
 	"central.billing.gateways.setup.ensure_gateway_records",
 	"central.integrations.email_oauth.setup.ensure_email_oauth_providers",
@@ -389,6 +392,7 @@ before_tests = [
 	"central.billing.catalog.taxonomy_setup.ensure_catalog_masters",
 	"central.services.doctype.service.service.ensure_services",
 	"central.billing.settings.ensure_snapshot_settings",
+	"central.billing.settings.ensure_growth_levels",
 	"central.billing.platform.constraints.ensure_constraints",
 	"central.billing.settings.ensure_welcome_credit_amounts",
 	"central.billing.gateways.setup.ensure_gateway_records",
@@ -485,6 +489,7 @@ _BILLING_TEAM_RECORDS = (
 	"Commitment",
 	"Credit Ledger Entry",
 	"Credit Wallet",
+	"Customer Month",
 	"Entitlement Token",
 	"Gateway Customer",
 	"Invoice",

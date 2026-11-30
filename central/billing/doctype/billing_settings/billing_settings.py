@@ -52,6 +52,7 @@ class BillingSettings(Document):
 		self.validate_one_minimum_per_currency()
 		self.validate_operator_alerts()
 		self.validate_figure_thresholds()
+		self.validate_segment_levels()
 		for row in self.muted_operator_alerts:
 			kinds.validate_mute(row)
 
@@ -147,6 +148,14 @@ class BillingSettings(Document):
 					),
 					title=_("Invalid Status Levels"),
 				)
+
+	def validate_segment_levels(self):
+		"""Large starts above Medium, so every MRR falls in one segment."""
+		if frappe.utils.flt(self.segment_large_from) <= frappe.utils.flt(self.segment_medium_from):
+			frappe.throw(
+				_("Large Customer From must be more than Medium Customer From."),
+				title=_("Invalid Segment Levels"),
+			)
 
 	def validate_one_row_per_currency(self):
 		"""One grant amount per currency — two rows would make the grant ambiguous."""

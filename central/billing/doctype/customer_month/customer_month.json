@@ -1,0 +1,287 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-11-30 12:00:00.000000",
+ "description": "One team's MRR movement and money in one month, written by a daily job. Customers & Growth and the Customer Growth and Customer Lifetime reports read it.",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "team",
+  "month",
+  "recorded_at",
+  "column_break_identity",
+  "movement",
+  "churn_reason",
+  "segment",
+  "first_paid_month",
+  "is_counted_in_growth",
+  "section_mrr",
+  "mrr",
+  "mrr_last_month",
+  "subscriptions",
+  "column_break_mrr",
+  "new_server_mrr",
+  "removed_server_mrr",
+  "upgrade_mrr",
+  "downgrade_mrr",
+  "section_money",
+  "has_month_figures",
+  "month_closed_on",
+  "billed",
+  "cash_paid",
+  "paid_by_free_credit",
+  "column_break_money",
+  "cost",
+  "profit",
+  "currency"
+ ],
+ "fields": [
+  {
+   "fieldname": "team",
+   "fieldtype": "Link",
+   "label": "Team",
+   "options": "Team",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "month",
+   "fieldtype": "Date",
+   "label": "Month",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "The first day of the month."
+  },
+  {
+   "fieldname": "recorded_at",
+   "fieldtype": "Datetime",
+   "label": "Recorded At",
+   "read_only": 1,
+   "description": "When the daily job last wrote this row."
+  },
+  {
+   "fieldname": "column_break_identity",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "movement",
+   "fieldtype": "Select",
+   "label": "Movement",
+   "options": "\nNew\nReactivated\nExpansion\nContraction\nFlat\nChurned",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "How the MRR moved in the month. Reactivated is a team that had MRR in an earlier month, then none, then MRR again."
+  },
+  {
+   "fieldname": "churn_reason",
+   "fieldtype": "Select",
+   "label": "Churn Reason",
+   "options": "\nNon-payment\nCancelled\nPaused",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "depends_on": "eval:doc.movement=='Churned'",
+   "description": "Non-payment when we suspended the team in the month. Paused when every server that billed is paused. Else Cancelled."
+  },
+  {
+   "fieldname": "segment",
+   "fieldtype": "Select",
+   "label": "Segment",
+   "options": "\nSmall\nMedium\nLarge",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "The size of the team by MRR, from the levels in Billing Settings. A churned team keeps the segment of its MRR last month."
+  },
+  {
+   "fieldname": "first_paid_month",
+   "fieldtype": "Date",
+   "label": "First Paid Month",
+   "read_only": 1,
+   "description": "The cohort: the first month whose invoice the team paid in cash."
+  },
+  {
+   "fieldname": "is_counted_in_growth",
+   "fieldtype": "Check",
+   "label": "Counted in Growth",
+   "read_only": 1,
+   "description": "Set when the MRR at either end of the month reaches the minimum in Billing Settings. Growth percentages count only these teams."
+  },
+  {
+   "fieldname": "section_mrr",
+   "fieldtype": "Section Break",
+   "label": "MRR",
+   "description": "What the team's subscriptions bill a month, in INR. Written every day, so the last write of the month is its end."
+  },
+  {
+   "fieldname": "mrr",
+   "fieldtype": "Currency",
+   "label": "MRR",
+   "options": "currency",
+   "read_only": 1,
+   "description": "At the end of the month, or now for the open month.",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "mrr_last_month",
+   "fieldtype": "Currency",
+   "label": "MRR Last Month",
+   "options": "currency",
+   "read_only": 1,
+   "description": "At the end of the month before."
+  },
+  {
+   "fieldname": "subscriptions",
+   "fieldtype": "Int",
+   "label": "Subscriptions",
+   "read_only": 1,
+   "description": "Open subscriptions at the end of the month, free ones included."
+  },
+  {
+   "fieldname": "column_break_mrr",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "new_server_mrr",
+   "fieldtype": "Currency",
+   "label": "From New Servers",
+   "options": "currency",
+   "read_only": 1,
+   "description": "MRR of subscriptions that opened in the month."
+  },
+  {
+   "fieldname": "removed_server_mrr",
+   "fieldtype": "Currency",
+   "label": "From Removed Servers",
+   "options": "currency",
+   "read_only": 1,
+   "description": "MRR lost to subscriptions that closed in the month, paused ones included."
+  },
+  {
+   "fieldname": "upgrade_mrr",
+   "fieldtype": "Currency",
+   "label": "From Upgrades",
+   "options": "currency",
+   "read_only": 1,
+   "description": "MRR gained by subscriptions that moved to a higher price."
+  },
+  {
+   "fieldname": "downgrade_mrr",
+   "fieldtype": "Currency",
+   "label": "From Downgrades",
+   "options": "currency",
+   "read_only": 1,
+   "description": "MRR lost by subscriptions that moved to a lower price."
+  },
+  {
+   "fieldname": "section_money",
+   "fieldtype": "Section Break",
+   "label": "Money",
+   "description": "The month's invoices. Updated until the 10th of the next month, so late payments count."
+  },
+  {
+   "fieldname": "has_month_figures",
+   "fieldtype": "Check",
+   "label": "Has Month Figures",
+   "read_only": 1,
+   "description": "Set when the job wrote the money of the month. A month with no invoice yet does not count as 0."
+  },
+  {
+   "fieldname": "month_closed_on",
+   "fieldtype": "Date",
+   "label": "Month Closed On",
+   "read_only": 1,
+   "description": "The day the money of the month froze."
+  },
+  {
+   "fieldname": "billed",
+   "fieldtype": "Currency",
+   "label": "Billed",
+   "options": "currency",
+   "read_only": 1,
+   "description": "Revenue billed for the month, before tax. Waived invoices are left out.",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cash_paid",
+   "fieldtype": "Currency",
+   "label": "Cash Paid",
+   "options": "currency",
+   "read_only": 1,
+   "description": "Card, UPI and bought credit paid on the month's invoices."
+  },
+  {
+   "fieldname": "paid_by_free_credit",
+   "fieldtype": "Currency",
+   "label": "Paid by Free Credit",
+   "options": "currency",
+   "read_only": 1,
+   "description": "Promotional credit spent on the month's invoices."
+  },
+  {
+   "fieldname": "column_break_money",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "cost",
+   "fieldtype": "Currency",
+   "label": "Cost",
+   "options": "currency",
+   "read_only": 1,
+   "description": "What the team's servers and metered usage cost us in the month."
+  },
+  {
+   "fieldname": "profit",
+   "fieldtype": "Currency",
+   "label": "Profit",
+   "options": "currency",
+   "read_only": 1,
+   "description": "Billed minus cost. Below 0 is a loss.",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "default": "INR",
+   "read_only": 1,
+   "hidden": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-11-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Billing",
+ "name": "Customer Month",
+ "naming_rule": "By script",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 1,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "search_fields": "team",
+ "title_field": "team",
+ "show_title_field_in_link": 0,
+ "sort_field": "month",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}
