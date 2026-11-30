@@ -29,5 +29,5 @@ export const features: Features = {
 	publicIpv4: window.features?.public_ipv4 ?? false,
 	publicIpv6: window.features?.public_ipv6 ?? false,
 	firewall: window.features?.firewall ?? false,
-	affiliates: window.features?.affiliates ?? true,
+	affiliates: window.features?.affiliates ?? false,
 }

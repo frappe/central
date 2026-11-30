@@ -138,5 +138,3 @@ central.patches.v0_0.rename_metal_servers_to_atlas_hosts
 central.patches.v0_0.repair_resumed_billing_rates
 # Start the monthly billing snapshot that the home dashboards read: closed months' figures and this month's state.
 central.patches.v0_0.backfill_billing_month_snapshots
-# Turn the new Enable Affiliates flag on, since a saved Central Settings does not take a new field's default.
-central.patches.v0_0.seed_enable_affiliates
