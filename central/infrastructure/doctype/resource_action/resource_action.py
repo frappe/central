@@ -142,7 +142,15 @@ class ResourceAction(SystemRecord):
 			first_touch = frappe.db.get_value(
 				"Team",
 				self.team,
-				["utm_source", "utm_medium", "utm_campaign", "referrer", "landing_product"],
+				[
+					"utm_source",
+					"utm_medium",
+					"utm_campaign",
+					"utm_content",
+					"referrer",
+					"landing_product",
+					"affiliate",
+				],
 				as_dict=True,
 			)
 			self.capture_trial_event("trial_requested", region=self.region, **first_touch)
