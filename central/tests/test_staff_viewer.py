@@ -112,6 +112,18 @@ class TestStaffViewer(IntegrationTestCase):
 		self.assertFalse(can(self.staff, self.team.name, "server:view"))
 		self.assertFalse(can(self.staff, self.team.name, "team:edit"))
 
+	def test_staff_read_the_affiliate_that_referred_a_team(self):
+		post = "https://www.youtube.com/watch?v=1"
+		self.team.db_set({"affiliate": "AFF-00001", "utm_content": post})
+
+		for user, visible in ((self.staff, True), (self.owner, False)):
+			with self.subTest(user=user):
+				frappe.set_user(user)
+				team = frappe.get_doc("Team", self.team.name)
+				team.apply_fieldlevel_read_permissions()
+				self.assertEqual(team.affiliate, "AFF-00001" if visible else None)
+				self.assertEqual(team.utm_content, post if visible else None)
+
 	def test_a_member_still_reads_customer_data_fields(self):
 		frappe.set_user(self.owner)
 
