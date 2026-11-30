@@ -44,14 +44,14 @@ class TestAffiliateReferral(IntegrationTestCase):
 		cookie = frappe.local.cookie_manager.cookies.get(COOKIE_NAME)
 		return cookie and cookie["value"]
 
-	def sign_up(self, email: str, cookie: str | None) -> Team:
+	def sign_up(self, email: str, cookie: str | None, attribution: dict | None = None) -> Team:
 		frappe.set_user("Administrator")
 		user = ensure_user(email)
 		headers = {"Cookie": f"{COOKIE_NAME}={quote(cookie)}"} if cookie else {}
 		self.set_request("/api/method/central.api.sites.create_trial_team", headers)
 		frappe.set_user(user)
 		with patch.object(Team, "provision_billing"):
-			return Team.create_for_current_user("Signup")
+			return Team.create_for_current_user("Signup", attribution)
 
 	def set_request(self, path: str, headers: dict, query_string: str = "") -> None:
 		set_request(method="GET", path=path, headers=headers, query_string=query_string)
@@ -65,6 +65,16 @@ class TestAffiliateReferral(IntegrationTestCase):
 		self.assertEqual(team.utm_source, "linkedin")
 		self.assertEqual(team.utm_content, "https://www.linkedin.com/posts/123")
 		self.assertIsNone(team.landing_product)
+
+	def test_link_without_a_product_keeps_the_signups_product(self):
+		frappe.get_doc(
+			{"doctype": "Product", "name": "test-crm", "product_key": "test-crm", "title": "Test CRM"}
+		).db_insert()
+
+		team = self.sign_up("trial@example.com", self.click(), {"landing_product": "test-crm"})
+
+		self.assertEqual(team.affiliate, self.affiliate.name)
+		self.assertEqual(team.landing_product, "test-crm")
 
 	def test_cookie_days_decide_whether_an_old_click_counts(self):
 		# 0 means Affiliate Cookie Days was never set, so a click counts for 30 days.

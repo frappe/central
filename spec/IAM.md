@@ -86,7 +86,7 @@ Desk is for Frappe staff. Customers use the console. Desk access uses Frappe rol
 | Product owners | Role `Product Operator` | Read, write, and create on Product. |
 | Customers | Role `Central User`, without desk access | None. They use the console. |
 
-- `Staff Viewer` has read permission at permission level 0 on Team, Site, and Virtual Machine. It has no write, create, delete, report, export, print, or share permission on them.
+- `Staff Viewer` has read permission at permission level 0 on Team, Site, and Virtual Machine. On Team it also reads permission level 1, which holds `affiliate`, `utm_content`, and `is_staging_trial`. It has no write, create, delete, report, export, print, or share permission on them.
 - `Staff Viewer` has read, write, create, and delete permission on Product and Email OAuth Provider. These DocTypes hold no customer data. The Email OAuth Provider client secret is a Password field, so a `Staff Viewer` can replace it but cannot read it.
 - `Staff Viewer` can use Preview Trial Images on a Product. It has select permission on Region, so it can pick a region in a Link field. It cannot open a Region record.
 - Customer data fields are at permission level 2: Team `owner_user`, `members`, `utm_source`, `utm_medium`, `utm_campaign`, and `referrer`, and Virtual Machine `firewall_rules` and `ssh_keys`. `System Manager` and `Central User` read them. `Staff Viewer` alone does not.

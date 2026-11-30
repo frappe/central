@@ -59,6 +59,9 @@ class Team(TeamLifecycle, Document):
 
 		is_first_team = not frappe.db.exists("Team", {"owner_user": frappe.session.user})
 		referral = get_referral(frappe.session.user) if is_first_team else {}
+		# A link without a product keeps the product the signup arrived with.
+		if not referral.get("landing_product"):
+			referral.pop("landing_product", None)
 		team = frappe.get_doc(
 			{
 				"doctype": "Team",

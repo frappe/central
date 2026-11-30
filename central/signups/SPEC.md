@@ -183,7 +183,7 @@ An affiliate is a user who shares a link to Frappe Cloud. A user joins with the 
 | Record | Field | Meaning |
 |---|---|---|
 | Affiliate | User, Code, Status | Status is Active, Paused or Disabled. The user's switch sets Active or Paused. Only an operator sets Disabled. |
-| Team | Affiliate, UTM Content | The Affiliate who referred the Team, and the post that held the link. Only a System Manager sees Affiliate. |
+| Team | Affiliate, UTM Content | The Affiliate who referred the Team, and the post that held the link. A System Manager and a Staff Viewer see them. |
 | Central Settings | Affiliate Cookie Days | How many days a click counts. 0, which is the value when nobody set it, uses 30. |
 | Central Settings | Enable Affiliates | Off by default. An operator turns it on in Desk to launch the program. When off, the console hides the Affiliate settings tab, sidebar item and page, and Central refuses the affiliate APIs. A link still opens signup, but Central saves no click and gives no new Team an Affiliate. Teams keep the Affiliate they already have. |
 

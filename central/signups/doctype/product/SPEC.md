@@ -150,7 +150,7 @@ Central sends one Pulse event at each signup step with `frappe.utils.telemetry.c
 |---|---|---|
 | `signup_code_sent` | A new email asks for a code | `product` |
 | `signup_verified` | A new email verifies its code and gets an account | `product` |
-| `trial_requested` | Central saves a new trial request. A repeated request with the same key sends nothing. | `product`, `region`, and the Team's [signup attribution](#signup-attribution): `utm_source`, `utm_medium`, `utm_campaign`, `referrer`, `landing_product` |
+| `trial_requested` | Central saves a new trial request. A repeated request with the same key sends nothing. | `product`, `region`, and the Team's [signup attribution](#signup-attribution): `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `referrer`, `landing_product`, `affiliate` |
 | `trial_failed` | The trial's create Resource Action fails or times out | `product`, `status`, `error_code` |
 | `trial_ready` | Central first records that the site answers. See [Readiness](../../../infrastructure/doctype/site/SPEC.md#readiness). | `product`, `seconds_to_ready` |
 | `trial_claimed` | The customer first opens the site | `product` |
@@ -178,4 +178,4 @@ A team created at signup keeps how its owner first found Frappe Cloud. The brows
 | Affiliate | The [affiliate](../../SPEC.md#affiliates) whose link the owner clicked, from the `central_affiliate` cookie |
 | UTM Content | The post that held the affiliate link, an `http` or `https` URL of at most 500 characters |
 
-An affiliate click replaces the product and UTM values the browser remembered. A bad or unknown value is dropped and the team is still created. Join these fields with invoices to measure revenue by campaign. `trial_requested` carries the same fields, so Pulse can split the trial funnel by campaign.
+An affiliate click replaces the UTM values the browser remembered, and the product when its link names one. A bad or unknown value is dropped and the team is still created. Join these fields with invoices to measure revenue by campaign. `trial_requested` carries the same fields, so Pulse can split the trial funnel by campaign.
