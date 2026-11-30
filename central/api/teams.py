@@ -173,7 +173,7 @@ def unsuspend_team(team: str) -> dict[str, Any]:
 
 
 @frappe.whitelist(methods=["POST"])
-def impersonate_team_owner(team: str, reason: str, notify_owner: bool | int = 0) -> dict[str, str]:
+def impersonate_team_owner(team: str, reason: str, notify_owner: bool | int = 1) -> dict[str, str]:
 	"""Operator action: the console address that opens as this team."""
 	url = frappe.get_doc("Team", team).get_impersonation_url(reason, bool(frappe.utils.cint(notify_owner)))
 	return {"url": url}
