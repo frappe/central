@@ -162,13 +162,14 @@ def _role_rank(role: str | None) -> int:
 @frappe.whitelist(methods=["GET"])
 def my_invitations() -> list[dict[str, Any]]:
 	"""Pending, unexpired invitations addressed to the signed-in user — the invitee's
-	inbox. Each carries the inviting team's and the role's labels, because a custom role
-	belongs to the inviting team and the console cannot resolve it."""
+	inbox. Each carries the inviting team's, the role's and the inviter's labels, because the
+	invitee is not in that team yet and the console cannot resolve them."""
 	user = frappe.session.user
 
 	invitation = frappe.qb.DocType("Team Invitation")
 	team = frappe.qb.DocType("Team")
 	role = frappe.qb.DocType("Team Role")
+	inviter = frappe.qb.DocType("User")
 
 	rows = (
 		frappe.qb.from_(invitation)
@@ -176,6 +177,8 @@ def my_invitations() -> list[dict[str, Any]]:
 		.on(team.name == invitation.team)
 		.left_join(role)
 		.on(role.name == invitation.role)
+		.left_join(inviter)
+		.on(inviter.name == invitation.invited_by)
 		.select(
 			invitation.name,
 			invitation.team,
@@ -185,6 +188,7 @@ def my_invitations() -> list[dict[str, Any]]:
 			invitation.creation,
 			team.team_name,
 			role.role_name,
+			inviter.full_name.as_("invited_by_name"),
 		)
 		.where(
 			(invitation.email == user)
@@ -197,6 +201,7 @@ def my_invitations() -> list[dict[str, Any]]:
 	for row in rows:
 		row["team_name"] = row.team_name or row.team
 		row["role_name"] = row.role_name or row.role
+		row["invited_by_name"] = row.invited_by_name or row.invited_by
 
 	return rows
 

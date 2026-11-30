@@ -2,6 +2,7 @@ import { useCall } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import { API, method } from '@/api/methods'
 import { useCapabilities } from '@/composables/useCapabilities'
+import { useFrappeEventListener } from '@/composables/useFrappeRealtime'
 import { useSession } from '@/composables/useSession'
 import { getErrorMessage, reportError, successToast } from '@/lib/feedback'
 import { submitOrThrow } from '@/lib/frappeCall'
@@ -33,11 +34,19 @@ const declineCall = useCall<{ declined: boolean }, { invitation: string }>({
 
 const busy = ref<string>('')
 
+// Several components share this call, so one change reloads it once.
+let reloadTimer: number | undefined
+function scheduleReload(): void {
+	window.clearTimeout(reloadTimer)
+	reloadTimer = window.setTimeout(() => invitationsCall.reload(), 150)
+}
+
 export function useMyInvitations() {
 	// Load on first use (component setup), not at import. Guarded so the shared
 	// singleton fetches once even when several consumers mount together.
 	if (!invitationsCall.data && !invitationsCall.loading)
 		invitationsCall.reload()
+	useFrappeEventListener('my_invitations_changed', scheduleReload)
 
 	const session = useSession()
 	const caps = useCapabilities()
