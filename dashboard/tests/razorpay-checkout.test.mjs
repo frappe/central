@@ -21,6 +21,23 @@ const window = {
 		open() {}
 	},
 }
+// Records the click guard openRazorpayCheckout holds while the sheet is open.
+const styles = new Set()
+const pointerListeners = new Set()
+const document = {
+	// The checkout script is already on the page, so loadScript resolves.
+	querySelector: () => ({}),
+	createElement: () => {
+		const element = { remove: () => styles.delete(element) }
+		return element
+	},
+	head: { append: (element) => styles.add(element) },
+	body: {
+		addEventListener: (_event, listener) => pointerListeners.add(listener),
+		removeEventListener: (_event, listener) =>
+			pointerListeners.delete(listener),
+	},
+}
 const exports = {}
 runInNewContext(
 	typescript.transpileModule(source, {
@@ -29,8 +46,7 @@ runInNewContext(
 	{
 		exports,
 		window,
-		// The checkout script is already on the page, so loadScript resolves.
-		document: { querySelector: () => ({}) },
+		document,
 	},
 )
 const { openRazorpayCheckout } = exports
@@ -84,4 +100,23 @@ test('a retry that succeeds after a failure resolves with the handles', async ()
 			razorpay_signature: 'sig_1',
 		},
 	)
+})
+
+test('the click guard holds while the sheet is open and releases on close', async () => {
+	const { result } = await openSheet()
+	assert.equal(styles.size, 1)
+	assert.equal(pointerListeners.size, 1)
+
+	sheet.options.modal.ondismiss()
+	await assert.rejects(result, { message: 'cancelled' })
+	assert.equal(styles.size, 0)
+	assert.equal(pointerListeners.size, 0)
+})
+
+test('the click guard releases when the payment succeeds', async () => {
+	const { result } = await openSheet()
+	sheet.options.handler({})
+	await result
+	assert.equal(styles.size, 0)
+	assert.equal(pointerListeners.size, 0)
 })
