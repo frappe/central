@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.email.email_body import inline_style_in_html
 from frappe.model.document import Document
-from frappe.utils import add_days, escape_html, formatdate, get_url, nowdate
+from frappe.utils import add_days, cint, escape_html, formatdate, get_url, nowdate
 from frappe.utils.html_utils import sanitize_html
 
 PRODUCT_KEY_PATTERN = re.compile(r"[a-z][a-z0-9-]*")
@@ -21,6 +21,8 @@ FRAPPE_VERSION_PATTERN = re.compile(r"develop|version-[0-9]+(-hotfix)?")
 PRODUCT_EMAILS = (
 	"site_ready",
 	"trial_unopened",
+	"trial_tips",
+	"trial_check_in",
 	"trial_expiring",
 	"trial_ended",
 	"trial_deletion_soon",
@@ -28,6 +30,10 @@ PRODUCT_EMAILS = (
 )
 # The emails that welcome a customer to a new site, which carry the getting started link.
 GETTING_STARTED_EMAILS = ("site_ready", "trial_unopened")
+# The emails whose button opens the site itself.
+SITE_EMAILS = (*GETTING_STARTED_EMAILS, "trial_tips", "trial_check_in")
+# The emails a product sends on a day it chooses, and only when it has a note for them.
+SCHEDULED_EMAILS = ("trial_tips", "trial_check_in")
 
 
 class Product(Document):
@@ -130,6 +136,11 @@ class Product(Document):
 		if not (row.note_html or row.note or "").strip():
 			frappe.throw(_("Write the note for the {0} email.").format(row.event_type))
 
+		if row.event_type not in SCHEDULED_EMAILS:
+			row.send_on_day = 0
+		elif cint(row.send_on_day) < 1:
+			frappe.throw(_("Set the day to send the {0} email.").format(row.event_type))
+
 	def get_email_brand(self) -> dict | None:
 		"""The logo and title for an email header, or None to keep Frappe Cloud's. Both are
 		escaped, because a Product Operator writes them and Jinja does not escape."""
@@ -151,6 +162,11 @@ class Product(Document):
 			"note_html": row.note_html if row else None,
 			"getting_started_url": escape_html(url) if url else None,
 		}
+
+	def get_email_day(self, event_type: str) -> int | None:
+		"""The trial day of a scheduled email, or None when the product has no note for it."""
+		row = next((row for row in self.email_notes if row.event_type == event_type), None)
+		return row.send_on_day if row and event_type in SCHEDULED_EMAILS else None
 
 	def get_plan_notes(self) -> dict[str, str]:
 		"""The note for each plan, by plan name."""
@@ -191,7 +207,7 @@ class Product(Document):
 
 		context = self.get_preview_context()
 		extras = self.get_email_extras(event_type)
-		if event_type in GETTING_STARTED_EMAILS:
+		if event_type in SITE_EMAILS:
 			extras["site_url"] = f"https://{context['context']['address']}{self.landing_route or ''}"
 
 		return render_notification_email(event, context, extras)

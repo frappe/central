@@ -21,10 +21,15 @@ from central.infrastructure.doctype.resource_action.resource_action import PENDI
 from central.infrastructure.doctype.site.site import Site
 from central.notification.engine import queue_event
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
+from central.signups.doctype.product.product import get_email_product
 from central.signups.eligibility import has_active_payment_method
 from central.signups.funnel import capture_trial_event
 
 OPEN_STATES = ("Active", "Ended")
+# The Trial Last Notice values before the warnings, in the order the emails go out.
+EARLY_NOTICES = ("", "unopened", "tips", "check-in")
+# The product emails that go out on a day the product chooses, with their Trial Last Notice.
+SCHEDULED_NOTICES = (("trial_tips", "tips"), ("trial_check_in", "check-in"))
 
 # The states a trial may move to from each state. Converted and Deleted are final.
 TRANSITIONS = {
@@ -246,7 +251,31 @@ class Trial:
 		elif days_left <= self.settings.notice_days:
 			# A second warning goes out on the last day.
 			self.notify("trial_expiring", "last day" if days_left == 1 else "ending")
-		elif self.site.ready_at and not self.site.claimed_at and getdate(self.site.ready_at) < today:
+		else:
+			self.send_early_email(today)
+
+	def send_early_email(self, today) -> None:
+		"""Before the warnings: the unopened reminder, then the product's tips and check-in emails.
+		Each goes out once, in that order, and a later one replaces an earlier one that is due."""
+		sent = self.site.trial_last_notice or ""
+		if sent not in EARLY_NOTICES:
+			return
+
+		product = get_email_product(self.site.product)
+		day = date_diff(today, self.site.creation)
+		for event_type, notice in reversed(SCHEDULED_NOTICES):
+			send_on_day = product.get_email_day(event_type) if product else None
+			if send_on_day and day >= send_on_day:
+				if EARLY_NOTICES.index(sent) < EARLY_NOTICES.index(notice):
+					self.notify(event_type, notice)
+				return
+
+		if (
+			not sent
+			and self.site.ready_at
+			and not self.site.claimed_at
+			and getdate(self.site.ready_at) < today
+		):
 			# One reminder, from the day after the site is ready, to a team that has not opened it.
 			self.notify("trial_unopened", "unopened")
 
