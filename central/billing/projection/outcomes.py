@@ -49,7 +49,7 @@ def derive(team: str, amount: float, currency: str, due_on, today) -> list[frapp
 		*_on_session_mode(team),
 		*_over_silent_threshold(team, amount, currency),
 		*_no_way_to_pay(team, sources),
-		*_mandate_reauth_pending(team),
+		*_mandate_reauth_pending(team, amount),
 		*_credits_shortfall(team, amount, currency, sources),
 		*_expiring_cards(team, due_on),
 	]
@@ -109,9 +109,11 @@ def _no_way_to_pay(team: str, sources: dict) -> list[frappe._dict]:
 	return [finding]
 
 
-def _mandate_reauth_pending(team: str) -> list[frappe._dict]:
-	"""A mandate below the spend limit with GST, until the customer re-consents."""
-	if not mandates.reauth_pending(team):
+def _mandate_reauth_pending(team: str, amount: float) -> list[frappe._dict]:
+	"""A bill above the maximum of a mandate that awaits re-consent.
+
+	The flagged mandate is still charged up to its own maximum, so a smaller bill is not at risk."""
+	if not amount or not mandates.has_reauth_below(team, amount):
 		return []
 	finding = _finding(
 		"mandate_reauth_pending",

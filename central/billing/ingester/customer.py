@@ -209,13 +209,18 @@ def ensure_customer(team: str) -> str | None:
 
 def awaiting_records(team: str) -> bool:
 	"""Whether the team's records should exist but don't yet. Queues their sync if so."""
-	if not is_automatic() or not frappe.db.exists("Billing Profile", team):
-		return False  # in Manual mode an operator sends the records, so nothing waits on them
-	profile = frappe.get_doc("Billing Profile", team)
-	if not is_sync_allowed(profile) or (profile.profile_id and profile.address_id and profile.contact_id):
+	if not is_awaiting_records(team):
 		return False
 	_enqueue(team)
 	return True
+
+
+def is_awaiting_records(team: str) -> bool:
+	"""Whether the team's records should exist but don't yet. Reads only."""
+	if not is_automatic() or not frappe.db.exists("Billing Profile", team):
+		return False  # in Manual mode an operator sends the records, so nothing waits on them
+	profile = frappe.get_doc("Billing Profile", team)
+	return is_sync_allowed(profile) and not (profile.profile_id and profile.address_id and profile.contact_id)
 
 
 def enqueue_for(team: str) -> None:
