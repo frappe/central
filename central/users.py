@@ -103,7 +103,7 @@ def sign_in_with_code(
 	return {"user": name}
 
 
-def create_user(email: str, full_name: str):
+def create_user(email: str, full_name: str, phone: str | None = None):
 	"""Create a Website User whose email is already verified."""
 	_enforce_signup_limit()
 	roles = {CENTRAL_USER_ROLE, frappe.get_single_value("Portal Settings", "default_role")}
@@ -112,6 +112,7 @@ def create_user(email: str, full_name: str):
 			"doctype": "User",
 			"email": email,
 			"first_name": escape_html(full_name),
+			"phone": phone,
 			"enabled": 1,
 			"new_password": random_string(10),
 			"user_type": "Website User",
