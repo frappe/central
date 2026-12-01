@@ -26,6 +26,8 @@ from central.signups.eligibility import has_active_payment_method
 from central.signups.funnel import capture_trial_event
 
 OPEN_STATES = ("Active", "Ended")
+# Trial emails spell out the month, so 04-12-2026 cannot read as 12 April.
+NOTICE_DATE_FORMAT = "d MMMM yyyy"
 # The Trial Last Notice values before the warnings, in the order the emails go out.
 EARLY_NOTICES = ("", "unopened", "tips", "check-in")
 # The product emails that go out on a day the product chooses, with their Trial Last Notice.
@@ -541,8 +543,8 @@ class Trial:
 		return {
 			"address": self.address,
 			"product": get_product_branding(self.site.product)["product_title"],
-			"ends_on": formatdate(self.site.trial_ends_on),
-			"deletes_on": formatdate(deletes_on) if deletes_on else "",
+			"ends_on": formatdate(self.site.trial_ends_on, NOTICE_DATE_FORMAT),
+			"deletes_on": formatdate(deletes_on, NOTICE_DATE_FORMAT) if deletes_on else "",
 			"days_left": date_diff(self.site.trial_ends_on, nowdate()),
 			"product_key": self.site.product,
 		}
