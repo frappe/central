@@ -334,7 +334,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Collections",
-   "link_count": 8,
+   "link_count": 9,
    "onboard": 0,
    "type": "Card Break"
   },
@@ -360,6 +360,18 @@
    "link_type": "Report",
    "onboard": 0,
    "report_ref_doctype": "Invoice",
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Next Run Preview",
+   "link_count": 0,
+   "link_to": "Next Run Preview",
+   "link_type": "Report",
+   "onboard": 0,
+   "report_ref_doctype": "Billing Projection Summary",
    "type": "Link"
   },
   {
@@ -582,7 +594,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-01 12:00:00.000000",
+ "modified": "2026-12-01 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing",

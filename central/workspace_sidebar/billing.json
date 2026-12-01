@@ -902,6 +902,18 @@
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
+   "label": "Next Run Preview",
+   "link_to": "Next Run Preview",
+   "link_type": "Report",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
    "label": "Failed Payments",
    "link_to": "Failed Payments",
    "link_type": "Report",
@@ -1199,7 +1211,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-01 12:00:00.000000",
+ "modified": "2026-12-01 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing",
