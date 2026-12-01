@@ -60,7 +60,9 @@
 	}
 
 	.fc-btn {
-		@apply mt-6 inline-block rounded-lg px-2 py-1.5 [text-decoration:none];
+		@apply mt-6 inline-block rounded-lg px-2 py-1.5;
+		/* Frappe's email wrapper underlines every link that is not .btn with !important, which only an inline !important beats. */
+		text-decoration: none !important;
 	}
 
 	.fc-btn-primary {
