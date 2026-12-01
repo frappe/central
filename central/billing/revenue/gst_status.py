@@ -53,17 +53,20 @@ def standing(team: str) -> frappe._dict:
 
 def awaiting_check(team: str) -> bool:
 	"""Whether the team's GSTIN has never been checked. Queues its lookup if so."""
-	if not lookups_enabled():
+	if not is_awaiting_check(team):
 		return False
-	profile = frappe.db.get_value(
-		"Billing Profile", team, ["gstin", "gst_status", "gst_status_retry_after"], as_dict=True
-	)
-	if not profile or not profile.gstin or profile.gst_status:
-		return False
-	retry_after = profile.gst_status_retry_after
+	retry_after = frappe.db.get_value("Billing Profile", team, "gst_status_retry_after")
 	if not retry_after or frappe.utils.get_datetime(retry_after) <= frappe.utils.now_datetime():
 		_enqueue_refresh(team)
 	return True
+
+
+def is_awaiting_check(team: str) -> bool:
+	"""Whether the team's GSTIN has never been checked. Reads only."""
+	if not lookups_enabled():
+		return False
+	profile = frappe.db.get_value("Billing Profile", team, ["gstin", "gst_status"], as_dict=True)
+	return bool(profile and profile.gstin and not profile.gst_status)
 
 
 def store(team: str, gstin: str, details: dict) -> None:

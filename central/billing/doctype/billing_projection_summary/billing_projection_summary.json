@@ -9,7 +9,7 @@
  "engine": "InnoDB",
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-08-07 00:00:00.000000",
+ "modified": "2026-12-01 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Projection Summary",
@@ -130,6 +130,39 @@
    "fieldname": "paid_on_time",
    "fieldtype": "Data",
    "label": "Paid On Time"
+  },
+  {
+   "fieldname": "section_break_next_run",
+   "fieldtype": "Section Break",
+   "label": "Next Run"
+  },
+  {
+   "description": "What the next billing run does with this team's bill. Set on next run preview batches only.",
+   "fieldname": "next_run",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Next Run",
+   "options": "\nNothing to Bill\nBelow Minimum\nHeld\nCredit Covers It\nWill Fail\nWill Charge",
+   "read_only": 1
+  },
+  {
+   "fieldname": "next_run_reason",
+   "fieldtype": "Small Text",
+   "label": "Next Run Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_next_run",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "What the run asks the payment method for, after credit.",
+   "fieldname": "to_charge",
+   "fieldtype": "Currency",
+   "label": "To Charge",
+   "options": "currency",
+   "read_only": 1
   }
  ],
  "field_order": [
@@ -150,6 +183,11 @@
   "column_break_dates",
   "due_on",
   "suspends_on",
-  "paid_on_time"
+  "paid_on_time",
+  "section_break_next_run",
+  "next_run",
+  "next_run_reason",
+  "column_break_next_run",
+  "to_charge"
  ]
 }
