@@ -225,6 +225,8 @@ class Product(Document):
 		)
 
 	def get_preview_context(self) -> dict:
+		from central.signups.trial import NOTICE_DATE_FORMAT
+
 		address = (
 			f"acme.{frappe.db.get_value('Region', {'status': 'Active'}, 'proxy_domain') or 'example.com'}"
 		)
@@ -237,8 +239,8 @@ class Product(Document):
 			"context": {
 				"product": self.title,
 				"address": address,
-				"ends_on": formatdate(add_days(nowdate(), 3)),
-				"deletes_on": formatdate(add_days(nowdate(), 17)),
+				"ends_on": formatdate(add_days(nowdate(), 3), NOTICE_DATE_FORMAT),
+				"deletes_on": formatdate(add_days(nowdate(), 17), NOTICE_DATE_FORMAT),
 				"days_left": 3,
 			},
 		}
