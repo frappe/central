@@ -165,6 +165,7 @@ SHAPE_DETAILS: tuple[tuple[str, Callable[[ServerShape], str]], ...] = (
 )
 
 CONSOLE = EventKind("console_opened", "access", "server:console")
+KERNEL_CHANGED = EventKind("kernel_changed", "configuration", "server:view")
 
 
 class Sentence(NamedTuple):
@@ -199,6 +200,9 @@ SENTENCES = {
 	"server.renamed": Sentence(N_("{actor} renamed {resource}"), N_("{resource} was renamed")),
 	"server.updated": Sentence(
 		N_("{actor} changed settings on {resource}"), N_("Settings on {resource} changed")
+	),
+	"server.kernel_changed": Sentence(
+		N_("{actor} changed the kernel of {resource}"), N_("The kernel of {resource} changed")
 	),
 	"server.ssh_keys_changed": Sentence(
 		N_("{actor} changed the SSH keys that can sign in to {resource}"),

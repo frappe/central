@@ -537,3 +537,11 @@ The server Settings tab and the operator's Desk Rescue mode action read the two 
 Changing the selection requires both `server:power` and `server:console` on the server, and the existing server-access restriction applies to trials. The selection takes effect at the next cold boot. Start or restart remains a separate action. Enabling rescue can wake a sleeping server. Repairs modify the original disk; take a snapshot first.
 
 CPU or memory resizing is refused before power changes while rescue is selected or active. Disk-only growth remains available unless the VM is in rescue with idle shutdown configured: Central cannot complete its required idle-setting update in that state, so it refuses before growing the disk. Leave rescue and boot normally before that resize.
+
+## Kernel
+
+The server Settings tab shows the kernel that the server boots and lets a user boot another one. Central reads `kernel_id` and `architecture` from the Atlas VM, and lists the region's kernels for that architecture with `GET /kernels`. Central does not store the kernel.
+
+Changing the kernel requires both `server:power` and `server:console` on the server, the same as rescue mode, and the free-trial server-access restriction applies. Central refuses a kernel that the region does not list for the server's architecture, and the kernel the server already boots. It then calls `POST /virtual-machines/{id}/actions/change-kernel`, and records a `server.kernel_changed` activity event with the old and new kernel titles.
+
+Atlas restarts the server at once. The restart is a cold boot, so the server loses its memory state, and a sleeping server loses its sleep checkpoint. Atlas refuses the change while the server is stopped or rescue mode is enabled, so the console disables the action in those states. The guest needs the matching `linux-modules-<version>` package before the change, or it cannot load kernel modules. The dialog shows the commands that install this package and hold it with `apt-mark hold`, so that apt cleanup does not remove it. The version comes from the kernel title. When the title has no version, the dialog shows commands that use `uname -r` and that the user runs after the restart. When the Atlas reply is lost, Central does not retry. The user refreshes the page to see the kernel the server boots.
