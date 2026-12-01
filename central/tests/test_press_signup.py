@@ -30,6 +30,9 @@ class TestPressSignup(IntegrationTestCase):
 		self.enqueue = self.enterContext(patch("central.signups.press_signup.frappe.enqueue"))
 		# The press server's IP says nothing about the customer, so billing must not follow it.
 		self.enterContext(patch("central.geo.get_country_from_ip", return_value="United States"))
+		# A test has no HTTP request, so it has no login manager to sign the user in with.
+		login_manager = self.enterContext(patch("frappe.local.login_manager", create=True))
+		login_manager.login_as.side_effect = frappe.set_user
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
