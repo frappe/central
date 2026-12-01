@@ -47,13 +47,15 @@ def create_trial_site(team: str | None, subdomain: str, request_key: str, produc
 	)
 
 
-def create_trial_team(user: str, attribution: dict | None = None, team: str | None = None) -> str:
+def create_trial_team(
+	user: str, attribution: dict | None = None, team: str | None = None, country: str | None = None
+) -> str:
 	"""The team the trial funnel starts the site in.
 
 	1. `team`, the console's current team, when the user can create servers there.
 	2. Else the first other team where the user can.
 	3. Else a new team owned by the user. The funnel cannot ask for a name, so it is named
-	   after the user, and it skips the console's onboarding."""
+	   after the user, and it skips the console's onboarding. `country` seeds its billing."""
 	if team and can(user, team, "server:create"):
 		return team
 	for name in get_user_team_names(user):
@@ -63,7 +65,7 @@ def create_trial_team(user: str, attribution: dict | None = None, team: str | No
 	full_name = frappe.db.get_value("User", user, "full_name") or user
 	team_name = _("{0}'s Team").format(full_name)
 
-	team = Team.create_for_current_user(team_name, first_touch(**(attribution or {})))
+	team = Team.create_for_current_user(team_name, first_touch(**(attribution or {})), country)
 	# The product's app onboards a trial team, so the console's steps start skipped.
 	team.skip_onboarding()
 	return team.name
