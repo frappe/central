@@ -176,6 +176,40 @@ When a stop, a terminate, or the conversion job fails, Central writes the reason
 
 `central.signups.alerts.alert_failed_signups` runs every hour. When a signup site creation became Failed or Timed Out in the last hour, it sends one message that lists them, through the operator alert channel in Billing Settings (Raven, or email as a fallback). A signup should never fail, so one failure is enough. The check adds nothing to the signup path.
 
+## Signups from Frappe Cloud v1
+
+Frappe Cloud v1 (press) can hand a signup to Central after it has verified the email with its own code. Press decides which signups to hand over, for example ERPNext signups from India. Central creates the user and the trial team, and the browser continues on the product's site onboarding page. The customer does not get a second code.
+
+### Configuration
+
+Set the same random secret in Central Settings, **Press Signup Token**, and in press. When the field is empty, Central refuses every handoff.
+
+### Operation
+
+1. On its account setup step, press sends `POST /api/method/central.api.signups.create_press_signup` with the secret in the `X-Press-Token` header.
+2. Central makes the user, or uses the existing enabled user with that email, and returns a `login_url`.
+3. Press sends the browser to `login_url`. The link works once, for 2 minutes. It signs the user in and makes the trial team as that user (`create_trial_team`). A new team gets its billing currency from `country`, not from an IP address. The team has Landing Product `product` and UTM Source `frappe-cloud-v1`. The link then opens `/dashboard/onboarding/site?product=<product>`. A used or expired link opens the sign-in page, and the onboarding page makes the team after sign-in.
+4. When `aid` is set, Central sends a Pulse alias in the background, so the visitor's browsing on the product website joins the Central team.
+
+| Field | Required | Example |
+|---|---|---|
+| `email` | Yes | `asha@example.com` |
+| `first_name` | Yes | `Asha` |
+| `last_name` | No | `Rao` |
+| `country` | Yes | `India`, a Country name |
+| `product` | Yes | `erpnext`, an enabled Product |
+| `phone` | No | `+91-9876543210`, kept in the User's Phone field |
+| `aid` | No | `anon_80c8d84d7660c415`, the Pulse anonymous ID |
+
+The response is `{"message": {"user": ..., "login_url": ...}}`.
+
+| Failure | Response |
+|---|---|
+| Missing or wrong token, or an empty setting | `AuthenticationError` (HTTP 401) |
+| Invalid email or country, empty first name, unknown or disabled product | `ValidationError` with a message the customer can read |
+| Disabled user | `ValidationError`: "This account is disabled. Contact support to restore access." |
+| A failed Pulse alias | Nothing for the customer. An Error Log "Pulse alias for press signup failed". |
+
 ## Affiliates
 
 An affiliate is a user who shares a link to Frappe Cloud. A user joins with the switch in Settings, and gets an Affiliate with the ID `AFF-.#####` and a random Code that never changes. The link is `/r/<code>`. An operator stops an Affiliate in Desk by setting its Status to Disabled: the link counts no clicks, and the user cannot turn it on or off. The operator lifts it by setting Paused, and the user turns the link on again. An Affiliate cannot be deleted.
