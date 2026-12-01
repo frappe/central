@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ScrollArea } from 'frappe-ui'
 import { computed } from 'vue'
 import CopyButton from '@/components/common/CopyButton.vue'
 
@@ -28,19 +27,29 @@ function tokenize(line: string): Token[] {
 	for (const match of line.matchAll(TOKEN_PATTERN)) {
 		const start = match.index ?? 0
 		if (start > position)
-			tokens.push({ text: line.slice(position, start), class: '' })
+			tokens.push(...plainTokens(line.slice(position, start)))
 		tokens.push({ text: match[0], class: tokenClass(match) })
 		position = start + match[0].length
 	}
-	if (position < line.length)
-		tokens.push({ text: line.slice(position), class: '' })
+	if (position < line.length) tokens.push(...plainTokens(line.slice(position)))
 	return tokens
+}
+
+// A wrapped line breaks only at spaces, never at the hyphens in a package name.
+function plainTokens(text: string): Token[] {
+	return text
+		.split(/(\s+)/)
+		.filter(Boolean)
+		.map((part) => ({
+			text: part,
+			class: /\s/.test(part) ? '' : 'whitespace-nowrap',
+		}))
 }
 
 function tokenClass(match: RegExpMatchArray): string {
 	if (match[1]) return 'text-ink-gray-5'
 	if (match[2]) return 'text-ink-amber-6'
-	if (match[3]) return 'text-ink-violet-6'
+	if (match[3]) return 'whitespace-nowrap text-ink-violet-6'
 	return 'text-ink-green-6'
 }
 </script>
@@ -55,23 +64,22 @@ function tokenClass(match: RegExpMatchArray): string {
 			<span class="font-mono text-xs text-ink-gray-5">{{ language }}</span>
 			<CopyButton size="sm" :text="code" />
 		</div>
-		<ScrollArea orientation="horizontal">
-			<code
-				class="block whitespace-pre py-3 pr-4 font-mono text-sm leading-6 text-ink-gray-8"
-			>
-				<span v-for="(tokens, index) in lines" :key="index" class="block">
-					<span
-						class="inline-block w-8 select-none pr-3 text-right text-ink-gray-4"
-						aria-hidden="true"
-						>{{ index + 1 }}</span
+		<code class="block py-3 pr-4 font-mono text-sm leading-6 text-ink-gray-8">
+			<span v-for="(tokens, index) in lines" :key="index" class="flex">
+				<span
+					class="w-8 shrink-0 select-none pr-3 text-right text-ink-gray-4"
+					aria-hidden="true"
+					>{{ index + 1 }}</span
+				>
+				<span class="min-w-0 whitespace-pre-wrap break-words"
 					><span
 						v-for="(token, tokenIndex) in tokens"
 						:key="tokenIndex"
 						:class="token.class"
 						>{{ token.text }}</span
-					>
-				</span>
-			</code>
-		</ScrollArea>
+					></span
+				>
+			</span>
+		</code>
 	</div>
 </template>

@@ -137,7 +137,7 @@ async function confirmChange(): Promise<void> {
 		v-model:target="isDialogOpen"
 		:title="__('Change kernel')"
 		:confirm-label="__('Change and restart')"
-		size="3xl"
+		size="2xl"
 		:loading="saving"
 		:error="saveError"
 		:disabled="!selectedKernel || selectedKernel === state?.kernel_id"
