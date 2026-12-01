@@ -136,6 +136,7 @@ Revenue is the pre-tax amount of the Billable invoices of external teams. Cancel
 | Report | Question it answers |
 |---|---|
 | Credit Wallet Movements | What went in and out of each wallet, and why? |
+| Credit Book | How much credit does each wallet hold now, how much of it the team bought, how much is free, and how much free credit expires in 30 and 60 days? Internal teams are left out unless you select **Include internal teams**. The split uses the rule for free credit above, so its totals match Business Summary. |
 | Team Credit Balance | How much credit does each team hold now? |
 | Internal Usage and Waivers | What did our own teams use, and how much was waived? |
 | New Signups | Which teams signed up, and how far did each get: billing profile, payment method, first payment? A first payment is money the customer paid: an invoice paid by the gateway or by paid-in credit, or a credit top-up. Welcome credit alone does not count. |
