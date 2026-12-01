@@ -123,6 +123,7 @@ Revenue is the pre-tax amount of the Billable invoices of external teams. Cancel
 | Report | Question it answers |
 |---|---|
 | AR Collections Aging | How much is still to collect, and how many days past due is it? |
+| Next Run Preview | What will the next billing run do with the bill of each team, from the dry run of 05:00 today? See [Next run preview](#next-run-preview). |
 | Collection Outlook | Which teams are about to be suspended for non-payment, and on what date? |
 | Failed Payments | Which payment attempts failed, and why? |
 | Gateway Payment Success Ratio | What share of attempts succeed on each gateway, month by month? |
@@ -231,3 +232,21 @@ The levels are in Billing Settings > Reports:
 | Large Customer From | ₹25,000 |
 
 The first migrate rebuilds every month from the first subscription change, because the Subscription Change history holds every price a team was on. For a closed month the job cannot tell when a subscription went live. It counts a subscription from its Created change, so a server that was ordered and provisioned later counts from the order. From the first migrate on, the current month counts only enabled subscriptions, the same as the MRR figure.
+
+## Next run preview
+
+Every day at 05:00 IST, a job projects the current month for every team with a subscription. This is a dry run of the billing run on the 1st of the next month. It writes one Billing Projection Batch with Next Run Preview set, and one Billing Projection Summary row for each team. It does not write invoices, charge a payment method or send a notice. The job does not start while the monthly run still has teams to draft or collect, so the report then shows the dry run before it. When there are too many teams to project in the time budget, the job projects a sample, and the report says so.
+
+The report gives each team the first outcome that the run reaches:
+
+| Outcome | Meaning |
+|---|---|
+| Will Fail | The run cannot draft the invoice, for example because the team has no billing currency, or the run cannot charge it, for example because the team has no payment method or the amount is above the limit for a charge without the customer. The reason column tells which. A team that the projection could not rate is also here, with the error. |
+| Held | The run drafts the invoice but holds it for Billing Details, Accounting Sync or GSTIN Check. |
+| Will Charge | The run charges the amount in To Charge to the payment method in Pays With. |
+| Credit Covers It | The wallet pays the full bill. |
+| Below Minimum | The bill is below the minimum invoice amount, so the run skips it. |
+| Nothing to Bill | The team has nothing billable, is an internal team, or gets a cost report only. |
+
+To Charge is the bill less withheld TDS and less the credit that the run draws first, in the same order as the run. The bill uses the usage of the month so far, scaled to the full month.
+

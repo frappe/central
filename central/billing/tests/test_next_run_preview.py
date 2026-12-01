@@ -1,0 +1,109 @@
+# Copyright (c) 2026, Frappe and contributors
+# For license information, please see license.txt
+
+from unittest.mock import patch
+
+import frappe
+
+from central.billing.projection import batch, engine, next_run
+from central.billing.report.next_run_preview import next_run_preview
+from central.billing.revenue import credits
+from central.billing.tests.utils import (
+	BillingTestCase,
+	add_segment,
+	complete_billing_profile,
+	ensure_team,
+	give_team_a_card,
+	make_billing_subscription,
+	make_plan,
+)
+
+READY = "team-next-run-ready"
+UNREADY = "team-next-run-unready"
+BROKEN = "team-next-run-broken"
+PLAN = "bundle-next-run"
+MINIMUM = "central.billing.revenue.invoicing.generate.settings.minimum_invoice_amount"
+
+
+def projection(total=1000.0, currency="INR", invoice_type="Billable"):
+	invoice = {"total": total, "tds_amount": 0, "output_tax_amount": 0, "invoice_type": invoice_type}
+	return {
+		"invoice": invoice if total else None,
+		"currency": currency,
+		"calendar": {"due_on": frappe.utils.add_days(frappe.utils.nowdate(), 30)},
+		"as_of": frappe.utils.nowdate(),
+	}
+
+
+class TestNextRunPreview(BillingTestCase):
+	def setUp(self):
+		super().setUp()
+		make_plan(PLAN)
+		for team in (READY, UNREADY, BROKEN):
+			ensure_team(team)
+			sub = make_billing_subscription(team, "ap-south-1", PLAN, billing_cycle="Monthly")
+			add_segment(sub, "Created", 1000, "2026-01-01 00:00:00")
+		complete_billing_profile(READY)
+		give_team_a_card(READY)
+		complete_billing_profile(UNREADY)
+		frappe.db.set_value("Billing Profile", UNREADY, "legal_name", None)
+
+	def test_each_team_gets_the_outcome_the_run_reaches_first(self):
+		cases = [
+			("no bill", READY, projection(total=0), next_run.NOTHING_TO_BILL, None),
+			("no currency", READY, projection(currency=None), next_run.WILL_FAIL, None),
+			("below minimum", READY, projection(total=5), next_run.BELOW_MINIMUM, None),
+			("free trial", READY, projection(invoice_type="Cost Report"), next_run.NOTHING_TO_BILL, None),
+			("no billing details", UNREADY, projection(), next_run.HELD, "Billing Details"),
+			("card on file", READY, projection(), next_run.WILL_CHARGE, None),
+		]
+		with patch(MINIMUM, return_value=10):
+			for label, team, projected, expected, reason in cases:
+				with self.subTest(label):
+					result = next_run.outcome(team, projected)
+					self.assertEqual(result["next_run"], expected)
+					if reason:
+						self.assertEqual(result["next_run_reason"], reason)
+
+		# A preview only asks: it never sends the request for billing details.
+		self.assertFalse(frappe.db.exists("Billing Notification Log", {"team": UNREADY}))
+
+	def test_credit_is_drawn_before_the_card_is_asked(self):
+		credits.grant_promotional_credits(READY, 400, "INR")
+		self.assertEqual(next_run.outcome(READY, projection())["to_charge"], 600)
+
+		credits.grant_promotional_credits(READY, 600, "INR")
+		self.assertEqual(next_run.outcome(READY, projection())["next_run"], next_run.CREDIT_COVERS_IT)
+
+	def test_the_report_lists_last_nights_dry_run_worst_first(self):
+		real_project = engine.project
+
+		def project(team, *args, **kwargs):
+			if team == BROKEN:
+				raise frappe.ValidationError("rating failed")
+			return real_project(team, *args, **kwargs)
+
+		doc = frappe.get_doc(
+			{
+				"doctype": "Billing Projection Batch",
+				"as_of": frappe.utils.nowdate(),
+				"period_start": frappe.utils.get_first_day(frappe.utils.nowdate()),
+				"months": 1,
+				"batch_state": "Queued",
+				"is_next_run": 1,
+				"teams_expected": 3,
+			}
+		).insert(ignore_permissions=True)
+		with patch.object(engine, "project", side_effect=project):
+			batch.run_batch(doc.name, teams=[READY, UNREADY, BROKEN])
+
+		_columns, rows, message, _chart, summary = next_run_preview.execute({})
+
+		self.assertEqual(
+			[(row.team, row.next_run) for row in rows],
+			[(BROKEN, next_run.WILL_FAIL), (UNREADY, next_run.HELD), (READY, next_run.WILL_CHARGE)],
+		)
+		self.assertEqual(rows[0].next_run_reason, "rating failed")
+		self.assertIn("for the run on", message)
+		cards = {card["label"]: card["value"] for card in summary}
+		self.assertEqual(cards["To Charge (INR)"], rows[2].to_charge)

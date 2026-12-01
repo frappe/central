@@ -9,7 +9,7 @@
  "engine": "InnoDB",
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-08-07 00:00:00.000000",
+ "modified": "2026-12-01 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Projection Batch",
@@ -81,6 +81,16 @@
    "description": "Projected under this scenario's overrides instead of the live configuration."
   },
   {
+   "default": "0",
+   "description": "The nightly dry run of the next billing run, read by the Next Run Preview report.",
+   "fieldname": "is_next_run",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Next Run Preview",
+   "read_only": 1
+  },
+  {
    "fieldname": "filters",
    "fieldtype": "Code",
    "label": "Filters",
@@ -143,6 +153,7 @@
   "completed_at",
   "section_break_scope",
   "scenario",
+  "is_next_run",
   "filters",
   "column_break_counts",
   "teams_expected",
