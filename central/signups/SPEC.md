@@ -58,7 +58,7 @@ The `Trial` class in `central/signups/trial.py` owns these states. Every change 
 | `trial_unopened` | Once, from the day after the site is ready, when nobody has opened it. Not sent when a warning, a tips or a check-in email is due. |
 | `trial_tips` | Once, on the Send on Day of the product's note, counted from the day the trial starts. Only for a product with a note for it. Not sent when a warning or a check-in email is due. |
 | `trial_check_in` | Once, on the Send on Day of the product's note. Only for a product with a note for it. Not sent when a warning is due. |
-| `trial_expiring` | Trial Notice Days before Trial Ends On, and again on the last day. |
+| `trial_expiring` | Trial Notice Days before Trial Ends On, and again on the last day unless the Product has One Trial Ending Email on. |
 | `trial_ended` | When the stop job has stopped the server, not when the trial ends |
 | `trial_deletion_soon` | Trial Notice Days before Trial Deletes On |
 | `trial_deleted` | When the server is terminated. Its button opens the signup page of the same product. |

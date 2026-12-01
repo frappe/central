@@ -226,6 +226,23 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(self.sent_events(), ["trial_expiring", "trial_expiring"])
 		self.assertEqual(self.site().trial_last_notice, "last day")
 
+	def test_a_product_with_one_trial_ending_email_skips_the_last_day(self):
+		product = frappe.get_doc(
+			{
+				"doctype": "Product",
+				"product_key": "raven-one-warning",
+				"title": "Raven",
+				"signup_app": "raven",
+				"one_trial_warning": 1,
+			}
+		).insert()
+		self.site().db_set("product", product.name)
+		for days in (11, 12, 13):
+			self.run_on(days)
+
+		self.assertEqual(self.sent_events(), ["trial_expiring"])
+		self.assertEqual(self.site().trial_last_notice, "ending")
+
 	def test_trial_emails_spell_out_the_month(self):
 		self.site().db_set({"trial_ends_on": "2026-12-04", "trial_deletes_on": "2026-12-11"})
 		context = trial.Trial(self.site()).get_notice_context()

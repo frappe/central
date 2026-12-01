@@ -56,6 +56,7 @@ class Product(Document):
 		hide_plan_specs: DF.Check
 		landing_route: DF.Data | None
 		logo: DF.AttachImage | None
+		one_trial_warning: DF.Check
 		plan_notes: DF.Table[ProductPlanNote]
 		reply_to: DF.Data | None
 		product_key: DF.Data
