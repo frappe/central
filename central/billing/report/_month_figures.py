@@ -9,7 +9,7 @@ from central.billing.doctype.invoice.invoice import UNSETTLED, owed_filters
 from central.billing.report._economics import BilledMonth, to_inr
 from central.billing.report._inventory import FUNDING_CLASSES, PAID, Inventory
 from central.billing.report._revenue import is_revenue
-from central.billing.revenue.credits import credit_lots
+from central.billing.revenue.credits import credit_lots_by_wallet
 from central.billing.revenue.tax import internal_teams
 
 EXPIRY_WINDOWS = (30, 60)
@@ -31,7 +31,7 @@ def month_figures(month=None) -> dict:
 	"""The figures of the month that holds the date `month`, else of the last closed month, for the Money Update.
 
 	Each figure reuses code a billing report runs: BilledMonth (Service Profitability), the
-	month's invoices, credit_lots, owed_filters (AR Aging) and Inventory (Unit Economics).
+	month's invoices, credit_lots_by_wallet, owed_filters (AR Aging) and Inventory (Unit Economics).
 	Money is INR at the month's report rate. Credit, collections and margins read today's state."""
 	billed = BilledMonth({"month": month} if month else {})
 	previous = BilledMonth({"month": add_months(billed.start, -1)})
@@ -106,30 +106,48 @@ def credit(internal: set) -> dict:
 	figures = {"bought_left": 0.0, "free_left": 0.0}
 	figures.update({f"free_expiring_in_{days}_days": 0.0 for days in EXPIRY_WINDOWS})
 	on_free_credit = set()
-	for wallet in frappe.get_all("Credit Wallet", filters={"balance": [">", 0]}, fields=["team", "currency"]):
-		if wallet.team not in internal and _add_wallet(figures, wallet):
-			on_free_credit.add(wallet.team)
+	wallets = frappe.get_all("Credit Wallet", filters={"balance": [">", 0]}, fields=["team", "currency"])
+	wallets = {(wallet.team, wallet.currency) for wallet in wallets if wallet.team not in internal}
+	lots = credit_lots_by_wallet(list({team for team, _currency in wallets}))
+	for team, currency in wallets:
+		split = credit_split(lots.get((team, currency), []))
+		_add_in_inr(figures, split, currency)
+		if split["free_left"]:
+			on_free_credit.add(team)
 	figures["teams_on_free_credit"] = len(on_free_credit)
 	return _rounded(figures)
 
 
-def _add_wallet(figures: dict, wallet) -> float:
-	"""Add one wallet's lots to `figures` and return its free credit left."""
-	bought, free = [], []
-	for lot in credit_lots(wallet.team, wallet.currency):
-		if _is_spendable(lot):
-			(bought if lot.paid_in else free).append(lot)
-	free_left = sum(lot.remaining for lot in free)
-	figures["bought_left"] += _inr(sum(lot.remaining for lot in bought), wallet.currency)
-	figures["free_left"] += _inr(free_left, wallet.currency)
+def _add_in_inr(figures: dict, split: dict, currency: str) -> None:
+	for field in figures:
+		figures[field] += _inr(split[field], currency)
+
+
+def credit_split(lots: list) -> dict:
+	"""One wallet's spendable credit: bought, free, free that expires within each window, and the next expiry."""
+	spendable = [lot for lot in lots if _is_spendable(lot)]
+	free = [lot for lot in spendable if not lot.paid_in]
+	split = {
+		"bought_left": _left(spendable) - _left(free),
+		"free_left": _left(free),
+		"next_expiry": min(_expiry_dates(free), default=None),
+	}
 	for days in EXPIRY_WINDOWS:
-		figures[f"free_expiring_in_{days}_days"] += _inr(_expiring_within(free, days), wallet.currency)
-	return free_left
+		until = getdate(add_days(today(), days))
+		split[f"free_expiring_in_{days}_days"] = _left([lot for lot in free if _is_expiring_by(lot, until)])
+	return split
 
 
-def _expiring_within(lots: list, days: int) -> float:
-	until = getdate(add_days(today(), days))
-	return sum(lot.remaining for lot in lots if lot.expires_on and getdate(lot.expires_on) <= until)
+def _left(lots: list) -> float:
+	return sum(lot.remaining for lot in lots)
+
+
+def _expiry_dates(lots: list) -> list:
+	return [getdate(lot.expires_on) for lot in lots if lot.expires_on]
+
+
+def _is_expiring_by(lot, until) -> bool:
+	return bool(lot.expires_on) and getdate(lot.expires_on) <= until
 
 
 def _is_spendable(lot) -> bool:
