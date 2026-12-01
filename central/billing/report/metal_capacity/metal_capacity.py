@@ -6,11 +6,19 @@ from frappe.utils import flt
 
 from central.billing.report._capacity import Fleet
 from central.billing.report._columns import column
+from central.billing.report.metal_capacity import by_region
 
 
 def execute(filters: dict | None = None):
-	"""How full each machine really is: physical, sellable, allocated, used and remaining, per resource."""
+	"""How full the bare metal is, per region or per machine."""
 	filters = filters or {}
+	if filters.get("group_by") != "Machine":
+		return by_region.execute(filters)
+	return _by_machine(filters)
+
+
+def _by_machine(filters: dict):
+	"""How full each machine really is: physical, sellable, allocated, used and remaining, per resource."""
 	fleet = Fleet(filters)
 	rows = []
 	for machine in fleet.machines:
