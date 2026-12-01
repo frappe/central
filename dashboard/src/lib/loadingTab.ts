@@ -26,34 +26,47 @@ export function getLoadingPageHtml(values: Record<string, string>): string {
 	)
 }
 
+interface LoadingTabOptions {
+	target?: string
+	features?: string
+	/** Show only the text, without the runway, for a window that is not a sign-in. */
+	isPlain?: boolean
+}
+
 /** A tab that shows the runway page while the dashboard gets a sign-in link. */
 export class LoadingTab {
 	private constructor(
 		private readonly tab: Window,
 		private readonly pageUrl: string,
 		private readonly name: string,
+		private readonly isPlain: boolean,
 	) {}
 
 	/** Call inside the click, before any await, or the browser blocks the window. */
 	static open(
 		name: string,
-		target = '_blank',
-		features = '',
+		{
+			target = '_blank',
+			features = '',
+			isPlain = false,
+		}: LoadingTabOptions = {},
 	): LoadingTab | null {
 		const html = getLoadingPageHtml({
 			title: __('Opening {0}', [name]),
-			message:
-				LOADING_MESSAGES[Math.floor(Math.random() * LOADING_MESSAGES.length)],
+			message: isPlain
+				? __('Connecting…')
+				: LOADING_MESSAGES[Math.floor(Math.random() * LOADING_MESSAGES.length)],
 			back: __('Back to dashboard'),
 			// Frappe UI sets the resolved theme on the root element.
 			theme:
 				document.documentElement.getAttribute('data-theme') === 'dark'
 					? 'dark'
 					: 'light',
+			scene: isPlain ? 'none' : 'runway',
 		})
 		const pageUrl = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
 		const tab = window.open(pageUrl, target, features)
-		if (tab) return new LoadingTab(tab, pageUrl, name)
+		if (tab) return new LoadingTab(tab, pageUrl, name, isPlain)
 
 		URL.revokeObjectURL(pageUrl)
 		return null
@@ -83,7 +96,7 @@ export class LoadingTab {
 		// The page runs from a blob URL, so a relative link must resolve against the dashboard.
 		controls.takeoff(
 			new URL(url, window.location.href).href,
-			__('Cleared for takeoff'),
+			this.isPlain ? __('Opening {0}', [this.name]) : __('Cleared for takeoff'),
 			__('Opening {0}…', [this.name]),
 		)
 	}

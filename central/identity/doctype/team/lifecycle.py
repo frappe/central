@@ -104,9 +104,9 @@ class TeamLifecycle:
 		dispatch(self.name, "team_unsuspended", affected_user=self.owner_user)
 
 	# Internal; the HTTP surface is central.api.teams.impersonate_team_owner.
-	def get_impersonation_url(self, reason: str, notify_owner: bool = False) -> str:
+	def get_impersonation_url(self, reason: str, notify_owner: bool = True) -> str:
 		"""Operator action: open the console as this team. The reason stays on the team for staff.
-		The owner gets an email only when the operator asks for one."""
+		The owner gets an email unless the operator opts out."""
 		frappe.only_for("System Manager")
 		reason = (reason or "").strip()
 		if not reason:

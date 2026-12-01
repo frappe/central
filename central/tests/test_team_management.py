@@ -638,6 +638,8 @@ class TestTeamManagement(IntegrationTestCase):
 		self.assertEqual(mine["team_name"], "Managed Team")
 		self.assertEqual(mine["role"], "Developer")
 		self.assertEqual(mine["role_name"], "Developer")
+		self.assertEqual(mine["invited_by"], self.owner)
+		self.assertEqual(mine["invited_by_name"], frappe.db.get_value("User", self.owner, "full_name"))
 		self.assertTrue(all(r["status"] != "Accepted" for r in rows if "status" in r))
 
 	def test_delete_custom_role_guards_system_and_in_use_roles(self):
