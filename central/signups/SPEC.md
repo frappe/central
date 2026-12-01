@@ -187,9 +187,9 @@ Set the same random secret in Central Settings, **Press Signup Token**, and in p
 ### Operation
 
 1. On its account setup step, press sends `POST /api/method/central.api.signups.create_press_signup` with the secret in the `X-Press-Token` header.
-2. Central makes the user, or uses the existing enabled user with that email, and the trial team (`create_trial_team`). A new team gets its billing currency from `country`, not from the request IP, because the request comes from the press server. The team has Landing Product `product` and UTM Source `frappe-cloud-v1`.
-3. When `aid` is set, Central sends a Pulse alias in the background, so the visitor's browsing on the product website joins the Central team.
-4. Press sends the browser to `login_url`. The link works once, for 2 minutes. It signs the user in and opens `/dashboard/onboarding/site?product=<product>`. A used or expired link opens the sign-in page.
+2. Central makes the user, or uses the existing enabled user with that email, and returns a `login_url`.
+3. Press sends the browser to `login_url`. The link works once, for 2 minutes. It signs the user in and makes the trial team as that user (`create_trial_team`). A new team gets its billing currency from `country`, not from an IP address. The team has Landing Product `product` and UTM Source `frappe-cloud-v1`. The link then opens `/dashboard/onboarding/site?product=<product>`. A used or expired link opens the sign-in page, and the onboarding page makes the team after sign-in.
+4. When `aid` is set, Central sends a Pulse alias in the background, so the visitor's browsing on the product website joins the Central team.
 
 | Field | Required | Example |
 |---|---|---|
@@ -201,7 +201,7 @@ Set the same random secret in Central Settings, **Press Signup Token**, and in p
 | `phone` | No | `+91-9876543210`, kept in the User's Phone field |
 | `aid` | No | `anon_80c8d84d7660c415`, the Pulse anonymous ID |
 
-The response is `{"message": {"user": ..., "team": ..., "login_url": ...}}`.
+The response is `{"message": {"user": ..., "login_url": ...}}`.
 
 | Failure | Response |
 |---|---|
