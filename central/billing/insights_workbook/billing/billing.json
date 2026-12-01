@@ -6467,6 +6467,197 @@
    "sort_order": 149,
    "title": "MRR kept by cohort",
    "workbook": "billing"
+  },
+  "billing-next-run-ready": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "progress": true,
+      "target": {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "teams",
+        "data_type": "Decimal",
+        "measure_name": "Ready of"
+       }
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "teams_ready",
+      "data_type": "Decimal",
+      "measure_name": "Ready",
+      "id": "Ready"
+     }
+    ],
+    "number_formats": {
+     "Ready": {
+      "decimals": 0
+     }
+    },
+    "sparkline": false
+   },
+   "description": null,
+   "folder": null,
+   "info": "Teams the next run will charge, or whose credit covers the bill, out of all teams in the dry run.",
+   "name": "billing-next-run-ready",
+   "query": "billing-next-run-query",
+   "sort_order": 150,
+   "title": "Ready",
+   "workbook": "billing"
+  },
+  "billing-next-run-failing": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "negative_is_better": true
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "teams_failing",
+      "data_type": "Decimal",
+      "measure_name": "Will fail",
+      "id": "Will fail"
+     }
+    ],
+    "number_formats": {
+     "Will fail": {
+      "decimals": 0
+     }
+    },
+    "sparkline": false
+   },
+   "description": null,
+   "folder": null,
+   "info": "Teams the next run cannot draft or cannot charge, for example with no billing currency or no way to pay. The Next Run Preview report gives the reason.",
+   "name": "billing-next-run-failing",
+   "query": "billing-next-run-query",
+   "sort_order": 151,
+   "title": "Will fail",
+   "workbook": "billing"
+  },
+  "billing-next-run-held": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "negative_is_better": true
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "teams_held",
+      "data_type": "Decimal",
+      "measure_name": "Held",
+      "id": "Held"
+     }
+    ],
+    "number_formats": {
+     "Held": {
+      "decimals": 0
+     }
+    },
+    "sparkline": false
+   },
+   "description": null,
+   "folder": null,
+   "info": "Teams whose invoice the next run will hold for billing details, accounting sync or a GSTIN check.",
+   "name": "billing-next-run-held",
+   "query": "billing-next-run-query",
+   "sort_order": 152,
+   "title": "Held",
+   "workbook": "billing"
+  },
+  "billing-next-run-to-charge-inr": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {}
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "to_charge_inr",
+      "data_type": "Decimal",
+      "measure_name": "To charge (INR)",
+      "id": "To charge (INR)"
+     }
+    ],
+    "number_formats": {
+     "To charge (INR)": {
+      "decimals": 0,
+      "prefix": "₹"
+     }
+    },
+    "sparkline": false
+   },
+   "description": null,
+   "folder": null,
+   "info": "What the next run will ask INR payment methods for, after credit. It uses this month's usage so far, scaled to the full month.",
+   "name": "billing-next-run-to-charge-inr",
+   "query": "billing-next-run-query",
+   "sort_order": 153,
+   "title": "To charge (INR)",
+   "workbook": "billing"
+  },
+  "billing-next-run-to-charge-usd": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {}
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "to_charge_usd",
+      "data_type": "Decimal",
+      "measure_name": "To charge (USD)",
+      "id": "To charge (USD)"
+     }
+    ],
+    "number_formats": {
+     "To charge (USD)": {
+      "decimals": 0,
+      "prefix": "$"
+     }
+    },
+    "sparkline": false
+   },
+   "description": null,
+   "folder": null,
+   "info": "What the next run will ask USD payment methods for, after credit. It uses this month's usage so far, scaled to the full month.",
+   "name": "billing-next-run-to-charge-usd",
+   "query": "billing-next-run-query",
+   "sort_order": 154,
+   "title": "To charge (USD)",
+   "workbook": "billing"
   }
  },
  "creation": "2026-10-21 00:00:00.000000",
@@ -8242,11 +8433,77 @@
     },
     {
      "type": "text",
+     "text": "<h3>Next run · dry run of 05:00 today · <a href=\"/desk/query-report/Next%20Run%20Preview\">Next Run Preview →</a></h3>",
+     "layout": {
+      "i": "next-run",
+      "x": 0,
+      "y": 11,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-next-run-ready",
+     "layout": {
+      "i": "next-run-0",
+      "x": 0,
+      "y": 13,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-next-run-failing",
+     "layout": {
+      "i": "next-run-1",
+      "x": 4,
+      "y": 13,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-next-run-held",
+     "layout": {
+      "i": "next-run-2",
+      "x": 8,
+      "y": 13,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-next-run-to-charge-inr",
+     "layout": {
+      "i": "next-run-3",
+      "x": 12,
+      "y": 13,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-next-run-to-charge-usd",
+     "layout": {
+      "i": "next-run-4",
+      "x": 16,
+      "y": 13,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "text",
      "text": "<h3>Last closed month · <a href=\"/insights/dashboards/billing-billing-day\">Billing run →</a></h3>",
      "layout": {
       "i": "section-0",
       "x": 0,
-      "y": 11,
+      "y": 18,
       "w": 20,
       "h": 2
      }
@@ -8257,7 +8514,7 @@
      "layout": {
       "i": "section-0-0",
       "x": 0,
-      "y": 13,
+      "y": 20,
       "w": 4,
       "h": 5
      }
@@ -8268,7 +8525,7 @@
      "layout": {
       "i": "section-0-1",
       "x": 4,
-      "y": 13,
+      "y": 20,
       "w": 4,
       "h": 5
      }
@@ -8279,7 +8536,7 @@
      "layout": {
       "i": "section-0-2",
       "x": 8,
-      "y": 13,
+      "y": 20,
       "w": 4,
       "h": 5
      }
@@ -8290,7 +8547,7 @@
      "layout": {
       "i": "section-0-3",
       "x": 12,
-      "y": 13,
+      "y": 20,
       "w": 4,
       "h": 5
      }
@@ -8301,7 +8558,7 @@
      "layout": {
       "i": "section-0-4",
       "x": 16,
-      "y": 13,
+      "y": 20,
       "w": 4,
       "h": 5
      }
@@ -8312,7 +8569,7 @@
      "layout": {
       "i": "section-1",
       "x": 0,
-      "y": 18,
+      "y": 25,
       "w": 20,
       "h": 2
      }
@@ -8323,7 +8580,7 @@
      "layout": {
       "i": "section-1-0",
       "x": 0,
-      "y": 20,
+      "y": 27,
       "w": 5,
       "h": 5
      }
@@ -8334,7 +8591,7 @@
      "layout": {
       "i": "section-1-1",
       "x": 5,
-      "y": 20,
+      "y": 27,
       "w": 5,
       "h": 5
      }
@@ -8345,7 +8602,7 @@
      "layout": {
       "i": "section-1-2",
       "x": 10,
-      "y": 20,
+      "y": 27,
       "w": 5,
       "h": 5
      }
@@ -8356,7 +8613,7 @@
      "layout": {
       "i": "section-1-3",
       "x": 15,
-      "y": 20,
+      "y": 27,
       "w": 5,
       "h": 5
      }
@@ -8367,7 +8624,7 @@
      "layout": {
       "i": "section-2",
       "x": 0,
-      "y": 25,
+      "y": 32,
       "w": 20,
       "h": 2
      }
@@ -8378,7 +8635,7 @@
      "layout": {
       "i": "section-2-0",
       "x": 0,
-      "y": 27,
+      "y": 34,
       "w": 6,
       "h": 5
      }
@@ -8389,7 +8646,7 @@
      "layout": {
       "i": "section-2-1",
       "x": 6,
-      "y": 27,
+      "y": 34,
       "w": 6,
       "h": 5
      }
@@ -8400,7 +8657,7 @@
      "layout": {
       "i": "section-2-2",
       "x": 12,
-      "y": 27,
+      "y": 34,
       "w": 6,
       "h": 5
      }
@@ -8579,7 +8836,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-01 16:00:00.000000",
+ "modified": "2026-12-01 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -9491,6 +9748,24 @@
    ],
    "sort_order": 40,
    "title": "Customer Month: cohorts",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-next-run-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-next-run-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "type": "sql",
+     "raw_sql": "SELECT\n  COUNT(*) AS teams,\n  COALESCE(SUM(next_run IN ('Will Charge', 'Credit Covers It')), 0) AS teams_ready,\n  COALESCE(SUM(next_run = 'Will Fail'), 0) AS teams_failing,\n  COALESCE(SUM(next_run = 'Held'), 0) AS teams_held,\n  COALESCE(SUM(CASE WHEN next_run = 'Will Charge' AND currency = 'INR' THEN to_charge ELSE 0 END), 0) AS to_charge_inr,\n  COALESCE(SUM(CASE WHEN next_run = 'Will Charge' AND currency = 'USD' THEN to_charge ELSE 0 END), 0) AS to_charge_usd\nFROM `tabBilling Projection Summary`\nWHERE batch = (\n  SELECT name FROM `tabBilling Projection Batch`\n  WHERE is_next_run = 1 AND batch_state IN ('Complete', 'Partial')\n  ORDER BY creation DESC\n  LIMIT 1\n)\n"
+    }
+   ],
+   "sort_order": 41,
+   "title": "Next run preview",
    "use_live_connection": 1,
    "workbook": "billing"
   }
