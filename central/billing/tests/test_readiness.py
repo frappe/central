@@ -202,10 +202,13 @@ class TestReadiness(IntegrationTestCase):
 	def test_a_month_with_billing_but_no_run_is_found(self):
 		from central.billing.revenue.invoicing.run import billing_period
 
-		frappe.db.delete("Billing Run", {"period_end": billing_period()[1]})
-		frappe.db.set_value("Subscription", self.subscription, "start_date", "2020-01-01")
+		# Mid-month, so the draft tick on the 1st has fired whatever day the suite runs.
+		with self.freeze_time("2026-07-20 10:00:00"):
+			frappe.db.delete("Billing Run", {"period_end": billing_period()[1]})
+			frappe.db.set_value("Subscription", self.subscription, "start_date", "2020-01-01")
 
-		found = _found_run("B5")
+			found = _found_run("B5")
+
 		self.assertEqual(len(found), 1)
 		self.assertIn("has not started", found[0].detail)
 
