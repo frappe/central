@@ -116,6 +116,25 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertEqual(action.get_configuration().cpu_millicores, 1000)
 		self.assertNotIn("central_auth_token", action.request_payload)
 
+	def test_a_creation_dispatches_on_the_short_queue_and_a_command_on_the_long_queue(self):
+		name = self.submit()["action"]
+		self.assertEqual(self.dispatch_queue(name), "short")
+
+		command = frappe.get_doc("Resource Action", name)
+		command.action = "stop"
+		frappe.enqueue.reset_mock()
+		command.enqueue()
+		self.assertEqual(self.dispatch_queue(name), "long")
+
+	def dispatch_queue(self, name: str) -> str:
+		calls = [
+			call
+			for call in frappe.enqueue.call_args_list
+			if call.args[0] == "central.integrations.resource_actions.process_request"
+		]
+		self.assertEqual([call.kwargs["job_id"] for call in calls], [f"resource-action:{name}"])
+		return calls[0].kwargs["queue"]
+
 	def test_user_data_is_encrypted_and_only_dispatch_reads_it(self):
 		user_data = "#cloud-config\nwrite_files:\n- content: MARIADB_PASSWORD='typed-secret'\n"
 		action = frappe.get_doc("Resource Action", self.submit(user_data=user_data)["action"])
