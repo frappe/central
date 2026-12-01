@@ -68,6 +68,11 @@ const recoverySteps = [
 ].join('\n')
 
 const steps = computed(() => modulesSteps.value || recoverySteps)
+const stepsHint = computed(() =>
+	modulesSteps.value
+		? 'Install the kernel modules on the server first. Docker, WireGuard, and eBPF tools need them.'
+		: 'After the restart, install the kernel modules on the server. Docker, WireGuard, and eBPF tools need them.',
+)
 
 const blockedReason = computed(() => {
 	if (!isAwakeOrSleeping(props.server))
@@ -140,21 +145,11 @@ async function confirmChange(): Promise<void> {
 				:disabled="saving"
 			/>
 			<div v-if="selectedKernel" class="space-y-2">
-				<p class="text-p-sm text-ink-gray-7">
-					<template v-if="modulesSteps">
-						Run this on the server before you change the kernel. Docker,
-						WireGuard, and eBPF tools need the kernel modules of the new kernel.
-					</template>
-					<template v-else>
-						Run this on the server after it restarts. Docker, WireGuard, and
-						eBPF tools need the kernel modules of the new kernel.
-					</template>
-				</p>
+				<p class="text-p-sm text-ink-gray-7">{{ stepsHint }}</p>
 				<CodeBlock :code="steps" />
 			</div>
 			<p class="text-p-base text-ink-gray-7">
-				The server restarts right away and loses what is in memory. Sites on
-				this server are unavailable until it starts again.
+				Sites on this server go offline during the restart.
 			</p>
 		</div>
 	</ConfirmDialog>
