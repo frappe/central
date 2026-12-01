@@ -32,17 +32,32 @@ Used CPU, memory, disk and bandwidth come from the region's telemetry. Only serv
 
 ## Dashboards
 
-There are two home dashboards, one for each reader. Each section title starts with its time window and opens the dashboard or report behind it. A click on a tile shows the rows behind its number.
+There are two home dashboards, one for each reader. Customers & Growth is the leadership deep dive on customers. Each section title starts with its time window and opens the dashboard or report behind it. A click on a tile shows the rows behind its number.
 
 | Window | Meaning |
 |---|---|
 | Now | The state when you open the dashboard. A monthly figure, such as MRR, is the rate of the servers and subscriptions that run now. |
 | Last closed month | The invoices of the last calendar month that ended. Before the billing run on the 1st completes, it shows what the run has done so far. |
+| Trend · 12 closed months | One point for each of the last 12 calendar months that ended. |
+
+Business Summary reads its tiles from [Billing Month Snapshot](#monthly-snapshot), so a tile is up to one day old. Each tile shows its change from the month before, and a line of the last months. A month without snapshot figures shows no change. Billing Ops tiles read live data.
+
+Each home starts with a **Status** table. It rates some figures OK, Watch or Act, with Act and Watch first. Set the levels in Billing Settings > Reports > Figure Status Levels. A figure with no levels, or with no value yet, shows No status.
+
+| Figure | Window | Home | First levels (Watch, Act) |
+|---|---|---|---|
+| Profit or Loss per Month | Now | Business Summary | below 0, below -2,00,000 |
+| Free Credit Expiring in 30 Days (Share) | Now | Business Summary | 50% or more, 80% or more |
+| Payment Success | Last closed month | both | below 95%, below 85% |
+| Failed Invoices | Last closed month | Billing Ops | 1 or more, 3 or more |
+| Overdue Invoices | Now | Billing Ops | 1 or more, 5 or more |
+| Stuck Webhooks | Now | Billing Ops | 1 or more, 5 or more |
 
 | Dashboard | Use it to |
 |---|---|
-| Business Summary | Leadership home. Last closed month: revenue, gross profit, cash collected, what free credit paid, and what our own teams used. Now: MRR, profit or loss per month, bare metal spent on servers that pay nothing, idle bare metal, customers who pay, teams with a payment method, and free and bought credit left. |
-| Billing Ops | Billing operations home. Last closed month: the billing run, with invoiced, waiting and failed invoices, invoices held for billing details, and failed payments. Now: money still to collect, overdue invoices, past due subscriptions, stuck webhooks, accounting sync failures and invoices on hold. |
+| Business Summary | Leadership home. Status, then last closed month: billed, cash collected, what free credit paid, what our own teams used, and customers who paid. Last closed month: new customers, churned customers and net revenue retention. Now: MRR, profit or loss per month, bare metal and idle bare metal per month, customers who pay, teams with a payment method, and free credit left, free credit that expires in 30 days and bought credit left. |
+| Billing Ops | Billing operations home. Status, then last closed month: the billing run, with invoiced, waiting and failed invoices, invoices held for billing details, and failed payments. Now: money still to collect, overdue invoices, past due subscriptions, stuck webhooks, accounting sync failures and invoices on hold. |
+| Customers & Growth | See where MRR growth comes from. Last closed month: customers who paid, new customers, churned customers and net revenue retention. Trend of the last 12 closed months: the MRR bridge (new customers, expansion, contraction, churn), new servers against upgrades, churn by reason, MRR by segment, and the share of MRR each cohort keeps. It reads [Customer Month](#customer-month). |
 | Cloud Overview | See the whole business on one page: MRR, revenue, gross profit, growth, customers who pay, servers that pay nothing, machines, capacity used and idle cost. |
 | Billing Health | See the state of billing: run rate, money still to collect, payment success, failed and stuck payments, stuck webhooks, accounting sync failures, held invoices and past due subscriptions. |
 | Billing Day | Watch the monthly run for the month that just closed. The top section explains the invoice count: teams by month end, active subscriptions, teams with a subscription, and each team counted once as Invoiced, Waiting, Needs Action, Waived (Internal), Below Minimum, Nothing to Bill or No Subscription. Below it: invoices drafted and settled, how each settled, failed invoices, stall signal, run time, time to sync, and run history. |
@@ -124,6 +139,8 @@ Revenue is the pre-tax amount of the Billable invoices of external teams. Cancel
 | Team Credit Balance | How much credit does each team hold now? |
 | Internal Usage and Waivers | What did our own teams use, and how much was waived? |
 | New Signups | Which teams signed up, and how far did each get: billing profile, payment method, first payment? A first payment is money the customer paid: an invoice paid by the gateway or by paid-in credit, or a credit top-up. Welcome credit alone does not count. |
+| Customer Growth | How did each customer's MRR move in one month, and why: new servers, upgrades, downgrades or removed servers? Which customers are new, and which left and for what reason? The summary shows MRR at the start and the end, new and churned customers, and net revenue retention. |
+| Customer Lifetime | What did each customer pay, cost and earn us over every month we recorded? It also shows the first month paid, the months paying, MRR and subscriptions now, active payment methods and the average days late. Customers that lose money come first. |
 | Trial Sites | How many trial sites started per product and month, how did they end, and what did they cost? |
 
 ### How the first payment is tracked
@@ -188,3 +205,29 @@ Billing Month Snapshot keeps the month figures, one row per month, so a dashboar
 | Month End State: MRR, customers who pay, money owed, credit left, bare metal cost and margins | For the current month, every day. The last write in the month is the state at the month's end. |
 
 The first migrate writes the month figures of every closed month that has invoices. It cannot rebuild the state at the end of a past month, so those fields are empty for months before the first migrate.
+
+## Customer month
+
+Customer Month keeps one row per external team per month: how its MRR moved and what it paid. Customers & Growth and the Customer Growth and Customer Lifetime reports read it. The same 23:45 IST job writes it.
+
+| Fields | Meaning | When the job writes them |
+|---|---|---|
+| MRR, MRR Last Month, Subscriptions | What the team's open subscriptions bill a month, in INR, at the end of the month and at the end of the month before. | For the current month, every day. The last write in the month is the month's end. |
+| From New Servers, From Removed Servers, From Upgrades, From Downgrades | The change in MRR, one subscription at a time. MRR minus MRR Last Month is new servers, minus removed servers, plus upgrades, minus downgrades. A pause counts as a removed server. | With the MRR. |
+| Movement | New, Reactivated, Expansion, Contraction, Flat or Churned. Reactivated is a team that had MRR in an earlier month. | With the MRR. |
+| Churn Reason | Non-payment when we suspended the team in the month. Paused when every subscription that billed is paused. Else Cancelled. | With the MRR, for a churned team. |
+| Billed, Cash Paid, Paid by Free Credit, Cost, Profit | The month's invoices, and what the team's servers and usage cost us. | For the last closed month, every day until the 10th of the next month. Then Month Closed On is set and they do not change. |
+| First Paid Month | The cohort: the first month whose invoice the team paid in cash. | On every write. |
+| Segment, Counted in Growth | Small, Medium or Large by MRR, and whether the team reaches the minimum MRR for growth percentages. | On every write. |
+
+Both ends of a month turn USD into INR at the rate of that month, so a USD team's MRR moves only when its price moves. Metered usage is in Billed, not in MRR.
+
+The levels are in Billing Settings > Reports:
+
+| Setting | First value |
+|---|---|
+| Minimum MRR for Growth Figures | ₹1,000 |
+| Medium Customer From | ₹5,000 |
+| Large Customer From | ₹25,000 |
+
+The first migrate rebuilds every month from the first subscription change, because the Subscription Change history holds every price a team was on. For a closed month the job cannot tell when a subscription went live. It counts a subscription from its Created change, so a server that was ordered and provisioned later counts from the order. From the first migrate on, the current month counts only enabled subscriptions, the same as the MRR figure.

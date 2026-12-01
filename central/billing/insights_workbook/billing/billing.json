@@ -5186,15 +5186,74 @@
    "title": "Earned per month from paying servers",
    "workbook": "billing"
   },
-  "billing-summary-cash-collected": {
+  "billing-snapshot-billed": {
    "chart_type": "Number",
    "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
     "filters": {
      "filters": [],
      "logical_operator": "And"
     },
     "number_column_options": [
-     {}
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "billed",
+      "data_type": "Decimal",
+      "id": "Billed",
+      "measure_name": "Billed"
+     }
+    ],
+    "number_formats": {
+     "Billed": {
+      "decimals": 0,
+      "prefix": "₹"
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Revenue billed, before tax. Internal teams and waived invoices are left out.",
+   "name": "billing-snapshot-billed",
+   "query": "billing-snapshot-month-figures-query",
+   "sort_order": 125,
+   "title": "Billed",
+   "workbook": "billing"
+  },
+  "billing-snapshot-cash-collected": {
+   "chart_type": "Number",
+   "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
     ],
     "number_columns": [
      {
@@ -5211,26 +5270,38 @@
       "prefix": "₹"
      }
     },
-    "sparkline": false
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
    },
    "description": null,
    "folder": null,
-   "info": "Card, UPI and bought credit paid on last month's invoices, GST included.",
-   "name": "billing-summary-cash-collected",
-   "query": "billing-summary-query",
+   "info": "Card, UPI and bought credit paid on the month's invoices.",
+   "name": "billing-snapshot-cash-collected",
+   "query": "billing-snapshot-month-figures-query",
+   "sort_order": 126,
    "title": "Cash collected",
-   "workbook": "billing",
-   "sort_order": 117
+   "workbook": "billing"
   },
-  "billing-summary-paid-by-free-credit": {
+  "billing-snapshot-paid-by-free-credit": {
    "chart_type": "Number",
    "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
     "filters": {
      "filters": [],
      "logical_operator": "And"
     },
     "number_column_options": [
      {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      },
       "negative_is_better": true
      }
     ],
@@ -5249,31 +5320,388 @@
       "prefix": "₹"
      }
     },
-    "sparkline": false
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
    },
    "description": null,
    "folder": null,
-   "info": "Promotional credit spent on last month's invoices. No cash comes in for it.",
-   "name": "billing-summary-paid-by-free-credit",
-   "query": "billing-summary-query",
+   "info": "Promotional credit spent on the month's invoices. No cash comes in for it.",
+   "name": "billing-snapshot-paid-by-free-credit",
+   "query": "billing-snapshot-month-figures-query",
+   "sort_order": 127,
    "title": "Paid by free credit",
-   "workbook": "billing",
-   "sort_order": 118
+   "workbook": "billing"
   },
-  "billing-summary-teams-with-a-payment-method": {
+  "billing-snapshot-waived": {
    "chart_type": "Number",
    "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
     "filters": {
      "filters": [],
      "logical_operator": "And"
     },
     "number_column_options": [
-     {}
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      },
+      "negative_is_better": true
+     }
     ],
     "number_columns": [
      {
       "aggregation": "sum",
-      "column_name": "teams_with_method",
+      "column_name": "waived",
+      "data_type": "Decimal",
+      "id": "Our own teams' usage",
+      "measure_name": "Our own teams' usage"
+     }
+    ],
+    "number_formats": {
+     "Our own teams' usage": {
+      "decimals": 0,
+      "prefix": "₹"
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "What our own teams used. Waived, never collected.",
+   "name": "billing-snapshot-waived",
+   "query": "billing-snapshot-month-figures-query",
+   "sort_order": 128,
+   "title": "Our own teams' usage",
+   "workbook": "billing"
+  },
+  "billing-snapshot-paying-customers": {
+   "chart_type": "Number",
+   "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "paying_customers",
+      "data_type": "Decimal",
+      "id": "Customers who paid",
+      "measure_name": "Customers who paid"
+     }
+    ],
+    "number_formats": {
+     "Customers who paid": {
+      "decimals": 0
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Teams that paid cash on the month's invoices.",
+   "name": "billing-snapshot-paying-customers",
+   "query": "billing-snapshot-month-figures-query",
+   "sort_order": 129,
+   "title": "Customers who paid",
+   "workbook": "billing"
+  },
+  "billing-snapshot-mrr": {
+   "chart_type": "Number",
+   "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "mrr",
+      "data_type": "Decimal",
+      "id": "MRR",
+      "measure_name": "MRR"
+     }
+    ],
+    "number_formats": {
+     "MRR": {
+      "decimals": 0,
+      "prefix": "₹"
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "What every enabled subscription of an external team bills a month.",
+   "name": "billing-snapshot-mrr",
+   "query": "billing-snapshot-month-end-query",
+   "sort_order": 130,
+   "title": "MRR",
+   "workbook": "billing"
+  },
+  "billing-snapshot-profit-or-loss": {
+   "chart_type": "Number",
+   "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "actual_margin",
+      "data_type": "Decimal",
+      "id": "Profit or loss per month",
+      "measure_name": "Profit or loss per month"
+     }
+    ],
+    "number_formats": {
+     "Profit or loss per month": {
+      "decimals": 0,
+      "prefix": "₹"
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "What paying servers bill a month, minus the whole bare metal bill. Below 0 is a loss.",
+   "name": "billing-snapshot-profit-or-loss",
+   "query": "billing-snapshot-month-end-query",
+   "sort_order": 131,
+   "title": "Profit or loss per month",
+   "workbook": "billing"
+  },
+  "billing-snapshot-metal-cost": {
+   "chart_type": "Number",
+   "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      },
+      "negative_is_better": true
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "metal_cost",
+      "data_type": "Decimal",
+      "id": "Bare metal per month",
+      "measure_name": "Bare metal per month"
+     }
+    ],
+    "number_formats": {
+     "Bare metal per month": {
+      "decimals": 0,
+      "prefix": "₹"
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "The monthly cost of the active bare metal machines.",
+   "name": "billing-snapshot-metal-cost",
+   "query": "billing-snapshot-month-end-query",
+   "sort_order": 132,
+   "title": "Bare metal per month",
+   "workbook": "billing"
+  },
+  "billing-snapshot-idle-cost": {
+   "chart_type": "Number",
+   "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      },
+      "negative_is_better": true
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "idle_cost",
+      "data_type": "Decimal",
+      "id": "Idle bare metal per month",
+      "measure_name": "Idle bare metal per month"
+     }
+    ],
+    "number_formats": {
+     "Idle bare metal per month": {
+      "decimals": 0,
+      "prefix": "₹"
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "The part of the bare metal bill that no server holds.",
+   "name": "billing-snapshot-idle-cost",
+   "query": "billing-snapshot-month-end-query",
+   "sort_order": 133,
+   "title": "Idle bare metal per month",
+   "workbook": "billing"
+  },
+  "billing-snapshot-customers-who-pay": {
+   "chart_type": "Number",
+   "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "customers_who_pay",
+      "data_type": "Decimal",
+      "id": "Customers who pay",
+      "measure_name": "Customers who pay"
+     }
+    ],
+    "number_formats": {
+     "Customers who pay": {
+      "decimals": 0
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Teams that own a server they pay for.",
+   "name": "billing-snapshot-customers-who-pay",
+   "query": "billing-snapshot-month-end-query",
+   "sort_order": 134,
+   "title": "Customers who pay",
+   "workbook": "billing"
+  },
+  "billing-snapshot-with-payment-method": {
+   "chart_type": "Number",
+   "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "with_payment_method",
       "data_type": "Decimal",
       "id": "With a payment method",
       "measure_name": "With a payment method"
@@ -5284,26 +5712,39 @@
       "decimals": 0
      }
     },
-    "sparkline": false
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
    },
    "description": null,
    "folder": null,
-   "info": "Customers with an active card or UPI mandate.",
-   "name": "billing-summary-teams-with-a-payment-method",
-   "query": "billing-summary-query",
+   "info": "External teams with an active card or UPI mandate.",
+   "name": "billing-snapshot-with-payment-method",
+   "query": "billing-snapshot-month-end-query",
+   "sort_order": 135,
    "title": "With a payment method",
-   "workbook": "billing",
-   "sort_order": 119
+   "workbook": "billing"
   },
-  "billing-summary-free-credit-left": {
+  "billing-snapshot-free-credit-left": {
    "chart_type": "Number",
    "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
     "filters": {
      "filters": [],
      "logical_operator": "And"
     },
     "number_column_options": [
-     {}
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
     ],
     "number_columns": [
      {
@@ -5320,33 +5761,45 @@
       "prefix": "₹"
      }
     },
-    "sparkline": false
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
    },
    "description": null,
    "folder": null,
    "info": "Promotional credit still in customers' wallets.",
-   "name": "billing-summary-free-credit-left",
-   "query": "billing-summary-query",
+   "name": "billing-snapshot-free-credit-left",
+   "query": "billing-snapshot-month-end-query",
+   "sort_order": 136,
    "title": "Free credit left",
-   "workbook": "billing",
-   "sort_order": 120
+   "workbook": "billing"
   },
-  "billing-summary-free-credit-expiring": {
+  "billing-snapshot-free-credit-expiring": {
    "chart_type": "Number",
    "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
     "filters": {
      "filters": [],
      "logical_operator": "And"
     },
     "number_column_options": [
      {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      },
       "negative_is_better": true
      }
     ],
     "number_columns": [
      {
       "aggregation": "sum",
-      "column_name": "free_credit_expiring",
+      "column_name": "free_expiring_in_30_days",
       "data_type": "Decimal",
       "id": "Expiring in 30 days",
       "measure_name": "Expiring in 30 days"
@@ -5358,26 +5811,39 @@
       "prefix": "₹"
      }
     },
-    "sparkline": false
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
    },
    "description": null,
    "folder": null,
-   "info": "Free credit that expires in the next 30 days, at most.",
-   "name": "billing-summary-free-credit-expiring",
-   "query": "billing-summary-query",
+   "info": "Free credit that expires in the next 30 days.",
+   "name": "billing-snapshot-free-credit-expiring",
+   "query": "billing-snapshot-month-end-query",
+   "sort_order": 137,
    "title": "Expiring in 30 days",
-   "workbook": "billing",
-   "sort_order": 121
+   "workbook": "billing"
   },
-  "billing-summary-bought-credit-left": {
+  "billing-snapshot-bought-credit-left": {
    "chart_type": "Number",
    "config": {
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
     "filters": {
      "filters": [],
      "logical_operator": "And"
     },
     "number_column_options": [
-     {}
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
     ],
     "number_columns": [
      {
@@ -5394,87 +5860,613 @@
       "prefix": "₹"
      }
     },
-    "sparkline": false
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
    },
    "description": null,
    "folder": null,
-   "info": "Credit customers paid for and have not spent.",
-   "name": "billing-summary-bought-credit-left",
-   "query": "billing-summary-query",
+   "info": "Credit customers paid for and did not spend.",
+   "name": "billing-snapshot-bought-credit-left",
+   "query": "billing-snapshot-month-end-query",
+   "sort_order": 138,
    "title": "Bought credit left",
-   "workbook": "billing",
-   "sort_order": 122
+   "workbook": "billing"
   },
-  "billing-summary-teams-on-free-credit": {
-   "chart_type": "Number",
+  "billing-leadership-status": {
+   "chart_type": "Table",
    "config": {
+    "columns": [],
     "filters": {
      "filters": [],
      "logical_operator": "And"
     },
-    "number_column_options": [
-     {}
-    ],
-    "number_columns": [
-     {
-      "aggregation": "sum",
-      "column_name": "teams_on_free_credit",
-      "data_type": "Decimal",
-      "id": "On free credit",
-      "measure_name": "On free credit"
-     }
-    ],
+    "limit": 10,
     "number_formats": {
-     "On free credit": {
+     "Value": {
       "decimals": 0
      }
     },
-    "sparkline": false
+    "rows": [
+     {
+      "column_name": "status",
+      "data_type": "String",
+      "dimension_name": "Status"
+     },
+     {
+      "column_name": "figure",
+      "data_type": "String",
+      "dimension_name": "Figure"
+     },
+     {
+      "column_name": "time_window",
+      "data_type": "String",
+      "dimension_name": "Window"
+     }
+    ],
+    "show_row_totals": false,
+    "values": [
+     {
+      "aggregation": "sum",
+      "column_name": "value",
+      "data_type": "Decimal",
+      "measure_name": "Value"
+     }
+    ]
    },
    "description": null,
    "folder": null,
-   "info": "Customers that still hold free credit.",
-   "name": "billing-summary-teams-on-free-credit",
-   "query": "billing-summary-query",
-   "title": "On free credit",
-   "workbook": "billing",
-   "sort_order": 123
+   "info": "Act and Watch come first. Set the levels in Billing Settings > Reports > Figure Status Levels.",
+   "name": "billing-leadership-status",
+   "query": "billing-leadership-status-query",
+   "sort_order": 139,
+   "title": "Status",
+   "workbook": "billing"
   },
-  "billing-summary-waived-for-our-own-teams": {
+  "billing-ops-status": {
+   "chart_type": "Table",
+   "config": {
+    "columns": [],
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10,
+    "number_formats": {
+     "Value": {
+      "decimals": 0
+     }
+    },
+    "rows": [
+     {
+      "column_name": "status",
+      "data_type": "String",
+      "dimension_name": "Status"
+     },
+     {
+      "column_name": "figure",
+      "data_type": "String",
+      "dimension_name": "Figure"
+     },
+     {
+      "column_name": "time_window",
+      "data_type": "String",
+      "dimension_name": "Window"
+     }
+    ],
+    "show_row_totals": false,
+    "values": [
+     {
+      "aggregation": "sum",
+      "column_name": "value",
+      "data_type": "Decimal",
+      "measure_name": "Value"
+     }
+    ]
+   },
+   "description": null,
+   "folder": null,
+   "info": "Act and Watch come first. Set the levels in Billing Settings > Reports > Figure Status Levels.",
+   "name": "billing-ops-status",
+   "query": "billing-ops-status-query",
+   "sort_order": 140,
+   "title": "Status",
+   "workbook": "billing"
+  },
+  "billing-growth-paying": {
    "chart_type": "Number",
    "config": {
     "filters": {
      "filters": [],
      "logical_operator": "And"
     },
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
     "number_column_options": [
-     {}
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
     ],
     "number_columns": [
      {
       "aggregation": "sum",
-      "column_name": "waived_internal",
+      "column_name": "paying_customers",
       "data_type": "Decimal",
-      "id": "Our own teams' usage",
-      "measure_name": "Our own teams' usage"
+      "measure_name": "Customers who paid",
+      "id": "Customers who paid"
      }
     ],
     "number_formats": {
-     "Our own teams' usage": {
-      "decimals": 0,
-      "prefix": "₹"
+     "Customers who paid": {
+      "decimals": 0
      }
     },
-    "sparkline": false
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
    },
    "description": null,
    "folder": null,
-   "info": "What our own teams used last month. Waived, never collected.",
-   "name": "billing-summary-waived-for-our-own-teams",
-   "query": "billing-summary-query",
-   "title": "Our own teams' usage",
-   "workbook": "billing",
-   "sort_order": 124
+   "info": "Teams that paid cash on the month's invoices.",
+   "name": "billing-growth-paying",
+   "query": "billing-customer-months-query",
+   "sort_order": 141,
+   "title": "Customers who paid",
+   "workbook": "billing"
+  },
+  "billing-growth-new": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "new_customers",
+      "data_type": "Decimal",
+      "measure_name": "New customers",
+      "id": "New customers"
+     }
+    ],
+    "number_formats": {
+     "New customers": {
+      "decimals": 0
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Teams with MRR at the month's end and none at any earlier month's end.",
+   "name": "billing-growth-new",
+   "query": "billing-customer-months-query",
+   "sort_order": 142,
+   "title": "New customers",
+   "workbook": "billing"
+  },
+  "billing-growth-churned": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      },
+      "negative_is_better": true
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "churned_customers",
+      "data_type": "Decimal",
+      "measure_name": "Churned customers",
+      "id": "Churned customers"
+     }
+    ],
+    "number_formats": {
+     "Churned customers": {
+      "decimals": 0
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Teams that had MRR at the start of the month and none at its end.",
+   "name": "billing-growth-churned",
+   "query": "billing-customer-months-query",
+   "sort_order": 143,
+   "title": "Churned customers",
+   "workbook": "billing"
+  },
+  "billing-growth-net-revenue-retention": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "date_column": {
+     "column_name": "month",
+     "data_type": "Date",
+     "dimension_name": "month"
+    },
+    "number_column_options": [
+     {
+      "comparison": {
+       "source": "previous",
+       "label": "vs last month"
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "net_revenue_retention",
+      "data_type": "Decimal",
+      "measure_name": "Net revenue retention",
+      "id": "Net revenue retention"
+     }
+    ],
+    "number_formats": {
+     "Net revenue retention": {
+      "decimals": 1,
+      "suffix": "%"
+     }
+    },
+    "sparkline": true,
+    "window": {
+     "grain": "month"
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "MRR at the month's end of the teams that had MRR at its start, as a percent of their MRR at the start. Only teams at or above the minimum MRR in Billing Settings count. Empty until a month has a month before it.",
+   "name": "billing-growth-net-revenue-retention",
+   "query": "billing-customer-months-query",
+   "sort_order": 144,
+   "title": "Net revenue retention",
+   "workbook": "billing"
+  },
+  "billing-growth-mrr-bridge": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {},
+    "x_axis": {
+     "dimension": {
+      "column_name": "month",
+      "data_type": "Date",
+      "dimension_name": "Month",
+      "granularity": "month"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "from_new_customers",
+        "data_type": "Decimal",
+        "measure_name": "New and reactivated customers"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "expansion",
+        "data_type": "Decimal",
+        "measure_name": "Expansion"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "contraction",
+        "data_type": "Decimal",
+        "measure_name": "Contraction"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "churn",
+        "data_type": "Decimal",
+        "measure_name": "Churn"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": true
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "How MRR moved each month, by customer. Contraction and churn are below 0.",
+   "name": "billing-growth-mrr-bridge",
+   "query": "billing-customer-months-query",
+   "sort_order": 145,
+   "title": "MRR bridge",
+   "workbook": "billing"
+  },
+  "billing-growth-servers-against-upgrades": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {},
+    "x_axis": {
+     "dimension": {
+      "column_name": "month",
+      "data_type": "Date",
+      "dimension_name": "Month",
+      "granularity": "month"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "new_servers",
+        "data_type": "Decimal",
+        "measure_name": "New servers"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "upgrades",
+        "data_type": "Decimal",
+        "measure_name": "Upgrades"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "downgrades",
+        "data_type": "Decimal",
+        "measure_name": "Downgrades"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "removed_servers",
+        "data_type": "Decimal",
+        "measure_name": "Removed servers"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": true
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "How MRR moved each month, by subscription. A pause counts as a removed server.",
+   "name": "billing-growth-servers-against-upgrades",
+   "query": "billing-customer-months-query",
+   "sort_order": 146,
+   "title": "New servers against upgrades",
+   "workbook": "billing"
+  },
+  "billing-growth-churn-by-reason": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {},
+    "x_axis": {
+     "dimension": {
+      "column_name": "month",
+      "data_type": "Date",
+      "dimension_name": "Month",
+      "granularity": "month"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "churned_for_non_payment",
+        "data_type": "Decimal",
+        "measure_name": "Non-payment"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "churned_by_cancelling",
+        "data_type": "Decimal",
+        "measure_name": "Cancelled"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "churned_by_pausing",
+        "data_type": "Decimal",
+        "measure_name": "Paused"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": true
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Customers who left each month. Non-payment is a team we suspended in the month.",
+   "name": "billing-growth-churn-by-reason",
+   "query": "billing-customer-months-query",
+   "sort_order": 147,
+   "title": "Churn by reason",
+   "workbook": "billing"
+  },
+  "billing-growth-mrr-by-segment": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {},
+    "x_axis": {
+     "dimension": {
+      "column_name": "month",
+      "data_type": "Date",
+      "dimension_name": "Month",
+      "granularity": "month"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "small_mrr",
+        "data_type": "Decimal",
+        "measure_name": "Small"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "medium_mrr",
+        "data_type": "Decimal",
+        "measure_name": "Medium"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "large_mrr",
+        "data_type": "Decimal",
+        "measure_name": "Large"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": true
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "MRR at each month's end, by customer size. Set the sizes in Billing Settings > Reports.",
+   "name": "billing-growth-mrr-by-segment",
+   "query": "billing-customer-months-query",
+   "sort_order": 148,
+   "title": "MRR by segment",
+   "workbook": "billing"
+  },
+  "billing-growth-cohorts": {
+   "chart_type": "Table",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "columns": [
+     {
+      "column_name": "months_since",
+      "data_type": "String",
+      "dimension_name": "Months since first payment"
+     }
+    ],
+    "limit": 1000,
+    "number_formats": {
+     "MRR kept %": {
+      "decimals": 1
+     }
+    },
+    "rows": [
+     {
+      "column_name": "cohort",
+      "data_type": "String",
+      "dimension_name": "First paid month"
+     }
+    ],
+    "show_row_totals": false,
+    "values": [
+     {
+      "aggregation": "sum",
+      "column_name": "mrr_kept",
+      "data_type": "Decimal",
+      "measure_name": "MRR kept %"
+     }
+    ]
+   },
+   "description": null,
+   "folder": null,
+   "info": "Each row is the teams that first paid in that month. Each cell is their MRR at the end of a later month, as a percent of their MRR at the end of the first month.",
+   "name": "billing-growth-cohorts",
+   "query": "billing-customer-cohorts-query",
+   "sort_order": 149,
+   "title": "MRR kept by cohort",
+   "workbook": "billing"
   }
  },
  "creation": "2026-10-21 00:00:00.000000",
@@ -6983,68 +7975,123 @@
   "billing-billing-summary": {
    "items": [
     {
+     "type": "chart",
+     "chart": "billing-leadership-status",
+     "layout": {
+      "i": "status",
+      "x": 0,
+      "y": 0,
+      "w": 20,
+      "h": 11
+     }
+    },
+    {
      "type": "text",
      "text": "<h3>Last closed month · <a href=\"/insights/dashboards/billing-p-l\">Money →</a></h3>",
      "layout": {
       "i": "section-0",
       "x": 0,
-      "y": 0,
+      "y": 11,
       "w": 20,
       "h": 2
      }
     },
     {
      "type": "chart",
-     "chart": "billing-revenue-last-month",
+     "chart": "billing-snapshot-billed",
      "layout": {
       "i": "section-0-0",
       "x": 0,
-      "y": 2,
+      "y": 13,
       "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-gross-profit-last-month",
+     "chart": "billing-snapshot-cash-collected",
      "layout": {
       "i": "section-0-1",
       "x": 4,
-      "y": 2,
+      "y": 13,
       "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-summary-cash-collected",
+     "chart": "billing-snapshot-paid-by-free-credit",
      "layout": {
       "i": "section-0-2",
       "x": 8,
-      "y": 2,
+      "y": 13,
       "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-summary-paid-by-free-credit",
+     "chart": "billing-snapshot-waived",
      "layout": {
       "i": "section-0-3",
       "x": 12,
-      "y": 2,
+      "y": 13,
       "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-summary-waived-for-our-own-teams",
+     "chart": "billing-snapshot-paying-customers",
      "layout": {
       "i": "section-0-4",
       "x": 16,
-      "y": 2,
+      "y": 13,
       "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "text",
+     "text": "<h3>Last closed month · <a href=\"/insights/dashboards/billing-customers-growth\">Customers →</a></h3>",
+     "layout": {
+      "i": "customers",
+      "x": 0,
+      "y": 18,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-new",
+     "layout": {
+      "i": "customers-0",
+      "x": 0,
+      "y": 20,
+      "w": 6,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-churned",
+     "layout": {
+      "i": "customers-1",
+      "x": 6,
+      "y": 20,
+      "w": 6,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-net-revenue-retention",
+     "layout": {
+      "i": "customers-2",
+      "x": 12,
+      "y": 20,
+      "w": 6,
       "h": 5
      }
     },
@@ -7054,151 +8101,118 @@
      "layout": {
       "i": "section-1",
       "x": 0,
-      "y": 7,
+      "y": 25,
       "w": 20,
       "h": 2
      }
     },
     {
      "type": "chart",
-     "chart": "billing-mrr",
+     "chart": "billing-snapshot-mrr",
      "layout": {
       "i": "section-1-0",
       "x": 0,
-      "y": 9,
+      "y": 27,
       "w": 5,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-profit-or-loss-per-month",
+     "chart": "billing-snapshot-profit-or-loss",
      "layout": {
       "i": "section-1-1",
       "x": 5,
-      "y": 9,
+      "y": 27,
       "w": 5,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-spent-on-servers-that-pay-nothing",
+     "chart": "billing-snapshot-metal-cost",
      "layout": {
       "i": "section-1-2",
       "x": 10,
-      "y": 9,
+      "y": 27,
       "w": 5,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-idle-bare-metal-per-month",
+     "chart": "billing-snapshot-idle-cost",
      "layout": {
       "i": "section-1-3",
       "x": 15,
-      "y": 9,
+      "y": 27,
       "w": 5,
       "h": 5
      }
     },
     {
      "type": "text",
-     "text": "<h3>Now · <a href=\"/insights/dashboards/billing-first-payment\">Customers →</a></h3>",
+     "text": "<h3>Now · <a href=\"/desk/query-report/Team%20Credit%20Balance\">Customers and credit →</a></h3>",
      "layout": {
       "i": "section-2",
       "x": 0,
-      "y": 14,
+      "y": 32,
       "w": 20,
       "h": 2
      }
     },
     {
      "type": "chart",
-     "chart": "billing-customers-who-pay",
+     "chart": "billing-snapshot-customers-who-pay",
      "layout": {
       "i": "section-2-0",
       "x": 0,
-      "y": 16,
-      "w": 6,
+      "y": 34,
+      "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-summary-teams-with-a-payment-method",
+     "chart": "billing-snapshot-with-payment-method",
      "layout": {
       "i": "section-2-1",
-      "x": 6,
-      "y": 16,
-      "w": 6,
+      "x": 4,
+      "y": 34,
+      "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-servers-that-pay-nothing",
+     "chart": "billing-snapshot-free-credit-left",
      "layout": {
       "i": "section-2-2",
+      "x": 8,
+      "y": 34,
+      "w": 4,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-snapshot-free-credit-expiring",
+     "layout": {
+      "i": "section-2-3",
       "x": 12,
-      "y": 16,
-      "w": 6,
-      "h": 5
-     }
-    },
-    {
-     "type": "text",
-     "text": "<h3>Now · <a href=\"/desk/query-report/Team%20Credit%20Balance\">Credit in wallets →</a></h3>",
-     "layout": {
-      "i": "section-3",
-      "x": 0,
-      "y": 21,
-      "w": 20,
-      "h": 2
-     }
-    },
-    {
-     "type": "chart",
-     "chart": "billing-summary-free-credit-left",
-     "layout": {
-      "i": "section-3-0",
-      "x": 0,
-      "y": 23,
-      "w": 5,
+      "y": 34,
+      "w": 4,
       "h": 5
      }
     },
     {
      "type": "chart",
-     "chart": "billing-summary-free-credit-expiring",
+     "chart": "billing-snapshot-bought-credit-left",
      "layout": {
-      "i": "section-3-1",
-      "x": 5,
-      "y": 23,
-      "w": 5,
-      "h": 5
-     }
-    },
-    {
-     "type": "chart",
-     "chart": "billing-summary-bought-credit-left",
-     "layout": {
-      "i": "section-3-2",
-      "x": 10,
-      "y": 23,
-      "w": 5,
-      "h": 5
-     }
-    },
-    {
-     "type": "chart",
-     "chart": "billing-summary-teams-on-free-credit",
-     "layout": {
-      "i": "section-3-3",
-      "x": 15,
-      "y": 23,
-      "w": 5,
+      "i": "section-2-4",
+      "x": 16,
+      "y": 34,
+      "w": 4,
       "h": 5
      }
     }
@@ -7216,12 +8230,23 @@
   "billing-billing-ops": {
    "items": [
     {
+     "type": "chart",
+     "chart": "billing-ops-status",
+     "layout": {
+      "i": "status",
+      "x": 0,
+      "y": 0,
+      "w": 20,
+      "h": 11
+     }
+    },
+    {
      "type": "text",
      "text": "<h3>Last closed month · <a href=\"/insights/dashboards/billing-billing-day\">Billing run →</a></h3>",
      "layout": {
       "i": "section-0",
       "x": 0,
-      "y": 0,
+      "y": 11,
       "w": 20,
       "h": 2
      }
@@ -7232,7 +8257,7 @@
      "layout": {
       "i": "section-0-0",
       "x": 0,
-      "y": 2,
+      "y": 13,
       "w": 4,
       "h": 5
      }
@@ -7243,7 +8268,7 @@
      "layout": {
       "i": "section-0-1",
       "x": 4,
-      "y": 2,
+      "y": 13,
       "w": 4,
       "h": 5
      }
@@ -7254,7 +8279,7 @@
      "layout": {
       "i": "section-0-2",
       "x": 8,
-      "y": 2,
+      "y": 13,
       "w": 4,
       "h": 5
      }
@@ -7265,7 +8290,7 @@
      "layout": {
       "i": "section-0-3",
       "x": 12,
-      "y": 2,
+      "y": 13,
       "w": 4,
       "h": 5
      }
@@ -7276,7 +8301,7 @@
      "layout": {
       "i": "section-0-4",
       "x": 16,
-      "y": 2,
+      "y": 13,
       "w": 4,
       "h": 5
      }
@@ -7287,7 +8312,7 @@
      "layout": {
       "i": "section-1",
       "x": 0,
-      "y": 7,
+      "y": 18,
       "w": 20,
       "h": 2
      }
@@ -7298,7 +8323,7 @@
      "layout": {
       "i": "section-1-0",
       "x": 0,
-      "y": 9,
+      "y": 20,
       "w": 5,
       "h": 5
      }
@@ -7309,7 +8334,7 @@
      "layout": {
       "i": "section-1-1",
       "x": 5,
-      "y": 9,
+      "y": 20,
       "w": 5,
       "h": 5
      }
@@ -7320,7 +8345,7 @@
      "layout": {
       "i": "section-1-2",
       "x": 10,
-      "y": 9,
+      "y": 20,
       "w": 5,
       "h": 5
      }
@@ -7331,7 +8356,7 @@
      "layout": {
       "i": "section-1-3",
       "x": 15,
-      "y": 9,
+      "y": 20,
       "w": 5,
       "h": 5
      }
@@ -7342,7 +8367,7 @@
      "layout": {
       "i": "section-2",
       "x": 0,
-      "y": 14,
+      "y": 25,
       "w": 20,
       "h": 2
      }
@@ -7353,7 +8378,7 @@
      "layout": {
       "i": "section-2-0",
       "x": 0,
-      "y": 16,
+      "y": 27,
       "w": 6,
       "h": 5
      }
@@ -7364,7 +8389,7 @@
      "layout": {
       "i": "section-2-1",
       "x": 6,
-      "y": 16,
+      "y": 27,
       "w": 6,
       "h": 5
      }
@@ -7375,7 +8400,7 @@
      "layout": {
       "i": "section-2-2",
       "x": 12,
-      "y": 16,
+      "y": 27,
       "w": 6,
       "h": 5
      }
@@ -7383,6 +8408,162 @@
    ],
    "name": "billing-billing-ops",
    "title": "Billing Ops",
+   "vertical_compact_layout": 1,
+   "visible_to_roles": [
+    {
+     "role": "System Manager"
+    }
+   ],
+   "workbook": "billing"
+  },
+  "billing-customers-growth": {
+   "items": [
+    {
+     "type": "text",
+     "text": "<h3>Last closed month · <a href=\"/desk/query-report/Customer%20Growth\">Customers →</a></h3>",
+     "layout": {
+      "i": "section-0",
+      "x": 0,
+      "y": 0,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-paying",
+     "layout": {
+      "i": "section-0-0",
+      "x": 0,
+      "y": 2,
+      "w": 5,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-new",
+     "layout": {
+      "i": "section-0-1",
+      "x": 5,
+      "y": 2,
+      "w": 5,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-churned",
+     "layout": {
+      "i": "section-0-2",
+      "x": 10,
+      "y": 2,
+      "w": 5,
+      "h": 5
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-net-revenue-retention",
+     "layout": {
+      "i": "section-0-3",
+      "x": 15,
+      "y": 2,
+      "w": 5,
+      "h": 5
+     }
+    },
+    {
+     "type": "text",
+     "text": "<h3>Trend · 12 closed months</h3>",
+     "layout": {
+      "i": "section-1",
+      "x": 0,
+      "y": 7,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-mrr-bridge",
+     "layout": {
+      "i": "section-1-0",
+      "x": 0,
+      "y": 9,
+      "w": 10,
+      "h": 8
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-servers-against-upgrades",
+     "layout": {
+      "i": "section-1-1",
+      "x": 10,
+      "y": 9,
+      "w": 10,
+      "h": 8
+     }
+    },
+    {
+     "type": "text",
+     "text": "<h3>Trend · 12 closed months</h3>",
+     "layout": {
+      "i": "section-2",
+      "x": 0,
+      "y": 17,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-churn-by-reason",
+     "layout": {
+      "i": "section-2-0",
+      "x": 0,
+      "y": 19,
+      "w": 10,
+      "h": 8
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-mrr-by-segment",
+     "layout": {
+      "i": "section-2-1",
+      "x": 10,
+      "y": 19,
+      "w": 10,
+      "h": 8
+     }
+    },
+    {
+     "type": "text",
+     "text": "<h3>Trend · 12 closed months · <a href=\"/desk/query-report/Customer%20Lifetime\">Customer Lifetime →</a></h3>",
+     "layout": {
+      "i": "section-3",
+      "x": 0,
+      "y": 27,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-growth-cohorts",
+     "layout": {
+      "i": "section-3-0",
+      "x": 0,
+      "y": 29,
+      "w": 20,
+      "h": 12
+     }
+    }
+   ],
+   "name": "billing-customers-growth",
+   "title": "Customers & Growth",
    "vertical_compact_layout": 1,
    "visible_to_roles": [
     {
@@ -7398,7 +8579,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-11-29 12:00:00.000000",
+ "modified": "2026-12-01 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -8205,21 +9386,111 @@
    "use_live_connection": 1,
    "workbook": "billing"
   },
-  "billing-summary-query": {
+  "billing-snapshot-month-figures-query": {
    "folder": null,
    "is_builder_query": 0,
    "is_native_query": 1,
    "is_script_query": 0,
-   "name": "billing-summary-query",
+   "name": "billing-snapshot-month-figures-query",
    "operations": [
     {
      "data_source": "Site DB",
-     "raw_sql": "WITH period AS (SELECT LAST_DAY(CURDATE() - INTERVAL 1 MONTH) AS period_end),\nrate AS (\n  SELECT COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= CURDATE() ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) AS usd\n),\ninternal AS (SELECT team FROM `tabBilling Profile` WHERE is_internal = 1),\ninvoices AS (\n  SELECT i.team, i.status, i.total, i.amount_paid, i.credit_applied, i.advance_applied,\n    CASE i.currency WHEN 'INR' THEN 1 WHEN 'USD' THEN r.usd ELSE 0 END AS fx\n  FROM `tabInvoice` i, period p, rate r\n  WHERE i.period_end = p.period_end AND i.invoice_type = 'Billable' AND i.status != 'Cancelled'\n),\npaying AS (\n  SELECT * FROM invoices WHERE status != 'Waived' AND team NOT IN (SELECT team FROM internal)\n),\nwallets AS (\n  SELECT w.team, w.balance,\n    CASE w.currency WHEN 'INR' THEN 1 WHEN 'USD' THEN r.usd ELSE 0 END AS fx,\n    COALESCE((SELECT SUM(e.amount) FROM `tabCredit Ledger Entry` e\n      WHERE e.team = w.team AND e.currency = w.currency AND e.entry_type = 'Credit' AND e.paid_in = 1), 0) AS bought,\n    COALESCE((SELECT SUM(e.amount) FROM `tabCredit Ledger Entry` e\n      WHERE e.team = w.team AND e.currency = w.currency AND e.entry_type = 'Credit' AND e.paid_in = 0\n        AND e.expires_on BETWEEN CURDATE() AND CURDATE() + INTERVAL 30 DAY), 0) AS expiring\n  FROM `tabCredit Wallet` w, rate r\n  WHERE w.balance > 0 AND w.team NOT IN (SELECT team FROM internal)\n),\n-- Free credit expires and bought credit does not, and a draw spends the soonest expiry\n-- first, so what is left of the wallet is bought credit before it is free credit.\ncredit AS (\n  SELECT team, fx, expiring, LEAST(balance, bought) AS bought_left, balance - LEAST(balance, bought) AS free_left\n  FROM wallets\n)\nSELECT\n  (SELECT COALESCE(SUM((amount_paid + advance_applied) * fx), 0) FROM paying) AS cash_collected,\n  (SELECT COALESCE(SUM((credit_applied - advance_applied) * fx), 0) FROM paying) AS paid_by_free_credit,\n  (SELECT COALESCE(SUM(total * fx), 0) FROM invoices WHERE status = 'Waived') AS waived_internal,\n  (SELECT COUNT(DISTINCT pm.team) FROM `tabPayment Method` pm\n    WHERE pm.status = 'Active' AND pm.team NOT IN (SELECT team FROM internal)) AS teams_with_method,\n  (SELECT COALESCE(SUM(free_left * fx), 0) FROM credit) AS free_credit_left,\n  (SELECT COALESCE(SUM(bought_left * fx), 0) FROM credit) AS bought_credit_left,\n  (SELECT COALESCE(SUM(LEAST(free_left, expiring) * fx), 0) FROM credit) AS free_credit_expiring,\n  (SELECT COUNT(*) FROM credit WHERE free_left > 0) AS teams_on_free_credit\n",
+     "raw_sql": "SELECT * FROM `tabBilling Month Snapshot`\nWHERE has_month_figures = 1 AND month < DATE_FORMAT(CURDATE(), '%Y-%m-01')\nORDER BY month\n",
      "type": "sql"
     }
    ],
-   "sort_order": 34,
-   "title": "Billing summary",
+   "sort_order": 35,
+   "title": "Snapshot: closed months",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-snapshot-month-end-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-snapshot-month-end-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "SELECT * FROM `tabBilling Month Snapshot`\nWHERE has_month_end_state = 1\nORDER BY month\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 36,
+   "title": "Snapshot: month end state",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-leadership-status-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-leadership-status-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH latest AS (SELECT * FROM `tabBilling Month Snapshot` WHERE has_month_end_state = 1 ORDER BY month DESC LIMIT 1),\nfigures AS (\n  SELECT 0 AS sort_order, 'Profit or Loss per Month' AS figure, 'Now' AS time_window, (SELECT actual_margin FROM latest) AS value\n  UNION ALL SELECT 1 AS sort_order, 'Free Credit Expiring in 30 Days (Share)' AS figure, 'Now' AS time_window, (SELECT free_expiring_share_percent FROM latest) AS value\n  UNION ALL SELECT 2 AS sort_order, 'Payment Success' AS figure, 'Last closed month' AS time_window, (SELECT 100 * SUM(status = 'Captured') / NULLIF(COUNT(*), 0) FROM `tabPayment Attempt` WHERE initiated_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 1 MONTH AND initiated_at < DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS value\n),\nrated AS (\n  SELECT f.*, CASE\n    WHEN t.name IS NULL OR f.value IS NULL THEN 'No status'\n    WHEN t.better = 'Higher' AND f.value < t.act_at THEN 'Act'\n    WHEN t.better = 'Lower' AND f.value >= t.act_at THEN 'Act'\n    WHEN t.better = 'Higher' AND f.value < t.watch_at THEN 'Watch'\n    WHEN t.better = 'Lower' AND f.value >= t.watch_at THEN 'Watch'\n    ELSE 'OK'\n  END AS status\n  FROM figures f\n  LEFT JOIN `tabBilling Figure Threshold` t ON t.parent = 'Billing Settings' AND t.figure = f.figure\n)\nSELECT status, figure, time_window, ROUND(value, 2) AS value\nFROM rated\nORDER BY FIELD(status, 'Act', 'Watch', 'OK', 'No status'), sort_order\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 37,
+   "title": "Status: leadership",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-ops-status-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-ops-status-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH latest AS (SELECT * FROM `tabBilling Month Snapshot` WHERE has_month_end_state = 1 ORDER BY month DESC LIMIT 1),\nfigures AS (\n  SELECT 0 AS sort_order, 'Failed Invoices' AS figure, 'Last closed month' AS time_window, (SELECT COUNT(*) FROM `tabBilling Run Team` WHERE period_end = LAST_DAY(DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 1 MONTH) AND outcome = 'Failed') AS value\n  UNION ALL SELECT 1 AS sort_order, 'Overdue Invoices' AS figure, 'Now' AS time_window, (SELECT COUNT(*) FROM `tabInvoice` WHERE invoice_type = 'Billable' AND status = 'Overdue') AS value\n  UNION ALL SELECT 2 AS sort_order, 'Stuck Webhooks' AS figure, 'Now' AS time_window, (SELECT COUNT(*) FROM `tabWebhook Event` WHERE status = 'Failed' OR (status = 'Received' AND creation < NOW() - INTERVAL 15 MINUTE)) AS value\n  UNION ALL SELECT 3 AS sort_order, 'Payment Success' AS figure, 'Last closed month' AS time_window, (SELECT 100 * SUM(status = 'Captured') / NULLIF(COUNT(*), 0) FROM `tabPayment Attempt` WHERE initiated_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 1 MONTH AND initiated_at < DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS value\n),\nrated AS (\n  SELECT f.*, CASE\n    WHEN t.name IS NULL OR f.value IS NULL THEN 'No status'\n    WHEN t.better = 'Higher' AND f.value < t.act_at THEN 'Act'\n    WHEN t.better = 'Lower' AND f.value >= t.act_at THEN 'Act'\n    WHEN t.better = 'Higher' AND f.value < t.watch_at THEN 'Watch'\n    WHEN t.better = 'Lower' AND f.value >= t.watch_at THEN 'Watch'\n    ELSE 'OK'\n  END AS status\n  FROM figures f\n  LEFT JOIN `tabBilling Figure Threshold` t ON t.parent = 'Billing Settings' AND t.figure = f.figure\n)\nSELECT status, figure, time_window, ROUND(value, 2) AS value\nFROM rated\nORDER BY FIELD(status, 'Act', 'Watch', 'OK', 'No status'), sort_order\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 38,
+   "title": "Status: billing ops",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-customer-months-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-customer-months-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "SELECT\n  month,\n  SUM(cash_paid > 0) AS paying_customers,\n  SUM(movement = 'New') AS new_customers,\n  SUM(movement = 'Reactivated') AS reactivated_customers,\n  SUM(movement = 'Churned') AS churned_customers,\n  SUM(mrr) AS mrr,\n  SUM(CASE WHEN movement IN ('New', 'Reactivated') THEN mrr ELSE 0 END) AS from_new_customers,\n  SUM(CASE WHEN movement = 'Expansion' THEN mrr - mrr_last_month ELSE 0 END) AS expansion,\n  -SUM(CASE WHEN movement = 'Contraction' THEN mrr_last_month - mrr ELSE 0 END) AS contraction,\n  -SUM(CASE WHEN movement = 'Churned' THEN mrr_last_month ELSE 0 END) AS churn,\n  SUM(new_server_mrr) AS new_servers,\n  SUM(upgrade_mrr) AS upgrades,\n  -SUM(downgrade_mrr) AS downgrades,\n  -SUM(removed_server_mrr) AS removed_servers,\n  SUM(churn_reason = 'Non-payment') AS churned_for_non_payment,\n  SUM(churn_reason = 'Cancelled') AS churned_by_cancelling,\n  SUM(churn_reason = 'Paused') AS churned_by_pausing,\n  SUM(CASE WHEN segment = 'Small' THEN mrr ELSE 0 END) AS small_mrr,\n  SUM(CASE WHEN segment = 'Medium' THEN mrr ELSE 0 END) AS medium_mrr,\n  SUM(CASE WHEN segment = 'Large' THEN mrr ELSE 0 END) AS large_mrr,\n  100 * SUM(CASE WHEN is_counted_in_growth = 1 AND mrr_last_month > 0 THEN mrr ELSE 0 END)\n    / NULLIF(SUM(CASE WHEN is_counted_in_growth = 1 THEN mrr_last_month ELSE 0 END), 0) AS net_revenue_retention\nFROM `tabCustomer Month`\nWHERE month < DATE_FORMAT(CURDATE(), '%Y-%m-01') AND month >= DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 12 MONTH\nGROUP BY month\nORDER BY month\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 39,
+   "title": "Customer Month: closed months",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-customer-cohorts-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-customer-cohorts-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH cohort_start AS (\n  SELECT first_paid_month AS cohort, SUM(mrr) AS start_mrr\n  FROM `tabCustomer Month`\n  WHERE month = first_paid_month AND first_paid_month >= DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 12 MONTH\n  GROUP BY first_paid_month\n)\nSELECT\n  DATE_FORMAT(c.first_paid_month, '%Y-%m') AS cohort,\n  CONCAT('Month ', LPAD(TIMESTAMPDIFF(MONTH, c.first_paid_month, c.month), 2, '0')) AS months_since,\n  ROUND(100 * SUM(c.mrr) / s.start_mrr, 1) AS mrr_kept\nFROM `tabCustomer Month` c\nJOIN cohort_start s ON s.cohort = c.first_paid_month\nWHERE s.start_mrr > 0 AND c.month >= c.first_paid_month AND c.month < DATE_FORMAT(CURDATE(), '%Y-%m-01')\nGROUP BY c.first_paid_month, TIMESTAMPDIFF(MONTH, c.first_paid_month, c.month), s.start_mrr\nORDER BY cohort, months_since\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 40,
+   "title": "Customer Month: cohorts",
    "use_live_connection": 1,
    "workbook": "billing"
   }
