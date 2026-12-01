@@ -4,11 +4,13 @@ import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import TranslatedText from '@/components/common/TranslatedText.vue'
 import { useAuth } from '@/composables/useAuth'
+import { useMyProfile } from '@/composables/useMyProfile'
 import { useSession } from '@/composables/useSession'
 import { queryString } from '@/lib/auth'
 
 const route = useRoute()
-const { currentUser, logout } = useAuth()
+const { logout } = useAuth()
+const { profile } = useMyProfile()
 const { teams, activeTeamLabel } = useSession()
 const isSigningOut = ref(false)
 const error = ref('')
@@ -44,8 +46,8 @@ async function signOut() {
 				<template #1>
 					<span
 						class="inline-block max-w-full truncate align-bottom text-ink-gray-7"
-						:title="currentUser ?? undefined"
-						>{{ currentUser }}</span
+						:title="profile?.email ?? undefined"
+						>{{ profile?.email }}</span
 					>
 				</template>
 			</TranslatedText>

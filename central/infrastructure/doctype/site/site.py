@@ -5,6 +5,7 @@ import frappe
 import requests
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import get_user_display_id
 
 from central.infrastructure.doctype.blocked_domain.blocked_domain import BlockedDomain, normalize_domain
 from central.signups.funnel import capture_trial_event
@@ -473,7 +474,7 @@ class Site(Document):
 		if not user or not self.is_trial() or self.team not in get_user_team_names(user):
 			return None, None
 
-		return user, frappe.db.get_value("User", user, "full_name")
+		return get_user_display_id(user), frappe.db.get_value("User", user, "full_name")
 
 	def is_trial(self) -> bool:
 		request = self.get_creation_request()
