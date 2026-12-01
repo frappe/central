@@ -69,12 +69,11 @@ def _earned_by_host() -> dict[str, float]:
 def _row(machine, incidents: list, earned: float) -> dict:
 	since = getdate(machine.deployed_on or machine.creation)
 	months = max(date_diff(getdate(), since) / 30.4, 0)
-	purchase = flt(machine.purchase_price_inr) if machine.ownership == "Owned" else 0.0
+	purchase = _purchase_price(machine)
 	running = flt(machine.cost_per_month_inr) * months
 	repairs = sum(flt(i.repair_cost_inr) for i in incidents)
 	profit = earned - running - repairs
 	invested = purchase + running + repairs
-	monthly_profit = profit / months if months >= 1 else None
 	return {
 		"metal_server": machine.name,
 		"region": machine.region,
@@ -90,12 +89,22 @@ def _row(machine, incidents: list, earned: float) -> dict:
 		"downtime_hours": flt(sum(flt(i.downtime_hours) for i in incidents), 1),
 		"earned": earned,
 		"gross_profit": profit,
-		"payback_months": flt(purchase / monthly_profit, 1)
-		if purchase and monthly_profit and monthly_profit > 0
-		else None,
+		"payback_months": _payback_months(purchase, profit, months),
 		"roi_percent": flt(100 * (profit - purchase) / invested, 1) if invested else None,
 		"warranty": _warranty(machine.warranty_until),
 	}
+
+
+def _purchase_price(machine) -> float:
+	return flt(machine.purchase_price_inr) if machine.ownership == "Owned" else 0.0
+
+
+def _payback_months(purchase: float, profit: float, months: float) -> float | None:
+	"""The purchase price over the average monthly gross profit, once a machine has a month in service and a profit."""
+	monthly_profit = profit / months if months >= 1 else 0.0
+	if not purchase or monthly_profit <= 0:
+		return None
+	return flt(purchase / monthly_profit, 1)
 
 
 def _warranty(until) -> str:

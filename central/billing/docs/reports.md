@@ -23,8 +23,8 @@ This page lists every billing report and Insights dashboard, and the question ea
 |---|---|---|
 | Monthly cost and vCPUs of each machine | Metal Server (mandatory) | every capacity and profitability report |
 | Atlas host ID of each machine | Metal Server > Link Atlas Host | per-machine reports |
-| Host reserve and CPU overcommit | Metal Server > Sellable Capacity | Bare Metal Capacity, Stranded Capacity, VM Packing Matrix, Capacity Forecast |
-| Ownership, model, purchase, warranty, repairs | Metal Server > Lifecycle | Bare Metal ROI, VM Packing Matrix |
+| Host reserve and CPU overcommit | Metal Server > Sellable Capacity | Metal Capacity, Stranded Capacity, VM Packing Matrix, Capacity Forecast |
+| Ownership, model, purchase, warranty, repairs | Metal Server > Lifecycle | Machine Profitability (Since in Service), VM Packing Matrix |
 | Our cost per unit of a service | Resource Type > Our Cost per Unit | Service Profitability, Customer Profitability |
 | Telemetry source of a region | Region > Telemetry Data Source | every column that says Used |
 
@@ -68,7 +68,7 @@ Each home starts with a **Status** table. It rates some figures OK, Watch or Act
 
 ## Revenue
 
-Revenue is the pre-tax amount of the Billable invoices of external teams. Cancelled and Waived invoices and the invoices of internal teams are not revenue. MRR and YTD Revenue, Services Revenue, Cluster-wise Revenue and Atlas-based Revenue use this rule. Select **Include internal and waived** to add the waived and internal amounts back. The profitability reports, Bare Metal ROI, the P&L and Cloud Overview dashboards, and the Invoiced vs collected charts on Billing Health use the same rule. To see what internal teams used, open Internal Usage and Waivers.
+Revenue is the pre-tax amount of the Billable invoices of external teams. Cancelled and Waived invoices and the invoices of internal teams are not revenue. MRR and YTD Revenue, Services Revenue and Revenue by Region use this rule. Select **Include internal and waived** to add the waived and internal amounts back. The profitability reports, the P&L and Cloud Overview dashboards, and the Invoiced vs collected charts on Billing Health use the same rule. To see what internal teams used, open Internal Usage and Waivers.
 
 | Report | Question it answers |
 |---|---|
@@ -76,8 +76,7 @@ Revenue is the pre-tax amount of the Billable invoices of external teams. Cancel
 | Invoice Register | Which invoices were raised, for whom, for how much, and in which status? |
 | Billing Projection | What is a group of teams about to be billed, from the latest projection batch? |
 | Services Revenue | How much revenue comes from metered services such as AI tokens, email and PDF? |
-| Cluster-wise Revenue | How much revenue does each region earn? |
-| Atlas-based Revenue | How much revenue does each Atlas region earn, and what share of its currency's total is that? |
+| Revenue by Region | How much revenue does each region earn, recurring and usage, and what share of its currency's total is that? |
 | Monthly Usage vs Invoiced | Did every metered unit reach an invoice? |
 | Metered Add-ons | What does each metered add-on include, and what does it charge above that, per currency? |
 
@@ -89,17 +88,15 @@ Revenue is the pre-tax amount of the Billable invoices of external teams. Cancel
 | Customer Profitability | Who makes us money? Revenue by VMs and services, direct cost, gross profit and margin per team, with allocated and used vCPUs and memory. Group by Server or Service, or filter one team, to drill down. |
 | Service Profitability | Which services to push, fix, reprice or drop? Revenue, direct cost, gross profit, margin, customers and usage per service, with price and cost per unit. |
 | Plan Performance | Which plans are best? Servers, customers, MRR, bare metal cost, margin and CPU used per plan, and revenue per unit of the resource the fleet runs out of first. |
-| Metal Server Profitability | Is each machine earning its cost? Its whole monthly cost against what its servers pay, with allocated and used CPU and memory. |
+| Machine Profitability | Is each machine earning its cost? **This Month**: its whole monthly cost against what its servers pay, with allocated and used CPU and memory. **Since in Service**: purchase, running and repair cost to date, revenue earned, gross profit, payback months, ROI, age, downtime and warranty. |
 | Free vs Paid Consumption | What do servers that pay nothing cost us? Servers, allocated and used resources, revenue and bare metal cost per machine and who pays. |
-| Bare Metal ROI | Do the hardware economics work? Purchase, running and repair cost to date, revenue earned, gross profit, payback months, ROI, age, downtime and warranty. |
 | Bare Metal Yield | Of what the sellable bare metal could earn, how much does it earn? Potential revenue, cash revenue, yield and the gap to unsold capacity, servers used free and discounts, per region or per machine. Also what servers that pay nothing cost in bare metal. |
 
 ## Capacity
 
 | Report | Question it answers |
 |---|---|
-| Region Capacity | How much bare metal does each region have, how much do live servers hold, and what does the idle part cost? |
-| Bare Metal Capacity | How full is each machine, really? Physical, reserved, sellable, allocated (with Atlas's platform servers), used and remaining, per resource. |
+| Metal Capacity | How full is the bare metal? **Group By Region**: the metal in each region, what Central's servers hold, and what the idle part costs. These numbers match Unit Economics. **Group By Machine**: physical, reserved, sellable, allocated (with Atlas's platform servers), used and remaining, per resource. |
 | Server Inventory | Which servers are live, who owns and funds each one, what does it list at, what does it earn and what is its margin? |
 | Allocation vs Usage | Who buys capacity they do not use? Allocated against measured CPU, memory, disk and bandwidth per server. |
 | Stranded Capacity | What stops us selling more? The resource each machine runs out of first, how much of the others it strands, and that stranded capacity priced at the component rate card. |
@@ -138,7 +135,6 @@ Revenue is the pre-tax amount of the Billable invoices of external teams. Cancel
 |---|---|
 | Credit Wallet Movements | What went in and out of each wallet, and why? |
 | Credit Book | How much credit does each wallet hold now, how much of it the team bought, how much is free, and how much free credit expires in 30 and 60 days? Internal teams are left out unless you select **Include internal teams**. The split uses the rule for free credit above, so its totals match Business Summary. |
-| Team Credit Balance | How much credit does each team hold now? |
 | Internal Usage and Waivers | What did our own teams use, and how much was waived? |
 | New Signups | Which teams signed up, and how far did each get: billing profile, payment method, first payment? A first payment is money the customer paid: an invoice paid by the gateway or by paid-in credit, or a credit top-up. Welcome credit alone does not count. |
 | Customer Growth | How did each customer's MRR move in one month, and why: new servers, upgrades, downgrades or removed servers? Which customers are new, and which left and for what reason? The summary shows MRR at the start and the end, new and churned customers, and net revenue retention. |
