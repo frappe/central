@@ -4,7 +4,10 @@ import frappe
 from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Count
+<<<<<<< HEAD
 from frappe.rate_limiter import rate_limit
+=======
+>>>>>>> 2c4b523 (fix: match users by email, not by user ID)
 from frappe.utils import escape_html, get_email_address
 
 from central.api.models.teams import (
@@ -214,7 +217,7 @@ def my_invitations() -> list[ReceivedInvitation]:
 			invitation.name,
 			invitation.team,
 			invitation.role,
-			invitation.invited_by,
+			inviter.email.as_("invited_by"),
 			invitation.expires_on,
 			invitation.creation,
 			team.team_name,
@@ -222,7 +225,7 @@ def my_invitations() -> list[ReceivedInvitation]:
 			inviter.full_name.as_("invited_by_name"),
 		)
 		.where(
-			(invitation.email == user)
+			(invitation.email == get_email_address(user))
 			& (invitation.status == "Pending")
 			& (invitation.expires_on >= frappe.utils.today())
 		)
