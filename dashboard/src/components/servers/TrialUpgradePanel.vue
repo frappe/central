@@ -2,9 +2,7 @@
 import { Alert, call, Radio, RadioGroup } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import { API } from '@/api/methods'
-import AddMethodDialog from '@/components/AddMethodDialog.vue'
-import EditBillingProfileDialog from '@/components/billing/EditBillingProfileDialog.vue'
-import { useBillingSetup } from '@/composables/useBillingSetup'
+import PaymentMethodFlow from '@/components/billing/PaymentMethodFlow.vue'
 import { useSession } from '@/composables/useSession'
 import { getErrorMessage } from '@/lib/feedback'
 import { formatDate, money, plural } from '@/lib/format'
@@ -21,9 +19,9 @@ interface Props {
 const props = defineProps<Props>()
 const emit = defineEmits<{ check: [] }>()
 
-const { requireSetup, setupDialogOpen } = useBillingSetup()
 const { activeTeam } = useSession()
-const showAddMethod = ref(false)
+// Asks for missing billing details first, then goes straight on to the payment method.
+const paymentFlow = ref<InstanceType<typeof PaymentMethodFlow> | null>(null)
 // A new card is confirmed by the gateway first, so the trial can stay open for a moment.
 const methodAdded = ref(false)
 
@@ -90,10 +88,7 @@ async function run(action: () => Promise<unknown>): Promise<void> {
 	}
 }
 
-const addMethod = () =>
-	run(async () => {
-		if (requireSetup()) showAddMethod.value = true
-	})
+const addMethod = () => run(async () => paymentFlow.value?.start())
 
 const choosePlan = () => run(async () => emit('check'))
 
@@ -187,7 +182,6 @@ defineExpose({ addMethod, choosePlan, keep, methodAdded, saving, canContinue })
 			We are confirming your payment method. This can take a minute.
 		</p>
 
-		<AddMethodDialog v-model="showAddMethod" @done="onMethodAdded" />
-		<EditBillingProfileDialog v-model="setupDialogOpen" />
+		<PaymentMethodFlow ref="paymentFlow" @done="onMethodAdded" />
 	</div>
 </template>
