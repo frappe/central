@@ -5,7 +5,9 @@ from frappe.tests import IntegrationTestCase
 
 from central.api.activity import server_activity
 from central.api.servers import (
+	change_kernel,
 	get_idle_sleep,
+	get_kernel_state,
 	get_rescue_state,
 	set_idle_sleep,
 	set_rescue_mode,
@@ -236,6 +238,105 @@ class TestServerAccess(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self.server.set_rescue_mode(True)
 		self.server_client.set_rescue_mode.assert_not_called()
+
+	def test_kernel_change_reaches_the_region_and_records_activity(self):
+		self._remote_kernels()
+		frappe.set_user(self.developer)
+		change_kernel(kernel_id="kernel-new", team=self.team, resource_id=self.server.name)
+
+		self.server_client.change_kernel.assert_called_once_with("vm-access", "kernel-new")
+		self.server_client.list_kernels.assert_called_with("amd64")
+		self.assertTrue(
+			frappe.db.exists("Activity Event", {"server": self.server.name, "event": "server.kernel_changed"})
+		)
+		self.assertEqual(self.server.reload().status, "Running")
+
+	def test_kernel_state_lists_the_region_kernels(self):
+		self._remote_kernels()
+		frappe.set_user(self.viewer)
+		self.assertEqual(
+			get_kernel_state(team=self.team, resource_id=self.server.name),
+			{
+				"kernel_id": "kernel-old",
+				"kernels": [
+					{"id": "kernel-old", "title": "6.8.0-100"},
+					{"id": "kernel-new", "title": "kernel-new"},
+				],
+			},
+		)
+
+	def test_kernel_change_requires_both_capabilities_and_the_team(self):
+		self._remote_kernels()
+		for missing in ("server:power", "server:console"):
+			with (
+				self.subTest(missing=missing),
+				patch(
+					"central.infrastructure.doctype.virtual_machine.virtual_machine.can",
+					side_effect=lambda user, team, capability, **kwargs: capability != missing,
+				),
+				self.assertRaises(frappe.PermissionError),
+			):
+				self.server.change_kernel("kernel-new")
+
+		frappe.set_user(self.developer)
+		with self.assertRaises(frappe.PermissionError):
+			change_kernel(kernel_id="kernel-new", team=self.other_team, resource_id=self.server.name)
+		frappe.set_user(self.viewer)
+		with self.assertRaises(frappe.PermissionError):
+			change_kernel(kernel_id="kernel-new", team=self.team, resource_id=self.server.name)
+		self.server_client.change_kernel.assert_not_called()
+
+	def test_kernel_change_refuses_an_unlisted_or_current_kernel(self):
+		self._remote_kernels()
+		for kernel_id in ("kernel-other", "kernel-old", " "):
+			with self.subTest(kernel_id=kernel_id), self.assertRaises(frappe.ValidationError):
+				self.server.change_kernel(kernel_id)
+		self.server_client.change_kernel.assert_not_called()
+
+	def test_kernel_uncertain_reply_does_not_retry_or_record(self):
+		from central.errors import AtlasRequestUncertain, ResourceActionError
+
+		self._remote_kernels()
+		self.server_client.change_kernel.side_effect = AtlasRequestUncertain("lost reply")
+		with self.assertRaises(ResourceActionError) as caught:
+			self.server.change_kernel("kernel-new")
+
+		self.assertEqual(caught.exception.envelope["code"], "OUTCOME_UNKNOWN")
+		self.server_client.change_kernel.assert_called_once_with("vm-access", "kernel-new")
+		self.assertFalse(
+			frappe.db.exists("Activity Event", {"server": self.server.name, "event": "server.kernel_changed"})
+		)
+
+	def test_kernel_state_rejects_malformed_region_answers(self):
+		from central.integrations.kernels import get_kernel_state as read
+
+		cases = (
+			({"architecture": None}, None),
+			({"kernel_id": 7}, None),
+			({}, [{"title": "no id"}]),
+			({}, [{"id": "kernel-new", "title": 5}]),
+		)
+		for changes, kernels in cases:
+			self._remote_kernels()
+			self.server_client.get_vm.return_value |= changes
+			if kernels:
+				self.server_client.list_kernels.return_value = kernels
+			with self.subTest(changes=changes, kernels=kernels), self.assertRaises(AtlasConnectionError):
+				read(self.server)
+
+	def _remote_kernels(self) -> None:
+		self.enterContext(patch("central.integrations.kernels.get_client", return_value=self.server_client))
+		self.server_client.tenant_id = 42
+		self.server_client.get_vm.return_value = {
+			"id": "vm-access",
+			"tenant_id": 42,
+			"architecture": "amd64",
+			"kernel_id": "kernel-old",
+		}
+		self.server_client.list_kernels.return_value = [
+			{"id": "kernel-old", "title": "6.8.0-100", "architecture": "amd64", "size_mib": 64},
+			{"id": "kernel-new", "title": None, "architecture": "amd64", "size_mib": 64},
+		]
 
 	def _remote_compute(self, is_internal: bool = True, **changes) -> None:
 		self.enterContext(patch.object(VirtualMachine, "is_idle_sleep_available", return_value=is_internal))

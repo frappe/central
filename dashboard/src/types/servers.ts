@@ -83,3 +83,14 @@ export interface RescueState {
 	is_rescue_mode_enabled: boolean | null
 	is_in_rescue_mode: boolean | null
 }
+
+export interface Kernel {
+	id: string
+	title: string
+}
+
+export interface KernelState {
+	/** Null when the region can't say which kernel the server boots. */
+	kernel_id: string | null
+	kernels: Kernel[]
+}

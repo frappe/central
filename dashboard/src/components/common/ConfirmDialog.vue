@@ -20,7 +20,7 @@ const props = withDefaults(
 		disabled?: boolean
 		error?: string
 		/** Widen it when the body holds more than a sentence, such as a list. */
-		size?: 'sm' | 'md' | 'lg'
+		size?: 'sm' | 'md' | 'lg' | '2xl'
 		/** For an action that destroys data: the person types this text to turn the button on. */
 		confirmText?: string
 	}>(),
