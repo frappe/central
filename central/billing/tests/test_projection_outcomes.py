@@ -211,11 +211,13 @@ class TestMandateCeiling(OutcomeTestBase):
 		frappe.db.commit()
 		self.assertNotIn("over_silent_threshold", self._codes(amount=99999.0))
 
-	def test_a_mandate_awaiting_reauthorisation_is_reported(self):
+	def test_a_mandate_awaiting_reauthorisation_is_reported_only_above_its_maximum(self):
 		self._profile(mode="Auto Charge")
-		self._mandate(ceiling=100000, reauth=1)
+		self._mandate(ceiling=5000, reauth=1)
 		frappe.db.commit()
-		self.assertIn("mandate_reauth_pending", self._codes(amount=1000.0))
+		for amount, is_reported in ((4000.0, False), (6000.0, True)):
+			with self.subTest(amount=amount):
+				self.assertEqual("mandate_reauth_pending" in self._codes(amount=amount), is_reported)
 
 
 class TestAgreesWithTheCollector(OutcomeTestBase):
