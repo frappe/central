@@ -2744,7 +2744,7 @@
    },
    "description": null,
    "folder": null,
-   "info": "Every machine, biggest loss first. USD earnings count at the report rate in Billing Settings. Use the Region filter to narrow it. Open the Metal Server Profitability report for the full detail.",
+   "info": "Every machine, biggest loss first. USD earnings count at the report rate in Billing Settings. Use the Region filter to narrow it. Open the Machine Profitability report for the full detail.",
    "name": "billing-machines",
    "query": "billing-machines-query",
    "sort_order": 69,
@@ -8152,7 +8152,7 @@
     },
     {
      "type": "text",
-     "text": "<h3>Now · <a href=\"/desk/query-report/Team%20Credit%20Balance\">Customers and credit →</a></h3>",
+     "text": "<h3>Now · <a href=\"/desk/query-report/Credit%20Book\">Customers and credit →</a></h3>",
      "layout": {
       "i": "section-2",
       "x": 0,
@@ -8579,7 +8579,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-01 13:00:00.000000",
+ "modified": "2026-12-01 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",

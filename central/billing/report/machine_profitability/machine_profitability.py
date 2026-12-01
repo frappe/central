@@ -10,6 +10,7 @@ from frappe.utils import flt
 from central.billing.report._currency import split_currency_columns
 from central.billing.report._inventory import FREE_CREDITS, INTERNAL, PAID, TRIAL, Inventory
 from central.billing.report._telemetry import Telemetry
+from central.billing.report.machine_profitability import since_in_service
 
 MONEY_FIELDS = ("list_value", "revenue")
 
@@ -17,11 +18,18 @@ FUNDING_COUNTS = {INTERNAL: "internal", TRIAL: "trial", FREE_CREDITS: "free_cred
 
 
 def execute(filters: dict | None = None):
+	"""Each bare metal machine's cost against what its servers pay, this month or since it went into service."""
+	filters = filters or {}
+	if filters.get("window") == "Since in Service":
+		return since_in_service.execute(filters)
+	return _this_month(filters)
+
+
+def _this_month(filters: dict):
 	"""Each bare metal machine's monthly cost against what the servers on it pay.
 
 	A machine carries its whole cost, idle part included. Servers whose host Atlas has not
 	reported yet sit in one Unplaced row per region, so the rows add up to the metal bill."""
-	filters = filters or {}
 	inventory = Inventory(filters)
 	machines = _machines(filters.get("region"))
 	by_host = defaultdict(list)
@@ -105,23 +113,32 @@ def _unplaced_rows(by_host: dict, inventory: Inventory) -> list[dict]:
 
 
 def _totals(servers: list, inventory: Inventory) -> dict:
-	currencies = {server.currency for server in servers if server.currency}
 	row = {
-		"currency": currencies.pop() if len(currencies) == 1 else "INR",
+		"currency": _single_currency(servers),
 		"cost_currency": "INR",
 		"servers": len(servers),
 		"allocated_vcpus": sum(server.vcpus for server in servers),
 		"memory_gib": sum(server.memory_gib for server in servers),
 		"list_value": sum(server.list_rate for server in servers),
 		"revenue": sum(server.revenue for server in servers),
-		**{fieldname: 0 for fieldname in FUNDING_COUNTS.values()},
+		**_funding_counts(servers),
 	}
-	for server in servers:
-		row[FUNDING_COUNTS[server.funding]] += 1
-
 	revenue_inr = [server.revenue_inr for server in servers]
 	row["revenue_inr"] = None if None in revenue_inr else sum(revenue_inr)
 	return row
+
+
+def _single_currency(servers: list) -> str:
+	"""The currency the servers bill in, or INR when they bill in more than one."""
+	currencies = {server.currency for server in servers if server.currency}
+	return currencies.pop() if len(currencies) == 1 else "INR"
+
+
+def _funding_counts(servers: list) -> dict:
+	counts = dict.fromkeys(FUNDING_COUNTS.values(), 0)
+	for server in servers:
+		counts[FUNDING_COUNTS[server.funding]] += 1
+	return counts
 
 
 def _with_margin(row: dict) -> dict:
@@ -139,16 +156,25 @@ def get_message(rows: list[dict]) -> str | None:
 	if not rows:
 		return _("No active bare metal and no live servers.")
 
-	notes = []
-	if any(row["metal_server"] and not row["has_host"] for row in rows):
-		notes.append(_("Some machines have no Atlas host ID. Open each one and use Link Atlas Host."))
-	if any(not row["metal_server"] for row in rows):
-		notes.append(
-			_("Some servers have no known host yet. Atlas reports it when a server starts, stops or moves.")
-		)
-	if any(row["margin"] is None for row in rows):
-		notes.append(_("Some servers bill in USD. Enter a USD to INR rate to include them in the margin."))
+	notes = [note for is_shown, note in _notes(rows) if is_shown]
 	return "<br>".join(notes) or None
+
+
+def _notes(rows: list[dict]) -> tuple:
+	return (
+		(
+			any(row["metal_server"] and not row["has_host"] for row in rows),
+			_("Some machines have no Atlas host ID. Open each one and use Link Atlas Host."),
+		),
+		(
+			any(not row["metal_server"] for row in rows),
+			_("Some servers have no known host yet. Atlas reports it when a server starts, stops or moves."),
+		),
+		(
+			any(row["margin"] is None for row in rows),
+			_("Some servers bill in USD. Enter a USD to INR rate to include them in the margin."),
+		),
+	)
 
 
 def get_chart(rows: list[dict]) -> dict | None:
@@ -169,13 +195,12 @@ def get_chart(rows: list[dict]) -> dict | None:
 
 def get_summary(rows: list[dict]) -> list[dict]:
 	machines = [row for row in rows if row["metal_server"]]
-	priced = [row for row in rows if row["margin"] is not None]
-	margin = sum(row["margin"] for row in priced)
+	margin = sum(row["margin"] for row in rows if row["margin"] is not None)
 	return [
 		{"label": _("Machines"), "value": len(machines), "datatype": "Int"},
 		{
 			"label": _("Machines in Profit"),
-			"value": sum(1 for row in machines if (row["margin"] or 0) > 0),
+			"value": _count_in_profit(machines),
 			"datatype": "Int",
 			"indicator": "Green",
 		},
@@ -193,6 +218,10 @@ def get_summary(rows: list[dict]) -> list[dict]:
 			"indicator": "Green" if margin >= 0 else "Red",
 		},
 	]
+
+
+def _count_in_profit(machines: list[dict]) -> int:
+	return sum(1 for row in machines if (row["margin"] or 0) > 0)
 
 
 def get_columns() -> list[dict]:
