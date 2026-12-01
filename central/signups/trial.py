@@ -53,7 +53,9 @@ class TrialSettings:
 	def __init__(self, product: str | None = None):
 		settings = frappe.get_cached_doc("Central Settings")
 		product_days = (
-			frappe.db.get_value("Product", product, ["trial_days", "trial_deletion_days"], as_dict=True)
+			frappe.db.get_value(
+				"Product", product, ["trial_days", "trial_deletion_days", "one_trial_warning"], as_dict=True
+			)
 			if product
 			else None
 		) or frappe._dict()
@@ -61,6 +63,7 @@ class TrialSettings:
 		self.days = cint(product_days.trial_days) or cint(settings.trial_days)
 		self.deletion_days = cint(product_days.trial_deletion_days) or cint(settings.trial_deletion_days)
 		self.notice_days = cint(settings.trial_notice_days)
+		self.one_warning = bool(product_days.one_trial_warning)
 
 
 class Trial:
@@ -251,8 +254,11 @@ class Trial:
 		if days_left <= 0:
 			self.end(today)
 		elif days_left <= self.settings.notice_days:
-			# A second warning goes out on the last day.
-			self.notify("trial_expiring", "last day" if days_left == 1 else "ending")
+			if days_left > 1:
+				self.notify("trial_expiring", "ending")
+			elif not (self.settings.one_warning and self.site.trial_last_notice == "ending"):
+				# A second warning goes out on the last day.
+				self.notify("trial_expiring", "last day")
 		else:
 			self.send_early_email(today)
 
