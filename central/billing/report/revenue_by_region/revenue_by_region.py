@@ -1,18 +1,5 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
-"""Atlas-based revenue — where billed revenue is earned, by Atlas instance / region.
-
-A Virtual Machine's `region` identifies the Atlas instance it runs on. Billing copies
-that value into its cluster dimension, so grouping line-item revenue by cluster is revenue-by-Atlas. One
-row per (cluster, currency): the revenue provisioned on that Atlas instance, its
-human region label, and its share of that currency's total. Recurring (bundle) vs
-usage is split out so you can see a region's compute base separately from its
-metered spend.
-
-Revenue is grouped per currency and never summed across them; the share % is each
-Atlas instance's slice of its own currency's total, so the percentages add to 100
-within a currency.
-"""
 
 import frappe
 from frappe import _
@@ -23,6 +10,9 @@ from central.billing.report._revenue import billable_line_items
 
 
 def execute(filters: dict | None = None):
+	"""Billed revenue per region (cluster) and currency, split into recurring and usage.
+
+	Currencies are never added together, so the share column adds to 100 within each currency."""
 	filters = filters or {}
 	columns = get_columns()
 	rows = get_data(filters)
@@ -68,11 +58,7 @@ def get_data(filters: dict) -> list[dict]:
 		g = agg.setdefault((cluster, line["currency"]), {"recurring": 0.0, "usage": 0.0})
 		g["recurring" if line["recurring"] else "usage"] += line["amount"]
 
-	# Per-currency totals, for the share column.
-	currency_total: dict[str, float] = {}
-	for (_cluster, currency), g in agg.items():
-		currency_total[currency] = currency_total.get(currency, 0.0) + g["recurring"] + g["usage"]
-
+	currency_total = _currency_totals(agg)
 	rows = []
 	for (cluster, currency), g in agg.items():
 		revenue = g["recurring"] + g["usage"]
@@ -90,6 +76,14 @@ def get_data(filters: dict) -> list[dict]:
 		)
 	rows.sort(key=lambda r: (r["currency"], -r["revenue"]))
 	return rows
+
+
+def _currency_totals(agg: dict) -> dict[str, float]:
+	"""Revenue per currency, for the share column."""
+	totals: dict[str, float] = {}
+	for (_cluster, currency), group in agg.items():
+		totals[currency] = totals.get(currency, 0.0) + group["recurring"] + group["usage"]
+	return totals
 
 
 def get_chart(rows: list[dict]) -> dict | None:

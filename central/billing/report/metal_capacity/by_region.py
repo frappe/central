@@ -17,12 +17,13 @@ def get_message(rows: list[dict]) -> str | None:
 	if not rows:
 		return _("No bare metal and no live servers.")
 
+	text = _("Allocated counts Central's servers. Group by Machine to add Atlas's own platform servers.")
 	unpriced = [row["region"] for row in rows if row["servers"] and not row["cost"]]
 	if unpriced:
-		return _("{0} run servers with no active Metal Server, so their cost reads 0.").format(
+		text += " " + _("{0} run servers with no active Metal Server, so their cost reads 0.").format(
 			", ".join(frappe.bold(region) for region in unpriced)
 		)
-	return None
+	return text
 
 
 def get_chart(rows: list[dict]) -> dict | None:

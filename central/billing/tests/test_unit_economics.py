@@ -6,8 +6,8 @@ from unittest.mock import patch
 import frappe
 
 from central.billing.platform import invariants, readiness
-from central.billing.report.metal_server_profitability import metal_server_profitability
-from central.billing.report.region_capacity import region_capacity
+from central.billing.report.machine_profitability import machine_profitability
+from central.billing.report.metal_capacity import metal_capacity
 from central.billing.report.server_inventory import server_inventory
 from central.billing.report.unit_economics import unit_economics
 from central.billing.tests.utils import BillingTestCase, make_plan, seed_running_resource
@@ -109,8 +109,8 @@ class TestUnitEconomics(BillingTestCase):
 		idle = next(row for row in rows if row["funding_class"] == "Idle Capacity")
 		self.assertEqual(idle["vcpus"], 90)
 
-	def test_region_capacity_reports_use_and_idle_cost(self):
-		_, rows, *_ = region_capacity.execute({"region": REGION})
+	def test_metal_capacity_by_region_reports_use_and_idle_cost(self):
+		_, rows, *_ = metal_capacity.execute({"region": REGION})
 
 		self.assertEqual(rows[0]["allocated_vcpus"], 10)
 		self.assertEqual(rows[0]["vcpu_used_percent"], 10)
@@ -138,7 +138,7 @@ class TestMetalServerProfitability(BillingTestCase):
 			frappe.db.set_value("Virtual Machine", server, "atlas_host_id", "host-1")
 
 	def test_a_machine_carries_its_whole_cost_against_what_its_servers_pay(self):
-		_, rows, *_ = metal_server_profitability.execute({"region": REGION})
+		_, rows, *_ = machine_profitability.execute({"region": REGION})
 		machine = next(row for row in rows if row["metal_server"] == "ue-metal-1")
 
 		self.assertEqual((machine["servers"], machine["paid"], machine["free_credits"]), (2, 1, 1))
@@ -146,7 +146,7 @@ class TestMetalServerProfitability(BillingTestCase):
 		self.assertEqual(machine["margin"], 3000 - 40000)
 
 	def test_a_server_with_no_known_host_is_unplaced(self):
-		_, rows, *_ = metal_server_profitability.execute({"region": REGION})
+		_, rows, *_ = machine_profitability.execute({"region": REGION})
 		unplaced = next(row for row in rows if not row["metal_server"])
 
 		self.assertEqual((unplaced["servers"], unplaced["internal"]), (1, 1))
