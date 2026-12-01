@@ -71,6 +71,10 @@ class TeamInvitation(Document):
 	def after_insert(self) -> None:
 		self.send_email()
 
+	def on_update(self) -> None:
+		# The invitee is not in the team room yet, so their own room carries the change.
+		frappe.publish_realtime("my_invitations_changed", {}, user=self.email, after_commit=True)
+
 	def send_email(self) -> None:
 		# Not a notification: the invitee is not a team member yet.
 		team_name = frappe.db.get_value("Team", self.team, "team_name")

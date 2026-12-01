@@ -12,8 +12,11 @@ import {
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
+import MyInvitationItem from '@/components/team/MyInvitationItem.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
+import { useMyInvitations } from '@/composables/useMyInvitations'
 import { useNotifications } from '@/composables/useNotifications'
+import { __ } from '@/lib/translate'
 import type { NotificationSeverity, TeamNotification } from '@/types/billing'
 
 const {
@@ -27,6 +30,14 @@ const {
 	markAsRead,
 	markAllAsRead,
 } = useNotifications()
+
+// Invitations belong to the person, not the team, so they sit above the team feed.
+const {
+	invitations,
+	busy: answering,
+	accept: acceptInvitation,
+	decline: declineInvitation,
+} = useMyInvitations()
 
 defineProps<{ mobile?: boolean }>()
 
@@ -54,8 +65,10 @@ const CATEGORIES = [
 	{ label: 'Trial', value: 'Trial', icon: 'lucide-hourglass' },
 ]
 
+const pending = computed(() => unread.value + invitations.value.length)
+
 const badge = computed(() =>
-	unread.value > 0 ? (unread.value > 99 ? '99+' : String(unread.value)) : '',
+	pending.value > 0 ? (pending.value > 99 ? '99+' : String(pending.value)) : '',
 )
 
 const SEVERITY: Record<
@@ -113,7 +126,7 @@ const onRowClick = async (notification: TeamNotification): Promise<void> => {
 						aria-hidden="true"
 					/>
 					<span
-						v-if="unread > 0"
+						v-if="pending > 0"
 						class="absolute right-0 top-0 block size-1.5 shrink-0 rounded-full bg-surface-blue-6"
 						aria-hidden="true"
 					/>
@@ -125,7 +138,7 @@ const onRowClick = async (notification: TeamNotification): Promise<void> => {
 					<span class="relative block size-4">
 						<span class="lucide-bell block size-4" aria-hidden="true" />
 						<span
-							v-if="unread > 0"
+							v-if="pending > 0"
 							class="absolute right-[1px] top-0 block size-[5px] shrink-0 rounded-full bg-surface-blue-6"
 							aria-hidden="true"
 						/>
@@ -162,6 +175,33 @@ const onRowClick = async (notification: TeamNotification): Promise<void> => {
 				<TabButtons v-model="activeTab" :options="TABS" />
 				<Select v-model="category" class="ml-auto" :options="CATEGORIES" />
 			</div>
+
+			<section
+				v-if="invitations.length"
+				aria-labelledby="pending-invitations-heading"
+				class="flex-none border-b border-outline-gray-1"
+			>
+				<h2
+					id="pending-invitations-heading"
+					class="px-4 pt-3 text-sm-medium text-ink-gray-5"
+				>
+					{{ __('Pending invitations') }}
+				</h2>
+				<ul>
+					<li
+						v-for="invitation in invitations"
+						:key="invitation.name"
+						class="p-4"
+					>
+						<MyInvitationItem
+							:invitation="invitation"
+							:busy="answering"
+							@accept="acceptInvitation"
+							@decline="declineInvitation"
+						/>
+					</li>
+				</ul>
+			</section>
 
 			<ScrollArea v-if="items.length" class="min-h-0 flex-1">
 				<button
