@@ -915,6 +915,27 @@ def set_rescue_mode(enabled: bool, team: str | None = None, resource_id: str | N
 @frappe.whitelist(methods=["GET"])
 @handle_resource_operation
 @require_capability("server:view", _lt("You cannot view this server."), server="resource_id")
+def get_kernel_state(team: str | None = None, resource_id: str | None = None) -> dict:
+	"""Read the kernel this server boots and the kernels its region offers for it."""
+	from central.integrations.kernels import get_kernel_state
+
+	server = get_team_server(team, resource_id)
+	server.require_live()
+	return get_kernel_state(server)
+
+
+@frappe.whitelist(methods=["POST"])
+@handle_resource_operation
+@require_capability("server:power", _lt("You cannot change this server's kernel."), server="resource_id")
+def change_kernel(kernel_id: str, team: str | None = None, resource_id: str | None = None) -> None:
+	"""Boot another kernel. The region restarts the server at once."""
+	server = get_team_server(team, resource_id)
+	server.change_kernel(kernel_id)
+
+
+@frappe.whitelist(methods=["GET"])
+@handle_resource_operation
+@require_capability("server:view", _lt("You cannot view this server."), server="resource_id")
 def get_idle_sleep(team: str | None = None, resource_id: str | None = None) -> dict:
 	"""Read how long this server stays idle before it sleeps. Zero means it never sleeps."""
 	server = get_team_server(team, resource_id)

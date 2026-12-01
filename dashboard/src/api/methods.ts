@@ -68,6 +68,8 @@ export const API = {
 	renameServer: 'central.api.servers.rename_server',
 	getRescueState: 'central.api.servers.get_rescue_state',
 	setRescueMode: 'central.api.servers.set_rescue_mode',
+	getKernelState: 'central.api.servers.get_kernel_state',
+	changeKernel: 'central.api.servers.change_kernel',
 	getIdleSleep: 'central.api.servers.get_idle_sleep',
 	setIdleSleep: 'central.api.servers.set_idle_sleep',
 	setTerminationProtection: 'central.api.servers.set_termination_protection',
