@@ -8,6 +8,7 @@ import { useServerKernel } from '@/composables/useServerKernel'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import { successToast } from '@/lib/feedback'
 import { isAwakeOrSleeping } from '@/lib/status'
+import { __ } from '@/lib/translate'
 
 interface Props {
 	server: VirtualMachineRow
@@ -35,7 +36,7 @@ const options = computed(() =>
 	(state.value?.kernels ?? []).map((kernel) => ({
 		label:
 			kernel.id === state.value?.kernel_id
-				? `${kernel.title} (current)`
+				? __('{0} (current)', [kernel.title])
 				: kernel.title,
 		value: kernel.id,
 	})),
@@ -70,17 +71,21 @@ const recoverySteps = [
 const steps = computed(() => modulesSteps.value || recoverySteps)
 const stepsHint = computed(() =>
 	modulesSteps.value
-		? 'Install the kernel modules on the server first. Docker, WireGuard, and eBPF tools need them.'
-		: 'After the restart, install the kernel modules on the server. Docker, WireGuard, and eBPF tools need them.',
+		? __(
+				'Install the kernel modules on the server first. Docker, WireGuard, and eBPF tools need them.',
+			)
+		: __(
+				'After the restart, install the kernel modules on the server. Docker, WireGuard, and eBPF tools need them.',
+			),
 )
 
 const blockedReason = computed(() => {
 	if (!isAwakeOrSleeping(props.server))
-		return 'Start the server to change its kernel.'
+		return __('Start the server to change its kernel.')
 	if (props.isRescueSelected)
-		return 'Disable rescue mode and boot normally to change the kernel.'
+		return __('Disable rescue mode and boot normally to change the kernel.')
 	if (state.value && state.value.kernels.length < 2)
-		return 'No other kernel is available for this server.'
+		return __('No other kernel is available for this server.')
 	return ''
 })
 
@@ -99,36 +104,39 @@ async function confirmChange(): Promise<void> {
 	if (!(await change(selectedKernel.value))) return
 
 	isDialogOpen.value = null
-	successToast('Kernel changed. The server is restarting.')
+	successToast(__('Kernel changed. The server is restarting.'))
 }
 </script>
 
 <template>
-	<SettingsSection title="Kernel">
+	<SettingsSection :title="__('Kernel')">
 		<template #description>
-			<template v-if="currentTitle">
-				Boots {{ currentTitle }}. Changing the kernel restarts the server.
-			</template>
-			<template v-else>
-				The Linux kernel this server boots. Changing it restarts the server.
-			</template>
+			{{ currentTitle
+					? __('Boots {0}. Changing the kernel restarts the server.', [currentTitle])
+					: __('The Linux kernel this server boots. Changing it restarts the server.') }}
 			<span v-if="error" role="alert" class="mt-1 block text-ink-red-5">
 				{{ error }}
-				<button type="button" class="underline" @click="refresh">Retry</button>
+				<button type="button" class="underline" @click="refresh">
+					{{ __('Retry') }}
+				</button>
 			</span>
 			<span v-else-if="canChange && blockedReason" class="mt-1 block">
 				{{ blockedReason }}
 			</span>
 		</template>
 		<template v-if="canChange" #actions>
-			<Button label="Change" :disabled="isChangeDisabled" @click="openDialog" />
+			<Button
+				:label="__('Change')"
+				:disabled="isChangeDisabled"
+				@click="openDialog"
+			/>
 		</template>
 	</SettingsSection>
 
 	<ConfirmDialog
 		v-model:target="isDialogOpen"
-		title="Change kernel"
-		confirm-label="Change and restart"
+		:title="__('Change kernel')"
+		:confirm-label="__('Change and restart')"
 		size="3xl"
 		:loading="saving"
 		:error="saveError"
@@ -138,8 +146,8 @@ async function confirmChange(): Promise<void> {
 		<div class="space-y-4">
 			<Select
 				v-model="selectedKernel"
-				label="Kernel"
-				placeholder="Select a kernel"
+				:label="__('Kernel')"
+				:placeholder="__('Select a kernel')"
 				:options="options"
 				side="bottom"
 				:disabled="saving"
@@ -149,7 +157,7 @@ async function confirmChange(): Promise<void> {
 				<CodeBlock :code="steps" />
 			</div>
 			<p class="text-p-base text-ink-gray-7">
-				Sites on this server go offline during the restart.
+				{{ __('Sites on this server go offline during the restart.') }}
 			</p>
 		</div>
 	</ConfirmDialog>
