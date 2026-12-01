@@ -269,12 +269,19 @@ def _charge_line(charge: dict) -> str:
 	amounts = [fmt_money(amount, 2, currency) for currency, amount in sorted(charge["amounts"].items())]
 	if not amounts:
 		return _("Nothing to charge")
-	return _("Will charge {0} ({1} teams)").format(", ".join(amounts), charge["teams"])
+	return _("Will charge {0} ({1})").format(" and ".join(amounts), _teams(charge["teams"]))
 
 
 def _reason_line(outcome: str, details: dict) -> str:
-	reasons = ", ".join(f"{reason} {count}" for reason, count in details["reasons"].most_common())
-	return _("{0}: {1} teams ({2})").format(_(outcome), details["teams"], reasons)
+	reasons = "; ".join(
+		reason.rstrip(".") + (f" ({count})" if count > 1 else "")
+		for reason, count in details["reasons"].most_common()
+	)
+	return _("{0}: {1}. {2}").format(_(outcome), _teams(details["teams"]), reasons)
+
+
+def _teams(count: int) -> str:
+	return _("1 team") if count == 1 else _("{0} teams").format(count)
 
 
 def _section(heading: str, lines: list[str]) -> str:
