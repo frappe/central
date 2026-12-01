@@ -296,6 +296,8 @@ scheduler_events = {
 		"0 9 * * *": ["central.billing.payments.top_up_reminders.run_top_up_reminders"],
 		# 17:30 IST is 12:00 UTC: Central samples each bucket once a day to check what Cargo pushes.
 		"30 17 * * *": ["central.billing.revenue.usage_checks.sample_storage"],
+		# 05:00 IST: a dry run of the next billing run, ready before the working day starts.
+		"0 5 * * *": ["central.billing.projection.batch.start_next_run"],
 		# 07:30 IST is 02:00 UTC: yesterday has closed and Grove's late commits have landed.
 		"30 7 * * *": ["central.billing.revenue.usage_checks.check_yesterday"],
 		# 08:00 IST on the 1st: usage days are UTC, and the UTC month closes at 05:30 IST.

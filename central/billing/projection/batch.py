@@ -26,7 +26,7 @@ import time
 import frappe
 from frappe import _
 
-from central.billing.projection import behaviour, cohort, engine, outcomes
+from central.billing.projection import behaviour, cohort, engine, next_run, outcomes
 
 PROJECTION_QUEUE = "projection"
 PAGE_SIZE = 500
@@ -61,7 +61,12 @@ def projection_queue() -> str:
 
 
 def start_sampled(
-	filters: dict | None = None, period_start=None, months: int = 1, size: int = 500, today=None
+	filters: dict | None = None,
+	period_start=None,
+	months: int = 1,
+	size: int = 500,
+	today=None,
+	is_next_run: bool = False,
 ) -> str:
 	"""Project a stratified sample instead of the whole cohort.
 
@@ -85,6 +90,7 @@ def start_sampled(
 			"teams_expected": drawn.size,
 			"sampled": 1,
 			"sample_size": drawn.size,
+			"is_next_run": is_next_run,
 			"note": json.dumps({"population": drawn.population, "strata": drawn.strata}, indent=1),
 		}
 	).insert(ignore_permissions=True)
@@ -106,6 +112,7 @@ def start(
 	months: int = 1,
 	today=None,
 	scenario: str | None = None,
+	is_next_run: bool = False,
 ) -> str:
 	"""Size the cohort, refuse it if it is too big, and enqueue the batch.
 
@@ -134,6 +141,7 @@ def start(
 			"teams_expected": sizing.teams,
 			"estimated_seconds": sizing.estimated_seconds,
 			"scenario": scenario,
+			"is_next_run": is_next_run,
 		}
 	).insert(ignore_permissions=True)
 	frappe.db.commit()
@@ -145,6 +153,19 @@ def start(
 		batch=batch.name,
 	)
 	return batch.name
+
+
+def start_next_run(today=None) -> str | None:
+	"""Nightly: a dry run of the next billing run for every team, read by the Next Run Preview report.
+
+	It skips a night the monthly run still works, so the last preview stays on screen. A
+	cohort too large to project in full is sampled, and the report says so."""
+	if cohort.run_in_progress(today):
+		return None
+	try:
+		return start(today=today, is_next_run=True)
+	except cohort.CohortTooLargeError:
+		return start_sampled(today=today, is_next_run=True)
 
 
 def run_batch(batch: str, teams: list | None = None) -> dict:
@@ -198,19 +219,19 @@ def _project_page(batch_doc, teams: list) -> int:
 	for team in teams:
 		try:
 			rows.append(_summarise(team, batch_doc))
-		except Exception:
+		except Exception as error:
 			# One bad team must not take the cohort down — the same containment the
 			# billing run gives a failing team. The failure is *held*, not logged here:
 			# writing an Error Log mid-page leaves the transaction dirty, and the next
 			# team's projection then refuses to start. Containment that cascades is not
 			# containment; it turns one bad team into a lost page.
-			failures.append((team, frappe.get_traceback()))
+			failures.append((team, frappe.get_traceback(), error))
 
-	for row in rows:
+	for row in rows + _failure_rows(batch_doc, failures):
 		frappe.get_doc(row).insert(ignore_permissions=True)
 	frappe.db.commit()
 
-	for team, traceback in failures:
+	for team, traceback, _error in failures:
 		frappe.log_error(
 			title="Billing Projection Failure",
 			message=f"team: {team}\n\n{traceback}",
@@ -220,6 +241,22 @@ def _project_page(batch_doc, teams: list) -> int:
 	if failures:
 		frappe.db.commit()
 	return len(rows)
+
+
+def _failure_rows(batch_doc, failures: list) -> list[dict]:
+	"""A next run preview lists a team it could not rate, because the run fails it too."""
+	if not batch_doc.is_next_run:
+		return []
+	return [
+		{
+			"doctype": "Billing Projection Summary",
+			"batch": batch_doc.name,
+			"team": team,
+			"as_of": batch_doc.as_of,
+			**next_run.failed(frappe.utils.strip_html(str(error))[:500]),
+		}
+		for team, _traceback, error in failures
+	]
 
 
 def _summarise(team: str, batch_doc) -> dict:
@@ -288,7 +325,13 @@ def _summarise_live(team: str, batch_doc) -> dict:
 		"due_on": (calendar or {}).get("due_on"),
 		"suspends_on": suspends_on,
 		"paid_on_time": _paid_on_time(team, batch_doc.as_of),
+		**_next_run_fields(team, batch_doc, projection),
 	}
+
+
+def _next_run_fields(team: str, batch_doc, projection: dict) -> dict:
+	"""A next run preview batch is always one month, so `projection` is one period's."""
+	return next_run.outcome(team, projection) if batch_doc.is_next_run else {}
 
 
 def _suspends_on(calendar, outcome):
