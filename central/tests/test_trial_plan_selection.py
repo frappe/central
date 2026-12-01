@@ -97,6 +97,29 @@ class TestTrialPlanSelection(IntegrationTestCase):
 		self.caps.allowed_plans = [self.small_plan]
 		self.assertIsNone(get_cheapest_trial_plan(self.team.name, "par-2", "pilot"))
 
+	def make_product(self, trial_plan: str):
+		return frappe.get_doc(
+			{
+				"doctype": "Product",
+				"product_key": "raven-" + frappe.generate_hash(length=8),
+				"title": "Raven",
+				"signup_app": "raven",
+				"trial_plan": trial_plan,
+			}
+		).insert()
+
+	def test_a_product_trial_starts_on_its_own_trial_plan(self):
+		larger_plan = self.make_plan(50, 200)
+		frappe.db.set_value("Plan", larger_plan, "available_on_trial", 1)
+		self.caps.allowed_plans.append(larger_plan)
+
+		product = self.make_product(larger_plan)
+		self.assertEqual(get_cheapest_trial_plan(self.team.name, "par-2", "pilot", product), larger_plan)
+
+	def test_a_product_trial_plan_must_be_marked_available_on_trial(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "Available on Trial"):
+			self.make_product(self.small_plan)
+
 
 class TestConvertedTrialPlanFloor(IntegrationTestCase):
 	"""A converted trial server is not offered a plan smaller than the one its trial ran on."""

@@ -66,6 +66,7 @@ class Product(Document):
 		title: DF.Data
 		trial_days: DF.Int
 		trial_deletion_days: DF.Int
+		trial_plan: DF.Link | None
 		use_own_email_branding: DF.Check
 	# end: auto-generated types
 
@@ -90,6 +91,9 @@ class Product(Document):
 			frappe.throw(_("Use a path on the site for the landing route, such as /raven."))
 
 		self.validate_emails()
+
+		if self.trial_plan and not frappe.db.get_value("Plan", self.trial_plan, "available_on_trial"):
+			frappe.throw(_("Choose a trial plan that is marked Available on Trial."))
 
 		plans = [row.plan for row in self.plan_notes]
 		if len(plans) != len(set(plans)):
