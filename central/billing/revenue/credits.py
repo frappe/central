@@ -673,16 +673,42 @@ def credit_lots(team: str, currency: str) -> list[dict]:
 	(expiry, then age) order, so a grant expiring on Friday is spent before one
 	expiring next month, and both before credit that never expires.
 	"""
-	import datetime
-
 	cle = frappe.qb.DocType("Credit Ledger Entry")
-	rows = (
+	rows = _ledger_query(cle).where((cle.team == team) & (cle.currency == currency)).run(as_dict=True)
+	return _replay(rows)
+
+
+def credit_lots_by_wallet(teams: list[str]) -> dict[tuple, list[dict]]:
+	"""`credit_lots` of every wallet of `teams`, keyed by (team, currency), in one query."""
+	if not teams:
+		return {}
+	cle = frappe.qb.DocType("Credit Ledger Entry")
+	by_wallet: dict[tuple, list] = {}
+	for row in _ledger_query(cle).where(cle.team.isin(teams)).run(as_dict=True):
+		by_wallet.setdefault((row.team, row.currency), []).append(row)
+	return {wallet: _replay(rows) for wallet, rows in by_wallet.items()}
+
+
+def _ledger_query(cle):
+	return (
 		frappe.qb.from_(cle)
-		.select(cle.name, cle.entry_type, cle.amount, cle.expires_on, cle.creation, cle.paid_in)
-		.where((cle.team == team) & (cle.currency == currency))
+		.select(
+			cle.name,
+			cle.team,
+			cle.currency,
+			cle.entry_type,
+			cle.amount,
+			cle.expires_on,
+			cle.creation,
+			cle.paid_in,
+		)
 		.orderby(cle.creation)
-		.run(as_dict=True)
 	)
+
+
+def _replay(rows: list) -> list[dict]:
+	"""Draw the debits of one wallet against its credits, and leave each credit with what is left."""
+	import datetime
 
 	lots = [row for row in rows if row.entry_type == "Credit"]
 	unspent = sum(frappe.utils.flt(row.amount) for row in rows if row.entry_type == "Debit")
