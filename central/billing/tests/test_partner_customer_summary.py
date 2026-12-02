@@ -47,3 +47,4 @@ class TestPartnerCustomerSummary(PartnerBillingTestCase):
 			partner["partner_contact"]["email"], frappe.db.get_value("Team", PARTNER, "owner_user")
 		)
 		self.assertEqual(partner["spending_limit_used"], 3000)
+		self.assertEqual(partner["spending_limit_currency"], "INR")

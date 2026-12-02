@@ -171,6 +171,8 @@ export interface PartnerLink {
 	spending_limit: number
 	/** The run rate the limit counts. Only on the customer side and the Customer page. */
 	spending_limit_used?: number
+	/** The currency of the limit: that of the team that pays. Only on the customer side. */
+	spending_limit_currency?: string
 	/** Whom the customer contacts at the partner. Only on the customer side. */
 	partner_contact?: { name: string; email: string }
 }

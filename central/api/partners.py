@@ -68,7 +68,7 @@ def add_partner(team: str, code: str, reference: str | None = None) -> dict:
 def get_team_partner(team: str) -> dict | None:
 	"""The customer team's Active partner link, or None. `partner_currency` is the currency the
 	partner pays in, which the customer sees before asking the partner to pay. The customer also
-	sees whom to contact, and how much of the spending limit is in use."""
+	sees whom to contact, and how much of the spending limit is in use, in which currency."""
 	links = frappe.get_list("Partner Link", filters={"customer_team": team, "status": "Active"}, limit=1)
 	if not links:
 		return None
@@ -80,6 +80,7 @@ def get_team_partner(team: str) -> dict | None:
 		"partner_currency": get_team_currency(summary["partner_team"]),
 		"partner_contact": _get_partner_contact(summary["partner_team"]),
 		"spending_limit_used": link.get_spending_limit_used(),
+		"spending_limit_currency": get_pricing_currency(team),
 	}
 
 
