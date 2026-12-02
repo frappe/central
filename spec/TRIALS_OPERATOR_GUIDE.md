@@ -5,10 +5,11 @@ This guide is for the person who runs free trials and welcome credit from Desk. 
 ## How a trial works
 
 1. A customer signs up and gets a trial site. The site is free. It sleeps when nobody uses it.
-2. The trial ends after **Trial Days**. Central stops the server.
+2. The trial ends after **Trial Days**. Central closes the site: the site refuses every request, and its address shows the proxy's page with a link to Frappe Cloud. The server is not stopped. It sleeps when idle.
 3. **Trial Deletion Days** later, Central deletes the server and its data.
 4. Central emails the team before the end, at the end, before deletion and at deletion.
-5. If the team adds a payment method at any time, the trial becomes a paid site. Billing starts, and a stopped server starts again.
+5. If the team adds a payment method before the end, the trial becomes a paid site. After the end, the team chooses a plan and adds a payment method in the console, and the site opens again. Billing starts.
+6. Until deletion, the team can download the site's data from the console: the database, the public files, the private files and the config, which holds only the encryption keys.
 
 A team without a payment method can only have free trial sites. To create any other server, it must add a payment method.
 
@@ -46,8 +47,8 @@ Only a product signup gets a free trial. A direct Central signup adds a card and
 | Give a customer more time | Open the Site. Click **Trial > Extend Trial** and enter the days. An ended trial starts again without its AI key, which was revoked when it ended; the Site says so and the team creates a key in the dashboard. |
 | Give a trial more AI spend | Open the **AI Trial Key** record of its server (status Assigned). Click **Raise Cap** and enter the new USD cap; Grove applies it on its next sync, a minute or two. A key that is converting, converted or revoked is not raised here: a converted key is the team's, capped from its dashboard. |
 | Give a product's trials their own AI models | Make a Model Group at Grove in the trial geography. Open **AI Settings > Trials** and name it in the product's **Trial Products** row. Keys minted after that are in it on top of the team's catalog; the keys already in the pool are not. A product with no row, or a pool size of 0, boots its trials without an AI key. |
-| End a trial now | Open the Site. Click **Trial > End Trial Now**. The server stops today and its AI key is revoked. |
-| Convert a trial without a payment method | Open the Site. Click **Trial > Convert Trial**. Billing starts on the paid plan, and a stopped server starts again. The plan must fit the team's spending limit. If it does not, Desk shows why and the trial stays open. |
+| End a trial now | Open the Site. Click **Trial > End Trial Now**. The site closes today and its AI key is revoked. |
+| Convert a trial without a payment method | Open the Site. Click **Trial > Convert Trial**. Billing starts on the paid plan, and a closed site opens again. The plan must fit the team's spending limit. If it does not, Desk shows why and the trial stays open. |
 | A customer converted; where is their AI key | Open the **AI Trial Key** record of their server. **Converted**: the team holds the same key at Grove, titled by the site, and sees it in the dashboard. **Conversion Failed**: Grove refused or could not be reached three times; the key is revoked (the **Revoked** box ticks once Grove has it, retried hourly until then) and the team creates its own key in the dashboard. The record's **Last Error** is what Grove answered; the Error Log named "Trial key converting failed" has the traceback. |
 | Fix a failed trial step | The Site shows the error in red at the top. Click **Trial > Retry Trial Step**. If it fails again, open the Error Log named "Trial step failed". |
 | Give a beta user credit | Open the **Team**. Click **Grant Credit**. Enter the amount in the team's currency, the days it is valid, and a note. The team gets no welcome credit after this. |
@@ -64,4 +65,6 @@ Only a product signup gets a free trial. A direct Central signup adds a card and
 | Trial ending, ended, deletion soon, deleted | An email and a notice in the **Trial** category. Customers can turn the email off for the Trial category, or send it as a digest, in their notification settings. Trial ended, deletion soon and deleted are critical. They are emailed at once, even when the customer picks a digest. When a customer turns the Trial email off, only the team owner still gets them. |
 | Site's in-app billing panel | A notice above the plan with the days left and the end date, and one **Upgrade** button. Upgrade shows the paid plans with the cheapest one selected, then the billing details when they are missing, then the payment step. Adding a payment method converts the trial: the server moves to the chosen plan, billing for that plan starts, and full server access opens. |
 | Console resize dialog on a trial server | The same plan list, then an **Add payment method** button. |
-| Console resize dialog on an ended trial, team has a card | The deletion date and, for a member with `billing:manage`, a **Keep this site** button. A card does not restart an ended trial by itself. Keep this site moves the site to the chosen plan and starts it. |
+| Console resize dialog on an ended trial | The deletion date, the plan list and **Add payment method**. When the team already has a card, a member with `billing:manage` sees **Keep this site** instead. The plan chosen here keeps the site: once the payment method is active, the site moves to that plan and opens again, also when the customer closed the dialog. A card added somewhere else does not open an ended trial that has no plan chosen. |
+| Servers page or Billing page with an ended trial | A red notice with the deletion date, **Keep this site**, which opens the resize dialog, and **Download my data**, which takes a backup and shows a download button for each file. |
+| The site address of an ended trial | The proxy's unavailable page with a **Go to Frappe Cloud** link. |

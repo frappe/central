@@ -169,7 +169,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Days a stopped trial site is kept before its server is terminated. 0 uses Central Settings.",
+   "description": "Days an ended trial site stays closed before its server is terminated. 0 uses Central Settings.",
    "fieldname": "trial_deletion_days",
    "fieldtype": "Int",
    "label": "Trial Deletion Days",

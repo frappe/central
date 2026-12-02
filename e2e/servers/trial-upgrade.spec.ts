@@ -42,7 +42,7 @@ test('A payment method during the trial opens the plans', async ({ page, trials 
 	await expect(dialog.getByRole('button', { name: 'Resize' })).toBeEnabled()
 })
 
-test('A card leaves an ended trial stopped and offers to keep it', async ({ page, trials }) => {
+test('A card leaves an ended trial closed and offers to keep it', async ({ page, trials }) => {
 	const trial = await trials.start({ trialState: 'Ended', status: 'Stopped' })
 	await trials.addPaymentMethod(trial.team)
 
@@ -50,7 +50,7 @@ test('A card leaves an ended trial stopped and offers to keep it', async ({ page
 
 	const dialog = page.getByRole('dialog')
 	await expect(dialog.getByText('Your free trial has ended')).toBeVisible()
-	await expect(dialog.getByText(/This site is stopped\. Choose a plan and keep the site before .+\./)).toBeVisible()
+	await expect(dialog.getByText(/This site is closed\. Choose a plan and keep the site before .+\./)).toBeVisible()
 	await expect(dialog.getByRole('button', { name: 'Keep this site' })).toBeVisible()
 	await expect(dialog.getByRole('button', { name: 'Add payment method' })).toHaveCount(0)
 })

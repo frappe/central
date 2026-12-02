@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 MAXIMUM_ATTEMPTS = 5
 VERIFICATION_TTL_SECONDS = 24 * 60 * 60
 VERIFICATION_RECORD = "_frappe-verification"
+# The proxy answers a site with this address itself, with its unavailable page and a link to Frappe Cloud.
+CLOSED_SITE_ADDRESS = "-"
 
 
 class DomainNotVerifiedError(frappe.ValidationError):
@@ -175,7 +177,7 @@ class SiteDomain(Document):
 				raise ProxyError(_("Server {0} has no IPv6 address yet.").format(self.server))
 			client = Region.get_proxy_client(self.region)
 			if self.route_type == "Site":
-				client.set_site(self.site_label, address)
+				client.set_site(self.site_label, self.get_site_address(address))
 			else:
 				client.set_domain(self.domain, address)
 		# ProxyError and missing regional config are both ValidationErrors.
@@ -196,6 +198,23 @@ class SiteDomain(Document):
 			)
 
 		self.db_set(values)
+
+	def get_site_address(self, server_address: str) -> str:
+		"""The address the proxy routes this site label to. A closed trial's site does not reach its
+		server, so a visitor gets the proxy's page at once and the sleeping server stays asleep."""
+		if self.site and frappe.db.get_value("Site", self.site, "trial_site_closed"):
+			return CLOSED_SITE_ADDRESS
+		return server_address
+
+	@staticmethod
+	def apply_site_routes(site: str) -> None:
+		"""Send the site label routes of `site` again, after its trial closed or opened it. Raises
+		when the proxy refuses one, so the caller rolls back and its daily job tries again."""
+		for name in frappe.get_all("Site Domain", filters={"site": site, "route_type": "Site"}, pluck="name"):
+			route = frappe.get_doc("Site Domain", name)
+			route.apply()
+			if route.status != "Active":
+				frappe.throw(route.failure_reason, ProxyError)
 
 	def remove(self) -> None:
 		"""Delete this route and its proxy entry. A proxy failure stays on the record, and

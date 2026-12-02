@@ -235,6 +235,34 @@ export interface TrialSiteState {
 	login_pending: boolean
 }
 
+/** The files of a trial site's backup that Central offers, as in `DOWNLOADABLE_BACKUP_KINDS`. */
+export type TrialBackupFileKind =
+	| 'database'
+	| 'public-file'
+	| 'private-file'
+	| 'site_config'
+
+/** One file of a trial site's backup, such as the database or the public files. */
+export interface TrialBackupFile {
+	file_id: string
+	kind: TrialBackupFileKind
+	/** Null for the config, which Central cuts down to the encryption keys. */
+	size_bytes: number | null
+}
+
+/** A requested backup of an ended trial's site: whether it failed, and the newest backup. */
+export interface TrialBackupStatus {
+	failed: boolean
+	backup: TrialBackup | null
+}
+
+/** The newest backup of an ended trial's site. */
+export interface TrialBackup {
+	timestamp: string
+	created_at: string
+	files: TrialBackupFile[]
+}
+
 /** The owner's open free trial, which a new signup offers before it asks for another site. */
 export interface OpenTrial {
 	state: 'Active' | 'Ended' | 'Setting up'
