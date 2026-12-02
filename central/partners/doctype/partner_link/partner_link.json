@@ -19,6 +19,7 @@
   "column_break_payment",
   "partner_pays_from",
   "partner_pays_until",
+  "spending_limit",
   "ending_section",
   "ended_on",
   "ended_by",
@@ -158,10 +159,19 @@
    "fieldtype": "Date",
    "label": "Partner Pays Until",
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "The most the partner may commit in the customer team each month, before tax. The team that pays sets it. 0 is no limit.",
+   "fieldname": "spending_limit",
+   "fieldtype": "Currency",
+   "label": "Spending Limit",
+   "non_negative": 1,
+   "read_only": 1
   }
  ],
  "links": [],
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-12-03 00:24:35.284595",
  "modified_by": "Administrator",
  "module": "Partners",
  "name": "Partner Link",

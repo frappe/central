@@ -125,3 +125,12 @@ def set_partner_payer(link: str, payer: str) -> dict:
 	doc = frappe.get_doc("Partner Link", link)
 	doc.set_payer(payer)
 	return doc.get_summary()
+
+
+@frappe.whitelist(methods=["POST"])
+def set_partner_spending_limit(link: str, spending_limit: float) -> dict:
+	"""Set the most the partner may commit in the customer team each month. 0 removes it.
+	The team that pays sets it."""
+	doc = frappe.get_doc("Partner Link", link)
+	doc.set_spending_limit(spending_limit)
+	return doc.get_summary()

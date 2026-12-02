@@ -1140,12 +1140,15 @@ def enforce_headroom(team: str, new_rate, exclude: str | None = None, for_update
 	`for_update` is for the caller that goes on to provision: it reads the run rate
 	under a lock so two creates cannot clear the same headroom."""
 	from central.billing.revenue.tax import is_internal_team
+	from central.partners.doctype.partner_link.partner_link import enforce_partner_spending_limit
 
 	if new_rate is None:
 		frappe.throw(frappe._("This configuration cannot be priced in your currency."))
 	if is_internal_team(team):
 		return
 	headroom = _headroom(team, exclude, for_update)
+	# After _headroom, so a create reads the partner limit under the same Billing Profile lock.
+	enforce_partner_spending_limit(team, new_rate, exclude)
 	if frappe.utils.flt(new_rate) > headroom.available:
 		frappe.throw(
 			frappe._(

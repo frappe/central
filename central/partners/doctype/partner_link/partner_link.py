@@ -4,9 +4,19 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_days, add_months, get_datetime, get_first_day, get_last_day, getdate, now
+from frappe.utils import (
+	add_days,
+	add_months,
+	flt,
+	fmt_money,
+	get_datetime,
+	get_first_day,
+	get_last_day,
+	getdate,
+	now,
+)
 
-from central.iam import PARTNER_ROLES, can, user_has_operator_bypass
+from central.iam import PARTNER_ROLES, can, get_partner_team_of, user_has_operator_bypass
 from central.identity.doctype.team.partner import require_partners_enabled
 
 REFERENCE_MAX_LENGTH = 140
@@ -26,6 +36,7 @@ ACTION_FIELDS = (
 	"payer",
 	"partner_pays_from",
 	"partner_pays_until",
+	"spending_limit",
 )
 # Who may make each change of who pays: the customer side, the partner side, or either.
 PAYER_CHANGES = {
@@ -61,6 +72,7 @@ class PartnerLink(Document):
 		payer: DF.Literal["Customer", "Partner Requested", "Partner"]
 		reference: DF.Data | None
 		role: DF.Link
+		spending_limit: DF.Currency
 		status: DF.Literal["Active", "Ended"]
 	# end: auto-generated types
 
@@ -161,7 +173,11 @@ class PartnerLink(Document):
 		if not self._is_on_side(side):
 			frappe.throw(_("Your team cannot make this change of who pays."), frappe.PermissionError)
 
+		owner_changes = (self.payer == "Partner") != (payer == "Partner")
 		self.payer = payer
+		if owner_changes:
+			# The limit belongs to the team that pays, so the new payer starts without one.
+			self.spending_limit = 0
 		self._set_partner_pays_dates()
 		self.flags.from_link_action = True
 		self.save()
@@ -206,6 +222,37 @@ class PartnerLink(Document):
 		self.flags.from_link_action = True
 		self.save()
 
+	# Internal; the HTTP surface is central.api.partners.set_partner_spending_limit.
+	def set_spending_limit(self, amount: float) -> None:
+		"""Set the most the partner may commit in the customer team each month. 0 removes it.
+		Only the team that pays sets it, see has_partner_limit."""
+		amount = flt(amount)
+		if amount < 0:
+			frappe.throw(_("A spending limit cannot be less than 0."))
+		if self.status != "Active":
+			frappe.throw(_("An ended partner link has no spending limit."))
+		if not self._is_on_side("partner" if self.has_partner_limit else "customer"):
+			frappe.throw(_("Only the team that pays can set the spending limit."), frappe.PermissionError)
+
+		self.spending_limit = amount
+		self.flags.from_link_action = True
+		self.save()
+
+	@property
+	def has_partner_limit(self) -> bool:
+		"""The partner owns the limit while it pays. Otherwise the customer owns it."""
+		return self.payer == "Partner"
+
+	def get_spending_limit_used(self, exclude: str | None = None) -> float:
+		"""The committed monthly run rate that the limit counts: the whole customer team while
+		the partner pays, and only the subscriptions that partner staff created otherwise."""
+		from central.billing.catalog.subscriptions import active_segments
+
+		filters = {"team": self.customer_team, "enabled": 1}
+		if not self.has_partner_limit:
+			filters["partner_team"] = self.partner_team
+		return flt(sum(row.locked_rate for row in active_segments(filters) if row.subscription != exclude))
+
 	def on_update(self) -> None:
 		if self.has_value_changed("status") and self.status == "Ended":
 			self._notify_end()
@@ -249,6 +296,7 @@ LINK_FIELDS = [
 	"payer",
 	"partner_pays_from",
 	"partner_pays_until",
+	"spending_limit",
 ]
 
 
@@ -297,6 +345,60 @@ def get_partner_team_by_code(partner_code: str) -> str:
 
 def get_active_link_name(customer_team: str) -> str | None:
 	return frappe.db.get_value("Partner Link", {"customer_team": customer_team, "status": "Active"})
+
+
+def enforce_partner_spending_limit(team: str, new_rate: float, exclude: str | None = None) -> None:
+	"""Refuse a server that would take the team past its partner link's spending limit.
+
+	1. A team with no Active link, or a link with no limit, has no partner limit.
+	2. While the partner pays, the limit counts the whole team, whoever adds the server.
+	3. While the customer pays, the limit counts only what partner staff created, resized or
+	resumed, and only partner staff are checked.
+	4. A change that does not raise a server's rate adds nothing, so it passes also over the limit."""
+	from central.billing.doctype.billing_profile.billing_profile import get_pricing_currency
+
+	name = frappe.db.get_value(
+		"Partner Link", {"customer_team": team, "status": "Active", "spending_limit": (">", 0)}
+	)
+	if not name:
+		return
+
+	link = frappe.get_doc("Partner Link", name)
+	is_partner_staff = get_partner_team_of(frappe.session.user, team) == link.partner_team
+	if not link.has_partner_limit and not is_partner_staff:
+		return
+	if exclude and flt(new_rate) <= _get_open_rate(exclude):
+		return
+
+	used = link.get_spending_limit_used(exclude)
+	if flt(new_rate) <= max(0.0, link.spending_limit - used):
+		return
+
+	currency = get_pricing_currency(team)
+	amounts = [fmt_money(value, currency=currency) for value in (new_rate, link.spending_limit, used)]
+	if link.has_partner_limit and is_partner_staff:
+		message = _(
+			"This server adds {0} a month before tax. You set a spending limit of {1} a month for this "
+			"customer, and {2} is in use. Raise the limit on the customer's page in Customers."
+		)
+	elif link.has_partner_limit:
+		message = _(
+			"This server adds {0} a month before tax. Your partner pays for this team and set a spending "
+			"limit of {1} a month, and {2} is in use. Ask your partner to raise the limit."
+		)
+	else:
+		message = _(
+			"This server adds {0} a month before tax. The customer set a budget of {1} a month for the "
+			"servers your team adds, and {2} is in use. Ask the customer for more budget."
+		)
+	frappe.throw(message.format(*amounts), title=_("Spending limit reached"))
+
+
+def _get_open_rate(subscription: str) -> float:
+	from central.billing.catalog.subscriptions import active_segments
+
+	segments = active_segments({"name": subscription})
+	return flt(segments[0].locked_rate) if segments else 0.0
 
 
 def reprice_paid_customers() -> None:

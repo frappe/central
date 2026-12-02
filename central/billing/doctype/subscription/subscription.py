@@ -6,6 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from central.billing.states import record_event
+from central.iam import get_partner_team_of
 
 
 class Subscription(Document):
@@ -27,6 +28,7 @@ class Subscription(Document):
 		enabled: DF.Check
 		gateway: DF.Link | None
 		includes: DF.Table[PlanIncludes]
+		partner_team: DF.Link | None
 		plan: DF.Link | None
 		pricing_mode: DF.Literal["Preset", "Composed"]
 		service_subject: DF.Data | None
@@ -38,10 +40,24 @@ class Subscription(Document):
 		team: DF.Link
 	# end: auto-generated types
 
+	def before_insert(self):
+		# A partner's spending limit on a customer counts what partner staff created.
+		self.partner_team = get_partner_team_of(frappe.session.user, self.team)
+
 	def validate(self):
 		self.validate_duplicate_subscription()
 		self.validate_duplicate_service_subject()
 		self.validate_project()
+		self.set_partner_team_on_change()
+
+	def set_partner_team_on_change(self):
+		"""A server that partner staff resize or resume counts toward the partner's spending limit,
+		as one they created. Otherwise a partner could grow the customer's servers past its budget."""
+		if self.is_new() or self.partner_team:
+			return
+		is_resumed = self.enabled and self.has_value_changed("enabled")
+		if is_resumed or self._billing_segment_changed():
+			self.partner_team = get_partner_team_of(self.flags.changed_by or frappe.session.user, self.team)
 
 	def validate_project(self):
 		"""A subscription may only be tagged into one of its own team's active projects.
