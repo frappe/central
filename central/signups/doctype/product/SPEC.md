@@ -24,6 +24,7 @@ System Managers, Staff Viewers, and Product Operators create and edit products i
 | Connector Route | Optional. The page on the site that sends a user who signed in from an AI app back to that app, such as `/api/method/crm.api.connector.return_to_connector`. Empty turns off connector sign in. See [AI connector sign in](#ai-connector-sign-in). |
 | Connector Hosts | The hosts a connector sign in can return to, one on each line, such as `connect.example.com`. |
 | Trial Days | Days a trial site of this product runs from when Central records its site. 0 uses Central Settings, Trial Days. See [Trials](../../SPEC.md#trials). |
+| One Trial Ending Email | Off sends `trial_expiring` Trial Notice Days before the trial ends and again on the last day. On skips the last-day email when the first one went out. |
 | Trial Deletion Days | Days a stopped trial site is kept before its server is terminated. 0 uses Central Settings, Trial Deletion Days. |
 | Use Product Branding in Emails | Off uses Frappe Cloud's logo and name in emails. On uses the product's Logo and Title. See [Emails](#emails). |
 | Email Notes | Extra plain text or HTML for each lifecycle email about a site of this product. See [Emails](#emails). |

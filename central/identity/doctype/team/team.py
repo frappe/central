@@ -52,9 +52,12 @@ class Team(TeamLifecycle, Document):
 	# end: auto-generated types
 
 	@classmethod
-	def create_for_current_user(cls, team_name: str, attribution: dict | None = None) -> "Team":
+	def create_for_current_user(
+		cls, team_name: str, attribution: dict | None = None, country: str | None = None
+	) -> "Team":
 		"""Create a team that the session user owns, with the signup's first-touch attribution.
-		Only the user's first team gets billing provisioned and the affiliate referral."""
+		Only the user's first team gets billing provisioned and the affiliate referral. `country`
+		seeds billing when the caller knows it; otherwise the request IP decides."""
 		from central.signups.affiliate_link import forget_referral, get_referral
 
 		is_first_team = not frappe.db.exists("Team", {"owner_user": frappe.session.user})
@@ -74,14 +77,14 @@ class Team(TeamLifecycle, Document):
 		team.flags.ignore_permlevel_for_fields = ["affiliate", "utm_content"]
 		team.insert()
 		if is_first_team:
-			team.provision_billing()
+			team.provision_billing(country)
 		if referral:
 			forget_referral()
 
 		return team
 
-	def provision_billing(self) -> None:
-		"""Seed the billing currency from the request IP.
+	def provision_billing(self, country: str | None = None) -> None:
+		"""Seed the billing currency from `country`, or from the request IP when it is not given.
 
 		A failure is logged and is not fatal. The owner can still complete the billing
 		profile in the console, which provisions the same way."""
@@ -89,7 +92,7 @@ class Team(TeamLifecycle, Document):
 		from central.geo import get_country_from_ip
 
 		try:
-			provision_signup_billing(self.name, get_country_from_ip())
+			provision_signup_billing(self.name, country or get_country_from_ip())
 		except Exception:
 			frappe.log_error(title="Team billing provisioning failed")
 

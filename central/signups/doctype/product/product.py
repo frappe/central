@@ -8,7 +8,7 @@ import frappe
 from frappe import _
 from frappe.email.email_body import inline_style_in_html
 from frappe.model.document import Document
-from frappe.utils import add_days, cint, escape_html, formatdate, get_url, nowdate
+from frappe.utils import add_days, cint, escape_html, formatdate, nowdate
 from frappe.utils.html_utils import sanitize_html
 
 PRODUCT_KEY_PATTERN = re.compile(r"[a-z][a-z0-9-]*")
@@ -63,6 +63,7 @@ class Product(Document):
 		hide_plan_specs: DF.Check
 		landing_route: DF.Data | None
 		logo: DF.AttachImage | None
+		one_trial_warning: DF.Check
 		plan_notes: DF.Table[ProductPlanNote]
 		reply_to: DF.Data | None
 		product_key: DF.Data
@@ -72,6 +73,7 @@ class Product(Document):
 		title: DF.Data
 		trial_days: DF.Int
 		trial_deletion_days: DF.Int
+		trial_plan: DF.Link | None
 		use_own_email_branding: DF.Check
 	# end: auto-generated types
 
@@ -100,6 +102,9 @@ class Product(Document):
 
 		self.validate_connector_hosts()
 		self.validate_emails()
+
+		if self.trial_plan and not frappe.db.get_value("Plan", self.trial_plan, "available_on_trial"):
+			frappe.throw(_("Choose a trial plan that is marked Available on Trial."))
 
 		plans = [row.plan for row in self.plan_notes]
 		if len(plans) != len(set(plans)):
@@ -167,7 +172,10 @@ class Product(Document):
 		if not self.use_own_email_branding:
 			return None
 
-		return {"title": escape_html(self.title), "logo_url": escape_html(get_url(self.logo))}
+		from central.sso import central_url
+
+		# get_url() gives http:// in background jobs, which email clients can't load
+		return {"title": escape_html(self.title), "logo_url": escape_html(f"{central_url()}{self.logo}")}
 
 	def get_email_extras(self, event_type: str) -> dict:
 		"""What an email about a site of this product adds: the branding, the note as escaped

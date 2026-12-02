@@ -35,6 +35,8 @@ export interface Product {
 	connector_hosts?: string
 	/**	Trial Days : Int - Days a trial site of this product runs from when it is first ready. 0 uses Central Settings.	*/
 	trial_days?: number
+	/**	One Trial Ending Email : Check - Send the trial ending email once, Trial Notice Days before the trial ends, and not again on the last day.	*/
+	one_trial_warning?: 0 | 1
 	/**	Trial Deletion Days : Int - Days a stopped trial site is kept before its server is terminated. 0 uses Central Settings.	*/
 	trial_deletion_days?: number
 	/**	Use Product Branding in Emails : Check - Show this product's logo and title instead of Frappe Cloud's in signup codes and in emails about its sites. Needs a public logo.	*/

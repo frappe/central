@@ -27,8 +27,10 @@
   "connector_hosts",
   "trial_section",
   "trial_days",
+  "one_trial_warning",
   "column_break_trial",
   "trial_deletion_days",
+  "trial_plan",
   "emails_section",
   "use_own_email_branding",
   "getting_started_url",
@@ -156,6 +158,13 @@
    "non_negative": 1
   },
   {
+   "default": "0",
+   "description": "Send the trial ending email once, Trial Notice Days before the trial ends, and not again on the last day.",
+   "fieldname": "one_trial_warning",
+   "fieldtype": "Check",
+   "label": "One Trial Ending Email"
+  },
+  {
    "fieldname": "column_break_trial",
    "fieldtype": "Column Break"
   },
@@ -165,6 +174,13 @@
    "fieldtype": "Int",
    "label": "Trial Deletion Days",
    "non_negative": 1
+  },
+  {
+   "description": "The plan a trial site of this product starts on. It must be marked Available on Trial. Leave empty to use the cheapest plan marked Available on Trial.",
+   "fieldname": "trial_plan",
+   "fieldtype": "Link",
+   "label": "Trial Plan",
+   "options": "Plan"
   },
   {
    "fieldname": "emails_section",
@@ -234,7 +250,7 @@
  "index_web_pages_for_search": 1,
  "links": [],
  "make_attachments_public": 1,
- "modified": "2026-12-01 14:09:07.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "prathamesh@frappe.io",
  "module": "Signups",
  "name": "Product",
