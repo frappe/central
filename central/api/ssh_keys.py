@@ -4,6 +4,7 @@ from frappe import _
 from central.errors import handle_resource_operation
 from central.iam import can_on_any_server
 from central.infrastructure.doctype.virtual_machine.virtual_machine import get_team_server
+from central.permissions import team_ssh_key_has_permission
 
 
 def require_access(team: str, capability: str) -> None:
@@ -18,12 +19,13 @@ def require_access(team: str, capability: str) -> None:
 
 @frappe.whitelist(methods=["GET"])
 def list_team_ssh_keys(team: str) -> list[dict]:
-	"""Return the public keys that this Team can select for servers."""
+	"""Return the public keys that this Team can select for servers. `can_change` says whether the
+	caller may rotate, delete, add or remove the key, so the console shows only actions that work."""
 	require_access(team, "server:view")
 	keys = frappe.get_list(
 		"Team SSH Key",
 		filters={"team": team},
-		fields=["name", "title", "public_key", "fingerprint", "last_sync_error"],
+		fields=["name", "title", "public_key", "fingerprint", "last_sync_error", "team", "owner"],
 		order_by="title asc",
 		limit_page_length=0,
 	)
@@ -36,6 +38,8 @@ def list_team_ssh_keys(team: str) -> list[dict]:
 	)
 	for key in keys:
 		key["server_count"] = len({link.parent for link in links if link.team_ssh_key == key.name})
+		key["can_change"] = team_ssh_key_has_permission(key, ptype="write")
+		del key["team"], key["owner"]
 
 	return keys
 
@@ -54,6 +58,7 @@ def create_team_ssh_key(team: str, title: str, public_key: str) -> dict:
 		"public_key": key.public_key,
 		"fingerprint": key.fingerprint,
 		"server_count": 0,
+		"can_change": True,
 	}
 
 

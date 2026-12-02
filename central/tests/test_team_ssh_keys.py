@@ -98,6 +98,25 @@ class TestTeamSSHKeys(TestCase):
 			]
 		)
 
+	@patch("central.permissions.user_has_operator_bypass", return_value=False)
+	@patch("central.permissions.can")
+	def test_member_changes_only_keys_they_created(self, can, _operator) -> None:
+		can.side_effect = lambda user, team, capability: capability == "server:ssh-key"
+		other = SimpleNamespace(team="team-a", owner="member-b")
+		own = SimpleNamespace(team="team-a", owner="member-a")
+		for ptype in ("write", "delete"):
+			self.assertFalse(team_ssh_key_has_permission(other, "member-a", ptype))
+			self.assertTrue(team_ssh_key_has_permission(own, "member-a", ptype))
+
+	@patch("central.permissions.user_has_operator_bypass", return_value=False)
+	@patch("central.permissions.can")
+	def test_admin_changes_any_key(self, can, _operator) -> None:
+		admin_capabilities = {"server:ssh-key", "team:manage_members"}
+		can.side_effect = lambda user, team, capability: capability in admin_capabilities
+		other = SimpleNamespace(team="team-a", owner="member-b")
+		for ptype in ("write", "delete"):
+			self.assertTrue(team_ssh_key_has_permission(other, "member-a", ptype))
+
 	@patch("central.integrations.ssh_keys.AtlasClient")
 	@patch("central.integrations.ssh_keys.frappe.get_doc", return_value=SimpleNamespace(name="region-a"))
 	@patch("central.integrations.ssh_keys.frappe.get_cached_value", return_value=12)

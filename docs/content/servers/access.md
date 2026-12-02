@@ -27,6 +27,8 @@ The **Servers** column shows how many servers use each key. Open the row menu of
 | **Delete** | Remove the key. This shows only when no server uses the key. |
 | **Retry sync** | Update the key on its servers again. This shows only when an earlier update failed. |
 
+**Rotate key** and **Delete** show only on the keys you added. The **Owner** and **Admin** roles see them on every key of the team.
+
 ## Choose the keys for a server
 
 You select keys when you [create a server](/servers/create). To change them later:
@@ -34,6 +36,8 @@ You select keys when you [create a server](/servers/create). To change them late
 1. Go to **Servers**. Click the server. Click the **Access** tab.
 2. Under **SSH keys**, click **Edit keys**.
 3. Select or clear keys. Click **Save**.
+
+You can select or clear only the keys you added. Keys that another member added are disabled. The **Owner** and **Admin** roles can select or clear any key.
 
 The change applies at the next sign-in. Open sessions stay connected.
 

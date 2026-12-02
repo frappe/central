@@ -140,16 +140,24 @@ def team_ssh_key_query_conditions(user: str | None = None) -> str:
 
 
 def team_ssh_key_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
-	"""1. Operators may manage keys.
-	2. A user who can view a server of the team may read its keys. The key library is
-	   team-wide, so a server-scoped grant also reads it.
-	3. Key managers with team-wide server:ssh-key may create, change, or remove keys.
+	"""1. Operators may manage every key.
+	2. A key without a team gives no access.
+	3. Reading needs server:view on any server of the team.
+	4. Creating needs team-wide server:ssh-key.
+	5. Changing or deleting needs team-wide server:ssh-key, and the user created the key or
+	   holds team:manage_members.
 	"""
 	user = user or frappe.session.user
-	if ptype in MUTATING_PERMISSION_TYPES or user_has_operator_bypass(user):
-		return _team_field_has_permission(doc, (), ("server:ssh-key",), user, ptype)
+	if user_has_operator_bypass(user):
+		return True
+	if not doc.team:
+		return False
+	if ptype not in MUTATING_PERMISSION_TYPES:
+		return can_on_any_server(user, doc.team, "server:view")
+	if not can(user, doc.team, "server:ssh-key"):
+		return False
 
-	return bool(doc.team) and can_on_any_server(user, doc.team, "server:view")
+	return ptype == "create" or doc.owner == user or can(user, doc.team, "team:manage_members")
 
 
 def firewall_ruleset_query_conditions(user: str | None = None) -> str:
