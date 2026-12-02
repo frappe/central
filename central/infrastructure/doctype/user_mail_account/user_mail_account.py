@@ -10,7 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import add_to_date, now_datetime
 
 from central.errors import throw_action_error
-from central.integrations.suite_cloud import SuiteCloudClient
+from central.integrations.mailroom import MailroomClient
 
 if TYPE_CHECKING:
 	from central.infrastructure.doctype.frappemail_service.frappemail_service import FrappeMailService
@@ -27,7 +27,7 @@ class MailboxPoolEmpty(frappe.ValidationError):
 
 
 class UserMailAccount(Document):
-	"""One send-only Suite Cloud mailbox that a server sends its mail through."""
+	"""One send-only Mailroom mailbox that a server sends its mail through."""
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -49,9 +49,9 @@ class UserMailAccount(Document):
 
 	@classmethod
 	def provision(cls, service: FrappeMailService) -> Self:
-		"""Create a mailbox on Suite Cloud and add it to the pool."""
+		"""Create a mailbox on Mailroom and add it to the pool."""
 		# Without credentials, this fails before it leaves a Pending record.
-		client = SuiteCloudClient(service)
+		client = MailroomClient(service)
 		email = f"notifications-{secrets.token_hex(6)}@{service.domain}"
 		password = secrets.token_urlsafe(24)
 		# The system fills the pool for a FrappeMail Service; no customer creates a mailbox.
@@ -73,7 +73,7 @@ class UserMailAccount(Document):
 
 	@classmethod
 	def clean_up_unfinished(cls, service: FrappeMailService) -> None:
-		"""Remove mailboxes that an interrupted refill or removal left on Suite Cloud."""
+		"""Remove mailboxes that an interrupted refill or removal left on Mailroom."""
 		for name in frappe.get_all(
 			"User Mail Account",
 			filters={
@@ -84,7 +84,7 @@ class UserMailAccount(Document):
 			pluck="name",
 		):
 			try:
-				frappe.get_doc("User Mail Account", name).remove_from_suite_cloud()
+				frappe.get_doc("User Mail Account", name).remove_from_mailroom()
 			except Exception:
 				frappe.log_error(title=f"Mailbox removal failed for {name}")
 
@@ -175,17 +175,17 @@ class UserMailAccount(Document):
 		self.queue_removal(name=self.name)
 
 	def on_trash(self) -> None:
-		# A record must outlive its Suite Cloud account, so that a failed removal is retried.
+		# A record must outlive its Mailroom account, so that a failed removal is retried.
 		if self.status != "Deleted":
 			frappe.throw(_("Use Remove Mailbox. Only a deleted mailbox record can be deleted."))
 
-	def remove_from_suite_cloud(self) -> None:
+	def remove_from_mailroom(self) -> None:
 		service = frappe.get_doc("FrappeMail Service", self.frappemail_service)
-		SuiteCloudClient(service).delete_account(self.email)
+		MailroomClient(service).delete_account(self.email)
 		self.db_set("status", "Deleted", commit=True)
 
 
 def remove_mailbox(name: str) -> None:
 	mailbox = frappe.get_doc("User Mail Account", name)
 	if mailbox.status == "Removing":
-		mailbox.remove_from_suite_cloud()
+		mailbox.remove_from_mailroom()

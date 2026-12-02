@@ -6,30 +6,30 @@ import frappe
 import requests
 from frappe import _
 
-from central.errors import SuiteCloudError
+from central.errors import MailroomError
 
 if TYPE_CHECKING:
 	from central.infrastructure.doctype.frappemail_service.frappemail_service import FrappeMailService
 
-API_PATH = "/api/v2/method/suite_cloud.api."
+API_PATH = "/api/v2/method/mailroom.api."
 TIMEOUT_SECONDS = (5, 60)
 NOT_FOUND = "DoesNotExistError"
 
 
-class SuiteCloudClient:
-	"""Calls Suite Cloud's tenant API as the Suite Tenant of one FrappeMail Service. The tenant
+class MailroomClient:
+	"""Calls Mailroom's tenant API as the Mail Tenant of one FrappeMail Service. The tenant
 	reaches only its own domains and accounts."""
 
 	def __init__(self, service: FrappeMailService):
-		self.base_url = (service.suite_cloud_url or "").rstrip("/")
+		self.base_url = (service.mailroom_url or "").rstrip("/")
 		self.tenant_id = service.tenant_id
 		self.tenant_secret = service.get_password("tenant_secret", raise_exception=False)
 		if not (self.base_url and self.tenant_id and self.tenant_secret):
 			frappe.throw(
-				_("Enter the Suite Cloud URL, Tenant ID and Tenant Secret of FrappeMail Service {0}.").format(
+				_("Enter the Mailroom URL, Tenant ID and Tenant Secret of FrappeMail Service {0}.").format(
 					service.service_name
 				),
-				SuiteCloudError,
+				MailroomError,
 			)
 
 	def get_mail_hostname(self) -> str | None:
@@ -55,7 +55,7 @@ class SuiteCloudClient:
 		"""Delete the account. An account that is already gone counts as deleted."""
 		try:
 			self.call("DELETE", "mail.accounts.delete_account", {"email": email})
-		except SuiteCloudError as error:
+		except MailroomError as error:
 			if error.type != NOT_FOUND:
 				raise
 			# Another tenant's account is also "not found". An account always belongs to the tenant
@@ -77,7 +77,7 @@ class SuiteCloudClient:
 				**{"params" if verb == "GET" else "json": parameters},
 			)
 		except requests.RequestException:
-			frappe.throw(_("Suite Cloud could not be reached for {0}.").format(method), SuiteCloudError)
+			frappe.throw(_("Mailroom could not be reached for {0}.").format(method), MailroomError)
 
 		if not 200 <= response.status_code < 300:
 			throw_error(method, response)
@@ -86,7 +86,7 @@ class SuiteCloudClient:
 
 
 def throw_error(method: str, response: requests.Response) -> None:
-	"""Raise with the type and message Suite Cloud names. A proxy's error page has neither."""
+	"""Raise with the type and message Mailroom names. A proxy's error page has neither."""
 	try:
 		error = response.json()["errors"][0]
 		error_type, message = error["type"], error["message"]
@@ -94,6 +94,6 @@ def throw_error(method: str, response: requests.Response) -> None:
 		error_type, message = None, _("no reason was given")
 
 	frappe.throw(
-		_("Suite Cloud answered {0} to {1}: {2}").format(response.status_code, method, message),
-		SuiteCloudError(type=error_type),
+		_("Mailroom answered {0} to {1}: {2}").format(response.status_code, method, message),
+		MailroomError(type=error_type),
 	)

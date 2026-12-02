@@ -144,5 +144,5 @@ central.patches.v0_0.seed_figure_thresholds
 central.patches.v0_0.backfill_customer_months
 # Six billing reports are merged into three, and Credit Book replaces Team Credit Balance.
 central.patches.v0_0.remove_merged_billing_reports
-# Central calls Suite Cloud as a tenant: delete the Suite site credentials of each FrappeMail Service.
+# Central calls Mailroom as a tenant: delete the Suite site credentials of each FrappeMail Service.
 central.patches.v0_0.remove_suite_site_credentials

@@ -6,15 +6,15 @@ from frappe import _
 from frappe.model.document import Document
 
 from central.infrastructure.doctype.user_mail_account.user_mail_account import SMTP_PORTS, UserMailAccount
-from central.integrations.suite_cloud import SuiteCloudClient
+from central.integrations.mailroom import MailroomClient
 
-# One batch per run keeps the job short and the tenant under Suite Cloud's rate limit.
+# One batch per run keeps the job short and the tenant under Mailroom's rate limit.
 REFILL_BATCH_SIZE = 50
-CONNECTION_FIELDS = ("suite_cloud_url", "tenant_id", "tenant_secret", "domain")
+CONNECTION_FIELDS = ("mailroom_url", "tenant_id", "tenant_secret", "domain")
 
 
 class FrappeMailService(Document):
-	"""A Suite Cloud tenant that holds server mailboxes, and the pool of them Central keeps ready."""
+	"""A Mailroom tenant that holds server mailboxes, and the pool of them Central keeps ready."""
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -26,11 +26,11 @@ class FrappeMailService(Document):
 
 		domain: DF.Data
 		enabled: DF.Check
+		mailroom_url: DF.Data
 		minimum_available_mailboxes: DF.Int
 		service_name: DF.Data
 		smtp_port: DF.Int
 		smtp_server: DF.Data | None
-		suite_cloud_url: DF.Data
 		tenant_id: DF.Data
 		tenant_secret: DF.Password
 	# end: auto-generated types
@@ -47,13 +47,13 @@ class FrappeMailService(Document):
 			self.validate_domain()
 
 	def validate_domain(self) -> None:
-		"""The tenant must hold the domain, and Suite Cloud creates accounts only on an active one."""
-		domain = SuiteCloudClient(self).get_domain(self.domain)
+		"""The tenant must hold the domain, and Mailroom creates accounts only on an active one."""
+		domain = MailroomClient(self).get_domain(self.domain)
 		if not (domain["enabled"] and domain["is_verified"]):
 			frappe.throw(
-				_(
-					"Domain {0} is not active on Suite Cloud. Enable it and verify its DNS records first."
-				).format(self.domain)
+				_("Domain {0} is not active on Mailroom. Enable it and verify its DNS records first.").format(
+					self.domain
+				)
 			)
 
 	@frappe.whitelist(methods=["POST"])
@@ -63,12 +63,10 @@ class FrappeMailService(Document):
 		self.save()
 
 	def set_smtp_server(self) -> None:
-		"""Take the mail server of the tenant's cluster. Suite Cloud does not name an SMTP port."""
-		self.smtp_server = SuiteCloudClient(self).get_mail_hostname()
+		"""Take the mail server of the tenant's cluster. Mailroom does not name an SMTP port."""
+		self.smtp_server = MailroomClient(self).get_mail_hostname()
 		if not self.smtp_server:
-			frappe.throw(
-				_("The Suite Cloud tenant has no mail server. Set its cluster on Suite Cloud first.")
-			)
+			frappe.throw(_("The Mailroom tenant has no mail server. Set its cluster on Mailroom first."))
 
 	@property
 	def available_mailbox_count(self) -> int:

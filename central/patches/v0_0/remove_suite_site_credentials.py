@@ -5,7 +5,7 @@ OLD_COLUMNS = ("site_url", "api_key", "api_secret", "backup_email")
 
 
 def execute() -> None:
-	"""Delete each service's Suite site credentials. Suite Cloud does not accept them, so an operator enters
+	"""Delete each service's Suite site credentials. Mailroom does not accept them, so an operator enters
 	the tenant's own. Until then, servers still take the ready mailboxes."""
 	frappe.db.delete("__Auth", {"doctype": DOCTYPE, "fieldname": "api_secret"})
 

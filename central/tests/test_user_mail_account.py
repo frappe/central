@@ -6,7 +6,7 @@ import requests
 from frappe.tests import IntegrationTestCase
 from frappe.utils.password import set_encrypted_password
 
-from central.errors import SuiteCloudError
+from central.errors import MailroomError
 from central.infrastructure.doctype.user_mail_account.user_mail_account import (
 	MailboxPoolEmpty,
 	UserMailAccount,
@@ -16,7 +16,7 @@ from central.patches.v0_0.remove_suite_site_credentials import execute as remove
 
 MAILBOX = "central.infrastructure.doctype.user_mail_account.user_mail_account"
 FRAPPEMAIL_SERVICE = "central.infrastructure.doctype.frappemail_service.frappemail_service"
-SUITE_CLOUD_URL = "https://suite-cloud.example.test"
+MAILROOM_URL = "https://mailroom.example.test"
 DOMAIN = "notifications.example.test"
 
 
@@ -46,7 +46,7 @@ class TestServerMailbox(IntegrationTestCase):
 		}
 		self.request = self.enterContext(
 			patch(
-				"central.integrations.suite_cloud.requests.request",
+				"central.integrations.mailroom.requests.request",
 				side_effect=lambda verb, url, **options: self.replies[url.rsplit(".", 1)[1]],
 			)
 		)
@@ -82,7 +82,7 @@ class TestServerMailbox(IntegrationTestCase):
 
 		self.assertEqual(
 			self.request.call_args.args,
-			("POST", f"{SUITE_CLOUD_URL}/api/v2/method/suite_cloud.api.mail.accounts.create_account"),
+			("POST", f"{MAILROOM_URL}/api/v2/method/mailroom.api.mail.accounts.create_account"),
 		)
 		options = self.request.call_args.kwargs
 		self.assertEqual(options["headers"]["Authorization"], "Tenant tenant-1:secret")
@@ -113,7 +113,7 @@ class TestServerMailbox(IntegrationTestCase):
 
 	def test_a_service_without_credentials_gives_mailboxes_but_creates_none(self):
 		mailbox = self.available_mailbox()
-		self.service.db_set({"suite_cloud_url": None, "tenant_id": None})
+		self.service.db_set({"mailroom_url": None, "tenant_id": None})
 		self.request.reset_mock()
 
 		with patch(f"{FRAPPEMAIL_SERVICE}.frappe.log_error") as log_error:
@@ -124,7 +124,7 @@ class TestServerMailbox(IntegrationTestCase):
 		self.assertEqual(self.statuses(), ["Available"])
 		self.assertEqual(UserMailAccount.assign(self.action()).name, mailbox.name)
 
-	def test_a_stale_pending_mailbox_is_removed_from_suite_cloud(self):
+	def test_a_stale_pending_mailbox_is_removed_from_mailroom(self):
 		for outcome, reply in {
 			"deleted": response(204),
 			"already gone": refusal(404, "DoesNotExistError"),
@@ -142,7 +142,7 @@ class TestServerMailbox(IntegrationTestCase):
 				self.assertEqual(deletion.kwargs["json"], {"email": mailbox.email})
 
 	def test_another_tenants_mailbox_is_not_marked_deleted(self):
-		"""Suite Cloud answers "not found" for another tenant's account, which can still send mail."""
+		"""Mailroom answers "not found" for another tenant's account, which can still send mail."""
 		mailbox = self.pending_mailbox()
 		self.replies["delete_account"] = refusal(404, "DoesNotExistError")
 		self.replies["get_domain"] = refusal(404, "DoesNotExistError")
@@ -156,7 +156,7 @@ class TestServerMailbox(IntegrationTestCase):
 	def test_a_refused_deletion_keeps_the_mailbox_pending(self):
 		mailbox = self.pending_mailbox()
 
-		# A 404 that names no type comes from a proxy, not from Suite Cloud.
+		# A 404 that names no type comes from a proxy, not from Mailroom.
 		for reply in (refusal(403, "TenantAddressError"), response(404)):
 			with self.subTest(reply.status_code), patch(f"{MAILBOX}.frappe.log_error") as log_error:
 				self.replies["delete_account"] = reply
@@ -241,13 +241,13 @@ class TestServerMailbox(IntegrationTestCase):
 				self.new_service()
 
 		self.replies["get_domain"] = refusal(404, "DoesNotExistError")
-		for field in ("suite_cloud_url", "tenant_id", "tenant_secret", "domain"):
-			with self.subTest(field), self.assertRaises(SuiteCloudError):
+		for field in ("mailroom_url", "tenant_id", "tenant_secret", "domain"):
+			with self.subTest(field), self.assertRaises(MailroomError):
 				service = frappe.get_doc("FrappeMail Service", self.service.name)
-				service.set(field, "https://other.example.test" if field == "suite_cloud_url" else "other")
+				service.set(field, "https://other.example.test" if field == "mailroom_url" else "other")
 				service.save()
 
-	def test_an_unrelated_change_does_not_call_suite_cloud(self):
+	def test_an_unrelated_change_does_not_call_mailroom(self):
 		self.request.reset_mock()
 		service = frappe.get_doc("FrappeMail Service", self.service.name)
 		service.enabled = 0
@@ -330,7 +330,7 @@ class TestServerMailbox(IntegrationTestCase):
 				"doctype": "FrappeMail Service",
 				"service_name": frappe.generate_hash(length=8),
 				"domain": DOMAIN,
-				"suite_cloud_url": SUITE_CLOUD_URL,
+				"mailroom_url": MAILROOM_URL,
 				"tenant_id": "tenant-1",
 				"tenant_secret": "secret",
 				**values,

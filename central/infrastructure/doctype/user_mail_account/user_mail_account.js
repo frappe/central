@@ -7,8 +7,8 @@ frappe.ui.form.on("User Mail Account", {
 
 		const message =
 			frm.doc.status === "Assigned"
-				? __("Remove this mailbox from Suite Cloud? Its server can no longer send mail.")
-				: __("Remove this mailbox from Suite Cloud?");
+				? __("Remove this mailbox from Mailroom? Its server can no longer send mail.")
+				: __("Remove this mailbox from Mailroom?");
 		frm.add_custom_button(__("Remove Mailbox"), () =>
 			frappe.confirm(message, () =>
 				frm.call({ doc: frm.doc, method: "revoke", freeze: true }).then(() => frm.reload_doc()),
