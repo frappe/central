@@ -86,6 +86,7 @@ The relationship between one partner team and one customer team.
 | `role` | `Viewer` or `Developer`. A new link starts as `Viewer`. See [Partner access](#partner-access). |
 | `payer` | `Customer`, `Partner Requested`, or `Partner`. See [Partner pays](#partner-pays). |
 | `partner_pays_from`, `partner_pays_until` | The first and the last day the partner pays. Central sets them. |
+| `spending_limit` | The most the partner may commit in the customer team each month, before tax, in the payer's currency. 0 is no limit. See [Spending limit](#spending-limit). |
 | `reference` | An opaque value from Connect's deep link, normally the Partner Customer ID. Empty when the customer typed the code. |
 | `linked_by`, `linked_on` | The customer user who added the partner, and when |
 | `ended_by`, `ended_on`, `end_reason` | Who ended the link, when, and why |
@@ -262,6 +263,7 @@ Central has only the pages that decide access, money, or the trust boundary. Con
 | Partner registration | `/dashboard/partner-registration/<token>` | The `email` in the token | Choose or create the partner team |
 | Partner | `/dashboard/partner` | A user with `team:manage_partners`. The sidebar shows it when the team has an `Active` link. | See the partner, add one, or end the link |
 | Customers | `/dashboard/customers` | A user with `team:manage_partners` in a partner team. The sidebar shows it for a partner team. | See the partner code and the customer links, or end a link |
+| Customer | `/dashboard/customers/<link>` | A user with `team:manage_partners` or `partner:act_on_customers` in the partner team, while the link is `Active` | See one customer's servers, consumption, payment health, spending limit, and requests. Accept or stop partner pays, set the spending limit, and send a request |
 
 ## Partner access
 
@@ -320,6 +322,44 @@ Rules:
 
 The customer keeps its own wallet and payment methods. They are not used while the partner pays.
 
+## Spending limit
+
+The team that pays sets the limit, because its money is at risk. `Partner Link.spending_limit` holds one limit, and `payer` says who owns it.
+
+| `payer` | Who sets the limit | What the limit counts |
+|---|---|---|
+| `Partner` | A partner user with `team:manage_partners` | The committed monthly run rate of the whole customer team. A server that a customer user adds counts too, because the partner pays for it. |
+| `Customer` or `Partner Requested` | A customer user with `team:manage_partners` | The committed monthly run rate of the subscriptions that partner staff created. The customer's own servers do not count. |
+
+Rules:
+
+- Central checks the limit when a server is created, resized, or resumed, in the same place as the team's own spending limit. A server that already runs keeps running when the limit goes down.
+- For a `Customer` limit, Central checks only a request from partner staff. `Subscription.partner_team` records the partner team of the person who created the subscription. It is empty for a subscription that a customer user created.
+- When `payer` changes to or from `Partner`, the owner of the limit changes. Central clears the limit and withdraws an open `Budget` request.
+- Both sides see the limit and how much of it is used. Only the owner changes it.
+
+## Partner requests
+
+A partner asks the customer for a change that only the customer can make. A Partner Link Request records the request and the answer.
+
+| Field | Value |
+|---|---|
+| `partner_link`, `customer_team`, `partner_team` | The link, and its two teams |
+| `request_type` | `Developer Access` or `Budget` |
+| `amount` | For `Budget`: the monthly limit that the partner asks for |
+| `reason` | Why the partner needs it. The customer reads it before it answers. |
+| `status` | `Open`, `Approved`, `Declined`, or `Withdrawn` |
+| `approved_amount` | For an approved `Budget`: the limit the customer set. It can be different from `amount`. |
+| `requested_by`, `requested_on`, `answered_by`, `answered_on` | Who asked and when, and who answered and when |
+
+Rules:
+
+- A partner user with `team:manage_partners` sends a request from the Customer page. A link has at most one `Open` request of each type.
+- A partner sends a `Developer Access` request only while the link role is `Viewer`, and a `Budget` request only while the customer pays.
+- A customer user with `team:manage_partners` approves or declines it on the Partner page. Approval of `Developer Access` sets the link role to `Developer`. Approval of `Budget` sets `spending_limit` to `approved_amount`.
+- Central sends `partner_request_created` to the customer team and `partner_request_answered` to the partner team, to the members with `team:manage_partners`.
+- When a link ends, Central withdraws its open requests.
+
 ## What ending a link does
 
 Either side can end a link: the customer on the Partner page, the partner on the Customers page, and Connect with `end_partner_link`. Central ends the links of a team that is archived, and an operator ends a partner's links with Remove from Partner Program on the Team in desk, which also clears its `connect_partner_id` and `partner_code`.
@@ -367,7 +407,6 @@ Connect owns the tier. Until Press closes, Connect reads paid invoices from both
 
 ## Not in this contract
 
-- A spending limit or budget for a customer that the partner pays for.
 - Commission, referral rewards, and promotional credits.
 - Local payment partners (Mpesa). They stay on Press.
 - Leads, certificates, audits, and partner onboarding data. They move from Press and frappe.io to Connect and never reach Central.
