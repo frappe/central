@@ -175,6 +175,13 @@ class TestWelcomeCredit(IntegrationTestCase):
 	def test_no_payment_method_is_asked_for_when_the_requirement_is_off(self):
 		self.assertFalse(get_purchase_state(TEAM)["payment_method_required"])
 
+	def test_an_internal_team_is_not_asked_for_a_payment_method(self):
+		frappe.db.set_value("Billing Profile", TEAM, {"is_internal": 1, "internal_reason": "Our own team"})
+		self.addCleanup(frappe.db.set_value, "Billing Profile", TEAM, "is_internal", 0)
+
+		self.assertFalse(get_purchase_state(TEAM)["payment_method_required"])
+		self.assertTrue(get_purchase_state(SECOND_TEAM)["payment_method_required"])
+
 	def test_the_console_names_only_the_teams_own_open_trial(self):
 		self.assertIsNone(get_purchase_state(TEAM)["open_trial"])
 

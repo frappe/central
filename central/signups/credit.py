@@ -4,6 +4,7 @@ from frappe import _
 from central.billing import settings
 from central.billing.payments.provisioning import grant_welcome_credits, has_owner_received_welcome_credits
 from central.billing.revenue.credits import get_balance, grant_promotional_credits
+from central.billing.revenue.tax import is_internal_team
 from central.signups.eligibility import get_team_open_trial, has_active_payment_method
 
 
@@ -60,6 +61,7 @@ def get_purchase_state(team: str) -> dict:
 	is_required = bool(
 		frappe.get_cached_value("Central Settings", "Central Settings", "require_payment_method")
 		and collection_mode != "Manual Checkout"
+		and not is_internal_team(team)
 		and not has_active_payment_method(team)
 		and get_balance(team)["balance"] <= 0
 	)
