@@ -19,8 +19,10 @@ from central.billing.api.dashboard._shared import (
 	_project_titles,
 	_require_billing_setup,
 	_require_manage,
+	_require_rail,
 	_require_view,
 	_resolve_team,
+	_settling_gateway,
 	_team_currency,
 )
 from central.billing.doctype.billing_profile.billing_profile import get_payment_date
@@ -847,7 +849,7 @@ def _top_up_gateway(
 		pp = frappe.get_doc("Payment Gateway", _paypal_gateway_for_currency(currency))
 		if not pp.is_paypal_via_razorpay():
 			return pp.name, False
-		gw = _enabled_gateway_for_currency(currency, "Razorpay")
+		gw = _settling_gateway(currency, "Razorpay")
 		if not gw:
 			frappe.throw(
 				_(
@@ -857,6 +859,7 @@ def _top_up_gateway(
 			)
 		return gw, True
 	if not instrument:
+		_require_rail(gateway, currency)
 		return gateway or _gateway_for_currency(currency), False
 
 	# The recharge surface: the customer picked an instrument and that decides the

@@ -133,6 +133,29 @@ class TestGatewayRoster(GatewayCurrencyTestCase):
 class TestRazorpayIsAnInrRail(GatewayCurrencyTestCase):
 	"""Razorpay keeps a USD row only to settle PayPal "Via Razorpay". It never routes a USD team."""
 
+	def setUp(self):
+		super().setUp()
+		configure_gateway("Stripe", [("USD", 1), ("INR", 1)], is_enabled=1)
+		configure_gateway("Razorpay", [("INR", 0), ("USD", 0)], is_enabled=1)
+
+	def test_razorpay_routes_only_inr_and_still_settles_paypal_in_usd(self):
+		from central.billing.api.dashboard._shared import (
+			_add_method_gateway,
+			_enabled_gateway_for_currency,
+			_require_rail,
+			_settling_gateway,
+		)
+
+		cases = {("INR", "Razorpay"): "Razorpay", ("USD", "Razorpay"): None, ("USD", "Stripe"): "Stripe"}
+		for (currency, adapter_key), expected in cases.items():
+			with self.subTest(currency=currency, adapter_key=adapter_key):
+				self.assertEqual(_enabled_gateway_for_currency(currency, adapter_key), expected)
+
+		self.assertEqual(_add_method_gateway("USD").name, "Stripe")
+		self.assertEqual(_settling_gateway("USD", "Razorpay"), "Razorpay")
+		with self.assertRaises(frappe.ValidationError):
+			_require_rail("Razorpay", "USD")
+
 	def test_razorpay_cannot_be_the_default_outside_inr(self):
 		with self.assertRaises(frappe.ValidationError):
 			configure_gateway("Razorpay", [("USD", 1)], is_enabled=1)
