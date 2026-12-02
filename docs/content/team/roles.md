@@ -10,7 +10,7 @@ The system roles are the same in every team. You cannot change or delete them.
 | --- | --- |
 | Owner | Everything, including archive the team. A team has exactly one Owner. |
 | Admin | Everything except archive the team: manage members and roles, edit the team, manage billing, and operate servers and services. |
-| Developer | Create and operate servers, manage Team SSH keys, open the server web console, and manage add-on services. No billing and no member management. |
+| Developer | Create and operate servers, add Team SSH keys and manage their own, open the server web console, and manage add-on services. No billing and no member management. |
 | Billing | View and manage billing. View servers and manage add-on services. |
 | Viewer | View servers, regions, and add-on services. No changes. |
 
@@ -30,7 +30,8 @@ The system roles are the same in every team. You cannot change or delete them.
 | Change the firewall, public addresses, and WireGuard access | ✓ | ✓ | ✓ | | |
 | Create and restore snapshots | ✓ | ✓ | ✓ | | |
 | Terminate servers | ✓ | ✓ | ✓ | | |
-| Manage Team SSH keys | ✓ | ✓ | ✓ | | |
+| Add Team SSH keys, and rotate or delete your own | ✓ | ✓ | ✓ | | |
+| Rotate or delete the SSH key of another member | ✓ | ✓ | | | |
 | See, add, and delete your own [WireGuard devices](/servers/wireguard) | ✓ | ✓ | ✓ | | |
 | Delete the WireGuard device of another member | ✓ | ✓ | | | |
 | Open the server web console | ✓ | ✓ | ✓ | | |
