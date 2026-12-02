@@ -92,7 +92,7 @@ The server is not stopped. It sleeps when idle, as every trial server does, so i
 | Operator extends an ended trial | Queues a job that removes both keys, clears Trial Site Closed and routes the site labels to the server again. The daily job tries again while the field is set. |
 | Trial Deletes On | Terminates the server, as for every trial. |
 
-When the server of an Ended trial is stopped, not asleep, the close job starts it first, because Pilot answers only on a running server. The server then sleeps when idle. When an Ended trial with a stopped server is extended before it is closed, Central starts its server.
+When the server of an Ended trial is stopped, not asleep, it serves nothing and traffic does not wake it. The close job then sets only the proxy page and does not start the server. To open such a site again, Central starts the server first, because Pilot answers only on a running server. When an Ended trial with a stopped server is extended before it is closed, Central starts its server.
 
 A free trial server is burstable. It can always use the Trial Baseline CPU from Central Settings and can burst to its full CPU, averaged over the Trial CPU Window. The region places the server by its baseline, so trials take less host capacity. A Trial Baseline CPU of 0 gives the full CPU. The setting applies only to new trial servers.
 
