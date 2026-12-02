@@ -128,3 +128,11 @@ class TestGatewayRoster(GatewayCurrencyTestCase):
 
 		self.assertEqual(gw.adapter_key, "Stripe")
 		self.assertEqual(frappe.db.get_value("Payment Gateway", "Stripe", "adapter_key"), "Stripe")
+
+
+class TestRazorpayIsAnInrRail(GatewayCurrencyTestCase):
+	"""Razorpay keeps a USD row only to settle PayPal "Via Razorpay". It never routes a USD team."""
+
+	def test_razorpay_cannot_be_the_default_outside_inr(self):
+		with self.assertRaises(frappe.ValidationError):
+			configure_gateway("Razorpay", [("USD", 1)], is_enabled=1)

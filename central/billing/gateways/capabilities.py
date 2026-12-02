@@ -87,3 +87,14 @@ def is_hosted_card_setup_allowed(adapter_key: str, currency: str) -> bool:
 def regulatory_ceiling(currency: str) -> float | None:
 	"""The ceiling the law imposes on this currency, whatever the gateway."""
 	return INR_SILENT_CEILING if is_regulated_currency(currency) else None
+
+
+# Razorpay takes INR only. It keeps a row for another currency only to
+# settle PayPal "Via Razorpay", which teams moved from v1 use.
+RAIL_CURRENCIES = {"Razorpay": ("INR",)}
+
+
+def is_rail_for(adapter_key: str, currency: str) -> bool:
+	"""Whether the gateway may be a team's default, card, mandate or top-up rail in this currency."""
+	allowed = RAIL_CURRENCIES.get(adapter_key)
+	return allowed is None or currency in allowed
