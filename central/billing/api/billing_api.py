@@ -223,7 +223,13 @@ def _resolve_add_gateway(currency: str, chosen: str | None):
 		serves = frappe.db.exists("Payment Gateway Currency", {"parent": chosen, "currency": currency})
 		# Require validated credentials so an unconfigured/fake gateway fails cleanly
 		# here (a clear message) instead of 500-ing deep in the gateway SDK.
-		if not (gw and gw.is_enabled and gw.credentials_validated_at and serves):
+		if not (
+			gw
+			and gw.is_enabled
+			and gw.credentials_validated_at
+			and serves
+			and capabilities.is_rail_for(gw.adapter_key, currency)
+		):
 			frappe.throw(
 				frappe._("{0} is not a configured gateway for {1}.").format(chosen, currency),
 				frappe.ValidationError,

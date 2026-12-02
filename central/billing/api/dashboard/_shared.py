@@ -29,6 +29,7 @@ from central.billing.doctype.billing_profile.billing_profile import (
 	require_billing_profile,
 )
 from central.billing.doctype.payment_method.payment_method import held_method_filters
+from central.billing.gateways import capabilities
 from central.iam import can
 
 # Tier caps (max_spend) are stored in INR; convert to the team's billing currency
@@ -144,16 +145,32 @@ def _gateway_for_currency(currency: str) -> str:
 
 
 def _enabled_gateway_for_currency(currency: str, adapter_key: str) -> str | None:
-	"""Name of the enabled gateway for this adapter, if it handles this currency.
+	"""Name of the enabled gateway for this adapter, if it is a rail for this currency.
 
 	Unlike the default-resolver this picks by adapter regardless of the is_default
-	flag — used when a flow needs a specific rail (PayPal, or the Razorpay a
-	Via-Razorpay PayPal row delegates to). A gateway row is named after its adapter,
-	so "the Stripe gateway" is a primary-key read, not a search with a tiebreak."""
+	flag, for a flow that needs a specific rail. A gateway row is named after its
+	adapter, so "the Stripe gateway" is a primary-key read, not a search with a tiebreak."""
+	if not capabilities.is_rail_for(adapter_key, currency):
+		return None
+	return _settling_gateway(currency, adapter_key)
+
+
+def _settling_gateway(currency: str, adapter_key: str) -> str | None:
+	"""Name of the enabled gateway for this adapter if it settles this currency, rail or not.
+
+	Only PayPal "Via Razorpay" needs this: it settles USD on Razorpay."""
 	if not frappe.db.get_value("Payment Gateway", adapter_key, "is_enabled"):
 		return None
 	handles = frappe.db.exists("Payment Gateway Currency", {"parent": adapter_key, "currency": currency})
 	return adapter_key if handles else None
+
+
+def _require_rail(gateway: str | None, currency: str) -> None:
+	"""Refuse a gateway the caller chose when it is not an enabled rail for this currency."""
+	if gateway and not _enabled_gateway_for_currency(currency, gateway):
+		frappe.throw(
+			_("{0} is not a payment gateway for {1}.").format(gateway, currency), frappe.ValidationError
+		)
 
 
 def _paypal_gateway_for_currency(currency: str) -> str:

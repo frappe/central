@@ -73,6 +73,8 @@ flowchart TD
 
 ### Step 1 · Payment Gateways
 Each adapter has one **Payment Gateway** row. The row is named after its `adapter_key` (`Stripe` / `Razorpay` / `Paypal`) and has no title field. `gateways.setup.ensure_gateway_records` seeds one disabled, blank row per adapter on install and migrate. To configure a gateway, open its row, fill in `api_key`, `api_secret` and `webhook_secret`, add a **currencies** child row per currency it serves (set `is_default` for the currency it is the default for), and set `is_enabled`. Razorpay needs `supports_mandates` for UPI Autopay / e-mandate.
+
+Razorpay is a payment rail for INR only (`capabilities.RAIL_CURRENCIES`). A team billed in another currency never gets Razorpay as its default gateway, its card or mandate gateway, or its top-up gateway, and an endpoint refuses Razorpay when the caller names it for that currency. Razorpay can have a USD row only to settle PayPal in the **Via Razorpay** mode, which teams moved from Frappe Cloud v1 use. A Razorpay row with `is_default` for a currency other than INR cannot be saved.
 - **UI:** Desk → *Payment Gateway* → open the adapter's row (one row per adapter; one Stripe row can serve several currencies).
 - **Admin API:** `api/admin/gateways` → `get_gateways`, `set_default_gateway`,
   `get_effective_routing` (which gateway wins for a currency).
