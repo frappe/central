@@ -358,22 +358,20 @@ class Trial:
 	def close_site(self) -> None:
 		"""Close the ended trial's site, unless the team paid in the meantime: maintenance mode in the
 		site, and the proxy's own page at its address. The server is not stopped. It sleeps when idle,
-		so operators and Central still reach it. The team hears that the trial ended only once the
-		site is closed."""
+		so operators and Central still reach it. A stopped server serves nothing and traffic does not
+		wake it, so its site gets only the proxy page. The team hears that the trial ended only once
+		the site is closed."""
 		from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
 		from central.integrations.pilot import update_site_configuration
-		from central.integrations.servers import start_server
 
 		if self.state != "Ended":
 			return
 
 		try:
-			if self.is_server_held_stopped():
-				# Pilot answers only on a running server. A stopped server sleeps again once started.
-				start_server(self.site.server)
-			update_site_configuration(
-				self.site.server, self.site.get_pilot_site_names(), CLOSED_SITE_CONFIGURATION
-			)
+			if not self.is_server_held_stopped():
+				update_site_configuration(
+					self.site.server, self.site.get_pilot_site_names(), CLOSED_SITE_CONFIGURATION
+				)
 			self.site.db_set({"trial_site_closed": 1, "trial_error": None})
 			SiteDomain.apply_site_routes(self.site.name)
 		# This worker boundary records every failure, and the daily job sends the close again.
@@ -392,13 +390,17 @@ class Trial:
 
 	def open_site(self) -> None:
 		"""Take the site that the ended trial closed out of maintenance mode, then route its address
-		to the server again. Raises when Pilot refuses."""
+		to the server again. A stopped server is started first, because Pilot answers only on a
+		running one. Raises when Pilot refuses."""
 		from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
 		from central.integrations.pilot import update_site_configuration
+		from central.integrations.servers import start_server
 
 		if not self.site.trial_site_closed:
 			return
 
+		if self.is_server_held_stopped():
+			start_server(self.site.server)
 		update_site_configuration(self.site.server, self.site.get_pilot_site_names(), OPEN_SITE_CONFIGURATION)
 		self.site.db_set("trial_site_closed", 0)
 		SiteDomain.apply_site_routes(self.site.name)
