@@ -15,6 +15,7 @@ from central.billing.api.admin._shared import (
 )
 from central.billing.authz import require_operator
 from central.billing.doctype.invoice.invoice import is_owed, owed_filters
+from central.billing.report.money_update import money_update
 
 
 @frappe.whitelist()
@@ -229,3 +230,10 @@ def list_all_invoices(status: str | None = None, team: str | None = None, limit:
 	for r in rows:
 		r["outstanding"] = frappe.utils.flt(frappe.utils.flt(r.total) - frappe.utils.flt(r.amount_paid), 2)
 	return rows
+
+
+@frappe.whitelist()
+def get_money_update(month: str) -> str:
+	"""The money update of an ended month, as Markdown, for an operator to copy and post."""
+	require_operator()
+	return money_update(month)

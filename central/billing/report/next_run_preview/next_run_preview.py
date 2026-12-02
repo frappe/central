@@ -26,7 +26,7 @@ INDICATORS = {next_run.WILL_FAIL: "Red", next_run.HELD: "Orange", next_run.WILL_
 def execute(filters: dict | None = None):
 	"""What the next billing run does with each team's bill, from last night's dry run."""
 	filters = filters or {}
-	batch = _latest_batch()
+	batch = latest_batch()
 	if not batch:
 		return _columns(), [], _("No dry run yet. It runs every day at 05:00."), None, None
 
@@ -37,7 +37,7 @@ def execute(filters: dict | None = None):
 	return columns, rows, message, None, summary
 
 
-def _latest_batch():
+def latest_batch():
 	batches = frappe.get_all(
 		"Billing Projection Batch",
 		filters={"is_next_run": 1, "batch_state": ["in", ["Complete", "Partial"]]},
