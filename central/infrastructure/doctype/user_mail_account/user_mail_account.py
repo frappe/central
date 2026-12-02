@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import add_to_date, now_datetime
 
 from central.errors import throw_action_error
+from central.integrations.mailroom import MailroomClient
 
 if TYPE_CHECKING:
 	from central.infrastructure.doctype.frappemail_service.frappemail_service import FrappeMailService
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
 
 # A Pending or Removing mailbox older than this belongs to a run that did not finish.
 UNFINISHED_TIMEOUT_MINUTES = 15
-# Supported SMTP submission ports and whether each uses SSL/TLS, in order of preference.
+# Supported SMTP submission ports and whether each uses SSL/TLS.
 SMTP_PORTS = {587: False, 465: True}
 
 
@@ -26,7 +27,7 @@ class MailboxPoolEmpty(frappe.ValidationError):
 
 
 class UserMailAccount(Document):
-	"""One send-only Suite mailbox that a server sends its mail through."""
+	"""One send-only Mailroom mailbox that a server sends its mail through."""
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -48,7 +49,9 @@ class UserMailAccount(Document):
 
 	@classmethod
 	def provision(cls, service: FrappeMailService) -> Self:
-		"""Create a mailbox on the Suite site and add it to the pool."""
+		"""Create a mailbox on Mailroom and add it to the pool."""
+		# Without credentials, this fails before it leaves a Pending record.
+		client = MailroomClient(service)
 		email = f"notifications-{secrets.token_hex(6)}@{service.domain}"
 		password = secrets.token_urlsafe(24)
 		# The system fills the pool for a FrappeMail Service; no customer creates a mailbox.
@@ -63,14 +66,14 @@ class UserMailAccount(Document):
 		# Commit first, so that a failed call leaves a Pending record to clean up.
 		frappe.db.commit()  # nosemgrep
 
-		service.create_send_only_member(email, password)
+		client.create_send_only_account(email, password)
 		mailbox.db_set("status", "Available", commit=True)
 
 		return mailbox
 
 	@classmethod
 	def clean_up_unfinished(cls, service: FrappeMailService) -> None:
-		"""Remove mailboxes that an interrupted refill or removal left on the Suite site."""
+		"""Remove mailboxes that an interrupted refill or removal left on Mailroom."""
 		for name in frappe.get_all(
 			"User Mail Account",
 			filters={
@@ -81,7 +84,7 @@ class UserMailAccount(Document):
 			pluck="name",
 		):
 			try:
-				frappe.get_doc("User Mail Account", name).remove_from_suite_site()
+				frappe.get_doc("User Mail Account", name).remove_from_mailroom()
 			except Exception:
 				frappe.log_error(title=f"Mailbox removal failed for {name}")
 
@@ -126,9 +129,7 @@ class UserMailAccount(Document):
 		)
 		if not server or port not in SMTP_PORTS:
 			frappe.throw(
-				_("FrappeMail Service {0} has no valid SMTP endpoint. Use Refresh SMTP Info.").format(
-					self.frappemail_service
-				)
+				_("FrappeMail Service {0} has no valid SMTP server and port.").format(self.frappemail_service)
 			)
 		is_ssl = SMTP_PORTS[port]
 
@@ -174,16 +175,17 @@ class UserMailAccount(Document):
 		self.queue_removal(name=self.name)
 
 	def on_trash(self) -> None:
-		# A record must outlive its Suite member, so that a failed removal is retried.
+		# A record must outlive its Mailroom account, so that a failed removal is retried.
 		if self.status != "Deleted":
 			frappe.throw(_("Use Remove Mailbox. Only a deleted mailbox record can be deleted."))
 
-	def remove_from_suite_site(self) -> None:
-		frappe.get_doc("FrappeMail Service", self.frappemail_service).delete_member(self.email)
+	def remove_from_mailroom(self) -> None:
+		service = frappe.get_doc("FrappeMail Service", self.frappemail_service)
+		MailroomClient(service).delete_account(self.email)
 		self.db_set("status", "Deleted", commit=True)
 
 
 def remove_mailbox(name: str) -> None:
 	mailbox = frappe.get_doc("User Mail Account", name)
 	if mailbox.status == "Removing":
-		mailbox.remove_from_suite_site()
+		mailbox.remove_from_mailroom()

@@ -5,8 +5,8 @@ frappe.ui.form.on("FrappeMail Service", {
 	refresh(frm) {
 		if (frm.is_new()) return;
 
-		frm.add_custom_button(__("Refresh SMTP Info"), () =>
-			frm.call({ doc: frm.doc, method: "refresh_smtp_info", freeze: true }).then((r) => {
+		frm.add_custom_button(__("Refresh SMTP Server"), () =>
+			frm.call({ doc: frm.doc, method: "refresh_smtp_server", freeze: true }).then((r) => {
 				if (r.exc) return;
 				frm.reload_doc();
 			}),
