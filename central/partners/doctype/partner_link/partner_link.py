@@ -156,6 +156,7 @@ class PartnerLink(Document):
 		self._set_partner_pays_dates()
 		self.flags.from_link_action = True
 		self.save()
+		self._withdraw_requests()
 
 		return True
 
@@ -181,6 +182,14 @@ class PartnerLink(Document):
 		self._set_partner_pays_dates()
 		self.flags.from_link_action = True
 		self.save()
+		if owner_changes:
+			# A budget request asks the customer, so it no longer applies once the partner pays.
+			self._withdraw_requests("Budget")
+
+	def _withdraw_requests(self, request_type: str | None = None) -> None:
+		from central.partners.doctype.partner_link_request.partner_link_request import withdraw_open_requests
+
+		withdraw_open_requests(self.name, request_type)
 
 	def _is_on_side(self, side: str) -> bool:
 		user = frappe.session.user

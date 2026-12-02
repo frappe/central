@@ -15,6 +15,10 @@ from central.partners.doctype.partner_link.partner_link import (
 	get_partner_team_by_code,
 	summarize_links,
 )
+from central.partners.doctype.partner_link_request.partner_link_request import (
+	REQUEST_FIELDS,
+	PartnerLinkRequest,
+)
 from central.utils.guards import require_capability
 
 MANAGE_PARTNERS_REFUSAL = _lt(
@@ -134,3 +138,29 @@ def set_partner_spending_limit(link: str, spending_limit: float) -> dict:
 	doc = frappe.get_doc("Partner Link", link)
 	doc.set_spending_limit(spending_limit)
 	return doc.get_summary()
+
+
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=10, seconds=60, methods="POST")
+def request_partner_change(link: str, request_type: str, reason: str, amount: float = 0) -> dict:
+	"""The partner asks the customer for Developer access, or for a budget while the customer pays."""
+	return PartnerLinkRequest.ask(link, request_type, reason, amount).get_summary()
+
+
+@frappe.whitelist(methods=["POST"])
+def answer_partner_request(request: str, approve: bool, approved_amount: float | None = None) -> dict:
+	"""The customer approves or declines a request. For a budget it can approve another amount."""
+	doc = frappe.get_doc("Partner Link Request", request)
+	doc.answer(frappe.utils.sbool(approve), approved_amount)
+	return doc.get_summary()
+
+
+@frappe.whitelist(methods=["GET"])
+def get_partner_requests(link: str) -> list[dict]:
+	"""The requests on one link, the newest first. Both teams of the link see them."""
+	return frappe.get_list(
+		"Partner Link Request",
+		filters={"partner_link": link},
+		fields=REQUEST_FIELDS,
+		order_by="requested_on desc",
+	)

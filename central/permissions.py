@@ -119,6 +119,15 @@ def partner_link_query_conditions(user: str | None = None) -> str:
 	3. A user sees each link where they hold `team:manage_partners` or `partner:act_on_customers`
 	   in the partner team.
 	4. Anyone else sees no link."""
+	return _partner_teams_query_conditions("Partner Link", user)
+
+
+def partner_link_request_query_conditions(user: str | None = None) -> str:
+	"""The same as a Partner Link: both teams of the link see its requests."""
+	return _partner_teams_query_conditions("Partner Link Request", user)
+
+
+def _partner_teams_query_conditions(doctype: str, user: str | None) -> str:
 	user = user or frappe.session.user
 	if user_has_operator_bypass(user) or is_staff_read(user, "read"):
 		return ""
@@ -128,9 +137,9 @@ def partner_link_query_conditions(user: str | None = None) -> str:
 	if not partner_teams:
 		return "1 = 0"
 
-	conditions = [f"`tabPartner Link`.`partner_team` in ({_escape_values(partner_teams)})"]
+	conditions = [f"`tab{doctype}`.`partner_team` in ({_escape_values(partner_teams)})"]
 	if customer_teams:
-		conditions.append(f"`tabPartner Link`.`customer_team` in ({_escape_values(customer_teams)})")
+		conditions.append(f"`tab{doctype}`.`customer_team` in ({_escape_values(customer_teams)})")
 	return f"({' or '.join(conditions)})"
 
 
@@ -154,6 +163,23 @@ def partner_link_has_permission(doc, user: str | None = None, ptype: str | None 
 	if ptype in MUTATING_PERMISSION_TYPES:
 		return is_manager
 	return is_manager or can(user, doc.partner_team, PARTNER_CAPABILITY)
+
+
+def partner_link_request_has_permission(
+	doc, user: str | None = None, ptype: str | None = None, **kwargs
+) -> bool:
+	"""1. An operator may do anything. A Staff Viewer may read.
+	2. Create: `team:manage_partners` in the partner team. The controller checks the link.
+	3. Delete: nobody else. An answered request stays as history.
+	4. Write and read: as the Partner Link. The request actions check which side answers."""
+	user = user or frappe.session.user
+	if user_has_operator_bypass(user) or is_staff_read(user, ptype):
+		return True
+	if ptype == "create":
+		return bool(doc.partner_team) and can(user, doc.partner_team, "team:manage_partners")
+	if ptype == "delete":
+		return False
+	return partner_link_has_permission(doc, user, ptype)
 
 
 def server_query_conditions(user: str | None = None) -> str:
