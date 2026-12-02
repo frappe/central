@@ -173,6 +173,12 @@ const routes = [
 				component: () => import('@/pages/partners/CustomersPage.vue'),
 				meta: { title: 'Customers' },
 			},
+			{
+				path: 'customers/:link',
+				name: 'Customer',
+				component: () => import('@/pages/partners/CustomerPage.vue'),
+				meta: { title: 'Customer' },
+			},
 			{ path: 'team/roles', redirect: '/team/members' },
 			{ path: 'team/settings', redirect: '/team/members' },
 		],

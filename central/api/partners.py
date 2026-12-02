@@ -3,7 +3,7 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.utils.translations import _lt
 
-from central.billing.doctype.billing_profile.billing_profile import get_team_currency
+from central.billing.doctype.billing_profile.billing_profile import get_pricing_currency, get_team_currency
 from central.iam import PARTNER_CAPABILITY, can
 from central.identity.doctype.team.partner import (
 	complete_registration,
@@ -197,6 +197,10 @@ def get_customer_summary(link: str) -> dict:
 		**doc.get_summary(),
 		**get_customer_hosting([team])[team],
 		**get_customer_billing(team, include_payment=not doc.has_partner_limit),
+		# Rates and the limit are in the currency of the team that pays, which may be the partner's.
+		"currency": get_pricing_currency(team),
+		"partner_currency": get_team_currency(doc.partner_team),
 		"spending_limit_used": doc.get_spending_limit_used(),
+		"can_open": can(user, team, "server:view"),
 		"requests": get_partner_requests(link),
 	}

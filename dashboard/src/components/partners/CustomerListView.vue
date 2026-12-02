@@ -30,6 +30,8 @@ interface CustomerListViewProps {
 const props = defineProps<CustomerListViewProps>()
 
 const emit = defineEmits<{
+	/** Opens the customer's page. An ended link has none. */
+	rowClick: [row: CustomerLink]
 	open: [row: CustomerLink]
 	viewBill: [row: CustomerLink]
 	accept: [row: CustomerLink]
@@ -225,6 +227,7 @@ function getMenu(row: CustomerLink): DropdownOptions {
 			description: __('A customer adds you on Frappe Cloud with your partner code.'),
 		}"
 		@retry="emit('retry')"
+		@row-click="(row) => row.status === 'Active' && emit('rowClick', row)"
 	>
 		<template #customer_name="{ row }">
 			<span class="flex min-w-0 items-center gap-3">

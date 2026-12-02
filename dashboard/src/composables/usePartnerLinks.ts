@@ -1,13 +1,20 @@
 import { call, frappeRequest, useCall } from 'frappe-ui'
-import { computed } from 'vue'
+import type { Ref } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { API, method, methodV1 } from '@/api/methods'
+import type { PayerChange } from '@/components/partners/PayerChangeDialog.vue'
 import { teamParams, whenTeamReady } from '@/composables/useTeamScope'
 import { getErrorMessage } from '@/lib/feedback'
+import { formatDate } from '@/lib/format'
+import { __ } from '@/lib/translate'
 import type {
+	CustomerSummary,
 	PartnerLink,
 	PartnerPayer,
 	PartnerPreview,
+	PartnerRequest,
+	PartnerRequestType,
 	PartnerRole,
 	TeamCustomers,
 } from '@/types/api'
@@ -57,6 +64,81 @@ export function useTeamCustomers() {
 		),
 		reload: () => customersCall.reload(),
 	}
+}
+
+/** One customer of the active partner team, for its Customer page. */
+export function useCustomerSummary(link: Ref<string>) {
+	const summaryCall = useCall<CustomerSummary, { link: string }>({
+		url: method(API.getCustomerSummary),
+		params: () => ({ link: link.value }),
+		refetch: true,
+	})
+
+	return {
+		customer: computed(() => summaryCall.data ?? null),
+		loading: computed(() => summaryCall.loading),
+		error: computed(() =>
+			summaryCall.error
+				? getErrorMessage(
+						summaryCall.error,
+						"This customer couldn't be loaded.",
+					)
+				: '',
+		),
+		reload: () => summaryCall.reload(),
+	}
+}
+
+/** The requests on one link, for the customer side. */
+export function usePartnerRequests(link: Ref<string | null>) {
+	const requestsCall = useCall<PartnerRequest[], { link: string }>({
+		url: method(API.getPartnerRequests),
+		params: () => ({ link: link.value ?? '' }),
+		refetch: true,
+		immediate: false,
+	})
+	watch(link, (name) => name && requestsCall.reload(), { immediate: true })
+
+	return {
+		requests: computed(() => requestsCall.data ?? []),
+		reload: () => requestsCall.reload(),
+	}
+}
+
+export function setPartnerSpendingLimit(
+	link: string,
+	spendingLimit: number,
+): Promise<PartnerLink> {
+	return call<PartnerLink>(API.setPartnerSpendingLimit, {
+		link,
+		spending_limit: spendingLimit,
+	})
+}
+
+export function requestPartnerChange(
+	link: string,
+	requestType: PartnerRequestType,
+	reason: string,
+	amount = 0,
+): Promise<PartnerRequest> {
+	return call<PartnerRequest>(API.requestPartnerChange, {
+		link,
+		request_type: requestType,
+		reason,
+		amount,
+	})
+}
+
+export function answerPartnerRequest(
+	request: string,
+	approve: boolean,
+	approvedAmount?: number,
+): Promise<PartnerRequest> {
+	return call<PartnerRequest>(API.answerPartnerRequest, {
+		request,
+		approve,
+		approved_amount: approvedAmount,
+	})
 }
 
 export function findPartner(
@@ -135,4 +217,47 @@ export function isPartnerPaying(link: PartnerLink): boolean {
 	const from = link.partner_pays_from
 	const until = link.partner_pays_until
 	return Boolean(from && from <= today && (!until || until >= today))
+}
+
+export type PartnerPayerAction = 'accept' | 'decline' | 'stop'
+
+/** A partner's answer to a pay request, or its stop, with the words it confirms.
+ *  `currency` is the partner team's, which the customer's prices move to. */
+export function getPartnerPayerChange(
+	link: PartnerLink,
+	action: PartnerPayerAction,
+	currency: string,
+): PayerChange {
+	const customer = link.customer_name
+	const startDay = formatDate(nextPayerChangeDay())
+	if (action === 'accept')
+		return {
+			link: link.name,
+			payer: 'Partner',
+			title: __('Pay for {0}', [customer]),
+			message: __(
+				"From {0}, {1}'s usage is on your monthly invoice in {2}, and its prices show in {2}.",
+				[startDay, customer, currency],
+			),
+			confirmLabel: __('Accept'),
+		}
+	if (action === 'decline')
+		return {
+			link: link.name,
+			payer: 'Customer',
+			title: __('Decline the request'),
+			message: __('{0} keeps paying for its own usage.', [customer]),
+			confirmLabel: __('Decline'),
+			isDestructive: true,
+		}
+	return {
+		link: link.name,
+		payer: 'Customer',
+		title: __('Stop paying for {0}', [customer]),
+		message: isPartnerPaying(link)
+			? __('{0} pays for its own usage from {1}.', [customer, startDay])
+			: __('You will not start paying for {0}.', [customer]),
+		confirmLabel: __('Stop paying'),
+		isDestructive: true,
+	}
 }

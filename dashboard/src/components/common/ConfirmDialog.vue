@@ -88,21 +88,25 @@ function confirm(): void {
 		</TextInput>
 		<ErrorMessage v-if="error" class="mt-2" :message="error" />
 		<template #actions>
-			<div class="flex flex-row-reverse gap-2">
-				<Button
-					variant="solid"
-					:theme="theme"
-					:label="confirmLabel"
-					:loading="loading"
-					:disabled="isBlocked"
-					@click="confirm"
-				/>
-				<Button
-					variant="outline"
-					label="Cancel"
-					:disabled="loading"
-					@click="open = false"
-				/>
+			<div class="flex flex-wrap items-center gap-2">
+				<!-- A second action for the same target, such as Remove, sits on the left. -->
+				<slot name="secondaryAction" />
+				<div class="ml-auto flex flex-row-reverse gap-2">
+					<Button
+						variant="solid"
+						:theme="theme"
+						:label="confirmLabel"
+						:loading="loading"
+						:disabled="isBlocked"
+						@click="confirm"
+					/>
+					<Button
+						variant="outline"
+						label="Cancel"
+						:disabled="loading"
+						@click="open = false"
+					/>
+				</div>
 			</div>
 		</template>
 	</Dialog>

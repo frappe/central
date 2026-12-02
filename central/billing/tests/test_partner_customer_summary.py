@@ -18,6 +18,7 @@ class TestPartnerCustomerSummary(PartnerBillingTestCase):
 		self.assertEqual((summary["spending_limit"], summary["spending_limit_used"]), (5000, 0))
 		self.assertEqual(set(summary["payment"]), {"method_type", "health"})
 		self.assertIn("forecast", summary["consumption"])
+		self.assertTrue(summary["can_open"])
 
 	def test_a_partner_that_pays_sees_no_payment_method(self):
 		frappe.db.set_value("Partner Link", self.link.name, "payer", "Partner")
