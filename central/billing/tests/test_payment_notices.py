@@ -244,3 +244,22 @@ class TestPaymentDateChanged(IntegrationTestCase):
 		days = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 11: "11th", 12: "12th", 13: "13th", 21: "21st"}
 		for day, ordinal in days.items():
 			self.assertEqual(payment_notices.get_ordinal(day), ordinal)
+
+
+class TestInvoiceOverdue(IntegrationTestCase):
+	def setUp(self):
+		super().setUp()
+		ensure_team(TEAM)
+		complete_billing_profile(TEAM)
+
+	def test_the_overdue_notice_names_the_action_of_each_collection_mode(self):
+		# A Prepaid team's payment method pays what the wallet cannot, so the notice names both.
+		cases = {
+			"Prepaid": "Top up your wallet or update your payment method",
+			"Manual Checkout": "Pay it now",
+		}
+		invoice = _draft(TEAM)
+		for mode, action in cases.items():
+			with self.subTest(mode):
+				frappe.db.set_value("Billing Profile", TEAM, "collection_mode", mode)
+				self.assertIn(action, payment_notices._get_overdue_message(invoice, TEAM))
