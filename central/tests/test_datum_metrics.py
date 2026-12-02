@@ -4,7 +4,9 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from rq.job import JobStatus
 
+from central.billing.tests.utils import ensure_team
 from central.integrations.metrics import (
 	CentralMetrics,
 	count_request,
@@ -97,16 +99,30 @@ class TestCentralMetrics(IntegrationTestCase):
 		}
 		self.assertEqual(within, {"30": 1.0, "60": 2.0, "120": 2.0, "300": 2.0, "600": 3.0})
 
-	def test_failed_jobs_count_only_the_last_hour_by_job_name(self) -> None:
+	def test_failed_jobs_count_only_real_failures_of_the_last_hour_by_job_name(self) -> None:
 		now = datetime.now(UTC)
+
+		def job(
+			name: str, ended_at: datetime, status: JobStatus = JobStatus.FAILED, error: str = "ValueError"
+		) -> SimpleNamespace:
+			return SimpleNamespace(
+				name=name,
+				ended_at=ended_at,
+				get_status=lambda refresh=True: status,
+				latest_result=lambda: SimpleNamespace(exc_string=error),
+			)
+
 		jobs = [
-			SimpleNamespace(ended_at=now - timedelta(minutes=5), name="recent"),
-			SimpleNamespace(ended_at=(now - timedelta(minutes=10)).replace(tzinfo=None), name="recent"),
-			SimpleNamespace(ended_at=now - timedelta(hours=3), name="old"),
+			job("recent", now - timedelta(minutes=5)),
+			job("recent", (now - timedelta(minutes=10)).replace(tzinfo=None)),
+			job("old", now - timedelta(hours=3)),
+			# A scheduled job that failed once and then ran again under the same id.
+			job("rerun", now - timedelta(minutes=5), JobStatus.FINISHED),
+			job("maintenance", now - timedelta(minutes=5), error="frappe.exceptions.InReadOnlyMode"),
 			None,
 		]
 		queue = SimpleNamespace(
-			failed_job_registry=SimpleNamespace(get_job_ids=lambda start, end: ["a", "b", "c", "d"]),
+			failed_job_registry=SimpleNamespace(get_job_ids=lambda start, end: list("abcdef")),
 			connection=None,
 		)
 		with (
@@ -119,6 +135,40 @@ class TestCentralMetrics(IntegrationTestCase):
 			failed = get_failed_jobs(queue, frappe.utils.add_to_date(None, hours=-1))
 
 		self.assertEqual(failed, {"recent": 2})
+
+	def test_a_billing_run_held_only_for_billing_details_is_not_open(self) -> None:
+		frappe.get_doc(
+			{
+				"doctype": "Billing Run",
+				"period_start": "2099-01-01",
+				"period_end": "2099-01-31",
+				"status": "Collecting",
+				"started_at": frappe.utils.add_to_date(None, days=-2),
+			}
+		).insert(ignore_permissions=True)
+		self.make_unissued_invoice(ensure_team("team-metrics-held"), hold_reason="Billing Details")
+
+		self.assertEqual(CentralMetrics().get_billing_run_open_seconds(), 0)
+
+		self.make_unissued_invoice(ensure_team("team-metrics-unheld"))
+
+		self.assertGreater(CentralMetrics().get_billing_run_open_seconds(), 86400)
+
+	def make_unissued_invoice(self, team: str, **values: str) -> None:
+		frappe.get_doc(
+			{
+				"doctype": "Invoice",
+				"team": team,
+				"invoice_type": "Billable",
+				"status": "Outstanding",
+				"period_start": "2099-01-01",
+				"period_end": "2099-01-31",
+				"currency": "INR",
+				"subtotal": 100,
+				"total": 100,
+				**values,
+			}
+		).insert(ignore_permissions=True)
 
 	def test_an_email_waits_from_its_send_after(self) -> None:
 		created = frappe.utils.add_to_date(None, hours=-5)

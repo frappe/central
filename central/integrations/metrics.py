@@ -10,9 +10,11 @@ from frappe.utils import get_datetime, get_system_timezone, now_datetime
 from frappe.utils.background_jobs import get_queue, get_queue_list
 from frappe.utils.file_lock import LockTimeoutError
 from frappe.utils.synchronization import filelock
-from rq.job import Job
+from rq.job import Job, JobStatus
 from rq.queue import Queue
 
+from central.billing.doctype.billing_run_team.billing_run_team import FAILED
+from central.billing.doctype.invoice.invoice import unissued_filters
 from central.integrations.datum import get_central_telemetry_region, send_to_datum
 
 REQUEST_COUNTS_KEY = "central:telemetry:request_counts"
@@ -196,16 +198,25 @@ class CentralMetrics:
 			self.add("central_gateway_webhooks_failed_last_hour", count, gateway=gateway or "none")
 
 	def add_billing(self) -> None:
-		"""The age of the oldest billing run that has not completed, and invoices that failed to sync to accounting."""
-		self.add(
-			"central_billing_run_oldest_open_seconds",
-			self.get_oldest_age(
-				"Billing Run", {"status": ("!=", "Complete"), "started_at": ("is", "set")}, "started_at"
-			),
-		)
+		"""The age of the oldest billing run that Central still owes work, and invoices that failed to sync to accounting."""
+		self.add("central_billing_run_oldest_open_seconds", self.get_billing_run_open_seconds())
 		self.add(
 			"central_invoices_sync_failed", frappe.db.count("Invoice", {"erpnext_sync_status": "Failed"})
 		)
+
+	def get_billing_run_open_seconds(self) -> float:
+		"""The age of the oldest open run with an invoice to issue or a team that failed to draft. An invoice
+		held for the customer's billing details waits for the customer, so it does not keep the run open here."""
+		runs = frappe.get_all(
+			"Billing Run",
+			filters={"status": ("!=", "Complete"), "started_at": ("is", "set")},
+			fields=["period_end", "started_at"],
+			order_by="started_at asc",
+		)
+		for run in runs:
+			if has_billing_work(run.period_end):
+				return self.get_age(run.started_at)
+		return 0
 
 	def add_site_domains(self) -> None:
 		"""Proxy routes that failed in the last hour, and the oldest route that is still pending."""
@@ -301,11 +312,29 @@ def get_failed_jobs(queue: Queue, since: datetime) -> Counter:
 	job_ids = queue.failed_job_registry.get_job_ids(-100, -1)
 	failed = Counter()
 	for job in Job.fetch_many(job_ids, connection=queue.connection):
+		# A scheduled job reuses its id, so a failed id can hold a later run that succeeded.
+		if not job or job.get_status(refresh=False) != JobStatus.FAILED:
+			continue
 		# RQ stores times in UTC, without a time zone in older versions.
-		ended_at = job and job.ended_at and job.ended_at.replace(tzinfo=job.ended_at.tzinfo or UTC)
-		if ended_at and ended_at > since_utc:
+		ended_at = job.ended_at and job.ended_at.replace(tzinfo=job.ended_at.tzinfo or UTC)
+		if ended_at and ended_at > since_utc and not is_refused_in_maintenance(job):
 			failed[serialize_job(job).job_name] += 1
 	return failed
+
+
+def has_billing_work(period_end: str) -> bool:
+	"""Whether the run of the period has an invoice that Central can issue, or a team that failed to draft."""
+	waiting = [*unissued_filters(), ["period_end", "=", period_end], ["hold_reason", "!=", "Billing Details"]]
+	return bool(
+		frappe.db.exists("Invoice", waiting)
+		or frappe.db.exists("Billing Run Team", {"period_end": period_end, "outcome": FAILED})
+	)
+
+
+def is_refused_in_maintenance(job: Job) -> bool:
+	"""Frappe refuses a scheduled job while the site is in maintenance mode, and runs it on its next schedule."""
+	result = job.latest_result()
+	return bool(result and result.exc_string and "InReadOnlyMode" in result.exc_string)
 
 
 def add_webhook_requests(metrics: CentralMetrics, now: datetime) -> None:
