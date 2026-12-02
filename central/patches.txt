@@ -146,3 +146,5 @@ central.patches.v0_0.backfill_customer_months
 central.patches.v0_0.remove_merged_billing_reports
 # Central calls Mailroom as a tenant: delete the Suite site credentials of each FrappeMail Service.
 central.patches.v0_0.remove_suite_site_credentials
+# A plan on an Ended trial keeps its site once the team pays: clear the plans that trials chose before they ended.
+central.patches.v0_0.clear_plans_of_ended_trials

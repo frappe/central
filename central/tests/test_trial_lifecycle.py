@@ -252,6 +252,18 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		self.assertEqual((context["ends_on"], context["deletes_on"]), ("4 December 2026", "11 December 2026"))
 
+	def test_the_patch_clears_the_plan_an_ended_trial_chose_before_it_ended(self):
+		from central.patches.v0_0 import clear_plans_of_ended_trials
+
+		self.site().db_set({"trial_state": "Ended", "conversion_plan": "trial-lifecycle-plan"})
+		clear_plans_of_ended_trials.execute()
+		self.assertIsNone(self.site().conversion_plan)
+
+		# An Active trial keeps its plan: a payment method converts it onto that plan.
+		self.site().db_set({"trial_state": "Active", "conversion_plan": "trial-lifecycle-plan"})
+		clear_plans_of_ended_trials.execute()
+		self.assertEqual(self.site().conversion_plan, "trial-lifecycle-plan")
+
 	def test_a_ready_site_that_nobody_opened_gets_one_reminder_the_next_day(self):
 		self.site().db_set("ready_at", now_datetime())
 		self.run_on(0)
