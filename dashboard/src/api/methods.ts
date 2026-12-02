@@ -68,6 +68,8 @@ export const API = {
 	renameServer: 'central.api.servers.rename_server',
 	getRescueState: 'central.api.servers.get_rescue_state',
 	setRescueMode: 'central.api.servers.set_rescue_mode',
+	getKernelState: 'central.api.servers.get_kernel_state',
+	changeKernel: 'central.api.servers.change_kernel',
 	getIdleSleep: 'central.api.servers.get_idle_sleep',
 	setIdleSleep: 'central.api.servers.set_idle_sleep',
 	setTerminationProtection: 'central.api.servers.set_termination_protection',
@@ -138,6 +140,10 @@ export const API = {
 	bucketObjectUrl: 'central.services.api.storage.get_object_url',
 	bucketUploadUrl: 'central.services.api.storage.get_upload_url',
 	deleteBucketObjects: 'central.services.api.storage.delete_objects',
+
+	getAffiliate: 'central.api.affiliates.get_affiliate',
+	setAffiliateProgram: 'central.api.affiliates.set_affiliate_program',
+	getAffiliatePerformance: 'central.api.affiliates.get_affiliate_performance',
 
 	getProduct: 'central.api.signups.get_product',
 	sendCode: 'central.api.auth.send_code',

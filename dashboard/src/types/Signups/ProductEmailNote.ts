@@ -12,10 +12,13 @@ export interface ProductEmailNote {
 	event_type:
 		| 'site_ready'
 		| 'trial_unopened'
+		| 'trial_tips'
+		| 'trial_check_in'
 		| 'trial_expiring'
 		| 'trial_ended'
 		| 'trial_deletion_soon'
 		| 'trial_converted'
+	send_on_day?: number
 	note_format: 'Standard' | 'HTML'
 	note?: string
 	note_html?: string

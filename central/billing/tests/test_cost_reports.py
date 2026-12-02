@@ -8,9 +8,9 @@ import frappe
 from central.billing.report._economics import BilledMonth
 from central.billing.report._telemetry import Telemetry
 from central.billing.report.allocation_vs_usage import allocation_vs_usage
-from central.billing.report.bare_metal_capacity import bare_metal_capacity
-from central.billing.report.bare_metal_roi import bare_metal_roi
 from central.billing.report.customer_profitability import customer_profitability
+from central.billing.report.machine_profitability import machine_profitability
+from central.billing.report.metal_capacity import metal_capacity
 from central.billing.report.service_profitability import service_profitability
 from central.billing.report.stranded_capacity import stranded_capacity
 from central.billing.report.vm_packing_matrix import vm_packing_matrix
@@ -103,7 +103,7 @@ class TestCapacityReports(BillingTestCase):
 
 	def test_sellable_takes_off_the_reserve_and_applies_the_overcommit(self):
 		with no_telemetry():
-			_, rows, *_ = bare_metal_capacity.execute({"region": REGION})
+			_, rows, *_ = metal_capacity.execute({"region": REGION, "group_by": "Machine"})
 		vcpu = next(row for row in rows if row["resource"] == "vCPU")
 
 		self.assertEqual(vcpu["sellable"], (100 - 20) * 2)
@@ -121,7 +121,7 @@ class TestCapacityReports(BillingTestCase):
 			}
 		}
 		with patch.multiple(Telemetry, servers=lambda self, s: {}, hosts=lambda self, m: hosts):
-			_, rows, *_ = bare_metal_capacity.execute({"region": REGION})
+			_, rows, *_ = metal_capacity.execute({"region": REGION, "group_by": "Machine"})
 		vcpu = next(row for row in rows if row["resource"] == "vCPU")
 
 		self.assertEqual((vcpu["allocated"], vcpu["platform"]), (30, 24))
@@ -170,7 +170,7 @@ class TestCapacityReports(BillingTestCase):
 			purchased_on="2026-01-01",
 			deployed_on=frappe.utils.add_months(frappe.utils.getdate(), -2),
 		)
-		_, rows, *_ = bare_metal_roi.execute({"region": REGION})
+		_, rows, *_ = machine_profitability.execute({"region": REGION, "window": "Since in Service"})
 		row = next(row for row in rows if row["metal_server"] == "ue-metal-owned")
 
 		self.assertEqual(row["purchase_price"], 120000)
@@ -182,7 +182,7 @@ class TestCapacityReports(BillingTestCase):
 		invoice("team-ue-paid", {"subscription_resource": "ue-paid"}, 3000)
 		invoice("team-ue-internal", {"subscription_resource": "ue-internal"}, 5000)
 
-		_, rows, *_ = bare_metal_roi.execute({"region": REGION})
+		_, rows, *_ = machine_profitability.execute({"region": REGION, "window": "Since in Service"})
 		row = next(row for row in rows if row["metal_server"] == "ue-metal-1")
 
 		self.assertEqual(row["earned"], 3000)

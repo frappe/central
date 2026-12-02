@@ -1,6 +1,7 @@
 import { useCall } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import { API, method } from '@/api/methods'
+import { useAuth } from '@/composables/useAuth'
 import { useFrappeEventListener } from '@/composables/useFrappeRealtime'
 import type { Team } from '@/types/api'
 
@@ -40,8 +41,24 @@ function clearImpersonation(): void {
 	}
 }
 
+// An email link names the team that owns its page with ?team=<team>. A guest keeps it
+// in the URL, so the sign-in redirect carries it to the signed-in page.
+function readLinkedTeam(): string | null {
+	if (useAuth().isGuest.value) return null
+	const url = new URL(window.location.href)
+	const team = url.searchParams.get('team')
+	if (team) {
+		url.searchParams.delete('team')
+		window.history.replaceState(window.history.state, '', url)
+	}
+	return team
+}
+
 const impersonatedTeam = readImpersonatedTeam()
-const activeTeam = ref<string | null>(impersonatedTeam ?? storedTeam())
+const linkedTeam = readLinkedTeam()
+const activeTeam = ref<string | null>(
+	impersonatedTeam ?? linkedTeam ?? storedTeam(),
+)
 
 function selectTeam(name: string | null) {
 	activeTeam.value = name
@@ -82,12 +99,16 @@ function switchTeam(name: string | null): void {
 const teamsCall = useCall<Team[], { view_as?: string }>({
 	url: method(API.myTeams),
 	params: () => (impersonatedTeam ? { view_as: impersonatedTeam } : {}),
-	// Settle the active team once we know the roster: keep a valid stored choice,
-	// otherwise fall back to the first team.
+	// Settle the active team once we know the roster: keep a linked team the user belongs
+	// to, then a valid stored choice, otherwise fall back to the first team.
 	onSuccess: (teams: Team[]) => {
 		const names = teams.map((t) => t.name)
 		if (impersonatedTeam && !names.includes(impersonatedTeam))
 			clearImpersonation()
+		if (linkedTeam && activeTeam.value === linkedTeam) {
+			if (names.includes(linkedTeam)) selectTeam(linkedTeam)
+			else activeTeam.value = storedTeam()
+		}
 		if (!activeTeam.value || !names.includes(activeTeam.value)) {
 			const usable = teams.find((team) => team.status === 'Active') ?? teams[0]
 			selectTeam(usable?.name ?? null)

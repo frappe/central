@@ -8,11 +8,20 @@ from central.billing.report import _month_figures
 from central.billing.report._inventory import Inventory
 from central.billing.revenue import credits
 from central.billing.tests.test_unit_economics import REGION, seed_fleet
-from central.billing.tests.utils import BillingTestCase, complete_billing_profile, ensure_team
+from central.billing.tests.utils import (
+	BillingTestCase,
+	add_segment,
+	complete_billing_profile,
+	ensure_team,
+	make_billing_subscription,
+	make_plan,
+)
 
 PAYER = "team-figures-payer"
 OURS = "team-figures-ours"
 MONTH = "2026-10-01"
+CLUSTER = "ap-south-1"
+PLAN = "bundle-figures-test"
 
 
 def invoice(team, amount, status="Paid", **values):
@@ -75,3 +84,17 @@ class TestMonthFigures(BillingTestCase):
 		self.assertEqual((figures["list_value"], figures["revenue"]), (5000, 3000))
 		self.assertEqual((figures["margin_at_list"], figures["actual_margin"]), (-35000, -37000))
 		self.assertEqual(figures["by_funding"]["Not Paying Yet"]["list_value"], 1000)
+
+	def test_mrr_counts_each_enabled_subscription_at_its_last_rate(self):
+		make_plan(PLAN)
+		before = _month_figures.mrr(set())
+		upgraded = make_billing_subscription(PAYER, CLUSTER, PLAN, resource_id="figures-upgraded")
+		add_segment(upgraded, "Created", 1000, "2026-10-01 00:00:00", plan=PLAN)
+		add_segment(upgraded, "Plan Changed", 1500, "2026-10-15 00:00:00", plan=PLAN)
+		cancelled = make_billing_subscription(PAYER, CLUSTER, PLAN, resource_id="figures-cancelled")
+		add_segment(cancelled, "Created", 700, "2026-10-01 00:00:00", plan=PLAN)
+		add_segment(cancelled, "Cancelled", None, "2026-10-20 00:00:00")
+		frappe.db.set_value("Subscription", [upgraded, cancelled], "enabled", 1)
+
+		self.assertEqual(_month_figures.mrr(set()) - before, 1500)
+		self.assertEqual(_month_figures.mrr({PAYER}), before)

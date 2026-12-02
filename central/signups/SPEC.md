@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The Signups module holds what a new customer gets: the [Product](doctype/product/SPEC.md) they sign up for, the free trial and the welcome credit. Operators start with the [Trials operator guide](../../spec/TRIALS_OPERATOR_GUIDE.md).
+The Signups module holds what a new customer gets: the [Product](doctype/product/SPEC.md) they sign up for, the free trial, the welcome credit and affiliate referrals. Operators start with the [Trials operator guide](../../spec/TRIALS_OPERATOR_GUIDE.md).
 
 ## Welcome credit
 
@@ -55,8 +55,10 @@ The `Trial` class in `central/signups/trial.py` owns these states. Every change 
 
 | Event | Sent |
 |---|---|
-| `trial_unopened` | Once, from the day after the site is ready, when nobody has opened it. Not sent when a warning is due. |
-| `trial_expiring` | Trial Notice Days before Trial Ends On, and again on the last day. |
+| `trial_unopened` | Once, from the day after the site is ready, when nobody has opened it. Not sent when a warning, a tips or a check-in email is due. |
+| `trial_tips` | Once, on the Send on Day of the product's note, counted from the day the trial starts. Only for a product with a note for it. Not sent when a warning or a check-in email is due. |
+| `trial_check_in` | Once, on the Send on Day of the product's note. Only for a product with a note for it. Not sent when a warning is due. |
+| `trial_expiring` | Trial Notice Days before Trial Ends On, and again on the last day unless the Product has One Trial Ending Email on. |
 | `trial_ended` | When the stop job has stopped the server, not when the trial ends |
 | `trial_deletion_soon` | Trial Notice Days before Trial Deletes On |
 | `trial_deleted` | When the server is terminated. Its button opens the signup page of the same product. |
@@ -95,7 +97,7 @@ A trial server usually sleeps when idle, and Atlas does not stop a sleeping VM. 
 |---|---|---|
 | Start | `install_trial_app(product, team)` | Central reads the site's apps from Pilot. When the site has the app, it returns `success` and no task. Otherwise Pilot queues the install, and Central adds a comment on the Site with the Pilot task. |
 | Progress | `get_trial_app_install(site, task_id, product, team)`, a POST every 3 seconds | Returns `status` (queued, running, success, failed, or unreachable when the site did not answer this time), `queue_position` and `started_at`. |
-| Open | `login_site(name, product)` | Signs in on the Product's Landing Route. |
+| Open | `login_site(name, product, return_to)` | Signs in on the Product's Landing Route, or on its Connector Route for an [AI connector sign in](doctype/product/SPEC.md#ai-connector-sign-in). |
 
 | Failure | Customer sees | Operator sees |
 |---|---|---|
@@ -173,3 +175,72 @@ When a stop, a terminate, or the conversion job fails, Central writes the reason
 ### Operator alerts
 
 `central.signups.alerts.alert_failed_signups` runs every hour. When a signup site creation became Failed or Timed Out in the last hour, it sends one message that lists them, through the operator alert channel in Billing Settings (Raven, or email as a fallback). A signup should never fail, so one failure is enough. The check adds nothing to the signup path.
+
+## Signups from Frappe Cloud v1
+
+Frappe Cloud v1 (press) can hand a signup to Central after it has verified the email with its own code. Press decides which signups to hand over, for example ERPNext signups from India. Central creates the user and the trial team, and the browser continues on the product's site onboarding page. The customer does not get a second code.
+
+### Configuration
+
+Set the same random secret in Central Settings, **Press Signup Token**, and in press. When the field is empty, Central refuses every handoff.
+
+### Operation
+
+1. On its account setup step, press sends `POST /api/method/central.api.signups.create_press_signup` with the secret in the `X-Press-Token` header.
+2. Central makes the user, or uses the existing enabled user with that email, and returns a `login_url`.
+3. Press sends the browser to `login_url`. The link works once, for 2 minutes. It signs the user in and makes the trial team as that user (`create_trial_team`). A new team gets its billing currency from `country`, not from an IP address. The team has Landing Product `product` and UTM Source `frappe-cloud-v1`. The link then opens `/dashboard/onboarding/site?product=<product>`. A used or expired link opens the sign-in page, and the onboarding page makes the team after sign-in.
+4. When `aid` is set, Central sends a Pulse alias in the background, so the visitor's browsing on the product website joins the Central team.
+
+| Field | Required | Example |
+|---|---|---|
+| `email` | Yes | `asha@example.com` |
+| `first_name` | Yes | `Asha` |
+| `last_name` | No | `Rao` |
+| `country` | Yes | `India`, a Country name |
+| `product` | Yes | `erpnext`, an enabled Product |
+| `phone` | No | `+91-9876543210`, kept in the User's Phone field |
+| `aid` | No | `anon_80c8d84d7660c415`, the Pulse anonymous ID |
+
+The response is `{"message": {"user": ..., "login_url": ...}}`.
+
+| Failure | Response |
+|---|---|
+| Missing or wrong token, or an empty setting | `AuthenticationError` (HTTP 401) |
+| Invalid email or country, empty first name, unknown or disabled product | `ValidationError` with a message the customer can read |
+| Disabled user | `ValidationError`: "This account is disabled. Contact support to restore access." |
+| A failed Pulse alias | Nothing for the customer. An Error Log "Pulse alias for press signup failed". |
+
+## Affiliates
+
+An affiliate is a user who shares a link to Frappe Cloud. A user joins with the switch in Settings, and gets an Affiliate with the ID `AFF-.#####` and a random Code that never changes. The link is `/r/<code>`. An operator stops an Affiliate in Desk by setting its Status to Disabled: the link counts no clicks, and the user cannot turn it on or off. The operator lifts it by setting Paused, and the user turns the link on again. An Affiliate cannot be deleted.
+
+| Record | Field | Meaning |
+|---|---|---|
+| Affiliate | User, Code, Status | Status is Active, Paused or Disabled. The user's switch sets Active or Paused. Only an operator sets Disabled. |
+| Team | Affiliate, UTM Content | The Affiliate who referred the Team, and the post that held the link. A System Manager and a Staff Viewer see them. |
+| Central Settings | Affiliate Cookie Days | How many days a click counts. 0, which is the value when nobody set it, uses 30. |
+| Central Settings | Enable Affiliates | Off by default. An operator turns it on in Desk to launch the program. When off, the console hides the Affiliate settings tab, sidebar item and page, and Central refuses the affiliate APIs. A link still opens signup, but Central saves no click and gives no new Team an Affiliate. Teams keep the Affiliate they already have. |
+
+The sources that Make a link offers, such as Frappe Forum, are a fixed list in `dashboard/src/composables/useAffiliate.ts`. The source ID, such as `frappe-forum`, goes in the link as `utm_source` and must never change, because old signups keep it. Central accepts any `utm_source`, so an affiliate can also type their own.
+
+### Click and referral
+
+1. `/r/<code>` reads `product` and the `utm_*` values, and ignores every other parameter. It keeps `utm_content` only as an `http` or `https` URL of at most 500 characters.
+2. When the visitor is a person, not a bot, the Affiliate is Active, and the IP address made 60 or fewer clicks in the last hour, Central saves the click in the `central_affiliate` cookie for Affiliate Cookie Days. The last click wins. Every click redirects to signup.
+3. When a user creates their first Team, Central reads the cookie again. The Team gets the Affiliate, the product of the link as its Landing Product, and the UTM values of the click, unless the click is older than Affiliate Cookie Days, the Affiliate is not Active, or the user is the Affiliate's own User. Central deletes the cookie once the Team is saved.
+
+The Affiliate is credited once, when the Team is created. A later Team of the same user gets no referral.
+
+### Performance
+
+The Affiliate page shows counts for the signed-in user's own Affiliate, never team names, for a period and a product. Central computes them each time from the Teams and stores no count.
+
+| Count | Rule |
+|---|---|
+| Signed up | Teams that link to the Affiliate |
+| Started | The Team has a Site |
+| Added a card | The Team has an Active Payment Method |
+| Paying | The Team has a Paid, Billable Invoice with an amount above 0 |
+| Still paying | A paying Team that paid in the last 35 days |
+
+Each step counts the later steps too. A Team counts under the product of its first trial Site, else its Landing Product, else Frappe Cloud.

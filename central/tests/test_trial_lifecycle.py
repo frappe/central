@@ -226,6 +226,29 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(self.sent_events(), ["trial_expiring", "trial_expiring"])
 		self.assertEqual(self.site().trial_last_notice, "last day")
 
+	def test_a_product_with_one_trial_ending_email_skips_the_last_day(self):
+		product = frappe.get_doc(
+			{
+				"doctype": "Product",
+				"product_key": "raven-one-warning",
+				"title": "Raven",
+				"signup_app": "raven",
+				"one_trial_warning": 1,
+			}
+		).insert()
+		self.site().db_set("product", product.name)
+		for days in (11, 12, 13):
+			self.run_on(days)
+
+		self.assertEqual(self.sent_events(), ["trial_expiring"])
+		self.assertEqual(self.site().trial_last_notice, "ending")
+
+	def test_trial_emails_spell_out_the_month(self):
+		self.site().db_set({"trial_ends_on": "2026-12-04", "trial_deletes_on": "2026-12-11"})
+		context = trial.Trial(self.site()).get_notice_context()
+
+		self.assertEqual((context["ends_on"], context["deletes_on"]), ("4 December 2026", "11 December 2026"))
+
 	def test_a_ready_site_that_nobody_opened_gets_one_reminder_the_next_day(self):
 		self.site().db_set("ready_at", now_datetime())
 		self.run_on(0)
@@ -233,6 +256,27 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.run_on(2)
 
 		self.assertEqual(self.sent_events(), ["trial_unopened"])
+
+	def test_a_product_sends_its_tips_and_check_in_on_their_days_once_each(self):
+		product = frappe.get_doc(
+			{
+				"doctype": "Product",
+				"product_key": "raven-tips",
+				"title": "Raven",
+				"signup_app": "raven",
+				"email_notes": [
+					{"event_type": "trial_tips", "send_on_day": 3, "note": "Create a channel."},
+					{"event_type": "trial_check_in", "send_on_day": 7, "note": "Reply if you need help."},
+				],
+			}
+		).insert()
+		self.site().db_set(
+			{"product": product.name, "ready_at": now_datetime(), "claimed_at": now_datetime()}
+		)
+		for days in range(11):
+			self.run_on(days)
+
+		self.assertEqual(self.sent_events(), ["trial_tips", "trial_check_in"])
 
 	def test_an_opened_site_gets_no_reminder(self):
 		self.site().db_set({"ready_at": now_datetime(), "claimed_at": now_datetime()})

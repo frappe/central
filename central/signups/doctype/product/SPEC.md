@@ -21,7 +21,10 @@ System Managers, Staff Viewers, and Product Operators create and edit products i
 | Signup App | The app module name, such as `raven`. Cargo tags the image that has this app installed with `app=<signup app>`. |
 | Frappe Version | The Frappe branch of the trial image, `develop`, `version-<number>` or `version-<number>-hotfix`, such as `version-16-hotfix`. The default is `develop`. Cargo tags each image with the branch it was built on as `frappe_version=<branch>`. |
 | Landing Route | Optional. Where the owner lands after signing in to a trial site, such as `/raven`, so the app runs its own setup. Empty opens Desk, which shows Frappe's setup wizard. |
+| Connector Route | Optional. The page on the site that sends a user who signed in from an AI app back to that app, such as `/api/method/crm.api.connector.return_to_connector`. Empty turns off connector sign in. See [AI connector sign in](#ai-connector-sign-in). |
+| Connector Hosts | The hosts a connector sign in can return to, one on each line, such as `connect.example.com`. |
 | Trial Days | Days a trial site of this product runs from when Central records its site. 0 uses Central Settings, Trial Days. See [Trials](../../SPEC.md#trials). |
+| One Trial Ending Email | Off sends `trial_expiring` Trial Notice Days before the trial ends and again on the last day. On skips the last-day email when the first one went out. |
 | Trial Deletion Days | Days a stopped trial site is kept before its server is terminated. 0 uses Central Settings, Trial Deletion Days. |
 | Use Product Branding in Emails | Off uses Frappe Cloud's logo and name in emails. On uses the product's Logo and Title. See [Emails](#emails). |
 | Email Notes | Extra plain text or HTML for each lifecycle email about a site of this product. See [Emails](#emails). |
@@ -57,6 +60,17 @@ A returning customer can start another product on the selected Team. Product sig
 Another product signup reuses the Team's billing profile and credit balance. It grants no additional welcome credit and does not extend its expiry.
 
 An accepted invitation lets the member use the selected Team's balance when their role permits site creation. It grants no additional welcome credits. Membership does not consume the member's welcome-credit eligibility as an owner. If the member creates their own first Team, that Team can receive the [welcome credit](../../SPEC.md#welcome-credit).
+
+## AI connector sign in
+
+An AI app such as ChatGPT or Claude can send a user to Central to sign in to their site of this product. The link adds `return_to`, the AI app's address: `/dashboard/login?product=crm&return_to=https://connect.example.com/connect/return`. The console keeps `return_to` through sign in, signup, verification and the onboarding pages, like `?product=`. It sends it to `claim_site`, or to `login_site` for a site that is already claimed or an open trial.
+
+| Site | What `login_url` is |
+|---|---|
+| A trial site of the user's team, where the owner signs in as themselves | The one-time login, on the Connector Route instead of the Landing Route, with `return_to` added: `https://<site><connector route>?sid=<sid>&return_to=<return_to>`. The site sends the user back to `return_to` with its address. |
+| Any other site, where the login would be Administrator | `return_to` with `site=<site address>` and no session. The AI app gets no Administrator session. The user signs in on the site with their own account. |
+
+Central refuses `return_to` with "This app cannot sign in to your site." when the product has no Connector Route, when it is not https, or when its host is not in Connector Hosts.
 
 A Product needs a Cargo image of type Apps for its signup app, on its Frappe version, in the region. Without one, the signup stops with "No trial image is available right now."
 
@@ -94,12 +108,14 @@ Central sends the signup code and the [trial lifecycle emails](../../SPEC.md#ope
 
 | Email | Action destination |
 |---|---|
-| `site_ready`, `trial_unopened` | The created site's public URL and the product's Landing Route. A plain signup opens the site's root URL. |
+| `site_ready`, `trial_unopened`, `trial_tips`, `trial_check_in` | The created site's public URL and the product's Landing Route. A plain signup opens the site's root URL. |
 | `trial_expiring`, `trial_ended`, `trial_deletion_soon` | The server's Upgrade dialog (`/servers/<server>?action=resize`). |
 | `trial_converted` | Frappe Cloud's billing page. |
 | `trial_deleted` | No action link. |
 
 **Email Notes.** Each row adds content under the standard text of one email, only for sites of this product. Use it for product advice, such as what to do first. Central keeps the standard text, the dates and the button, so a note cannot change the trial terms.
+
+**Tips and check-in emails.** Central sends `trial_tips` and `trial_check_in` only for a product with a note for them. Set **Send on Day** on the note: the number of days after the trial starts. Example: with Trial Days 7 and Trial Notice Days 2, the warnings start on day 5, so use day 2 for the tips email and day 4 for the check-in email. A day on or after the first warning sends nothing. Use the tips email to show the product's main features, and the check-in email to offer help.
 
 **Replies.** With a **Reply-To Address**, every email about a site of this product sets that address as Reply-To. A customer who replies to a trial email then reaches the product team, for example an inbox that the CRM reads to create a lead. The sender stays notifications@frappecloud.com. **Send Test Email** uses the same Reply-To.
 
@@ -107,6 +123,8 @@ Central sends the signup code and the [trial lifecycle emails](../../SPEC.md#ope
 |---|---|
 | `site_ready` | Create a channel and invite your team. |
 | `trial_unopened` | Raven gives your team channels, threads and direct messages. |
+| `trial_tips` | Connect Raven to your other apps with webhooks and bots. |
+| `trial_check_in` | Reply to this email if you need help to move your team to Raven. |
 | `trial_expiring` | Your channels and message history stay when you add a payment method. |
 | `trial_converted` | Get the Raven mobile app from the App Store or Google Play. |
 | `trial_deletion_soon` | Export a channel from its menu before the site is deleted. |
@@ -146,7 +164,7 @@ Central sends one Pulse event at each signup step with `frappe.utils.telemetry.c
 |---|---|---|
 | `signup_code_sent` | A new email asks for a code | `product` |
 | `signup_verified` | A new email verifies its code and gets an account | `product` |
-| `trial_requested` | Central saves a new trial request. A repeated request with the same key sends nothing. | `product`, `region`, and the Team's [signup attribution](#signup-attribution): `utm_source`, `utm_medium`, `utm_campaign`, `referrer`, `landing_product` |
+| `trial_requested` | Central saves a new trial request. A repeated request with the same key sends nothing. | `product`, `region`, and the Team's [signup attribution](#signup-attribution): `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `referrer`, `landing_product`, `affiliate` |
 | `trial_failed` | The trial's create Resource Action fails or times out | `product`, `status`, `error_code` |
 | `trial_ready` | Central first records that the site answers. See [Readiness](../../../infrastructure/doctype/site/SPEC.md#readiness). | `product`, `seconds_to_ready` |
 | `trial_claimed` | The customer first opens the site | `product` |
@@ -171,5 +189,7 @@ A team created at signup keeps how its owner first found Frappe Cloud. The brows
 | UTM Source, UTM Medium, UTM Campaign | The first page's query, trimmed to 140 characters |
 | Landing Product | The first page's `product`, when that product exists |
 | Referrer | The page that linked to the first page, trimmed to 1,000 characters |
+| Affiliate | The [affiliate](../../SPEC.md#affiliates) whose link the owner clicked, from the `central_affiliate` cookie |
+| UTM Content | The post that held the affiliate link, an `http` or `https` URL of at most 500 characters |
 
-A bad or unknown value is dropped and the team is still created. Join these fields with invoices to measure revenue by campaign. `trial_requested` carries the same fields, so Pulse can split the trial funnel by campaign.
+An affiliate click replaces the UTM values the browser remembered, and the product when its link names one. A bad or unknown value is dropped and the team is still created. Join these fields with invoices to measure revenue by campaign. `trial_requested` carries the same fields, so Pulse can split the trial funnel by campaign.

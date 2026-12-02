@@ -143,6 +143,7 @@ after_install = [
 	"central.services.doctype.service.service.ensure_services",
 	"central.billing.revenue.public_ipv4_usage.start_on_install",
 	"central.billing.settings.ensure_snapshot_settings",
+	"central.billing.settings.ensure_growth_levels",
 	"central.billing.platform.constraints.ensure_constraints",
 	"central.billing.settings.ensure_welcome_credit_amounts",
 	"central.billing.settings.ensure_minimum_invoice_amounts",
@@ -295,10 +296,17 @@ scheduler_events = {
 		"0 9 * * *": ["central.billing.payments.top_up_reminders.run_top_up_reminders"],
 		# 17:30 IST is 12:00 UTC: Central samples each bucket once a day to check what Cargo pushes.
 		"30 17 * * *": ["central.billing.revenue.usage_checks.sample_storage"],
+		# 05:00 IST: a dry run of the next billing run, ready before the working day starts.
+		"0 5 * * *": ["central.billing.projection.batch.start_next_run"],
 		# 07:30 IST is 02:00 UTC: yesterday has closed and Grove's late commits have landed.
 		"30 7 * * *": ["central.billing.revenue.usage_checks.check_yesterday"],
 		# 08:00 IST on the 1st: usage days are UTC, and the UTC month closes at 05:30 IST.
 		"0 8 1 * *": ["central.billing.revenue.invoicing.draft_monthly_invoices"],
+		# 23:45 IST: the last write of a month is its month-end state.
+		"45 23 * * *": [
+			"central.billing.doctype.billing_month_snapshot.billing_month_snapshot.record_snapshots",
+			"central.billing.doctype.customer_month.customer_month.record_customer_months",
+		],
 		"*/5 * * * *": [
 			# Credit a recent top-up whose callback and webhook are late.
 			"central.billing.payments.reconciliation.reconcile_recent_top_up_orders",
@@ -366,6 +374,7 @@ after_migrate = [
 	"central.billing.catalog.taxonomy_setup.ensure_catalog_masters",
 	"central.services.doctype.service.service.ensure_services",
 	"central.billing.settings.ensure_snapshot_settings",
+	"central.billing.settings.ensure_growth_levels",
 	"central.billing.platform.constraints.ensure_constraints",
 	"central.billing.gateways.setup.ensure_gateway_records",
 	"central.integrations.email_oauth.setup.ensure_email_oauth_providers",
@@ -385,6 +394,7 @@ before_tests = [
 	"central.billing.catalog.taxonomy_setup.ensure_catalog_masters",
 	"central.services.doctype.service.service.ensure_services",
 	"central.billing.settings.ensure_snapshot_settings",
+	"central.billing.settings.ensure_growth_levels",
 	"central.billing.platform.constraints.ensure_constraints",
 	"central.billing.settings.ensure_welcome_credit_amounts",
 	"central.billing.gateways.setup.ensure_gateway_records",
@@ -436,8 +446,8 @@ ignore_links_on_delete = ["Activity Event"]
 before_request = ["central.oidc.take_client_credentials"]
 after_request = ["central.integrations.metrics.count_request"]
 
-# The OpenID Connect discovery document of the Central issuer.
-page_renderer = ["central.oidc.DiscoveryPage"]
+# The OpenID Connect discovery document of the Central issuer, and affiliate links at /r/<code>.
+page_renderer = ["central.oidc.DiscoveryPage", "central.signups.affiliate_link.AffiliateLinkPage"]
 
 # Job Events
 # ----------
@@ -481,6 +491,7 @@ _BILLING_TEAM_RECORDS = (
 	"Commitment",
 	"Credit Ledger Entry",
 	"Credit Wallet",
+	"Customer Month",
 	"Entitlement Token",
 	"Gateway Customer",
 	"Invoice",

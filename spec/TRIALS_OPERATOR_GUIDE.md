@@ -20,7 +20,7 @@ A team without a payment method can only have free trial sites. To create any ot
 | Billing Settings | Welcome Credit Amounts | Used only when Grant Welcome Credits is on |
 | Billing Settings | Validity (Days) | 60 |
 | Billing Settings | Provision Teams as Trial | Off. This is for staging only. |
-| Plan | Available on Trial | On for each active plan that signup may select. The cheapest eligible marked plan is selected. Its disk must fit the trial image. A marked plan is a trial plan: no paid server is created on it or resized to it, and the customer never sees its price. |
+| Plan | Available on Trial | On for each active plan that signup may select. The cheapest eligible marked plan is selected, unless the Product sets a Trial Plan. Its disk must fit the trial image. A marked plan is a trial plan: no paid server is created on it or resized to it, and the customer never sees its price. |
 | Central Settings, Trials tab | Trial Days | 7 |
 | Central Settings, Trials tab | Trial Deletion Days | 7 |
 | Central Settings, Trials tab | Trial Notice Days | 2 |

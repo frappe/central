@@ -24,6 +24,8 @@
   "helpdesk_api_key",
   "helpdesk_api_secret",
   "articles_enabled",
+  "press_signup_section",
+  "press_signup_token",
   "feature_flags_tab",
   "addons_section",
   "enable_addons",
@@ -39,6 +41,8 @@
   "enable_public_ipv6",
   "column_break_networking_firewall",
   "enable_firewall",
+  "affiliate_flags_section",
+  "enable_affiliates",
   "servers_tab",
   "server_creation_section",
   "require_payment_method",
@@ -73,6 +77,8 @@
   "trial_servers_per_team",
   "column_break_trial_limits",
   "trial_idle_shutdown_minutes",
+  "affiliates_section",
+  "affiliate_cookie_days",
   "github_tab",
   "github_app_section",
   "github_app_id",
@@ -198,6 +204,18 @@
    "label": "Show Help Articles"
   },
   {
+   "collapsible": 1,
+   "fieldname": "press_signup_section",
+   "fieldtype": "Section Break",
+   "label": "Frappe Cloud v1 Signups"
+  },
+  {
+   "description": "Shared secret that Frappe Cloud v1 sends in the X-Press-Token header to hand a verified signup to Central. Leave empty to refuse every handoff. Central stores it encrypted.",
+   "fieldname": "press_signup_token",
+   "fieldtype": "Password",
+   "label": "Press Signup Token"
+  },
+  {
    "fieldname": "feature_flags_tab",
    "fieldtype": "Tab Break",
    "label": "Feature Flags"
@@ -277,6 +295,18 @@
    "fieldname": "enable_firewall",
    "fieldtype": "Check",
    "label": "Enable Firewall"
+  },
+  {
+   "fieldname": "affiliate_flags_section",
+   "fieldtype": "Section Break",
+   "label": "Affiliates"
+  },
+  {
+   "default": "0",
+   "description": "Shows the affiliate program in the console. Off until an operator turns it on. When off, affiliate links still open signup but credit no one.",
+   "fieldname": "enable_affiliates",
+   "fieldtype": "Check",
+   "label": "Enable Affiliates"
   },
   {
    "fieldname": "servers_tab",
@@ -501,6 +531,18 @@
    "non_negative": 1
   },
   {
+   "fieldname": "affiliates_section",
+   "fieldtype": "Section Break",
+   "label": "Affiliates"
+  },
+  {
+   "description": "Days a click on an affiliate link counts toward a signup. 0 uses the default, 30 days.",
+   "fieldname": "affiliate_cookie_days",
+   "fieldtype": "Int",
+   "label": "Affiliate Cookie Days",
+   "non_negative": 1
+  },
+  {
    "fieldname": "github_tab",
    "fieldtype": "Tab Break",
    "label": "GitHub"
@@ -573,7 +615,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-25 12:00:00.000000",
+ "modified": "2026-12-01 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

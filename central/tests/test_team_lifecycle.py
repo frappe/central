@@ -183,10 +183,12 @@ class TestTeamLifecycle(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			team.save()
 
-	def test_an_operator_opens_the_console_as_the_team_without_an_email(self):
+	def test_an_operator_opens_the_console_as_the_team_and_can_skip_the_email(self):
 		frappe.set_user(self.operator)
 		with patch("central.notification.engine.dispatch") as dispatch:
-			url = impersonate_team_owner(self.team.name, "Customer asked for help with DNS")["url"]
+			url = impersonate_team_owner(self.team.name, "Customer asked for help with DNS", notify_owner=0)[
+				"url"
+			]
 
 		self.assertTrue(url.endswith(f"view_as={self.team.name}"))
 		dispatch.assert_not_called()
@@ -199,13 +201,13 @@ class TestTeamLifecycle(IntegrationTestCase):
 		team = next(team for team in my_teams(view_as=self.team.name) if team["name"] == self.team.name)
 		self.assertTrue(team["is_impersonated"])
 
-	def test_an_operator_can_email_the_owner_but_must_give_a_reason(self):
+	def test_an_operator_emails_the_owner_by_default_but_must_give_a_reason(self):
 		frappe.set_user(self.operator)
 		with self.assertRaises(frappe.ValidationError):
 			impersonate_team_owner(self.team.name, "  ")
 
 		with patch("central.notification.engine.dispatch") as dispatch:
-			impersonate_team_owner(self.team.name, "Customer asked for help", notify_owner=1)
+			impersonate_team_owner(self.team.name, "Customer asked for help")
 
 		dispatch.assert_called_once_with(self.team.name, "team_impersonated", affected_user=self.owner)
 		self.assertTrue(

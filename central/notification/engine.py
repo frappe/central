@@ -10,7 +10,7 @@ from frappe.translate import get_user_lang, print_language
 from frappe.utils import escape_html
 
 from central.errors import build_envelope
-from central.sso import central_url
+from central.sso import console_url
 
 
 def queue_event(
@@ -462,14 +462,14 @@ def _is_emailed_instantly(preference: dict | None, event: frappe._dict, is_owner
 def _notification_email(event, ctx, message=None) -> tuple[str, str, str | None]:
 	"""Subject, HTML body and reply-to address, with the branding, notes and reply-to of the
 	Site's product."""
-	from central.signups.doctype.product.product import GETTING_STARTED_EMAILS, get_email_product
+	from central.signups.doctype.product.product import SITE_EMAILS, get_email_product
 
 	# The email uses the same sentence as the in-app notification.
 	ctx = _get_reader_context({**ctx, "message": message or ctx.get("message") or ""})
 	site = _get_email_site(ctx["team"], ctx["reference_doctype"], ctx["reference_name"])
 	product = get_email_product(site.product) if site else None
 	extras = product.get_email_extras(event.name) if product else {}
-	if site and event.name in GETTING_STARTED_EMAILS:
+	if site and event.name in SITE_EMAILS:
 		landing_route = product.landing_route if product else None
 		extras["site_url"] = site.routed_url + (landing_route or "")
 
@@ -483,7 +483,7 @@ def render_notification_email(event, ctx: dict, extras: dict) -> tuple[str, str]
 	subject = _render_template(event.in_app_title, ctx) or event.name
 	text = (_render_template(event.in_app_body, ctx) or "").strip()
 	route = _render_template(event.action_route, ctx) if event.action_route else None
-	action_url = extras.get("site_url") or (f"{central_url()}/dashboard{route}" if route else None)
+	action_url = extras.get("site_url") or (console_url(route, ctx.get("team")) if route else None)
 	# nosemgrep: frappe-ssti -- a fixed template that ships with the app, filled only with values.
 	body = frappe.render_template(
 		"templates/emails/notification.html",

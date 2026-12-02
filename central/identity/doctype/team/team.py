@@ -33,6 +33,7 @@ class Team(TeamLifecycle, Document):
 		from central.identity.doctype.team_member.team_member import TeamMember
 		from central.identity.doctype.team_onboarding_step.team_onboarding_step import TeamOnboardingStep
 
+		affiliate: DF.Link | None
 		is_staging_trial: DF.Check
 		landing_product: DF.Link | None
 		members: DF.Table[TeamMember]
@@ -45,23 +46,45 @@ class Team(TeamLifecycle, Document):
 		team_name: DF.Data
 		tenant_id: DF.Int
 		utm_campaign: DF.Data | None
+		utm_content: DF.SmallText | None
 		utm_medium: DF.Data | None
 		utm_source: DF.Data | None
 	# end: auto-generated types
 
 	@classmethod
-	def create_for_current_user(cls, team_name: str, attribution: dict | None = None) -> "Team":
+	def create_for_current_user(
+		cls, team_name: str, attribution: dict | None = None, country: str | None = None
+	) -> "Team":
 		"""Create a team that the session user owns, with the signup's first-touch attribution.
-		Only the user's first team gets billing provisioned at creation."""
+		Only the user's first team gets billing provisioned and the affiliate referral. `country`
+		seeds billing when the caller knows it; otherwise the request IP decides."""
+		from central.signups.affiliate_link import forget_referral, get_referral
+
 		is_first_team = not frappe.db.exists("Team", {"owner_user": frappe.session.user})
-		team = frappe.get_doc({"doctype": "Team", "team_name": team_name, **(attribution or {})}).insert()
+		referral = get_referral(frappe.session.user) if is_first_team else {}
+		# A link without a product keeps the product the signup arrived with.
+		if not referral.get("landing_product"):
+			referral.pop("landing_product", None)
+		team = frappe.get_doc(
+			{
+				"doctype": "Team",
+				"team_name": team_name,
+				**(attribution or {}),
+				**referral,
+			}
+		)
+		# These are System Manager only (permlevel 1). Central sets them from a checked referral.
+		team.flags.ignore_permlevel_for_fields = ["affiliate", "utm_content"]
+		team.insert()
 		if is_first_team:
-			team.provision_billing()
+			team.provision_billing(country)
+		if referral:
+			forget_referral()
 
 		return team
 
-	def provision_billing(self) -> None:
-		"""Seed the billing currency from the request IP.
+	def provision_billing(self, country: str | None = None) -> None:
+		"""Seed the billing currency from `country`, or from the request IP when it is not given.
 
 		A failure is logged and is not fatal. The owner can still complete the billing
 		profile in the console, which provisions the same way."""
@@ -69,7 +92,7 @@ class Team(TeamLifecycle, Document):
 		from central.geo import get_country_from_ip
 
 		try:
-			provision_signup_billing(self.name, get_country_from_ip())
+			provision_signup_billing(self.name, country or get_country_from_ip())
 		except Exception:
 			frappe.log_error(title="Team billing provisioning failed")
 
@@ -90,7 +113,10 @@ class Team(TeamLifecycle, Document):
 		self.is_staging_trial = int(billing_settings.provision_teams_as_trial())
 		# The trial flag is System Manager only (permlevel 1), and Frappe would reset it to its
 		# default for any other creator. Central sets it here, so the creator's level does not apply.
-		self.flags.ignore_permlevel_for_fields = ["is_staging_trial"]
+		self.flags.ignore_permlevel_for_fields = [
+			*(self.flags.ignore_permlevel_for_fields or []),
+			"is_staging_trial",
+		]
 		self._add_onboarding_steps()
 
 	def _add_onboarding_steps(self) -> None:
@@ -596,6 +622,7 @@ class Team(TeamLifecycle, Document):
 
 
 def on_doctype_update() -> None:
+	frappe.db.add_index("Team", ["affiliate"])
 	prepare_tenant_id_series()
 	# Model sync precedes the data patch that fills legacy zero values.
 	if not frappe.db.exists("Team", {"tenant_id": 0}):

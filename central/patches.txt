@@ -136,5 +136,13 @@ central.patches.v0_0.bill_public_ipv4_per_day
 central.patches.v0_0.rename_metal_servers_to_atlas_hosts
 # A server resumed before the pause code carried the rate billed 0 from its resume: give it its rate back.
 central.patches.v0_0.repair_resumed_billing_rates
+# Start the monthly billing snapshot that the home dashboards read: closed months' figures and this month's state.
+central.patches.v0_0.backfill_billing_month_snapshots
+# Business Summary and Billing Ops show OK, Watch or Act for six figures from these levels.
+central.patches.v0_0.seed_figure_thresholds
+# Customers & Growth reads each team's month: MRR movement from the subscription history, and money from invoices.
+central.patches.v0_0.backfill_customer_months
+# Six billing reports are merged into three, and Credit Book replaces Team Credit Balance.
+central.patches.v0_0.remove_merged_billing_reports
 # Central calls Suite Cloud as a tenant: delete the Suite site credentials of each FrappeMail Service.
 central.patches.v0_0.remove_suite_site_credentials

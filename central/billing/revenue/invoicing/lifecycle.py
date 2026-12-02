@@ -278,6 +278,21 @@ def _hold_reason(doc) -> str | None:
 	return None
 
 
+def get_hold_reason(team: str) -> str | None:
+	"""Why a billable draft of this team would wait now. Unlike `_hold_reason`, it reads only."""
+	from central.billing.doctype.billing_profile.billing_profile import get_missing_fields
+	from central.billing.ingester import customer
+	from central.billing.revenue import gst_status
+
+	if get_missing_fields(team):
+		return "Billing Details"
+	if customer.is_awaiting_records(team):
+		return "Accounting Sync"
+	if gst_status.is_awaiting_check(team):
+		return "GSTIN Check"
+	return None
+
+
 def _mark_held(doc, hold: str) -> None:
 	if doc.hold_reason != hold:
 		frappe.db.set_value("Invoice", doc.name, "hold_reason", hold, update_modified=False)

@@ -3,10 +3,11 @@
 Central holds Frappe Cloud's app for each provider; a site reaches `get_active_providers`, `start` and `relay_token` through its Pilot.
 """
 
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 
 from central.api.pilot import pilot_credential_auth
 from central.iam import can
@@ -51,6 +52,7 @@ def get_active_providers() -> dict[str, str | None]:
 
 # nosemgrep: guest-whitelisted-method -- the provider sends the browser here; the code only goes to the site's team.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=60, seconds=60)
 def callback(
 	state: str | None = None,
 	code: str | None = None,
@@ -95,7 +97,11 @@ def redirect(location: str) -> None:
 
 
 def add_query_params(url: str, **params: str | None) -> str:
-	return f"{url}{'&' if '?' in url else '?'}{urlencode({k: v for k, v in params.items() if v})}"
+	"""`url` with `params` in its query, replacing any it already has, and never in its fragment."""
+	parts = urlsplit(url)
+	added = {key: value for key, value in params.items() if value}
+	kept = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True) if key not in added]
+	return urlunsplit(parts._replace(query=urlencode([*kept, *added.items()])))
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.

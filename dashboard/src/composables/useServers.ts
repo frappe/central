@@ -287,11 +287,11 @@ async function openConsole(
 	const team = activeTeam.value
 	if (!team || opening.value) return
 	opening.value = server.resource_id
-	const tab = LoadingTab.open(
-		__('the console'),
-		`console-${server.resource_id}`,
-		'popup,width=960,height=640',
-	)
+	const tab = LoadingTab.open(__('the console'), {
+		target: `console-${server.resource_id}`,
+		features: 'popup,width=960,height=640',
+		isPlain: true,
+	})
 	try {
 		await submitOrThrow(consoleCall, {
 			team,

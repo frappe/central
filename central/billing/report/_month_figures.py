@@ -4,11 +4,12 @@
 import frappe
 from frappe.utils import add_days, add_months, flt, getdate, today
 
+from central.billing.catalog.subscriptions import active_segments
 from central.billing.doctype.invoice.invoice import UNSETTLED, owed_filters
 from central.billing.report._economics import BilledMonth, to_inr
 from central.billing.report._inventory import FUNDING_CLASSES, PAID, Inventory
 from central.billing.report._revenue import is_revenue
-from central.billing.revenue.credits import credit_lots
+from central.billing.revenue.credits import credit_lots_by_wallet
 from central.billing.revenue.tax import internal_teams
 
 EXPIRY_WINDOWS = (30, 60)
@@ -30,17 +31,18 @@ def month_figures(month=None) -> dict:
 	"""The figures of the month that holds the date `month`, else of the last closed month, for the Money Update.
 
 	Each figure reuses code a billing report runs: BilledMonth (Service Profitability), the
-	month's invoices, credit_lots, owed_filters (AR Aging) and Inventory (Unit Economics).
+	month's invoices, credit_lots_by_wallet, owed_filters (AR Aging) and Inventory (Unit Economics).
 	Money is INR at the month's report rate. Credit, collections and margins read today's state."""
 	billed = BilledMonth({"month": month} if month else {})
 	previous = BilledMonth({"month": add_months(billed.start, -1)})
 	internal = internal_teams()
-	invoices = _invoices(billed.start)
+	invoices = month_invoices(billed.start)
 	return {
 		"month": str(billed.start),
 		"headline": headline(billed, invoices, internal),
-		"previous": headline(previous, _invoices(previous.start), internal),
+		"previous": headline(previous, month_invoices(previous.start), internal),
 		"customers": customers(billed, invoices, internal),
+		"mrr": mrr(internal),
 		"credit": credit(internal),
 		"collections": collections(),
 		"services": services(billed, internal),
@@ -84,10 +86,19 @@ def customers(billed: BilledMonth, invoices: list, internal: set) -> dict:
 	return {
 		"paying": len(payers),
 		"first_payments": len(payers - _paid_before(payers, billed.start)),
-		"with_payment_method": _teams_with_a_payment_method(internal),
+		"with_payment_method": teams_with_a_payment_method(internal),
 		"payment_success_percent": _payment_success(billed.start, billed.end),
 		"top_customers_share_percent": _top_customers_share(billed),
+		"failed_invoices": frappe.db.count(
+			"Billing Run Team", {"period_end": billed.end, "outcome": "Failed"}
+		),
 	}
+
+
+def mrr(internal: set) -> float:
+	"""What every open segment of an enabled subscription of an external team bills a month, in INR."""
+	segments = active_segments({"enabled": 1})
+	return flt(sum(_inr(s.locked_rate, s.currency) for s in segments if s.team not in internal), 2)
 
 
 def credit(internal: set) -> dict:
@@ -95,30 +106,48 @@ def credit(internal: set) -> dict:
 	figures = {"bought_left": 0.0, "free_left": 0.0}
 	figures.update({f"free_expiring_in_{days}_days": 0.0 for days in EXPIRY_WINDOWS})
 	on_free_credit = set()
-	for wallet in frappe.get_all("Credit Wallet", filters={"balance": [">", 0]}, fields=["team", "currency"]):
-		if wallet.team not in internal and _add_wallet(figures, wallet):
-			on_free_credit.add(wallet.team)
+	wallets = frappe.get_all("Credit Wallet", filters={"balance": [">", 0]}, fields=["team", "currency"])
+	wallets = {(wallet.team, wallet.currency) for wallet in wallets if wallet.team not in internal}
+	lots = credit_lots_by_wallet(list({team for team, _currency in wallets}))
+	for team, currency in wallets:
+		split = credit_split(lots.get((team, currency), []))
+		_add_in_inr(figures, split, currency)
+		if split["free_left"]:
+			on_free_credit.add(team)
 	figures["teams_on_free_credit"] = len(on_free_credit)
 	return _rounded(figures)
 
 
-def _add_wallet(figures: dict, wallet) -> float:
-	"""Add one wallet's lots to `figures` and return its free credit left."""
-	bought, free = [], []
-	for lot in credit_lots(wallet.team, wallet.currency):
-		if _is_spendable(lot):
-			(bought if lot.paid_in else free).append(lot)
-	free_left = sum(lot.remaining for lot in free)
-	figures["bought_left"] += _inr(sum(lot.remaining for lot in bought), wallet.currency)
-	figures["free_left"] += _inr(free_left, wallet.currency)
+def _add_in_inr(figures: dict, split: dict, currency: str) -> None:
+	for field in figures:
+		figures[field] += _inr(split[field], currency)
+
+
+def credit_split(lots: list) -> dict:
+	"""One wallet's spendable credit: bought, free, free that expires within each window, and the next expiry."""
+	spendable = [lot for lot in lots if _is_spendable(lot)]
+	free = [lot for lot in spendable if not lot.paid_in]
+	split = {
+		"bought_left": _left(spendable) - _left(free),
+		"free_left": _left(free),
+		"next_expiry": min(_expiry_dates(free), default=None),
+	}
 	for days in EXPIRY_WINDOWS:
-		figures[f"free_expiring_in_{days}_days"] += _inr(_expiring_within(free, days), wallet.currency)
-	return free_left
+		until = getdate(add_days(today(), days))
+		split[f"free_expiring_in_{days}_days"] = _left([lot for lot in free if _is_expiring_by(lot, until)])
+	return split
 
 
-def _expiring_within(lots: list, days: int) -> float:
-	until = getdate(add_days(today(), days))
-	return sum(lot.remaining for lot in lots if lot.expires_on and getdate(lot.expires_on) <= until)
+def _left(lots: list) -> float:
+	return sum(lot.remaining for lot in lots)
+
+
+def _expiry_dates(lots: list) -> list:
+	return [getdate(lot.expires_on) for lot in lots if lot.expires_on]
+
+
+def _is_expiring_by(lot, until) -> bool:
+	return bool(lot.expires_on) and getdate(lot.expires_on) <= until
 
 
 def _is_spendable(lot) -> bool:
@@ -197,6 +226,7 @@ def margins(inventory: Inventory) -> dict:
 	revenue = by_funding[PAID]["list_value"]
 	return _rounded(
 		{
+			"customers_who_pay": _count_paying_teams(inventory),
 			"metal_cost": metal_cost,
 			"idle_cost": idle_cost,
 			"list_value": list_value,
@@ -208,7 +238,11 @@ def margins(inventory: Inventory) -> dict:
 	)
 
 
-def _invoices(month) -> list:
+def _count_paying_teams(inventory: Inventory) -> int:
+	return len({server.team for server in inventory.servers if server.funding == PAID})
+
+
+def month_invoices(month) -> list:
 	return frappe.get_all(
 		"Invoice",
 		filters={"invoice_type": "Billable", "status": ["!=", "Cancelled"], "period_start": month},
@@ -235,7 +269,7 @@ def _paid_before(teams: set, month) -> set:
 	)
 
 
-def _teams_with_a_payment_method(internal: set) -> int:
+def teams_with_a_payment_method(internal: set) -> int:
 	teams = frappe.get_all("Payment Method", filters={"status": "Active"}, pluck="team", distinct=True)
 	return len(set(teams) - internal)
 

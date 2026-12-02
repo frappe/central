@@ -118,6 +118,51 @@ class IntegrationTestProduct(IntegrationTestCase):
 			with self.assertRaises(frappe.ValidationError):
 				product.save()
 
+	def test_the_connector_route_stays_on_the_site(self):
+		product = self.product("raven-connector-route")
+
+		for route in ("//evil.example.test/x", "/../admin", "/api//method", "https://evil.example.test"):
+			product.reload()
+			product.connector_route = route
+			with self.assertRaises(frappe.ValidationError):
+				product.save()
+
+	def test_connector_hosts_are_bare_hosts_in_lower_case(self):
+		product = self.product("raven-connector-hosts")
+
+		for hosts in (
+			"https://mcp.example.test",
+			"mcp.example.test/connect",
+			"mcp.example.test:443",
+			"a,b.test",
+		):
+			product.reload()
+			product.connector_hosts = hosts
+			with self.assertRaises(frappe.ValidationError):
+				product.save()
+
+		product.reload()
+		product.connector_hosts = "MCP.example.test\n  staging.example.test "
+		product.save()
+		self.assertEqual(product.connector_hosts, "mcp.example.test\nstaging.example.test")
+
+	def test_a_connector_returns_only_to_a_listed_https_host_without_a_fragment(self):
+		product = self.product("raven-connector-return")
+		product.connector_route = "/api/method/raven.connect"
+		product.connector_hosts = "mcp.example.test"
+		product.save()
+
+		self.assertTrue(product.is_connector_return("https://mcp.example.test/connect/return?flow=a"))
+		self.assertTrue(product.is_connector_return("https://MCP.example.test/connect/return"))
+		for url in (
+			"http://mcp.example.test/connect/return",
+			"https://mcp.example.test/connect/return#x",
+			"https://mcp.example.test:8443/connect/return",
+			"https://user@mcp.example.test/connect/return",
+			"https://evil.example.test/connect/return",
+		):
+			self.assertFalse(product.is_connector_return(url), url)
+
 	def test_a_product_key_is_a_lowercase_slug(self):
 		with self.assertRaises(frappe.ValidationError):
 			self.product("Raven App")
@@ -155,6 +200,12 @@ class TestProductEmailSettings(IntegrationTestCase):
 
 		with self.assertRaisesRegex(frappe.ValidationError, "at most one note"):
 			self.product("raven-notes", email_notes=notes).insert()
+
+	def test_a_scheduled_email_needs_its_day(self):
+		notes = [{"event_type": "trial_tips", "note": "Create a channel."}]
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Set the day to send the trial_tips email"):
+			self.product("raven-tips", email_notes=notes).insert()
 
 	def test_a_note_needs_content_in_its_format(self):
 		notes = [{"event_type": "site_ready", "note_format": "HTML", "note": "Only plain text"}]
@@ -314,9 +365,9 @@ class TestProductLifecycleEmails(SiteOnAMachine):
 		self.assertIn('fc-btn-secondary" href="https://raven.example.test/start"', html)
 		self.assertLess(html.index("Get started"), html.index("Documentation"))
 
-	def test_welcome_emails_link_the_created_site_and_product_landing_route(self):
+	def test_site_emails_link_the_created_site_and_product_landing_route(self):
 		product = self.product(landing_route="/raven")
-		for event_type in ("site_ready", "trial_unopened"):
+		for event_type in ("site_ready", "trial_unopened", "trial_tips", "trial_check_in"):
 			with self.subTest(event_type=event_type):
 				self.event = engine.get_event_type(event_type)
 				html = self.email_for(product)
@@ -359,9 +410,10 @@ class TestProductLifecycleEmails(SiteOnAMachine):
 
 	def test_billing_emails_link_central_and_deleted_email_has_no_site_link(self):
 		product = self.product(landing_route="/raven")
-		upgrade = f'href="https://central.example.test/dashboard/servers/{self.site().server}?action=resize"'
-		billing = 'href="https://central.example.test/dashboard/billing"'
-		with patch("central.notification.engine.central_url", return_value="https://central.example.test"):
+		team = f"team={self.team.name}"
+		upgrade = f'href="https://central.example.test/dashboard/servers/{self.site().server}?action=resize&amp;{team}"'
+		billing = f'href="https://central.example.test/dashboard/billing?{team}"'
+		with patch("central.sso.central_url", return_value="https://central.example.test"):
 			for event_type in ("trial_expiring", "trial_ended", "trial_deletion_soon"):
 				with self.subTest(event_type=event_type):
 					self.event = engine.get_event_type(event_type)

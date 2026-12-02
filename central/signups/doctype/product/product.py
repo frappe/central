@@ -2,18 +2,23 @@
 # For license information, please see license.txt
 
 import re
+from urllib.parse import urlsplit
 
 import frappe
 from frappe import _
 from frappe.email.email_body import inline_style_in_html
 from frappe.model.document import Document
-from frappe.utils import add_days, escape_html, formatdate, get_url, nowdate
+from frappe.utils import add_days, cint, escape_html, formatdate, nowdate
 from frappe.utils.html_utils import sanitize_html
 
 PRODUCT_KEY_PATTERN = re.compile(r"[a-z][a-z0-9-]*")
 # A Frappe app's module name, which Cargo writes as the image's app tag.
 # A path on the site itself, never another host.
 LANDING_ROUTE_PATTERN = re.compile(r"/[A-Za-z0-9_/-]*")
+# A path on the site, which can name a whitelisted method such as /api/method/app.module.method.
+CONNECTOR_ROUTE_PATTERN = re.compile(r"(?!.*(//|\.\.))/[A-Za-z0-9_./-]*")
+# A bare host name, such as mcp.example.com, with no scheme, port or path.
+HOST_PATTERN = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 APP_NAME_PATTERN = re.compile(r"[a-z][a-z0-9_]*")
 # A Frappe branch as Cargo writes it in the image's frappe_version tag.
 FRAPPE_VERSION_PATTERN = re.compile(r"develop|version-[0-9]+(-hotfix)?")
@@ -21,6 +26,8 @@ FRAPPE_VERSION_PATTERN = re.compile(r"develop|version-[0-9]+(-hotfix)?")
 PRODUCT_EMAILS = (
 	"site_ready",
 	"trial_unopened",
+	"trial_tips",
+	"trial_check_in",
 	"trial_expiring",
 	"trial_ended",
 	"trial_deletion_soon",
@@ -28,6 +35,10 @@ PRODUCT_EMAILS = (
 )
 # The emails that welcome a customer to a new site, which carry the getting started link.
 GETTING_STARTED_EMAILS = ("site_ready", "trial_unopened")
+# The emails whose button opens the site itself.
+SITE_EMAILS = (*GETTING_STARTED_EMAILS, "trial_tips", "trial_check_in")
+# The emails a product sends on a day it chooses, and only when it has a note for them.
+SCHEDULED_EMAILS = ("trial_tips", "trial_check_in")
 
 
 class Product(Document):
@@ -43,6 +54,8 @@ class Product(Document):
 		from central.signups.doctype.product_plan_note.product_plan_note import ProductPlanNote
 
 		ai_credit_note: DF.SmallText | None
+		connector_hosts: DF.SmallText | None
+		connector_route: DF.Data | None
 		email_notes: DF.Table[ProductEmailNote]
 		enabled: DF.Check
 		frappe_version: DF.Data
@@ -50,6 +63,7 @@ class Product(Document):
 		hide_plan_specs: DF.Check
 		landing_route: DF.Data | None
 		logo: DF.AttachImage | None
+		one_trial_warning: DF.Check
 		plan_notes: DF.Table[ProductPlanNote]
 		reply_to: DF.Data | None
 		product_key: DF.Data
@@ -59,6 +73,7 @@ class Product(Document):
 		title: DF.Data
 		trial_days: DF.Int
 		trial_deletion_days: DF.Int
+		trial_plan: DF.Link | None
 		use_own_email_branding: DF.Check
 	# end: auto-generated types
 
@@ -82,11 +97,27 @@ class Product(Document):
 		if self.landing_route and not LANDING_ROUTE_PATTERN.fullmatch(self.landing_route):
 			frappe.throw(_("Use a path on the site for the landing route, such as /raven."))
 
+		if self.connector_route and not CONNECTOR_ROUTE_PATTERN.fullmatch(self.connector_route):
+			frappe.throw(_("Use a path on the site for the connector route."))
+
+		self.validate_connector_hosts()
 		self.validate_emails()
+
+		if self.trial_plan and not frappe.db.get_value("Plan", self.trial_plan, "available_on_trial"):
+			frappe.throw(_("Choose a trial plan that is marked Available on Trial."))
 
 		plans = [row.plan for row in self.plan_notes]
 		if len(plans) != len(set(plans)):
 			frappe.throw(_("Add at most one note for each plan."))
+
+	def validate_connector_hosts(self) -> None:
+		"""One bare host per line, in lower case, so the check at sign in is an exact match."""
+		hosts = (self.connector_hosts or "").lower().split()
+		for host in hosts:
+			if not HOST_PATTERN.fullmatch(host):
+				frappe.throw(_("Use one host per line for connector hosts, such as mcp.example.com."))
+
+		self.connector_hosts = "\n".join(hosts) or None
 
 	def validate_emails(self) -> None:
 		"""An email client loads the logo without a session, so it must be a public file. An HTML
@@ -130,13 +161,21 @@ class Product(Document):
 		if not (row.note_html or row.note or "").strip():
 			frappe.throw(_("Write the note for the {0} email.").format(row.event_type))
 
+		if row.event_type not in SCHEDULED_EMAILS:
+			row.send_on_day = 0
+		elif cint(row.send_on_day) < 1:
+			frappe.throw(_("Set the day to send the {0} email.").format(row.event_type))
+
 	def get_email_brand(self) -> dict | None:
 		"""The logo and title for an email header, or None to keep Frappe Cloud's. Both are
 		escaped, because a Product Operator writes them and Jinja does not escape."""
 		if not self.use_own_email_branding:
 			return None
 
-		return {"title": escape_html(self.title), "logo_url": escape_html(get_url(self.logo))}
+		from central.sso import central_url
+
+		# get_url() gives http:// in background jobs, which email clients can't load
+		return {"title": escape_html(self.title), "logo_url": escape_html(f"{central_url()}{self.logo}")}
 
 	def get_email_extras(self, event_type: str) -> dict:
 		"""What an email about a site of this product adds: the branding, the note as escaped
@@ -151,6 +190,23 @@ class Product(Document):
 			"note_html": row.note_html if row else None,
 			"getting_started_url": escape_html(url) if url else None,
 		}
+
+	def get_email_day(self, event_type: str) -> int | None:
+		"""The trial day of a scheduled email, or None when the product has no note for it."""
+		row = next((row for row in self.email_notes if row.event_type == event_type), None)
+		return row.send_on_day if row and event_type in SCHEDULED_EMAILS else None
+
+	def is_connector_return(self, url: str) -> bool:
+		"""A connector sign in returns only over https, to a host this product lists. A fragment
+		is refused, since the site is added to the query and must not land after it."""
+		parts = urlsplit(url)
+		hosts = (self.connector_hosts or "").split()
+		return (
+			bool(self.connector_route)
+			and parts.scheme == "https"
+			and not parts.fragment
+			and parts.netloc.lower() in hosts
+		)
 
 	def get_plan_notes(self) -> dict[str, str]:
 		"""The note for each plan, by plan name."""
@@ -191,7 +247,7 @@ class Product(Document):
 
 		context = self.get_preview_context()
 		extras = self.get_email_extras(event_type)
-		if event_type in GETTING_STARTED_EMAILS:
+		if event_type in SITE_EMAILS:
 			extras["site_url"] = f"https://{context['context']['address']}{self.landing_route or ''}"
 
 		return render_notification_email(event, context, extras)
@@ -209,6 +265,8 @@ class Product(Document):
 		)
 
 	def get_preview_context(self) -> dict:
+		from central.signups.trial import NOTICE_DATE_FORMAT
+
 		address = (
 			f"acme.{frappe.db.get_value('Region', {'status': 'Active'}, 'proxy_domain') or 'example.com'}"
 		)
@@ -221,8 +279,8 @@ class Product(Document):
 			"context": {
 				"product": self.title,
 				"address": address,
-				"ends_on": formatdate(add_days(nowdate(), 3)),
-				"deletes_on": formatdate(add_days(nowdate(), 17)),
+				"ends_on": formatdate(add_days(nowdate(), 3), NOTICE_DATE_FORMAT),
+				"deletes_on": formatdate(add_days(nowdate(), 17), NOTICE_DATE_FORMAT),
 				"days_left": 3,
 			},
 		}
