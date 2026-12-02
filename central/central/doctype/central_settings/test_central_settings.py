@@ -89,6 +89,30 @@ class IntegrationTestCentralSettings(IntegrationTestCase):
 		settings.common_site_config = '{"raven_push_notification_server_url": "https://relay.test"}'
 		settings.save()
 
+	def test_trial_cpu_burst_follows_the_baseline_and_fits_the_server(self):
+		settings = frappe.get_doc("Central Settings")
+		settings.trial_cpu_window_minutes = 15
+		cases = (
+			(0, {}),
+			(250, {"is_burstable": True, "baseline_cpu_millicores": 250, "sliding_window_minutes": 15}),
+			(4000, {"is_burstable": True, "baseline_cpu_millicores": 1000, "sliding_window_minutes": 15}),
+		)
+		for baseline, burst in cases:
+			with self.subTest(baseline=baseline):
+				settings.trial_baseline_cpu_millicores = baseline
+				self.assertEqual(settings.get_trial_cpu_burst(cpu_millicores=1000), burst)
+
+	def test_trial_cpu_window_must_fit_the_atlas_limit(self):
+		settings = frappe.get_doc("Central Settings")
+		settings.trial_baseline_cpu_millicores = 250
+		for window in (0, 1441):
+			settings.trial_cpu_window_minutes = window
+			with self.subTest(window=window), self.assertRaises(frappe.ValidationError):
+				settings.validate_trial_cpu_window()
+
+		settings.trial_baseline_cpu_millicores = 0
+		settings.validate_trial_cpu_window()
+
 	def test_help_links_send_an_empty_url_as_none_so_the_console_hides_it(self):
 		url = "https://support.test/help/my-tickets/new"
 		saved = {

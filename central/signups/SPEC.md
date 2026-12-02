@@ -71,6 +71,8 @@ A Product can add its own paragraph to each email and show its own logo and name
 
 A trial server usually sleeps when idle, and Atlas does not stop a sleeping VM. To end a trial, Central starts the server and then stops it. An explicit stop keeps the VM down, so traffic does not wake it.
 
+A free trial server is burstable. It can always use the Trial Baseline CPU from Central Settings and can burst to its full CPU, averaged over the Trial CPU Window. The region places the server by its baseline, so trials take less host capacity. A Trial Baseline CPU of 0 gives the full CPU. The setting applies only to new trial servers.
+
 ### Limits
 
 | Request | What Central checks |
@@ -140,7 +142,7 @@ A site becomes Converted in these steps:
 
 1. Central records Trial Cost: the server's plan's monthly rate, divided by 30, for each day since Central recorded the site.
 2. A running or sleeping server gets its subscription now. A stopped server gets it when it starts. A server on a trial plan gets it when it runs its paid plan, so the trial plan is never billed. Until then, `get_composed_config` returns `starting`, and the console resize dialog says the server is moving to its paid plan and checks again.
-3. A background job moves a server on a trial plan to its paid plan with a normal resize, which also turns idle sleep off and starts the server. The resize has no subscription to re-lock, so the server opens its subscription on the paid plan when the resize is done. For a server on any other plan, the job turns idle sleep off in Atlas, and starts the server when it is Stopped. When the team pays while the trial's stop job runs, the stop job queues this job again, so the server does not stay stopped. When a resize of the server is pending, the job writes a Trial Error and stops, because both jobs change the server's power. The daily job sends the conversion again.
+3. A background job moves a server on a trial plan to its paid plan with a normal resize, which also turns idle sleep and CPU burst off and starts the server. The resize has no subscription to re-lock, so the server opens its subscription on the paid plan when the resize is done. For a server on any other plan, the job turns idle sleep and CPU burst off in Atlas, and starts the server when it is Stopped. When the team pays while the trial's stop job runs, the stop job queues this job again, so the server does not stay stopped. When a resize of the server is pending, the job writes a Trial Error and stops, because both jobs change the server's power. The daily job sends the conversion again.
 
 A plan marked Available on Trial is a trial plan. Only a free trial site starts on one, and every paid plan list leaves it out (`get_server_plans`). A trial on a trial plan converts onto a paid plan: the Site's Conversion Plan, which the customer picks in the in-app billing panel or the console Upgrade dialog, or else the cheapest plan in the trial's plan choices (`Trial.get_conversion_plan`). The plan choices are the paid plans that the team may resize to, no smaller than the trial plan, cheapest first (`Trial.get_plan_choices`). A trial on any other plan converts on it.
 

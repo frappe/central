@@ -5,8 +5,8 @@ import frappe
 from frappe.tests import UnitTestCase
 
 from central.errors import AtlasConnectionError, AtlasRejected
-from central.integrations.atlas import OFFLOAD_OFF_SETTINGS, SLEEP_OFF_SETTINGS
-from central.integrations.servers import resize_server
+from central.integrations.atlas import OFFLOAD_OFF_SETTINGS
+from central.integrations.servers import TRIAL_END_SETTINGS, convert_trial_server, resize_server
 
 SHAPE = {"vcpus": 2, "memory_megabytes": 4096, "disk_gigabytes": 50}
 
@@ -31,6 +31,7 @@ class TestServerResize(UnitTestCase):
 		sleep_after_idle_seconds: int = 0,
 		deep_sleep_after_idle_seconds: int = 0,
 		desired_state: str | None = None,
+		is_burstable: bool = False,
 	):
 		return {
 			"current_state": state,
@@ -40,6 +41,7 @@ class TestServerResize(UnitTestCase):
 				"memory_mib": memory_mib,
 				"sleep_after_idle_seconds": sleep_after_idle_seconds,
 				"deep_sleep_after_idle_seconds": deep_sleep_after_idle_seconds,
+				"is_burstable": is_burstable,
 			},
 			"disk": {"size_mib": disk_mib},
 		}
@@ -102,14 +104,23 @@ class TestServerResize(UnitTestCase):
 		self.client.set_compute_settings.assert_not_called()
 		self.client.update_disk.assert_called_once_with("vm-00001", 51200)
 
-	def test_a_server_leaving_its_trial_stops_sleeping(self):
-		self.client.get_vm.return_value = self.remote("running", 2000, 4096, sleep_after_idle_seconds=600)
-
+	def test_a_server_leaving_its_trial_stops_sleeping_and_bursting(self):
 		self.is_trial_plan.return_value = True
+		for trial_settings in ({"sleep_after_idle_seconds": 600}, {"is_burstable": True}):
+			with self.subTest(**trial_settings):
+				self.client.reset_mock()
+				self.client.get_vm.return_value = self.remote("running", 2000, 4096, **trial_settings)
 
-		resize_server(self.server, SHAPE)
+				resize_server(self.server, SHAPE)
 
-		self.client.set_compute_settings.assert_called_once_with("vm-00001", SLEEP_OFF_SETTINGS)
+				self.client.set_compute_settings.assert_called_once_with("vm-00001", TRIAL_END_SETTINGS)
+
+	def test_a_converted_trial_server_stops_sleeping_and_bursting(self):
+		with patch("central.integrations.servers.frappe.get_doc", return_value=self.server):
+			convert_trial_server("server-1", start=False)
+
+		self.client.set_compute_settings.assert_called_once_with("vm-00001", TRIAL_END_SETTINGS)
+		self.client.vm_action.assert_not_called()
 
 	def test_a_sleeping_server_wakes_before_its_disk_grows(self):
 		"""A sleeping VM reports stopped while Atlas still wants it running."""

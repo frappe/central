@@ -38,6 +38,8 @@ ADDRESS_WAIT_SECONDS = 30
 ADDRESS_POLL_SECONDS = 2
 METRICS_CACHE_SECONDS = 60
 MIB = 1024 * 1024
+# A server that leaves its free trial stops sleeping and gets its full CPU at all times.
+TRIAL_END_SETTINGS = {**SLEEP_OFF_SETTINGS, "is_burstable": False}
 
 
 def observe_server(server: VirtualMachine) -> str:
@@ -210,11 +212,11 @@ def resize_server(server: VirtualMachine, shape: dict) -> None:
 		raise error
 
 	# The server keeps its trial plan until billing confirms the resize, so a resize from a trial plan
-	# is the move off the trial, and the server stops sleeping. Otherwise sleep stays, but Atlas checks
-	# the deep sleep and coma size limit against the new size, so those go off first when it is too large.
+	# is the move off the trial: the server stops sleeping and stops bursting. Otherwise sleep stays, but Atlas
+	# checks the deep sleep and coma size limit against the new size, so those go off first when it is too large.
 	is_offloading = any(compute.get(field) for field in OFFLOAD_OFF_SETTINGS)
-	if is_trial_plan(server.plan) and is_sleepy:
-		client.set_compute_settings(server.atlas_vm_id, SLEEP_OFF_SETTINGS)
+	if is_trial_plan(server.plan) and (is_sleepy or compute.get("is_burstable")):
+		client.set_compute_settings(server.atlas_vm_id, TRIAL_END_SETTINGS)
 	elif is_offloading and not is_offload_allowed(memory_mib, disk_mib):
 		client.set_compute_settings(server.atlas_vm_id, OFFLOAD_OFF_SETTINGS)
 
@@ -252,11 +254,11 @@ def hold_server_stopped(server: VirtualMachine) -> None:
 
 
 def convert_trial_server(server: str, start: bool) -> None:
-	"""Background job: turn sleep off on a converted trial server, and start it when the
-	trial had stopped it. Safe to repeat."""
+	"""Background job: turn sleep and CPU burst off on a converted trial server, and start it
+	when the trial had stopped it. Safe to repeat."""
 	document = frappe.get_doc("Virtual Machine", server)
 	client = get_client(document)
-	client.set_compute_settings(document.atlas_vm_id, SLEEP_OFF_SETTINGS)
+	client.set_compute_settings(document.atlas_vm_id, TRIAL_END_SETTINGS)
 	if start:
 		wait_for_power_state(client, document.atlas_vm_id, "start", "running")
 
