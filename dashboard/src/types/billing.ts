@@ -454,6 +454,10 @@ export interface TeamOpenTrial {
 	state: 'Active' | 'Ended'
 	/** Null when the caller cannot view the server. */
 	server: string | null
+	/** The Site's name. Null when the caller cannot view the server. */
+	site: string | null
+	/** The day an Ended trial's server is deleted. */
+	deletes_on: string | null
 	/** Null for a plain Frappe Cloud trial. */
 	product: string | null
 	product_title: string

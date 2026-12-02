@@ -755,23 +755,6 @@ def _update_one_firewall(team: str, resource_id: str, change: FirewallChange) ->
 
 
 @frappe.whitelist(methods=["POST"])
-@require_capability(
-	"billing:manage", _lt("You can't manage this team's billing. Ask a team admin to review your access.")
-)
-def keep_trial_site(team: str | None = None, resource_id: str | None = None) -> dict:
-	"""Keep the ended trial on a server: it moves to its paid plan and starts again."""
-	from central.signups.trial import Trial
-
-	server = get_team_server_name(team, resource_id)
-	site = frappe.db.get_value("Site", {"team": team, "server": server, "trial_state": "Ended"})
-	if not site:
-		frappe.throw(_("This server has no ended trial to keep."))
-
-	Trial.load(site, for_update=True).keep()
-	return {"site": site}
-
-
-@frappe.whitelist(methods=["POST"])
 @handle_resource_operation
 def terminate_server(
 	team: str | None = None, resource_id: str | None = None, take_snapshot: bool | int | str = False

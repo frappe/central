@@ -244,13 +244,12 @@ def resize_server(server: VirtualMachine, shape: dict) -> None:
 	observe_server(server)
 
 
-def hold_server_stopped(server: VirtualMachine) -> None:
-	"""Stop a server so that traffic does not wake it. Atlas refuses to stop a sleeping VM,
-	and only an explicit stop keeps a VM down, so the server is started first. Safe to repeat."""
-	client = get_client(server)
-	wait_for_power_state(client, server.atlas_vm_id, "start", "running")
-	wait_for_power_state(client, server.atlas_vm_id, "stop", "stopped")
-	observe_server(server)
+def start_server(server: str) -> None:
+	"""Start a stopped server and wait until it runs. Its idle sleep settings stay as they are.
+	Safe to repeat."""
+	document = frappe.get_doc("Virtual Machine", server)
+	wait_for_power_state(get_client(document), document.atlas_vm_id, "start", "running")
+	observe_server(document)
 
 
 def convert_trial_server(server: str, start: bool) -> None:
