@@ -96,7 +96,15 @@ class VirtualMachine(SystemRecord):
 		ssh_keys: DF.Table[ServerSSHKey]
 		state_observed_at: DF.Datetime | None
 		status: DF.Literal[
-			"Pending", "Provisioning", "Deploying", "Running", "Paused", "Stopped", "Failed", "Terminated"
+			"Pending",
+			"Provisioning",
+			"Deploying",
+			"Running",
+			"Paused",
+			"Stopped",
+			"Failed",
+			"Terminating",
+			"Terminated",
 		]
 		team: DF.Link
 		title: DF.Data | None

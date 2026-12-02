@@ -60,7 +60,7 @@ def observe_server(server: VirtualMachine) -> str:
 		"paused": "Paused",
 		"unknown": "Provisioning",
 		"pending": "Provisioning",
-		"terminating": "Provisioning",
+		"terminating": "Terminating",
 	}
 	status = "Failed" if remote.get("error") else states.get(state)
 	if not status:

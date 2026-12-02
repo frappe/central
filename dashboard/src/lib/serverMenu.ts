@@ -9,8 +9,8 @@ import {
 	canStart,
 	canStop,
 	isAwakeOrSleeping,
-	isSettingUp,
 	isSleeping,
+	isUnavailable,
 } from '@/lib/status'
 
 export type ServerMenuVerb =
@@ -128,7 +128,7 @@ function getViewItems(
 	const isRunning = server.status === 'Running'
 	const isOpenable = isAwakeOrSleeping(server)
 	const isBusy = !!server.pending_action
-	const canOpen = allowed.open && !isBusy && !isSettingUp(server.status)
+	const canOpen = allowed.open && !isBusy && !isUnavailable(server.status)
 	const items: DropdownOption[] = []
 
 	if (!isOnServerPage) items.push(entry('overview', 'Overview', 'lucide-gauge'))
