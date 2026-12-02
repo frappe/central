@@ -6,7 +6,7 @@ import SettingsSection from '@/components/common/SettingsSection.vue'
 import { useServerRescue } from '@/composables/useServerRescue'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import type { ServerActions } from '@/lib/capabilities'
-import { canStart, isSettingUp } from '@/lib/status'
+import { canStart, isUnavailable } from '@/lib/status'
 import IdleSleepSection from './IdleSleepSection.vue'
 import KernelSection from './KernelSection.vue'
 
@@ -72,7 +72,7 @@ const emit = defineEmits<{
 }>()
 
 const isLocked = computed(
-	() => !!props.server.pending_action || isSettingUp(props.server.status),
+	() => !!props.server.pending_action || isUnavailable(props.server.status),
 )
 </script>
 

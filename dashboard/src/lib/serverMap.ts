@@ -137,6 +137,7 @@ const STATUS_VISUAL: Record<string, ServerVisual> = {
 	Sleeping: VISUALS.sleeping,
 	Stopped: VISUALS.stopped,
 	Failed: VISUALS.broken,
+	Terminating: VISUALS.terminating,
 }
 
 export function statusVisual(server: VirtualMachineRow): ServerVisual {
