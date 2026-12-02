@@ -173,11 +173,11 @@ def _named_gateway(gateway: str | None, currency: str) -> str | None:
 	a name in any case, so "razorpay" must not pass a check that only "Razorpay" fails."""
 	if not gateway:
 		return None
-	gw = frappe.db.get_value("Payment Gateway", gateway, ["name", "adapter_key", "is_enabled"], as_dict=True)
-	serves = gw and frappe.db.exists("Payment Gateway Currency", {"parent": gw.name, "currency": currency})
-	if not (serves and gw.is_enabled and capabilities.is_rail_for(gw.adapter_key, currency)):
+	adapter_key = frappe.db.get_value("Payment Gateway", gateway, "adapter_key")
+	name = adapter_key and _enabled_gateway_for_currency(currency, adapter_key)
+	if not name:
 		_refuse_gateway(gateway, currency)
-	return gw.name
+	return name
 
 
 def _refuse_gateway(gateway: str, currency: str) -> NoReturn:
