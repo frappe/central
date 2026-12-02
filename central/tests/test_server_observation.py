@@ -111,6 +111,13 @@ class TestServerObservation(IntegrationTestCase):
 		observe_server(self.server)
 		self.assertEqual(self.server.reload().gateway_url, "https://admin-vm-1z141z4.par-2.example.test")
 
+	def test_a_terminating_server_is_recorded_as_terminating(self):
+		self.client.get_vm.return_value["current_state"] = "terminating"
+
+		self.assertEqual(observe_server(self.server), "Terminating")
+		self.assertEqual(self.server.reload().status, "Terminating")
+		self.cancel_billing.assert_not_called()
+
 	def test_read_failure_never_means_terminated(self):
 		self.client.get_vm.side_effect = AtlasConnectionError("unreachable")
 		with self.assertRaises(AtlasConnectionError):

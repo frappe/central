@@ -34,6 +34,7 @@ export interface VirtualMachine {
 		| 'Paused'
 		| 'Stopped'
 		| 'Failed'
+		| 'Terminating'
 		| 'Terminated'
 	/**	Sleep State : Select - Where the region keeps the saved memory of a sleeping server, as Atlas reports it. Empty while the server is awake.	*/
 	sleep_state?: '' | 'Sleeping' | 'Deep Sleeping' | 'Coma'
