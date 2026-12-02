@@ -243,3 +243,21 @@ The report gives each team the first outcome that the run reaches:
 
 To Charge is the bill less withheld TDS and less the credit that the run draws first, in the same order as the run. The bill uses the usage of the month so far, scaled to the full month.
 
+
+## Money update
+
+The money update is a short monthly post for leadership. Central writes the text. A person copies it and posts it. Central does not send it to email, chat or any other place.
+
+To get the text, open the Billing Month Snapshot of a month that has ended and click **Money Update**. The button shows only when the month has ended and has month figures. Only a System Manager can open it.
+
+The text is Markdown and has these sections:
+
+| Section | Source |
+|---|---|
+| The month | Billed, cash collected, paid by free credit, MRR, and bare metal cost from the snapshot, with the month before. |
+| Needs attention | Each figure in Billing Settings that is at Act or Watch, Act first. The rule is the same as the Status tables. Stuck Webhooks has no month value, so the post does not show it. Payment Success shows only when the month had payment attempts. |
+| Customers | New and churned customers, the 3 largest new customers and the 3 largest losses by MRR, and net revenue retention, from [Customer Month](#customer-month). |
+| Credit | Free and bought credit left at the end of the month. |
+| Next run | The outcomes of the latest [next run preview](#next-run-preview), in each currency. |
+
+Money is in INR. USD counts at the rate of the month, the same as Business Summary. Before the 10th of the next month the dialog shows that the figures can change. From the 10th the month is frozen, and every section but Next run gives the same text each time.
