@@ -1,11 +1,14 @@
 from unittest.mock import Mock, patch
 
 import frappe
+import requests
 from frappe.utils import add_days, getdate, now_datetime, nowdate
 
 from central.billing.catalog.trials import is_trial_plan
 from central.infrastructure.doctype.site.site import Site
+from central.infrastructure.doctype.site_domain.site_domain import CLOSED_SITE_ADDRESS, SiteDomain
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
+from central.integrations.proxy import ProxyError
 from central.integrations.resource_actions import process_resize
 from central.integrations.servers import observe_server
 from central.resource_actions import submit_command, validate_trial_site
@@ -88,7 +91,7 @@ class TrialOnAMachine(SiteOnAMachine):
 
 
 class TestTrialLifecycle(TrialOnAMachine):
-	"""A trial site runs for its days, warns, stops, then is terminated."""
+	"""A trial site runs for its days, warns, closes, then is terminated."""
 
 	def test_a_trial_refuses_a_state_its_lifecycle_does_not_allow(self):
 		self.site().db_set("trial_state", "Converted")
@@ -284,22 +287,63 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		self.assertEqual(self.sent_events(), [])
 
-	def test_the_end_date_stops_the_server_and_sets_the_deletion_date(self):
+	def test_the_end_date_closes_the_site_and_sets_the_deletion_date(self):
+		self.site().db_set("conversion_plan", "trial-lifecycle-plan")
 		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
 			site = self.run_on(14)
 
 		self.assertEqual(site.trial_state, "Ended")
 		self.assertEqual(getdate(site.trial_deletes_on), getdate(add_days(nowdate(), 21)))
-		enqueue_job.assert_called_once_with(trial.stop_server, "trial-stop")
+		# A plan chosen while the trial ran is not a choice to keep the ended site.
+		self.assertIsNone(site.conversion_plan)
+		enqueue_job.assert_called_once_with(trial.close_site, "trial-close")
 		self.assertEqual(self.sent_events(), [])
 		self.assertEqual(self.funnel_events(), ["trial_ended"])
 
-	def test_the_team_hears_the_trial_ended_once_the_server_is_stopped(self):
+	def test_the_team_hears_the_trial_ended_once_the_site_is_closed(self):
 		self.site().db_set("trial_state", "Ended")
-		with patch("central.integrations.servers.hold_server_stopped"):
-			trial.stop_server(self.site().name)
+		with (
+			patch("central.integrations.pilot.update_site_configuration") as update_site_configuration,
+			patch.object(SiteDomain, "apply_site_routes") as apply_site_routes,
+		):
+			trial.close_site(self.site().name)
 
+		update_site_configuration.assert_called_once_with(
+			self.server.name, self.site().get_pilot_site_names(), trial.CLOSED_SITE_CONFIGURATION
+		)
+		apply_site_routes.assert_called_once_with(self.site().name)
+		self.assertTrue(self.site().trial_site_closed)
 		self.assertEqual(self.sent_events(), ["trial_ended"])
+
+	def test_a_closed_trial_site_address_stops_at_the_proxy(self):
+		route = frappe.get_doc({"doctype": "Site Domain", "site": self.site().name, "route_type": "Site"})
+		self.assertEqual(route.get_site_address("fd00::1"), "fd00::1")
+
+		self.site().db_set("trial_site_closed", 1)
+		self.assertEqual(route.get_site_address("fd00::1"), CLOSED_SITE_ADDRESS)
+
+	def test_closing_starts_a_stopped_server(self):
+		self.site().db_set("trial_state", "Ended")
+		self.server.db_set({"status": "Stopped", "sleep_state": None})
+		with (
+			patch("central.integrations.servers.start_server") as start_server,
+			patch("central.integrations.pilot.update_site_configuration"),
+		):
+			trial.close_site(self.site().name)
+
+		start_server.assert_called_once_with(self.server.name)
+		self.assertTrue(self.site().trial_site_closed)
+
+	def test_the_daily_job_closes_an_ended_site_that_is_still_open(self):
+		self.site().db_set({"trial_state": "Ended", "trial_deletes_on": add_days(nowdate(), 7)})
+		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
+			self.run_on(0)
+		enqueue_job.assert_called_once_with(trial.close_site, "trial-close")
+
+		self.site().db_set("trial_site_closed", 1)
+		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
+			self.run_on(0)
+		enqueue_job.assert_not_called()
 
 	def test_the_deletion_date_terminates_the_server_and_deletes_the_site_once_it_is_gone(self):
 		self.site().db_set({"trial_state": "Ended", "trial_deletes_on": nowdate()})
@@ -348,23 +392,36 @@ class TestTrialLifecycle(TrialOnAMachine):
 			frappe.db.exists("Resource Action", {"server": self.server.name, "action": "terminate"})
 		)
 
-	def test_a_failed_stop_leaves_the_reason_on_the_site(self):
+	def test_a_failed_close_leaves_the_reason_on_the_site(self):
 		self.site().db_set("trial_state", "Ended")
 		with (
-			patch("central.integrations.servers.hold_server_stopped", side_effect=RuntimeError("down")),
+			patch("central.integrations.pilot.update_site_configuration", side_effect=RuntimeError("down")),
 			patch.object(frappe.db, "rollback"),
 		):
-			trial.stop_server(self.site().name)
+			trial.close_site(self.site().name)
 
-		self.assertIn("could not stop", self.site().trial_error)
+		self.assertIn("could not close", self.site().trial_error)
+		self.assertFalse(self.site().trial_site_closed)
 		self.assertEqual(self.sent_events(), [])
 
-	def test_a_converted_trial_is_not_stopped(self):
-		self.site().db_set("trial_state", "Converted")
-		with patch("central.integrations.servers.hold_server_stopped") as hold_server_stopped:
-			trial.stop_server(self.site().name)
+	def test_a_refused_route_leaves_the_site_to_close_again_tomorrow(self):
+		self.site().db_set("trial_state", "Ended")
+		with (
+			patch("central.integrations.pilot.update_site_configuration"),
+			patch.object(SiteDomain, "apply_site_routes", side_effect=ProxyError("refused")),
+			patch.object(frappe.db, "rollback"),
+		):
+			trial.close_site(self.site().name)
 
-		hold_server_stopped.assert_not_called()
+		self.assertIn("could not close", self.site().trial_error)
+		self.assertEqual(self.sent_events(), [])
+
+	def test_a_converted_trial_is_not_closed(self):
+		self.site().db_set("trial_state", "Converted")
+		with patch("central.integrations.pilot.update_site_configuration") as update_site_configuration:
+			trial.close_site(self.site().name)
+
+		update_site_configuration.assert_not_called()
 
 	def test_a_trial_server_has_no_subscription_until_it_converts(self):
 		self.assertTrue(trial.is_billing_deferred(self.server.name))
@@ -401,7 +458,9 @@ class TestTrialLifecycle(TrialOnAMachine):
 			job_id=f"trial-convert-team:{self.team.name}",
 			deduplicate=True,
 		)
-		trial.convert_team(self.team.name)
+		# The job runs after the save commits, when the team's method is Active.
+		with patch("central.signups.trial.has_active_payment_method", return_value=True):
+			trial.convert_team(self.team.name)
 
 	def test_a_failed_conversion_cannot_undo_the_payment_method(self):
 		method = Mock(team=self.team.name, status="Active")
@@ -525,18 +584,20 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		self.assertEqual(self.site().trial_state, "Active")
 
-	def test_an_ended_trial_above_the_spending_limit_cannot_be_kept(self):
+	def test_an_ended_trial_above_the_spending_limit_is_held(self):
 		self.price_trial(30)
 		self.headroom.return_value = 0
-		self.site().db_set("trial_state", "Ended")
-		with (
-			patch("central.signups.trial.has_active_payment_method", return_value=True),
-			self.assertRaisesRegex(frappe.ValidationError, "spending limit"),
-		):
-			trial.Trial(self.site()).keep()
+		self.site().db_set({"trial_state": "Ended", "conversion_plan": "trial-lifecycle-plan"})
+		with patch("central.signups.trial.has_active_payment_method", return_value=True):
+			trial.convert_team(self.team.name)
 
-	def test_a_payment_method_leaves_an_ended_trial_stopped(self):
+			self.assertEqual(self.site().trial_state, "Ended")
+			self.assertIn("spending limit", self.site().trial_error)
+			self.assertTrue(trial.get_trial_status(self.server.name)["held"])
+
+	def test_a_payment_method_leaves_an_ended_trial_closed(self):
 		self.site().db_set("trial_state", "Ended")
+		self.assertFalse(trial.get_trial_status(self.server.name)["can_keep"])
 
 		self.activate_payment_method()
 
@@ -544,32 +605,43 @@ class TestTrialLifecycle(TrialOnAMachine):
 		with patch("central.signups.trial.has_active_payment_method", return_value=True):
 			self.assertTrue(trial.get_trial_status(self.server.name)["can_keep"])
 
-	def test_keeping_an_ended_trial_converts_it_and_starts_its_server(self):
-		from central.api.servers import keep_trial_site
+	def test_a_payment_method_keeps_an_ended_trial_whose_plan_was_chosen_after_it_ended(self):
+		self.price_trial(30)
+		self.site().db_set({"trial_state": "Ended", "conversion_plan": "trial-lifecycle-plan"})
 
-		self.site().db_set("trial_state", "Ended")
-		with patch("central.signups.trial.has_active_payment_method", return_value=True):
-			keep_trial_site(self.team.name, self.server.resource_id)
+		self.activate_payment_method()
 
 		self.assertEqual(self.site().trial_state, "Converted")
 		self.assert_conversion_queued()
 
-	def test_an_ended_trial_is_kept_only_with_a_payment_method(self):
-		from central.api.servers import keep_trial_site
-
+	def test_choosing_a_plan_keeps_an_ended_trial_of_a_team_that_pays(self):
+		self.price_trial(30)
 		self.site().db_set("trial_state", "Ended")
-		self.assertFalse(trial.get_trial_status(self.server.name)["can_keep"])
-		with self.assertRaisesRegex(frappe.ValidationError, "Add a payment method"):
-			keep_trial_site(self.team.name, self.server.resource_id)
+		self.enterContext(
+			patch(
+				"central.signups.trial.Trial.get_plan_choices",
+				return_value=[{"name": "trial-lifecycle-plan"}],
+			)
+		)
+		with patch("central.signups.trial.has_active_payment_method", return_value=True):
+			trial.Trial.load(self.site().name).choose_plan("trial-lifecycle-plan")
 
-		self.assertEqual(self.site().trial_state, "Ended")
+		self.assertEqual(self.site().trial_state, "Converted")
+		self.assert_conversion_queued()
 
-	def test_only_a_billing_manager_keeps_a_trial(self):
-		from central.api.servers import keep_trial_site
+	def test_the_daily_job_keeps_an_ended_trial_that_waits_for_its_payment(self):
+		self.price_trial(30)
+		self.site().db_set(
+			{
+				"trial_state": "Ended",
+				"trial_deletes_on": add_days(nowdate(), 7),
+				"conversion_plan": "trial-lifecycle-plan",
+			}
+		)
+		with patch("central.signups.trial.has_active_payment_method", return_value=True):
+			site = self.run_on(0)
 
-		self.site().db_set("trial_state", "Ended")
-		with self.set_user("Guest"), self.assertRaises(frappe.PermissionError):
-			keep_trial_site(self.team.name, self.server.resource_id)
+		self.assertEqual(site.trial_state, "Converted")
 
 	def test_only_a_billing_manager_is_offered_to_keep_a_trial(self):
 		self.site().db_set("trial_state", "Ended")
@@ -614,6 +686,38 @@ class TestTrialLifecycle(TrialOnAMachine):
 			trial.finish_conversion(self.site().name)
 
 		convert_trial_server.assert_called_once_with(self.server.name, start=True)
+
+	def test_a_converted_trial_opens_the_site_that_its_end_closed(self):
+		self.site().db_set({"trial_state": "Converted", "trial_site_closed": 1})
+		with (
+			patch("central.integrations.servers.convert_trial_server"),
+			patch("central.integrations.pilot.update_site_configuration") as update_site_configuration,
+			patch.object(SiteDomain, "apply_site_routes") as apply_site_routes,
+		):
+			trial.finish_conversion(self.site().name)
+
+		update_site_configuration.assert_called_once_with(
+			self.server.name, self.site().get_pilot_site_names(), trial.OPEN_SITE_CONFIGURATION
+		)
+		apply_site_routes.assert_called_once_with(self.site().name)
+		self.assertFalse(self.site().trial_site_closed)
+		self.assertIsNone(self.site().trial_error)
+
+	def test_a_converted_site_that_stays_closed_is_retried_by_the_daily_job(self):
+		self.site().db_set({"trial_state": "Converted", "trial_site_closed": 1})
+		with (
+			patch("central.integrations.servers.convert_trial_server"),
+			patch("central.integrations.pilot.update_site_configuration", side_effect=RuntimeError("down")),
+			patch.object(frappe.db, "rollback"),
+		):
+			trial.finish_conversion(self.site().name)
+
+		self.assertIn("could not open", self.site().trial_error)
+
+		self.site().db_set("trial_error", None)
+		frappe.enqueue.reset_mock()
+		trial.run_trials()
+		self.assert_conversion_queued()
 
 	def test_the_in_app_trial_status_carries_its_contract_fields(self):
 		"""The site's billing tab reads these fields; their names are the contract with Pilot."""
@@ -693,23 +797,136 @@ class TestTrialLifecycle(TrialOnAMachine):
 		):
 			trial.finish_conversion(self.site().name)
 
-		self.assertIn("could not start", self.site().trial_error)
+		self.assertIn("start its server", self.site().trial_error)
 
 		frappe.enqueue.reset_mock()
 		trial.run_trials()
 		self.assert_conversion_queued()
 
-	def test_a_team_that_pays_during_the_stop_gets_its_server_back(self):
+	def test_a_team_that_pays_during_the_close_gets_its_site_back(self):
 		self.site().db_set("trial_state", "Ended")
 
-		def pay_during_stop(server):
+		def pay_during_close(*args):
 			self.site().db_set("trial_state", "Converted")
 
-		with patch("central.integrations.servers.hold_server_stopped", side_effect=pay_during_stop):
-			trial.stop_server(self.site().name)
+		with patch(
+			"central.integrations.pilot.update_site_configuration", side_effect=pay_during_close
+		) as update_site_configuration:
+			trial.close_site(self.site().name)
 
-		self.assert_conversion_queued()
+		# Its conversion job may have found the site open already, so the close opens it again itself.
+		self.assertEqual(update_site_configuration.call_args.args[2], trial.OPEN_SITE_CONFIGURATION)
+		self.assertFalse(self.site().trial_site_closed)
 		self.assertEqual(self.sent_events(), [])
+
+	def test_only_an_ended_trial_takes_a_backup_to_download(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "ended trial"):
+			trial.Trial(self.site()).queue_backup()
+
+		self.site().db_set("trial_state", "Ended")
+		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
+			trial.Trial(self.site()).queue_backup()
+		enqueue_job.assert_called_once_with(trial.take_backup, "trial-backup")
+
+	def test_a_trial_backup_starts_a_stopped_server(self):
+		self.site().db_set("trial_state", "Ended")
+		self.server.db_set({"status": "Stopped", "sleep_state": None})
+		self.addCleanup(frappe.cache.delete_value, trial.Trial(self.site()).backup_task_key)
+		with (
+			patch("central.integrations.servers.start_server") as start_server,
+			patch("central.integrations.pilot.queue_site_backup", return_value="task-1") as queue_site_backup,
+		):
+			trial.take_backup(self.site().name)
+
+		start_server.assert_called_once_with(self.server.name)
+		queue_site_backup.assert_called_once_with(self.server.name, self.site().get_pilot_site_names())
+
+	def test_a_trial_backup_offers_the_newest_files_and_a_config_with_only_the_encryption_keys(self):
+		from central.api.sites import download_trial_site_backup
+
+		database, config = (
+			"20261201_120000-site-database.sql.gz",
+			"20261201_120000-site-site_config_backup.json",
+		)
+		backup = {
+			"timestamp": "20261201_120000",
+			"created_at": "2026-12-01T12:00:00+00:00",
+			"files": [
+				{"filename": database, "kind": "database", "size_bytes": 10, "path": database},
+				{"filename": config, "kind": "site_config", "size_bytes": 1, "path": config},
+			],
+		}
+		self.site().db_set("trial_state", "Ended")
+		ended = trial.Trial(self.site())
+		self.enterContext(patch("central.integrations.pilot.get_latest_site_backup", return_value=backup))
+
+		files = ended.get_latest_backup()["files"]
+		self.assertEqual(
+			[(file["file_id"], file["size_bytes"]) for file in files], [(database, 10), (config, None)]
+		)
+		for timestamp, file_id in (("20261130_120000", database), ("20261201_120000", "other.tar")):
+			with self.assertRaises(frappe.DoesNotExistError):
+				ended.open_backup_file(timestamp, file_id)
+
+		site_config = Mock()
+		site_config.json.return_value = {
+			"db_name": "site",
+			"db_password": "server-secret",
+			"encryption_key": "fernet-key",
+		}
+		site_config.__enter__ = Mock(return_value=site_config)
+		site_config.__exit__ = Mock(return_value=False)
+		with patch("central.integrations.pilot.open_site_backup_file", return_value=site_config) as open_file:
+			response = download_trial_site_backup(self.site().name, "20261201_120000", config)
+
+		open_file.assert_called_once_with(
+			self.server.name, self.site().get_pilot_site_names(), "20261201_120000", config
+		)
+		self.assertEqual(frappe.parse_json(response.get_data(as_text=True)), {"encryption_key": "fernet-key"})
+		self.assertIn("site_config_backup.json", response.headers["Content-Disposition"])
+
+	def test_the_console_hears_that_a_trial_backup_failed(self):
+		self.site().db_set("trial_state", "Ended")
+		self.addCleanup(frappe.cache.delete_value, trial.Trial(self.site()).backup_task_key)
+		with (
+			patch("central.integrations.pilot.queue_site_backup", side_effect=RuntimeError("down")),
+			patch.object(Site, "log_error"),
+		):
+			trial.take_backup(self.site().name)
+
+		self.assertEqual(trial.Trial(self.site()).get_backup_status(), {"failed": True, "backup": None})
+
+		# A new request clears the failure, and a server that is still waking up has no backup yet.
+		with patch.object(trial.Trial, "enqueue_job"):
+			trial.Trial(self.site()).queue_backup()
+		with patch(
+			"central.integrations.pilot.get_latest_site_backup", side_effect=requests.ConnectionError()
+		):
+			self.assertEqual(trial.Trial(self.site()).get_backup_status(), {"failed": False, "backup": None})
+
+		# Pilot can fail the backup after it queued it.
+		with (
+			patch("central.integrations.pilot.queue_site_backup", return_value="task-1"),
+			patch("central.integrations.pilot.get_task", return_value={"status": "failed"}),
+		):
+			trial.take_backup(self.site().name)
+			self.assertEqual(trial.Trial(self.site()).get_backup_status(), {"failed": True, "backup": None})
+		frappe.cache.delete_value(trial.Trial(self.site()).backup_task_key)
+
+		refused = requests.HTTPError(response=Mock(status_code=403))
+		with (
+			patch("central.integrations.pilot.get_latest_site_backup", side_effect=refused),
+			self.assertRaises(requests.HTTPError),
+		):
+			trial.Trial(self.site()).get_backup_status()
+
+	def test_only_a_member_who_takes_snapshots_downloads_a_trial_backup(self):
+		from central.api.sites import backup_trial_site, get_trial_site_backup
+
+		self.site().db_set("trial_state", "Ended")
+		for route in (backup_trial_site, get_trial_site_backup):
+			with self.set_user("Guest"), self.assertRaises(frappe.PermissionError):
+				route(self.site().name)
 
 	def test_an_ended_trial_cannot_be_started(self):
 		self.site().db_set("trial_state", "Ended")
@@ -761,9 +978,14 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.site().db_set("trial_state", "Converted")
 		self.assertIsNone(trial.get_trial_status(self.server.name))
 
-	def test_an_operator_extends_an_ended_trial_and_its_server_starts(self):
+	def test_an_operator_extends_an_ended_trial_and_its_site_opens(self):
 		self.site().db_set(
-			{"trial_state": "Ended", "trial_ends_on": nowdate(), "trial_deletes_on": nowdate()}
+			{
+				"trial_state": "Ended",
+				"trial_ends_on": nowdate(),
+				"trial_deletes_on": nowdate(),
+				"trial_site_closed": 1,
+			}
 		)
 
 		self.site().extend_trial(7)
@@ -772,6 +994,19 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(site.trial_state, "Active")
 		self.assertEqual(getdate(site.trial_ends_on), getdate(add_days(nowdate(), 7)))
 		self.assertIsNone(site.trial_deletes_on)
+		with patch("central.integrations.pilot.update_site_configuration") as update_site_configuration:
+			trial.open_extended_site(site.name)
+		update_site_configuration.assert_called_once_with(
+			self.server.name, site.get_pilot_site_names(), trial.OPEN_SITE_CONFIGURATION
+		)
+		self.assertFalse(self.site().trial_site_closed)
+
+	def test_an_extended_trial_whose_server_an_earlier_flow_stopped_starts_it(self):
+		self.site().db_set({"trial_state": "Ended", "trial_ends_on": nowdate()})
+		self.server.db_set({"status": "Stopped", "sleep_state": None})
+
+		self.site().extend_trial(7)
+
 		self.assertTrue(frappe.db.exists("Resource Action", {"server": self.server.name, "action": "start"}))
 
 	def test_an_operator_ends_an_active_trial_now(self):

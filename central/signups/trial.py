@@ -2,6 +2,7 @@ from functools import cached_property
 from urllib.parse import urlsplit
 
 import frappe
+import requests
 from frappe import _
 from frappe.utils import (
 	add_days,
@@ -32,6 +33,19 @@ NOTICE_DATE_FORMAT = "d MMMM yyyy"
 EARLY_NOTICES = ("", "unopened", "tips", "check-in")
 # The product emails that go out on a day the product chooses, with their Trial Last Notice.
 SCHEDULED_NOTICES = (("trial_tips", "tips"), ("trial_check_in", "check-in"))
+# How long the console reports that the backup it asked for failed.
+# How long the console can follow the backup it asked for.
+BACKUP_TASK_SECONDS = 60 * 60
+BACKUP_FAILED = "failed"
+FAILED_TASK_STATES = ("failed", "killed")
+DOWNLOADABLE_BACKUP_KINDS = ("database", "public-file", "private-file", "site_config")
+# The site config file also holds the server's database credentials, as Pilot keeps from a trial. A
+# trial's backup gives only the keys that its encrypted passwords and encrypted backups need.
+ENCRYPTION_CONFIG_KEYS = ("encryption_key", "backup_encryption_key")
+# Frappe v16 serves reads in maintenance mode by default, and a read-only site still refuses every
+# login. So an ended trial's site turns reads off too, and refuses every request.
+CLOSED_SITE_CONFIGURATION = {"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
+OPEN_SITE_CONFIGURATION = dict.fromkeys(CLOSED_SITE_CONFIGURATION)
 
 # The states a trial may move to from each state. Converted and Deleted are final.
 TRANSITIONS = {
@@ -127,10 +141,21 @@ class Trial:
 
 		self.move_to("Active", trial_ends_on=add_days(nowdate(), self.settings.days))
 
-	def convert_if_paid(self) -> None:
-		"""Convert a new trial site whose team added a payment method before Central recorded it."""
-		if self.state == "Active" and has_active_payment_method(self.site.team):
-			self.convert_within_limit()
+	@property
+	def is_waiting_for_payment(self) -> bool:
+		"""Whether an active payment method converts this trial. An Ended trial waits only when the
+		customer chose a plan after it ended: that choice keeps the site. A card added for another
+		product must not bring back and bill a site the customer left."""
+		return self.state == "Active" or (self.state == "Ended" and bool(self.site.conversion_plan))
+
+	def convert_if_paid(self) -> bool:
+		"""Convert the trial when it waits for payment and its team has an active payment method.
+		Returns whether it converted."""
+		return (
+			self.is_waiting_for_payment
+			and has_active_payment_method(self.site.team)
+			and self.convert_within_limit()
+		)
 
 	def convert_within_limit(self) -> bool:
 		"""Convert the trial when its plan fits the team's spending limit. Otherwise it stays a
@@ -165,17 +190,6 @@ class Trial:
 		self.site.db_set({"conversion_plan": plan, "trial_error": None})
 		self.convert_if_paid()
 
-	def keep(self) -> None:
-		"""Convert an ended trial that the customer chose to keep, and start its server."""
-		if self.state != "Ended":
-			frappe.throw(_("Only an ended trial can be kept."))
-		if not has_active_payment_method(self.site.team):
-			frappe.throw(_("Add a payment method to keep this site."))
-		if not self.convert_within_limit():
-			frappe.throw(
-				_("This site's plan is above your spending limit. Contact support to raise the limit.")
-			)
-
 	def convert(self) -> None:
 		"""Start billing the site's server on its paid plan, keep it awake, and start it again if the
 		trial stopped it.
@@ -206,8 +220,9 @@ class Trial:
 		self.enqueue_job(finish_conversion, "trial-convert")
 
 	def finish_conversion(self) -> None:
-		"""Move the converted trial's server off its trial plan, or else turn idle sleep off and
-		start it when it is stopped. Safe to repeat, so the daily job runs it again after a failure."""
+		"""Open the site that the ended trial closed, and move the server off its trial plan, or else
+		turn idle sleep off and start it when it is stopped. Safe to repeat, so the daily job runs it
+		again after a failure."""
 		from central.integrations.servers import convert_trial_server
 
 		if self.state != "Converted":
@@ -224,19 +239,24 @@ class Trial:
 		server = frappe.db.get_value("Virtual Machine", self.site.server, ["plan", "status"], as_dict=True)
 		try:
 			if is_trial_plan(server.plan):
+				# The site opens before the resize, which changes the server's power.
+				self.open_site()
 				self.queue_plan_move()
 			else:
 				convert_trial_server(self.site.server, start=server.status == "Stopped")
+				self.open_site()
 		# This worker boundary records every failure, and the daily job runs the conversion again.
 		except Exception:
 			frappe.db.rollback()
-			self.record_error(_("Central could not start this paid site's server. It retries tomorrow."))
+			self.record_error(
+				_("Central could not open this paid site or start its server. It retries tomorrow.")
+			)
 			return
 
 		self.site.db_set("trial_error", None)
 
 	def advance(self, today) -> None:
-		"""Run today's step: convert, warn, end, stop or delete."""
+		"""Run today's step: convert, warn, end, close or delete."""
 		if self.state == "Converted":
 			self.enqueue_job(finish_conversion, "trial-convert")
 		elif self.is_server_terminated():
@@ -247,8 +267,12 @@ class Trial:
 			self.advance_ended(today)
 
 	def advance_active(self, today) -> None:
-		if has_active_payment_method(self.site.team) and self.convert_within_limit():
+		if self.convert_if_paid():
 			return
+
+		if self.site.trial_site_closed:
+			# An extended trial whose site did not open yet.
+			self.enqueue_job(open_extended_site, "trial-open")
 
 		days_left = date_diff(self.site.trial_ends_on, today)
 		if days_left <= 0:
@@ -288,18 +312,21 @@ class Trial:
 			self.notify("trial_unopened", "unopened")
 
 	def advance_ended(self, today) -> None:
+		if self.convert_if_paid():
+			return
+
 		days_left = date_diff(self.site.trial_deletes_on, today)
 		if days_left <= 0:
 			self.delete()
-		elif frappe.db.get_value("Virtual Machine", self.site.server, "status") != "Stopped":
-			self.enqueue_job(stop_server, "trial-stop")
+		elif not self.site.trial_site_closed:
+			self.enqueue_job(close_site, "trial-close")
 
 		if 0 < days_left <= self.settings.notice_days:
 			self.notify("trial_deletion_soon", "deletion")
 
 	def extend(self, days: int) -> None:
 		"""Give the trial `days` more from today, or from its end date when that is later. An ended
-		trial runs again and its server starts; its AI key, if it still has one, works on."""
+		trial runs again and its site opens; its AI key, if it still has one, works on."""
 		if not self.is_open:
 			frappe.throw(_("Only an active or ended trial can be extended."))
 		if days <= 0:
@@ -310,43 +337,196 @@ class Trial:
 		self.move_to(
 			"Active", trial_ends_on=ends_on, trial_deletes_on=None, trial_last_notice=None, trial_error=None
 		)
-		if was_ended:
+		if not was_ended:
+			return
+		if self.site.trial_site_closed:
+			self.enqueue_job(open_extended_site, "trial-open")
+		elif self.is_server_held_stopped():
 			self.queue_server_action("start")
 
 	def end(self, today) -> None:
-		"""Stop the trial's server and set the day it is terminated. The stop job tells the team."""
+		"""Close the trial's site and set the day its server is terminated. The close job tells the team."""
 		if self.state != "Active":
 			frappe.throw(_("Only an active trial can be ended."))
 
 		deletes_on = add_days(today, self.settings.deletion_days)
-		self.move_to("Ended", trial_deletes_on=deletes_on, trial_error=None)
+		# A plan chosen while the trial ran is not a choice to keep the ended site.
+		self.move_to("Ended", trial_deletes_on=deletes_on, trial_error=None, conversion_plan=None)
 		capture_trial_event("trial_ended", self.site.team, self.site.product)
-		self.enqueue_job(stop_server, "trial-stop")
+		self.enqueue_job(close_site, "trial-close")
 
-	def stop_server(self) -> None:
-		"""Stop the ended trial's server, unless the team paid in the meantime. The team hears
-		that the trial ended only once the server is stopped."""
-		from central.integrations.servers import hold_server_stopped
+	def close_site(self) -> None:
+		"""Close the ended trial's site, unless the team paid in the meantime: maintenance mode in the
+		site, and the proxy's own page at its address. The server is not stopped. It sleeps when idle,
+		so operators and Central still reach it. The team hears that the trial ended only once the
+		site is closed."""
+		from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
+		from central.integrations.pilot import update_site_configuration
+		from central.integrations.servers import start_server
 
 		if self.state != "Ended":
 			return
 
 		try:
-			hold_server_stopped(frappe.get_doc("Virtual Machine", self.site.server))
-		# This worker boundary records every failure, and the daily job sends the stop again.
+			if self.is_server_held_stopped():
+				# Pilot answers only on a running server. A stopped server sleeps again once started.
+				start_server(self.site.server)
+			update_site_configuration(
+				self.site.server, self.site.get_pilot_site_names(), CLOSED_SITE_CONFIGURATION
+			)
+			self.site.db_set({"trial_site_closed": 1, "trial_error": None})
+			SiteDomain.apply_site_routes(self.site.name)
+		# This worker boundary records every failure, and the daily job sends the close again.
 		except Exception:
 			frappe.db.rollback()
-			self.record_error(_("Central could not stop this trial's server. It retries tomorrow."))
+			self.record_error(_("Central could not close this trial's site. It retries tomorrow."))
 			return
 
-		# The team can pay while the stop runs. Its server must then run again.
+		# The team can pay while the close runs, after its conversion job found the site open.
 		self.site.reload()
 		if self.state == "Converted":
-			self.enqueue_job(finish_conversion, "trial-convert")
+			self.open_paid_site()
+			return
+
+		self.notify("trial_ended", "ended")
+
+	def open_site(self) -> None:
+		"""Take the site that the ended trial closed out of maintenance mode, then route its address
+		to the server again. Raises when Pilot refuses."""
+		from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
+		from central.integrations.pilot import update_site_configuration
+
+		if not self.site.trial_site_closed:
+			return
+
+		update_site_configuration(self.site.server, self.site.get_pilot_site_names(), OPEN_SITE_CONFIGURATION)
+		self.site.db_set("trial_site_closed", 0)
+		SiteDomain.apply_site_routes(self.site.name)
+
+	def open_paid_site(self) -> None:
+		"""Open the site of a trial that converted while its close ran. The daily job tries again
+		after a failure."""
+		try:
+			self.open_site()
+		# This worker boundary records every failure, and the daily job opens the site again.
+		except Exception:
+			frappe.db.rollback()
+			self.record_error(_("Central could not open this paid site. It retries tomorrow."))
+
+	def open_extended_site(self) -> None:
+		"""Open the site of an extended trial. The daily job tries again after a failure."""
+		if self.state != "Active":
+			return
+
+		try:
+			self.open_site()
+		# This worker boundary records every failure, and the daily job opens the site again.
+		except Exception:
+			frappe.db.rollback()
+			self.record_error(_("Central could not open this extended trial's site. It retries tomorrow."))
 			return
 
 		self.site.db_set("trial_error", None)
-		self.notify("trial_ended", "ended")
+
+	def queue_backup(self) -> None:
+		"""Take a backup of the ended trial's site in the background, for its team to download."""
+		if self.state != "Ended":
+			frappe.throw(_("Only an ended trial's data can be downloaded here."))
+
+		frappe.cache.delete_value(self.backup_task_key)
+		self.enqueue_job(take_backup, "trial-backup")
+
+	@property
+	def backup_task_key(self) -> str:
+		"""The cache key of the Pilot task of the backup asked for last, or of its failure."""
+		return f"trial-backup-task:{self.site.name}"
+
+	def take_backup(self) -> None:
+		"""Ask Pilot for a backup of the site with its files, and keep its task for the console. A
+		sleeping server wakes for it, and a stopped server is started first."""
+		from central.integrations.pilot import queue_site_backup
+		from central.integrations.servers import start_server
+
+		if self.is_server_held_stopped():
+			start_server(self.site.server)
+		task_id = queue_site_backup(self.site.server, self.site.get_pilot_site_names())
+		frappe.cache.set_value(self.backup_task_key, task_id, expires_in_sec=BACKUP_TASK_SECONDS)
+
+	def get_backup_status(self) -> dict:
+		"""The newest backup of the ended trial's site, and whether the backup asked for last failed,
+		at Central or in Pilot. A server that is still waking up has no answer yet, so its backup
+		reads as None."""
+		from central.integrations.pilot import get_task, is_pilot_starting
+
+		task_id = frappe.cache.get_value(self.backup_task_key)
+		if task_id == BACKUP_FAILED:
+			return {"failed": True, "backup": None}
+
+		try:
+			if task_id and get_task(self.site.server, task_id)["status"] in FAILED_TASK_STATES:
+				return {"failed": True, "backup": None}
+			backup = self.get_latest_backup()
+		except (requests.ConnectionError, requests.Timeout):
+			backup = None
+		except requests.HTTPError as error:
+			if not is_pilot_starting(error.response):
+				raise
+			backup = None
+
+		return {"failed": False, "backup": backup}
+
+	def get_latest_backup(self) -> dict | None:
+		"""The newest backup of the ended trial's site: when it was taken, and its files."""
+		from central.integrations.pilot import get_latest_site_backup
+
+		if self.state != "Ended":
+			return None
+
+		backup = get_latest_site_backup(self.site.server, self.site.get_pilot_site_names())
+		if not backup:
+			return None
+
+		return {
+			"timestamp": backup["timestamp"],
+			"created_at": backup["created_at"],
+			"files": [
+				{
+					"file_id": file["filename"],
+					"kind": file["kind"],
+					# Central sends only the keys of the site config, so its size is not the file's.
+					"size_bytes": None if file["kind"] == "site_config" else file["size_bytes"],
+				}
+				for file in backup["files"]
+				if file["kind"] in DOWNLOADABLE_BACKUP_KINDS
+			],
+		}
+
+	def get_backup_file(self, timestamp: str, file_id: str) -> dict:
+		"""One file of the newest backup of the ended trial's site, or a not-found error."""
+		backup = self.get_latest_backup()
+		if not backup or backup["timestamp"] != timestamp:
+			frappe.throw(_("This backup is not available. Take a new backup."), frappe.DoesNotExistError)
+
+		for file in backup["files"]:
+			if file["file_id"] == file_id:
+				return file
+		frappe.throw(_("This file is not part of the backup."), frappe.DoesNotExistError)
+
+	def open_backup_file(self, timestamp: str, file_id: str) -> tuple[dict, requests.Response]:
+		"""One file of the newest backup of the ended trial's site, and its content as a stream.
+		The caller closes the response. For the site config file, it sends only
+		`get_encryption_keys` of it."""
+		from central.integrations.pilot import open_site_backup_file
+
+		file = self.get_backup_file(timestamp, file_id)
+		return file, open_site_backup_file(
+			self.site.server, self.site.get_pilot_site_names(), timestamp, file_id
+		)
+
+	def is_server_held_stopped(self) -> bool:
+		"""Whether the server is stopped, not asleep. Traffic does not wake it."""
+		server = frappe.get_doc("Virtual Machine", self.site.server)
+		return server.status == "Stopped" and not server.is_sleeping
 
 	def delete(self) -> None:
 		"""Close the trial once its server is terminated. Until then, ask for a terminate each day,
@@ -391,7 +571,7 @@ class Trial:
 			"can_keep": self.state == "Ended"
 			and has_payment_method
 			and can(frappe.session.user, self.site.team, "billing:manage"),
-			"held": self.state == "Active" and has_payment_method,
+			"held": self.is_waiting_for_payment and has_payment_method,
 			"ends_on": self.site.trial_ends_on,
 			"days_left": max(date_diff(self.site.trial_ends_on, nowdate()), 0),
 			"deletes_on": self.site.trial_deletes_on,
@@ -581,20 +761,46 @@ def finish_conversion(site: str) -> None:
 	Trial.load(site).finish_conversion()
 
 
-def stop_server(site: str) -> None:
-	"""Background job: see `Trial.stop_server`."""
-	Trial.load(site).stop_server()
+def get_encryption_keys(site_config: dict) -> dict:
+	"""The keys of a site config that a restore needs to read the site's encrypted passwords and
+	to open an encrypted backup. The database credentials stay out."""
+	return {key: site_config[key] for key in ENCRYPTION_CONFIG_KEYS if site_config.get(key)}
+
+
+def close_site(site: str) -> None:
+	"""Background job: see `Trial.close_site`."""
+	Trial.load(site).close_site()
+
+
+def open_extended_site(site: str) -> None:
+	"""Background job: see `Trial.open_extended_site`."""
+	Trial.load(site).open_extended_site()
+
+
+def take_backup(site: str) -> None:
+	"""Background job: see `Trial.take_backup`. A failure is logged on the Site, and the console
+	tells the customer."""
+	trial = Trial.load(site)
+	try:
+		trial.take_backup()
+	# This worker boundary keeps the reason where the operator looks, and tells the console.
+	except Exception:
+		trial.site.log_error(title="Trial backup failed")
+		frappe.cache.set_value(trial.backup_task_key, BACKUP_FAILED, expires_in_sec=BACKUP_TASK_SECONDS)
 
 
 def run_trials() -> None:
-	"""Daily job: run each open trial's step, and finish a conversion that failed or whose
-	server still runs its trial plan."""
+	"""Daily job: run each open trial's step, and finish a conversion that failed, whose site is
+	still closed, or whose server still runs its trial plan."""
 	today = getdate(nowdate())
 	open_trials = frappe.get_all(
 		"Site", filters={"trial_state": ["in", OPEN_STATES]}, pluck="name", order_by="creation asc"
 	)
 	failed_conversions = frappe.get_all(
-		"Site", filters={"trial_state": "Converted", "trial_error": ["is", "set"]}, pluck="name"
+		"Site",
+		filters={"trial_state": "Converted"},
+		or_filters={"trial_error": ["is", "set"], "trial_site_closed": 1},
+		pluck="name",
 	)
 	for name in dict.fromkeys(open_trials + failed_conversions + get_unmoved_conversions()):
 		try:
@@ -607,12 +813,15 @@ def run_trials() -> None:
 
 
 def convert_team(team: str) -> None:
-	"""Turn the team's active trials into paid sites, oldest first. An ended trial stays stopped
-	until the customer keeps it."""
+	"""Turn the team's trials that wait for payment into paid sites, oldest first. An ended trial
+	converts only when the customer chose a plan for it after it ended."""
 	for name in frappe.get_all(
-		"Site", filters={"team": team, "trial_state": "Active"}, pluck="name", order_by="creation asc"
+		"Site",
+		filters={"team": team, "trial_state": ["in", OPEN_STATES]},
+		pluck="name",
+		order_by="creation asc",
 	):
-		Trial.load(name, for_update=True).convert_within_limit()
+		Trial.load(name, for_update=True).convert_if_paid()
 
 
 def get_unmoved_conversions() -> list[str]:

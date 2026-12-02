@@ -33,10 +33,10 @@ A Team has paid when it has a Subscription, or an Invoice that is not Draft or C
 | Field | Where | Meaning |
 |---|---|---|
 | Trial Days | Central Settings (Trials tab), and Product | Days a trial site runs from when Central records it. A Product with 0 uses Central Settings. |
-| Trial Deletion Days | Central Settings (Trials tab), and Product | Days a stopped trial site is kept before its server is terminated. A Product with 0 uses Central Settings. |
+| Trial Deletion Days | Central Settings (Trials tab), and Product | Days an ended trial site stays closed before its server is terminated. A Product with 0 uses Central Settings. |
 | Trial Notice Days | Central Settings (Trials tab) | Days before the end date, and before the deletion date, that the warning email goes out. |
 
-Example: Central Settings has Trial Days 7 and Trial Deletion Days 7. Product `raven` has Trial Days 14. A Raven trial runs 14 days, stops, and is terminated 7 days later.
+Example: Central Settings has Trial Days 7 and Trial Deletion Days 7. Product `raven` has Trial Days 14. A Raven trial runs 14 days, closes, and is terminated 7 days later.
 
 ### Operation
 
@@ -48,7 +48,7 @@ A free-trial server also boots with a Grove key from the pool [AI Settings](../s
 |---|---|---|
 | Active | Central records the site and its creation request is a free trial | Sets Trial Ends On. When the Team added a payment method before Central recorded the site, the site converts at once. |
 | Converted | Central records the site and its creation request is not a free trial | Nothing. The site is not a trial. |
-| Ended | Trial Ends On is reached | Stops the server and sets Trial Deletes On. |
+| Ended | Trial Ends On is reached | Closes the site and sets Trial Deletes On. The server keeps running. See [Closed site](#closed-site). |
 | Deleted | The server is Terminated: on Trial Deletes On, or when the customer terminates it earlier | On Trial Deletes On, asks for a normal terminate action each day until the server is Terminated. A server with termination protection on is kept, and Trial Error says why. Sets the state when the server is Terminated, so the owner can start a new trial at once. |
 
 The `Trial` class in `central/signups/trial.py` owns these states. Every change goes through `Trial.move_to`, which refuses a change that its transition table does not allow. The daily job `central.signups.trial.run_trials` moves each site. It sends each email once and records the last one in Trial Last Notice.
@@ -59,17 +59,40 @@ The `Trial` class in `central/signups/trial.py` owns these states. Every change 
 | `trial_tips` | Once, on the Send on Day of the product's note, counted from the day the trial starts. Only for a product with a note for it. Not sent when a warning or a check-in email is due. |
 | `trial_check_in` | Once, on the Send on Day of the product's note. Only for a product with a note for it. Not sent when a warning is due. |
 | `trial_expiring` | Trial Notice Days before Trial Ends On, and again on the last day unless the Product has One Trial Ending Email on. |
-| `trial_ended` | When the stop job has stopped the server, not when the trial ends |
+| `trial_ended` | When the close job has closed the site, not when the trial ends |
 | `trial_deletion_soon` | Trial Notice Days before Trial Deletes On |
 | `trial_deleted` | When the server is terminated. Its button opens the signup page of the same product. |
 | `trial_converted` | When a payment method converts the trial |
 | `ai_key_handover_failed` | When the converted trial's AI key could not be handed to the team and is revoked. Its button opens the LLM page, where the team creates its own. |
 
-The `trial_expiring`, `trial_ended` and `trial_deletion_soon` emails link to the server's Upgrade dialog (`/servers/<server>?action=resize`). That dialog adds a payment method and, for an Ended trial, keeps the site. A payment method added on Billing does not keep an Ended trial.
+The `trial_expiring`, `trial_ended` and `trial_deletion_soon` emails link to the server's Upgrade dialog (`/servers/<server>?action=resize`). That dialog saves a plan and adds a payment method. For an Ended trial, the plan saved there is the choice to keep the site. See [Billing and conversion](#billing-and-conversion).
 
 A Product can add its own paragraph to each email and show its own logo and name. See [Product emails](doctype/product/SPEC.md#emails). These events are in the **Trial** notification category. A user can turn the email or the in-app notice for this category off in their notification settings. Each event goes to the Team members who hold `billing:view`.
 
-A trial server usually sleeps when idle, and Atlas does not stop a sleeping VM. To end a trial, Central starts the server and then stops it. An explicit stop keeps the VM down, so traffic does not wake it.
+### Closed site
+
+When a trial ends, Central closes its site and keeps the server. Central does two things:
+
+1. It calls Pilot as the bench and sets these keys in the site config:
+
+```json
+{"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
+```
+
+2. It routes each site label of the Site (`Site Domain`, Route Type Site) to `-` on the regional proxy (`SiteDomain.get_site_address`). The proxy then answers the site address itself, at once, with its unavailable page and a **Go to Frappe Cloud** link. No request reaches the server, so it stays asleep.
+
+Frappe refuses every web request to the site, including login, and stops its scheduler. This also covers the `site-` address that the region routes from its label, and a custom domain. Frappe v16 serves reads in maintenance mode by default, and a read-only site still refuses every login, so Central turns reads off too. The customer cannot change these keys, because Pilot refuses a site config change from a site token while the trial is open.
+
+The server is not stopped. It sleeps when idle, as every trial server does, so it costs the same as a stopped server. Operators keep SSH, the console and Pilot, and Central can take a backup of the site. See [Data download](#data-download).
+
+| Step | What Central does |
+|---|---|
+| Trial ends | Queues the close job. It sets the keys, sets Trial Site Closed, routes the site labels to `-` and sends `trial_ended`. On failure it sets Trial Error, and the daily job closes the site again. A failed route stays on its Site Domain, and `retry_failed` sends it again. |
+| Trial converts | The conversion job removes both keys, clears Trial Site Closed and routes the site labels to the server again, before the server moves to its paid plan. On failure it sets Trial Error, and the daily job tries again. |
+| Operator extends an ended trial | Queues a job that removes both keys, clears Trial Site Closed and routes the site labels to the server again. The daily job tries again while the field is set. |
+| Trial Deletes On | Terminates the server, as for every trial. |
+
+When the server of an Ended trial is stopped, not asleep, the close job starts it first, because Pilot answers only on a running server. The server then sleeps when idle. When an Ended trial with a stopped server is extended before it is closed, Central starts its server.
 
 A free trial server is burstable. It can always use the Trial Baseline CPU from Central Settings and can burst to its full CPU, averaged over the Trial CPU Window. The region places the server by its baseline, so trials take less host capacity. A Trial Baseline CPU of 0 gives the full CPU. The setting applies only to new trial servers.
 
@@ -79,7 +102,7 @@ A free trial server is burstable. It can always use the Trial Baseline CPU from 
 |---|---|
 | A trial site from the signup flow, Team that has no payment method and has never paid | The Team's owner has fewer open trial sites (Active or Ended), pending trial site creations, and provisioned trial servers whose site Central has not recorded yet, across all the owner's Teams, than Central Settings, Trial Servers Limit. A new Team gives no new trials. No credit is needed. Otherwise Central refuses with `TRIAL_IN_PROGRESS`, which names the open trial. |
 | Any other server | A Team with an overdue invoice, or a subscription that is Past Due or Suspended, is refused with `PAYMENT_OVERDUE`. Otherwise credit covers the server's monthly rate, or the billing profile is complete and the Team has an active payment method, or the Team pays by Manual Checkout and has already paid one invoice by gateway. Otherwise Central refuses with `PAYMENT_METHOD_REQUIRED`. With Central Settings, Require Payment Method for Servers off, a complete billing profile is enough. |
-| Start an Ended trial's server | Refused. The Team adds a payment method and then chooses Keep this site, which converts the trial and starts the server. |
+| Start an Ended trial's server | Refused. The Team chooses a plan and adds a payment method in the Upgrade dialog, which converts the trial and starts the server. |
 | Resize a trial server | Not done. A trial server has no subscription. On an open trial, `central.api.servers.resize_server` (which also needs `billing:manage`) and `billing_api.change_plan` keep the plan in Conversion Plan on the Site and resize nothing. The plan must be one of the trial's plan choices. `get_composed_config` returns `trial` and `trial_plans`. |
 
 ### Signup with an open trial
@@ -128,21 +151,21 @@ A team with a locked server also gets no LLM and no object storage, because both
 
 ### Console
 
-`central.billing.api.dashboard.account.get_billing_profile` returns `payment_method_required` and `welcome_credit` (`amount`, `currency`, `validity_days`, or null when the owner already had it). It also returns `open_trial`: the team's own oldest open trial (`state`, `server`, `product`, `product_title`, `plan`), or null. `server` is null for a caller without `server:view`. The Billing page and the onboarding payment step show it: an Active trial converts when the payment method is added, and an Ended trial is kept only from the Upgrade dialog. An internal Team never needs a payment method. When a payment method is required, the New Server page shows a note and disables Create. Its **Add payment method** button opens the billing details dialog when they are missing, then the payment method dialog, on the same page. The welcome credit offer needs a billing currency, and the currency comes from the country (India pays in INR, every other country in USD). So the onboarding payment step asks for the billing country first and saves it to the billing profile. It fills India when the browser time zone is in India. It then names the welcome credit in that currency, says that adding a payment method does not charge it, and opens the same two dialogs, with the country already filled. On Billing, the main action for a new team is **Add card**. **Add credit** on the Wallet row tops up the prepaid wallet.
+`central.billing.api.dashboard.account.get_billing_profile` returns `payment_method_required` and `welcome_credit` (`amount`, `currency`, `validity_days`, or null when the owner already had it). It also returns `open_trial`: the team's own oldest open trial (`state`, `server`, `site`, `deletes_on`, `product`, `product_title`, `plan`), or null. `server` and `site` are null for a caller without `server:view`. The Servers page, the Billing page and the onboarding payment step show it: an Active trial converts when the payment method is added. For an Ended trial, **Keep this site** opens the Upgrade dialog, and **Download my data** opens the data download dialog. An internal Team never needs a payment method. When a payment method is required, the New Server page shows a note and disables Create. Its **Add payment method** button opens the billing details dialog when they are missing, then the payment method dialog, on the same page. The welcome credit offer needs a billing currency, and the currency comes from the country (India pays in INR, every other country in USD). So the onboarding payment step asks for the billing country first and saves it to the billing profile. It fills India when the browser time zone is in India. It then names the welcome credit in that currency, says that adding a payment method does not charge it, and opens the same two dialogs, with the country already filled. On Billing, the main action for a new team is **Add card**. **Add credit** on the Wallet row tops up the prepaid wallet.
 
 ### Billing and conversion
 
 A trial server has no subscription, so a trial creates no invoice. Central decides once, when the signup sends its creation request, whether the site is a free trial. It stores the answer in Free Trial on the Resource Action. Every later step reads that value and does not check the payment method again, so a card added or removed during creation does not change it. The daily backfill of missing subscriptions skips these servers too.
 
-When a payment method of the Team becomes active, every Active trial site of the Team becomes Converted. An Ended trial stays Ended and stopped, so a card added for one product does not start and bill a site the customer left. To keep an Ended trial, a member with `billing:manage` chooses **Keep this site** in the console resize dialog (`central.api.servers.keep_trial_site`). It converts that one site and starts its server. Its deletion date applies until then.
+When a payment method of the Team becomes active, every trial of the Team that waits for payment becomes Converted (`Trial.is_waiting_for_payment`): each Active trial, and each Ended trial whose Conversion Plan is set. The end of a trial clears its Conversion Plan, so on an Ended trial it is set only when a member with `billing:manage` chose a plan after the end, in the Upgrade dialog or the in-app billing panel. That choice keeps the site. An Ended trial with no plan chosen stays Ended and closed, so a card added for one product does not open and bill a site the customer left. When the Team already has an active payment method, choosing the plan converts the trial at once. Its deletion date applies until then.
 
-Central converts the Active trials one at a time, oldest first. Each one must fit the Team's spending limit: the trust-tier cap minus the monthly rate of its running subscriptions and of its converted trials whose servers are not terminated and have no subscription yet. The check runs under a lock on the Team, so two conversions cannot use the same part of the limit. A trial whose plan does not fit stays Active, with the reason in Trial Error, and the console says that the plan is above the spending limit. The daily job goes through open trials oldest first and converts it once the limit is raised. Keep this site applies the same check.
+Central converts the trials one at a time, oldest first. Each one must fit the Team's spending limit: the trust-tier cap minus the monthly rate of its running subscriptions and of its converted trials whose servers are not terminated and have no subscription yet. The check runs under a lock on the Team, so two conversions cannot use the same part of the limit. A trial whose plan does not fit stays Active or Ended, with the reason in Trial Error, and the console says that the plan is above the spending limit. The daily job goes through open trials oldest first and converts it once the limit is raised.
 
 A site becomes Converted in these steps:
 
 1. Central records Trial Cost: the server's plan's monthly rate, divided by 30, for each day since Central recorded the site.
 2. A running or sleeping server gets its subscription now. A stopped server gets it when it starts. A server on a trial plan gets it when it runs its paid plan, so the trial plan is never billed. Until then, `get_composed_config` returns `starting`, and the console resize dialog says the server is moving to its paid plan and checks again.
-3. A background job moves a server on a trial plan to its paid plan with a normal resize, which also turns idle sleep and CPU burst off and starts the server. The resize has no subscription to re-lock, so the server opens its subscription on the paid plan when the resize is done. For a server on any other plan, the job turns idle sleep and CPU burst off in Atlas, and starts the server when it is Stopped. When the team pays while the trial's stop job runs, the stop job queues this job again, so the server does not stay stopped. When a resize of the server is pending, the job writes a Trial Error and stops, because both jobs change the server's power. The daily job sends the conversion again.
+3. A background job moves a server on a trial plan to its paid plan with a normal resize, which also turns idle sleep and CPU burst off and starts the server. The resize has no subscription to re-lock, so the server opens its subscription on the paid plan when the resize is done. Before either step, the job opens a site that the trial closed. For a server on any other plan, the job turns idle sleep and CPU burst off in Atlas, and starts the server when it is Stopped. When the team pays while the trial's close job runs, the close job queues this job again, so the site does not stay closed. When a resize of the server is pending, the job writes a Trial Error and stops, because both jobs change the server's power. The daily job sends the conversion again.
 
 A plan marked Available on Trial is a trial plan. Only a free trial site starts on one, and every paid plan list leaves it out (`get_server_plans`). A trial on a trial plan converts onto a paid plan: the Site's Conversion Plan, which the customer picks in the in-app billing panel or the console Upgrade dialog, or else the cheapest plan in the trial's plan choices (`Trial.get_conversion_plan`). The plan choices are the paid plans that the team may resize to, no smaller than the trial plan, cheapest first (`Trial.get_plan_choices`). A trial on any other plan converts on it.
 
@@ -154,11 +177,11 @@ A Deleted trial is not converted, because its server is gone. Its Trial Cost run
 
 ### Upgrade dialog
 
-The console's Upgrade dialog on a trial server lists the trial's plan choices with their monthly rates, with the Conversion Plan or the cheapest one selected. **Add payment method**, **Keep this site** and, for a held trial, **Use this plan** first save the selected plan. After the payment method is added, the dialog checks the trial again every 5 seconds for 2 minutes. While the server moves to its paid plan, the dialog says so. An Ended trial is only kept: **Keep this site** moves the server to the selected plan and starts it.
+The console's Upgrade dialog on a trial server is titled **Keep your site** for an Ended trial and **Upgrade from free trial** otherwise, also while the converted server moves to its paid plan and right after. It lists the trial's plan choices with their monthly rates, with the Conversion Plan or the cheapest one selected. **Add payment method**, **Keep this site** and, for a held trial, **Use this plan** save the selected plan. With an active payment method, saving the plan converts the trial. **Keep this site** shows on an Ended trial when the Team has an active payment method. After the payment method is added, the dialog checks the trial again every 5 seconds for 2 minutes. The trial converts when the payment method becomes active, also when the customer has closed the dialog. While the server moves to its paid plan, the dialog says so. When the move is done, it says that the site is open again and offers **Open my site**, which signs the customer in to the site.
 
 ### In-app status
 
-`central.billing.api.billing_api.get_billing_summary` returns `trial` for the site on the calling server: `state` (Active or Ended), `can_keep` (Ended, the Team has an active payment method, and the caller has `billing:manage`), `held` (Active, and the Team has an active payment method, so the spending limit holds it), `ends_on`, `days_left`, `deletes_on` and `plan`. `plan` is the plan the site converts to: `name`, `title`, `monthly_rate` (the plan's catalog rate in the team's currency and the server's region, which the subscription charges) and `currency`, or null when the site has no creation request. `trial` is null when the site has no open trial. The in-app billing panel also reads these values:
+`central.billing.api.billing_api.get_billing_summary` returns `trial` for the site on the calling server: `state` (Active or Ended), `can_keep` (Ended, the Team has an active payment method, and the caller has `billing:manage`), `held` (the trial waits for payment and the Team has an active payment method, so the spending limit holds it), `ends_on`, `days_left`, `deletes_on` and `plan`. `plan` is the plan the site converts to: `name`, `title`, `monthly_rate` (the plan's catalog rate in the team's currency and the server's region, which the subscription charges) and `currency`, or null when the site has no creation request. `trial` is null when the site has no open trial. The in-app billing panel also reads these values:
 
 | Value | Meaning |
 |---|---|
@@ -166,13 +189,25 @@ The console's Upgrade dialog on a trial server lists the trial's plan choices wi
 | `get_plan_options` on an open trial | The trial's plan choices, cheapest first. `selected` is the plan that the site converts to. |
 | `change_plan` on an open trial | Keeps the chosen plan in Conversion Plan. It resizes nothing. | On a server with several sites, the caller passes `site`, the Site's name. Without it, Central refuses the call.
 
+### Data download
+
+A member with `server:snapshot` can download the data of an Ended trial's site from the console. Central takes the backup as the bench, so the trial lock in Pilot does not refuse it. The customer cannot take one with a site token.
+
+| Route in `central.api.sites` | What it does |
+|---|---|
+| `backup_trial_site(name)` | Queues a job that asks Pilot for a backup of the site with its files. A sleeping server wakes for it. A stopped server is started first. The job keeps the Pilot task for one hour, so `get_trial_site_backup` can say when it failed. A failure is an Error Log on the Site. |
+| `get_trial_site_backup(name)` | `failed`: whether the backup last asked for failed, at Central or in Pilot. `backup`: the newest backup (`timestamp`, `created_at` and `files` with `file_id`, `kind`, `size_bytes`), or null. A server that is still waking up gives null. |
+| `download_trial_site_backup(name, timestamp, file_id)` | Streams one file of the newest backup from the server through Central, because the trial has no bucket to sign a link for. For the site config file, it sends the file under its own name with only `encryption_key` and `backup_encryption_key`, so `bench restore` and a restore from files accept it. |
+
+The backup offers the database, the public files, the private files and the config. A restore needs `encryption_key` to read the site's encrypted passwords, such as email account passwords and API secrets, and `backup_encryption_key` to open an encrypted backup. The config holds only these keys. The full site config file also holds the server's database credentials, which Pilot keeps from a trial, and the keys that close the site, which would close a restored site too. The backup stays on the server, so it is deleted with the server on Trial Deletes On. The console dialog asks for the backup, checks every 5 seconds for up to 10 minutes, and then shows a download button for each file. It stops at once when the backup fails.
+
 ### Desk
 
-On a Site with an open trial, a System Manager has a **Trial** menu: **Extend Trial** adds days and starts an Ended trial again, with the AI key it still holds, **End Trial Now** ends an Active trial today and stops its server (its AI key stays until its days pass or the server is terminated), and **Retry Trial Step** runs today's step again after a Trial Error. On a Converted site, it sends the conversion job again. Each action leaves a comment on the Site. A trial that converts hands its AI key to the team at Grove in the background, best effort: three attempts, then the AI Trial Key record and the Site say it failed, the key is revoked and the team creates its own. The **Trial Sites** report counts trial sites and their cost by product, month and state.
+On a Site with an open trial, a System Manager has a **Trial** menu: **Extend Trial** adds days and opens an Ended trial's site again, with the AI key it still holds, **End Trial Now** ends an Active trial today and closes its site (its AI key stays until its days pass or the server is terminated), and **Retry Trial Step** runs today's step again after a Trial Error. On a Converted site, it sends the conversion job again. Each action leaves a comment on the Site. A trial that converts hands its AI key to the team at Grove in the background, best effort: three attempts, then the AI Trial Key record and the Site say it failed, the key is revoked and the team creates its own. The **Trial Sites** report counts trial sites and their cost by product, month and state.
 
 ### Failure
 
-When a stop, a terminate, or the conversion job fails, Central writes the reason in Trial Error on the Site and an Error Log, and the daily job tries again the next day. The daily job includes Converted sites that have a Trial Error. While a trial is Ended and its server is not Stopped, the daily job sends the stop again.
+When a close, an open, a terminate, or the conversion job fails, Central writes the reason in Trial Error on the Site and an Error Log, and the daily job tries again the next day. The daily job includes Converted sites that have a Trial Error or Trial Site Closed. While a trial is Ended and its site is not closed, the daily job sends the close again.
 
 ### Operator alerts
 

@@ -1,7 +1,11 @@
+import json
+
 import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.utils.translations import _lt
+from werkzeug.utils import secure_filename
+from werkzeug.wrappers import Response
 
 from central.errors import handle_resource_operation
 from central.iam import can
@@ -14,6 +18,8 @@ from central.infrastructure.doctype.site.site import Site
 from central.integrations.pilot import PilotLoginPending, is_site_reachable
 from central.signups.journey import ACTION_FIELDS, SetupJourney
 from central.utils.guards import require_capability
+
+BACKUP_CHUNK_BYTES = 1024 * 1024
 
 
 @frappe.whitelist(methods=["GET"])
@@ -249,6 +255,53 @@ def terminate_site(name: str) -> dict:
 	site = authorized_site(name, "server:terminate")
 
 	return submit_command("terminate", site.team, site.server)
+
+
+@frappe.whitelist(methods=["POST"])
+# Each backup wakes the server and copies the whole site.
+@rate_limit(key="name", limit=6, seconds=60 * 60, ip_based=False)
+def backup_trial_site(name: str) -> dict:
+	"""Take a backup of an ended trial's site, for its team to download. Gated on
+	`server:snapshot`. `get_trial_site_backup` shows it once it is taken, or that it failed."""
+	from central.signups.trial import Trial
+
+	Trial(authorized_site(name, "server:snapshot")).queue_backup()
+	return {"queued": True}
+
+
+@frappe.whitelist(methods=["GET"])
+def get_trial_site_backup(name: str) -> dict:
+	"""The newest backup of an ended trial's site, and whether the backup last asked for failed.
+	Gated on `server:snapshot`."""
+	from central.signups.trial import Trial
+
+	return Trial(authorized_site(name, "server:snapshot")).get_backup_status()
+
+
+@frappe.whitelist(methods=["GET"])
+def download_trial_site_backup(name: str, timestamp: str, file_id: str) -> Response:
+	"""Send one backup file of an ended trial's site to the browser. Central streams it from the
+	server, because the trial has no bucket to sign a link for. For the site config file, it sends
+	the config that a restore needs: only the encryption keys. Gated on `server:snapshot`."""
+	from central.signups.trial import Trial, get_encryption_keys
+
+	file, upstream = Trial(authorized_site(name, "server:snapshot")).open_backup_file(timestamp, file_id)
+	headers = {"Content-Disposition": f'attachment; filename="{secure_filename(file_id)}"'}
+	if file["kind"] == "site_config":
+		with upstream:
+			keys = get_encryption_keys(upstream.json())
+		return Response(json.dumps(keys, indent=1), content_type="application/json", headers=headers)
+
+	response = Response(
+		upstream.iter_content(BACKUP_CHUNK_BYTES),
+		content_type="application/octet-stream",
+		headers=headers,
+		direct_passthrough=True,
+	)
+	if length := upstream.headers.get("Content-Length"):
+		response.headers["Content-Length"] = length
+	response.call_on_close(upstream.close)
+	return response
 
 
 def site_state(

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable
 from urllib.parse import quote, urlparse
 
 import frappe
@@ -288,21 +289,68 @@ def rename_site(
 
 
 def get_site_apps(server: str, site_names: list[str]) -> tuple[str, list[str]]:
-	"""The bench's name for the site, and the apps active on it. The bench may know the site by
-	any of `site_names`, so each is tried in order."""
+	"""The bench's name for the site, and the apps active on it."""
 	base_url = _expected_gateway_url(frappe.get_doc("Virtual Machine", server))
+	site, result = call_pilot_site(
+		site_names, lambda site: _request_pilot("GET", server, base_url, f"/api/v1/sites/{site}/apps")
+	)
+	return site, [app["name"] for app in result.get("apps", [])]
+
+
+def call_pilot_site[T](site_names: list[str], request: Callable[[str], T]) -> tuple[str, T]:
+	"""Run `request` with the URL-quoted site name, and return the name that answered with the
+	result. The bench may know the site by any of `site_names`, so each is tried in order."""
 	for site in site_names:
 		try:
-			result = _request_pilot("GET", server, base_url, f"/api/v1/sites/{quote(site, safe='')}/apps")
+			return site, request(quote(site, safe=""))
 		except requests.HTTPError as error:
 			# Before its rename lands, the bench knows the site only by its image name.
 			if error.response is not None and error.response.status_code == 404 and site != site_names[-1]:
 				continue
 			raise
 
-		return site, [app["name"] for app in result.get("apps", [])]
-
 	frappe.throw(_("The site has no name that its server knows."))
+
+
+def update_site_configuration(server: str, site_names: list[str], values: dict) -> None:
+	"""Merge `values` into the site's config, as the bench. A None value removes the key. A sleeping
+	server wakes."""
+	call_pilot_site(
+		site_names,
+		lambda site: write_pilot_when_awake(server, "PATCH", f"/api/v1/sites/{site}/configuration", values),
+	)
+
+
+def queue_site_backup(server: str, site_names: list[str]) -> str:
+	"""Queue a backup of the site with its files, as the bench, which a free trial's lock does not
+	refuse. Returns the Pilot task. A sleeping server wakes."""
+	_site, task = call_pilot_site(
+		site_names, lambda site: write_pilot_when_awake(server, "POST", f"/api/v1/sites/{site}/backups")
+	)
+	return task["task_id"]
+
+
+def get_latest_site_backup(server: str, site_names: list[str]) -> dict | None:
+	"""The site's newest backup with its files, or None."""
+	_site, backups = call_pilot_site(
+		site_names, lambda site: read_pilot(server, f"/api/v1/sites/{site}/backups", {"limit": 1})
+	)
+	return backups[0] if backups else None
+
+
+def open_site_backup_file(
+	server: str, site_names: list[str], timestamp: str, file_id: str
+) -> requests.Response:
+	"""Stream one backup file of the site from the bench. The caller closes the response."""
+	base_url = _expected_gateway_url(frappe.get_doc("Virtual Machine", server))
+	backup = f"{quote(timestamp, safe='')}/files/{quote(file_id, safe='')}"
+	_site, response = call_pilot_site(
+		site_names,
+		lambda site: _send_pilot_request(
+			"GET", server, base_url, f"/api/v1/sites/{site}/backups/{backup}/content", stream=True
+		),
+	)
+	return response
 
 
 def install_site_app(server: str, site: str, app: str) -> dict:
@@ -387,6 +435,22 @@ def _request_pilot(
 	params: dict | None = None,
 ) -> dict | list | str:
 	"""Call a server's pilot as the bench, with a token for its own audience."""
+	response = _send_pilot_request(method, server, base_url, path, payload, params)
+	if response.headers.get("Content-Type", "").startswith("text/plain"):
+		return response.text
+	return response.json()
+
+
+def _send_pilot_request(
+	method: str,
+	server: str,
+	base_url: str,
+	path: str,
+	payload: dict | None = None,
+	params: dict | None = None,
+	stream: bool = False,
+) -> requests.Response:
+	"""Send one request to a server's pilot as the bench. Raises on an error status."""
 	audience_id = frappe.db.get_value(
 		"Pilot Credential", {"server": server, "status": "Active"}, "audience_id"
 	)
@@ -401,12 +465,10 @@ def _request_pilot(
 		params=params,
 		timeout=PILOT_TASK_TIMEOUT_SECONDS,
 		allow_redirects=False,
+		stream=stream,
 	)
 	response.raise_for_status()
-
-	if response.headers.get("Content-Type", "").startswith("text/plain"):
-		return response.text
-	return response.json()
+	return response
 
 
 def _gateway_url(value: str) -> str:

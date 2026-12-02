@@ -2,6 +2,7 @@
 import { Alert, Button, Spinner, TabButtons, Tooltip } from 'frappe-ui'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import TrialBillingBanner from '@/components/billing/TrialBillingBanner.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import TranslatedText from '@/components/common/TranslatedText.vue'
 import MapHealthStrips from '@/components/servers/MapHealthStrips.vue'
@@ -157,11 +158,21 @@ useServerLink(
 	},
 )
 
+// The trial banner names the server; its row opens the same Upgrade dialog as the row action.
+function upgradeTrialServer(name: string): void {
+	const server = servers.value.find((row) => row.name === name)
+	if (server) openResize(server)
+}
+
 const loadServersErrorTitle = __("Couldn't load your servers")
 </script>
 
 <template>
 	<div class="flex h-full flex-col">
+		<div v-if="activeTeam" class="px-3 pt-3 empty:hidden md:px-4 md:pt-4">
+			<TrialBillingBanner ended-only @upgrade="upgradeTrialServer" />
+		</div>
+
 		<Teleport defer to="#header-actions">
 			<TabButtons
 				v-if="activeTeam && !isFleetEmpty"

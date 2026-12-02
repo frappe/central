@@ -87,7 +87,7 @@ const description = computed(() => {
 	if (kind.value === 'setting-up')
 		return 'Your free trial includes one site. Wait for it to finish, then add more apps to it.'
 	if (kind.value === 'ended')
-		return `${address.value} is stopped. Upgrade before ${deletesOn} to keep it, or delete it to start a new free trial.`
+		return `${address.value} is closed. Upgrade before ${deletesOn} to keep it, or delete it to start a new free trial.`
 	if (kind.value === 'open')
 		return `${address.value} is your free ${props.trial.product_title} site until ${endsOn}.`
 	if (step.value === 'installing')

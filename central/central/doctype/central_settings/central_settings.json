@@ -473,7 +473,7 @@
    "label": "Trials"
   },
   {
-   "description": "A trial runs for Trial Days, then stops. After Trial Deletion Days, its server is terminated. Upgrading keeps the site.",
+   "description": "A trial runs for Trial Days, then its site closes. After Trial Deletion Days, its server is terminated. Upgrading keeps the site.",
    "fieldname": "trial_clock_section",
    "fieldtype": "Section Break",
    "label": "Trial Period"
@@ -488,7 +488,7 @@
   },
   {
    "default": "7",
-   "description": "Days a stopped trial is kept before its server is terminated. A Product can override it.",
+   "description": "Days an ended trial site stays closed before its server is terminated. A Product can override it.",
    "fieldname": "trial_deletion_days",
    "fieldtype": "Int",
    "label": "Trial Deletion Days",
