@@ -627,6 +627,19 @@ class VirtualMachine(SystemRecord):
 		from central.integrations.ssh_keys import replace_server_ssh_keys
 		from central.resource_actions import resolve_team_ssh_keys
 
+		current = {row.team_ssh_key for row in self.ssh_keys}
+		changed = current.symmetric_difference(key_names)
+		if changed:
+			# get_all, so a key the caller cannot read still counts as another member's key.
+			creators = frappe.get_all("Team SSH Key", filters={"name": ["in", list(changed)]}, pluck="owner")
+			if any(creator != frappe.session.user for creator in creators) and not can(
+				frappe.session.user, self.team, "team:manage_members"
+			):
+				frappe.throw(
+					_("You can add or remove only your own SSH keys. Ask a team admin to change other keys."),
+					frappe.PermissionError,
+				)
+
 		replace_server_ssh_keys(self, key_names, resolve_team_ssh_keys(self.team, key_names))
 
 	@requires_server_access
