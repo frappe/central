@@ -5,6 +5,7 @@ import TrialBackupDialog from '@/components/servers/TrialBackupDialog.vue'
 import { useBillingSetup } from '@/composables/useBillingSetup'
 import { useCapabilities } from '@/composables/useCapabilities'
 import { formatDate, money } from '@/lib/format'
+import { __ } from '@/lib/translate'
 
 interface Props {
 	/** Off inside a dialog, which cannot open the Upgrade dialog over itself. */
@@ -51,15 +52,21 @@ const title = computed(() =>
 		: 'Your account is on a free trial',
 )
 
-const deletionText = computed(() =>
+const endedText = computed(() =>
 	trial.value?.deletes_on
-		? `is deleted on ${formatDate(trial.value.deletes_on)}`
-		: 'will be deleted',
+		? __(
+				'{0} is closed and is deleted on {1}. To keep it, choose a plan and add a payment method, and it opens again. You can also download its data.',
+				[siteName.value, formatDate(trial.value.deletes_on)],
+			)
+		: __(
+				'{0} is closed and will be deleted. To keep it, choose a plan and add a payment method, and it opens again. You can also download its data.',
+				[siteName.value],
+			),
 )
 
 const description = computed(() =>
 	isEnded.value
-		? `${siteName.value} is closed and ${deletionText.value}. To keep it, choose a plan and add a payment method, and it opens again. You can also download its data.`
+		? endedText.value
 		: `Adding a payment method ends the free trial today. ${siteName.value} moves to ${planText.value}, and billing starts.`,
 )
 
@@ -69,7 +76,10 @@ const downloadAction = computed(() => {
 	if (!action.value || !isEnded.value || !site || !canSnapshotServer.value)
 		return undefined
 
-	return { label: 'Download my data', onClick: () => (backupSite.value = site) }
+	return {
+		label: __('Download my data'),
+		onClick: () => (backupSite.value = site),
+	}
 })
 
 const action = computed(() => {

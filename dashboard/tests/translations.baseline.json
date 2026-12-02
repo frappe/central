@@ -31,7 +31,7 @@
 	"src/components/billing/StopAllServersRow.vue": 8,
 	"src/components/billing/SubscriptionRowActions.vue": 5,
 	"src/components/billing/TiersPanel.vue": 15,
-	"src/components/billing/TrialBillingBanner.vue": 8,
+	"src/components/billing/TrialBillingBanner.vue": 7,
 	"src/components/billing/WalletHistoryPanel.vue": 6,
 	"src/components/common/ConfirmDialog.vue": 4,
 	"src/components/common/CopyButton.vue": 2,
