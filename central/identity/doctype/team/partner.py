@@ -6,7 +6,15 @@ import frappe
 import jwt
 from frappe import _
 from frappe.query_builder.functions import GroupConcat
-from frappe.utils import add_days, flt, now_datetime, validate_email_address
+from frappe.utils import (
+	add_days,
+	flt,
+	get_first_day,
+	get_last_day,
+	getdate,
+	now_datetime,
+	validate_email_address,
+)
 from frappe.utils.verified_command import get_secret
 
 from central.errors import PartnersDisabledError
@@ -19,6 +27,9 @@ PARTNER_CODE_DIGITS = 5
 PARTNER_CODE_ATTEMPTS = 10
 # The audience keeps a registration token from passing as any other token signed with the site secret.
 REGISTRATION_AUDIENCE = "central:partner-registration"
+# The partner's Customer page shows this many of the customer's latest invoices.
+RECENT_INVOICE_COUNT = 3
+FAILING_PAYMENT_STATUSES = ("Paused", "Expired", "Failed")
 
 
 def generate_partner_code(team_name: str) -> str:
@@ -224,6 +235,77 @@ def get_customer_hosting(teams: list[str]) -> dict[str, dict]:
 		)
 
 	return hosting
+
+
+def get_customer_billing(team: str, include_payment: bool = True) -> dict:
+	"""For the partner's Customer page: this month's consumption, the last invoices, and the
+	payment method's type and health. It holds no card or billing details, because a partner has
+	no `billing:view` on its customer."""
+	billing = {"consumption": _get_month_consumption(team), "invoices": _get_recent_invoices(team)}
+	if include_payment:
+		billing["payment"] = _get_payment_health(team)
+	return billing
+
+
+def _get_month_consumption(team: str) -> dict:
+	"""The same projection as the customer's forecast, before tax, grouped by what is billed."""
+	from central.billing.api.dashboard._shared import _describe_line
+	from central.billing.projection import engine
+
+	today = getdate()
+	month_start, month_end = get_first_day(today), get_last_day(today)
+	invoice = (
+		engine.project(team, month_start, month_end, today=today, mode="Optimistic", guarded=False)["invoice"]
+		or {}
+	)
+
+	breakdown: dict[str, float] = {}
+	for line in invoice.get("lines") or []:
+		row = _describe_line(team, frappe._dict(line))
+		label = _("Servers") if row["kind"] == "Plan" else row["item"]
+		breakdown[label] = breakdown.get(label, 0) + flt(row["amount"])
+
+	return {
+		"period_end": str(month_end),
+		"so_far": flt(invoice.get("measured")),
+		"forecast": flt(invoice.get("subtotal")),
+		"breakdown": [
+			{"label": label, "amount": amount}
+			for label, amount in sorted(breakdown.items(), key=lambda item: -item[1])
+		],
+	}
+
+
+def _get_recent_invoices(team: str) -> list[dict]:
+	# The partner has no read permission on its customer's invoices. The route checked that the
+	# caller acts for the customer's partner, and the team filter keeps the read to that customer.
+	return frappe.get_all(
+		"Invoice",
+		filters={"team": team, "due_date": ("is", "set"), "status": ("!=", "Cancelled")},
+		fields=["name", "period_start", "period_end", "subtotal", "currency", "status"],
+		order_by="period_start desc",
+		limit=RECENT_INVOICE_COUNT,
+	)
+
+
+def _get_payment_health(team: str) -> dict:
+	"""The default payment method's type, and whether it works: OK, Needs attention, or none."""
+	method = frappe.db.get_value(
+		"Payment Method",
+		{"team": team, "status": ("!=", "Cancelled")},
+		["method_type", "status", "reauth_required", "failed_attempts"],
+		order_by="is_default desc, modified desc",
+		as_dict=True,
+	)
+	if not method:
+		return {"method_type": None, "health": "No payment method"}
+
+	is_failing = method.status in FAILING_PAYMENT_STATUSES or method.reauth_required or method.failed_attempts
+	has_overdue = frappe.db.exists("Invoice", {"team": team, "status": "Overdue"})
+	return {
+		"method_type": method.method_type,
+		"health": "Needs attention" if is_failing or has_overdue else "OK",
+	}
 
 
 def _get_servers_with_sites(teams: list[str]) -> list[frappe._dict]:

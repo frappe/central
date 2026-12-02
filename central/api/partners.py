@@ -1,4 +1,5 @@
 import frappe
+from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.utils.translations import _lt
 
@@ -6,6 +7,7 @@ from central.billing.doctype.billing_profile.billing_profile import get_team_cur
 from central.iam import PARTNER_CAPABILITY, can
 from central.identity.doctype.team.partner import (
 	complete_registration,
+	get_customer_billing,
 	get_customer_hosting,
 	get_registration_summary,
 )
@@ -65,15 +67,26 @@ def add_partner(team: str, code: str, reference: str | None = None) -> dict:
 @require_capability("team:manage_partners", MANAGE_PARTNERS_REFUSAL)
 def get_team_partner(team: str) -> dict | None:
 	"""The customer team's Active partner link, or None. `partner_currency` is the currency the
-	partner pays in, which the customer sees before asking the partner to pay."""
-	links = frappe.get_list(
-		"Partner Link", filters={"customer_team": team, "status": "Active"}, fields=LINK_FIELDS, limit=1
-	)
+	partner pays in, which the customer sees before asking the partner to pay. The customer also
+	sees whom to contact, and how much of the spending limit is in use."""
+	links = frappe.get_list("Partner Link", filters={"customer_team": team, "status": "Active"}, limit=1)
 	if not links:
 		return None
 
-	summary = summarize_links(links)[0]
-	return {**summary, "partner_currency": get_team_currency(summary["partner_team"])}
+	link = frappe.get_doc("Partner Link", links[0].name)
+	summary = link.get_summary()
+	return {
+		**summary,
+		"partner_currency": get_team_currency(summary["partner_team"]),
+		"partner_contact": _get_partner_contact(summary["partner_team"]),
+		"spending_limit_used": link.get_spending_limit_used(),
+	}
+
+
+def _get_partner_contact(partner_team: str) -> dict:
+	"""The partner team's owner, whom the customer contacts."""
+	owner = frappe.db.get_value("Team", partner_team, "owner_user")
+	return {"name": frappe.utils.get_fullname(owner), "email": owner}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -164,3 +177,26 @@ def get_partner_requests(link: str) -> list[dict]:
 		fields=REQUEST_FIELDS,
 		order_by="requested_on desc",
 	)
+
+
+@frappe.whitelist(methods=["GET"])
+def get_customer_summary(link: str) -> dict:
+	"""One customer of the caller's partner team: its servers, this month's consumption, its last
+	invoices, its payment health while it pays, the spending limit, and the requests."""
+	doc = frappe.get_doc("Partner Link", link)
+	user = frappe.session.user
+	if not (
+		can(user, doc.partner_team, "team:manage_partners") or can(user, doc.partner_team, PARTNER_CAPABILITY)
+	):
+		frappe.throw(str(CUSTOMERS_REFUSAL), frappe.PermissionError)
+	if doc.status != "Active":
+		frappe.throw(_("This partner link has ended. You no longer see this customer."))
+
+	team = doc.customer_team
+	return {
+		**doc.get_summary(),
+		**get_customer_hosting([team])[team],
+		**get_customer_billing(team, include_payment=not doc.has_partner_limit),
+		"spending_limit_used": doc.get_spending_limit_used(),
+		"requests": get_partner_requests(link),
+	}

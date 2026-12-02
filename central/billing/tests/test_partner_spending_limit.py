@@ -20,9 +20,9 @@ PLAN = "bundle-partner-limit"
 BIGGER_PLAN = "bundle-partner-limit-bigger"
 
 
-class TestPartnerSpendingLimit(BillingTestCase):
-	"""The team that pays sets the partner's spending limit on the customer team. A partner limit
-	counts the whole team. A customer budget counts only what partner staff created."""
+class PartnerBillingTestCase(BillingTestCase):
+	"""A customer team linked to a partner team, both with a billing profile, and one running
+	server that the customer created."""
 
 	def setUp(self):
 		make_plan(PLAN)
@@ -48,6 +48,17 @@ class TestPartnerSpendingLimit(BillingTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
+
+	def _running_subscription(self, rate: float, partner_team: str | None = None) -> str:
+		name = make_billing_subscription(CUSTOMER, CLUSTER, PLAN)
+		frappe.db.set_value("Subscription", name, {"enabled": 1, "partner_team": partner_team})
+		add_segment(name, "Created", rate, "2026-06-01 00:00:00", plan=PLAN)
+		return name
+
+
+class TestPartnerSpendingLimit(PartnerBillingTestCase):
+	"""The team that pays sets the partner's spending limit on the customer team. A partner limit
+	counts the whole team. A customer budget counts only what partner staff created."""
 
 	def test_the_team_that_pays_sets_the_limit(self):
 		frappe.set_user(self.partner_owner)
@@ -144,12 +155,6 @@ class TestPartnerSpendingLimit(BillingTestCase):
 		frappe.set_user("Administrator")
 		self.assertEqual(frappe.db.get_value("Subscription", partner_sub, "partner_team"), PARTNER)
 		self.assertIsNone(frappe.db.get_value("Subscription", customer_sub, "partner_team"))
-
-	def _running_subscription(self, rate: float, partner_team: str | None = None) -> str:
-		name = make_billing_subscription(CUSTOMER, CLUSTER, PLAN)
-		frappe.db.set_value("Subscription", name, {"enabled": 1, "partner_team": partner_team})
-		add_segment(name, "Created", rate, "2026-06-01 00:00:00", plan=PLAN)
-		return name
 
 	def _set_limit(self, amount: float) -> None:
 		frappe.db.set_value("Partner Link", self.link.name, "spending_limit", amount)
