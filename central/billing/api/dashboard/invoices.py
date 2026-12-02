@@ -15,11 +15,11 @@ from central.billing.api.dashboard._shared import (
 	_describe_line,
 	_enabled_gateway_for_currency,
 	_gateway_for_currency,
+	_named_gateway,
 	_paypal_gateway_for_currency,
 	_project_titles,
 	_require_billing_setup,
 	_require_manage,
-	_require_rail,
 	_require_view,
 	_resolve_team,
 	_settling_gateway,
@@ -859,8 +859,7 @@ def _top_up_gateway(
 			)
 		return gw, True
 	if not instrument:
-		_require_rail(gateway, currency)
-		return gateway or _gateway_for_currency(currency), False
+		return _named_gateway(gateway, currency) or _gateway_for_currency(currency), False
 
 	# The recharge surface: the customer picked an instrument and that decides the
 	# rail (ADR 0023). Resolving by currency default instead would put every INR

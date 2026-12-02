@@ -13,9 +13,9 @@ from central.billing.api.dashboard._shared import (
 	_add_method_gateway,
 	_card_gateway,
 	_enabled_gateway_for_currency,
+	_named_gateway,
 	_require_billing_setup,
 	_require_manage,
-	_require_rail,
 	_resolve_team,
 	_team_currency,
 )
@@ -120,7 +120,7 @@ def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> 
 	team = _resolve_team(team, authz.MANAGE)
 	_require_billing_setup(team)
 	currency = _team_currency(team)
-	_require_rail(gateway, currency)
+	gateway = _named_gateway(gateway, currency)
 	# Saved cards are a Stripe-only rail (ADR 0005), so resolve the currency's Stripe
 	# gateway — for INR that's the Stripe gateway, not the Razorpay currency default.
 	gateway = gateway or _card_gateway(currency)
@@ -190,7 +190,7 @@ def setup_payment_method_order(
 	team = _resolve_team(team, authz.MANAGE)
 	_require_billing_setup(team)
 	currency = _team_currency(team)
-	_require_rail(gateway, currency)
+	gateway = _named_gateway(gateway, currency)
 	from central.billing.payments import instruments as instrument_catalogue
 	from central.billing.payments import mandates
 

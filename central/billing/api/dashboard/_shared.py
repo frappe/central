@@ -7,6 +7,7 @@ humaniser. Endpoint modules (account/invoices/methods) build on these.
 """
 
 from datetime import timedelta
+from typing import NoReturn
 
 import frappe
 from frappe import _
@@ -165,12 +166,23 @@ def _settling_gateway(currency: str, adapter_key: str) -> str | None:
 	return adapter_key if handles else None
 
 
-def _require_rail(gateway: str | None, currency: str) -> None:
-	"""Refuse a gateway the caller chose when it is not an enabled rail for this currency."""
-	if gateway and not _enabled_gateway_for_currency(currency, gateway):
-		frappe.throw(
-			_("{0} is not a payment gateway for {1}.").format(gateway, currency), frappe.ValidationError
-		)
+def _named_gateway(gateway: str | None, currency: str) -> str | None:
+	"""Stored name of the gateway the caller named, or None when the caller named none.
+
+	The stored row's adapter_key decides, not the caller's string: the database matches
+	a name in any case, so "razorpay" must not pass a check that only "Razorpay" fails."""
+	if not gateway:
+		return None
+	gw = frappe.db.get_value("Payment Gateway", gateway, ["name", "adapter_key", "is_enabled"], as_dict=True)
+	serves = gw and frappe.db.exists("Payment Gateway Currency", {"parent": gw.name, "currency": currency})
+	if not (serves and gw.is_enabled and capabilities.is_rail_for(gw.adapter_key, currency)):
+		_refuse_gateway(gateway, currency)
+	return gw.name
+
+
+def _refuse_gateway(gateway: str, currency: str) -> NoReturn:
+	"""Refuse a gateway the caller named that cannot take this currency."""
+	frappe.throw(_("{0} is not a payment gateway for {1}.").format(gateway, currency), frappe.ValidationError)
 
 
 def _paypal_gateway_for_currency(currency: str) -> str:
