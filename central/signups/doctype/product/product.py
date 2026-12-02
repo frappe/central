@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.email.email_body import inline_style_in_html
 from frappe.model.document import Document
-from frappe.utils import add_days, cint, escape_html, formatdate, get_url, nowdate
+from frappe.utils import add_days, cint, escape_html, formatdate, nowdate
 from frappe.utils.html_utils import sanitize_html
 
 PRODUCT_KEY_PATTERN = re.compile(r"[a-z][a-z0-9-]*")
@@ -152,7 +152,10 @@ class Product(Document):
 		if not self.use_own_email_branding:
 			return None
 
-		return {"title": escape_html(self.title), "logo_url": escape_html(get_url(self.logo))}
+		from central.sso import central_url
+
+		# get_url() gives http:// in background jobs, which email clients can't load
+		return {"title": escape_html(self.title), "logo_url": escape_html(f"{central_url()}{self.logo}")}
 
 	def get_email_extras(self, event_type: str) -> dict:
 		"""What an email about a site of this product adds: the branding, the note as escaped
