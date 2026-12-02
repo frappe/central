@@ -85,7 +85,6 @@ export const API = {
 	setServerWireguardAccess: 'central.api.servers.set_server_wireguard_access',
 	publicIpv4Pricing: 'central.api.servers.public_ipv4_pricing',
 	terminateServer: 'central.api.servers.terminate_server',
-	keepTrialSite: 'central.api.servers.keep_trial_site',
 	serverOverview: 'central.api.servers.server_overview',
 	serverActivity: 'central.api.activity.server_activity',
 	teamActivity: 'central.api.activity.team_activity',
@@ -158,6 +157,9 @@ export const API = {
 	loginSite: 'central.api.sites.login_site',
 	terminateSite: 'central.api.sites.terminate_site',
 	getOpenTrial: 'central.api.sites.get_open_trial',
+	backupTrialSite: 'central.api.sites.backup_trial_site',
+	getTrialSiteBackup: 'central.api.sites.get_trial_site_backup',
+	downloadTrialSiteBackup: 'central.api.sites.download_trial_site_backup',
 	installTrialApp: 'central.api.sites.install_trial_app',
 	trialAppInstall: 'central.api.sites.get_trial_app_install',
 

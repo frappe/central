@@ -48,8 +48,8 @@ const description = computed(() => {
 		return 'Choose a plan to keep this site after the trial. Billing starts when you add a payment method.'
 	const deletesOn = formatDate(props.trial.deletes_on)
 	return props.trial.can_keep
-		? `This site is stopped. Choose a plan and keep the site before ${deletesOn}.`
-		: `This site is stopped. Choose a plan and add a payment method before ${deletesOn} to keep it.`
+		? `This site is closed. Choose a plan and keep the site before ${deletesOn}.`
+		: `This site is closed. Choose a plan and add a payment method before ${deletesOn} to keep it.`
 })
 
 const facts = computed(() => [
@@ -90,16 +90,8 @@ async function run(action: () => Promise<unknown>): Promise<void> {
 
 const addMethod = () => run(async () => paymentFlow.value?.start())
 
+// With an active payment method, Central keeps an ended site as soon as it has the plan.
 const choosePlan = () => run(async () => emit('check'))
-
-const keep = () =>
-	run(async () => {
-		await call(API.keepTrialSite, {
-			team: activeTeam.value,
-			resource_id: props.serverId,
-		})
-		emit('check')
-	})
 
 function onMethodAdded(): void {
 	methodAdded.value = true
@@ -109,7 +101,7 @@ function onMethodAdded(): void {
 const canContinue = computed(() => Boolean(choice.value) && !saving.value)
 
 // The dialog's footer holds the button, so it reads these.
-defineExpose({ addMethod, choosePlan, keep, methodAdded, saving, canContinue })
+defineExpose({ addMethod, choosePlan, methodAdded, saving, canContinue })
 </script>
 
 <template>
@@ -179,7 +171,9 @@ defineExpose({ addMethod, choosePlan, keep, methodAdded, saving, canContinue })
 		</ul>
 
 		<p v-if="methodAdded" class="text-p-sm text-ink-gray-6" aria-live="polite">
-			We are confirming your payment method. This can take a minute.
+			We are confirming your payment method. This can take a minute. Your site
+			moves to this plan as soon as it is confirmed, even if you close this
+			page.
 		</p>
 
 		<PaymentMethodFlow ref="paymentFlow" @done="onMethodAdded" />

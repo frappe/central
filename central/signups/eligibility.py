@@ -76,9 +76,12 @@ def get_team_open_trial(team: str) -> dict | None:
 		return None
 
 	trial = Trial.load(name)
+	can_view_server = can(frappe.session.user, team, "server:view")
 	return {
 		"state": trial.state,
-		"server": trial.site.server if can(frappe.session.user, team, "server:view") else None,
+		"server": trial.site.server if can_view_server else None,
+		"site": name if can_view_server else None,
+		"deletes_on": trial.site.trial_deletes_on,
 		"product": trial.site.product,
 		"product_title": get_product_branding(trial.site.product)["product_title"],
 		"plan": trial.get_plan(),

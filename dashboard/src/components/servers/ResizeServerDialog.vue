@@ -14,7 +14,8 @@ import DialogScrollList from '@/components/common/DialogScrollList.vue'
 import PlanGroup from '@/components/servers/PlanGroup.vue'
 import TrialUpgradePanel from '@/components/servers/TrialUpgradePanel.vue'
 import { useResizeServer } from '@/composables/useResizeServer'
-import type { VirtualMachineRow } from '@/composables/useServers'
+import { useServerMapData } from '@/composables/useServerMapData'
+import { useServers, type VirtualMachineRow } from '@/composables/useServers'
 import { useTrialConversion } from '@/composables/useTrialConversion'
 import { configSpecs } from '@/lib/composed'
 import { __ } from '@/lib/translate'
@@ -80,6 +81,24 @@ const { convertedPlan, awaitConversion } = useTrialConversion(
 
 const trialPanel = ref<InstanceType<typeof TrialUpgradePanel> | null>(null)
 
+// A kept trial comes here to get its site back, so the end of the conversion leads to it.
+const { sites } = useServerMapData()
+const { opening, openSite } = useServers()
+const convertedSite = computed(() =>
+	sites.value.find((row) => row.server === props.server?.name),
+)
+const openSiteAction = computed(() => {
+	const site = convertedSite.value
+	if (!site) return undefined
+
+	return {
+		label: __('Open my site'),
+		variant: 'solid' as const,
+		loading: opening.value === site.name,
+		onClick: () => openSite(site.name),
+	}
+})
+
 const open = computed({
 	get: () => model.value,
 	set: (value: boolean) => {
@@ -91,17 +110,21 @@ const loadResizeOptionsErrorTitle = __("Couldn't load resize options")
 const resizeServerErrorTitle = __("Couldn't resize the server")
 const useSizeErrorTitle = __("Can't use this size")
 
+// A signup customer sees this dialog only to keep or upgrade the site, until it runs its paid plan.
+const dialogTitle = computed(() => {
+	if (trial.value?.state === 'Ended') return __('Keep your site')
+	if (trial.value || starting.value || convertedPlan.value)
+		return __('Upgrade from free trial')
+	return __('Resize server')
+})
+
 function getConvertedPlanTitle(plan: string): string {
 	return __("You're on the {0} plan", [plan])
 }
 </script>
 
 <template>
-	<Dialog
-		v-model="open"
-		:title="trial ? __('Upgrade from free trial') : __('Resize server')"
-		size="3xl"
-	>
+	<Dialog v-model="open" :title="dialogTitle" size="3xl">
 		<template #default>
 			<!-- Keep the dialog stable while Central accepts the resize request. -->
 			<div
@@ -167,7 +190,8 @@ function getConvertedPlanTitle(plan: string): string {
 					v-if="convertedPlan"
 					theme="green"
 					:title="getConvertedPlanTitle(convertedPlan.title)"
-					:description="__('Billing has started. Choose a bigger size below, or close this dialog to stay on this plan.')"
+					:description="__('Your site is open again and billing has started. You can also choose a bigger size below.')"
+					:primary-action="openSiteAction"
 				/>
 				<Alert
 					v-if="resizeError"
@@ -282,7 +306,7 @@ function getConvertedPlanTitle(plan: string): string {
 					:label="__('Keep this site')"
 					:disabled="!trialPanel?.canContinue"
 					:loading="trialPanel?.saving"
-					@click="trialPanel?.keep()"
+					@click="trialPanel?.choosePlan()"
 				/>
 				<Button
 					v-else-if="trial.held"

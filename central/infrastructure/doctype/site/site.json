@@ -23,6 +23,7 @@
   "trial_ends_on",
   "trial_deletes_on",
   "trial_last_notice",
+  "trial_site_closed",
   "column_break_trial",
   "conversion_plan",
   "trial_cost",
@@ -147,7 +148,7 @@
    "label": "Trial"
   },
   {
-   "description": "Active runs free until the end date. Ended means the server is stopped and is terminated on the deletion date. Converted means the team added a payment method. Deleted means the trial ended without one. Empty for a site that is not a trial.",
+   "description": "Active runs free until the end date. Ended means the site is closed and its server is terminated on the deletion date. Converted means the team added a payment method. Deleted means the trial ended without one. Empty for a site that is not a trial.",
    "fieldname": "trial_state",
    "fieldtype": "Select",
    "in_list_view": 1,
@@ -157,7 +158,7 @@
    "read_only": 1
   },
   {
-   "description": "The day the trial ends and its server stops.",
+   "description": "The day the trial ends and its site closes.",
    "fieldname": "trial_ends_on",
    "fieldtype": "Date",
    "in_list_view": 1,
@@ -176,6 +177,14 @@
    "fieldname": "trial_last_notice",
    "fieldtype": "Data",
    "label": "Trial Last Notice",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Central closed the site when the trial ended: it is in maintenance mode and refuses every request. Central opens it again when the trial converts or is extended.",
+   "fieldname": "trial_site_closed",
+   "fieldtype": "Check",
+   "label": "Trial Site Closed",
    "read_only": 1
   },
   {
@@ -206,7 +215,7 @@
    "read_only": 1
   },
   {
-   "description": "Why the daily trial job could not stop or terminate the server. It retries the next day.",
+   "description": "Why the daily trial job could not close or open the site, or terminate the server. It retries the next day.",
    "fieldname": "trial_error",
    "fieldtype": "Small Text",
    "label": "Trial Error",
@@ -220,7 +229,7 @@
    "link_fieldname": "site"
   }
  ],
- "modified": "2026-11-22 16:00:00.000000",
+ "modified": "2026-12-01 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Site",

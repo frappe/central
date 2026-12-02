@@ -1,23 +1,35 @@
 <script setup lang="ts">
 import { Alert } from 'frappe-ui'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import TrialBackupDialog from '@/components/servers/TrialBackupDialog.vue'
 import { useBillingSetup } from '@/composables/useBillingSetup'
-import { money } from '@/lib/format'
+import { useCapabilities } from '@/composables/useCapabilities'
+import { formatDate, money } from '@/lib/format'
 
 interface Props {
 	/** Off inside a dialog, which cannot open the Upgrade dialog over itself. */
 	linkToUpgrade?: boolean
+	/** Show only an ended trial, for a page whose work is not billing. */
+	endedOnly?: boolean
 }
 
-const props = withDefaults(defineProps<Props>(), { linkToUpgrade: true })
+const props = withDefaults(defineProps<Props>(), {
+	linkToUpgrade: true,
+	endedOnly: false,
+})
 const emit = defineEmits<{ upgrade: [server: string] }>()
 
 const { profile } = useBillingSetup()
+const { canSnapshotServer } = useCapabilities()
+const backupSite = ref<string | null>(null)
 
-// A payment method converts an Active trial at once, but not an Ended one: that site
-// is kept only from its server's Upgrade dialog.
+// A payment method converts an Active trial at once. An Ended one converts once a plan
+// is chosen for it in its server's Upgrade dialog.
 const trial = computed(() => profile.value?.open_trial ?? null)
 const isEnded = computed(() => trial.value?.state === 'Ended')
+const isShown = computed(
+	() => !!trial.value && (isEnded.value || !props.endedOnly),
+)
 
 const siteName = computed(() =>
 	trial.value?.product ? `Your ${trial.value.product_title} site` : 'Your site',
@@ -39,11 +51,26 @@ const title = computed(() =>
 		: 'Your account is on a free trial',
 )
 
+const deletionText = computed(() =>
+	trial.value?.deletes_on
+		? `is deleted on ${formatDate(trial.value.deletes_on)}`
+		: 'will be deleted',
+)
+
 const description = computed(() =>
 	isEnded.value
-		? `${siteName.value} is stopped and will be deleted. To keep it, add a payment method and choose Keep this site.`
+		? `${siteName.value} is closed and ${deletionText.value}. To keep it, choose a plan and add a payment method, and it opens again. You can also download its data.`
 		: `Adding a payment method ends the free trial today. ${siteName.value} moves to ${planText.value}, and billing starts.`,
 )
+
+// Frappe UI shows a second action only next to a first one.
+const downloadAction = computed(() => {
+	const site = trial.value?.site
+	if (!action.value || !isEnded.value || !site || !canSnapshotServer.value)
+		return undefined
+
+	return { label: 'Download my data', onClick: () => (backupSite.value = site) }
+})
 
 const action = computed(() => {
 	const server = trial.value?.server
@@ -58,10 +85,12 @@ const action = computed(() => {
 
 <template>
 	<Alert
-		v-if="trial"
+		v-if="isShown"
 		:theme="isEnded ? 'red' : 'blue'"
 		:title="title"
 		:description="description"
 		:primary-action="action"
+		:secondary-action="downloadAction"
 	/>
+	<TrialBackupDialog v-model:site="backupSite" />
 </template>

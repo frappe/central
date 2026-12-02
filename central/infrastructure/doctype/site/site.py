@@ -47,6 +47,7 @@ class Site(Document):
 		trial_ends_on: DF.Date | None
 		trial_error: DF.SmallText | None
 		trial_last_notice: DF.Data | None
+		trial_site_closed: DF.Check
 		trial_state: DF.Literal["", "Active", "Ended", "Converted", "Deleted"]
 	# end: auto-generated types
 
