@@ -115,6 +115,18 @@ class TestInvitationJoin(IntegrationTestCase):
 		self.assertEqual(get_user_team_names(self.email), [self.team.name])
 		self.assertFalse(frappe.db.exists("Team", {"owner_user": self.email}))
 
+	def test_invitee_hears_of_a_new_and_a_revoked_invitation(self):
+		publish = "central.identity.doctype.team_invitation.team_invitation.frappe.publish_realtime"
+		email = f"join.live.{frappe.generate_hash(length=8)}@example.test"
+		with patch(publish) as published:
+			invitation = self._invite(email)
+			frappe.set_user(self.owner)
+			invitation.revoke()
+
+		calls = [call for call in published.call_args_list if call.args[0] == "my_invitations_changed"]
+		self.assertEqual(len(calls), 2)
+		self.assertTrue(all(call.kwargs["user"] == email for call in calls))
+
 	def _invite(self, email: str):
 		frappe.set_user(self.owner)
 		with patch("central.identity.doctype.team_invitation.team_invitation.frappe.sendmail"):

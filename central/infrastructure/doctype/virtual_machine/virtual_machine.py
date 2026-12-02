@@ -96,7 +96,15 @@ class VirtualMachine(SystemRecord):
 		ssh_keys: DF.Table[ServerSSHKey]
 		state_observed_at: DF.Datetime | None
 		status: DF.Literal[
-			"Pending", "Provisioning", "Deploying", "Running", "Paused", "Stopped", "Failed", "Terminated"
+			"Pending",
+			"Provisioning",
+			"Deploying",
+			"Running",
+			"Paused",
+			"Stopped",
+			"Failed",
+			"Terminating",
+			"Terminated",
 		]
 		team: DF.Link
 		title: DF.Data | None
@@ -627,17 +635,31 @@ class VirtualMachine(SystemRecord):
 		"""Select rescue for a caller with both boot control and console access."""
 		from central.integrations.servers import set_rescue_mode
 
-		if not all(
-			can(frappe.session.user, self.team, capability, server=self.name)
-			for capability in ("server:power", "server:console")
-		):
-			frappe.throw(
-				_("You need power and console access to change rescue mode."), frappe.PermissionError
-			)
+		self._require_boot_control(_("You need power and console access to change rescue mode."))
 		if type(enabled) is not bool:
 			frappe.throw(_("Select whether rescue mode should be enabled."))
 
 		set_rescue_mode(self, enabled)
+
+	@requires_server_access
+	@requires_live
+	def change_kernel(self, kernel_id: str) -> None:
+		"""Boot another kernel for a caller with both boot control and console access."""
+		from central.integrations.kernels import change_kernel
+
+		self._require_boot_control(_("You need power and console access to change the kernel."))
+		if not isinstance(kernel_id, str) or not kernel_id.strip():
+			frappe.throw(_("Select a kernel."))
+
+		change_kernel(self, kernel_id.strip())
+
+	def _require_boot_control(self, message: str) -> None:
+		"""Changing how the server boots can lock a user out, so it needs console access as well."""
+		if not all(
+			can(frappe.session.user, self.team, capability, server=self.name)
+			for capability in ("server:power", "server:console")
+		):
+			frappe.throw(message, frappe.PermissionError)
 
 	@requires_server_access
 	@requires_live

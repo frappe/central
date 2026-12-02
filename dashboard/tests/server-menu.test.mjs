@@ -183,3 +183,23 @@ test('a sleeping server opens its bench and its site', () => {
 	assert.equal(disabledByLabel('acme.example.test')['Visit site'], false)
 	assert.equal(disabledByLabel('acme.example.test')['Open server'], false)
 })
+
+test('a terminating server offers no open, power or terminate action', () => {
+	const labels = menu
+		.getServerMenuGroups(
+			{
+				resource_id: 'vm-1',
+				status: 'Terminating',
+				pending_action: null,
+				gateway_url: 'https://vm-1.example.test',
+			},
+			{ ...allowed, open: true, power: true, terminate: true },
+			() => {},
+			{ isOnServerPage: false },
+		)
+		.flat()
+		.map((option) => option.label)
+
+	for (const label of ['Open server', 'Start', 'Stop', 'Terminate'])
+		assert.equal(labels.includes(label), false, label)
+})

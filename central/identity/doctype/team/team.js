@@ -78,8 +78,10 @@ function impersonate_team_owner(frm) {
 				fieldname: "notify_owner",
 				fieldtype: "Check",
 				label: __("Email the owner"),
-				default: 0,
-				description: __("Tell the owner that support opened their team."),
+				default: 1,
+				description: __(
+					"Tell the owner that support opened their team. Clear this only when the owner must not know, such as during an abuse review.",
+				),
 			},
 		],
 		async ({ reason, notify_owner }) => {

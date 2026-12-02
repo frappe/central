@@ -6,8 +6,9 @@ import SettingsSection from '@/components/common/SettingsSection.vue'
 import { useServerRescue } from '@/composables/useServerRescue'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import type { ServerActions } from '@/lib/capabilities'
-import { canStart, isSettingUp } from '@/lib/status'
+import { canStart, isUnavailable } from '@/lib/status'
 import IdleSleepSection from './IdleSleepSection.vue'
+import KernelSection from './KernelSection.vue'
 
 interface Props {
 	server: VirtualMachineRow
@@ -24,6 +25,10 @@ const canSelect = computed(
 		props.actions.power &&
 		props.actions.console &&
 		!props.actions.isAccessLocked,
+)
+const isRescueSelected = computed(
+	() =>
+		!!state.value?.is_rescue_mode_enabled || !!state.value?.is_in_rescue_mode,
 )
 const rescueButtonLabel = computed(() => {
 	const isEnabled = state.value?.is_rescue_mode_enabled
@@ -67,7 +72,7 @@ const emit = defineEmits<{
 }>()
 
 const isLocked = computed(
-	() => !!props.server.pending_action || isSettingUp(props.server.status),
+	() => !!props.server.pending_action || isUnavailable(props.server.status),
 )
 </script>
 
@@ -146,6 +151,13 @@ const isLocked = computed(
 				</p>
 			</div>
 		</ConfirmDialog>
+
+		<KernelSection
+			:server="server"
+			:can-change="!!canSelect"
+			:is-locked="isLocked"
+			:is-rescue-selected="isRescueSelected"
+		/>
 
 		<SettingsSection
 			v-if="actions.terminate"

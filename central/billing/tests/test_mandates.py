@@ -325,7 +325,7 @@ class TestMandateReauthorisation(MandateTestBase):
 
 		# Old mandate retired, no outstanding re-auth.
 		self.assertEqual(frappe.db.get_value("Payment Method", pm, "status"), "Cancelled")
-		self.assertFalse(mandates.reauth_pending(TEAM))
+		self.assertFalse(mandates.has_reauth_below(TEAM, 10**9))
 
 	def test_demotion_below_ceiling_needs_no_reauth(self):
 		pm = self._active_mandate()  # ceiling 100

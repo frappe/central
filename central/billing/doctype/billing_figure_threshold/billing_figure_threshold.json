@@ -1,0 +1,58 @@
+{
+ "actions": [],
+ "creation": "2026-11-29 17:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "figure",
+  "better",
+  "watch_at",
+  "act_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "figure",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Figure",
+   "options": "Overdue Invoices\nFailed Invoices\nStuck Webhooks\nPayment Success\nFree Credit Expiring in 30 Days (Share)\nProfit or Loss per Month",
+   "reqd": 1
+  },
+  {
+   "fieldname": "better",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Better When",
+   "options": "Higher\nLower",
+   "reqd": 1,
+   "description": "Higher: the status is Watch below Watch At and Act below Act At. Lower: Watch at or above Watch At, Act at or above Act At."
+  },
+  {
+   "fieldname": "watch_at",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Watch At",
+   "reqd": 1
+  },
+  {
+   "fieldname": "act_at",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Act At",
+   "reqd": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-29 17:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Billing",
+ "name": "Billing Figure Threshold",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

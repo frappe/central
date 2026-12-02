@@ -56,15 +56,16 @@ export function isTerminated(status?: VirtualMachineStatus): boolean {
 	return status === 'Terminated'
 }
 
-/** Atlas is still provisioning the VM — power/open/terminate aren't available yet. */
-const SETTING_UP_STATES: VirtualMachineStatus[] = [
+/** Atlas is setting up or tearing down the VM, so power, open and terminate are not available. */
+const UNAVAILABLE_STATES: VirtualMachineStatus[] = [
 	'Pending',
 	'Provisioning',
 	'Deploying',
+	'Terminating',
 ]
 
-export function isSettingUp(status?: VirtualMachineStatus): boolean {
-	return status === undefined || SETTING_UP_STATES.includes(status)
+export function isUnavailable(status?: VirtualMachineStatus): boolean {
+	return status === undefined || UNAVAILABLE_STATES.includes(status)
 }
 
 /** A server takes a change (resize, snapshot, terminate) only when set up, not terminated, and idle. */
@@ -74,7 +75,7 @@ export function canChange(server: {
 }): boolean {
 	return (
 		!server.pending_action &&
-		!isSettingUp(server.status) &&
+		!isUnavailable(server.status) &&
 		!isTerminated(server.status)
 	)
 }

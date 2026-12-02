@@ -20,13 +20,15 @@ A team without a payment method can only have free trial sites. To create any ot
 | Billing Settings | Welcome Credit Amounts | Used only when Grant Welcome Credits is on |
 | Billing Settings | Validity (Days) | 60 |
 | Billing Settings | Provision Teams as Trial | Off. This is for staging only. |
-| Plan | Available on Trial | On for each active plan that signup may select. The cheapest eligible marked plan is selected. Its disk must fit the trial image. A marked plan is a trial plan: no paid server is created on it or resized to it, and the customer never sees its price. |
+| Plan | Available on Trial | On for each active plan that signup may select. The cheapest eligible marked plan is selected, unless the Product sets a Trial Plan. Its disk must fit the trial image. A marked plan is a trial plan: no paid server is created on it or resized to it, and the customer never sees its price. |
 | Central Settings, Trials tab | Trial Days | 7 |
 | Central Settings, Trials tab | Trial Deletion Days | 7 |
 | Central Settings, Trials tab | Trial Notice Days | 2 |
 | Central Settings, Trials tab | Trial Servers Limit | 1, counted across all teams of one owner |
 | Central Settings, Limits tab | Require Payment Method for Servers | On |
 | Central Settings, Trials tab | Trial Idle Shutdown (Minutes) | 10 |
+| Central Settings, Trials tab | Trial Baseline CPU (Millicores) | 250. 0 gives a trial server its full CPU. |
+| Central Settings, Trials tab | Trial CPU Window (Minutes) | 15 |
 | Region | FrappeMail Service | Enabled. Keep enough free mailboxes, because an empty pool stops new trials. |
 
 A Product can have its own Trial Days and Trial Deletion Days. Leave them at 0 to use Central Settings.

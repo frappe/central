@@ -82,6 +82,7 @@ class BillingTestCase(IntegrationTestCase):
 		"Deleted Bucket",
 		"Monthly Exchange Rate",
 		"Billing Month Snapshot",
+		"Customer Month",
 		"Usage Rollup",
 		"Usage Check",
 		"Payment Method",
@@ -103,6 +104,8 @@ class BillingTestCase(IntegrationTestCase):
 		"Billing Event",
 		"Billing Run",
 		"Billing Run Team",
+		"Billing Projection Summary",
+		"Billing Projection Batch",
 	)
 
 	# Payment Gateway is a fixed roster (one row per adapter), not something a test

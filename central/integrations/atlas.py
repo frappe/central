@@ -173,6 +173,27 @@ class AtlasClient:
 		action = "enable-rescue-mode" if enabled else "disable-rescue-mode"
 		return self._request("POST", f"virtual-machines/{quote(name, safe='')}/actions/{action}")
 
+	def list_kernels(self, architecture: str) -> list[dict]:
+		"""Every kernel of the region that a VM of `architecture` can boot, in title order."""
+		kernels: list[dict] = []
+		while True:
+			params = {"architecture": architecture, "offset": len(kernels), "limit": HOST_PAGE_SIZE}
+			page = self._get("kernels", params=params)
+			items = page.get("items")
+			if not isinstance(items, list):
+				frappe.throw(_("Atlas returned an invalid kernel page."), AtlasConnectionError)
+			kernels += items
+			if not page.get("has_more"):
+				return kernels
+
+	def change_kernel(self, name: str, kernel_id: str) -> dict:
+		"""Boot another kernel. Atlas restarts a running VM at once and refuses a stopped one."""
+		return self._request(
+			"POST",
+			f"virtual-machines/{quote(name, safe='')}/actions/change-kernel",
+			payload={"kernel_id": kernel_id},
+		)
+
 	def resize(self, name: str, cpu_millicores: int, memory_mib: int, disk_mib: int) -> dict:
 		"""Set CPU, memory and disk in one call. Atlas takes a resource change only on a stopped
 		VM, resizes it in place or moves it to a host that fits (reporting a `migrating` state

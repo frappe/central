@@ -58,7 +58,7 @@ The `Trial` class in `central/signups/trial.py` owns these states. Every change 
 | `trial_unopened` | Once, from the day after the site is ready, when nobody has opened it. Not sent when a warning, a tips or a check-in email is due. |
 | `trial_tips` | Once, on the Send on Day of the product's note, counted from the day the trial starts. Only for a product with a note for it. Not sent when a warning or a check-in email is due. |
 | `trial_check_in` | Once, on the Send on Day of the product's note. Only for a product with a note for it. Not sent when a warning is due. |
-| `trial_expiring` | Trial Notice Days before Trial Ends On, and again on the last day. |
+| `trial_expiring` | Trial Notice Days before Trial Ends On, and again on the last day unless the Product has One Trial Ending Email on. |
 | `trial_ended` | When the stop job has stopped the server, not when the trial ends |
 | `trial_deletion_soon` | Trial Notice Days before Trial Deletes On |
 | `trial_deleted` | When the server is terminated. Its button opens the signup page of the same product. |
@@ -70,6 +70,8 @@ The `trial_expiring`, `trial_ended` and `trial_deletion_soon` emails link to the
 A Product can add its own paragraph to each email and show its own logo and name. See [Product emails](doctype/product/SPEC.md#emails). These events are in the **Trial** notification category. A user can turn the email or the in-app notice for this category off in their notification settings. Each event goes to the Team members who hold `billing:view`.
 
 A trial server usually sleeps when idle, and Atlas does not stop a sleeping VM. To end a trial, Central starts the server and then stops it. An explicit stop keeps the VM down, so traffic does not wake it.
+
+A free trial server is burstable. It can always use the Trial Baseline CPU from Central Settings and can burst to its full CPU, averaged over the Trial CPU Window. The region places the server by its baseline, so trials take less host capacity. A Trial Baseline CPU of 0 gives the full CPU. The setting applies only to new trial servers.
 
 ### Limits
 
@@ -140,7 +142,7 @@ A site becomes Converted in these steps:
 
 1. Central records Trial Cost: the server's plan's monthly rate, divided by 30, for each day since Central recorded the site.
 2. A running or sleeping server gets its subscription now. A stopped server gets it when it starts. A server on a trial plan gets it when it runs its paid plan, so the trial plan is never billed. Until then, `get_composed_config` returns `starting`, and the console resize dialog says the server is moving to its paid plan and checks again.
-3. A background job moves a server on a trial plan to its paid plan with a normal resize, which also turns idle sleep off and starts the server. The resize has no subscription to re-lock, so the server opens its subscription on the paid plan when the resize is done. For a server on any other plan, the job turns idle sleep off in Atlas, and starts the server when it is Stopped. When the team pays while the trial's stop job runs, the stop job queues this job again, so the server does not stay stopped. When a resize of the server is pending, the job writes a Trial Error and stops, because both jobs change the server's power. The daily job sends the conversion again.
+3. A background job moves a server on a trial plan to its paid plan with a normal resize, which also turns idle sleep and CPU burst off and starts the server. The resize has no subscription to re-lock, so the server opens its subscription on the paid plan when the resize is done. For a server on any other plan, the job turns idle sleep and CPU burst off in Atlas, and starts the server when it is Stopped. When the team pays while the trial's stop job runs, the stop job queues this job again, so the server does not stay stopped. When a resize of the server is pending, the job writes a Trial Error and stops, because both jobs change the server's power. The daily job sends the conversion again.
 
 A plan marked Available on Trial is a trial plan. Only a free trial site starts on one, and every paid plan list leaves it out (`get_server_plans`). A trial on a trial plan converts onto a paid plan: the Site's Conversion Plan, which the customer picks in the in-app billing panel or the console Upgrade dialog, or else the cheapest plan in the trial's plan choices (`Trial.get_conversion_plan`). The plan choices are the paid plans that the team may resize to, no smaller than the trial plan, cheapest first (`Trial.get_plan_choices`). A trial on any other plan converts on it.
 
@@ -175,6 +177,40 @@ When a stop, a terminate, or the conversion job fails, Central writes the reason
 ### Operator alerts
 
 `central.signups.alerts.alert_failed_signups` runs every hour. When a signup site creation became Failed or Timed Out in the last hour, it sends one message that lists them, through the operator alert channel in Billing Settings (Raven, or email as a fallback). A signup should never fail, so one failure is enough. The check adds nothing to the signup path.
+
+## Signups from Frappe Cloud v1
+
+Frappe Cloud v1 (press) can hand a signup to Central after it has verified the email with its own code. Press decides which signups to hand over, for example ERPNext signups from India. Central creates the user and the trial team, and the browser continues on the product's site onboarding page. The customer does not get a second code.
+
+### Configuration
+
+Set the same random secret in Central Settings, **Press Signup Token**, and in press. When the field is empty, Central refuses every handoff.
+
+### Operation
+
+1. On its account setup step, press sends `POST /api/method/central.api.signups.create_press_signup` with the secret in the `X-Press-Token` header.
+2. Central makes the user, or uses the existing enabled user with that email, and returns a `login_url`.
+3. Press sends the browser to `login_url`. The link works once, for 2 minutes. It signs the user in and makes the trial team as that user (`create_trial_team`). A new team gets its billing currency from `country`, not from an IP address. The team has Landing Product `product` and UTM Source `frappe-cloud-v1`. The link then opens `/dashboard/onboarding/site?product=<product>`. A used or expired link opens the sign-in page, and the onboarding page makes the team after sign-in.
+4. When `aid` is set, Central sends a Pulse alias in the background, so the visitor's browsing on the product website joins the Central team.
+
+| Field | Required | Example |
+|---|---|---|
+| `email` | Yes | `asha@example.com` |
+| `first_name` | Yes | `Asha` |
+| `last_name` | No | `Rao` |
+| `country` | Yes | `India`, a Country name |
+| `product` | Yes | `erpnext`, an enabled Product |
+| `phone` | No | `+91-9876543210`, kept in the User's Phone field |
+| `aid` | No | `anon_80c8d84d7660c415`, the Pulse anonymous ID |
+
+The response is `{"message": {"user": ..., "login_url": ...}}`.
+
+| Failure | Response |
+|---|---|
+| Missing or wrong token, or an empty setting | `AuthenticationError` (HTTP 401) |
+| Invalid email or country, empty first name, unknown or disabled product | `ValidationError` with a message the customer can read |
+| Disabled user | `ValidationError`: "This account is disabled. Contact support to restore access." |
+| A failed Pulse alias | Nothing for the customer. An Error Log "Pulse alias for press signup failed". |
 
 ## Affiliates
 

@@ -13,7 +13,7 @@ import { formatCalendarDate, timeAgo } from '@/lib/datetime'
 import { formatPlanLabel } from '@/lib/planLabel'
 import { statusVisual } from '@/lib/serverMap'
 import { getServerMenu, type ServerMenuVerb } from '@/lib/serverMenu'
-import { isAwakeOrSleeping, isSettingUp } from '@/lib/status'
+import { isAwakeOrSleeping, isUnavailable } from '@/lib/status'
 import { __ } from '@/lib/translate'
 import type { ServerOverview } from '@/types/servers'
 
@@ -120,7 +120,7 @@ const canOpen = computed(
 	() =>
 		props.actions.open &&
 		!isUbuntu.value &&
-		!isSettingUp(props.server.status) &&
+		!isUnavailable(props.server.status) &&
 		// Without a site, Open signs in to Pilot, which a free trial locks.
 		(!!props.siteUrl ||
 			(!!props.server.gateway_url && !props.actions.isAccessLocked)),

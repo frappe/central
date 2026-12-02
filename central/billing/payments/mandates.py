@@ -565,8 +565,8 @@ def reauthorise_mandate(payment_method: str) -> dict:
 	return setup_mandate(method.team, method.gateway, customer_id=method.gateway_customer_id)
 
 
-def reauth_pending(team: str) -> bool:
-	"""True if any active mandate is awaiting customer re-authorisation."""
+def has_reauth_below(team: str, amount: float) -> bool:
+	"""Whether an active mandate that awaits re-authorisation has a maximum below `amount`."""
 	return bool(
 		frappe.get_all(
 			"Payment Method",
@@ -575,6 +575,7 @@ def reauth_pending(team: str) -> bool:
 				"method_type": MANDATE_METHOD,
 				"status": "Active",
 				"reauth_required": 1,
+				"mandate_max_amount": ["<", amount],
 			},
 			limit=1,
 		)

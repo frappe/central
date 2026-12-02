@@ -26,6 +26,8 @@ from central.signups.eligibility import has_active_payment_method
 from central.signups.funnel import capture_trial_event
 
 OPEN_STATES = ("Active", "Ended")
+# Trial emails spell out the month, so 04-12-2026 cannot read as 12 April.
+NOTICE_DATE_FORMAT = "d MMMM yyyy"
 # The Trial Last Notice values before the warnings, in the order the emails go out.
 EARLY_NOTICES = ("", "unopened", "tips", "check-in")
 # The product emails that go out on a day the product chooses, with their Trial Last Notice.
@@ -51,7 +53,9 @@ class TrialSettings:
 	def __init__(self, product: str | None = None):
 		settings = frappe.get_cached_doc("Central Settings")
 		product_days = (
-			frappe.db.get_value("Product", product, ["trial_days", "trial_deletion_days"], as_dict=True)
+			frappe.db.get_value(
+				"Product", product, ["trial_days", "trial_deletion_days", "one_trial_warning"], as_dict=True
+			)
 			if product
 			else None
 		) or frappe._dict()
@@ -59,6 +63,7 @@ class TrialSettings:
 		self.days = cint(product_days.trial_days) or cint(settings.trial_days)
 		self.deletion_days = cint(product_days.trial_deletion_days) or cint(settings.trial_deletion_days)
 		self.notice_days = cint(settings.trial_notice_days)
+		self.one_warning = bool(product_days.one_trial_warning)
 
 
 class Trial:
@@ -249,8 +254,11 @@ class Trial:
 		if days_left <= 0:
 			self.end(today)
 		elif days_left <= self.settings.notice_days:
-			# A second warning goes out on the last day.
-			self.notify("trial_expiring", "last day" if days_left == 1 else "ending")
+			if days_left > 1:
+				self.notify("trial_expiring", "ending")
+			elif not (self.settings.one_warning and self.site.trial_last_notice == "ending"):
+				# A second warning goes out on the last day.
+				self.notify("trial_expiring", "last day")
 		else:
 			self.send_early_email(today)
 
@@ -541,8 +549,8 @@ class Trial:
 		return {
 			"address": self.address,
 			"product": get_product_branding(self.site.product)["product_title"],
-			"ends_on": formatdate(self.site.trial_ends_on),
-			"deletes_on": formatdate(deletes_on) if deletes_on else "",
+			"ends_on": formatdate(self.site.trial_ends_on, NOTICE_DATE_FORMAT),
+			"deletes_on": formatdate(deletes_on, NOTICE_DATE_FORMAT) if deletes_on else "",
 			"days_left": date_diff(self.site.trial_ends_on, nowdate()),
 			"product_key": self.site.product,
 		}

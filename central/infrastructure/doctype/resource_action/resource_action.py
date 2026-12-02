@@ -280,10 +280,12 @@ class ResourceAction(SystemRecord):
 	def enqueue(self) -> None:
 		from central.integrations.resource_actions import get_job_timeout_seconds
 
+		# A create never waits on a power change, so it must not queue behind the long power waits
+		# of commands, such as the nightly trial stops.
 		frappe.enqueue(
 			"central.integrations.resource_actions.process_request",
 			name=self.name,
-			queue="long",
+			queue="short" if self.action == "create" else "long",
 			timeout=get_job_timeout_seconds(self.action),
 			enqueue_after_commit=True,
 			job_id=f"resource-action:{self.name}",
