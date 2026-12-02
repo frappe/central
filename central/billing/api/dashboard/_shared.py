@@ -206,9 +206,9 @@ def _paypal_gateway_for_currency(currency: str) -> str:
 def _add_method_gateway(currency: str):
 	"""Gateway to add a payment method in this currency.
 
-	Resolves the default gateway for the currency. A Razorpay gateway (adapter_key
-	= razorpay) wins over any other default because only Razorpay carries UPI
-	Autopay; the adapter drives what rails are shown, not a separate flag."""
+	Resolves the default gateway for the currency. Where Razorpay is a rail (INR), it
+	is preferred over any other default because only Razorpay carries UPI Autopay;
+	the adapter drives what rails are shown, not a separate flag."""
 	from central.billing.gateways.registry import GatewayNotFound, resolve_gateway_for_currency
 
 	try:
@@ -220,8 +220,8 @@ def _add_method_gateway(currency: str):
 	if gw and gw.adapter_key == "Razorpay":
 		return gw
 
-	# The default gateway is not Razorpay — but if Razorpay is enabled and also
-	# handles this currency (non-default), prefer it for UPI.
+	# The default gateway is not Razorpay. Prefer Razorpay for UPI only where it is
+	# an enabled rail for this currency (INR).
 	if _enabled_gateway_for_currency(currency, "Razorpay"):
 		return frappe._dict(name="Razorpay", adapter_key="Razorpay")
 
