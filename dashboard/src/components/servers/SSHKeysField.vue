@@ -8,22 +8,34 @@ import type { TeamSSHKey } from '@/types/sshKeys'
 
 interface Props {
 	modelValue: string[]
+	lockKeysYouCannotChange?: boolean
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+	lockKeysYouCannotChange: false,
+})
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const { keys, loading, error, reload, create } = useTeamSSHKeys()
 const { canManageSSHKeys } = useCapabilities()
 const adding = ref(false)
+const lockedKeys = computed(() =>
+	props.lockKeysYouCannotChange
+		? new Set(
+				keys.value.filter((key) => !key.can_change).map((key) => key.name),
+			)
+		: new Set<string>(),
+)
 const options = computed(() =>
 	keys.value.map((key) => ({
 		label: key.title,
 		value: key.name,
+		disabled: lockedKeys.value.has(key.name),
 	})),
 )
 
 function updateSelection(values: Array<string | number>) {
-	emit('update:modelValue', values.map(String))
+	const kept = props.modelValue.filter((name) => lockedKeys.value.has(name))
+	emit('update:modelValue', [...new Set([...values.map(String), ...kept])])
 }
 
 function addKey(setOpen: (value: boolean) => void) {

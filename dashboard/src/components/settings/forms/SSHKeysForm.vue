@@ -97,14 +97,18 @@ const getActions = (key: TeamSSHKey) =>
 							},
 						]
 					: []),
-				{
-					label: __('Rotate key'),
-					icon: 'lucide-refresh-cw',
-					onClick: () => {
-						rotating.value = key
-					},
-				},
-				...(key.server_count
+				...(key.can_change
+					? [
+							{
+								label: __('Rotate key'),
+								icon: 'lucide-refresh-cw',
+								onClick: () => {
+									rotating.value = key
+								},
+							},
+						]
+					: []),
+				...(key.server_count || !key.can_change
 					? []
 					: [
 							{

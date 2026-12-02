@@ -86,7 +86,7 @@ const updateSshKeysErrorTitle = __("Couldn't update the SSH keys")
 					:description="error"
 				/>
 
-				<SSHKeysField v-model="selected" />
+				<SSHKeysField v-model="selected" lock-keys-you-cannot-change />
 
 				<p class="text-p-sm text-ink-gray-5">
 					{{ selected.length
