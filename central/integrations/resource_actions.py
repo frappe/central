@@ -242,6 +242,8 @@ def _create_payload(request) -> dict:
 		payload["public_ipv4"] = "auto"
 	if configuration.has_public_ipv6:
 		payload["public_ipv6"] = "auto"
+	if request.is_free_trial:
+		payload.update(settings.get_trial_cpu_burst(configuration.cpu_millicores))
 	if configuration.image_tags.get("purpose") == "pilot":
 		payload["metadata"].update(get_bootstrap_metadata(request))
 

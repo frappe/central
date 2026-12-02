@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -33,7 +33,12 @@ def creation_request(purpose: str = "base", **options) -> SimpleNamespace:
 		is_firewall_enabled=options.get("is_firewall_enabled", False),
 		user_data=options.get("user_data", ""),
 	)
-	return SimpleNamespace(name="action-1", team="team-a", get_configuration=lambda: configuration)
+	return SimpleNamespace(
+		name="action-1",
+		team="team-a",
+		is_free_trial=options.get("is_free_trial", False),
+		get_configuration=lambda: configuration,
+	)
 
 
 @patch("central.integrations.resource_actions.idle_shutdown_seconds", return_value=0)
@@ -85,6 +90,18 @@ class TestCreationNetworkPayload(TestCase):
 			payload = _create_payload(creation_request())
 
 		self.assertEqual({key: payload[key] for key in limits}, limits)
+
+	def test_only_a_free_trial_server_bursts(self, _idle) -> None:
+		burst = {"is_burstable": True, "baseline_cpu_millicores": 250, "sliding_window_minutes": 15}
+		settings = Mock(**{"get_trial_cpu_burst.return_value": burst})
+
+		with patch("frappe.get_cached_doc", return_value=settings):
+			trial = _create_payload(creation_request(is_free_trial=True))
+			paid = _create_payload(creation_request())
+
+		self.assertEqual({key: trial[key] for key in burst}, burst)
+		self.assertNotIn("is_burstable", paid)
+		settings.get_trial_cpu_burst.assert_called_once_with(2000)
 
 
 def guest_input(user_data: str) -> CreateServerInput:
