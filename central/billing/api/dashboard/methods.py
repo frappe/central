@@ -120,10 +120,9 @@ def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> 
 	team = _resolve_team(team, authz.MANAGE)
 	_require_billing_setup(team)
 	currency = _team_currency(team)
-	gateway = _named_gateway(gateway, currency)
 	# Saved cards are a Stripe-only rail (ADR 0005), so resolve the currency's Stripe
 	# gateway — for INR that's the Stripe gateway, not the Razorpay currency default.
-	gateway = gateway or _card_gateway(currency)
+	gateway = _named_gateway(gateway, currency) or _card_gateway(currency)
 	from central.billing.gateways.base import customer_safe_gateway_errors
 	from central.billing.payments import payments
 
