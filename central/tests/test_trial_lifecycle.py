@@ -322,17 +322,30 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.site().db_set("trial_site_closed", 1)
 		self.assertEqual(route.get_site_address("fd00::1"), CLOSED_SITE_ADDRESS)
 
-	def test_closing_starts_a_stopped_server(self):
+	def test_a_stopped_servers_site_closes_at_the_proxy_and_starts_only_to_open(self):
 		self.site().db_set("trial_state", "Ended")
 		self.server.db_set({"status": "Stopped", "sleep_state": None})
 		with (
 			patch("central.integrations.servers.start_server") as start_server,
-			patch("central.integrations.pilot.update_site_configuration"),
+			patch("central.integrations.pilot.update_site_configuration") as update_site_configuration,
+			patch.object(SiteDomain, "apply_site_routes") as apply_site_routes,
 		):
 			trial.close_site(self.site().name)
 
+			# Nothing boots: the proxy page alone closes a server that serves nothing.
+			start_server.assert_not_called()
+			update_site_configuration.assert_not_called()
+			apply_site_routes.assert_called_once_with(self.site().name)
+			self.assertTrue(self.site().trial_site_closed)
+
+			self.site().db_set("trial_state", "Converted")
+			trial.Trial(self.site()).open_site()
+
 		start_server.assert_called_once_with(self.server.name)
-		self.assertTrue(self.site().trial_site_closed)
+		update_site_configuration.assert_called_once_with(
+			self.server.name, self.site().get_pilot_site_names(), trial.OPEN_SITE_CONFIGURATION
+		)
+		self.assertFalse(self.site().trial_site_closed)
 
 	def test_the_daily_job_closes_an_ended_site_that_is_still_open(self):
 		self.site().db_set({"trial_state": "Ended", "trial_deletes_on": add_days(nowdate(), 7)})
