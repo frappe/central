@@ -392,6 +392,29 @@
     ],
     "type": "object"
    },
+   "ChangeKernelRequest": {
+    "properties": {
+     "kernel_id": {
+      "type": "string"
+     },
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "kernel_id"
+    ],
+    "type": "object"
+   },
    "CreateComposedServerRequest": {
     "properties": {
      "app_inputs": {
@@ -1016,6 +1039,43 @@
     },
     "type": "object"
    },
+   "Kernel": {
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title"
+    ],
+    "type": "object"
+   },
+   "KernelState": {
+    "description": "`kernel_id` is None when the region cannot say which kernel the server boots.",
+    "properties": {
+     "kernel_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "kernels": {
+      "items": {
+       "$ref": "#/components/schemas/Kernel"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "kernel_id",
+     "kernels"
+    ],
+    "type": "object"
+   },
    "LeaveTeamRequest": {
     "properties": {
      "team": {
@@ -1249,6 +1309,12 @@
        "null"
       ]
      },
+     "invited_by_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "name": {
       "type": "string"
      },
@@ -1269,6 +1335,7 @@
      "creation",
      "expires_on",
      "invited_by",
+     "invited_by_name",
      "name",
      "role",
      "role_name",
@@ -4288,6 +4355,37 @@
     ]
    }
   },
+  "/api/method/central.api.servers.change_kernel": {
+   "post": {
+    "deprecated": false,
+    "description": "Boot another kernel. The region restarts the server at once.\n\nChanges data.",
+    "operationId": "servers.change_kernel",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeKernelRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Change kernel",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
   "/api/method/central.api.servers.create_composed_server": {
    "post": {
     "deprecated": false,
@@ -4375,6 +4473,67 @@
      }
     },
     "summary": "Create server",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.get_kernel_state": {
+   "get": {
+    "deprecated": false,
+    "description": "Read the kernel this server boots and the kernels its region offers for it.\n\nRead-only.",
+    "operationId": "servers.get_kernel_state",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "resource_id",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/KernelState"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Get kernel state",
     "tags": [
      "Servers"
     ]

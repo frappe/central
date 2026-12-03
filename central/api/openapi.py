@@ -44,8 +44,10 @@ PUBLIC_API = {
 		"Create, size, power and protect servers.",
 		(
 			"action_status",
+			"change_kernel",
 			"create_composed_server",
 			"create_server",
+			"get_kernel_state",
 			"get_rescue_state",
 			"list_instances",
 			"open_console",
