@@ -118,7 +118,8 @@ class TestStripeInrCardReplacement(IntegrationTestCase):
 				"gateway": "Stripe",
 				"amount": 500,
 				"currency": "INR",
-				"status": "Initiated",
+				# Captured but not settled yet: still in flight.
+				"status": "Captured",
 				"initiated_at": frappe.utils.now_datetime(),
 			}
 		).insert(ignore_permissions=True)

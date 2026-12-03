@@ -6,14 +6,12 @@ import functools
 import frappe
 from frappe import _
 
+from central.billing.doctype.payment_attempt.payment_attempt import in_flight_condition
 from central.billing.platform.jobs import each_isolated
 from central.billing.states import transition
 
 # A Paused card still holds a mandate at the bank, so it is replaced too.
 REPLACED_STATUSES = ("Active", "Paused")
-
-# Detaching the card while one of these is open would fail a charge that is under way.
-OPEN_ATTEMPT_STATUSES = ("Initiated", "Authorised")
 
 
 def is_replaced_on_razorpay(currency: str | None, gateway: str | None, status: str | None) -> bool:
@@ -119,8 +117,13 @@ def _razorpay_method(team: str) -> str | None:
 
 
 def _has_open_attempt(method: str) -> bool:
+	"""Detaching the card while a charge on it is in flight would fail that charge."""
+	attempt = frappe.qb.DocType("Payment Attempt")
 	return bool(
-		frappe.db.exists(
-			"Payment Attempt", {"payment_method": method, "status": ["in", OPEN_ATTEMPT_STATUSES]}
-		)
+		frappe.qb.from_(attempt)
+		.select(attempt.name)
+		.where(attempt.payment_method == method)
+		.where(in_flight_condition(attempt))
+		.limit(1)
+		.run()
 	)
