@@ -59,7 +59,7 @@ An account is one mailbox, such as `jane@example.com`. You can create an account
 1. Click the **Accounts** tab. Click **Create account**.
 2. Type the **Address** and select the **Domain**.
 3. Type the **Name**. Mail from the account shows this name as the sender.
-4. To limit the mail that the account can store, type the **Storage limit (GB)**. Leave it empty for no limit.
+4. To limit the mail that the account can store, type the **Storage limit (GB)**. Leave it empty for no limit. See [Limit the mail that an account stores](#limit-the-mail-that-an-account-stores).
 5. Select the **Daily send limit**. See [Limit the mail that an account sends](#limit-the-mail-that-an-account-sends).
 6. Click **Create account**.
 
@@ -144,9 +144,26 @@ The daily send limit of an account is the largest number of recipients that the 
 | To | Do this |
 | --- | --- |
 | Set the limit of one account | Click the account. Under **Details**, select the **Daily send limit** and click **Save**. The change applies immediately. |
-| Set the limit that a new account starts with | Click the **Settings** tab. Under **Default send limit**, select a limit and click **Save**. The accounts that you have keep their limit. |
+| Set the limit that a new account starts with | Click the **Settings** tab. Under **Defaults for new accounts**, select the **Daily send limit** and click **Save**. The accounts that you have keep their limit. |
 
 The **Accounts** tab shows the number of recipients that each account sent to today and its limit.
+
+## Limit the mail that an account stores
+
+The storage limit of an account is the largest quantity of mail, in GB, that the account can store.
+
+| To | Do this |
+| --- | --- |
+| Set the limit of one account | Click the account. Under **Details**, type the **Storage limit (GB)** and click **Save**. |
+| Set the limit that a new account starts with | Click the **Settings** tab. Under **Defaults for new accounts**, type the **Storage limit (GB)** and click **Save**. Leave it empty for none. The accounts that you have keep their limit. |
+
+A mail region can have a fixed quantity of storage that its accounts share. Then:
+
+- Each account must have a storage limit.
+- The limits of all accounts together cannot be more than the storage of the mail region. The **Storage limit (GB)** field shows the largest limit that the account can have.
+- The **Settings** tab shows the storage that the accounts share and the storage that is given to them.
+
+To give an account more storage when none is free, make the limit of a different account smaller first.
 
 ## See the mail of a mail region
 
