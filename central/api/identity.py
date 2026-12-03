@@ -42,16 +42,20 @@ def my_teams(view_as: str | None = None) -> list[dict[str, Any]]:
 
 	team = frappe.qb.DocType("Team")
 	member = frappe.qb.DocType("Team Member")
+	owner = frappe.qb.DocType("User")
 
 	rows = (
 		frappe.qb.from_(member)
 		.join(team)
 		.on(team.name == member.parent)
+		.left_join(owner)
+		.on(owner.name == team.owner_user)
 		.select(
 			team.name,
 			team.team_name,
 			team.team_logo,
 			team.owner_user,
+			owner.email.as_("owner_email"),
 			team.creation,
 			team.status,
 			member.role,
@@ -77,6 +81,7 @@ def my_teams(view_as: str | None = None) -> list[dict[str, Any]]:
 				"label": r.team_name or r.owner_user or r.name,
 				"logo": r.team_logo,
 				"owner": r.owner_user,
+				"owner_email": r.owner_email,
 				"role": r.role,
 				"members": 0,
 				"created": r.creation,
@@ -122,6 +127,7 @@ def _get_impersonated_team(name: str) -> dict[str, Any]:
 		"label": team.team_name or team.owner_user,
 		"logo": team.team_logo,
 		"owner": team.owner_user,
+		"owner_email": get_email_address(team.owner_user),
 		"role": "Owner",
 		"members": 0,
 		"created": team.creation,
