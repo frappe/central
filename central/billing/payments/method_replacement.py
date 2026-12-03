@@ -75,7 +75,7 @@ def run_replacement_sweep() -> list:
 		.on(profile.name == method.team)
 		.select(method.team)
 		.distinct()
-		.where(_is_stripe_card(method))
+		.where(_stripe_card_condition(method))
 		.where(profile.currency == "INR")
 		.run(pluck=True)
 	)
@@ -108,7 +108,7 @@ def _retire(name: str, replacement: str) -> str | None:
 	return name
 
 
-def _is_stripe_card(method):
+def _stripe_card_condition(method):
 	"""Condition on the Payment Method table: a Stripe card this module retires."""
 	return (method.gateway == "Stripe") & method.status.isin(REPLACED_STATUSES)
 
@@ -119,7 +119,7 @@ def _stripe_methods(team: str) -> list[str]:
 		frappe.qb.from_(method)
 		.select(method.name)
 		.where(method.team == team)
-		.where(_is_stripe_card(method))
+		.where(_stripe_card_condition(method))
 		.run(pluck=True)
 	)
 
