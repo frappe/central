@@ -89,6 +89,19 @@ const enable = async (): Promise<void> => {
 	}
 }
 
+const startingReceiving = ref(false)
+const startReceiving = async (): Promise<void> => {
+	startingReceiving.value = true
+	try {
+		await props.update({ disable_receiving: false })
+	} catch (e) {
+		reportError(e, { title: __("Couldn't turn on receiving") })
+	} finally {
+		startingReceiving.value = false
+	}
+}
+
+const stopReceivingTarget = ref<MailAccount | null>(null)
 const disableTarget = ref<MailAccount | null>(null)
 const deleteTarget = ref<MailAccount | null>(null)
 const busy = ref(false)
@@ -104,6 +117,22 @@ const disable = async (): Promise<void> => {
 		actionError.value = getErrorMessage(
 			e,
 			__("The account couldn't be disabled."),
+		)
+	} finally {
+		busy.value = false
+	}
+}
+
+const stopReceiving = async (): Promise<void> => {
+	busy.value = true
+	actionError.value = ''
+	try {
+		await props.update({ disable_receiving: true })
+		stopReceivingTarget.value = null
+	} catch (e) {
+		actionError.value = getErrorMessage(
+			e,
+			__("Receiving couldn't be turned off."),
 		)
 	} finally {
 		busy.value = false
@@ -173,6 +202,33 @@ const remove = async (): Promise<void> => {
 
 	<template v-if="canManage">
 		<SettingsSection
+			v-if="account.disable_receiving"
+			:title="__('Receive mail')"
+			:description="__('This account is send only. Mail that is sent to it bounces. Turn on receiving to deliver that mail to the account.')"
+		>
+			<template #actions>
+				<Button
+					:label="__('Turn on receiving')"
+					:loading="startingReceiving"
+					@click="startReceiving"
+				/>
+			</template>
+		</SettingsSection>
+
+		<SettingsSection
+			v-else
+			:title="__('Make send only')"
+			:description="__('A send-only account sends mail but does not receive it. Mail that is sent to it bounces.')"
+		>
+			<template #actions>
+				<Button
+					:label="__('Make send only')"
+					@click="stopReceivingTarget = account"
+				/>
+			</template>
+		</SettingsSection>
+
+		<SettingsSection
 			v-if="account.enabled"
 			:title="__('Disable account')"
 			:description="
@@ -216,6 +272,21 @@ const remove = async (): Promise<void> => {
 			</template>
 		</SettingsSection>
 	</template>
+
+	<ConfirmDialog
+		v-model:target="stopReceivingTarget"
+		:title="__('Make send only')"
+		:confirm-label="__('Make send only')"
+		size="md"
+		:loading="busy"
+		:error="actionError"
+		@confirm="stopReceiving"
+		@after-leave="actionError = ''"
+	>
+		<p class="text-p-base text-ink-gray-7">
+			{{ __('Make {0} send only? Mail that is sent to it bounces until you turn on receiving again. The mail that it has is kept.', [account.email]) }}
+		</p>
+	</ConfirmDialog>
 
 	<ConfirmDialog
 		v-model:target="disableTarget"
