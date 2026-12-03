@@ -61,7 +61,8 @@ An account is one mailbox, such as `jane@example.com`. You can create an account
 3. Type the **Name**. Mail from the account shows this name as the sender.
 4. To limit the mail that the account can store, type the **Storage limit (GB)**. Leave it empty for no limit. See [Limit the mail that an account stores](#limit-the-mail-that-an-account-stores).
 5. Select the **Daily send limit**. See [Limit the mail that an account sends](#limit-the-mail-that-an-account-sends).
-6. Click **Create account**.
+6. For an account that only sends mail, select **Send only**. Mail that is sent to this account bounces.
+7. Click **Create account**.
 
 An account has no password. A mail client signs in with an [app password](#connect-a-mail-client), and an app signs in with an [API key](#connect-an-app).
 
