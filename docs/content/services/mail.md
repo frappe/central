@@ -59,10 +59,9 @@ An account is one mailbox, such as `jane@example.com`. You can create an account
 1. Click the **Accounts** tab. Click **Create account**.
 2. Type the **Address** and select the **Domain**.
 3. Type the **Name**. Mail from the account shows this name as the sender.
-4. To limit the mail that the account can store, type the **Storage limit (GB)**. Leave it empty for no limit. See [Limit the mail that an account stores](#limit-the-mail-that-an-account-stores).
-5. Select the **Daily send limit**. See [Limit the mail that an account sends](#limit-the-mail-that-an-account-sends).
-6. For an account that only sends mail, select **Send only**. Mail that is sent to this account bounces.
-7. Click **Create account**.
+4. Click **Create account**. The page of the account opens.
+
+A new account starts with the storage limit and the daily send limit from **Defaults for new accounts** on the **Settings** tab, and it receives mail. To change them for this account, see [Change an account](#change-an-account).
 
 An account has no password. A mail client signs in with an [app password](#connect-a-mail-client), and an app signs in with an [API key](#connect-an-app).
 
@@ -173,7 +172,7 @@ The storage limit of an account is the largest quantity of mail, in GB, that the
 
 A mail region can have a fixed quantity of storage that its accounts share. Then:
 
-- Each account must have a storage limit.
+- Each account must have a storage limit. Set the limit that a new account starts with before you create an account.
 - The limits of all accounts together cannot be more than the storage of the mail region. The **Storage limit (GB)** field shows the largest limit that the account can have.
 - The **Settings** tab shows the storage that the accounts share and the storage that is given to them.
 
