@@ -138,7 +138,7 @@ Matches `billing/payments/refunds.py`:
   UPI Autopay mandate for `acme-corp`, which is held to the ₹15k silent ceiling and trips
   **Action Required** above it (its open invoice is over the ceiling, so the banner reads that).
 - **Manual Checkout** — customer pays via a checkout link.
-- **Prepaid** — settles from the wallet; no card on file.
+- **Prepaid** — the wallet pays first, and an active payment method pays what is left. The demo Prepaid teams have no card on file, so their wallet pays the whole bill.
 
 ---
 
