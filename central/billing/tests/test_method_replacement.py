@@ -75,7 +75,9 @@ class TestStripeInrCardReplacement(IntegrationTestCase):
 
 		self.assertEqual(self._replace(), [self.stripe])
 		self.adapter.remove_saved_method.assert_called_once_with("pm_old", customer_reference="cus")
-		self.assertEqual(frappe.db.get_value("Payment Method", self.stripe, "status"), "Cancelled")
+		self.assertEqual(
+			frappe.db.get_value("Payment Method", self.stripe, ["status", "is_default"]), ("Cancelled", 0)
+		)
 		self.assertEqual(frappe.db.get_value("Payment Method", razorpay, "is_default"), 1)
 		listed = methods.list_payment_methods(TEAM)
 		self.assertEqual([(row["name"], row["needs_replacing"]) for row in listed], [(razorpay, False)])
