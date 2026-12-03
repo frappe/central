@@ -102,10 +102,13 @@ function iconFor(tile: PaymentInstrument): string {
 		: 'lucide-credit-card'
 }
 
-const marks: Record<string, PaymentNetwork[]> = {
-	Card: ['visa', 'mastercard'],
-	'RuPay Card': ['rupay'],
-	'UPI Autopay': ['upi'],
+// A Razorpay card mandate also takes RuPay (ADR 0029); Stripe takes Visa and Mastercard.
+function marksFor(tile: PaymentInstrument): PaymentNetwork[] {
+	if (tile.instrument === 'UPI Autopay') return ['upi']
+	if (tile.instrument !== 'Card') return []
+	return tile.adapter_key === 'Razorpay'
+		? ['visa', 'mastercard', 'rupay']
+		: ['visa', 'mastercard']
 }
 
 function blockedReason(tile: PaymentInstrument): string | null {
@@ -164,12 +167,9 @@ const canContinue = computed(
 		!(askPhone.value && !phone.value.trim()),
 )
 
-// A card mandate on the RuPay rail needs a customer contact. Phone is optional on
-// the billing profile, so collect it inline when it's missing.
-//
-// This asks the *tile* which rail it sits on. Reading the payload's top-level
-// adapter_key instead asks about the card rail, which is Stripe for every team —
-// so the prompt never fired and the customer met a server error instead.
+// A Razorpay card mandate needs a customer contact. Phone is optional on the
+// billing profile, so collect it inline when it's missing. This asks the *tile*
+// which rail it sits on, because the rail of a card depends on the currency.
 const hasPhone = computed(() => !!String(profile.data?.phone || '').trim())
 
 function needsPhone(tile: PaymentInstrument): boolean {
@@ -331,7 +331,7 @@ const addPaymentMethodErrorTitle = __("Couldn't add the payment method")
 								aria-hidden="true"
 							/>
 							<PaymentNetworkMark
-								v-for="mark in marks[tile.instrument] ?? []"
+								v-for="mark in marksFor(tile)"
 								:key="mark"
 								:network="mark"
 							/>

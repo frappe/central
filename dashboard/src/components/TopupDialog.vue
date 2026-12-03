@@ -24,9 +24,10 @@ import type { PaymentInstrument } from '@/types/billing'
 //
 // This is the **recharge** surface (ADR 0023), which is not the same list as saving
 // a method for auto-pay: netbanking can top up a wallet but cannot be saved. The
-// customer picks the instrument and that decides the rail, so a card reaches Stripe
-// even though Razorpay owns the INR default. Stripe collects the card in an embedded
-// Element right here; Razorpay collects in its hosted sheet; PayPal renders its
+// customer picks the instrument and that decides the rail: an INR card goes to
+// Razorpay and a USD card to Stripe (ADR 0029). Stripe collects the card in an embedded
+// Element right here; Razorpay collects in its hosted sheet, limited to the tapped
+// method; PayPal renders its
 // Buttons in a second phase. The wallet is credited only after the gateway confirms.
 // `instrument` is set when the caller already knows what the customer is paying
 // with — the Amex/Diners route says so by arriving here at all. Asking again is
@@ -95,14 +96,16 @@ const chosenLabel = computed(
 )
 const icons: Record<string, string> = {
 	Card: 'lucide-credit-card',
-	'RuPay Card': 'lucide-credit-card',
 	UPI: 'lucide-smartphone',
 	Netbanking: 'lucide-landmark',
 }
-const marks: Record<string, PaymentNetwork[]> = {
-	Card: ['visa', 'mastercard'],
-	'RuPay Card': ['rupay', 'diners'],
-	UPI: ['upi'],
+// A Razorpay card also takes RuPay and Diners (ADR 0029).
+function marksFor(tile: PaymentInstrument): PaymentNetwork[] {
+	if (tile.instrument === 'UPI') return ['upi']
+	if (tile.instrument !== 'Card') return []
+	return tile.adapter_key === 'Razorpay'
+		? ['visa', 'mastercard', 'rupay', 'diners']
+		: ['visa', 'mastercard']
 }
 
 // Payment rail. INR always uses the Razorpay sheet; international currencies use a
@@ -367,7 +370,7 @@ const topUpWalletErrorTitle = __("Couldn't top up your wallet")
 							<span class="flex items-center gap-2.5">
 								{{ tile.label }}
 								<PaymentNetworkMark
-									v-for="mark in marks[tile.instrument] ?? []"
+									v-for="mark in marksFor(tile)"
 									:key="mark"
 									:network="mark"
 								/>
