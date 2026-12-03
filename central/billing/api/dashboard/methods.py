@@ -13,6 +13,7 @@ from central.billing.api.dashboard._shared import (
 	_add_method_gateway,
 	_card_gateway,
 	_enabled_gateway_for_currency,
+	_named_gateway,
 	_require_billing_setup,
 	_require_manage,
 	_resolve_team,
@@ -118,9 +119,10 @@ def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> 
 	collected client-side by the gateway SDK (PCI), never by our server."""
 	team = _resolve_team(team, authz.MANAGE)
 	_require_billing_setup(team)
+	currency = _team_currency(team)
 	# Saved cards are a Stripe-only rail (ADR 0005), so resolve the currency's Stripe
 	# gateway — for INR that's the Stripe gateway, not the Razorpay currency default.
-	gateway = gateway or _card_gateway(_team_currency(team))
+	gateway = _named_gateway(gateway, currency) or _card_gateway(currency)
 	from central.billing.gateways.base import customer_safe_gateway_errors
 	from central.billing.payments import payments
 
@@ -187,6 +189,7 @@ def setup_payment_method_order(
 	team = _resolve_team(team, authz.MANAGE)
 	_require_billing_setup(team)
 	currency = _team_currency(team)
+	gateway = _named_gateway(gateway, currency)
 	from central.billing.payments import instruments as instrument_catalogue
 	from central.billing.payments import mandates
 

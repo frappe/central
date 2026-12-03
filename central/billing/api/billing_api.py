@@ -20,6 +20,8 @@ from central.api.pilot import pilot_credential_auth
 from central.billing.api import server_billing
 from central.billing.api.dashboard._shared import (
 	_add_method_gateway,
+	_named_gateway,
+	_refuse_gateway,
 	_require_billing_setup,
 	_team_currency,
 )
@@ -195,7 +197,11 @@ def _gateway_options(currency: str) -> list[dict]:
 		# Only offer a gateway that can actually process a payment — enabled AND its
 		# credentials validated. (In production `enabled` implies validated; this also
 		# filters out seed fixtures that skipped validation with fake keys.)
-		if not (gw and capabilities.is_hosted_card_setup_allowed(gw.adapter_key, currency)):
+		if not (
+			gw
+			and capabilities.is_hosted_card_setup_allowed(gw.adapter_key, currency)
+			and capabilities.is_rail_for(gw.adapter_key, currency)
+		):
 			continue
 		if gw.is_enabled and gw.credentials_validated_at and gw.adapter_key not in seen:
 			seen.add(gw.adapter_key)
@@ -213,23 +219,19 @@ def _gateway_options(currency: str) -> list[dict]:
 def _resolve_add_gateway(currency: str, chosen: str | None):
 	"""The gateway to add a method on: the caller's choice (validated enabled + serving
 	the currency), else the currency default."""
-	if chosen:
-		gw = frappe.db.get_value(
-			"Payment Gateway",
-			chosen,
-			["name", "adapter_key", "is_enabled", "credentials_validated_at"],
-			as_dict=True,
-		)
-		serves = frappe.db.exists("Payment Gateway Currency", {"parent": chosen, "currency": currency})
-		# Require validated credentials so an unconfigured/fake gateway fails cleanly
-		# here (a clear message) instead of 500-ing deep in the gateway SDK.
-		if not (gw and gw.is_enabled and gw.credentials_validated_at and serves):
-			frappe.throw(
-				frappe._("{0} is not a configured gateway for {1}.").format(chosen, currency),
-				frappe.ValidationError,
-			)
-		return gw
-	return _add_method_gateway(currency)
+	if not chosen:
+		return _add_method_gateway(currency)
+	gw = frappe.db.get_value(
+		"Payment Gateway",
+		_named_gateway(chosen, currency),
+		["name", "adapter_key", "credentials_validated_at"],
+		as_dict=True,
+	)
+	# Require validated credentials so an unconfigured/fake gateway fails cleanly
+	# here (a clear message) instead of 500-ing deep in the gateway SDK.
+	if not gw.credentials_validated_at:
+		_refuse_gateway(chosen, currency)
+	return gw
 
 
 def _payment_method_rows(team: str) -> list[dict]:
