@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Alert } from 'frappe-ui'
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import AddMethodDialog from '@/components/AddMethodDialog.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
 import { useCapabilities } from '@/composables/useCapabilities'
@@ -15,10 +15,6 @@ const showAdd = ref(false)
 const show = computed(() =>
 	(methods.data ?? []).some((method) => method.needs_replacing),
 )
-
-onMounted(() => {
-	if (!methods.data && !methods.loading) methods.reload()
-})
 </script>
 
 <template>
@@ -27,9 +23,13 @@ onMounted(() => {
 		theme="amber"
 		:title="__('Add your card or UPI again')"
 		:description="
-			__(
-				'We now charge Indian cards and UPI through Razorpay. Your current card keeps working until you add one, and is then removed.',
-			)
+			canManageBilling
+				? __(
+						'We now charge Indian cards and UPI through Razorpay. Your current card keeps working until you add one, and is then removed.',
+					)
+				: __(
+						'We now charge Indian cards and UPI through Razorpay. Ask a team admin to add a card or UPI again.',
+					)
 		"
 		:primary-action="
 			canManageBilling
