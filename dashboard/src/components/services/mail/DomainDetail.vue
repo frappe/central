@@ -168,13 +168,15 @@ const checkErrorTitle = __("Couldn't check the DNS records")
 					{{ checkNote }}
 				</p>
 
-				<DnsRecordGroup
-					v-for="item in groups"
-					:key="item.group.key"
-					:group="item.group"
-					:records="item.records"
-					:start-open="item.startOpen"
-				/>
+				<div class="space-y-2">
+					<DnsRecordGroup
+						v-for="item in groups"
+						:key="item.group.key"
+						:group="item.group"
+						:records="item.records"
+						:start-open="item.startOpen"
+					/>
+				</div>
 			</SettingsSection>
 
 			<DomainSettings
