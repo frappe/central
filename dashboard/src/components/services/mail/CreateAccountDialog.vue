@@ -122,7 +122,6 @@ const errorTitle = __("Couldn't create the account")
 				v-model="displayName"
 				:label="__('Name')"
 				:placeholder="__('Jane Doe')"
-				:description="__('Shown as the sender of mail from this account.')"
 				autocomplete="off"
 				:disabled="creating"
 			/>

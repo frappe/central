@@ -160,7 +160,7 @@ const remove = async (): Promise<void> => {
 <template>
 	<SettingsSection
 		:title="__('Details')"
-		:description="__('The name on mail from this account, the most mail it can store, and the most it can send in one day.')"
+		:description="__('The name of the account, the most mail it can store, and the most it can send in one day.')"
 	>
 		<form class="space-y-4" @submit.prevent="save">
 			<div class="grid gap-4 md:grid-cols-2">
