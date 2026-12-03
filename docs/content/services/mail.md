@@ -105,6 +105,16 @@ curl -L <JMAP URL>/.well-known/jmap \
   -H "Authorization: Bearer <API key>"
 ```
 
+## Limit where a credential works
+
+An app password or an API key works from any address unless you limit it.
+
+1. In the dialog that creates it, type the **Allowed IP addresses**, one on each line.
+2. Type an IPv4 or IPv6 address, such as `203.0.113.7`, or a network, such as `198.51.100.0/24`. The prefix of a network must be `/8` or longer.
+3. Click **Create**.
+
+The list shows the addresses below the name. To change them, revoke the credential and create a new one.
+
 ## Revoke an app password or an API key
 
 1. Click the account.
