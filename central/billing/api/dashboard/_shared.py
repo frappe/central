@@ -229,11 +229,15 @@ def _add_method_gateway(currency: str):
 
 
 def _card_gateway(currency: str) -> str | None:
-	"""The gateway that saves cards for this currency. Saved cards are a Stripe-only
-	rail (ADR 0005) in every currency — INR included, where Razorpay handles only the
-	UPI Autopay e-mandate. Returns an enabled Stripe gateway that handles the
-	currency, or None if there is no card rail for it."""
-	return _enabled_gateway_for_currency(currency, "Stripe")
+	"""The Stripe gateway that saves a card in the console's Stripe card field, where
+	Stripe is the default gateway for the currency (ADR 0029). INR cards are saved on
+	Razorpay, so INR has none, although Stripe keeps an INR row for its old cards."""
+	from central.billing.payments import instruments
+
+	gateway = instruments.gateway_for(instruments.CARD, currency)
+	if gateway and frappe.db.get_value("Payment Gateway", gateway, "adapter_key") == "Stripe":
+		return gateway
+	return None
 
 
 def _from_inr(amount: float, currency: str) -> float:
