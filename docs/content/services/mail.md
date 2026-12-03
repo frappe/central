@@ -84,6 +84,7 @@ Type these values in the mail client. The **Settings** tab of the Mail page show
 | Password | The app password |
 | Incoming mail (IMAP) | The server from the dialog, port 993, SSL/TLS |
 | Outgoing mail (SMTP) | The server from the dialog, port 465 with SSL/TLS, or port 587 with STARTTLS |
+| JMAP | The URL from the dialog, for a mail client that uses JMAP and not IMAP |
 
 Create one app password for each device. You can then revoke one device and keep the others.
 
