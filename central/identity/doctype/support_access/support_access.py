@@ -310,7 +310,7 @@ def add_helpdesk_note(access: str) -> None:
 	try:
 		HelpdeskClient.from_settings().add_ticket_comment(doc.ticket, note)
 	except frappe.ValidationError as error:
-		doc.add_comment("Info", _("The Helpdesk ticket was not updated: {0}").format(error))
+		doc.add_comment("Info", _("The Helpdesk ticket was not updated: {0}").format(str(error)))
 
 
 def expire_support_access() -> None:
