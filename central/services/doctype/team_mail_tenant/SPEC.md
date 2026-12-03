@@ -17,7 +17,7 @@ A Team can turn mail on only in a mail region that Mailroom lists. To offer or t
 
 ## Access
 
-`mail:view` reads the tenants of the Team and what they hold. `mail:manage` turns mail on and off and changes domains, accounts, app passwords, and API keys. The Owner and Admin system roles have `mail:manage`. All 5 system roles have `mail:view`. A Developer does not have `mail:manage`, because an app password or an API key reads the mail of its account.
+`mail:view` reads the tenants of the Team and what they hold. `mail:manage` turns mail on and off and changes domains, accounts, send limits, app passwords, and API keys. The Owner and Admin system roles have `mail:manage`. All 5 system roles have `mail:view`. A Developer does not have `mail:manage`, because an app password or an API key reads the mail of its account.
 
 The DocType is open to System Manager only, because it holds a secret. The console routes in `central/services/api/mail.py` check the capability, and then read the record on a system path. A team with a server on a free trial cannot turn mail on.
 
@@ -42,6 +42,8 @@ A Team has at most one tenant that is not Archived in each mail region.
 
 Turn mail on: Central saves a Pending record and commits it, then asks Mailroom for a tenant with the record name as the reference. When Mailroom answers, the record gets the tenant ID, the secret, the mail host, and the JMAP URL, and becomes Active. If the call fails, the record stays Pending. The same request, or **Retry Setup** in Desk, repeats the call. Mailroom returns the same tenant for the same reference, so a repeat is safe.
 
+Send limits: Central creates each tenant with `custom_send_limits`, so the Team selects the daily send limit of each account and the limit that a new account starts with. Mailroom holds both. A tenant that Mailroom does not let set send limits shows no limit controls in the console. An operator turns this on with **Tenant May Set Send Limits** on the Mail Tenant in Mailroom.
+
 Turn mail off: Central refuses while the tenant is Suspended, and while it holds a domain, so one request cannot delete mailboxes. With no domains, Central archives the tenant at Mailroom with its data and sets the record to Archived. An archived reference cannot be used again, so mail turned on again in that region is a new tenant.
 
 Suspend and resume: `Team.suspend` suspends each Active tenant of the Team at Mailroom, and `Team.unsuspend` resumes each Suspended tenant. If Mailroom or its mail server fails, the action fails with the error and the tenant keeps its status. Repeat the action.
@@ -59,4 +61,4 @@ Desk actions on the record:
 
 ## Validation
 
-Tests are in `central/services/tests/test_mail.py`. They put a fake Mailroom at the HTTP boundary and cover the setup and its retry, a mail region that Mailroom does not serve, turning mail off, Team suspension, the capability on each route, the tenant of another Team, and the error text that a customer reads.
+Tests are in `central/services/tests/test_mail.py`. They put a fake Mailroom at the HTTP boundary and cover the setup and its retry, a mail region that Mailroom does not serve, turning mail off, Team suspension, the capability on each route, the send limits that Central passes to Mailroom, the tenant of another Team, and the error text that a customer reads.

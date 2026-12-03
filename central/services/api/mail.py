@@ -54,9 +54,19 @@ def disable_mail(tenant: str, team: str | None = None) -> dict:
 @require_capability("mail:view", VIEW_DENIED)
 @mail.customer_errors()
 def get_tenant(tenant: str, team: str | None = None) -> dict:
-	"""One Mail Tenant as Mailroom holds it now: its mail hosts, its `limits` and its `usage`."""
-	profile = mail.get_client(team, tenant).get_profile()
-	return {"name": tenant, **{field: profile[field] for field in PROFILE_FIELDS}}
+	"""One Mail Tenant as Mailroom holds it now: its mail hosts, its `limits` and its `usage`.
+	`limits` also holds the daily send limits an account can take and the one a new account gets."""
+	return get_profile(tenant, mail.get_client(team, tenant).get_profile())
+
+
+@frappe.whitelist(methods=["POST"])
+@require_capability("mail:manage", MANAGE_DENIED)
+@mail.customer_errors()
+def update_tenant(tenant: str, default_daily_send_limit: int, team: str | None = None) -> dict:
+	"""Set the daily send limit that a new account of the tenant starts with, one of the
+	`send_limits` of the tenant. The accounts that exist keep theirs. Returns as `get_tenant`."""
+	client = mail.get_client(team, tenant)
+	return get_profile(tenant, client.update_profile(default_daily_send_limit=default_daily_send_limit))
 
 
 @frappe.whitelist(methods=["GET"])
@@ -165,13 +175,19 @@ def create_account(
 	email: str,
 	display_name: str | None = None,
 	disk_quota_gb: float | None = None,
+	daily_send_limit: int | None = None,
 	team: str | None = None,
 ) -> dict:
 	"""Create a mailbox on one of the tenant's active domains. It has no password to sign in
-	with: a mail client uses an app password and an app uses an API key, from `create_credential`."""
+	with: a mail client uses an app password and an app uses an API key, from `create_credential`.
+	Without a `daily_send_limit`, the account starts with the default of the tenant."""
 	# Mailroom asks for a password. Nobody is given this one, so nobody can sign in with it.
 	account = mail.get_client(team, tenant).create_account(
-		email, secrets.token_urlsafe(32), display_name=display_name, disk_quota_gb=disk_quota_gb
+		email,
+		secrets.token_urlsafe(32),
+		display_name=display_name,
+		disk_quota_gb=disk_quota_gb,
+		daily_send_limit=daily_send_limit,
 	)
 	account.pop("app_password", None)
 
@@ -186,12 +202,16 @@ def update_account(
 	email: str,
 	display_name: str | None = None,
 	disk_quota_gb: float | None = None,
+	daily_send_limit: int | None = None,
 	enabled: bool | None = None,
 	team: str | None = None,
 ) -> dict:
-	"""Change what is passed. A disabled account cannot sign in, and its mail stays."""
+	"""Change what is passed. A disabled account cannot sign in, and its mail stays. A new
+	`daily_send_limit` applies at once."""
 	client = mail.get_client(team, tenant)
-	account = client.update_account(email, display_name=display_name, disk_quota_gb=disk_quota_gb)
+	account = client.update_account(
+		email, display_name=display_name, disk_quota_gb=disk_quota_gb, daily_send_limit=daily_send_limit
+	)
 	if enabled is not None:
 		account = client.set_account_enabled(email, enabled)
 
@@ -245,6 +265,11 @@ def delete_credential(tenant: str, email: str, kind: str, id: str, team: str | N
 	validate_kind(kind)
 	mail.get_client(team, tenant).delete_credential(email, kind, id)
 	return {"id": id}
+
+
+def get_profile(tenant: str, profile: dict) -> dict:
+	"""What the console reads of a Mailroom tenant profile, under the name of the Team Mail Tenant."""
+	return {"name": tenant, **{field: profile[field] for field in PROFILE_FIELDS}}
 
 
 def validate_kind(kind: str) -> None:

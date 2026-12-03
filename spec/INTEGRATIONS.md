@@ -248,18 +248,21 @@ Central uses two credentials, with two clients in `central/integrations/mailroom
 | Call | When Central makes it |
 |---|---|
 | `client.list_mail_regions` | When a Team opens the Mail page or turns mail on. The answer is the list of mail regions that the console offers: each mail region with an enabled, active cluster. Central keeps the answer for 10 minutes. |
-| `client.tenants.create_tenant` | When a Team turns mail on in a mail region, and on each retry of a setup that did not finish. The `reference` is the name of the Team Mail Tenant, so a repeat returns the same tenant with a new secret. |
+| `client.tenants.create_tenant` | When a Team turns mail on in a mail region, and on each retry of a setup that did not finish. The `reference` is the name of the Team Mail Tenant, so a repeat returns the same tenant with a new secret. Central sends `custom_send_limits`, so the tenant can set its send limits. |
 | `client.tenants.suspend_tenant`, `resume_tenant` | When an operator suspends or resumes the Team, or uses the Desk action on one tenant. |
 | `client.tenants.archive_tenant` | When a Team turns mail off, with `delete_data`. Mailroom then deletes the data of the tenant. |
 | `client.tenants.get_tenant` | Before Central closes a Pending record, with the record name as the `reference`. A setup call that got no answer can leave a tenant at Mailroom, and Central archives that tenant too. |
 | `client.tenants.rotate_secret` | On **Rotate Secret** in Desk. |
 | `tenant.ping` | To read the limits and the usage of a tenant, and before a Team turns mail off. |
+| `tenant.update_tenant_profile` | When a member sets the daily send limit that a new account starts with. |
 | `tenant.get_mail_activity` | To show the mail that the tenant sent and received on each day. |
 | `mail.domains.*`, `mail.accounts.*` | When a member reads or changes a domain, an account, an app password, or an API key on the Mail page. |
 
 Central does not store domains, accounts, or credentials. Each route in `central/services/api/mail.py` checks `mail:view` or `mail:manage`, finds the Team's tenant, and calls Mailroom as that tenant. A tenant of another Team is not found.
 
 Mailroom asks for a password when it creates an account. Central sends a random password and does not keep it or return it, so no person can sign in with it. A person signs in to a mail client with an app password, and an app uses an API key. Central returns the secret of a new credential one time and does not store it.
+
+A daily send limit is the largest number of recipients that an account can send to in one UTC day. The Team pays for the mail that it sends, so a member with `mail:manage` selects the limit of each account and the default for new accounts. Mailroom lists the values that a limit can take as `limits.send_limits` in the tenant profile, and its mail server enforces the limit. Central stores no limit.
 
 Mailroom puts a tenant of a region that it does not serve on its default cluster and does not report this. Central refuses to turn mail on in a mail region that `list_mail_regions` does not return.
 

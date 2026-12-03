@@ -121,6 +121,8 @@ class TestMailTenantLifecycle(MailTestCase):
 				"title": f"Mail {self.suffix}",
 				"contact_email": self.owner,
 				"mail_region": "bom",
+				# The Team pays for the mail it sends, so it sets the send limits of its accounts.
+				"custom_send_limits": True,
 			},
 		)
 		tenant = self.tenant(name)
@@ -233,6 +235,7 @@ class TestMailApi(MailTestCase):
 		changes = (
 			lambda: api.enable_mail("bom", self.team),
 			lambda: api.disable_mail(self.name, self.team),
+			lambda: api.update_tenant(self.name, 500, self.team),
 			lambda: api.check_domain(self.name, DOMAIN, self.team),
 			lambda: api.create_domain(self.name, DOMAIN, self.team),
 			lambda: api.verify_domain(self.name, DOMAIN, self.team),
@@ -275,6 +278,8 @@ class TestMailApi(MailTestCase):
 				"delete_api_key": response(204),
 				"create_app_password": answer({"id": "c", "secret": "minted"}, 201),
 				"list_accounts": answer({"items": [], "total": 0}),
+				"update_account": answer({"email": EMAIL, "daily_send_limit": 250}),
+				"update_tenant_profile": answer(PROFILE),
 			}
 		)
 		cases = (
@@ -293,6 +298,14 @@ class TestMailApi(MailTestCase):
 			(
 				lambda: api.list_accounts(self.name, search="jane", team=self.team),
 				("GET", "mail.accounts.list_accounts", {"search": "jane", "start": 0, "limit": 50}),
+			),
+			(
+				lambda: api.update_account(self.name, EMAIL, daily_send_limit=250, team=self.team),
+				("PATCH", "mail.accounts.update_account", {"email": EMAIL, "daily_send_limit": 250}),
+			),
+			(
+				lambda: api.update_tenant(self.name, 500, self.team),
+				("PATCH", "tenant.update_tenant_profile", {"default_daily_send_limit": 500}),
 			),
 		)
 		for call, expected in cases:

@@ -92,13 +92,15 @@ class MailroomControlClient(MailroomAPI):
 	def create_tenant(self, reference: str, title: str, contact_email: str, mail_region: str) -> dict:
 		"""Create the Mail Tenant of `reference` in `mail_region`: its profile with its `secret`.
 		The same reference again answers the same tenant with a new secret, so a lost answer is
-		recovered by repeating the call."""
+		recovered by repeating the call. The tenant may set the send limits of its accounts,
+		because the Team pays for the mail that they send."""
 		return self.call(
 			"client.tenants.create_tenant",
 			reference=reference,
 			title=title,
 			contact_email=contact_email,
 			mail_region=mail_region,
+			custom_send_limits=True,
 		)
 
 	def get_tenant_id(self, reference: str) -> str | None:
@@ -164,6 +166,10 @@ class MailroomTenantClient(MailroomAPI):
 	def get_profile(self) -> dict:
 		"""The tenant as Mailroom holds it: `status`, `mail_hostname`, `jmap_url`, `limits`, `usage`."""
 		return self.call("tenant.ping")
+
+	def update_profile(self, **changes) -> dict:
+		"""Change what is passed, such as `default_daily_send_limit`: the profile as `get_profile`."""
+		return self.call("tenant.update_tenant_profile", **changes)
 
 	def get_mail_hostname(self) -> str | None:
 		"""The host of the tenant's mail server. None until an operator gives the tenant a cluster."""
