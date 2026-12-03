@@ -5,7 +5,7 @@ from frappe.tests import IntegrationTestCase
 
 from central.api.auth import send_code, verify_code
 from central.identity.email_code import EmailCode, EmailCodeError
-from central.tests.test_team_management import create_user
+from central.tests.test_team_management import _ensure_event_type, create_user
 from central.tests.utils import central_limit
 from central.users import count_new_account_from_ip
 from central.www.dashboard import build_auth_context
@@ -289,6 +289,41 @@ class TestAuth(IntegrationTestCase):
 			with self.assertRaises(frappe.TooManyRequestsError):
 				self._verify(self._code())
 		self.assertIsNotNone(EmailCode(self.email).pending)
+
+	def test_an_invited_email_signs_up_when_the_hourly_cap_is_full(self):
+		frappe.set_user("Administrator")
+		_ensure_event_type("member_joined")
+		team = frappe.get_doc(
+			{
+				"doctype": "Team",
+				"team_name": "Invite Team {0}".format(frappe.generate_hash(length=6)),
+				"owner_user": "Administrator",
+				"members": [{"user": "Administrator", "role": "Owner", "status": "Active"}],
+			}
+		).insert()
+		self.addCleanup(frappe.delete_doc, "Team", team.name, force=True)
+		with patch("central.identity.doctype.team_invitation.team_invitation.frappe.sendmail"):
+			frappe.get_doc(
+				{
+					"doctype": "Team Invitation",
+					"team": team.name,
+					"email": self.email,
+					"role": "Developer",
+				}
+			).insert()
+		frappe.set_user("Guest")
+
+		with patch(SENDMAIL):
+			send_code(self.email, "Invited Person")
+		with (
+			patch("central.users.frappe.db.get_creation_count", return_value=300),
+			patch("central.users.count_new_account_from_ip") as count_new_account,
+		):
+			result = self._verify(self._code())
+
+		count_new_account.assert_not_called()
+		self.assertEqual(result["user"], self.email)
+		self.assertTrue(frappe.db.exists("User", self.email))
 
 	def test_one_ip_creates_at_most_the_new_account_limit(self):
 		octets = [int(frappe.generate_hash(length=2), 16) % 250 for _ in range(2)]
