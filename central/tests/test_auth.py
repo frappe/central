@@ -7,6 +7,7 @@ from central.api.auth import send_code, verify_code
 from central.identity.email_code import EmailCode, EmailCodeError
 from central.tests.test_team_management import create_user
 from central.tests.utils import central_limit
+from central.users import count_new_account_from_ip
 from central.www.dashboard import build_auth_context
 
 SENDMAIL = "central.identity.email_code.frappe.sendmail"
@@ -288,6 +289,36 @@ class TestAuth(IntegrationTestCase):
 			with self.assertRaises(frappe.TooManyRequestsError):
 				self._verify(self._code())
 		self.assertIsNotNone(EmailCode(self.email).pending)
+
+	def test_one_ip_creates_at_most_the_new_account_limit(self):
+		octets = [int(frappe.generate_hash(length=2), 16) % 250 for _ in range(2)]
+		previous_request = getattr(frappe.local, "request", None)
+		previous_ip = getattr(frappe.local, "request_ip", None)
+		frappe.utils.set_request(path="/")
+		frappe.local.request_ip = "10.0.{0}.{1}".format(*octets)
+
+		try:
+			with central_limit("new_accounts_per_ip_per_hour", 3):
+				for _ in range(3):
+					count_new_account_from_ip()
+				with self.assertRaises(frappe.RateLimitExceededError):
+					count_new_account_from_ip()
+		finally:
+			frappe.local.request = previous_request
+			frappe.local.request_ip = previous_ip
+
+	def test_signing_in_an_existing_user_does_not_count_against_the_ip(self):
+		frappe.set_user("Administrator")
+		create_user(self.email)
+		frappe.set_user("Guest")
+
+		with patch(SENDMAIL):
+			send_code(self.email, "Existing Person")
+		with patch("central.users.count_new_account_from_ip") as count_ip:
+			result = self._verify(self._code())
+
+		self.assertEqual(result["user"], self.email)
+		count_ip.assert_not_called()
 
 	def test_guest_context(self):
 		context = build_auth_context()

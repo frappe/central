@@ -67,6 +67,7 @@
   "block_disposable_emails",
   "column_break_sign_in",
   "sign_in_codes_per_email",
+  "new_accounts_per_ip_per_hour",
   "trials_tab",
   "trial_clock_section",
   "trial_days",
@@ -465,6 +466,14 @@
    "fieldname": "sign_in_codes_per_email",
    "fieldtype": "Int",
    "label": "Codes per Email",
+   "non_negative": 1
+  },
+  {
+   "default": "10",
+   "description": "New accounts one IP can create per hour. Invited people do not count. Empty means 10.",
+   "fieldname": "new_accounts_per_ip_per_hour",
+   "fieldtype": "Int",
+   "label": "New Accounts per IP per Hour",
    "non_negative": 1
   },
   {
