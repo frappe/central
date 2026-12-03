@@ -1,0 +1,155 @@
+---
+title: Mail
+description: Turn on mail in a mail region, add a domain, create accounts, and connect a mail client or an app.
+---
+
+# Mail
+
+Mail gives your team mailboxes on your own domains. A person reads and sends mail with any mail client. An app reads and sends mail through the JMAP API.
+
+Go to **Services**, then click **Mail**.
+
+::: info
+Reading this page needs the **Owner**, **Admin**, **Developer**, **Viewer**, or **Billing** role. Every change needs the **Owner** or the **Admin** role, because an app password or an API key reads the mail of its account. A team with a server on a free trial cannot turn on Mail.
+:::
+
+## Turn on Mail
+
+Mail is turned on for one mail region at a time. Each mail region has its own domains, accounts, and mail servers. A mail region is separate from the regions of your servers, and the two lists can differ.
+
+1. Go to **Services > Mail**. Click **Enable for team**.
+2. Select the **Mail region**. The mail stays in this mail region. You cannot move it later.
+3. Click **Turn on mail**.
+
+To use a second mail region, click **Add region**. Use the tabs at the top of the page to move between mail regions. A domain belongs to one mail region only.
+
+If the setup does not finish, the page shows **Mail setup did not finish**. Nothing is lost. Click **Finish setup**.
+
+## Add a domain
+
+You must be able to change the DNS records of the domain.
+
+1. Click the **Domains** tab. Click **Add domain**.
+2. Type the **Domain**, such as `example.com`. Click **Continue**.
+3. The dialog shows one TXT record. Add this record at your DNS provider. It proves that you own the domain.
+4. Click **I added the record**. A new record can take a few minutes to appear. If the console cannot find the record, wait and click again.
+
+The page of the domain opens. The domain shows **Waiting for DNS** and does not take mail yet.
+
+## Publish the DNS records
+
+The page of the domain lists the records under **DNS records**, in two groups.
+
+| Group | Use |
+| --- | --- |
+| **Required** | These records let other mail servers trust mail from your domain. The domain takes mail only when all of them are found. |
+| **Optional** | These records receive mail and report on its delivery. |
+
+1. Add each record at your DNS provider. Use the copy button on a row to copy its name or its value.
+2. Click **Check now**. Each record shows **Found** or **Not found**.
+
+The console also checks the records every hour. When the required records are found, the domain shows **Active**.
+
+## Create an account
+
+An account is one mailbox, such as `jane@example.com`. You can create an account only on a domain that is **Active**.
+
+1. Click the **Accounts** tab. Click **Create account**.
+2. Type the **Address** and select the **Domain**.
+3. Type the **Name**. Mail from the account shows this name as the sender.
+4. To limit the mail that the account can store, type the **Storage limit (GB)**. Leave it empty for no limit.
+5. Click **Create account**.
+
+An account has no password. A mail client signs in with an [app password](#connect-a-mail-client), and an app signs in with an [API key](#connect-an-app).
+
+## Connect a mail client
+
+1. Click the account. Under **App passwords**, click **Create app password**.
+2. Type a **Name**, such as the device that uses it. Select when it **Expires**.
+3. Click **Create**. A dialog shows the app password and the servers.
+
+::: warning
+The console shows the app password only one time. Copy it before you click **Done**. If you lose it, revoke it and create a new one.
+:::
+
+Type these values in the mail client. The **Settings** tab of the Mail page shows the servers again, under **Mail client settings**.
+
+| Setting | Value |
+| --- | --- |
+| Username | The address of the account |
+| Password | The app password |
+| Incoming mail (IMAP) | The server from the dialog, port 993, SSL/TLS |
+| Outgoing mail (SMTP) | The server from the dialog, port 465 with SSL/TLS, or port 587 with STARTTLS |
+
+Create one app password for each device. You can then revoke one device and keep the others.
+
+## Connect an app
+
+An API key is a Bearer token for the JMAP API of the account.
+
+1. Click the account. Under **API keys**, click **Create API key**.
+2. Type a **Name**, such as the app that uses it. Select when it **Expires**.
+3. Click **Create**. A dialog shows the API key and a request that you can use to check it.
+
+::: warning
+The console shows the API key only one time. Copy it before you click **Done**.
+:::
+
+This request gets the JMAP session, which lists the account and the URL of each other call:
+
+```bash
+curl -L <JMAP URL>/.well-known/jmap \
+  -H "Authorization: Bearer <API key>"
+```
+
+## Revoke an app password or an API key
+
+1. Click the account.
+2. On the row of the app password or the API key, click **Revoke**.
+3. Click **Revoke** to confirm.
+
+Everything that signs in with it stops working at once.
+
+## Change a domain
+
+Click the domain. The settings are below the DNS records.
+
+| To | Do this |
+| --- | --- |
+| Receive mail for addresses that no account has | Under **Catch-all address**, type the address of an account and click **Save**. Without a catch-all address, this mail is refused. |
+| Deliver `jane+shop@example.com` to `jane@example.com` | Turn on **Plus addressing**. |
+| Stop the mail of the domain | Click **Disable domain**. The accounts and their mail are kept. When you enable the domain again, its DNS records are checked again. |
+| Delete the domain | Delete its accounts first. Then click **Delete domain**. |
+
+## Change an account
+
+Click the account. Under **Details**, change the **Name** or the **Storage limit (GB)**, then click **Save**.
+
+| To | Do this |
+| --- | --- |
+| Stop an account from signing in | Click **Disable account**. Mail sent to it is still delivered, and its mail is kept. |
+| Delete an account | Click **Delete account**, then confirm. |
+
+::: warning
+A deleted account loses all its mail, its app passwords, and its API keys. You cannot undo a delete.
+:::
+
+## See the mail of a mail region
+
+The top of the Mail page shows the messages that the mail region sent and received on each of the last 30 days, with the number that failed to send and the number that was marked as spam. Below the chart are the number of domains and accounts and the storage in use.
+
+The **Settings** tab shows the same usage against the limits of the mail region.
+
+## Turn off Mail
+
+You turn off Mail for one mail region at a time. You cannot undo this. Mail that you turn on again in the same mail region starts empty.
+
+1. Delete each domain of the mail region. Delete the accounts of a domain before the domain.
+2. Click the **Settings** tab. Under **Turn off mail**, click **Turn off mail**.
+3. Click **Turn off mail** to confirm.
+
+You must turn off Mail in each mail region before you can archive the team.
+
+## See also
+
+- [Roles and permissions](/team/roles)
