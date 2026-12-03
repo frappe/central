@@ -60,7 +60,8 @@ An account is one mailbox, such as `jane@example.com`. You can create an account
 2. Type the **Address** and select the **Domain**.
 3. Type the **Name**. Mail from the account shows this name as the sender.
 4. To limit the mail that the account can store, type the **Storage limit (GB)**. Leave it empty for no limit.
-5. Click **Create account**.
+5. Select the **Daily send limit**. See [Limit the mail that an account sends](#limit-the-mail-that-an-account-sends).
+6. Click **Create account**.
 
 An account has no password. A mail client signs in with an [app password](#connect-a-mail-client), and an app signs in with an [API key](#connect-an-app).
 
@@ -125,7 +126,7 @@ Click the domain. The settings are below the DNS records.
 
 ## Change an account
 
-Click the account. Under **Details**, change the **Name** or the **Storage limit (GB)**, then click **Save**.
+Click the account. Under **Details**, change the **Name**, the **Storage limit (GB)**, or the **Daily send limit**, then click **Save**.
 
 | To | Do this |
 | --- | --- |
@@ -135,6 +136,17 @@ Click the account. Under **Details**, change the **Name** or the **Storage limit
 ::: warning
 A deleted account loses all its mail, its app passwords, and its API keys. You cannot undo a delete.
 :::
+
+## Limit the mail that an account sends
+
+The daily send limit of an account is the largest number of recipients that the account can send to in one day. A message to 5 recipients counts as 5. The day starts at 00:00 UTC. When the account is at its limit, the mail server refuses more recipients until the next day.
+
+| To | Do this |
+| --- | --- |
+| Set the limit of one account | Click the account. Under **Details**, select the **Daily send limit** and click **Save**. The change applies immediately. |
+| Set the limit that a new account starts with | Click the **Settings** tab. Under **Default send limit**, select a limit and click **Save**. The accounts that you have keep their limit. |
+
+The **Accounts** tab shows the number of recipients that each account sent to today and its limit.
 
 ## See the mail of a mail region
 
