@@ -23,10 +23,10 @@ import type { PaymentInstrument } from '@/types/billing'
 // This is the **recharge** surface (ADR 0023), which is not the same list as saving
 // a method for auto-pay: netbanking can top up a wallet but cannot be saved. The
 // customer picks the instrument and that decides the rail: an INR card goes to
-// Razorpay and a USD card to Stripe (ADR 0029). Stripe collects the card in an embedded
-// Element right here; Razorpay collects in its hosted sheet, limited to the tapped
-// method; PayPal renders its
-// Buttons in a second phase. The wallet is credited only after the gateway confirms.
+// Razorpay and a USD card to Stripe (ADR 0029). Stripe collects the card in an
+// embedded Element right here; Razorpay collects in its hosted sheet, limited to the
+// tapped method; PayPal renders its Buttons in a second phase. The wallet is
+// credited only after the gateway confirms.
 // `instrument` is set when the caller already knows what the customer is paying
 // with — the Amex/Diners route says so by arriving here at all. Asking again is
 // the whole reason that route felt broken, so the picker is skipped and the
