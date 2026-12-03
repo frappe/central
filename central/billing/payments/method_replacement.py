@@ -93,6 +93,7 @@ def _retire(name: str, replacement: str) -> str | None:
 			method.gateway_method_id, customer_reference=method.gateway_customer_id
 		)
 	transition(method, "Cancelled", reason=_("Replaced by {0} on Razorpay").format(replacement))
+	method.is_default = 0
 	method.save(ignore_permissions=True)  # a system job acts for the team
 	method.add_comment(
 		"Comment", _("Detached at Stripe and replaced by Razorpay method {0} (ADR 0029).").format(replacement)
