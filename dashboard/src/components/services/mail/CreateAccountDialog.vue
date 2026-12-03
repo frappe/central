@@ -127,10 +127,6 @@ const errorTitle = __("Couldn't create the account")
 				:disabled="creating"
 			/>
 
-			<p class="text-p-sm text-ink-gray-6">
-				{{ __('The account starts with the default limits, and has no password. On its page, you can change the limits, and add an app password for a mail client or an API key for an app.') }}
-			</p>
-
 			<div class="flex justify-end gap-2">
 				<Button
 					:label="__('Cancel')"
