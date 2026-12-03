@@ -55,7 +55,11 @@ const sessionRequest = computed(() =>
 				<p class="text-p-sm-medium text-ink-gray-7">
 					{{ __('Set up a mail client') }}
 				</p>
-				<MailClientSettings :hostname="hostname" :username="minted.email" />
+				<MailClientSettings
+					:hostname="hostname"
+					:jmap-url="jmapUrl"
+					:username="minted.email"
+				/>
 			</div>
 
 			<div v-else-if="sessionRequest" class="space-y-2">
