@@ -177,6 +177,18 @@ class RescueState(TypedDict):
 	is_in_rescue_mode: bool | None
 
 
+class Kernel(TypedDict):
+	id: str
+	title: str
+
+
+class KernelState(TypedDict):
+	"""`kernel_id` is None when the region cannot say which kernel the server boots."""
+
+	kernel_id: str | None
+	kernels: list[Kernel]
+
+
 class IdleSleep(TypedDict):
 	sleep_after_idle_seconds: int
 
