@@ -82,14 +82,40 @@ class TestStripeInrCardReplacement(IntegrationTestCase):
 		listed = methods.list_payment_methods(TEAM)
 		self.assertEqual([(row["name"], row["needs_replacing"]) for row in listed], [(razorpay, False)])
 
-	def test_a_refused_detach_keeps_the_stripe_card_active_with_the_error(self):
+	def _refuse_detach(self):
 		self._activate_razorpay()
 		self.adapter.remove_saved_method.side_effect = GatewayError("mandate still active")
-
 		with patch("frappe.log_error") as log_error:
 			self.assertEqual(self._replace(), [])
+		return log_error
+
+	def test_a_refused_detach_keeps_the_stripe_card_active_with_the_error(self):
+		log_error = self._refuse_detach()
 		self.assertEqual(frappe.db.get_value("Payment Method", self.stripe, "status"), "Active")
 		self.assertEqual(log_error.call_args.kwargs["reference_name"], self.stripe)
+
+	def test_the_daily_sweep_retires_a_card_stripe_refused_before(self):
+		self._refuse_detach()
+		self.adapter.remove_saved_method.side_effect = None
+
+		with patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter):
+			method_replacement.run_replacement_sweep()
+		self.assertEqual(
+			frappe.db.get_value("Payment Method", self.stripe, ["status", "is_default"]), ("Cancelled", 0)
+		)
+
+	def test_only_an_inr_team_with_an_active_or_paused_stripe_card_is_queued(self):
+		for currency, stripe_status, is_queued in (("USD", "Active", False), ("INR", "Paused", True)):
+			with self.subTest(currency=currency, stripe_status=stripe_status):
+				frappe.db.set_value("Billing Profile", TEAM, "currency", currency)
+				frappe.db.set_value("Payment Method", self.stripe, "status", stripe_status)
+				frappe.db.delete("Payment Method", {"team": TEAM, "gateway": "Razorpay"})
+
+				_, enqueue = self._activate_razorpay()
+				queued = [c for c in enqueue.call_args_list if c.args[0].endswith("replace_stripe_methods")]
+				self.assertEqual(bool(queued), is_queued)
+				if is_queued:
+					self.assertEqual(self._replace(), [self.stripe])
 
 	def test_a_card_with_a_charge_under_way_is_left_for_the_sweep(self):
 		self._activate_razorpay()
