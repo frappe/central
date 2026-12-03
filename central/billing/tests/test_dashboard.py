@@ -981,7 +981,7 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		from central.billing.api.dashboard import methods
 		from central.billing.tests.test_mandates import stub_adapter
 
-		for gateway in (None, "Razorpay"):
+		for gateway in (None, "Razorpay", "Stripe"):
 			with self.subTest(gateway=gateway), self.assertRaises(frappe.ValidationError):
 				methods.initiate_card_setup(self.TEAM, gateway=gateway)
 		# The registration is a gateway round-trip, and a test must never make one.
