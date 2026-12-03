@@ -81,6 +81,9 @@ const facts = computed(() => {
 					])
 				: __('{0} sent today', [sent]),
 		},
+		...(current.disable_receiving
+			? [{ icon: 'lucide-mail-x', label: __('Send only') }]
+			: []),
 	]
 })
 

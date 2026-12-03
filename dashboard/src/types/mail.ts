@@ -130,6 +130,8 @@ export interface MailAccount {
 	email: string
 	domain: string
 	enabled: boolean
+	/** A send-only account: mail that is sent to it bounces. */
+	disable_receiving: boolean
 	display_name: string | null
 	/** 0 means no limit. */
 	disk_quota_gb: number | null

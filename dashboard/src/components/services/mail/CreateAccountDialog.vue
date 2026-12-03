@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Alert, Button, Dialog, Select, TextInput } from 'frappe-ui'
+import { Alert, Button, Checkbox, Dialog, Select, TextInput } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import SendLimitSelect from '@/components/services/mail/SendLimitSelect.vue'
 import type { NewMailAccount } from '@/composables/useMailAccounts'
@@ -25,6 +25,7 @@ const pickedDomain = ref('')
 const displayName = ref('')
 const pickedQuota = ref<string | null>(null)
 const pickedSendLimit = ref<number | null>(null)
+const sendOnly = ref(false)
 const creating = ref(false)
 const error = ref('')
 
@@ -59,6 +60,7 @@ const reset = (): void => {
 	displayName.value = ''
 	pickedQuota.value = null
 	pickedSendLimit.value = null
+	sendOnly.value = false
 	error.value = ''
 }
 
@@ -73,6 +75,7 @@ const create = async (): Promise<void> => {
 			display_name: displayName.value.trim() || undefined,
 			disk_quota_gb: Number(quota.value) || 0,
 			daily_send_limit: pickedSendLimit.value ?? undefined,
+			disable_receiving: sendOnly.value || undefined,
 		})
 		emit('created', account.email)
 		open.value = false
@@ -156,6 +159,17 @@ const errorTitle = __("Couldn't create the account")
 				:description="__('The most recipients the account can send to in one day.')"
 				:disabled="creating"
 			/>
+
+			<div class="space-y-1.5">
+				<Checkbox
+					v-model="sendOnly"
+					:label="__('Send only')"
+					:disabled="creating"
+				/>
+				<p class="text-p-sm text-ink-gray-6">
+					{{ __('The account sends mail but does not receive it. Mail that is sent to it bounces.') }}
+				</p>
+			</div>
 
 			<p class="text-p-sm text-ink-gray-6">
 				{{ __('The account has no password. After you create it, add an app password for a mail client or an API key for an app.') }}

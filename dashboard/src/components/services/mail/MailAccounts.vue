@@ -168,8 +168,11 @@ defineExpose({
 				<span class="truncate text-base-medium text-ink-gray-9">
 					{{ row.email }}
 				</span>
-				<span v-if="row.display_name" class="truncate text-xs text-ink-gray-5">
-					{{ row.display_name }}
+				<span
+					v-if="row.display_name || row.disable_receiving"
+					class="truncate text-xs text-ink-gray-5"
+				>
+					{{ [row.display_name, row.disable_receiving ? __('Send only') : ''].filter(Boolean).join(' · ') }}
 				</span>
 			</span>
 		</template>

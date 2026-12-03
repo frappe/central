@@ -175,7 +175,11 @@ const remove = async (): Promise<void> => {
 		<SettingsSection
 			v-if="account.enabled"
 			:title="__('Disable account')"
-			:description="__('A disabled account cannot sign in. Mail sent to it is still delivered, and its mail is kept.')"
+			:description="
+				account.disable_receiving
+					? __('A disabled account cannot sign in. Its mail is kept.')
+					: __('A disabled account cannot sign in. Mail sent to it is still delivered, and its mail is kept.')
+			"
 		>
 			<template #actions>
 				<Button
