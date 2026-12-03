@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
 import CreateCredentialDialog from '@/components/services/mail/CreateCredentialDialog.vue'
+import type { NewMailCredential } from '@/composables/useMailAccounts'
 import { formatDateTime, timeAgo } from '@/lib/datetime'
 import { getErrorMessage } from '@/lib/feedback'
 import { formatDate } from '@/lib/format'
@@ -20,11 +21,7 @@ interface Props {
 	loading: boolean
 	error?: unknown
 	canManage: boolean
-	create: (
-		kind: MailCredentialKind,
-		description: string,
-		expiresAt?: string,
-	) => Promise<MintedMailCredential>
+	create: (credential: NewMailCredential) => Promise<MintedMailCredential>
 	revoke: (kind: MailCredentialKind, id: string) => Promise<void>
 }
 
@@ -154,6 +151,12 @@ const revoke = async (target: RevokeTarget): Promise<void> => {
 						class="border-t border-outline-gray-1 py-2.5 pr-3 text-base-medium text-ink-gray-9"
 					>
 						{{ credential.description }}
+						<p
+							v-if="credential.allowed_ips.length"
+							class="text-p-sm text-ink-gray-6"
+						>
+							{{ __('Works only from {0}', [credential.allowed_ips.join(', ')]) }}
+						</p>
 					</td>
 					<td
 						class="hidden border-t border-outline-gray-1 py-2.5 pr-3 text-sm text-ink-gray-6 sm:table-cell"

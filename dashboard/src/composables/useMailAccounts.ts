@@ -24,6 +24,13 @@ export interface NewMailAccount {
 	daily_send_limit?: number
 }
 
+export interface NewMailCredential {
+	kind: MailCredentialKind
+	description: string
+	expires_at?: string
+	allowed_ips?: string[]
+}
+
 export interface MailAccountChanges {
 	display_name?: string
 	disk_quota_gb?: number
@@ -109,11 +116,7 @@ export const useMailAccount = (tenant: string, email: string) => {
 	)
 	const mintCall = post<
 		Omit<MintedMailCredential, 'kind' | 'email'>,
-		AccountScope & {
-			kind: MailCredentialKind
-			description: string
-			expires_at?: string
-		}
+		AccountScope & NewMailCredential
 	>(API.createMailCredential)
 	const revokeCall = post<
 		{ id: string },
@@ -145,18 +148,11 @@ export const useMailAccount = (tenant: string, email: string) => {
 
 		/** Mint an app password or an API key. Its secret is answered only here. */
 		createCredential: async (
-			kind: MailCredentialKind,
-			description: string,
-			expiresAt?: string,
+			credential: NewMailCredential,
 		): Promise<MintedMailCredential> => {
-			await submitOrThrow(mintCall, {
-				...accountScope(),
-				kind,
-				description,
-				expires_at: expiresAt,
-			})
+			await submitOrThrow(mintCall, { ...accountScope(), ...credential })
 			await credentialsCall.reload()
-			return { ...mintCall.data!, kind, email }
+			return { ...mintCall.data!, kind: credential.kind, email }
 		},
 
 		revokeCredential: async (

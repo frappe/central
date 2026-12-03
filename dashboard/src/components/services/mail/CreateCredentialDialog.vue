@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { Alert, Button, Dialog, dayjs, Select, TextInput } from 'frappe-ui'
+import {
+	Alert,
+	Button,
+	Dialog,
+	dayjs,
+	Select,
+	Textarea,
+	TextInput,
+} from 'frappe-ui'
 import { computed, ref } from 'vue'
+import type { NewMailCredential } from '@/composables/useMailAccounts'
 import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { MailCredentialKind, MintedMailCredential } from '@/types/mail'
 
 interface Props {
-	create: (
-		kind: MailCredentialKind,
-		description: string,
-		expiresAt?: string,
-	) => Promise<MintedMailCredential>
+	create: (credential: NewMailCredential) => Promise<MintedMailCredential>
 }
 
 const props = defineProps<Props>()
@@ -27,6 +32,7 @@ const EXPIRY_OPTIONS = [
 
 const name = ref('')
 const expiryDays = ref('')
+const allowedIps = ref('')
 const creating = ref(false)
 const error = ref('')
 
@@ -35,6 +41,7 @@ const isAppPassword = computed(() => kind.value === 'app_password')
 const reset = (): void => {
 	name.value = ''
 	expiryDays.value = ''
+	allowedIps.value = ''
 	error.value = ''
 }
 
@@ -44,10 +51,18 @@ const create = async (): Promise<void> => {
 	creating.value = true
 	error.value = ''
 	try {
-		const expiresAt = expiryDays.value
-			? dayjs().add(Number(expiryDays.value), 'day').toISOString()
-			: undefined
-		emit('minted', await props.create(kind.value, name.value, expiresAt))
+		const credential = await props.create({
+			kind: kind.value,
+			description: name.value,
+			expires_at: expiryDays.value
+				? dayjs().add(Number(expiryDays.value), 'day').toISOString()
+				: undefined,
+			allowed_ips: allowedIps.value
+				.split(/[\n,]/)
+				.map((ip) => ip.trim())
+				.filter(Boolean),
+		})
+		emit('minted', credential)
 		kind.value = null
 	} catch (e) {
 		error.value = getErrorMessage(e, __('Try again in a moment.'))
@@ -92,6 +107,20 @@ const errorTitle = __("Couldn't create it")
 				:label="__('Expires')"
 				:options="EXPIRY_OPTIONS"
 				side="bottom"
+				:disabled="creating"
+			/>
+
+			<Textarea
+				v-model="allowedIps"
+				:rows="3"
+				:label="__('Allowed IP addresses')"
+				:placeholder="'203.0.113.7\n198.51.100.0/24'"
+				:description="
+					isAppPassword
+						? __('One address or network per line. Only these can sign in with the app password. Leave it empty to allow any address.')
+						: __('One address or network per line. Only these can use the API key. Leave it empty to allow any address.')
+				"
+				autocomplete="off"
 				:disabled="creating"
 			/>
 

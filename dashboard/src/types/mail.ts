@@ -152,6 +152,8 @@ export interface MailCredential {
 	id: string
 	description: string
 	expires_at: string | null
+	/** The only addresses and networks that can use it. Empty allows any address. */
+	allowed_ips: string[]
 	created_at: string
 }
 
