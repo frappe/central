@@ -311,8 +311,14 @@ class TestMailApi(MailTestCase):
 				("GET", "mail.accounts.list_accounts", {"search": "jane", "start": 0, "limit": 50}),
 			),
 			(
-				lambda: api.update_account(self.name, EMAIL, daily_send_limit=250, team=self.team),
-				("PATCH", "mail.accounts.update_account", {"email": EMAIL, "daily_send_limit": 250}),
+				lambda: api.update_account(
+					self.name, EMAIL, daily_send_limit=250, disable_receiving=False, team=self.team
+				),
+				(
+					"PATCH",
+					"mail.accounts.update_account",
+					{"email": EMAIL, "daily_send_limit": 250, "disable_receiving": False},
+				),
 			),
 			(
 				lambda: api.update_tenant(self.name, 500, 5, self.team),

@@ -217,14 +217,20 @@ def update_account(
 	display_name: str | None = None,
 	disk_quota_gb: float | None = None,
 	daily_send_limit: int | None = None,
+	disable_receiving: bool | None = None,
 	enabled: bool | None = None,
 	team: str | None = None,
 ) -> dict:
 	"""Change what is passed. A disabled account cannot sign in, and its mail stays. A new
-	`daily_send_limit` applies at once."""
+	`daily_send_limit` applies at once. With `disable_receiving`, the account only sends: mail
+	that is sent to it bounces, and the mail that it has stays."""
 	client = mail.get_client(team, tenant)
 	account = client.update_account(
-		email, display_name=display_name, disk_quota_gb=disk_quota_gb, daily_send_limit=daily_send_limit
+		email,
+		display_name=display_name,
+		disk_quota_gb=disk_quota_gb,
+		daily_send_limit=daily_send_limit,
+		disable_receiving=disable_receiving,
 	)
 	if enabled is not None:
 		account = client.set_account_enabled(email, enabled)
