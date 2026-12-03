@@ -18,7 +18,7 @@ import { isMac } from '@/lib/platform'
 import { sidebarSections } from './list'
 
 const isMobile = useIsMobile()
-const { currentUser, footerMenuItems } = useAppMenu()
+const { footerMenuItems } = useAppMenu()
 const { profile } = useMyProfile()
 
 const route = useRoute()
@@ -149,7 +149,7 @@ const toggleSection = (label: string) => {
 					>
 						<Avatar
 							:image="profile?.user_image ?? undefined"
-							:label="profile?.full_name || currentUser || ''"
+							:label="profile?.full_name || ''"
 						/>
 						<!-- Name first, email beneath — the email alone reads like a
 						     login prompt, not a person. -->
@@ -162,7 +162,7 @@ const toggleSection = (label: string) => {
 							"
 						>
 							<div class="truncate text-sm text-ink-gray-8">
-								{{ profile?.full_name || currentUser }}
+								{{ profile?.full_name }}
 							</div>
 							<div
 								v-if="profile?.full_name"
