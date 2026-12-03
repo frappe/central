@@ -196,7 +196,7 @@ To give an account more storage when none is free, make the limit of a different
 
 The top of the Mail page shows the last 30 days of the mail region: the number of messages that it sent and received, the number that failed to send, and the number of received messages that the spam filter marked as spam. It also shows the number of domains, the storage in use, and the number of accounts against the limit of the mail region.
 
-The **Activity** tab shows the same counts for each day:
+The **Activity** tab shows the same counts for each day. A day is a day in UTC.
 
 | Chart | Shows |
 | --- | --- |

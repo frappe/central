@@ -80,15 +80,13 @@ export const useMailActivity = (tenant: string) => {
 		params: () => ({ ...scope(), days: ACTIVITY_DAYS }),
 	})
 
-	// Mailroom leaves out a day with no mail. Its day is a day of its own timezone, so
-	// the days end at its newest day when that is ahead of the browser's today.
+	// Mailroom counts by UTC day and leaves out a day with no mail, so the days end at
+	// the UTC today and not at the browser's.
 	const days = computed<MailActivityDay[]>(() => {
 		const counted = new Map(
 			(activityCall.data?.days ?? []).map((day) => [day.date, day]),
 		)
-		const today = dayjs().format(DATE)
-		const newest = activityCall.data?.days[0]?.date ?? today
-		const end = dayjs(newest > today ? newest : today)
+		const end = dayjs(new Date().toISOString().slice(0, 10))
 
 		return Array.from({ length: ACTIVITY_DAYS }, (_, index) => {
 			const date = end.subtract(ACTIVITY_DAYS - 1 - index, 'day').format(DATE)
