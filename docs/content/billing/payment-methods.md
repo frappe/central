@@ -50,7 +50,7 @@ The options in the dialog depend on your billing currency. Teams billed in INR s
 
 ### When you see "Add your card or UPI again"
 
-Teams billed in INR that still have a card saved through Stripe see this notice in **Billing**, and the card shows **Replace**. The card keeps working. Click **Add card or UPI** and add a card or UPI Autopay. When it is active, Frappe Cloud removes the old card at Stripe, which also ends its mandate at your bank, and makes the new method your primary. This can take a few minutes. If the old card has a payment in progress, Frappe Cloud removes it after the payment finishes.
+Teams billed in INR that still have a card saved through Stripe see this notice in **Billing**, and the card shows **Replace**. The card keeps working. Click **Add card or UPI** and add a card or UPI Autopay. When it is active, Frappe Cloud removes the old card at Stripe, which also ends its mandate at your bank, and makes the new method your primary. Frappe Cloud usually removes the old card within a few minutes. If the old card has a payment in progress, Frappe Cloud removes it at the next daily check, after the payment finishes.
 
 ### When you see "Too many failed attempts"
 
