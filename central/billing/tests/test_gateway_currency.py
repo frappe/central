@@ -205,7 +205,7 @@ class TestRazorpayBecomesTheInrDefault(GatewayCurrencyTestCase):
 
 		make_razorpay_the_inr_default_gateway.execute()
 
-		# Paying an INR invoice by hand opens a Razorpay order, as the console expects.
+		# The INR default is Razorpay, so an INR invoice paid by hand opens a Razorpay order.
 		self.assertEqual(resolve_gateway_for_currency("INR"), "Razorpay")
 		self.assertEqual(resolve_gateway_for_currency("USD"), "Stripe")
 		self.assertTrue(frappe.db.exists("Payment Gateway Currency", {"parent": "Stripe", "currency": "INR"}))
