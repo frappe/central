@@ -72,17 +72,33 @@ const RAZORPAY_BLOCKS: Record<RazorpayMethod, string> = {
 	paypal: 'Pay with PayPal',
 }
 
-const RAZORPAY_METHOD_FOR_INSTRUMENT: Record<string, RazorpayMethod> = {
+type RechargeInstrument = 'Card' | 'UPI' | 'Netbanking'
+
+const RAZORPAY_METHOD_FOR_INSTRUMENT: Record<
+	RechargeInstrument,
+	RazorpayMethod
+> = {
 	Card: 'card',
 	UPI: 'upi',
 	Netbanking: 'netbanking',
+}
+
+function isRechargeInstrument(
+	instrument: string,
+): instrument is RechargeInstrument {
+	return Object.prototype.hasOwnProperty.call(
+		RAZORPAY_METHOD_FOR_INSTRUMENT,
+		instrument,
+	)
 }
 
 /** The sheet method for a recharge tile, so the sheet shows what the customer tapped. */
 export function razorpayMethodFor(
 	instrument?: string,
 ): RazorpayMethod | undefined {
-	return instrument ? RAZORPAY_METHOD_FOR_INSTRUMENT[instrument] : undefined
+	return instrument && isRechargeInstrument(instrument)
+		? RAZORPAY_METHOD_FOR_INSTRUMENT[instrument]
+		: undefined
 }
 
 interface RazorpayOptions {

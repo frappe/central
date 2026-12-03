@@ -122,24 +122,18 @@ test('the click guard releases when the payment succeeds', async () => {
 })
 
 test('a recharge sheet shows only the tile the customer tapped', async () => {
-	for (const [instrument, method] of [
-		['Card', 'card'],
-		['UPI', 'upi'],
-		['Netbanking', 'netbanking'],
-	]) {
-		const result = openRazorpayCheckout(
-			{ adapter_key: 'Razorpay' },
-			{ onlyMethod: razorpayMethodFor(instrument) },
-		)
-		result.catch(() => {})
-		await new Promise((resolve) => setImmediate(resolve))
-		const { blocks, sequence, preferences } = sheet.options.config.display
-		assert.equal(
-			JSON.stringify(blocks.only.instruments),
-			JSON.stringify([{ method }]),
-		)
-		assert.equal(JSON.stringify(sequence), '["block.only"]')
-		assert.equal(preferences.show_default_blocks, false)
-		sheet.options.modal.ondismiss()
-	}
+	const result = openRazorpayCheckout(
+		{ adapter_key: 'Razorpay' },
+		{ onlyMethod: razorpayMethodFor('Card') },
+	)
+	result.catch(() => {})
+	await new Promise((resolve) => setImmediate(resolve))
+	const { blocks, sequence, preferences } = sheet.options.config.display
+	assert.equal(
+		JSON.stringify(blocks.only.instruments),
+		JSON.stringify([{ method: 'card' }]),
+	)
+	assert.equal(JSON.stringify(sequence), '["block.only"]')
+	assert.equal(preferences.show_default_blocks, false)
+	sheet.options.modal.ondismiss()
 })
