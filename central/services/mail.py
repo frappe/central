@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import frappe
 from frappe import _
+from frappe.utils import cint
 
 from central.errors import MailroomError, MailroomUnavailable
 from central.integrations.mailroom import MailroomControlClient, MailroomTenantClient
@@ -112,6 +113,28 @@ def get_client(team: str, name: str | None) -> MailroomTenantClient:
 		frappe.throw(_("Mail is not ready in this region yet. Finish its setup on the Mail page."))
 
 	return MailroomTenantClient.from_tenant(tenant)
+
+
+def validate_send_limit(team: str, name: str, limit: int | None) -> None:
+	"""Refuse a daily send limit above the ceiling of the team's tenant. A limit at or below
+	the ceiling passes, so a team can always lower a limit."""
+	if limit is None:
+		return
+
+	ceiling = get_tenant(team, name).send_limit_ceiling
+	if ceiling and cint(limit) > ceiling:
+		frappe.throw(
+			_("The highest daily send limit for your team is {0}. Contact support to raise it.").format(
+				f"{ceiling:,}"
+			)
+		)
+
+
+def get_allowed_send_limits(team: str, name: str, send_limits: list[int]) -> list[int]:
+	"""The daily send limits of Mailroom that the team can select: those up to its ceiling."""
+	ceiling = get_tenant(team, name).send_limit_ceiling
+
+	return [limit for limit in send_limits if not ceiling or limit <= ceiling]
 
 
 def enable(team: str, mail_region: str) -> str:

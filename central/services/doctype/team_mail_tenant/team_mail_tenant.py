@@ -4,6 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import cint
 
 from central.errors import MailroomError
 from central.integrations.mailroom import MailroomControlClient
@@ -30,11 +31,20 @@ class TeamMailTenant(Document):
 		mail_hostname: DF.Data | None
 		mail_region: DF.Data
 		mail_region_title: DF.Data | None
+		max_daily_send_limit: DF.Int
 		status: DF.Literal["Pending", "Active", "Suspended", "Archived"]
 		team: DF.Link
 		tenant_id: DF.Data | None
 		tenant_secret: DF.Password | None
 	# end: auto-generated types
+
+	@property
+	def send_limit_ceiling(self) -> int:
+		"""The highest daily send limit the team can select: its own, or else the one in Mail
+		Settings. 0 is no ceiling."""
+		settings = frappe.get_cached_doc("Mail Settings")
+
+		return cint(self.max_daily_send_limit) or cint(settings.max_daily_send_limit)
 
 	def before_insert(self) -> None:
 		from central.services.mail import get_mail_region
@@ -77,9 +87,10 @@ class TeamMailTenant(Document):
 		title, owner = frappe.db.get_value("Team", self.team, ["team_name", "owner_user"])
 		# A user's name is not always an address: Administrator's is not.
 		contact_email = frappe.db.get_value("User", owner, "email")
+		limits = frappe.get_cached_doc("Mail Settings").tenant_limits
 		try:
 			profile = MailroomControlClient.from_settings().create_tenant(
-				self.name, title, contact_email, self.mail_region
+				self.name, title, contact_email, self.mail_region, limits
 			)
 		except MailroomError as error:
 			# The request rolls back with the error, so the reason is committed on its own.

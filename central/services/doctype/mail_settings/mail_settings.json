@@ -8,7 +8,12 @@
   "credentials_section",
   "api_key",
   "column_break_credentials",
-  "api_secret"
+  "api_secret",
+  "tenant_limits_section",
+  "max_accounts",
+  "disk_gb_per_account",
+  "column_break_tenant_limits",
+  "max_daily_send_limit"
  ],
  "fields": [
   {
@@ -37,12 +42,46 @@
    "fieldname": "api_secret",
    "fieldtype": "Password",
    "label": "API Secret"
+  },
+  {
+   "description": "What a new Mail Tenant starts with. A tenant that exists keeps its limits: change them on its Mail Tenant in Mailroom.",
+   "fieldname": "tenant_limits_section",
+   "fieldtype": "Section Break",
+   "label": "Limits of a New Mail Tenant"
+  },
+  {
+   "default": "100",
+   "description": "The accounts a team can have in one mail region. 0 is no limit.",
+   "fieldname": "max_accounts",
+   "fieldtype": "Int",
+   "label": "Max Accounts",
+   "non_negative": 1
+  },
+  {
+   "default": "5",
+   "description": "The storage limit a new account starts with. The accounts of a tenant share Max Accounts times this value. 0 is no storage limit.",
+   "fieldname": "disk_gb_per_account",
+   "fieldtype": "Float",
+   "label": "Disk per Account (GB)",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_tenant_limits",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1000",
+   "description": "The highest daily send limit a team can select for an account. A Team Mail Tenant can hold its own. 0 is no ceiling.",
+   "fieldname": "max_daily_send_limit",
+   "fieldtype": "Int",
+   "label": "Max Daily Send Limit",
+   "non_negative": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-03 14:00:00.000000",
+ "modified": "2026-12-03 19:07:46.000000",
  "modified_by": "Administrator",
  "module": "Services",
  "name": "Mail Settings",

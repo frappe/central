@@ -24,7 +24,7 @@ PROFILE = {
 	"tenant": TENANT_ID,
 	"mail_hostname": HOSTNAME,
 	"jmap_url": f"https://{HOSTNAME}",
-	"limits": {"max_domains": 10, "max_accounts": 500},
+	"limits": {"max_domains": 10, "max_accounts": 500, "send_limits": [50, 250, 500, 1000, 2500]},
 	"usage": {"domains": 0, "accounts": 0},
 }
 
@@ -59,7 +59,14 @@ class MailTestCase(IntegrationTestCase):
 
 		self.suffix = frappe.generate_hash(length=6)
 		frappe.get_single("Mail Settings").update(
-			{"mailroom_url": MAILROOM, "api_key": "client-key", "api_secret": "client-secret"}
+			{
+				"mailroom_url": MAILROOM,
+				"api_key": "client-key",
+				"api_secret": "client-secret",
+				"max_accounts": 20,
+				"disk_gb_per_account": 2.5,
+				"max_daily_send_limit": 1000,
+			}
 		).save()
 		self.owner = ensure_user("mail.owner@example.test")
 		self.viewer = ensure_user("mail.viewer@example.test")
@@ -122,6 +129,8 @@ class TestMailTenantLifecycle(MailTestCase):
 				"title": f"Mail {self.suffix}",
 				"contact_email": self.owner,
 				"mail_region": "bom",
+				# From Mail Settings: the accounts share their number times the disk of one account.
+				"limits": {"max_accounts": 20, "max_disk_gb": 50.0, "default_disk_quota_gb": 2.5},
 				# The Team pays for the mail it sends, so it sets the send limits of its accounts.
 				"custom_send_limits": True,
 			},
@@ -346,6 +355,34 @@ class TestMailApi(MailTestCase):
 			with self.subTest(method=expected[1]):
 				call()
 				self.assertEqual(self.calls[-1], (*expected, f"Tenant {TENANT_ID}:tenant-secret"))
+
+	def test_a_team_selects_send_limits_only_up_to_its_ceiling(self):
+		self.replies["update_account"] = answer({"email": EMAIL, "daily_send_limit": 2500})
+		self.replies["update_tenant_profile"] = answer(PROFILE)
+		changes = (
+			lambda: api.update_account(self.name, EMAIL, daily_send_limit=2500, team=self.team),
+			lambda: api.update_tenant(self.name, default_daily_send_limit=2500, team=self.team),
+		)
+
+		self.assertEqual(api.get_tenant(self.name, self.team)["limits"]["send_limits"], [50, 250, 500, 1000])
+		self.calls.clear()
+		for index, change in enumerate(changes):
+			with self.subTest(change=index), self.assertRaisesRegex(frappe.ValidationError, "is 1,000"):
+				change()
+		self.assertFalse(self.calls)
+
+		# An operator gives one team a ceiling of its own.
+		self.tenant(self.name).db_set("max_daily_send_limit", 2500)
+		self.assertEqual(
+			api.get_tenant(self.name, self.team)["limits"]["send_limits"], PROFILE["limits"]["send_limits"]
+		)
+		for change in changes:
+			change()
+
+		# Without a ceiling, the team selects any limit of Mailroom.
+		self.tenant(self.name).db_set("max_daily_send_limit", 0)
+		frappe.db.set_single_value("Mail Settings", "max_daily_send_limit", 0)
+		changes[0]()
 
 	def test_a_credential_kind_that_mailroom_does_not_know_is_refused_before_any_call(self):
 		for call in (

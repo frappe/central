@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import { __ } from '@/lib/translate'
 
 interface Props {
-	/** The daily send limits an account of the tenant can take, in recipients. */
+	/** The daily send limits the team can select, in recipients. */
 	limits: number[]
 	label?: string
 	description?: string
@@ -14,8 +14,15 @@ interface Props {
 const props = defineProps<Props>()
 const limit = defineModel<number | null>({ required: true })
 
+// An operator can set a limit above the ones the team can select. It stays visible until it is changed.
+const values = computed(() =>
+	limit.value === null || props.limits.includes(limit.value)
+		? props.limits
+		: [...props.limits, limit.value].sort((a, b) => a - b),
+)
+
 const options = computed(() =>
-	props.limits.map((value) => ({
+	values.value.map((value) => ({
 		label: __('{0} a day', [value.toLocaleString()]),
 		value: String(value),
 	})),

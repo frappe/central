@@ -166,11 +166,11 @@ An alias that shows **Off** was turned off through the Mailroom API. It receives
 
 ## Limit the mail that an account sends
 
-The daily send limit of an account is the largest number of recipients that the account can send to in one day. A message to 5 recipients counts as 5. The day starts at 00:00 UTC. When the account is at its limit, the mail server refuses more recipients until the next day.
+The daily send limit of an account is the largest number of recipients that the account can send to in one day. A message to 5 recipients counts as 5. The day starts at 00:00 UTC. When the account is at its limit, the mail server refuses more recipients until the next day. You can select a limit up to the highest limit of your team. Contact support if you need a higher limit.
 
 | To | Do this |
 | --- | --- |
-| Set the limit of one account | Click the account. Under **Details**, select the **Daily send limit** and click **Save**. The change applies immediately. |
+| Set the limit of one account | Click the account. Under **Details**, select the **Daily send limit** and click **Save**. The change applies immediately. The mail that the account sent earlier on that day does not count toward the new limit. |
 | Set the limit that a new account starts with | Click the **Settings** tab. Under **Defaults for new accounts**, select the **Daily send limit** and click **Save**. The accounts that you have keep their limit. |
 
 The **Accounts** tab shows the number of recipients that each account sent to today and its limit.

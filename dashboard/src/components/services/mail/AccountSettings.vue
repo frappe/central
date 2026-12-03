@@ -185,7 +185,7 @@ const remove = async (): Promise<void> => {
 					v-model="sendLimit"
 					:limits="limits!.send_limits"
 					:label="__('Daily send limit')"
-					:description="__('The most recipients the account can send to in one day. A change applies at once.')"
+					:description="__('The most recipients the account can send to in one day. A change applies at once. Mail sent earlier today does not count toward the new limit.')"
 					:disabled="!canManage || saving"
 				/>
 			</div>

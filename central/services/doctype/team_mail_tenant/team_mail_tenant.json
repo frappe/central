@@ -17,6 +17,8 @@
   "mail_hostname",
   "column_break_server",
   "jmap_url",
+  "limits_section",
+  "max_daily_send_limit",
   "credentials_section",
   "tenant_secret"
  ],
@@ -113,6 +115,18 @@
    "read_only": 1
   },
   {
+   "fieldname": "limits_section",
+   "fieldtype": "Section Break",
+   "label": "Limits"
+  },
+  {
+   "description": "The highest daily send limit this team can select for an account. 0 uses the one in Mail Settings.",
+   "fieldname": "max_daily_send_limit",
+   "fieldtype": "Int",
+   "label": "Max Daily Send Limit",
+   "non_negative": 1
+  },
+  {
    "collapsible": 1,
    "fieldname": "credentials_section",
    "fieldtype": "Section Break",
@@ -129,7 +143,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-03 18:00:00.000000",
+ "modified": "2026-12-03 19:07:46.000000",
  "modified_by": "Administrator",
  "module": "Services",
  "name": "Team Mail Tenant",
