@@ -120,8 +120,8 @@ def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> 
 	currency = _team_currency(team)
 	# This is the Stripe card field. INR cards are saved on Razorpay through
 	# `setup_payment_method_order`, so INR has no gateway here.
-	gateway = _named_gateway(gateway, currency) or _card_gateway(currency)
-	if not gateway or frappe.db.get_value("Payment Gateway", gateway, "adapter_key") != "Stripe":
+	card_gateway = _card_gateway(currency)
+	if not card_gateway or _named_gateway(gateway, currency) not in (None, card_gateway):
 		frappe.throw(
 			_("A card billed in {0} is not saved here. Add it again from the Card option.").format(currency),
 			frappe.ValidationError,
@@ -130,7 +130,7 @@ def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> 
 	from central.billing.payments import payments
 
 	with customer_safe_gateway_errors():
-		return payments.initiate_payment_method_setup(team, gateway)
+		return payments.initiate_payment_method_setup(team, card_gateway)
 
 
 @frappe.whitelist()
