@@ -342,7 +342,7 @@ class TestAI(IntegrationTestCase):
 			],
 			self.team: {"requests": 6, "tokens": 900, "cost": 7.5},
 		}
-		figures = {"spend": spend, "keys": [LISTED], "usage": month}
+		figures = {"spend": spend, "keys": [LISTED], "usage": month, "awaiting_first_request": False}
 		with (
 			patch.object(GroveClient, "get_figures", return_value=figures) as get_figures,
 			patch.object(GroveClient, "list_geographies", return_value=GEOGRAPHIES),
@@ -351,6 +351,7 @@ class TestAI(IntegrationTestCase):
 
 		self.assertEqual(first["spend"], spend)
 		self.assertEqual(first["usage"]["tokens"], 900)
+		self.assertFalse(first["awaiting_first_request"])
 		self.assertEqual(first["usage"]["to_date"], EMPTY_USAGE["to_date"])
 		# One point a day, models summed, the quiet day at zero: the overview's sparklines.
 		self.assertEqual(
@@ -427,7 +428,7 @@ class TestAI(IntegrationTestCase):
 			{"doctype": "AI Trial Key", "grove_key": "k-moving", "team": self.team, "status": "Converting"}
 		).insert(ignore_permissions=True)
 		self.addCleanup(frappe.db.delete, "AI Trial Key", {"name": moving.name})
-		figures = {"spend": {}, "keys": [], "usage": EMPTY_USAGE}
+		figures = {"spend": {}, "keys": [], "usage": EMPTY_USAGE, "awaiting_first_request": True}
 		with (
 			patch.object(GroveClient, "provision_key", return_value=MINTED) as provision_key,
 			patch.object(GroveClient, "list_models", return_value=MODELS),

@@ -81,6 +81,8 @@ export interface AIState {
 	key_handover_pending?: boolean
 	spend?: AISpend
 	usage?: AIMonthUsage
+	// No usage of the team has landed at Grove yet. Never true again once one has.
+	awaiting_first_request?: boolean
 	geographies?: AIGeography[]
 	// The rate this month's usage is billed at in the team's currency; null for a USD team.
 	billing_rate?: AIBillingRate | null

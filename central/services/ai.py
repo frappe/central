@@ -79,12 +79,15 @@ def on_level_update(doc, method: str | None = None) -> None:
 
 def get_overview(team: str) -> dict:
 	"""The team's AI at a glance: `spend` (this month's, and the keys' caps against the tier's
-	spend limit), this month's `usage`, and the `geographies` a key may be minted in. What a key may call and how fast is the key's own: see `list_api_keys`."""
+	spend limit), this month's `usage`, `awaiting_first_request` (no usage of the team has landed yet) and
+	the `geographies` a key may be minted in. What a key may call and how fast is the key's own:
+	see `list_api_keys`."""
 	client = GroveClient.from_settings()
 	figures = client.get_figures(team)
 	return {
 		"spend": figures["spend"],
 		"usage": get_month_usage(team, figures["usage"]),
+		"awaiting_first_request": figures["awaiting_first_request"],
 		"geographies": client.list_geographies(),
 		"billing_rate": get_billing_rate(team),
 	}

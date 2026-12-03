@@ -44,7 +44,7 @@ const rateLabel = computed(() => {
 		: label
 })
 
-const hasTraffic = computed(() => (usage.value?.requests ?? 0) > 0)
+const hasTraffic = computed(() => ai.value?.awaiting_first_request === false)
 const activeKeyCount = computed(
 	() => apiKeys.value.filter((key) => key.status === 'active').length,
 )
