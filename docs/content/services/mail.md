@@ -194,7 +194,15 @@ To give an account more storage when none is free, make the limit of a different
 
 ## See the mail of a mail region
 
-The top of the Mail page shows the messages that the mail region sent and received on each of the last 30 days, with the number that failed to send and the number of received messages that the spam filter marked as spam. Below the chart are the number of domains and accounts and the storage in use.
+The top of the Mail page shows the last 30 days of the mail region: the number of messages that it sent and received, the number that failed to send, and the number of received messages that the spam filter marked as spam. It also shows the number of domains, the storage in use, and the number of accounts against the limit of the mail region.
+
+The **Activity** tab shows the same counts for each day:
+
+| Chart | Shows |
+| --- | --- |
+| **Sent and received** | The messages that the mail region sent and received on each day. |
+| **Failed to send** | The messages that could not be delivered. |
+| **Received as spam** | The received messages that the spam filter marked as spam. |
 
 The **Settings** tab shows the same usage against the limits of the mail region.
 
