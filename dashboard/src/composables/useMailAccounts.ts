@@ -20,9 +20,6 @@ import type {
 export interface NewMailAccount {
 	email: string
 	display_name?: string
-	disk_quota_gb?: number
-	daily_send_limit?: number
-	disable_receiving?: boolean
 }
 
 export interface NewMailCredential {
@@ -80,7 +77,8 @@ export const useMailAccounts = (tenant: string) => {
 		error: computed(() => listCall.error),
 		reload: () => listCall.reload(),
 
-		/** Create an account. It has no password: it signs in with a credential. */
+		/** Create an account with the defaults of the tenant. It has no password: it signs in
+		 *  with a credential. */
 		createAccount: async (account: NewMailAccount): Promise<MailAccount> => {
 			await submitOrThrow(createCall, { ...scope(), ...account })
 			successToast(__('{0} created', [account.email]))

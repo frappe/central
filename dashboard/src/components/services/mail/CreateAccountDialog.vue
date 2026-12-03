@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { Alert, Button, Checkbox, Dialog, Select, TextInput } from 'frappe-ui'
+import { Alert, Button, Dialog, Select, TextInput } from 'frappe-ui'
 import { computed, ref } from 'vue'
-import SendLimitSelect from '@/components/services/mail/SendLimitSelect.vue'
 import type { NewMailAccount } from '@/composables/useMailAccounts'
-import { canSetSendLimits, freeDiskGb } from '@/composables/useMailTenant'
+import { freeDiskGb } from '@/composables/useMailTenant'
 import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { MailAccount, MailTenantProfile } from '@/types/mail'
@@ -23,9 +22,6 @@ const emit = defineEmits<{ created: [email: string] }>()
 const localPart = ref('')
 const pickedDomain = ref('')
 const displayName = ref('')
-const pickedQuota = ref<string | null>(null)
-const pickedSendLimit = ref<number | null>(null)
-const sendOnly = ref(false)
 const creating = ref(false)
 const error = ref('')
 
@@ -37,35 +33,22 @@ const domainOptions = computed(() =>
 	props.domains.map((name) => ({ label: `@${name}`, value: name })),
 )
 
-const limits = computed(() => props.profile?.limits)
-
-// The form starts at the defaults of the tenant. An emptied storage limit asks for none.
-const quota = computed({
-	get: () =>
-		pickedQuota.value ?? String(limits.value?.default_disk_quota_gb || ''),
-	set: (value: string) => (pickedQuota.value = value),
-})
-const freeDisk = computed(() => freeDiskGb(props.profile))
-
-const canSetSendLimit = computed(() => canSetSendLimits(limits.value))
-const sendLimit = computed({
-	get: () =>
-		pickedSendLimit.value ?? limits.value?.default_daily_send_limit ?? null,
-	set: (value: number | null) => (pickedSendLimit.value = value),
-})
+// Accounts that share their storage each need a limit, and a new account takes the default.
+const needsDefaultQuota = computed(
+	() =>
+		freeDiskGb(props.profile) !== null &&
+		!props.profile?.limits.default_disk_quota_gb,
+)
 
 const reset = (): void => {
 	localPart.value = ''
 	pickedDomain.value = ''
 	displayName.value = ''
-	pickedQuota.value = null
-	pickedSendLimit.value = null
-	sendOnly.value = false
 	error.value = ''
 }
 
 const create = async (): Promise<void> => {
-	if (creating.value) return
+	if (creating.value || needsDefaultQuota.value) return
 
 	creating.value = true
 	error.value = ''
@@ -73,9 +56,6 @@ const create = async (): Promise<void> => {
 		const account = await props.create({
 			email: `${localPart.value.trim().toLowerCase()}@${domain.value}`,
 			display_name: displayName.value.trim() || undefined,
-			disk_quota_gb: Number(quota.value) || 0,
-			daily_send_limit: pickedSendLimit.value ?? undefined,
-			disable_receiving: sendOnly.value || undefined,
 		})
 		emit('created', account.email)
 		open.value = false
@@ -104,6 +84,13 @@ const errorTitle = __("Couldn't create the account")
 				theme="red"
 				:title="errorTitle"
 				:description="error"
+			/>
+
+			<Alert
+				v-else-if="needsDefaultQuota"
+				theme="amber"
+				:title="__('Set a default storage limit first')"
+				:description="__('The accounts of this region share their storage, so each account needs a storage limit. Set the limit that new accounts start with on the Settings tab.')"
 			/>
 
 			<div class="flex items-end gap-2">
@@ -140,39 +127,8 @@ const errorTitle = __("Couldn't create the account")
 				:disabled="creating"
 			/>
 
-			<TextInput
-				v-model="quota"
-				type="number"
-				:min="0"
-				step="1"
-				:label="__('Storage limit (GB)')"
-				:required="freeDisk !== null"
-				:description="freeDisk === null ? __('Leave empty for no limit.') : __('The account can have up to {0} GB.', [freeDisk.toLocaleString()])"
-				:disabled="creating"
-			/>
-
-			<SendLimitSelect
-				v-if="canSetSendLimit"
-				v-model="sendLimit"
-				:limits="limits!.send_limits"
-				:label="__('Daily send limit')"
-				:description="__('The most recipients the account can send to in one day.')"
-				:disabled="creating"
-			/>
-
-			<div class="space-y-1.5">
-				<Checkbox
-					v-model="sendOnly"
-					:label="__('Send only')"
-					:disabled="creating"
-				/>
-				<p class="text-p-sm text-ink-gray-6">
-					{{ __('The account sends mail but does not receive it. Mail that is sent to it bounces.') }}
-				</p>
-			</div>
-
 			<p class="text-p-sm text-ink-gray-6">
-				{{ __('The account has no password. After you create it, add an app password for a mail client or an API key for an app.') }}
+				{{ __('The account starts with the default limits, and has no password. On its page, you can change the limits, and add an app password for a mail client or an API key for an app.') }}
 			</p>
 
 			<div class="flex justify-end gap-2">
@@ -186,6 +142,7 @@ const errorTitle = __("Couldn't create the account")
 					variant="solid"
 					:label="__('Create account')"
 					:loading="creating"
+					:disabled="needsDefaultQuota"
 				/>
 			</div>
 		</form>
