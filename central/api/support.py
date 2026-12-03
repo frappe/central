@@ -7,6 +7,7 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 
 from central import support
+from central.iam import STAFF_VIEWER_ROLE
 from central.integrations.helpdesk import HelpdeskClient, HelpdeskUnavailable
 from central.utils.guards import require_support_team_member
 
@@ -77,6 +78,14 @@ def _search_or_empty(search: Callable, *args) -> tuple[list, bool]:
 		return search(*args), False
 	except frappe.ValidationError:
 		return [], True
+
+
+@frappe.whitelist(methods=["GET"])
+def get_portal_resources(email: str) -> dict:
+	"""The servers and sites a customer may pick in the Helpdesk portal's ticket form.
+	Helpdesk calls this with a Staff Viewer key, which can already read every team's records."""
+	frappe.only_for(("System Manager", STAFF_VIEWER_ROLE))
+	return support.get_portal_resources(email)
 
 
 @frappe.whitelist(methods=["GET"])
