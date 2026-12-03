@@ -23,13 +23,8 @@ const props = defineProps<Props>()
 const route = useRoute()
 const router = useRouter()
 
-const {
-	profile,
-	profileLoading,
-	profileError,
-	reloadProfile,
-	setDefaultSendLimit,
-} = useMailTenant(props.tenant.name)
+const { profile, profileLoading, profileError, reloadProfile, updateTenant } =
+	useMailTenant(props.tenant.name)
 const { activity } = useMailActivity(props.tenant.name)
 const {
 	domains,
@@ -106,7 +101,7 @@ const openDomain = (domain: string): void => {
 			ref="accounts"
 			:tenant="tenant"
 			:domains="domains"
-			:limits="profile?.limits"
+			:profile="profile"
 			:can-manage="canManage"
 			:active="tab === 'accounts'"
 		/>
@@ -116,7 +111,7 @@ const openDomain = (domain: string): void => {
 		:tenant="tenant"
 		:profile="profile"
 		:can-manage="canManage"
-		:set-default-send-limit="setDefaultSendLimit"
+		:update="updateTenant"
 	/>
 
 	<AddDomainDialog

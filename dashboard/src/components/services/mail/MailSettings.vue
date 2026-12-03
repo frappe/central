@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, ErrorMessage } from 'frappe-ui'
+import { Button, ErrorMessage, TextInput } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
@@ -7,7 +7,10 @@ import UsageCard from '@/components/common/UsageCard.vue'
 import MailClientSettings from '@/components/services/mail/MailClientSettings.vue'
 import SendLimitSelect from '@/components/services/mail/SendLimitSelect.vue'
 import { mailRegionLabel, useMail } from '@/composables/useMail'
-import { canSetSendLimits } from '@/composables/useMailTenant'
+import {
+	canSetSendLimits,
+	type MailTenantChanges,
+} from '@/composables/useMailTenant'
 import { formatBytes } from '@/lib/bytes'
 import { getErrorMessage, successToast } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
@@ -17,7 +20,7 @@ interface Props {
 	tenant: MailTenant
 	profile?: MailTenantProfile | null
 	canManage: boolean
-	setDefaultSendLimit: (limit: number) => Promise<void>
+	update: (changes: MailTenantChanges) => Promise<void>
 }
 
 const props = defineProps<Props>()
@@ -66,29 +69,58 @@ const limits = computed(() => props.profile?.limits)
 const canSetSendLimit = computed(() => canSetSendLimits(limits.value))
 
 const defaultSendLimit = ref<number | null>(null)
+const defaultQuota = ref('')
 watch(
-	() => limits.value?.default_daily_send_limit,
-	(limit) => (defaultSendLimit.value = limit ?? null),
+	limits,
+	(current) => {
+		defaultSendLimit.value = current?.default_daily_send_limit ?? null
+		defaultQuota.value = String(current?.default_disk_quota_gb || '')
+	},
 	{ immediate: true },
 )
 
-const savingSendLimit = ref(false)
-const sendLimitError = ref('')
+const isDefaultChanged = computed(
+	() =>
+		(Number(defaultQuota.value) || 0) !==
+			(limits.value?.default_disk_quota_gb || 0) ||
+		defaultSendLimit.value !== (limits.value?.default_daily_send_limit ?? null),
+)
 
-const saveDefaultSendLimit = async (): Promise<void> => {
-	if (defaultSendLimit.value === null) return
+const savingDefaults = ref(false)
+const defaultsError = ref('')
 
-	savingSendLimit.value = true
-	sendLimitError.value = ''
+const saveDefaults = async (): Promise<void> => {
+	savingDefaults.value = true
+	defaultsError.value = ''
 	try {
-		await props.setDefaultSendLimit(defaultSendLimit.value)
-		successToast(__('Default send limit saved'))
+		// An empty storage limit is no default.
+		await props.update({
+			default_disk_quota_gb: Number(defaultQuota.value) || 0,
+			default_daily_send_limit: canSetSendLimit.value
+				? (defaultSendLimit.value ?? undefined)
+				: undefined,
+		})
+		successToast(__('Defaults saved'))
 	} catch (e) {
-		sendLimitError.value = getErrorMessage(e, __('Try again in a moment.'))
+		defaultsError.value = getErrorMessage(e, __('Try again in a moment.'))
 	} finally {
-		savingSendLimit.value = false
+		savingDefaults.value = false
 	}
 }
+
+// What the accounts have of the storage they share, when the region shares storage out.
+const sharedStorage = computed(() => {
+	const total = limits.value?.max_disk_gb
+	if (!total) return ''
+
+	return __(
+		'The accounts share {0} GB of storage, and {1} GB of it is given to them. Each account needs a storage limit.',
+		[
+			total.toLocaleString(),
+			(props.profile?.usage.allocated_disk_gb ?? 0).toLocaleString(),
+		],
+	)
+})
 
 const regionName = computed(() => mailRegionLabel(props.tenant.mail_region))
 
@@ -133,37 +165,44 @@ const turnOff = async (target: MailTenant): Promise<void> => {
 			<div class="grid gap-3 md:grid-cols-3 md:gap-4">
 				<UsageCard v-for="meter in meters" :key="meter.label" v-bind="meter" />
 			</div>
+			<p v-if="sharedStorage" class="text-p-sm text-ink-gray-6">
+				{{ sharedStorage }}
+			</p>
 		</SettingsSection>
 
 		<SettingsSection
-			v-if="canSetSendLimit"
-			:title="__('Default send limit')"
-			:help="__('Recipients in one day, for a new account')"
-			:description="__('The most recipients a new account can send to in one day. The accounts you have keep their limit. Change the limit of one account in its settings.')"
+			v-if="limits"
+			:title="__('Defaults for new accounts')"
+			:help="__('Limits that a new account starts with')"
+			:description="__('What a new account starts with. The accounts you have keep their limits. Change the limits of one account in its settings.')"
 		>
-			<form
-				class="flex items-start gap-2"
-				@submit.prevent="saveDefaultSendLimit"
-			>
-				<div class="min-w-0">
-					<SendLimitSelect
-						v-model="defaultSendLimit"
-						:limits="limits!.send_limits"
-						:aria-label="__('Default send limit')"
-						:disabled="!canManage || savingSendLimit"
+			<form class="space-y-4" @submit.prevent="saveDefaults">
+				<div class="grid gap-4 md:grid-cols-2">
+					<TextInput
+						v-model="defaultQuota"
+						type="number"
+						:min="0"
+						step="1"
+						:label="__('Storage limit (GB)')"
+						:description="__('Leave empty for none.')"
+						:disabled="!canManage || savingDefaults"
 					/>
-					<ErrorMessage
-						v-if="sendLimitError"
-						class="mt-2"
-						:message="sendLimitError"
+					<SendLimitSelect
+						v-if="canSetSendLimit"
+						v-model="defaultSendLimit"
+						:limits="limits.send_limits"
+						:label="__('Daily send limit')"
+						:description="__('The most recipients an account can send to in one day.')"
+						:disabled="!canManage || savingDefaults"
 					/>
 				</div>
+				<ErrorMessage v-if="defaultsError" :message="defaultsError" />
 				<Button
 					v-if="canManage"
 					type="submit"
 					:label="__('Save')"
-					:loading="savingSendLimit"
-					:disabled="defaultSendLimit === limits!.default_daily_send_limit"
+					:loading="savingDefaults"
+					:disabled="!isDefaultChanged"
 				/>
 			</form>
 		</SettingsSection>

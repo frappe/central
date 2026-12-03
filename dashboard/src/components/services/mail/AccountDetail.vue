@@ -131,7 +131,7 @@ const minted = ref<MintedMailCredential | null>(null)
 
 			<AccountSettings
 				:account="account"
-				:limits="profile?.limits"
+				:profile="profile"
 				:can-manage="canManage"
 				:update="updateAccount"
 				:remove="deleteAccount"

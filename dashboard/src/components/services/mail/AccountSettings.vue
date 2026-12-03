@@ -5,15 +5,15 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
 import SendLimitSelect from '@/components/services/mail/SendLimitSelect.vue'
 import type { MailAccountChanges } from '@/composables/useMailAccounts'
-import { canSetSendLimits } from '@/composables/useMailTenant'
+import { canSetSendLimits, freeDiskGb } from '@/composables/useMailTenant'
 import { getErrorMessage, reportError, successToast } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
-import type { MailAccount, MailLimits } from '@/types/mail'
+import type { MailAccount, MailTenantProfile } from '@/types/mail'
 
 interface Props {
 	account: MailAccount
-	/** The limits of the tenant, once its profile has loaded. */
-	limits?: MailLimits | null
+	/** The tenant as Mailroom holds it, once it has loaded. */
+	profile?: MailTenantProfile | null
 	canManage: boolean
 	update: (changes: MailAccountChanges) => Promise<void>
 	remove: () => Promise<void>
@@ -35,7 +35,14 @@ watch(
 	{ immediate: true },
 )
 
-const canSetSendLimit = computed(() => canSetSendLimits(props.limits))
+const limits = computed(() => props.profile?.limits)
+const canSetSendLimit = computed(() => canSetSendLimits(limits.value))
+
+// The storage this account can have: what is free, and what it has now.
+const maxQuota = computed(() => {
+	const free = freeDiskGb(props.profile)
+	return free === null ? null : free + (props.account.disk_quota_gb ?? 0)
+})
 const isSendLimitChanged = computed(
 	() =>
 		sendLimit.value !== null &&
@@ -140,7 +147,8 @@ const remove = async (): Promise<void> => {
 					:min="0"
 					step="1"
 					:label="__('Storage limit (GB)')"
-					:description="__('Leave empty for no limit.')"
+					:required="maxQuota !== null"
+					:description="maxQuota === null ? __('Leave empty for no limit.') : __('The account can have up to {0} GB.', [maxQuota.toLocaleString()])"
 					:disabled="!canManage || saving"
 				/>
 				<SendLimitSelect

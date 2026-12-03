@@ -27,7 +27,10 @@ export interface Mail {
 export interface MailLimits {
 	max_domains: number | null
 	max_accounts: number | null
+	/** The storage the accounts share. With one, each account needs a storage limit. */
 	max_disk_gb: number | null
+	/** The storage limit a new account starts with, in GB. 0 or null is none. */
+	default_disk_quota_gb: number | null
 	/** The daily send limit a new account starts with, in recipients. Null until the tenant has a mail server. */
 	default_daily_send_limit: number | null
 	/** The daily send limits an account can take. */
@@ -40,6 +43,8 @@ export interface MailUsage {
 	domains: number
 	accounts: number
 	used_disk_bytes: number | null
+	/** The storage limits of the accounts together, in GB. */
+	allocated_disk_gb: number | null
 }
 
 /** A Mail Tenant as Mailroom holds it now. */

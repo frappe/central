@@ -7,6 +7,22 @@ import type { MailActivity, MailLimits, MailTenantProfile } from '@/types/mail'
 
 export const ACTIVITY_DAYS = 30
 
+/** What a new account of a Mail Tenant starts with. A storage limit of 0 is none. */
+export interface MailTenantChanges {
+	default_daily_send_limit?: number
+	default_disk_quota_gb?: number
+}
+
+/** The storage, in GB, that an account can still get. Null when the tenant shares out no storage. */
+export const freeDiskGb = (
+	profile?: MailTenantProfile | null,
+): number | null => {
+	const total = profile?.limits.max_disk_gb
+	if (!total) return null
+
+	return Math.max(total - (profile.usage.allocated_disk_gb ?? 0), 0)
+}
+
 /** True when the team selects the send limits of the tenant. Mailroom decides it for each tenant. */
 export const canSetSendLimits = (limits?: MailLimits | null): boolean =>
 	!!limits?.custom_send_limits && limits.send_limits.length > 0
@@ -22,10 +38,11 @@ export const useMailTenant = (tenant: string) => {
 		params: scope,
 	})
 
-	const updateCall = useCall<
-		MailTenantProfile,
-		Scope & { default_daily_send_limit: number }
-	>({ url: method(API.updateMailTenant), method: 'POST', immediate: false })
+	const updateCall = useCall<MailTenantProfile, Scope & MailTenantChanges>({
+		url: method(API.updateMailTenant),
+		method: 'POST',
+		immediate: false,
+	})
 
 	return {
 		profile: computed(() => profileCall.data),
@@ -33,12 +50,9 @@ export const useMailTenant = (tenant: string) => {
 		profileError: computed(() => profileCall.error),
 		reloadProfile: () => profileCall.reload(),
 
-		/** Set the daily send limit that a new account starts with. */
-		setDefaultSendLimit: async (limit: number): Promise<void> => {
-			await submitOrThrow(updateCall, {
-				...scope(),
-				default_daily_send_limit: limit,
-			})
+		/** Change what a new account of the tenant starts with. */
+		updateTenant: async (changes: MailTenantChanges): Promise<void> => {
+			await submitOrThrow(updateCall, { ...scope(), ...changes })
 			await profileCall.reload()
 		},
 	}

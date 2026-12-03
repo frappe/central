@@ -3,16 +3,16 @@ import { Alert, Button, Dialog, Select, TextInput } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import SendLimitSelect from '@/components/services/mail/SendLimitSelect.vue'
 import type { NewMailAccount } from '@/composables/useMailAccounts'
-import { canSetSendLimits } from '@/composables/useMailTenant'
+import { canSetSendLimits, freeDiskGb } from '@/composables/useMailTenant'
 import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
-import type { MailAccount, MailLimits } from '@/types/mail'
+import type { MailAccount, MailTenantProfile } from '@/types/mail'
 
 interface Props {
 	/** The active domains an account can be created on. */
 	domains: string[]
-	/** The limits of the tenant, once its profile has loaded. */
-	limits?: MailLimits | null
+	/** The tenant as Mailroom holds it, once it has loaded. */
+	profile?: MailTenantProfile | null
 	create: (account: NewMailAccount) => Promise<MailAccount>
 }
 
@@ -23,7 +23,7 @@ const emit = defineEmits<{ created: [email: string] }>()
 const localPart = ref('')
 const pickedDomain = ref('')
 const displayName = ref('')
-const quota = ref('')
+const pickedQuota = ref<string | null>(null)
 const pickedSendLimit = ref<number | null>(null)
 const creating = ref(false)
 const error = ref('')
@@ -36,11 +36,20 @@ const domainOptions = computed(() =>
 	props.domains.map((name) => ({ label: `@${name}`, value: name })),
 )
 
-// Without a picked limit, Mailroom gives the account the default of the tenant.
-const canSetSendLimit = computed(() => canSetSendLimits(props.limits))
+const limits = computed(() => props.profile?.limits)
+
+// The form starts at the defaults of the tenant. An emptied storage limit asks for none.
+const quota = computed({
+	get: () =>
+		pickedQuota.value ?? String(limits.value?.default_disk_quota_gb || ''),
+	set: (value: string) => (pickedQuota.value = value),
+})
+const freeDisk = computed(() => freeDiskGb(props.profile))
+
+const canSetSendLimit = computed(() => canSetSendLimits(limits.value))
 const sendLimit = computed({
 	get: () =>
-		pickedSendLimit.value ?? props.limits?.default_daily_send_limit ?? null,
+		pickedSendLimit.value ?? limits.value?.default_daily_send_limit ?? null,
 	set: (value: number | null) => (pickedSendLimit.value = value),
 })
 
@@ -48,7 +57,7 @@ const reset = (): void => {
 	localPart.value = ''
 	pickedDomain.value = ''
 	displayName.value = ''
-	quota.value = ''
+	pickedQuota.value = null
 	pickedSendLimit.value = null
 	error.value = ''
 }
@@ -62,7 +71,7 @@ const create = async (): Promise<void> => {
 		const account = await props.create({
 			email: `${localPart.value.trim().toLowerCase()}@${domain.value}`,
 			display_name: displayName.value.trim() || undefined,
-			disk_quota_gb: Number(quota.value) || undefined,
+			disk_quota_gb: Number(quota.value) || 0,
 			daily_send_limit: pickedSendLimit.value ?? undefined,
 		})
 		emit('created', account.email)
@@ -134,7 +143,8 @@ const errorTitle = __("Couldn't create the account")
 				:min="0"
 				step="1"
 				:label="__('Storage limit (GB)')"
-				:description="__('Leave empty for no limit.')"
+				:required="freeDisk !== null"
+				:description="freeDisk === null ? __('Leave empty for no limit.') : __('The account can have up to {0} GB.', [freeDisk.toLocaleString()])"
 				:disabled="creating"
 			/>
 

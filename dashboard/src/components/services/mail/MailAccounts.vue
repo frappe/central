@@ -16,15 +16,15 @@ import { __ } from '@/lib/translate'
 import type {
 	MailAccount,
 	MailDomain,
-	MailLimits,
 	MailTenant,
+	MailTenantProfile,
 } from '@/types/mail'
 
 interface Props {
 	tenant: MailTenant
 	domains: MailDomain[]
-	/** The limits of the tenant, once its profile has loaded. */
-	limits?: MailLimits | null
+	/** The tenant as Mailroom holds it, once it has loaded. */
+	profile?: MailTenantProfile | null
 	canManage: boolean
 	/** False while another tab is shown. The accounts load when it first turns true. */
 	active: boolean
@@ -193,7 +193,7 @@ defineExpose({
 	<CreateAccountDialog
 		v-model="createOpen"
 		:domains="activeDomains"
-		:limits="limits"
+		:profile="profile"
 		:create="createAccount"
 		@created="openAccount"
 	/>
