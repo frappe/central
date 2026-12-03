@@ -6,6 +6,7 @@ import EditBillingProfileDialog from '@/components/billing/EditBillingProfileDia
 import HowYouPayCard from '@/components/billing/HowYouPayCard.vue'
 import PaymentMethodFlow from '@/components/billing/PaymentMethodFlow.vue'
 import PaymentMethodsCard from '@/components/billing/PaymentMethodsCard.vue'
+import ReplaceCardBanner from '@/components/billing/ReplaceCardBanner.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
 import { useBillingSetup } from '@/composables/useBillingSetup'
 import { useCapabilities } from '@/composables/useCapabilities'
@@ -48,6 +49,7 @@ const setupFlow = ref<InstanceType<typeof PaymentMethodFlow> | null>(null)
 						: undefined
 				"
 			/>
+			<ReplaceCardBanner />
 			<HowYouPayCard v-if="profile && !needsDetails" />
 			<PaymentMethodsCard />
 			<BillingDetailsCard

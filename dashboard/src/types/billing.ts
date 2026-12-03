@@ -374,6 +374,8 @@ export interface PaymentMethod {
 	/** Mandate ceiling — what the bank will let us debit in one go. */
 	mandate_max_amount?: number | null
 	mandate_currency?: string | null
+	/** A Stripe INR card the team must add again on Razorpay (ADR 0029). */
+	needs_replacing: boolean
 }
 
 /** A card network or payment scheme whose mark a tile shows. */

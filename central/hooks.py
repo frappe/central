@@ -336,6 +336,7 @@ scheduler_events = {
 		"central.billing.payments.charges.cleanup_payment_logs",
 		"central.billing.projection.batch.prune",
 		"central.billing.payments.emandate.run_emandate_cycle",
+		"central.billing.payments.method_replacement.run_replacement_sweep",
 		"central.billing.catalog.subscriptions.backfill_missing_subscriptions",
 		"central.billing.payments.settlement.run_billing_details_reminder",
 		"central.billing.revenue.credits.run_credit_expiry",
