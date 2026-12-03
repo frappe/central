@@ -126,6 +126,13 @@ export interface MailOwnershipCheck {
 	}
 }
 
+/** One more address that delivers to an account. */
+export interface MailAlias {
+	email: string
+	/** False when the alias is turned off: it then takes no mail. */
+	enabled: boolean
+}
+
 export interface MailAccount {
 	email: string
 	domain: string
@@ -133,6 +140,7 @@ export interface MailAccount {
 	/** A send-only account: mail that is sent to it bounces. */
 	disable_receiving: boolean
 	display_name: string | null
+	aliases: MailAlias[]
 	/** 0 means no limit. */
 	disk_quota_gb: number | null
 	used_disk_bytes: number | null

@@ -158,6 +158,8 @@ export const API = {
 	createMailAccount: 'central.services.api.mail.create_account',
 	updateMailAccount: 'central.services.api.mail.update_account',
 	deleteMailAccount: 'central.services.api.mail.delete_account',
+	addMailAlias: 'central.services.api.mail.add_alias',
+	removeMailAlias: 'central.services.api.mail.remove_alias',
 	mailCredentials: 'central.services.api.mail.list_credentials',
 	createMailCredential: 'central.services.api.mail.create_credential',
 	deleteMailCredential: 'central.services.api.mail.delete_credential',

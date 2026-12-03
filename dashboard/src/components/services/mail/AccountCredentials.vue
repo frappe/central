@@ -179,13 +179,15 @@ const revoke = async (target: RevokeTarget): Promise<void> => {
 						<template v-else>{{ __('Never') }}</template>
 					</td>
 					<td class="border-t border-outline-gray-1 py-2.5 text-right">
+						<!-- A label prop would replace the accessible name that names the credential. -->
 						<Button
 							v-if="canManage"
 							variant="ghost"
-							:label="__('Revoke')"
 							:aria-label="__('Revoke {0}', [credential.description])"
 							@click="revokeTarget = { kind: section.kind, credential }"
-						/>
+						>
+							{{ __('Revoke') }}
+						</Button>
 					</td>
 				</tr>
 			</tbody>

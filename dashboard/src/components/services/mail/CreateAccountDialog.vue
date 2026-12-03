@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Alert, Button, Dialog, Select, TextInput } from 'frappe-ui'
+import { Alert, Button, Dialog, TextInput } from 'frappe-ui'
 import { computed, ref } from 'vue'
+import MailAddressField from '@/components/services/mail/MailAddressField.vue'
 import type { NewMailAccount } from '@/composables/useMailAccounts'
 import { freeDiskGb } from '@/composables/useMailTenant'
 import { getErrorMessage } from '@/lib/feedback'
@@ -19,19 +20,10 @@ const props = defineProps<Props>()
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ created: [email: string] }>()
 
-const localPart = ref('')
-const pickedDomain = ref('')
+const address = ref('')
 const displayName = ref('')
 const creating = ref(false)
 const error = ref('')
-
-const domain = computed({
-	get: () => pickedDomain.value || props.domains[0] || '',
-	set: (value: string) => (pickedDomain.value = value),
-})
-const domainOptions = computed(() =>
-	props.domains.map((name) => ({ label: `@${name}`, value: name })),
-)
 
 // Accounts that share their storage each need a limit, and a new account takes the default.
 const needsDefaultQuota = computed(
@@ -41,8 +33,7 @@ const needsDefaultQuota = computed(
 )
 
 const reset = (): void => {
-	localPart.value = ''
-	pickedDomain.value = ''
+	address.value = ''
 	displayName.value = ''
 	error.value = ''
 }
@@ -54,7 +45,7 @@ const create = async (): Promise<void> => {
 	error.value = ''
 	try {
 		const account = await props.create({
-			email: `${localPart.value.trim().toLowerCase()}@${domain.value}`,
+			email: address.value.toLowerCase(),
 			display_name: displayName.value.trim() || undefined,
 		})
 		emit('created', account.email)
@@ -93,30 +84,13 @@ const errorTitle = __("Couldn't create the account")
 				:description="__('The accounts of this region share their storage, so each account needs a storage limit. Set the limit that new accounts start with on the Settings tab.')"
 			/>
 
-			<div class="flex items-end gap-2">
-				<TextInput
-					v-model="localPart"
-					class="min-w-0 flex-1"
-					autofocus
-					:label="__('Address')"
-					:placeholder="__('jane')"
-					required
-					pattern="[A-Za-z0-9._\-]+"
-					:title="__('Letters, digits, dots, hyphens and underscores.')"
-					autocomplete="off"
-					autocapitalize="off"
-					spellcheck="false"
-					:disabled="creating"
-				/>
-				<Select
-					v-model="domain"
-					class="w-fit max-w-[50%]"
-					:options="domainOptions"
-					:aria-label="__('Domain')"
-					side="bottom"
-					:disabled="creating"
-				/>
-			</div>
+			<MailAddressField
+				v-model="address"
+				:domains="domains"
+				:label="__('Address')"
+				:placeholder="__('jane')"
+				:disabled="creating"
+			/>
 
 			<TextInput
 				v-model="displayName"

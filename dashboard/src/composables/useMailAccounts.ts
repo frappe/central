@@ -87,7 +87,7 @@ export const useMailAccounts = (tenant: string) => {
 	}
 }
 
-/** One account with its app passwords and API keys, and what changes them. */
+/** One account with its aliases, app passwords and API keys, and what changes them. */
 export const useMailAccount = (tenant: string, email: string) => {
 	const scope = mailTenantParams(tenant)
 	const accountScope = () => ({ ...scope(), email })
@@ -114,6 +114,9 @@ export const useMailAccount = (tenant: string, email: string) => {
 	const deleteCall = post<{ email: string }, AccountScope>(
 		API.deleteMailAccount,
 	)
+	type AliasScope = AccountScope & { alias: string }
+	const addAliasCall = post<MailAccount, AliasScope>(API.addMailAlias)
+	const removeAliasCall = post<MailAccount, AliasScope>(API.removeMailAlias)
 	const mintCall = post<
 		Omit<MintedMailCredential, 'kind' | 'email'>,
 		AccountScope & NewMailCredential
@@ -144,6 +147,19 @@ export const useMailAccount = (tenant: string, email: string) => {
 		deleteAccount: async (): Promise<void> => {
 			await submitOrThrow(deleteCall, accountScope())
 			successToast(__('{0} deleted', [email]))
+		},
+
+		/** Add one more address that delivers to the account. */
+		addAlias: async (alias: string): Promise<void> => {
+			await submitOrThrow(addAliasCall, { ...accountScope(), alias })
+			await accountCall.reload()
+			successToast(__('{0} added', [alias]))
+		},
+
+		removeAlias: async (alias: string): Promise<void> => {
+			await submitOrThrow(removeAliasCall, { ...accountScope(), alias })
+			await accountCall.reload()
+			successToast(__('{0} removed', [alias]))
 		},
 
 		/** Mint an app password or an API key. Its secret is answered only here. */

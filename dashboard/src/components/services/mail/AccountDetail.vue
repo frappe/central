@@ -3,6 +3,7 @@ import { Badge, Button, Skeleton } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
+import AccountAliases from '@/components/services/mail/AccountAliases.vue'
 import AccountCredentials from '@/components/services/mail/AccountCredentials.vue'
 import AccountSettings from '@/components/services/mail/AccountSettings.vue'
 import CredentialSecretDialog from '@/components/services/mail/CredentialSecretDialog.vue'
@@ -10,6 +11,7 @@ import MailDetailHeader from '@/components/services/mail/MailDetailHeader.vue'
 import { useBreadcrumbs } from '@/composables/useBreadcrumbs'
 import { mailRegionLabel } from '@/composables/useMail'
 import { useMailAccount } from '@/composables/useMailAccounts'
+import { isActiveDomain, useMailDomains } from '@/composables/useMailDomains'
 import { useMailTenant } from '@/composables/useMailTenant'
 import { formatBytes } from '@/lib/bytes'
 import { getErrorMessage } from '@/lib/feedback'
@@ -46,10 +48,21 @@ const {
 	reloadCredentials,
 	updateAccount,
 	deleteAccount,
+	addAlias,
+	removeAlias,
 	createCredential,
 	revokeCredential,
 } = useMailAccount(props.tenant.name, props.email)
 const { profile } = useMailTenant(props.tenant.name)
+const { domains } = useMailDomains(props.tenant.name)
+
+// An alias goes on a domain that takes mail. The account's own domain comes first.
+const aliasDomains = computed(() => {
+	const own = account.value?.domain
+	const active = domains.value.filter(isActiveDomain).map((item) => item.domain)
+
+	return [...new Set(own ? [own, ...active] : active)]
+})
 
 const facts = computed(() => {
 	const current = account.value
@@ -130,6 +143,14 @@ const minted = ref<MintedMailCredential | null>(null)
 				:revoke="revokeCredential"
 				@retry="reloadCredentials"
 				@minted="minted = $event"
+			/>
+
+			<AccountAliases
+				:account="account"
+				:domains="aliasDomains"
+				:can-manage="canManage"
+				:add="addAlias"
+				:remove="removeAlias"
 			/>
 
 			<AccountSettings
