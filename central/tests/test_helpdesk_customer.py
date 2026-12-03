@@ -93,6 +93,9 @@ class TestHelpdeskCustomerSync(SupportTestCase):
 		from central.patches.v0_0.grant_support_view_to_custom_roles import execute
 
 		role = self._custom_role("server:view")
+		# The fixture import commits, which would keep this test's teams for the tests after it.
+		# A test site already has the fixtures.
+		self.enterContext(patch("central.patches.v0_0.grant_support_view_to_custom_roles.sync_fixtures"))
 
 		execute()
 		execute()
