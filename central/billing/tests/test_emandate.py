@@ -76,6 +76,14 @@ class EmandateTestBase(IntegrationTestCase):
 
 
 class TestEmandatePredebit(EmandateTestBase):
+	def test_a_team_with_no_active_method_gets_no_notice(self):
+		# Razorpay is the INR default, but no rail will debit a team with no method.
+		frappe.db.delete("Payment Method", {"team": TEAM})
+		inv = self._invoice(5000)
+		out = emandate.schedule_predebit(inv, now="2026-06-10 09:00:00")
+		self.assertEqual(out["skipped"], "no_notice_required")
+		self.assertIsNone(frappe.db.get_value("Invoice", inv, "predebit_notified_at"))
+
 	def test_schedule_predebit_notifies_and_arms_window(self):
 		inv = self._invoice(5000)
 		out = emandate.schedule_predebit(inv, now="2026-06-10 09:00:00")
