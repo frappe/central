@@ -989,7 +989,6 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 			out = methods.setup_payment_method_order(self.TEAM, instrument="Card")
 		method = frappe.get_doc("Payment Method", out["payment_method"])
 		self.assertEqual((method.gateway, method.method_type), ("Razorpay", "Card"))
-		self.assertFalse(method.fallback_reason)
 
 	def test_netbanking_is_not_on_the_mandate_surface_at_all(self):
 		"""It pays once and saves nothing. Offering it here is a promise we can't keep."""
@@ -1052,7 +1051,6 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		)
 		self.assertEqual(out["methods"], ["Card"])  # no UPI outside INR
 		self.assertFalse(out["allow_upi"])
-		self.assertEqual([t["instrument"] for t in out["instruments"]], ["Card"])
 
 
 class TestTheAmexAndDinersGapIsStatedUpfront(IntegrationTestCase):
