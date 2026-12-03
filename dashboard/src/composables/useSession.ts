@@ -91,6 +91,8 @@ function switchTeam(name: string | null): void {
 		window.location.replace('/dashboard/servers')
 	} else if (path.startsWith('/dashboard/object-storage/')) {
 		window.location.replace('/dashboard/object-storage')
+	} else if (path.startsWith('/dashboard/mail/')) {
+		window.location.replace('/dashboard/mail')
 	} else {
 		window.location.reload()
 	}
