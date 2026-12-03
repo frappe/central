@@ -234,6 +234,39 @@ Central and other clients of the tenant use the same secret. **Rotate Secret** i
 
 A service without credentials creates and removes no mailboxes, and each failure writes an Error Log. Servers can still take its ready mailboxes.
 
+## Mailroom mail service
+
+Central offers mail to a Team through the same Mailroom. A Team turns mail on in a mail region, and Central creates one Mail Tenant for that Team and mail region. Mail regions belong to Mailroom and are not Central Regions. See [Team Mail Tenant](../central/services/doctype/team_mail_tenant/SPEC.md) for the record, its states, and the Desk actions.
+
+Central uses two credentials, with two clients in `central/integrations/mailroom.py`:
+
+| Client | Authorization | Reaches |
+|---|---|---|
+| `MailroomControlClient` | `token <key>:<secret>` of a Mailroom user that has only the **Mailroom Client** role. **Mail Settings** holds the URL and this key. | The client API: the mail regions, and the Mail Tenants that this user created. It cannot read what a tenant holds. |
+| `MailroomTenantClient` | `Tenant <id>:<secret>`. Each Team Mail Tenant holds its own secret. | The tenant API: the domains, accounts, and credentials of that one tenant. |
+
+| Call | When Central makes it |
+|---|---|
+| `client.list_mail_regions` | When a Team opens the Mail page or turns mail on. The answer is the list of mail regions that the console offers: each mail region with an enabled, active cluster. Central keeps the answer for 10 minutes. |
+| `client.tenants.create_tenant` | When a Team turns mail on in a mail region, and on each retry of a setup that did not finish. The `reference` is the name of the Team Mail Tenant, so a repeat returns the same tenant with a new secret. |
+| `client.tenants.suspend_tenant`, `resume_tenant` | When an operator suspends or resumes the Team, or uses the Desk action on one tenant. |
+| `client.tenants.archive_tenant` | When a Team turns mail off, with `delete_data`. Mailroom then deletes the data of the tenant. |
+| `client.tenants.get_tenant` | Before Central closes a Pending record, with the record name as the `reference`. A setup call that got no answer can leave a tenant at Mailroom, and Central archives that tenant too. |
+| `client.tenants.rotate_secret` | On **Rotate Secret** in Desk. |
+| `tenant.ping` | To read the limits and the usage of a tenant, and before a Team turns mail off. |
+| `tenant.get_mail_activity` | To show the mail that the tenant sent and received on each day. |
+| `mail.domains.*`, `mail.accounts.*` | When a member reads or changes a domain, an account, an app password, or an API key on the Mail page. |
+
+Central does not store domains, accounts, or credentials. Each route in `central/services/api/mail.py` checks `mail:view` or `mail:manage`, finds the Team's tenant, and calls Mailroom as that tenant. A tenant of another Team is not found.
+
+Mailroom asks for a password when it creates an account. Central sends a random password and does not keep it or return it, so no person can sign in with it. A person signs in to a mail client with an app password, and an app uses an API key. Central returns the secret of a new credential one time and does not store it.
+
+Mailroom puts a tenant of a region that it does not serve on its default cluster and does not report this. Central refuses to turn mail on in a mail region that `list_mail_regions` does not return.
+
+A refusal that Mailroom writes for the person who made the request, such as a domain that is not verified or an address that is taken, reaches the customer with the text from Mailroom. For every other failure, Central writes an Error Log and tells the customer that mail is not available.
+
+A suspended tenant keeps its data. Mailroom turns its domains off on the mail server, so the server does not take mail for them, and turns the verified domains on again when the tenant is resumed. If the mail server does not switch a domain, the call fails and the tenant keeps its status in Mailroom and in Central. The operator sees the error and repeats the action.
+
 ## How does a site prove its team to an outside service?
 
 An app on a site, such as Raven, asks Central for a token through Pilot's Central proxy: `central.api.pilot.get_team_identity_token(audience)`. Pilot's credential names the team, so a site cannot get a token for another team.

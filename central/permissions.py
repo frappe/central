@@ -411,6 +411,20 @@ def team_service_has_permission(doc, user: str | None = None, ptype: str | None 
 	return user_has_operator_bypass(user or frappe.session.user)
 
 
+def team_mail_tenant_query_conditions(user: str | None = None) -> str:
+	"""1. A System Manager sees every Mail Tenant.
+	2. Customers use the mail API, which leaves the tenant secret out and applies mail capabilities.
+	"""
+	return _operator_only_query_conditions(user)
+
+
+def team_mail_tenant_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
+	"""1. A System Manager has every permission.
+	2. Customers have no direct permission because the record holds the tenant secret.
+	"""
+	return user_has_operator_bypass(user or frappe.session.user)
+
+
 def billing_record_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager sees every billing record.
 	2. Everyone else sees none: customers reach billing data only through the billing API,

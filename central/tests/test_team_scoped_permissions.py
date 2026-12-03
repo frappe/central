@@ -8,6 +8,8 @@ from central.permissions import (
 	pilot_credential_has_permission,
 	pilot_credential_query_conditions,
 	realtime_has_permission,
+	team_mail_tenant_has_permission,
+	team_mail_tenant_query_conditions,
 	team_notification_has_permission,
 	team_notification_query_conditions,
 	team_service_has_permission,
@@ -151,6 +153,7 @@ class TestTeamScopedPermissions(IntegrationTestCase):
 			(pilot_credential_query_conditions, pilot_credential_has_permission),
 			(team_notification_query_conditions, team_notification_has_permission),
 			(team_service_query_conditions, team_service_has_permission),
+			(team_mail_tenant_query_conditions, team_mail_tenant_has_permission),
 		):
 			with self.subTest(query_conditions=query_conditions.__name__):
 				self.assertEqual(query_conditions(), "1 = 0")
@@ -161,6 +164,7 @@ class TestTeamScopedPermissions(IntegrationTestCase):
 			(pilot_credential_query_conditions, pilot_credential_has_permission),
 			(team_notification_query_conditions, team_notification_has_permission),
 			(team_service_query_conditions, team_service_has_permission),
+			(team_mail_tenant_query_conditions, team_mail_tenant_has_permission),
 		):
 			with self.subTest(query_conditions=query_conditions.__name__):
 				self.assertEqual(query_conditions(), "")
