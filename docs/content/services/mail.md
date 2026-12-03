@@ -141,7 +141,9 @@ Click the account. Under **Details**, change the **Name**, the **Storage limit (
 
 | To | Do this |
 | --- | --- |
-| Stop an account from signing in | Click **Disable account**. Mail sent to it is still delivered, and its mail is kept. |
+| Stop an account from receiving mail | Click **Make send only**, then confirm. Mail that is sent to the account bounces. The mail that it has is kept. |
+| Let a send-only account receive mail | Click **Turn on receiving**. |
+| Stop an account from signing in | Click **Disable account**. Mail sent to it is still delivered, unless the account is send only, and its mail is kept. |
 | Delete an account | Click **Delete account**, then confirm. |
 
 ::: warning
