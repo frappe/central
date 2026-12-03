@@ -100,7 +100,7 @@ export function useTeamSettings() {
 		)
 	}
 
-	function transferOwnership(user: string) {
+	function transferOwnership(user: string, fullName: string) {
 		return run(
 			transferCall,
 			{ team: activeTeam.value!, user },
@@ -108,7 +108,7 @@ export function useTeamSettings() {
 				await session.reload()
 				caps.reload()
 			},
-			`${user} is now the owner`,
+			__('{0} is now the owner', [fullName]),
 		)
 	}
 

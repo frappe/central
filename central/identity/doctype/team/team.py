@@ -283,7 +283,7 @@ class Team(TeamLifecycle, Document):
 
 		existing = self._get_member_rows(user)
 		if not existing:
-			frappe.throw(_("User {0} is not a member of this team.").format(user))
+			frappe.throw(_("This user is not a member of this team."))
 		status = existing[0].status
 
 		for row in existing:
@@ -320,7 +320,7 @@ class Team(TeamLifecycle, Document):
 		self._validate_member_change_target(user)
 		rows = self._get_member_rows(user)
 		if not rows:
-			frappe.throw(_("User {0} is not a member of this team.").format(user))
+			frappe.throw(_("This user is not a member of this team."))
 		for row in rows:
 			row.status = status
 		self.save()
@@ -331,7 +331,7 @@ class Team(TeamLifecycle, Document):
 		self._validate_member_change_target(user)
 		rows = self._get_member_rows(user)
 		if not rows:
-			frappe.throw(_("User {0} is not a member of this team.").format(user))
+			frappe.throw(_("This user is not a member of this team."))
 		for row in rows:
 			self.remove(row)
 		self.save()
@@ -406,7 +406,7 @@ class Team(TeamLifecycle, Document):
 		dispatch(
 			team=self.name,
 			event_type="member_joined",
-			message=user,
+			message=frappe.utils.get_fullname(user),
 		)
 
 	def set_onboarding_step(self, step: str, status: str) -> None:
@@ -592,7 +592,7 @@ class Team(TeamLifecycle, Document):
 		for member in self.members:
 			if member.user == user and (role is None or member.role == role):
 				return member
-		frappe.throw(_("User {0} is not a member of this team.").format(user))
+		frappe.throw(_("This user is not a member of this team."))
 
 	def _get_member_rows(self, user: str) -> list:
 		return [member for member in self.members if member.user == user]
