@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from central.api.models.servers import (
 	Hostname,
 	IdleSleep,
+	KernelState,
 	OpenConsoleResponse,
 	PublicIpv4Price,
 	RefreshServersResponse,
@@ -921,7 +922,7 @@ def set_rescue_mode(enabled: bool, team: str | None = None, resource_id: str | N
 @frappe.whitelist(methods=["GET"])
 @handle_resource_operation
 @require_capability("server:view", _lt("You cannot view this server."), server="resource_id")
-def get_kernel_state(team: str | None = None, resource_id: str | None = None) -> dict:
+def get_kernel_state(team: str | None = None, resource_id: str | None = None) -> KernelState:
 	"""Read the kernel this server boots and the kernels its region offers for it."""
 	from central.integrations.kernels import get_kernel_state
 

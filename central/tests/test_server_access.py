@@ -4,7 +4,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from central.api.activity import server_activity
-from central.api.models.servers import TeamSshKey
+from central.api.models.servers import KernelState, TeamSshKey
 from central.api.servers import (
 	change_kernel,
 	get_idle_sleep,
@@ -293,8 +293,10 @@ class TestServerAccess(IntegrationTestCase):
 	def test_kernel_state_lists_the_region_kernels(self):
 		self._remote_kernels()
 		frappe.set_user(self.viewer)
+		state = get_kernel_state(team=self.team, resource_id=self.server.name)
+		assert_matches_model(self, state, KernelState)
 		self.assertEqual(
-			get_kernel_state(team=self.team, resource_id=self.server.name),
+			state,
 			{
 				"kernel_id": "kernel-old",
 				"kernels": [

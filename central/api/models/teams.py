@@ -39,6 +39,7 @@ class ReceivedInvitation(TypedDict):
 	role: str
 	role_name: str
 	invited_by: str | None
+	invited_by_name: str | None
 	expires_on: str
 	creation: str
 
