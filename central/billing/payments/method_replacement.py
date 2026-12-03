@@ -6,6 +6,7 @@ import functools
 import frappe
 from frappe import _
 
+from central.billing.doctype.billing_profile.billing_profile import get_team_currency
 from central.billing.doctype.payment_attempt.payment_attempt import in_flight_condition
 from central.billing.platform.jobs import each_isolated
 from central.billing.states import transition
@@ -26,7 +27,7 @@ def queue_replacement(method) -> None:
 		method.has_value_changed("status") and method.status == "Active" and method.gateway == "Razorpay"
 	):
 		return
-	if frappe.db.get_value("Billing Profile", method.team, "currency") != "INR":
+	if get_team_currency(method.team) != "INR":
 		return
 	if not _stripe_methods(method.team):
 		return
