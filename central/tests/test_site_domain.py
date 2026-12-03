@@ -364,6 +364,25 @@ class TestSiteDomain(IntegrationTestCase):
 
 		self.assertFalse(frappe.db.exists("Site Domain", domain))
 
+	def test_dns_records_refuse_a_name_another_server_holds(self):
+		"""A Pilot asks for records before it creates a site, so it can refuse the name at once."""
+		route = self._route(f"held-{self.suffix}.{self.zone}")
+		other = self._credential(self._server("h", self.team, "2001:db8::22"))
+
+		with self.assertRaisesRegex(frappe.DuplicateEntryError, "already registered"):
+			SiteDomain.get_dns_records(other, route.domain)
+
+	def test_dns_records_refuse_a_name_another_server_chose(self):
+		self._site(self._server("i", self.team, "2001:db8::23"), subdomain=f"picked-{self.suffix}")
+
+		with self.assertRaisesRegex(frappe.DuplicateEntryError, "already registered"):
+			SiteDomain.get_dns_records(self._credential(self.server), f"picked-{self.suffix}.{self.zone}")
+
+	def test_dns_records_accept_a_name_the_server_holds(self):
+		route = self._route(f"own-{self.suffix}.{self.zone}")
+
+		self.assertEqual(SiteDomain.get_dns_records(self._credential(self.server), route.domain), {})
+
 	def test_a_server_registers_the_name_its_own_site_chose(self):
 		self._site(self.server, subdomain=f"mine-{self.suffix}")
 		domain = f"mine-{self.suffix}.{self.zone}"
