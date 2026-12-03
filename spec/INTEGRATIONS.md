@@ -552,6 +552,22 @@ A ticket row opens `<Helpdesk URL>/help/my-tickets/<ticket name>`. This is the H
 
 A member needs `support:view` in an Active team to open or list tickets. Owner, Admin, Billing, Developer and Viewer have it, and Viewer does not have `support:manage`. A member of a suspended team can create and list their own tickets without it, because a suspended team holds no grants and that member needs support to learn why the team was suspended. See [Capabilities](../CAPABILITIES.md). When Helpdesk is not configured, the console keeps the external Support Ticket URL and shows no in-app form.
 
+### Helpdesk portal ticket form
+
+A customer can also open a ticket in the Helpdesk portal. The portal's Server Name and Site Name fields ask Central for their options. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the key of a Central service user that has the `Staff Viewer` role. A caller without `Staff Viewer` or `System Manager` gets a permission error.
+
+Central finds the enabled user with that email and reads the lists as that user, so the same grants as the console apply. A member scoped to one server gets only that server and its sites. A terminated server, a site on it, and a deleted trial site are not in the lists.
+
+```json
+{
+  "has_account": true,
+  "servers": [{"label": "web-1", "value": "server-2ap71e7ep6"}],
+  "sites": [{"label": "acme.par-2.fc.frappe.dev", "value": "site-1z15c03.par-2.fc.frappe.dev"}]
+}
+```
+
+`label` is what the customer reads: the server title and the site's console address. `value` is what the ticket stores: the server name and the site name. `has_account` is `false` when no enabled user has the email, and both lists are then empty. Helpdesk reads a site's server and plan with the same key, through the standard REST API.
+
 ## Validation
 
 Run the shared contract tests before deployment. Complete the live journeys in [Staging validation](STAGING_VALIDATION.md) against the actual staging revisions. Mocked responses do not prove VM startup, Pilot login, SSH access, or webhook delivery.
