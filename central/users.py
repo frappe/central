@@ -105,8 +105,9 @@ def sign_in_with_code(
 
 
 def create_account_from_code(email: str, full_name: str) -> str:
-	"""A new account from the email-code sign in, counted against the caller's IP."""
-	count_new_account_from_ip()
+	"""A new account from the email-code sign in. An invited email skips the per-IP count."""
+	if not get_pending_invitations(email):
+		count_new_account_from_ip()
 
 	return create_user(email, full_name).name
 
@@ -124,8 +125,11 @@ def count_new_account_from_ip() -> None:
 
 
 def create_user(email: str, full_name: str, phone: str | None = None):
-	"""Create a Website User whose email is already verified."""
-	_enforce_signup_limit()
+	"""Create a Website User whose email is already verified.
+
+	An invited email skips the hourly cap, because a team admin asked for it."""
+	if not get_pending_invitations(email):
+		_enforce_signup_limit()
 	roles = {CENTRAL_USER_ROLE, frappe.get_single_value("Portal Settings", "default_role")}
 	user = frappe.get_doc(
 		{
