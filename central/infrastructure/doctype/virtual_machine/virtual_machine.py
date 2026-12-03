@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Self
 
 import frappe
 from frappe import _
+from frappe.utils import get_user_display_id
 from pydantic import ValidationError
 from requests import RequestException
 
@@ -278,7 +279,7 @@ class VirtualMachine(SystemRecord):
 		"""Operator action: a one-click Administrator login to this bench, recorded on the server."""
 		frappe.only_for("System Manager")
 		url = self.get_bench_login_url(frappe.session.user)
-		self.add_comment("Info", _("{0} opened the bench as Administrator.").format(frappe.session.user))
+		self.add_comment("Info", _("{0} opened the bench as Administrator.").format(get_user_display_id()))
 		return url
 
 	@frappe.whitelist(methods=["POST"])
@@ -296,7 +297,7 @@ class VirtualMachine(SystemRecord):
 		frappe.only_for("System Manager")
 		self.revoke_pilot_credentials()
 		self.add_comment(
-			"Info", _("{0} revoked the Pilot credentials of this server.").format(frappe.session.user)
+			"Info", _("{0} revoked the Pilot credentials of this server.").format(get_user_display_id())
 		)
 
 	@frappe.whitelist()
@@ -330,7 +331,7 @@ class VirtualMachine(SystemRecord):
 		if changes := set_compute_settings(self, validated):
 			summary = ", ".join("{0} = {1}".format(field, value) for field, value in changes.items())
 			self.add_comment(
-				"Info", _("{0} changed compute settings: {1}").format(frappe.session.user, summary)
+				"Info", _("{0} changed compute settings: {1}").format(get_user_display_id(), summary)
 			)
 
 	@staticmethod
@@ -371,10 +372,10 @@ class VirtualMachine(SystemRecord):
 
 		if seconds:
 			message = _("{0} set the server to sleep after {1} minutes idle.").format(
-				frappe.session.user, seconds // 60
+				get_user_display_id(), seconds // 60
 			)
 		else:
-			message = _("{0} turned sleep when idle off.").format(frappe.session.user)
+			message = _("{0} turned sleep when idle off.").format(get_user_display_id())
 		self.add_comment("Info", message)
 
 	def enqueue_route_removal(self) -> None:
