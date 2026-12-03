@@ -7,13 +7,9 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 
 from central import support
-from central.iam import OPERATOR_BYPASS_ROLE, STAFF_VIEWER_ROLE, SUPPORT_OPERATOR_ROLE
 from central.identity.doctype.support_access.support_access import Answer, SupportAccess
 from central.integrations.helpdesk import HelpdeskClient, HelpdeskUnavailable
 from central.utils.guards import require_support_team_member
-
-# Helpdesk calls the site access endpoints with its Staff Viewer key. That key cannot sign in to a site.
-HELPDESK_CALLER_ROLES = (OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE, STAFF_VIEWER_ROLE)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -87,8 +83,8 @@ def _search_or_empty(search: Callable, *args) -> tuple[list, bool]:
 @frappe.whitelist(methods=["GET"])
 def get_portal_resources(email: str) -> dict:
 	"""The servers and sites a customer may pick in the Helpdesk portal's ticket form.
-	Helpdesk calls this with a Staff Viewer key, which can already read every team's records."""
-	frappe.only_for(("System Manager", STAFF_VIEWER_ROLE))
+	Only the Helpdesk Caller in Central Settings, or support staff, may ask."""
+	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(frappe.session.user)
 	return support.get_portal_resources(email)
 
 
@@ -103,15 +99,15 @@ def list_tickets(team: str | None = None) -> list[dict]:
 @frappe.whitelist(methods=["POST"])
 def record_site_access_consent(ticket: str) -> dict:
 	"""Helpdesk calls this when a customer answers Allow Site Access: Yes on a new ticket.
-	Central reads the ticket itself before it gives access, so the read-only Helpdesk key may call it."""
-	frappe.only_for(HELPDESK_CALLER_ROLES)
+	Central reads the ticket itself before it gives access, so the caller cannot invent consent."""
+	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(frappe.session.user)
 	return _access_state(SupportAccess.record_consent(ticket))
 
 
 @frappe.whitelist(methods=["POST"])
 def request_site_access(ticket: str, reason: str, agent: str | None = None) -> dict:
 	"""Ask the customer by email to allow support to sign in to the ticket's site."""
-	frappe.only_for(HELPDESK_CALLER_ROLES)
+	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(frappe.session.user)
 	return _access_state(SupportAccess.request(ticket, reason, agent))
 
 

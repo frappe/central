@@ -141,14 +141,23 @@ class SupportAccess(Document):
 			and can(user, self.team, "server:console", server=self.server)
 		)
 
+	@staticmethod
+	def is_link_user_signed_in(email: str) -> bool:
+		user = get_enabled_user(email)
+		return bool(user) and frappe.session.user == user
+
 	def get_approvers(self, raiser: str) -> list[str]:
 		owner = frappe.db.get_value("Team", self.team, "owner_user")
 		return list(dict.fromkeys(user for user in (raiser, owner) if self.is_approver(user)))
 
 	def answer(self, email: str, answer: Answer) -> None:
 		"""Accept or reject a request, or revoke accepted access, as the person the link was sent to.
+		Accept needs that person signed in, because a forwarded link must not grant access.
 		The person who allowed access can always revoke it, even after they lose the right to allow it."""
 		user = get_enabled_user(email)
+		if answer == "accept" and not self.is_link_user_signed_in(email):
+			frappe.throw(_("Sign in as {0} to allow access.").format(email), frappe.PermissionError)
+
 		may_revoke = answer == "revoke" and bool(user) and user == self.answered_by
 		if not may_revoke and not self.is_approver(user):
 			frappe.throw(_("You cannot allow access to this site."), frappe.PermissionError)

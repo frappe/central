@@ -20,7 +20,10 @@
 			dd { margin: 0; overflow-wrap: anywhere; }
 			.actions { display: flex; gap: 8px; margin-top: 20px; }
 			button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink-strong); cursor: pointer; }
-			button.primary { background: var(--button); color: var(--button-ink); border-color: var(--button); }
+			a.button { display: inline-block; font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--button); text-decoration: none; }
+			button.primary, a.button.primary { background: var(--button); color: var(--button-ink); border-color: var(--button); }
+			a.button:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
+			.note { color: var(--ink-muted); margin-top: 12px; }
 			button:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
 			button:disabled { opacity: 0.6; cursor: default; }
 			.error { color: var(--danger); margin-top: 12px; }
@@ -54,12 +57,16 @@
 				data-error="{{ _('Your answer was not saved. Reload the page and try again.') | e }}"
 			>
 				{% if is_answerable %}
-				<button type="submit" class="primary" value="accept">{{ _("Allow access") }}</button>
+				{% if can_allow %}<button type="submit" class="primary" value="accept">{{ _("Allow access") }}</button>
+				{% elif not signed_in_as %}<a class="button primary" href="{{ login_url | e }}">{{ _("Sign in to allow") }}</a>{% endif %}
 				<button type="submit" value="reject">{{ _("Decline") }}</button>
 				{% elif is_active %}
 				<button type="submit" class="primary" value="revoke">{{ _("End access now") }}</button>
 				{% endif %}
 			</form>
+			{% if is_answerable and signed_in_as and not can_allow %}
+			<p class="note">{{ _("You are signed in as {0}. Sign out, then sign in as {1} to allow access.").format(signed_in_as | e, email | e) }}</p>
+			{% endif %}
 			<p class="error" id="error" role="alert" hidden></p>
 			{% endif %}
 		</main>

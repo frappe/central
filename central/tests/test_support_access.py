@@ -15,7 +15,7 @@ from central.identity.doctype.support_access.support_access import (
 )
 from central.tests.test_iam import ensure_user
 from central.tests.test_support_operator import ensure_support_operator
-from central.tests.utils import ensure_atlas_instance
+from central.tests.utils import ensure_atlas_instance, set_helpdesk_caller
 
 LOGIN_URL = "https://site.example.test/app?sid=one-time"
 
@@ -122,11 +122,17 @@ class TestSupportAccess(IntegrationTestCase):
 		self.assertEqual(self.sendmail.call_args.kwargs["recipients"], [self.owner])
 		self.assertEqual(self.sendmail.call_count, 1)
 
-		frappe.set_user("Guest")
 		email, signature = self._link(access, self.owner)
+		for user in ("Guest", self.viewer):
+			frappe.set_user(user)
+			with self.assertRaises(frappe.PermissionError, msg=user):
+				answer_site_access(access.name, email, signature, "accept")
+		frappe.set_user(self.owner)
 		with self.assertRaises(frappe.PermissionError):
 			answer_site_access(access.name, self.viewer, signature, "accept")
 		self.assertEqual(answer_site_access(access.name, email, signature, "accept")["status"], "Accepted")
+
+		frappe.set_user("Guest")
 		self.assertEqual(answer_site_access(access.name, email, signature, "revoke")["status"], "Revoked")
 		self.assertTrue(self._activity("site.support_access_revoked"))
 
@@ -139,19 +145,24 @@ class TestSupportAccess(IntegrationTestCase):
 		)
 		email, signature = self._link(access, self.owner)
 
-		frappe.set_user("Guest")
-		for form, is_open in (({"_signature": "forged"}, False), ({"_signature": signature}, True)):
+		def render(user: str, signature: str) -> str:
+			frappe.set_user(user)
 			context = frappe._dict()
-			with patch.object(
-				frappe.local, "form_dict", frappe._dict(access=access.name, email=email, **form)
-			):
+			form = frappe._dict(access=access.name, email=email, _signature=signature)
+			with patch.object(frappe.local, "form_dict", form):
 				page.get_context(context)
-			self.assertEqual(bool(context.access), is_open)
-		self.assertTrue(context.is_answerable)
-		html = frappe.render_template("central/www/support-access.html", context | {"lang": "en"})
-		self.assertIn("Allow access", html)
+			return frappe.render_template("central/www/support-access.html", context | {"lang": "en"})
+
+		self.assertIn("This link is not valid", render("Guest", "forged"))
+		html = render("Guest", signature)
+		self.assertIn("Sign in to allow", html)
+		self.assertIn("/dashboard/login?redirect-to=%2Fsupport-access%3F", html)
+		self.assertNotIn('value="accept"', html)
+		self.assertIn('value="reject"', html)
 		self.assertIn("&lt;b&gt;email&lt;/b&gt;", html)
 		self.assertNotIn("<b>email", html)
+		self.assertIn("Sign out, then sign in as", render(self.viewer, signature))
+		self.assertIn('value="accept"', render(self.owner, signature))
 
 	def test_a_request_needs_a_raiser_on_the_sites_team(self):
 		self.ticket_fields = self._ticket(self.outsider)
@@ -185,13 +196,16 @@ class TestSupportAccess(IntegrationTestCase):
 			"Support Access", request_site_access(self.ticket, "Check the error log")["name"]
 		)
 
-		frappe.set_user("Guest")
 		for user in (self.viewer, self.outsider):
+			frappe.set_user(user)
 			email, signature = self._link(access, user)
 			with self.assertRaises(frappe.PermissionError, msg=user):
 				answer_site_access(access.name, email, signature, "accept")
+
+		frappe.set_user("Guest")
 		email, signature = self._link(access, self.owner)
 		self.assertEqual(answer_site_access(access.name, email, signature, "reject")["status"], "Rejected")
+		frappe.set_user(self.owner)
 		with self.assertRaises(frappe.ValidationError):
 			answer_site_access(access.name, email, signature, "accept")
 
@@ -238,10 +252,18 @@ class TestSupportAccess(IntegrationTestCase):
 			with self.assertRaises(frappe.PermissionError):
 				call()
 
-	def test_the_helpdesk_staff_viewer_key_asks_for_access_but_never_signs_in(self):
+	def test_only_the_configured_helpdesk_caller_asks_for_access_and_never_signs_in(self):
 		helpdesk = ensure_user("access.helpdesk@example.test")
 		frappe.get_doc("User", helpdesk).add_roles("Staff Viewer")
 		frappe.set_user(helpdesk)
+		for call in (
+			lambda: record_site_access_consent(self.ticket),
+			lambda: request_site_access(self.ticket, "x"),
+		):
+			with self.assertRaises(frappe.PermissionError):
+				call()
+
+		set_helpdesk_caller(self, helpdesk)
 		access = frappe.get_doc("Support Access", record_site_access_consent(self.ticket)["name"])
 		self.assertEqual(access.status, "Accepted")
 
