@@ -47,7 +47,6 @@
 	"src/components/common/UsageCard.vue": 2,
 	"src/components/common/list-view/ListViewPagination.vue": 6,
 	"src/components/common/list-view/ListViewState.vue": 2,
-	"src/components/navigation/ImpersonationBanner.vue": 3,
 	"src/components/navigation/Sidebar.vue": 2,
 	"src/components/navigation/list.ts": 11,
 	"src/components/notifications/NotificationsPanel.vue": 21,

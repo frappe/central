@@ -432,7 +432,7 @@
    "link_fieldname": "server"
   }
  ],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Virtual Machine",
@@ -476,6 +476,10 @@
    "permlevel": 2,
    "read": 1,
    "role": "Central User"
+  },
+  {
+   "read": 1,
+   "role": "Support Operator"
   }
  ],
  "row_format": "Dynamic",

@@ -86,7 +86,14 @@ Billing suspension is separate. Dunning marks a Subscription as `Suspended`. It 
 
 ## Impersonation
 
-A System Manager uses **Impersonate Team Owner** on the Team form to see the console as the customer sees it. The operator must enter a reason. `central.api.teams.impersonate_team_owner` adds a comment on the team with the operator and the reason, and returns `/dashboard/servers?view_as=<team>`. By default it sends the `team_impersonated` notification email to the owner, and the comment records it. The operator can clear **Email the owner** to send no email, for example during an abuse review. The email does not include the reason. The console keeps `view_as` for the browser tab only, passes it to `my_teams`, and shows a banner with an **Exit** button. `my_teams` adds the team only for a System Manager. The operator acts with the operator bypass, so every action of the owner is available and changes apply to the team.
+A System Manager or a Support Operator uses **Impersonate Team Owner** on the Team form to see the console as the customer sees it. The operator must enter a reason. `central.api.teams.impersonate_team_owner` adds a comment on the team with the operator and the reason, and returns `/dashboard/servers?view_as=<team>`. By default it sends the `team_impersonated` notification email to the owner, and the comment records it. The operator can clear **Email the owner** to send no email, for example during an abuse review. The email does not include the reason. The console keeps `view_as` for the browser tab only, passes it to `my_teams`, and shows a banner with an **Exit** button. `my_teams` adds the team only for a System Manager, or for a Support Operator with an open support session on it.
+
+| Operator | Access in the console | Exit |
+|---|---|---|
+| System Manager | The operator bypass. Every action of the owner is available, and changes apply to the team. | Goes back to the team in Desk. |
+| Support Operator | A two-hour `Support Session` with read-only capabilities. The team must be `Active`. | Ends the session, then goes back to the team in Desk. |
+
+[Support Sessions](../../../../spec/IAM.md#support-sessions) describes the session and its grant. A Support Operator also sees **Billing Summary** and **Sync to Helpdesk** on the Team form. Credit, suspend, archive, and restore stay System Manager actions.
 
 ## Credit adjustment
 
