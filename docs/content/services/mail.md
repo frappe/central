@@ -58,7 +58,7 @@ An account is one mailbox, such as `jane@example.com`. You can create an account
 
 1. Click the **Accounts** tab. Click **Create account**.
 2. Type the **Address** and select the **Domain**.
-3. Type the **Name**. Mail from the account shows this name as the sender.
+3. Type the **Name**, such as the person who uses the account. The console shows it with the address. A mail client sets the sender name of the mail that it sends.
 4. Click **Create account**. The page of the account opens.
 
 A new account starts with the storage limit and the daily send limit from **Defaults for new accounts** on the **Settings** tab, and it receives mail. To change them for this account, see [Change an account](#change-an-account).
