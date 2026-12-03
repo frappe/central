@@ -9,6 +9,7 @@ from frappe.utils import now_datetime
 from rq import Retry
 
 from central.iam import can, get_active_team_member_users, user_has_operator_bypass
+from central.infrastructure.doctype.site.site import Site
 from central.integrations.helpdesk import HelpdeskClient
 
 SUPPORT_CATEGORIES: dict[str, tuple[str, ...]] = {
@@ -247,6 +248,53 @@ def get_site(team: str, site: str) -> dict:
 		frappe.throw(_("You can't attach that site to a ticket."), frappe.PermissionError)
 
 	return rows[0]
+
+
+def get_portal_resources(email: str) -> dict:
+	"""The servers and sites that the enabled account with `email` may view, as Helpdesk options.
+	The lists run under that account's grants, so a member scoped to one server sees only that server."""
+	user = frappe.db.get_value("User", {"email": email, "enabled": 1})
+	if not user:
+		return {"has_account": False, "servers": [], "sites": []}
+
+	servers = frappe.get_list(
+		"Virtual Machine",
+		filters={"status": ["!=", "Terminated"]},
+		fields=["name", "title"],
+		order_by="title asc",
+		limit_page_length=0,
+		user=user,
+	)
+	sites = get_portal_sites(user, [server.name for server in servers])
+
+	return {
+		"has_account": True,
+		"servers": [{"label": server.title or server.name, "value": server.name} for server in servers],
+		"sites": sites,
+	}
+
+
+def get_portal_sites(user: str, servers: list[str]) -> list[dict]:
+	"""The sites on `servers` that `user` may view. A site shows its console address and keeps its name."""
+	if not servers:
+		return []
+
+	rows = frappe.get_list(
+		"Site",
+		filters={"server": ["in", servers], "trial_state": ["!=", "Deleted"]},
+		fields=["name", "subdomain", "renamed_at"],
+		order_by="name asc",
+		limit_page_length=0,
+		user=user,
+	)
+
+	return [
+		{
+			"label": Site.get_primary_url(row.name, row.subdomain, row.renamed_at).removeprefix("https://"),
+			"value": row.name,
+		}
+		for row in rows
+	]
 
 
 def build_subject(category: str, issue_type: str, subject: str) -> str:
