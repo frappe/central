@@ -15,7 +15,7 @@ from central.billing.states import transition
 REPLACED_STATUSES = ("Active", "Paused")
 
 
-def is_replaced_on_razorpay(currency: str | None, gateway: str | None, status: str | None) -> bool:
+def is_replacement_needed(currency: str | None, gateway: str | None, status: str | None) -> bool:
 	"""Whether this method is a Stripe INR card that the team must add again on Razorpay (ADR 0029)."""
 	return currency == "INR" and gateway == "Stripe" and status in REPLACED_STATUSES
 
