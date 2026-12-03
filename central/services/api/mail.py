@@ -256,16 +256,21 @@ def create_credential(
 	kind: str,
 	description: str,
 	expires_at: str | None = None,
+	allowed_ips: list[str] | None = None,
 	team: str | None = None,
 ) -> dict:
 	"""Mint an app password or an API key for the account and return its `secret`. This is the
-	only time it is shown. `expires_at` is an ISO 8601 time; without one it does not expire."""
+	only time it is shown. `expires_at` is an ISO 8601 time; without one it does not expire.
+	`allowed_ips` are the only addresses and networks that can use it; without them, any address
+	can. Mailroom checks them and answers with the form that the mail server keeps."""
 	validate_kind(kind)
 	description = description.strip()
 	if not description:
 		frappe.throw(_("Enter a name so you can identify this credential later."))
 
-	return mail.get_client(team, tenant).create_credential(email, kind, description, expires_at or None)
+	return mail.get_client(team, tenant).create_credential(
+		email, kind, description, expires_at or None, allowed_ips or None
+	)
 
 
 @frappe.whitelist(methods=["POST"])

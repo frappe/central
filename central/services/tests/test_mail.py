@@ -292,8 +292,19 @@ class TestMailApi(MailTestCase):
 				("DELETE", "mail.accounts.delete_api_key", {"email": EMAIL, "id": "b"}),
 			),
 			(
-				lambda: api.create_credential(self.name, EMAIL, "app_password", " Phone ", team=self.team),
-				("POST", "mail.accounts.create_app_password", {"email": EMAIL, "description": "Phone"}),
+				lambda: api.create_credential(
+					self.name,
+					EMAIL,
+					"app_password",
+					" Phone ",
+					allowed_ips=["203.0.113.0/24"],
+					team=self.team,
+				),
+				(
+					"POST",
+					"mail.accounts.create_app_password",
+					{"email": EMAIL, "description": "Phone", "allowed_ips": ["203.0.113.0/24"]},
+				),
 			),
 			(
 				lambda: api.list_accounts(self.name, search="jane", team=self.team),

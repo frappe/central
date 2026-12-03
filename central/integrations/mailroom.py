@@ -244,11 +244,20 @@ class MailroomTenantClient(MailroomAPI):
 		return self.call(f"mail.accounts.list_{kind}s", email=email)["items"]
 
 	def create_credential(
-		self, email: str, kind: str, description: str, expires_at: str | None = None
+		self,
+		email: str,
+		kind: str,
+		description: str,
+		expires_at: str | None = None,
+		allowed_ips: list[str] | None = None,
 	) -> dict:
 		"""Mint a credential: the object with its `secret`, which is never sent again."""
 		return self.call(
-			f"mail.accounts.create_{kind}", email=email, description=description, expires_at=expires_at
+			f"mail.accounts.create_{kind}",
+			email=email,
+			description=description,
+			expires_at=expires_at,
+			allowed_ips=allowed_ips,
 		)
 
 	def delete_credential(self, email: str, kind: str, credential_id: str) -> None:
