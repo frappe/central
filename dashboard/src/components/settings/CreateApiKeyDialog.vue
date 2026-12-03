@@ -17,7 +17,8 @@ const { scopes, expiryDays, creating, create } = useApiKeys()
 const { teams, activeTeam } = useSession()
 
 // Code to paste, so it stays in English.
-const HEADERS = 'Authorization: token <key>\nFrappe-Authorization-Source: API Key'
+const HEADERS =
+	'Authorization: token <key>\nFrappe-Authorization-Source: API Key'
 const USAGE_URL = 'https://frappe.github.io/central/developers/api'
 const PRESETS = [
 	{ label: __('Custom'), value: 'custom' },
@@ -129,7 +130,8 @@ const submit = async (): Promise<void> => {
 				</p>
 				<pre
 					class="overflow-x-auto rounded-4 bg-surface-gray-2 px-3 py-2 font-mono text-p-sm text-ink-gray-8"
-				>{{ HEADERS }}</pre>
+					v-text="HEADERS"
+				/>
 			</div>
 
 			<form v-else class="space-y-4" @submit.prevent="submit">
