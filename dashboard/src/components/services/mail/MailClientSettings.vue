@@ -47,7 +47,7 @@ const rows = computed(() => [
 			class="flex flex-col gap-x-3 sm:flex-row sm:items-baseline"
 		>
 			<dt class="w-44 shrink-0 text-sm text-ink-gray-5">{{ row.label }}</dt>
-			<dd class="flex min-w-0 flex-wrap items-baseline gap-x-3">
+			<dd class="flex min-w-0 flex-col">
 				<CopyableValue :value="row.value" :label="row.label" />
 				<span v-if="row.note" class="text-sm text-ink-gray-5">
 					{{ row.note }}
