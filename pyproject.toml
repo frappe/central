@@ -33,7 +33,7 @@ build-backend = "flit_core.buildapi"
 # Keep in step with the ruff-pre-commit rev in .pre-commit-config.yaml.
 ruff = "==0.16.10"
 [tool.bench.frappe-dependencies]
-frappe = ">=16.0.0,<=17.0.0-dev"
+frappe = ">=16.62.0,<=17.0.0-dev"
 # https://github.com/frappe/cloudtoolkit, also listed in `required_apps`.
 cloudtoolkit = ">=0.0.1"
 
