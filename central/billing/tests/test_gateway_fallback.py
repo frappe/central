@@ -481,24 +481,19 @@ class TestWhereAMethodSaysItCameFrom(IntegrationTestCase):
 		# Registering mints a gateway customer, which is a live API call. Tests never
 		# make one — the fixture keys are dummies and CI has no real ones.
 		with stub_adapter():
-			out = methods.setup_payment_method_order(
-				TEAM, instrument="RuPay Card", after_decline=after_decline
-			)
+			out = methods.setup_payment_method_order(TEAM, instrument="Card", after_decline=after_decline)
 		return frappe.get_doc("Payment Method", out["payment_method"])
 
 	def test_a_real_decline_is_recorded_as_one(self):
 		self._failed_attempt("card_declined")
 		self.assertEqual(self._add(after_decline=True).fallback_reason, "Stripe Decline")
 
-	def test_an_unbacked_claim_is_not(self):
-		"""Nothing was declined, so the method records the reason its own tile gives."""
-		self.assertEqual(self._add(after_decline=True).fallback_reason, "Network Unsupported")
-
-	def test_a_timeout_is_not_a_decline(self):
-		self._failed_attempt("gateway_timeout")
-		self.assertEqual(self._add(after_decline=True).fallback_reason, "Network Unsupported")
-
-	def test_a_revoked_mandate_is_not_a_decline_either(self):
-		"""The card was never refused — the standing permission went away."""
-		self._failed_attempt("india_recurring_payment_mandate_canceled")
-		self.assertEqual(self._add(after_decline=True).fallback_reason, "Network Unsupported")
+	def test_a_claim_with_no_terminal_decline_records_no_reason(self):
+		"""Nothing was refused: no attempt, a timeout, or a mandate the customer revoked."""
+		for failure_code in (None, "gateway_timeout", "india_recurring_payment_mandate_canceled"):
+			with self.subTest(failure_code=failure_code):
+				for doctype in ("Payment Method", "Payment Attempt", "Invoice"):
+					frappe.db.delete(doctype, {"team": TEAM})
+				if failure_code:
+					self._failed_attempt(failure_code)
+				self.assertFalse(self._add(after_decline=True).fallback_reason)
