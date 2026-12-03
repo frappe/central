@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AddDomainDialog from '@/components/services/mail/AddDomainDialog.vue'
 import MailAccounts from '@/components/services/mail/MailAccounts.vue'
+import MailActivity from '@/components/services/mail/MailActivity.vue'
 import MailDomains from '@/components/services/mail/MailDomains.vue'
 import MailSettings from '@/components/services/mail/MailSettings.vue'
 import MailSummary from '@/components/services/mail/MailSummary.vue'
@@ -25,7 +26,14 @@ const router = useRouter()
 
 const { profile, profileLoading, profileError, reloadProfile, updateTenant } =
 	useMailTenant(props.tenant.name)
-const { activity } = useMailActivity(props.tenant.name)
+const {
+	tracked,
+	days,
+	totals,
+	activityLoading,
+	activityError,
+	reloadActivity,
+} = useMailActivity(props.tenant.name)
 const {
 	domains,
 	loading: domainsLoading,
@@ -36,16 +44,21 @@ const {
 } = useMailDomains(props.tenant.name)
 
 const TABS = [
+	{
+		label: __('Activity'),
+		value: 'activity',
+		glyph: 'lucide-chart-no-axes-column',
+	},
 	{ label: __('Domains'), value: 'domains', glyph: 'lucide-globe' },
 	{ label: __('Accounts'), value: 'accounts', glyph: 'lucide-users' },
 	{ label: __('Settings'), value: 'settings', glyph: 'lucide-settings' },
 ]
 const tab = computed({
 	get: () =>
-		TABS.find((item) => item.value === route.query.tab)?.value ?? 'domains',
+		TABS.find((item) => item.value === route.query.tab)?.value ?? 'activity',
 	set: (value: string) => {
 		router.replace({
-			query: { ...route.query, tab: value === 'domains' ? undefined : value },
+			query: { ...route.query, tab: value === 'activity' ? undefined : value },
 		})
 	},
 })
@@ -69,9 +82,11 @@ const openDomain = (domain: string): void => {
 <template>
 	<MailSummary
 		:profile="profile"
-		:loading="profileLoading || domainsLoading"
+		:loading="profileLoading || domainsLoading || activityLoading"
 		:error="profileError"
-		:activity="activity"
+		:tracked="tracked"
+		:days="days"
+		:totals="totals"
 		:domains="domains"
 		:can-manage="canManage"
 		@retry="reloadProfile"
@@ -86,6 +101,16 @@ const openDomain = (domain: string): void => {
 		</template>
 	</TabButtons>
 
+	<div v-show="tab === 'activity'" class="contents">
+		<MailActivity
+			:tracked="tracked"
+			:days="days"
+			:totals="totals"
+			:loading="activityLoading"
+			:error="activityError"
+			@retry="reloadActivity"
+		/>
+	</div>
 	<MailDomains
 		v-show="tab === 'domains'"
 		:domains="domains"

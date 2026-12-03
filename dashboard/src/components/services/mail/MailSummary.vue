@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { Button, dayjs, Skeleton } from 'frappe-ui'
+import { Button, Skeleton } from 'frappe-ui'
 import { BarChart } from 'frappe-ui/charts'
 import { computed } from 'vue'
-import { ACTIVITY_DAYS } from '@/composables/useMailTenant'
+import { useChartTheme } from '@/composables/useChartTheme'
+import {
+	ACTIVITY_DAYS,
+	type MailActivityTotals,
+} from '@/composables/useMailTenant'
 import { formatBytes } from '@/lib/bytes'
 import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type {
-	MailActivity,
 	MailActivityDay,
 	MailDomain,
 	MailTenantProfile,
@@ -17,7 +20,11 @@ interface Props {
 	profile?: MailTenantProfile | null
 	loading: boolean
 	error?: unknown
-	activity?: MailActivity | null
+	/** False while Mailroom does not count mail. Undefined when it did not answer. */
+	tracked?: boolean
+	/** One row for each of the last days, oldest first. */
+	days: MailActivityDay[]
+	totals: MailActivityTotals
 	domains: MailDomain[]
 	canManage: boolean
 }
@@ -30,41 +37,6 @@ defineEmits<{
 	openDomain: [domain: string]
 	createAccount: []
 }>()
-
-const DATE = 'YYYY-MM-DD'
-
-// Mailroom leaves out a day with no mail. Its day is a day of its own timezone, so
-// the chart ends at its newest day when that is ahead of the browser's today.
-const days = computed<MailActivityDay[]>(() => {
-	const counted = new Map(
-		(props.activity?.days ?? []).map((day) => [day.date, day]),
-	)
-	const today = dayjs().format(DATE)
-	const newest = props.activity?.days[0]?.date ?? today
-	const end = dayjs(newest > today ? newest : today)
-
-	return Array.from({ length: ACTIVITY_DAYS }, (_, index) => {
-		const date = end.subtract(ACTIVITY_DAYS - 1 - index, 'day').format(DATE)
-		return (
-			counted.get(date) ?? { date, sent: 0, failed: 0, received: 0, spam: 0 }
-		)
-	})
-})
-
-const total = (key: 'sent' | 'failed' | 'received' | 'spam'): number =>
-	days.value.reduce((sum, day) => sum + day[key], 0)
-
-const stats = computed(() => [
-	{ label: __('Sent'), value: total('sent') },
-	{ label: __('Received'), value: total('received') },
-	{ label: __('Failed to send'), value: total('failed') },
-	{ label: __('Received as spam'), value: total('spam') },
-])
-
-const seriesConfig = {
-	sent: { label: __('Sent') },
-	received: { label: __('Received') },
-}
 
 // Mailroom sends 0 for a limit that is not set.
 const of = (used: number, limit: number | null): string =>
@@ -82,10 +54,6 @@ const facts = computed(() => {
 			icon: 'lucide-globe',
 			label: __('{0} domains', [of(usage.domains, limits.max_domains)]),
 		},
-		{
-			icon: 'lucide-users',
-			label: __('{0} accounts', [of(usage.accounts, limits.max_accounts)]),
-		},
 		...(usage.used_disk_bytes == null
 			? []
 			: [
@@ -96,6 +64,33 @@ const facts = computed(() => {
 				]),
 	]
 })
+
+const accountCount = computed(() => props.profile?.usage.accounts ?? 0)
+const accountLimit = computed(() => props.profile?.limits.max_accounts ?? 0)
+const accountPercent = computed(() =>
+	accountLimit.value
+		? Math.min((accountCount.value / accountLimit.value) * 100, 100)
+		: 0,
+)
+const accountBarClass = computed(() =>
+	accountPercent.value >= 100
+		? 'bg-surface-red-5'
+		: accountPercent.value >= 80
+			? 'bg-surface-amber-7'
+			: 'bg-surface-gray-7',
+)
+
+const { themeColor } = useChartTheme()
+const trendSeries = computed(() => ({
+	sent: { label: __('Sent'), color: themeColor('ink-gray-8') },
+	received: { label: __('Received'), color: themeColor('ink-gray-4') },
+}))
+
+const bareChart = {
+	grid: { top: 4, right: 2, bottom: 2, left: 2, outerBoundsMode: 'none' },
+	xAxis: { show: false },
+	yAxis: { show: false },
+}
 
 const hasAccounts = computed(() => (props.profile?.usage.accounts ?? 0) > 0)
 const hasActiveDomain = computed(() =>
@@ -123,30 +118,89 @@ const waitingDomain = computed(
 		v-else-if="profile"
 		class="overflow-hidden rounded-8 border border-outline-gray-2 bg-surface-base"
 	>
-		<div v-if="hasAccounts" class="flex flex-col gap-4 px-4 py-4 md:px-6">
-			<template v-if="activity?.tracked">
-				<h2 class="flex items-center gap-1.5 text-sm-medium text-ink-gray-6">
+		<div v-if="hasAccounts" class="flex flex-col gap-3 px-4 py-4 md:px-6">
+			<div class="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
+				<h2
+					v-if="tracked"
+					class="flex items-center gap-1.5 text-sm-medium text-ink-gray-6"
+				>
 					<span
 						class="lucide-calendar-days size-4 text-ink-gray-4"
 						aria-hidden="true"
 					/>
 					{{ __('Last {0} days', [ACTIVITY_DAYS]) }}
 				</h2>
+				<p
+					v-for="fact in facts"
+					:key="fact.icon"
+					class="flex items-center gap-1.5 text-sm text-ink-gray-5"
+				>
+					<span
+						:class="fact.icon"
+						class="size-3.5 shrink-0 text-ink-gray-4"
+						aria-hidden="true"
+					/>
+					{{ fact.label }}
+				</p>
+			</div>
 
-				<div class="grid gap-4 lg:grid-cols-7 lg:gap-6">
+			<div class="grid gap-4 lg:grid-cols-7 lg:gap-6">
+				<div
+					class="flex min-w-0 flex-col"
+					:class="tracked ? 'lg:col-span-4' : 'lg:col-span-7'"
+				>
+					<template v-if="tracked">
+						<p class="truncate text-8xl-semibold tabular-nums text-ink-gray-9">
+							{{ totals.sent.toLocaleString() }}
+						</p>
+						<p class="mt-1 flex items-start gap-2 text-p-base text-ink-gray-5">
+							<span
+								class="lucide-send mt-0.5 size-4 shrink-0 text-ink-gray-6"
+								aria-hidden="true"
+							/>
+							{{ __('Messages sent, and {0} received.', [totals.received.toLocaleString()]) }}
+						</p>
+					</template>
+
 					<dl
-						class="grid grid-cols-2 content-start gap-x-6 gap-y-4 lg:col-span-3"
+						class="flex flex-col gap-2 text-base"
+						:class="tracked && 'mt-3 border-t border-outline-gray-1 pt-3'"
 					>
-						<div v-for="stat in stats" :key="stat.label">
-							<dt class="text-sm text-ink-gray-5">{{ stat.label }}</dt>
-							<dd class="mt-1 text-2xl-semibold tabular-nums text-ink-gray-9">
-								{{ stat.value.toLocaleString() }}
+						<div class="flex items-center justify-between gap-3">
+							<dt class="text-ink-gray-7">{{ __('Accounts') }}</dt>
+							<dd class="tabular-nums text-ink-gray-5">
+								<span class="text-base-medium text-ink-gray-9">
+									{{ accountCount.toLocaleString() }}
+								</span>
+								<template v-if="accountLimit">
+									/ {{ accountLimit.toLocaleString() }}
+								</template>
 							</dd>
 						</div>
+						<div
+							v-if="accountLimit"
+							class="h-1.5 overflow-hidden rounded-full bg-surface-gray-3"
+							role="meter"
+							:aria-valuenow="accountCount"
+							aria-valuemin="0"
+							:aria-valuemax="accountLimit"
+							:aria-label="__('Accounts of the most this region can hold')"
+						>
+							<div
+								class="h-full rounded-full transition-[width] duration-300 ease-out"
+								:class="accountBarClass"
+								:style="{ width: `${accountPercent}%` }"
+							/>
+						</div>
 					</dl>
+				</div>
 
-					<figure
-						class="h-44 min-w-0 lg:col-span-4"
+				<figure
+					v-if="tracked"
+					class="trend-chart flex min-w-0 flex-col gap-2 rounded-7 border border-outline-gray-1 bg-surface-gray-1 px-3.5 pb-3 pt-2.5 lg:col-span-3"
+				>
+					<div
+						class="min-h-12 flex-1"
 						role="img"
 						:aria-label="__('Messages sent and received on each of the last {0} days', [ACTIVITY_DAYS])"
 					>
@@ -154,30 +208,17 @@ const waitingDomain = computed(
 							:data="days"
 							x="date"
 							:y="['sent', 'received']"
-							:series-config="seriesConfig"
+							stacked
+							:series-config="trendSeries"
 							:y-axis="{ min: 0 }"
+							:echart-options="bareChart"
 						/>
-					</figure>
-				</div>
-			</template>
-
-			<p v-else-if="activity" class="text-p-sm text-ink-gray-6">
-				{{ __('Counts of sent and received mail are not available in this region yet.') }}
-			</p>
-
-			<ul
-				class="flex flex-wrap items-center gap-x-5 gap-y-1"
-				:class="activity && 'border-t border-outline-gray-1 pt-3'"
-			>
-				<li
-					v-for="fact in facts"
-					:key="fact.icon"
-					class="flex items-center gap-1.5 text-sm text-ink-gray-6"
-				>
-					<span :class="fact.icon" class="size-3.5 shrink-0 text-ink-gray-5" />
-					{{ fact.label }}
-				</li>
-			</ul>
+					</div>
+					<figcaption class="text-xs text-ink-gray-5">
+						{{ __('{0} failed to send and {1} received as spam', [totals.failed.toLocaleString(), totals.spam.toLocaleString()]) }}
+					</figcaption>
+				</figure>
+			</div>
 		</div>
 
 		<div v-else class="flex flex-col gap-5 px-4 py-3.5 md:px-5 md:py-4.5">
@@ -264,3 +305,9 @@ const waitingDomain = computed(
 		</div>
 	</section>
 </template>
+
+<style scoped>
+.trend-chart :deep([data-slot="chart-legend"]) {
+	display: none;
+}
+</style>

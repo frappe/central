@@ -1,9 +1,14 @@
-import { useCall } from 'frappe-ui'
+import { dayjs, useCall } from 'frappe-ui'
 import { computed } from 'vue'
 import { API, method } from '@/api/methods'
 import { mailTenantParams } from '@/composables/useMail'
 import { submitOrThrow } from '@/lib/frappeCall'
-import type { MailActivity, MailLimits, MailTenantProfile } from '@/types/mail'
+import type {
+	MailActivity,
+	MailActivityDay,
+	MailLimits,
+	MailTenantProfile,
+} from '@/types/mail'
 
 export const ACTIVITY_DAYS = 30
 
@@ -58,7 +63,12 @@ export const useMailTenant = (tenant: string) => {
 	}
 }
 
-/** The mail a Mail Tenant sent and received on each of the last days. */
+const DATE = 'YYYY-MM-DD'
+const COUNTS = ['sent', 'failed', 'received', 'spam'] as const
+
+export type MailActivityTotals = Record<(typeof COUNTS)[number], number>
+
+/** The mail a Mail Tenant sent and received on each of the last days, oldest first. */
 export const useMailActivity = (tenant: string) => {
 	const scope = mailTenantParams(tenant)
 
@@ -70,5 +80,41 @@ export const useMailActivity = (tenant: string) => {
 		params: () => ({ ...scope(), days: ACTIVITY_DAYS }),
 	})
 
-	return { activity: computed(() => activityCall.data) }
+	// Mailroom leaves out a day with no mail. Its day is a day of its own timezone, so
+	// the days end at its newest day when that is ahead of the browser's today.
+	const days = computed<MailActivityDay[]>(() => {
+		const counted = new Map(
+			(activityCall.data?.days ?? []).map((day) => [day.date, day]),
+		)
+		const today = dayjs().format(DATE)
+		const newest = activityCall.data?.days[0]?.date ?? today
+		const end = dayjs(newest > today ? newest : today)
+
+		return Array.from({ length: ACTIVITY_DAYS }, (_, index) => {
+			const date = end.subtract(ACTIVITY_DAYS - 1 - index, 'day').format(DATE)
+			return (
+				counted.get(date) ?? { date, sent: 0, failed: 0, received: 0, spam: 0 }
+			)
+		})
+	})
+
+	const totals = computed(
+		() =>
+			Object.fromEntries(
+				COUNTS.map((count) => [
+					count,
+					days.value.reduce((sum, day) => sum + day[count], 0),
+				]),
+			) as MailActivityTotals,
+	)
+
+	return {
+		/** False while Mailroom does not count mail. Undefined until it answers. */
+		tracked: computed(() => activityCall.data?.tracked),
+		days,
+		totals,
+		activityLoading: computed(() => activityCall.loading && !activityCall.data),
+		activityError: computed(() => activityCall.error),
+		reloadActivity: () => activityCall.reload(),
+	}
 }

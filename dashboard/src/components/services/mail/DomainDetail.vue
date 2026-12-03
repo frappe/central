@@ -25,7 +25,10 @@ interface Props {
 const props = defineProps<Props>()
 
 const router = useRouter()
-const mailRoute = { path: '/mail', query: { region: props.tenant.mail_region } }
+const mailRoute = {
+	path: '/mail',
+	query: { region: props.tenant.mail_region, tab: 'domains' },
+}
 useBreadcrumbs().setBreadcrumbs([
 	{ label: __('Mail'), route: mailRoute },
 	{ label: props.name },
