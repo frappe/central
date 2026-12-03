@@ -748,7 +748,7 @@ class TestGatewayTopUp(CustomerDataBase):
 
 		from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 
-		gw = make_stripe_gateway().name
+		gw = make_stripe_gateway((("USD", 1), ("INR", 0))).name
 		complete_billing_profile(TEAM)
 		adapter = MagicMock()
 		adapter.create_customer.return_value = "cus_stripe"
@@ -776,7 +776,7 @@ class TestGatewayTopUp(CustomerDataBase):
 
 		from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 
-		gw = make_stripe_gateway().name
+		gw = make_stripe_gateway((("USD", 1), ("INR", 0))).name
 		complete_billing_profile(TEAM)  # INR
 		adapter = MagicMock()
 		adapter.create_customer.return_value = "cus_stripe"

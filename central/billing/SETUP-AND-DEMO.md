@@ -79,6 +79,8 @@ Each adapter has one **Payment Gateway** row. The row is named after its `adapte
 - Routing rule: `gateways/registry.resolve_gateway_for_currency` picks the default-enabled
   gateway for the invoice currency.
 
+Razorpay is a payment rail for INR only (`capabilities.RAIL_CURRENCIES`). A team billed in another currency never gets Razorpay as its default gateway, its card or mandate gateway, its top-up gateway, or a **Pay through** option, and an endpoint refuses Razorpay when the caller names it for that currency. Razorpay can have a USD row only to settle PayPal in the **Via Razorpay** mode, which teams moved from Frappe Cloud v1 use. A Razorpay row with `is_default` for a currency other than INR cannot be saved.
+
 ### Step 2 · Catalog — Plans & rates
 Taxonomy masters are already seeded. Now create **Plans** and **price them per cluster ×
 currency** (rates live in standalone **Catalog Rate**, not on the Plan).

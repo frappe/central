@@ -57,8 +57,21 @@ class PaymentGateway(Document):
 		if self._should_validate_credentials():
 			self._validate_credentials()
 		self._guard_enable()
+		self._refuse_default_outside_rail()
 		if self.is_enabled:
 			self._enforce_default_uniqueness()
+
+	def _refuse_default_outside_rail(self):
+		"""A gateway can be the default only for a currency it is a rail for. Razorpay keeps a
+		USD row to settle PayPal "Via Razorpay", and that row must never route a USD team."""
+		from central.billing.gateways import capabilities
+
+		for row in self.currencies or []:
+			if row.is_default and not capabilities.is_rail_for(self.adapter_key, row.currency):
+				frappe.throw(
+					_("{0} cannot be the default gateway for {1}.").format(self.adapter_key, row.currency),
+					frappe.ValidationError,
+				)
 
 	def _enforce_regulatory_ceiling(self):
 		"""Hold every regulated currency at the ceiling the law gives it (ADR 0022).
