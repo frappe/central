@@ -1,8 +1,34 @@
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
+import { computed, ref } from 'vue'
 import { useSession } from '@/composables/useSession'
+import { reportError } from '@/lib/feedback'
+import { __ } from '@/lib/translate'
 
 const { impersonatedTeam, endImpersonation } = useSession()
+const isExiting = ref(false)
+
+const message = computed(() => {
+	const team = impersonatedTeam.value
+	if (!team) return ''
+	return team.is_read_only
+		? __('You are viewing {0} for support. You cannot change anything.', [
+				team.label,
+			])
+		: __('You are viewing {0} as its owner. Your changes apply to this team.', [
+				team.label,
+			])
+})
+
+async function exit(): Promise<void> {
+	isExiting.value = true
+	try {
+		await endImpersonation()
+	} catch (error) {
+		isExiting.value = false
+		reportError(error, { title: __('Could not end the support session') })
+	}
+}
 </script>
 
 <template>
@@ -12,10 +38,8 @@ const { impersonatedTeam, endImpersonation } = useSession()
 		class="flex shrink-0 items-center justify-between gap-3 border-b border-outline-amber-2 bg-surface-amber-2 px-4 py-1.5"
 	>
 		<p class="min-w-0 text-p-sm text-ink-amber-8">
-			You are viewing
-			<span class="text-p-sm-semibold">{{ impersonatedTeam.label }}</span>
-			as its owner. Your changes apply to this team.
+			{{ message }}
 		</p>
-		<Button size="sm" label="Exit" @click="endImpersonation" />
+		<Button size="sm" :label="__('Exit')" :loading="isExiting" @click="exit" />
 	</div>
 </template>

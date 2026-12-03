@@ -22,8 +22,10 @@ export interface Team {
 	onboarding: OnboardingStepKey[]
 	/** A suspended team is listed so the console can say why it cannot open it. */
 	status: 'Active' | 'Suspended'
-	/** Set when a System Manager opened the console as this team's owner. */
+	/** Set when a System Manager or a Support Operator opened the console as this team. */
 	is_impersonated?: boolean
+	/** Set for a Support Operator's support session, which can change nothing. */
+	is_read_only?: boolean
 }
 
 export type MemberStatus = 'Active' | 'Suspended'
