@@ -116,15 +116,58 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertEqual(action.get_configuration().cpu_millicores, 1000)
 		self.assertNotIn("central_auth_token", action.request_payload)
 
-	def test_a_creation_dispatches_on_the_short_queue_and_a_command_on_the_long_queue(self):
+	def test_only_an_action_that_waits_on_power_dispatches_on_the_long_queue(self):
 		name = self.submit()["action"]
 		self.assertEqual(self.dispatch_queue(name), "short")
 
-		command = frappe.get_doc("Resource Action", name)
-		command.action = "stop"
-		frappe.enqueue.reset_mock()
-		command.enqueue()
-		self.assertEqual(self.dispatch_queue(name), "long")
+		action = frappe.get_doc("Resource Action", name)
+		for command, take_snapshot, queue in (
+			("stop", 0, "short"),
+			("terminate", 0, "short"),
+			("terminate", 1, "long"),
+			("resize", 0, "long"),
+		):
+			action.action, action.take_snapshot = command, take_snapshot
+			frappe.enqueue.reset_mock()
+			action.enqueue()
+			self.assertEqual(self.dispatch_queue(name), queue, command)
+
+	def test_cancel_request_fails_a_queued_action_and_its_job_sends_nothing(self):
+		name = self.submit()["action"]
+		frappe.get_doc("Resource Action", name).cancel_request()
+
+		self.assertEqual(get_status(name)["error"]["code"], "ACTION_CANCELLED")
+		_process_locked(name)
+		self.client.return_value.create_vm.assert_not_called()
+
+	def test_cancel_request_is_refused_once_the_action_left_the_queue_or_stopped_for_a_snapshot(self):
+		action = frappe.get_doc("Resource Action", self.submit()["action"])
+		frappe.db.set_value("Resource Action", action.name, "vm_snapshot", "snapshot-1")
+		with self.assertRaises(frappe.ValidationError):
+			action.cancel_request()
+
+		action.reload()
+		action.vm_snapshot = None
+		action.set_status("Dispatching")
+		with self.assertRaises(frappe.ValidationError):
+			action.cancel_request()
+
+	def test_a_team_member_cannot_cancel_an_action(self):
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": f"cancel-{frappe.generate_hash(length=8)}@example.test",
+				"first_name": "Cancel",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Central User"}],
+			}
+		).insert()
+		team = frappe.get_doc({"doctype": "Team", "team_name": "Mine", "owner_user": user.name}).insert()
+		name = self.submit(team=team.name)["action"]
+
+		frappe.set_user(user.name)
+		with self.assertRaises(frappe.PermissionError):
+			frappe.get_doc("Resource Action", name).cancel_request()
 
 	def dispatch_queue(self, name: str) -> str:
 		calls = [
