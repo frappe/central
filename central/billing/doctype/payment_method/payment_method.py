@@ -12,6 +12,11 @@ class PaymentMethod(Document):
 	def validate(self):
 		self._reject_duplicate_card()
 
+	def on_update(self):
+		from central.billing.payments import method_replacement
+
+		method_replacement.queue_replacement(self)
+
 	def _reject_duplicate_card(self):
 		"""A team can't register the same card twice. Using one card as both the
 		primary and a backup gives no real fallback, so it is disallowed."""

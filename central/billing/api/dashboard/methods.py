@@ -30,8 +30,14 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 	Hides Cancelled methods, ones still mid-setup (Pending Validation) and setups
 	that expired unfinished: until a card clears the micro-charge it isn't usable,
 	isn't in the charge order, and would only confuse the list (it has no
-	label/expiry yet). A card that expired after use stays listed."""
+	label/expiry yet). A card that expired after use stays listed.
+
+	`needs_replacing` marks a Stripe INR card the team must add again on Razorpay
+	(ADR 0029). The console shows a notice while any row has it."""
+	from central.billing.payments.method_replacement import is_replaced_on_razorpay
+
 	team = _resolve_team(team)
+	currency = _team_currency(team)
 	rows = frappe.get_all(
 		"Payment Method",
 		filters={"team": team, "status": ["not in", ["Cancelled", "Pending Validation"]]},
@@ -48,12 +54,14 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 			"expiry_year",
 			"mandate_max_amount",
 			"mandate_currency",
+			"gateway",
 		],
 		order_by="priority asc, creation asc",
 	)
 	listed = without_expired_setups(rows)
 	for row in listed:
 		del row["validated_at"]
+		row["needs_replacing"] = is_replaced_on_razorpay(currency, row.pop("gateway"), row["status"])
 	return listed
 
 
