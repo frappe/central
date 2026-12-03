@@ -17,7 +17,7 @@ from central.integrations.helpdesk import HelpdeskUnavailable
 from central.support import team_context_line
 from central.tests.test_iam import ensure_user
 from central.tests.test_staff_viewer import ensure_staff_viewer
-from central.tests.utils import ensure_server
+from central.tests.utils import ensure_server, set_helpdesk_caller
 
 SERVER_ISSUE = "Slow performance or high load"
 SITE_ISSUE = "Domain, DNS, or SSL certificate"
@@ -405,16 +405,18 @@ class TestPortalResources(SupportTestCase):
 	def setUp(self):
 		super().setUp()
 		self.staff = ensure_staff_viewer("support.staff@example.test")
+		set_helpdesk_caller(self, self.staff)
 
 	def _resources_as_staff(self, email: str) -> dict:
 		frappe.set_user(self.staff)
 		return get_portal_resources(email)
 
-	def test_a_customer_cannot_read_another_accounts_resources(self):
-		frappe.set_user(self.owner)
-
-		with self.assertRaises(frappe.PermissionError):
-			get_portal_resources(self.outsider)
+	def test_only_the_helpdesk_caller_reads_an_accounts_resources(self):
+		other_staff = ensure_staff_viewer("support.other.staff@example.test")
+		for user in (self.owner, other_staff):
+			frappe.set_user(user)
+			with self.assertRaises(frappe.PermissionError, msg=user):
+				get_portal_resources(self.outsider)
 
 	def test_a_member_gets_the_live_servers_and_their_sites_of_every_team(self):
 		terminated = ensure_server(f"support-gone-{self.suffix}", self.team, status="Terminated")

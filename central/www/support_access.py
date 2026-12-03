@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+
 import frappe
 from frappe.sessions import get_csrf_token
 
@@ -24,4 +26,8 @@ def get_context(context):
 	context.signature = signature
 	context.is_answerable = doc.status == "Pending" and not doc.is_expired
 	context.is_active = doc.is_active
-	context.csrf_token = get_csrf_token() if frappe.session.user != "Guest" else ""
+	context.can_allow = doc.is_link_user_signed_in(email)
+	context.signed_in_as = frappe.session.user if frappe.session.user != "Guest" else None
+	context.csrf_token = get_csrf_token() if context.signed_in_as else ""
+	page = "/support-access?" + urlencode({"access": access, "email": email, "_signature": signature})
+	context.login_url = "/dashboard/login?" + urlencode({"redirect-to": page})

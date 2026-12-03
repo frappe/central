@@ -554,7 +554,7 @@ A member needs `support:view` in an Active team to open or list tickets. Owner, 
 
 ### Helpdesk portal ticket form
 
-A customer can also open a ticket in the Helpdesk portal. The portal's Server Name and Site Name fields ask Central for their options. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the key of a Central service user that has the `Staff Viewer` role. A caller without `Staff Viewer` or `System Manager` gets a permission error.
+A customer can also open a ticket in the Helpdesk portal. The portal's Server Name and Site Name fields ask Central for their options. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints: `get_portal_resources`, `record_site_access_consent` and `request_site_access`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
 
 Central finds the enabled user with that email and reads the lists as that user, so the same grants as the console apply. A member scoped to one server gets only that server and its sites. A terminated server, a site on it, and a deleted trial site are not in the lists.
 
@@ -570,7 +570,7 @@ Central finds the enabled user with that email and reads the lists as that user,
 
 ## How does support get access to a customer site?
 
-Helpdesk server scripts call Central with the same `Staff Viewer` key that the portal ticket form uses. A caller without `Staff Viewer`, `Support Operator` or `System Manager` gets a permission error. The key cannot give access, because Central checks the ticket, and it cannot sign in to a site, because only a `Support Operator` or a `System Manager` can. Central then reads the ticket from Helpdesk with its own key. The rules and states are in [IAM: Support Access](IAM.md#support-access).
+Helpdesk server scripts call Central with the same **Helpdesk Caller** key that the portal ticket form uses. The key cannot give access, because Central checks the ticket, and it cannot sign in to a site, because only a `Support Operator` or a `System Manager` can. Central then reads the ticket from Helpdesk with its own key. The rules and states are in [IAM: Support Access](IAM.md#support-access).
 
 | When | Helpdesk calls | Body |
 |---|---|---|
