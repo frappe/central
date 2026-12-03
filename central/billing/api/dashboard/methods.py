@@ -61,11 +61,10 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 def get_payment_method_options(team: str | None = None) -> dict:
 	"""What the team can set up, resolved from their billing currency (ADR 0023).
 
-	The customer picks an instrument and the instrument picks the gateway. Stripe
-	takes everything a Stripe India account can carry — here, a Visa or Mastercard
-	mandate — and Razorpay takes what it cannot: UPI Autopay, and card mandates on
-	RuPay, Amex and Diners. An INR team therefore sees three tiles; elsewhere there
-	is only the card.
+	The customer picks an instrument and the instrument picks the gateway. A card
+	goes to the default gateway of the currency (ADR 0029): Razorpay for INR, Stripe
+	for USD. An INR team sees a card tile and a UPI tile; elsewhere there is only the
+	card. `publishable_key` is set only where cards are saved on Stripe.
 
 	This is the **mandate** surface: what can be saved and debited later. Wallet
 	recharge is a different surface with its own instruments (netbanking tops up a
@@ -80,14 +79,13 @@ def get_payment_method_options(team: str | None = None) -> dict:
 	tiles = instrument_catalogue.available(currency, instrument_catalogue.MANDATE)
 	gap_note = instrument_catalogue.mandate_gap_note(currency)
 
-	methods: list[str] = []
+	methods = ["Card"] if any(tile["instrument"] == instrument_catalogue.CARD for tile in tiles) else []
 	publishable_key = None
 	card_gw = _card_gateway(currency)
 	if card_gw:
 		from central.billing.gateways.registry import get_adapter
 
 		publishable_key = get_adapter(frappe.get_doc("Payment Gateway", card_gw)).get_credential("api_key")
-		methods.append("Card")
 
 	# UPI Autopay is a Razorpay e-mandate (INR), offered only where an enabled
 	# Razorpay gateway handles the currency — independent of the card rail above.
@@ -120,14 +118,19 @@ def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> 
 	team = _resolve_team(team, authz.MANAGE)
 	_require_billing_setup(team)
 	currency = _team_currency(team)
-	# Saved cards are a Stripe-only rail (ADR 0005), so resolve the currency's Stripe
-	# gateway — for INR that's the Stripe gateway, not the Razorpay currency default.
-	gateway = _named_gateway(gateway, currency) or _card_gateway(currency)
+	# This is the Stripe card field. INR cards are saved on Razorpay through
+	# `setup_payment_method_order`, so INR has no gateway here.
+	card_gateway = _card_gateway(currency)
+	if not card_gateway or _named_gateway(gateway, currency) not in (None, card_gateway):
+		frappe.throw(
+			_("A card billed in {0} is not saved here. Add it again from the Card option.").format(currency),
+			frappe.ValidationError,
+		)
 	from central.billing.gateways.base import customer_safe_gateway_errors
 	from central.billing.payments import payments
 
 	with customer_safe_gateway_errors():
-		return payments.initiate_payment_method_setup(team, gateway)
+		return payments.initiate_payment_method_setup(team, card_gateway)
 
 
 @frappe.whitelist()
@@ -174,8 +177,7 @@ def setup_payment_method_order(
 	instrument: str | None = None,
 	after_decline: bool = False,
 ) -> dict:
-	"""Begin saving a Razorpay-rail method — a UPI Autopay mandate, or a card token
-	for a network Stripe will not register a mandate on.
+	"""Begin saving a Razorpay method: a UPI Autopay mandate or a card mandate.
 
 	`instrument` is what the customer tapped, and it decides the rail (ADR 0023);
 	the gateway is resolved from it rather than from the currency default. Callers
@@ -194,7 +196,7 @@ def setup_payment_method_order(
 	from central.billing.payments import mandates
 
 	entry = instrument_catalogue.get(instrument, instrument_catalogue.MANDATE) if instrument else None
-	reason = _fallback_reason(team, entry, after_decline)
+	reason = _fallback_reason(team, after_decline)
 	gw = (
 		gateway
 		or (
@@ -210,20 +212,16 @@ def setup_payment_method_order(
 	return mandates.setup_mandate(team, gw)
 
 
-def _fallback_reason(team: str, entry: dict | None, after_decline: bool) -> str | None:
-	"""Why this method is landing off the default rail.
+def _fallback_reason(team: str, after_decline: bool) -> str | None:
+	"""Why this method is landing off the card it replaces.
 
 	A claim of "my card was declined" is verified against the attempts we actually
-	made; unverified, it falls back to the reason the instrument itself gives. The
-	field feeds the gateway comparison report, so a wrong value there is a wrong
-	answer to which rail authorises better.
+	made. The field feeds the gateway comparison report, so a wrong value there is a
+	wrong answer to which rail authorises better.
 	"""
-	instrument_reason = entry["fallback_reason"] if entry else None
-	if not after_decline:
-		return instrument_reason
-	if decline.recent_terminal_decline(team):
+	if after_decline and decline.recent_terminal_decline(team, gateway="Stripe"):
 		return "Stripe Decline"
-	return instrument_reason
+	return None
 
 
 @frappe.whitelist(methods=["POST"])

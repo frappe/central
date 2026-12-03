@@ -29,6 +29,7 @@ import {
 	isCancelledIntent,
 	mountPayPalButtons,
 	openRazorpayCheckout,
+	razorpayMethodFor,
 	stripeCardElementStyle,
 } from '@/lib/gateway'
 import { __ } from '@/lib/translate'
@@ -65,7 +66,7 @@ export function useTopup({ onDone }: { onDone?: (res: unknown) => void } = {}) {
 	//  - Paypal → { paypal: true }: dialog mounts PayPal Buttons (ADR 0007).
 	//  - Razorpay → collected in its hosted sheet, the whole top-up resolves here.
 	// `payMethod` is 'paypal' for an international PayPal top-up; `instrument` is the
-	// recharge tile the customer chose (Card / RuPay card / UPI / Netbanking).
+	// recharge tile the customer chose (Card / UPI / Netbanking).
 	async function begin(
 		amount: number,
 		payMethod?: string,
@@ -78,8 +79,8 @@ export function useTopup({ onDone }: { onDone?: (res: unknown) => void } = {}) {
 				team: activeTeam.value,
 				amount,
 				method: payMethod,
-				// What the customer tapped. The backend resolves the rail from it, so a
-				// card top-up reaches Stripe even though Razorpay owns the INR default.
+				// What the customer tapped. The backend resolves the rail from it: an INR
+				// card goes to Razorpay, a USD card to Stripe (ADR 0029).
 				instrument,
 			})
 			if (createOrder.error) throw createOrder.error
@@ -97,7 +98,7 @@ export function useTopup({ onDone }: { onDone?: (res: unknown) => void } = {}) {
 			const handles = await openRazorpayCheckout(o, {
 				name: 'Frappe Cloud',
 				description: 'Wallet top-up',
-				displayPayPal: o.display_paypal,
+				onlyMethod: o.display_paypal ? 'paypal' : razorpayMethodFor(instrument),
 			})
 			await settle({
 				team: activeTeam.value,

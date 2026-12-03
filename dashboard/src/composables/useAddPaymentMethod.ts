@@ -1,5 +1,5 @@
 // Add a recurring payment method on the Razorpay rail: a UPI Autopay mandate or a
-// RuPay card token (ADR 0022).
+// card mandate (ADR 0029).
 // Ported from the legacy dashboard.
 //
 // setup_payment_method_order creates the Razorpay order; the customer authorises
@@ -53,8 +53,8 @@ export function useAddPaymentMethod({
 			const params: Record<string, unknown> = {
 				team: activeTeam.value,
 				method_type: methodType,
-				// What the customer tapped. The backend resolves the rail from it, so a
-				// RuPay card goes to Razorpay without anyone reading the card number.
+				// What the customer tapped. The backend resolves the rail from it, so an
+				// INR card goes to Razorpay without anyone reading the card number.
 				instrument: instrument || methodType,
 				// Provenance: the customer arrived here from a card the other rail
 				// refused. The server checks it against a real decline before recording
