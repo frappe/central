@@ -161,7 +161,27 @@ class SiteDomain(Document):
 			"server.status": ["!=", "Terminated"],
 		}
 		if frappe.get_all("Site", filters=filters, limit=1):
-			frappe.throw(_("{0} is already taken.").format(self.domain), frappe.DuplicateEntryError)
+			self.throw_registered()
+
+	def validate_available(self) -> None:
+		"""Refuse a name another server holds, or a new name that is reserved. A Pilot reaches it
+		through `get_dns_records` before it creates a site, so the user sees why at once."""
+		self.validate_auto_routed_host()
+		if self.is_auto_routed:
+			return
+
+		server = frappe.db.get_value("Site Domain", self.domain, "server")
+		if server and server != self.server:
+			self.throw_registered()
+		if not server:
+			BlockedDomain.validate_assignment(self.domain)
+			self.validate_chosen_subdomain()
+
+	def throw_registered(self) -> None:
+		frappe.throw(
+			_("The domain {0} is already registered. Choose another name.").format(self.domain),
+			frappe.DuplicateEntryError,
+		)
 
 	def apply(self) -> None:
 		"""Send this route to the regional proxy and record the outcome. Safe to repeat.
@@ -273,7 +293,7 @@ class SiteDomain(Document):
 	def get_dns_records(credential: PilotCredential, domain: str) -> dict:
 		"""DNS records a customer sets before the Pilot registers a custom domain. A site needs none."""
 		route = SiteDomain.new_for_pilot(credential, domain)
-		BlockedDomain.validate_assignment(route.domain)
+		route.validate_available()
 		if route.route_type == "Site":
 			return {}
 
@@ -296,16 +316,13 @@ class SiteDomain(Document):
 
 		A hostname the region routes from its own label is live already and takes no record."""
 		route = SiteDomain.new_for_pilot(credential, domain)
-		route.validate_auto_routed_host()
+		route.validate_available()
 		if route.is_auto_routed:
 			return
 
 		if frappe.db.exists("Site Domain", route.domain):
 			route = frappe.get_doc("Site Domain", route.domain)
-			if route.server != credential.server:
-				frappe.throw(_("{0} is already taken.").format(route.domain), frappe.DuplicateEntryError)
 		else:
-			BlockedDomain.validate_assignment(route.domain)
 			if route.route_type == "Domain":
 				route.verify_ownership(credential)
 			# The Pilot credential already proves the server; the request runs as Guest.
