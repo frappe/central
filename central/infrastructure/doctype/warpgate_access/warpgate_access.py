@@ -7,7 +7,13 @@ from zoneinfo import ZoneInfo
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import convert_utc_to_system_timezone, get_datetime, get_system_timezone, now_datetime
+from frappe.utils import (
+	convert_utc_to_system_timezone,
+	get_datetime,
+	get_system_timezone,
+	get_user_display_id,
+	now_datetime,
+)
 
 from central.errors import AtlasConnectionError
 from central.integrations.atlas import AtlasClient
@@ -75,7 +81,11 @@ class WarpgateAccess(Document):
 
 	def validate_user_role(self) -> None:
 		if ACCESS_ROLE not in frappe.get_roles(self.user):
-			frappe.throw(_("{0} needs the {1} role to sign in to Warpgate.").format(self.user, ACCESS_ROLE))
+			frappe.throw(
+				_("{0} needs the {1} role to sign in to Warpgate.").format(
+					get_user_display_id(self.user), ACCESS_ROLE
+				)
+			)
 
 	def validate_target(self) -> None:
 		if not self.region:

@@ -346,7 +346,7 @@ class Site(Document):
 
 		frappe.only_for("System Manager")
 		Trial(self).extend(days)
-		self.add_comment("Info", _("{0} extended the trial by {1} days.").format(frappe.session.user, days))
+		self.add_comment("Info", _("{0} extended the trial by {1} days.").format(get_user_display_id(), days))
 
 	@frappe.whitelist(methods=["POST"])
 	def end_trial_now(self) -> None:
@@ -355,7 +355,7 @@ class Site(Document):
 
 		frappe.only_for("System Manager")
 		Trial(self).end(frappe.utils.getdate())
-		self.add_comment("Info", _("{0} ended the trial.").format(frappe.session.user))
+		self.add_comment("Info", _("{0} ended the trial.").format(get_user_display_id()))
 
 	@frappe.whitelist(methods=["POST"])
 	def convert_trial(self) -> None:
@@ -369,7 +369,7 @@ class Site(Document):
 			frappe.throw(_("This site has no open trial."))
 		if not trial.convert_within_limit():
 			frappe.throw(self.trial_error)
-		self.add_comment("Info", _("{0} converted the trial.").format(frappe.session.user))
+		self.add_comment("Info", _("{0} converted the trial.").format(get_user_display_id()))
 
 	@frappe.whitelist(methods=["POST"])
 	def retry_trial_step(self) -> None:
@@ -390,7 +390,7 @@ class Site(Document):
 			url = self.get_login_url(frappe.session.user)
 		except PilotLoginPending:
 			frappe.throw(_("Pilot could not create a login yet. Try again in a minute."))
-		note = _("{0} opened site {1} as Administrator.").format(frappe.session.user, self.name)
+		note = _("{0} opened site {1} as Administrator.").format(get_user_display_id(), self.name)
 		self.add_comment("Info", note)
 		frappe.get_doc("Virtual Machine", self.server).add_comment("Info", note)
 		return url
