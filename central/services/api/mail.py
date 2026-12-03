@@ -186,12 +186,14 @@ def create_account(
 	display_name: str | None = None,
 	disk_quota_gb: float | None = None,
 	daily_send_limit: int | None = None,
+	disable_receiving: bool = False,
 	team: str | None = None,
 ) -> dict:
 	"""Create a mailbox on one of the tenant's active domains. It has no password to sign in
 	with: a mail client uses an app password and an app uses an API key, from `create_credential`.
 	Without a `daily_send_limit` or a `disk_quota_gb`, the account starts with the default of
-	the tenant. A `disk_quota_gb` of 0 is no storage limit."""
+	the tenant. A `disk_quota_gb` of 0 is no storage limit. With `disable_receiving`, the account
+	only sends: mail that is sent to it bounces."""
 	# Mailroom asks for a password. Nobody is given this one, so nobody can sign in with it.
 	account = mail.get_client(team, tenant).create_account(
 		email,
@@ -199,6 +201,7 @@ def create_account(
 		display_name=display_name,
 		disk_quota_gb=disk_quota_gb,
 		daily_send_limit=daily_send_limit,
+		disable_receiving=disable_receiving or None,
 	)
 	account.pop("app_password", None)
 
