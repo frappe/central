@@ -29,20 +29,23 @@ UPI = "UPI"
 UPI_AUTOPAY = "UPI Autopay"
 NETBANKING = "Netbanking"
 
-# `adapter = None` means the default gateway of the currency, and `description` then
-# names the networks per adapter. `currencies = None` means every currency the
-# adapter settles. A tile always names its networks, so a customer with an unusual
-# card can see whether the rail takes it.
+# `adapters` maps each adapter that may carry the tile to what the tile says on it.
+# A tile with more than one adapter follows the default gateway of the currency, and
+# the keys are the allowlist. `currencies = None` means every currency the adapter
+# settles. A tile always names its networks, so a customer with an unusual card can
+# see whether the rail takes it.
 CATALOGUE = (
 	{
 		"surface": RECHARGE,
 		"instrument": CARD,
 		"label": "Card",
-		"description": {
-			"Stripe": "Visa, Mastercard or Amex",
-			"Razorpay": "Visa, Mastercard, RuPay, Amex or Diners",
+		"adapters": {
+			"Stripe": {"description": "Visa, Mastercard or Amex", "networks": ["visa", "mastercard"]},
+			"Razorpay": {
+				"description": "Visa, Mastercard, RuPay, Amex or Diners",
+				"networks": ["visa", "mastercard", "rupay", "diners"],
+			},
 		},
-		"adapter": None,
 		"method_type": None,
 		"currencies": None,
 	},
@@ -50,8 +53,7 @@ CATALOGUE = (
 		"surface": RECHARGE,
 		"instrument": UPI,
 		"label": "UPI",
-		"description": "Pay from your bank account",
-		"adapter": "Razorpay",
+		"adapters": {"Razorpay": {"description": "Pay from your bank account", "networks": ["upi"]}},
 		"method_type": None,
 		"currencies": ("INR",),
 	},
@@ -59,8 +61,7 @@ CATALOGUE = (
 		"surface": RECHARGE,
 		"instrument": NETBANKING,
 		"label": "Netbanking",
-		"description": "Pay through your bank's own site",
-		"adapter": "Razorpay",
+		"adapters": {"Razorpay": {"description": "Pay through your bank's own site", "networks": []}},
 		"method_type": None,
 		"currencies": ("INR",),
 	},
@@ -68,11 +69,16 @@ CATALOGUE = (
 		"surface": MANDATE,
 		"instrument": CARD,
 		"label": "Card",
-		"description": {
-			"Stripe": "Visa or Mastercard, charged automatically each month",
-			"Razorpay": "Visa, Mastercard or RuPay, charged automatically each month",
+		"adapters": {
+			"Stripe": {
+				"description": "Visa or Mastercard, charged automatically each month",
+				"networks": ["visa", "mastercard"],
+			},
+			"Razorpay": {
+				"description": "Visa, Mastercard or RuPay, charged automatically each month",
+				"networks": ["visa", "mastercard", "rupay"],
+			},
 		},
-		"adapter": None,
 		"method_type": "Card",
 		"currencies": None,
 	},
@@ -80,16 +86,18 @@ CATALOGUE = (
 		"surface": MANDATE,
 		"instrument": UPI_AUTOPAY,
 		"label": "UPI",
-		"description": "Authorise a UPI mandate once; we debit it each month",
-		"adapter": "Razorpay",
+		"adapters": {
+			"Razorpay": {
+				"description": "Authorise a UPI mandate once; we debit it each month",
+				"networks": ["upi"],
+			}
+		},
 		"method_type": "UPI Autopay",
 		"currencies": ("INR",),
 	},
 )
 
 BY_KEY = {(entry["surface"], entry["instrument"]): entry for entry in CATALOGUE}
-
-NO_MANDATE_NETWORKS = ("Amex", "Diners")
 
 # One line that carries the limit and the way out of it. The reason a customer
 # needs is "my card isn't here and this says why"; the paragraph that explained
@@ -115,13 +123,28 @@ def get(instrument: str, surface: str = MANDATE) -> dict:
 
 def gateway_for(instrument: str, currency: str, surface: str = MANDATE) -> str | None:
 	"""The enabled gateway that carries this instrument in this currency, if any."""
+	resolved = _resolve(get(instrument, surface), currency)
+	return resolved[1] if resolved else None
+
+
+def _resolve(entry: dict, currency: str) -> tuple[str, str] | None:
+	"""The adapter and the enabled gateway that carry this entry, or None."""
 	from central.billing.api.dashboard._shared import _enabled_gateway_for_currency
 
-	entry = get(instrument, surface)
+	adapter_key = _adapter_for(entry, currency)
+	gateway = adapter_key and _enabled_gateway_for_currency(currency, adapter_key)
+	return (adapter_key, gateway) if gateway else None
+
+
+def _adapter_for(entry: dict, currency: str) -> str | None:
+	"""The adapter for this entry: its only adapter, or the currency default when that is listed."""
 	if entry["currencies"] and currency not in entry["currencies"]:
 		return None
-	adapter_key = entry["adapter"] or _default_adapter(currency)
-	return _enabled_gateway_for_currency(currency, adapter_key) if adapter_key else None
+	adapters = entry["adapters"]
+	if len(adapters) == 1:
+		return next(iter(adapters))
+	default = _default_adapter(currency)
+	return default if default in adapters else None
 
 
 def _default_adapter(currency: str) -> str | None:
@@ -145,19 +168,19 @@ def available(currency: str, surface: str = MANDATE) -> list[dict]:
 	for entry in CATALOGUE:
 		if entry["surface"] != surface:
 			continue
-		gateway = gateway_for(entry["instrument"], currency, surface)
-		if gateway:
-			offered.append(_tile(entry, gateway, surface))
+		resolved = _resolve(entry, currency)
+		if resolved:
+			offered.append(_tile(entry, *resolved, surface))
 	return offered
 
 
-def _tile(entry: dict, gateway: str, surface: str) -> dict:
-	adapter_key = frappe.db.get_value("Payment Gateway", gateway, "adapter_key")
-	description = entry["description"]
+def _tile(entry: dict, adapter_key: str, gateway: str, surface: str) -> dict:
+	on_adapter = entry["adapters"][adapter_key]
 	return {
 		"instrument": entry["instrument"],
 		"label": entry["label"],
-		"description": description.get(adapter_key) if isinstance(description, dict) else description,
+		"description": on_adapter["description"],
+		"networks": list(on_adapter["networks"]),
 		"gateway": gateway,
 		"adapter_key": adapter_key,
 		"surface": surface,
