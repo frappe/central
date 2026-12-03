@@ -1,4 +1,5 @@
 import frappe
+from frappe.utils import get_email_address
 
 from central.iam import get_active_team_member_users
 
@@ -17,7 +18,8 @@ def email_admins_when_owner_email_fails(log, method=None) -> None:
 		return
 
 	owner = frappe.db.get_value("Team", row.team, "owner_user")
-	if not frappe.db.exists("Email Queue Recipient", {"parent": log.document_name, "recipient": owner}):
+	owner_email = get_email_address(owner)
+	if not frappe.db.exists("Email Queue Recipient", {"parent": log.document_name, "recipient": owner_email}):
 		return
 
 	frappe.log_error(title=f"Critical notification email to team owner failed: {row.team} {row.event_type}")

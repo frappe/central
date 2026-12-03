@@ -1532,7 +1532,7 @@ class TestReaderLanguage(EngineTestBase):
 	def test_each_recipient_gets_the_email_in_their_language(self, sendmail):
 		from central.notification.engine import send_notification_emails
 
-		languages = {"de@example.test": "de", "en@example.test": "en"}
+		languages = {make_user("de@example.test"): "de", make_user("en@example.test"): "en"}
 		ctx = {"team": TEAM, "reference_name": "my-site", "reference_doctype": "", "message": ""}
 		with patch("central.notification.engine.get_user_lang", side_effect=languages.get):
 			send_notification_emails(list(languages), "backup_failure", ctx)

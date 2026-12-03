@@ -3,7 +3,7 @@ from typing import Any
 import frappe
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Count
-from frappe.utils import escape_html
+from frappe.utils import escape_html, get_email_address
 
 from central.iam import (
 	get_all_capabilities,
@@ -42,16 +42,20 @@ def my_teams(view_as: str | None = None) -> list[dict[str, Any]]:
 
 	team = frappe.qb.DocType("Team")
 	member = frappe.qb.DocType("Team Member")
+	owner = frappe.qb.DocType("User")
 
 	rows = (
 		frappe.qb.from_(member)
 		.join(team)
 		.on(team.name == member.parent)
+		.left_join(owner)
+		.on(owner.name == team.owner_user)
 		.select(
 			team.name,
 			team.team_name,
 			team.team_logo,
 			team.owner_user,
+			owner.email.as_("owner_email"),
 			team.creation,
 			team.status,
 			member.role,
@@ -77,6 +81,7 @@ def my_teams(view_as: str | None = None) -> list[dict[str, Any]]:
 				"label": r.team_name or r.owner_user or r.name,
 				"logo": r.team_logo,
 				"owner": r.owner_user,
+				"owner_email": r.owner_email,
 				"role": r.role,
 				"members": 0,
 				"created": r.creation,
@@ -122,6 +127,7 @@ def _get_impersonated_team(name: str) -> dict[str, Any]:
 		"label": team.team_name or team.owner_user,
 		"logo": team.team_logo,
 		"owner": team.owner_user,
+		"owner_email": get_email_address(team.owner_user),
 		"role": "Owner",
 		"members": 0,
 		"created": team.creation,
@@ -183,7 +189,7 @@ def my_invitations() -> list[dict[str, Any]]:
 			invitation.name,
 			invitation.team,
 			invitation.role,
-			invitation.invited_by,
+			inviter.email.as_("invited_by"),
 			invitation.expires_on,
 			invitation.creation,
 			team.team_name,
@@ -191,7 +197,7 @@ def my_invitations() -> list[dict[str, Any]]:
 			inviter.full_name.as_("invited_by_name"),
 		)
 		.where(
-			(invitation.email == user)
+			(invitation.email == get_email_address(user))
 			& (invitation.status == "Pending")
 			& (invitation.expires_on >= frappe.utils.today())
 		)

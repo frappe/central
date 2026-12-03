@@ -6,6 +6,7 @@ import hashlib
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import get_user_display_id
 
 TOKEN_LENGTH = 48  # hex chars of the opaque bearer token (~192 bits of entropy)
 
@@ -146,7 +147,7 @@ class PilotCredential(Document):
 		"""Operator action: stop this token from reaching Central, recorded on the credential."""
 		frappe.only_for("System Manager")
 		self.revoke()
-		self.add_comment("Info", _("{0} revoked this credential.").format(frappe.session.user))
+		self.add_comment("Info", _("{0} revoked this credential.").format(get_user_display_id()))
 
 	# --- lifecycle joins: driven by the Atlas VM events once they echo the id back ---
 

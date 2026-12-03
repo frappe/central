@@ -15,6 +15,7 @@ export interface Team {
 	/** Public file URL of the team's logo, or null for the initial-letter tint. */
 	logo: string | null
 	owner: string | null
+	owner_email: string | null
 	role: string | null
 	members: number
 	created: string | null
@@ -47,6 +48,7 @@ export interface TeamMemberRoleAssignment {
 export interface TeamMemberRow {
 	user: string
 	full_name: string
+	email: string | null
 	/** The frappe User's profile photo URL, when they've set one. */
 	user_image: string | null
 	roles: TeamMemberRoleAssignment[]

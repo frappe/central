@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from frappe.utils import get_user_display_id
 
 from central.central.doctype.activity_event.activity_event import ActivityEvent
 from central.central.doctype.activity_event.tracked import EventKind
@@ -32,7 +33,7 @@ class TeamLifecycle:
 		self.status = "Archived"
 		self.flags.from_team_archive = True
 		self.save()
-		self.add_comment("Info", _("{0} archived this team.").format(frappe.session.user))
+		self.add_comment("Info", _("{0} archived this team.").format(get_user_display_id()))
 		dispatch(self.name, "team_archived", affected_user=self.owner_user)
 
 	# Internal; the HTTP surface is central.api.teams.restore_team.
@@ -44,7 +45,7 @@ class TeamLifecycle:
 
 		self.status = "Active"
 		self.save()
-		self.add_comment("Info", _("{0} restored this team.").format(frappe.session.user))
+		self.add_comment("Info", _("{0} restored this team.").format(get_user_display_id()))
 
 	# Internal; the HTTP surface is central.api.teams.suspend_team.
 	def suspend(self, reason: str) -> None:
@@ -83,7 +84,7 @@ class TeamLifecycle:
 		self.status = "Suspended"
 		self.save()
 		self.add_comment(
-			"Info", _("{0} suspended this team. Reason: {1}").format(frappe.session.user, reason)
+			"Info", _("{0} suspended this team. Reason: {1}").format(get_user_display_id(), reason)
 		)
 		dispatch(self.name, "team_suspended", affected_user=self.owner_user)
 
@@ -100,7 +101,7 @@ class TeamLifecycle:
 		set_team_suspended(self.name, False)
 		self.status = "Active"
 		self.save()
-		self.add_comment("Info", _("{0} unsuspended this team.").format(frappe.session.user))
+		self.add_comment("Info", _("{0} unsuspended this team.").format(get_user_display_id()))
 		dispatch(self.name, "team_unsuspended", affected_user=self.owner_user)
 
 	# Internal; the HTTP surface is central.api.teams.impersonate_team_owner.
@@ -122,7 +123,7 @@ class TeamLifecycle:
 			if notify_owner
 			else _("{0} impersonated the team owner. Reason: {1}")
 		)
-		self.add_comment("Info", comment.format(frappe.session.user, reason))
+		self.add_comment("Info", comment.format(get_user_display_id(), reason))
 		ActivityEvent.record(
 			self, "team.impersonated", EventKind("impersonated", "team", "team:manage_members")
 		)

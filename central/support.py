@@ -5,7 +5,7 @@ import re
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime
+from frappe.utils import get_user_display_id, now_datetime
 from rq import Retry
 
 from central.iam import can, get_active_team_member_users, user_has_operator_bypass
@@ -319,7 +319,7 @@ def build_description(
 	A team reads its open tickets by the exact team line in this block.
 	The customer's text is escaped, so it cannot fake that line."""
 	details = [
-		("User", frappe.session.user),
+		("User", get_user_display_id()),
 		("Category", CATEGORY_LABELS[category]),
 		("Topic", issue_type),
 	]
