@@ -13,8 +13,6 @@ import { __ } from '@/lib/translate'
 import type { MailActivityDay } from '@/types/mail'
 
 interface Props {
-	/** False while Mailroom does not count mail. Undefined until it answers. */
-	tracked?: boolean
 	/** One row for each of the last days, oldest first. */
 	days: MailActivityDay[]
 	totals: MailActivityTotals
@@ -54,7 +52,7 @@ const isEmpty = computed(() =>
 
 <template>
 	<div
-		v-if="error && tracked === undefined"
+		v-if="error"
 		class="flex items-center justify-between gap-3 rounded-6 border border-outline-gray-1 px-5 py-4"
 	>
 		<p class="text-p-sm text-ink-gray-6">
@@ -66,12 +64,10 @@ const isEmpty = computed(() =>
 	<LoadingText v-else-if="loading" :lines="6" />
 
 	<p
-		v-else-if="!tracked || isEmpty"
+		v-else-if="isEmpty"
 		class="rounded-6 border border-dashed border-outline-gray-2 px-4 py-12 text-center text-p-sm text-ink-gray-5"
 	>
-		{{ tracked
-				? __('No mail was sent or received in the last {0} days.', [ACTIVITY_DAYS])
-				: __('Counts of sent and received mail are not available in this region yet.') }}
+		{{ __('No mail was sent or received in the last {0} days.', [ACTIVITY_DAYS]) }}
 	</p>
 
 	<div v-else class="grid gap-4 md:grid-cols-2 md:gap-5">

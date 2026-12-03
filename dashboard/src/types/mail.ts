@@ -65,8 +65,6 @@ export interface MailActivityDay {
 }
 
 export interface MailActivity {
-	/** False while Mailroom does not count mail. */
-	tracked: boolean
 	days: MailActivityDay[]
 }
 

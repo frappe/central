@@ -26,14 +26,8 @@ const router = useRouter()
 
 const { profile, profileLoading, profileError, reloadProfile, updateTenant } =
 	useMailTenant(props.tenant.name)
-const {
-	tracked,
-	days,
-	totals,
-	activityLoading,
-	activityError,
-	reloadActivity,
-} = useMailActivity(props.tenant.name)
+const { days, totals, activityLoading, activityError, reloadActivity } =
+	useMailActivity(props.tenant.name)
 const {
 	domains,
 	loading: domainsLoading,
@@ -84,7 +78,7 @@ const openDomain = (domain: string): void => {
 		:profile="profile"
 		:loading="profileLoading || domainsLoading || activityLoading"
 		:error="profileError"
-		:tracked="tracked"
+		:has-activity="!activityError"
 		:days="days"
 		:totals="totals"
 		:domains="domains"
@@ -103,7 +97,6 @@ const openDomain = (domain: string): void => {
 
 	<div v-show="tab === 'activity'" class="contents">
 		<MailActivity
-			:tracked="tracked"
 			:days="days"
 			:totals="totals"
 			:loading="activityLoading"

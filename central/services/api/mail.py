@@ -83,8 +83,8 @@ def update_tenant(
 @require_capability("mail:view", VIEW_DENIED)
 @mail.customer_errors()
 def get_activity(tenant: str, days: int = 30, team: str | None = None) -> dict:
-	"""The messages the tenant's domains sent, failed to send and received per day, newest first.
-	A day with no mail is left out. `tracked` is false while Mailroom does not count mail."""
+	"""What the tenant's accounts and groups sent, failed to send and received per day, newest
+	first. A day with no mail is left out."""
 	return mail.get_client(team, tenant).get_mail_activity(days)
 
 

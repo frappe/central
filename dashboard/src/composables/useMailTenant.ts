@@ -107,12 +107,13 @@ export const useMailActivity = (tenant: string) => {
 	)
 
 	return {
-		/** False while Mailroom does not count mail. Undefined until it answers. */
-		tracked: computed(() => activityCall.data?.tracked),
 		days,
 		totals,
 		activityLoading: computed(() => activityCall.loading && !activityCall.data),
-		activityError: computed(() => activityCall.error),
+		/** Set only while there are no counts to show: a failed reload keeps the old ones. */
+		activityError: computed(() =>
+			activityCall.data ? undefined : activityCall.error,
+		),
 		reloadActivity: () => activityCall.reload(),
 	}
 }

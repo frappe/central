@@ -176,8 +176,8 @@ class MailroomTenantClient(MailroomAPI):
 		return self.get_profile()["mail_hostname"]
 
 	def get_mail_activity(self, days: int = 30) -> dict:
-		"""The messages the tenant's domains sent, failed to send and received per UTC day, newest
-		first. `tracked` is false while Mailroom's telemetry is off."""
+		"""What the tenant's accounts and groups sent, failed to send and received per UTC day,
+		newest first."""
 		return self.call("tenant.get_mail_activity", days=days)
 
 	def list_domains(self) -> list[dict]:

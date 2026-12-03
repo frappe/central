@@ -20,8 +20,8 @@ interface Props {
 	profile?: MailTenantProfile | null
 	loading: boolean
 	error?: unknown
-	/** False while Mailroom does not count mail. Undefined when it did not answer. */
-	tracked?: boolean
+	/** False when the counts did not load. The card then shows the rest without them. */
+	hasActivity: boolean
 	/** One row for each of the last days, oldest first. */
 	days: MailActivityDay[]
 	totals: MailActivityTotals
@@ -121,7 +121,7 @@ const waitingDomain = computed(
 		<div v-if="hasAccounts" class="flex flex-col gap-3 px-4 py-4 md:px-6">
 			<div class="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
 				<h2
-					v-if="tracked"
+					v-if="hasActivity"
 					class="flex items-center gap-1.5 text-sm-medium text-ink-gray-6"
 				>
 					<span
@@ -147,9 +147,9 @@ const waitingDomain = computed(
 			<div class="grid gap-4 lg:grid-cols-7 lg:gap-6">
 				<div
 					class="flex min-w-0 flex-col"
-					:class="tracked ? 'lg:col-span-4' : 'lg:col-span-7'"
+					:class="hasActivity ? 'lg:col-span-4' : 'lg:col-span-7'"
 				>
-					<template v-if="tracked">
+					<template v-if="hasActivity">
 						<p class="truncate text-8xl-semibold tabular-nums text-ink-gray-9">
 							{{ totals.sent.toLocaleString() }}
 						</p>
@@ -164,7 +164,7 @@ const waitingDomain = computed(
 
 					<dl
 						class="flex flex-col gap-2 text-base"
-						:class="tracked && 'mt-3 border-t border-outline-gray-1 pt-3'"
+						:class="hasActivity && 'mt-3 border-t border-outline-gray-1 pt-3'"
 					>
 						<div class="flex items-center justify-between gap-3">
 							<dt class="text-ink-gray-7">{{ __('Accounts') }}</dt>
@@ -196,7 +196,7 @@ const waitingDomain = computed(
 				</div>
 
 				<figure
-					v-if="tracked"
+					v-if="hasActivity"
 					class="trend-chart flex min-w-0 flex-col gap-2 rounded-7 border border-outline-gray-1 bg-surface-gray-1 px-3.5 pb-3 pt-2.5 lg:col-span-3"
 				>
 					<div

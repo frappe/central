@@ -201,8 +201,10 @@ The **Activity** tab shows the same counts for each day. A day is a day in UTC.
 | Chart | Shows |
 | --- | --- |
 | **Sent and received** | The messages that the mail region sent and received on each day. |
-| **Failed to send** | The messages that could not be delivered. |
+| **Failed to send** | The recipients that a message could not reach. |
 | **Received as spam** | The received messages that the spam filter marked as spam. |
+
+Sent mail is counted for each recipient at the time the mail region accepts the message. A message to 3 recipients counts as 3. The daily send limit of an account uses the same count. A recipient that a message cannot reach is counted in **Failed to send** on the day the delivery fails. Mail to a group is counted one time, for the group.
 
 The **Settings** tab shows the same usage against the limits of the mail region.
 
