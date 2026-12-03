@@ -64,17 +64,25 @@ def replace_stripe_methods(team: str) -> list[str]:
 def run_replacement_sweep() -> list:
 	"""Daily: queue the replacement again for INR teams that still hold a Stripe card next to
 	an Active Razorpay method, after a refused detach or a charge that was under way."""
-	teams = {
-		row.team
-		for row in frappe.get_all(
-			"Payment Method",
-			filters={"gateway": "Stripe", "status": ["in", REPLACED_STATUSES]},
-			fields=["team"],
-		)
-		if frappe.db.get_value("Billing Profile", row.team, "currency") == "INR"
-		and _razorpay_method(row.team)
-	}
-	return each_isolated("Stripe INR card replacement sweep", "Team", sorted(teams), replace_stripe_methods)
+	method = frappe.qb.DocType("Payment Method")
+	profile = frappe.qb.DocType("Billing Profile")
+	# A payment method is added only with a complete Billing Profile, so its currency is
+	# set and the fallbacks of get_team_currency do not apply to these teams.
+	inr_stripe_teams = (
+		frappe.qb.from_(method)
+		.join(profile)
+		.on(profile.name == method.team)
+		.select(method.team)
+		.distinct()
+		.where(_is_stripe_card(method))
+		.where(profile.currency == "INR")
+		.run(pluck=True)
+	)
+	razorpay_teams = frappe.get_all(
+		"Payment Method", filters={"gateway": "Razorpay", "status": "Active"}, pluck="team", distinct=True
+	)
+	teams = sorted(set(inr_stripe_teams) & set(razorpay_teams))
+	return each_isolated("Stripe INR card replacement sweep", "Team", teams, replace_stripe_methods)
 
 
 def _retire(name: str, replacement: str) -> str | None:
@@ -99,11 +107,19 @@ def _retire(name: str, replacement: str) -> str | None:
 	return name
 
 
+def _is_stripe_card(method):
+	"""Condition on the Payment Method table: a Stripe card this module retires."""
+	return (method.gateway == "Stripe") & method.status.isin(REPLACED_STATUSES)
+
+
 def _stripe_methods(team: str) -> list[str]:
-	return frappe.get_all(
-		"Payment Method",
-		filters={"team": team, "gateway": "Stripe", "status": ["in", REPLACED_STATUSES]},
-		pluck="name",
+	method = frappe.qb.DocType("Payment Method")
+	return (
+		frappe.qb.from_(method)
+		.select(method.name)
+		.where(method.team == team)
+		.where(_is_stripe_card(method))
+		.run(pluck=True)
 	)
 
 
