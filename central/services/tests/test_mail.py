@@ -235,7 +235,7 @@ class TestMailApi(MailTestCase):
 		changes = (
 			lambda: api.enable_mail("bom", self.team),
 			lambda: api.disable_mail(self.name, self.team),
-			lambda: api.update_tenant(self.name, 500, self.team),
+			lambda: api.update_tenant(self.name, default_disk_quota_gb=5, team=self.team),
 			lambda: api.check_domain(self.name, DOMAIN, self.team),
 			lambda: api.create_domain(self.name, DOMAIN, self.team),
 			lambda: api.verify_domain(self.name, DOMAIN, self.team),
@@ -304,8 +304,12 @@ class TestMailApi(MailTestCase):
 				("PATCH", "mail.accounts.update_account", {"email": EMAIL, "daily_send_limit": 250}),
 			),
 			(
-				lambda: api.update_tenant(self.name, 500, self.team),
-				("PATCH", "tenant.update_tenant_profile", {"default_daily_send_limit": 500}),
+				lambda: api.update_tenant(self.name, 500, 5, self.team),
+				(
+					"PATCH",
+					"tenant.update_tenant_profile",
+					{"default_daily_send_limit": 500, "default_disk_quota_gb": 5},
+				),
 			),
 		)
 		for call, expected in cases:

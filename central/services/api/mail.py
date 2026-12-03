@@ -55,18 +55,28 @@ def disable_mail(tenant: str, team: str | None = None) -> dict:
 @mail.customer_errors()
 def get_tenant(tenant: str, team: str | None = None) -> dict:
 	"""One Mail Tenant as Mailroom holds it now: its mail hosts, its `limits` and its `usage`.
-	`limits` also holds the daily send limits an account can take and the one a new account gets."""
+	`limits` also holds the daily send limits an account can take, and the send limit and the
+	storage limit that a new account gets. With a `max_disk_gb`, each account needs a storage
+	limit, and `usage.allocated_disk_gb` is what the accounts have together."""
 	return get_profile(tenant, mail.get_client(team, tenant).get_profile())
 
 
 @frappe.whitelist(methods=["POST"])
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
-def update_tenant(tenant: str, default_daily_send_limit: int, team: str | None = None) -> dict:
-	"""Set the daily send limit that a new account of the tenant starts with, one of the
-	`send_limits` of the tenant. The accounts that exist keep theirs. Returns as `get_tenant`."""
-	client = mail.get_client(team, tenant)
-	return get_profile(tenant, client.update_profile(default_daily_send_limit=default_daily_send_limit))
+def update_tenant(
+	tenant: str,
+	default_daily_send_limit: int | None = None,
+	default_disk_quota_gb: float | None = None,
+	team: str | None = None,
+) -> dict:
+	"""Set what a new account of the tenant starts with: its daily send limit, one of the
+	`send_limits` of the tenant, and its storage limit, where 0 is none. The accounts that
+	exist keep theirs. Returns as `get_tenant`."""
+	profile = mail.get_client(team, tenant).update_profile(
+		default_daily_send_limit=default_daily_send_limit, default_disk_quota_gb=default_disk_quota_gb
+	)
+	return get_profile(tenant, profile)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -180,7 +190,8 @@ def create_account(
 ) -> dict:
 	"""Create a mailbox on one of the tenant's active domains. It has no password to sign in
 	with: a mail client uses an app password and an app uses an API key, from `create_credential`.
-	Without a `daily_send_limit`, the account starts with the default of the tenant."""
+	Without a `daily_send_limit` or a `disk_quota_gb`, the account starts with the default of
+	the tenant. A `disk_quota_gb` of 0 is no storage limit."""
 	# Mailroom asks for a password. Nobody is given this one, so nobody can sign in with it.
 	account = mail.get_client(team, tenant).create_account(
 		email,

@@ -254,7 +254,7 @@ Central uses two credentials, with two clients in `central/integrations/mailroom
 | `client.tenants.get_tenant` | Before Central closes a Pending record, with the record name as the `reference`. A setup call that got no answer can leave a tenant at Mailroom, and Central archives that tenant too. |
 | `client.tenants.rotate_secret` | On **Rotate Secret** in Desk. |
 | `tenant.ping` | To read the limits and the usage of a tenant, and before a Team turns mail off. |
-| `tenant.update_tenant_profile` | When a member sets the daily send limit that a new account starts with. |
+| `tenant.update_tenant_profile` | When a member sets the daily send limit or the storage limit that a new account starts with. |
 | `tenant.get_mail_activity` | To show the mail that the tenant sent and received on each day. |
 | `mail.domains.*`, `mail.accounts.*` | When a member reads or changes a domain, an account, an app password, or an API key on the Mail page. |
 
@@ -263,6 +263,8 @@ Central does not store domains, accounts, or credentials. Each route in `central
 Mailroom asks for a password when it creates an account. Central sends a random password and does not keep it or return it, so no person can sign in with it. A person signs in to a mail client with an app password, and an app uses an API key. Central returns the secret of a new credential one time and does not store it.
 
 A daily send limit is the largest number of recipients that an account can send to in one UTC day. The Team pays for the mail that it sends, so a member with `mail:manage` selects the limit of each account and the default for new accounts. Mailroom lists the values that a limit can take as `limits.send_limits` in the tenant profile, and its mail server enforces the limit. Central stores no limit.
+
+A storage limit is the disk quota of an account in GB. A tenant can have a total disk quota, `limits.max_disk_gb` in the tenant profile, that its accounts share. Then each account must have a storage limit, and the limits together cannot be more than the total. Mailroom enforces this and reports the sum as `usage.allocated_disk_gb`. Only the Mailroom client or a Mailroom operator can set the total. Central does not set it, so a tenant has no total until an operator sets one in Mailroom. A member with `mail:manage` sets the storage limit that a new account starts with, `limits.default_disk_quota_gb`.
 
 Mailroom puts a tenant of a region that it does not serve on its default cluster and does not report this. Central refuses to turn mail on in a mail region that `list_mail_regions` does not return.
 

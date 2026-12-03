@@ -44,6 +44,8 @@ Turn mail on: Central saves a Pending record and commits it, then asks Mailroom 
 
 Send limits: Central creates each tenant with `custom_send_limits`, so the Team selects the daily send limit of each account and the limit that a new account starts with. Mailroom holds both. A tenant that Mailroom does not let set send limits shows no limit controls in the console. An operator turns this on with **Tenant May Set Send Limits** on the Mail Tenant in Mailroom.
 
+Storage limits: the Team selects the storage limit of each account and the limit that a new account starts with. Mailroom holds both. When an operator sets a **Total Disk Quota** on the Mail Tenant in Mailroom, the accounts share it: the console makes the storage limit of an account mandatory and shows the largest limit that the account can have. Central does not set the total.
+
 Turn mail off: Central refuses while the tenant is Suspended, and while it holds a domain, so one request cannot delete mailboxes. With no domains, Central archives the tenant at Mailroom with its data and sets the record to Archived. An archived reference cannot be used again, so mail turned on again in that region is a new tenant.
 
 Suspend and resume: `Team.suspend` suspends each Active tenant of the Team at Mailroom, and `Team.unsuspend` resumes each Suspended tenant. If Mailroom or its mail server fails, the action fails with the error and the tenant keeps its status. Repeat the action.
