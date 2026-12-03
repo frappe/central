@@ -13,11 +13,18 @@ import { isActiveDomain } from '@/composables/useMailDomains'
 import { formatBytes } from '@/lib/bytes'
 import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
-import type { MailAccount, MailDomain, MailTenant } from '@/types/mail'
+import type {
+	MailAccount,
+	MailDomain,
+	MailLimits,
+	MailTenant,
+} from '@/types/mail'
 
 interface Props {
 	tenant: MailTenant
 	domains: MailDomain[]
+	/** The limits of the tenant, once its profile has loaded. */
+	limits?: MailLimits | null
 	canManage: boolean
 	/** False while another tab is shown. The accounts load when it first turns true. */
 	active: boolean
@@ -54,7 +61,7 @@ const columns = computed<ListViewColumn<MailAccount>[]>(() => [
 	{
 		key: 'sent',
 		label: __('Sent today'),
-		width: '8rem',
+		width: '10rem',
 		align: 'end',
 		class: 'max-md:hidden',
 	},
@@ -81,6 +88,13 @@ const storage = (account: MailAccount): string => {
 	return account.disk_quota_gb
 		? __('{0} of {1} GB', [used, account.disk_quota_gb])
 		: used
+}
+
+const sent = (account: MailAccount): string => {
+	const count = (account.send_usage?.day ?? 0).toLocaleString()
+	return account.daily_send_limit
+		? __('{0} of {1}', [count, account.daily_send_limit.toLocaleString()])
+		: count
 }
 
 const emptyState = computed(() => ({
@@ -172,15 +186,14 @@ defineExpose({
 		</template>
 
 		<template #sent="{ row }">
-			<span class="tabular-nums">
-				{{ (row.send_usage?.day ?? 0).toLocaleString() }}
-			</span>
+			<span class="tabular-nums">{{ sent(row) }}</span>
 		</template>
 	</ListView>
 
 	<CreateAccountDialog
 		v-model="createOpen"
 		:domains="activeDomains"
+		:limits="limits"
 		:create="createAccount"
 		@created="openAccount"
 	/>

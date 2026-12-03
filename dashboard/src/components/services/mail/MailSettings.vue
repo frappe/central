@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { Button } from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { Button, ErrorMessage } from 'frappe-ui'
+import { computed, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
 import UsageCard from '@/components/common/UsageCard.vue'
 import MailClientSettings from '@/components/services/mail/MailClientSettings.vue'
+import SendLimitSelect from '@/components/services/mail/SendLimitSelect.vue'
 import { mailRegionLabel, useMail } from '@/composables/useMail'
+import { canSetSendLimits } from '@/composables/useMailTenant'
 import { formatBytes } from '@/lib/bytes'
-import { getErrorMessage } from '@/lib/feedback'
+import { getErrorMessage, successToast } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { MailTenant, MailTenantProfile } from '@/types/mail'
 
@@ -15,6 +17,7 @@ interface Props {
 	tenant: MailTenant
 	profile?: MailTenantProfile | null
 	canManage: boolean
+	setDefaultSendLimit: (limit: number) => Promise<void>
 }
 
 const props = defineProps<Props>()
@@ -59,6 +62,34 @@ const meters = computed(() => {
 	]
 })
 
+const limits = computed(() => props.profile?.limits)
+const canSetSendLimit = computed(() => canSetSendLimits(limits.value))
+
+const defaultSendLimit = ref<number | null>(null)
+watch(
+	() => limits.value?.default_daily_send_limit,
+	(limit) => (defaultSendLimit.value = limit ?? null),
+	{ immediate: true },
+)
+
+const savingSendLimit = ref(false)
+const sendLimitError = ref('')
+
+const saveDefaultSendLimit = async (): Promise<void> => {
+	if (defaultSendLimit.value === null) return
+
+	savingSendLimit.value = true
+	sendLimitError.value = ''
+	try {
+		await props.setDefaultSendLimit(defaultSendLimit.value)
+		successToast(__('Default send limit saved'))
+	} catch (e) {
+		sendLimitError.value = getErrorMessage(e, __('Try again in a moment.'))
+	} finally {
+		savingSendLimit.value = false
+	}
+}
+
 const regionName = computed(() => mailRegionLabel(props.tenant.mail_region))
 
 const turnOffTarget = ref<MailTenant | null>(null)
@@ -102,6 +133,39 @@ const turnOff = async (target: MailTenant): Promise<void> => {
 			<div class="grid gap-3 md:grid-cols-3 md:gap-4">
 				<UsageCard v-for="meter in meters" :key="meter.label" v-bind="meter" />
 			</div>
+		</SettingsSection>
+
+		<SettingsSection
+			v-if="canSetSendLimit"
+			:title="__('Default send limit')"
+			:help="__('Recipients in one day, for a new account')"
+			:description="__('The most recipients a new account can send to in one day. The accounts you have keep their limit. Change the limit of one account in its settings.')"
+		>
+			<form
+				class="flex items-start gap-2"
+				@submit.prevent="saveDefaultSendLimit"
+			>
+				<div class="min-w-0">
+					<SendLimitSelect
+						v-model="defaultSendLimit"
+						:limits="limits!.send_limits"
+						:aria-label="__('Default send limit')"
+						:disabled="!canManage || savingSendLimit"
+					/>
+					<ErrorMessage
+						v-if="sendLimitError"
+						class="mt-2"
+						:message="sendLimitError"
+					/>
+				</div>
+				<Button
+					v-if="canManage"
+					type="submit"
+					:label="__('Save')"
+					:loading="savingSendLimit"
+					:disabled="defaultSendLimit === limits!.default_daily_send_limit"
+				/>
+			</form>
 		</SettingsSection>
 
 		<SettingsSection

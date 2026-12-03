@@ -144,6 +144,7 @@ export const API = {
 	enableMail: 'central.services.api.mail.enable_mail',
 	disableMail: 'central.services.api.mail.disable_mail',
 	mailTenant: 'central.services.api.mail.get_tenant',
+	updateMailTenant: 'central.services.api.mail.update_tenant',
 	mailActivity: 'central.services.api.mail.get_activity',
 	mailDomains: 'central.services.api.mail.list_domains',
 	checkMailDomain: 'central.services.api.mail.check_domain',

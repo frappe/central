@@ -8,7 +8,7 @@ import MailDomains from '@/components/services/mail/MailDomains.vue'
 import MailSettings from '@/components/services/mail/MailSettings.vue'
 import MailSummary from '@/components/services/mail/MailSummary.vue'
 import { useMailDomains } from '@/composables/useMailDomains'
-import { useMailTenant } from '@/composables/useMailTenant'
+import { useMailActivity, useMailTenant } from '@/composables/useMailTenant'
 import { __ } from '@/lib/translate'
 import type { MailTenant } from '@/types/mail'
 
@@ -23,8 +23,14 @@ const props = defineProps<Props>()
 const route = useRoute()
 const router = useRouter()
 
-const { profile, profileLoading, profileError, reloadProfile, activity } =
-	useMailTenant(props.tenant.name)
+const {
+	profile,
+	profileLoading,
+	profileError,
+	reloadProfile,
+	setDefaultSendLimit,
+} = useMailTenant(props.tenant.name)
+const { activity } = useMailActivity(props.tenant.name)
 const {
 	domains,
 	loading: domainsLoading,
@@ -100,6 +106,7 @@ const openDomain = (domain: string): void => {
 			ref="accounts"
 			:tenant="tenant"
 			:domains="domains"
+			:limits="profile?.limits"
 			:can-manage="canManage"
 			:active="tab === 'accounts'"
 		/>
@@ -109,6 +116,7 @@ const openDomain = (domain: string): void => {
 		:tenant="tenant"
 		:profile="profile"
 		:can-manage="canManage"
+		:set-default-send-limit="setDefaultSendLimit"
 	/>
 
 	<AddDomainDialog

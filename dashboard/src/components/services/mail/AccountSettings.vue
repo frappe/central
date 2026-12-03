@@ -3,13 +3,17 @@ import { Button, ErrorMessage, TextInput } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
+import SendLimitSelect from '@/components/services/mail/SendLimitSelect.vue'
 import type { MailAccountChanges } from '@/composables/useMailAccounts'
+import { canSetSendLimits } from '@/composables/useMailTenant'
 import { getErrorMessage, reportError, successToast } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
-import type { MailAccount } from '@/types/mail'
+import type { MailAccount, MailLimits } from '@/types/mail'
 
 interface Props {
 	account: MailAccount
+	/** The limits of the tenant, once its profile has loaded. */
+	limits?: MailLimits | null
 	canManage: boolean
 	update: (changes: MailAccountChanges) => Promise<void>
 	remove: () => Promise<void>
@@ -20,19 +24,29 @@ const emit = defineEmits<{ deleted: [] }>()
 
 const displayName = ref('')
 const quota = ref('')
+const sendLimit = ref<number | null>(null)
 watch(
 	() => props.account,
 	(account) => {
 		displayName.value = account.display_name ?? ''
 		quota.value = account.disk_quota_gb ? String(account.disk_quota_gb) : ''
+		sendLimit.value = account.daily_send_limit
 	},
 	{ immediate: true },
+)
+
+const canSetSendLimit = computed(() => canSetSendLimits(props.limits))
+const isSendLimitChanged = computed(
+	() =>
+		sendLimit.value !== null &&
+		sendLimit.value !== props.account.daily_send_limit,
 )
 
 const isChanged = computed(
 	() =>
 		displayName.value.trim() !== (props.account.display_name ?? '') ||
-		(Number(quota.value) || 0) !== (props.account.disk_quota_gb ?? 0),
+		(Number(quota.value) || 0) !== (props.account.disk_quota_gb ?? 0) ||
+		isSendLimitChanged.value,
 )
 
 const saving = ref(false)
@@ -46,6 +60,7 @@ const save = async (): Promise<void> => {
 		await props.update({
 			display_name: displayName.value.trim(),
 			disk_quota_gb: Number(quota.value) || 0,
+			daily_send_limit: isSendLimitChanged.value ? sendLimit.value! : undefined,
 		})
 		successToast(__('Account saved'))
 	} catch (e) {
@@ -109,7 +124,7 @@ const remove = async (): Promise<void> => {
 <template>
 	<SettingsSection
 		:title="__('Details')"
-		:description="__('The name on mail from this account, and the most mail it can store.')"
+		:description="__('The name on mail from this account, the most mail it can store, and the most it can send in one day.')"
 	>
 		<form class="space-y-4" @submit.prevent="save">
 			<div class="grid gap-4 md:grid-cols-2">
@@ -126,6 +141,14 @@ const remove = async (): Promise<void> => {
 					step="1"
 					:label="__('Storage limit (GB)')"
 					:description="__('Leave empty for no limit.')"
+					:disabled="!canManage || saving"
+				/>
+				<SendLimitSelect
+					v-if="canSetSendLimit"
+					v-model="sendLimit"
+					:limits="limits!.send_limits"
+					:label="__('Daily send limit')"
+					:description="__('The most recipients the account can send to in one day. A change applies at once.')"
 					:disabled="!canManage || saving"
 				/>
 			</div>

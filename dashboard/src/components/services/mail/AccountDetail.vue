@@ -10,6 +10,7 @@ import MailDetailHeader from '@/components/services/mail/MailDetailHeader.vue'
 import { useBreadcrumbs } from '@/composables/useBreadcrumbs'
 import { mailRegionLabel } from '@/composables/useMail'
 import { useMailAccount } from '@/composables/useMailAccounts'
+import { useMailTenant } from '@/composables/useMailTenant'
 import { formatBytes } from '@/lib/bytes'
 import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
@@ -48,12 +49,14 @@ const {
 	createCredential,
 	revokeCredential,
 } = useMailAccount(props.tenant.name, props.email)
+const { profile } = useMailTenant(props.tenant.name)
 
 const facts = computed(() => {
 	const current = account.value
 	if (!current) return []
 
 	const used = formatBytes(current.used_disk_bytes ?? 0)
+	const sent = (current.send_usage?.day ?? 0).toLocaleString()
 
 	return [
 		...(current.display_name
@@ -71,9 +74,12 @@ const facts = computed(() => {
 		},
 		{
 			icon: 'lucide-send',
-			label: __('{0} sent today', [
-				(current.send_usage?.day ?? 0).toLocaleString(),
-			]),
+			label: current.daily_send_limit
+				? __('{0} of {1} sent today', [
+						sent,
+						current.daily_send_limit.toLocaleString(),
+					])
+				: __('{0} sent today', [sent]),
 		},
 	]
 })
@@ -125,6 +131,7 @@ const minted = ref<MintedMailCredential | null>(null)
 
 			<AccountSettings
 				:account="account"
+				:limits="profile?.limits"
 				:can-manage="canManage"
 				:update="updateAccount"
 				:remove="deleteAccount"

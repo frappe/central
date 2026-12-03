@@ -21,11 +21,13 @@ export interface NewMailAccount {
 	email: string
 	display_name?: string
 	disk_quota_gb?: number
+	daily_send_limit?: number
 }
 
 export interface MailAccountChanges {
 	display_name?: string
 	disk_quota_gb?: number
+	daily_send_limit?: number
 	enabled?: boolean
 }
 

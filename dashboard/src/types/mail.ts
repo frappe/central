@@ -28,6 +28,12 @@ export interface MailLimits {
 	max_domains: number | null
 	max_accounts: number | null
 	max_disk_gb: number | null
+	/** The daily send limit a new account starts with, in recipients. Null until the tenant has a mail server. */
+	default_daily_send_limit: number | null
+	/** The daily send limits an account can take. */
+	send_limits: number[]
+	/** True when the team can set the send limit of an account and the default. */
+	custom_send_limits: boolean
 }
 
 export interface MailUsage {
@@ -124,6 +130,7 @@ export interface MailAccount {
 	disk_quota_gb: number | null
 	used_disk_bytes: number | null
 	send_usage?: { day: number; month: number }
+	/** The most recipients the account can send to in one UTC day. */
 	daily_send_limit: number | null
 	created_at: string
 }

@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { Alert, Button, Dialog, Select, TextInput } from 'frappe-ui'
 import { computed, ref } from 'vue'
+import SendLimitSelect from '@/components/services/mail/SendLimitSelect.vue'
 import type { NewMailAccount } from '@/composables/useMailAccounts'
+import { canSetSendLimits } from '@/composables/useMailTenant'
 import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
-import type { MailAccount } from '@/types/mail'
+import type { MailAccount, MailLimits } from '@/types/mail'
 
 interface Props {
 	/** The active domains an account can be created on. */
 	domains: string[]
+	/** The limits of the tenant, once its profile has loaded. */
+	limits?: MailLimits | null
 	create: (account: NewMailAccount) => Promise<MailAccount>
 }
 
@@ -20,6 +24,7 @@ const localPart = ref('')
 const pickedDomain = ref('')
 const displayName = ref('')
 const quota = ref('')
+const pickedSendLimit = ref<number | null>(null)
 const creating = ref(false)
 const error = ref('')
 
@@ -31,11 +36,20 @@ const domainOptions = computed(() =>
 	props.domains.map((name) => ({ label: `@${name}`, value: name })),
 )
 
+// Without a picked limit, Mailroom gives the account the default of the tenant.
+const canSetSendLimit = computed(() => canSetSendLimits(props.limits))
+const sendLimit = computed({
+	get: () =>
+		pickedSendLimit.value ?? props.limits?.default_daily_send_limit ?? null,
+	set: (value: number | null) => (pickedSendLimit.value = value),
+})
+
 const reset = (): void => {
 	localPart.value = ''
 	pickedDomain.value = ''
 	displayName.value = ''
 	quota.value = ''
+	pickedSendLimit.value = null
 	error.value = ''
 }
 
@@ -49,6 +63,7 @@ const create = async (): Promise<void> => {
 			email: `${localPart.value.trim().toLowerCase()}@${domain.value}`,
 			display_name: displayName.value.trim() || undefined,
 			disk_quota_gb: Number(quota.value) || undefined,
+			daily_send_limit: pickedSendLimit.value ?? undefined,
 		})
 		emit('created', account.email)
 		open.value = false
@@ -120,6 +135,15 @@ const errorTitle = __("Couldn't create the account")
 				step="1"
 				:label="__('Storage limit (GB)')"
 				:description="__('Leave empty for no limit.')"
+				:disabled="creating"
+			/>
+
+			<SendLimitSelect
+				v-if="canSetSendLimit"
+				v-model="sendLimit"
+				:limits="limits!.send_limits"
+				:label="__('Daily send limit')"
+				:description="__('The most recipients the account can send to in one day.')"
 				:disabled="creating"
 			/>
 
