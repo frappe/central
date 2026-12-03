@@ -256,7 +256,7 @@ Central uses two credentials, with two clients in `central/integrations/mailroom
 | `tenant.ping` | To read the limits and the usage of a tenant, and before a Team turns mail off. |
 | `tenant.update_tenant_profile` | When a member sets the daily send limit or the storage limit that a new account starts with. |
 | `tenant.get_mail_activity` | To show the mail that the tenant sent and received on each day. |
-| `mail.domains.*`, `mail.accounts.*` | When a member reads or changes a domain, an account, an app password, or an API key on the Mail page. |
+| `mail.domains.*`, `mail.accounts.*` | When a member reads or changes a domain, an account, an alias, an app password, or an API key on the Mail page. |
 
 Central does not store domains, accounts, or credentials. Each route in `central/services/api/mail.py` checks `mail:view` or `mail:manage`, finds the Team's tenant, and calls Mailroom as that tenant. A tenant of another Team is not found.
 

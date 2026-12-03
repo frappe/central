@@ -150,6 +150,20 @@ Click the account. Under **Details**, change the **Name**, the **Storage limit (
 A deleted account loses all its mail, its app passwords, and its API keys. You cannot undo a delete.
 :::
 
+## Add an alias to an account
+
+An alias is one more address for an account, such as `sales@example.com` for `jane@example.com`. Mail that is sent to an alias arrives in the mailbox of the account. An account can have 100 aliases.
+
+1. Click the account. Under **Aliases**, click **Add alias**.
+2. Type the **Alias** and select the domain. You can select the domain of the account or a domain that is **Active**.
+3. Click **Add alias**.
+
+An address can be an account or an alias only one time. You cannot add an address that is taken.
+
+To remove an alias, click **Remove** next to it, then confirm. Mail that is sent to a removed alias does not arrive in the mailbox.
+
+An alias that shows **Off** was turned off through the Mailroom API. It receives no mail. To use the address again, remove the alias and add it again.
+
 ## Limit the mail that an account sends
 
 The daily send limit of an account is the largest number of recipients that the account can send to in one day. A message to 5 recipients counts as 5. The day starts at 00:00 UTC. When the account is at its limit, the mail server refuses more recipients until the next day.

@@ -17,7 +17,7 @@ A Team can turn mail on only in a mail region that Mailroom lists. To offer or t
 
 ## Access
 
-`mail:view` reads the tenants of the Team and what they hold. `mail:manage` turns mail on and off and changes domains, accounts, send limits, app passwords, and API keys. The Owner and Admin system roles have `mail:manage`. All 5 system roles have `mail:view`. A Developer does not have `mail:manage`, because an app password or an API key reads the mail of its account.
+`mail:view` reads the tenants of the Team and what they hold. `mail:manage` turns mail on and off and changes domains, accounts, aliases, send limits, app passwords, and API keys. The Owner and Admin system roles have `mail:manage`. All 5 system roles have `mail:view`. A Developer does not have `mail:manage`, because an app password or an API key reads the mail of its account.
 
 The DocType is open to System Manager only, because it holds a secret. The console routes in `central/services/api/mail.py` check the capability, and then read the record on a system path. A team with a server on a free trial cannot turn mail on.
 
