@@ -45,7 +45,7 @@ The page of the domain lists the records under **DNS records**, in two groups.
 | **Required** | These records let other mail servers trust mail from your domain. The domain takes mail only when all of them are found. |
 | **Optional** | These records receive mail, report on its delivery, and help mail apps find the servers. |
 
-Each group shows how many of its records are found. The required group and **Inbound Mail Routing** are open. Click the name of another optional group to see its records.
+Each group shows how many of its records are found. The required group is open. Click the name of an optional group to see its records.
 
 1. Add each record at your DNS provider. Use the copy button on a row to copy its name or its value. An MX record shows its priority, and an SRV record shows its priority, weight, and port.
 2. Click **Check now**. Each record shows **Found** or **Not found**.

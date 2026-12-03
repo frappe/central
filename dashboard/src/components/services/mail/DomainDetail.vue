@@ -64,16 +64,13 @@ const status = computed(() => {
 		: { theme: 'amber' as const, label: __('Waiting for DNS') }
 })
 
-// An optional group starts closed, so the page leads with what the domain needs. The group
-// that receives mail starts open, because most domains publish it.
-const OPEN_OPTIONAL_GROUPS = ['routing_records']
-
 const groups = computed(() =>
 	recordGroups.value
 		.map((group) => ({
 			group,
 			records: records.value.filter((record) => record.group === group.key),
-			startOpen: group.is_mandatory || OPEN_OPTIONAL_GROUPS.includes(group.key),
+			// Only what the domain needs starts open.
+			startOpen: group.is_mandatory,
 		}))
 		.filter((item) => item.records.length),
 )
