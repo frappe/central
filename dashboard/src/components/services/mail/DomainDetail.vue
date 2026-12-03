@@ -2,9 +2,9 @@
 import { Alert, Badge, Button, Skeleton } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import DnsRecordsTable from '@/components/common/DnsRecordsTable.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
+import DnsRecordGroup from '@/components/services/mail/DnsRecordGroup.vue'
 import DomainSettings from '@/components/services/mail/DomainSettings.vue'
 import MailDetailHeader from '@/components/services/mail/MailDetailHeader.vue'
 import { useBreadcrumbs } from '@/composables/useBreadcrumbs'
@@ -64,13 +64,18 @@ const status = computed(() => {
 		: { theme: 'amber' as const, label: __('Waiting for DNS') }
 })
 
+// An optional group starts closed, so the page leads with what the domain needs. The group
+// that receives mail starts open, because most domains publish it.
+const OPEN_OPTIONAL_GROUPS = ['routing_records']
+
 const groups = computed(() =>
 	recordGroups.value
 		.map((group) => ({
-			...group,
+			group,
 			records: records.value.filter((record) => record.group === group.key),
+			startOpen: group.is_mandatory || OPEN_OPTIONAL_GROUPS.includes(group.key),
 		}))
-		.filter((group) => group.records.length),
+		.filter((item) => item.records.length),
 )
 
 const checking = ref(false)
@@ -138,7 +143,7 @@ const checkErrorTitle = __("Couldn't check the DNS records")
 			<SettingsSection
 				:title="__('DNS records')"
 				:help="__('Records to publish at your DNS provider')"
-				:description="__('The required records let other mail servers trust mail from this domain. The others receive mail and report on its delivery.')"
+				:description="__('The required records let other mail servers trust mail from this domain. The optional ones receive mail, report on its delivery, and help mail apps set themselves up.')"
 			>
 				<template v-if="canManage && domain.enabled" #actions>
 					<Button
@@ -163,22 +168,13 @@ const checkErrorTitle = __("Couldn't check the DNS records")
 					{{ checkNote }}
 				</p>
 
-				<section v-for="group in groups" :key="group.key" class="space-y-3">
-					<div class="space-y-1">
-						<h3 class="flex items-center gap-2 text-sm-medium text-ink-gray-8">
-							{{ group.label }}
-							<Badge
-								:theme="group.is_mandatory ? 'blue' : 'gray'"
-								:label="group.is_mandatory ? __('Required') : __('Optional')"
-							/>
-						</h3>
-						<p v-if="group.description" class="text-p-sm text-ink-gray-6">
-							{{ group.description }}
-						</p>
-					</div>
-
-					<DnsRecordsTable :records="group.records" :caption="group.label" />
-				</section>
+				<DnsRecordGroup
+					v-for="item in groups"
+					:key="item.group.key"
+					:group="item.group"
+					:records="item.records"
+					:start-open="item.startOpen"
+				/>
 			</SettingsSection>
 
 			<DomainSettings

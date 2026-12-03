@@ -8,7 +8,11 @@ export interface DnsRecord {
 	/** The name to enter at the DNS provider, such as `@` or `_dmarc`. */
 	host: string
 	value: string
+	/** Read for an MX and an SRV record. */
 	priority?: number | null
+	/** Read for an SRV record. */
+	weight?: number | null
+	port?: number | null
 	/** Leave out when the record has no state to show. */
 	is_verified?: boolean
 }
@@ -20,6 +24,18 @@ interface Props {
 }
 
 defineProps<Props>()
+
+/** The numbers a provider asks for beside the value. Other record types have none. */
+const details = (record: DnsRecord): string => {
+	if (record.type === 'MX') return __('Priority {0}', [record.priority ?? 0])
+	if (record.type === 'SRV')
+		return __('Priority {0}, weight {1}, port {2}', [
+			record.priority ?? 0,
+			record.weight ?? 0,
+			record.port ?? 0,
+		])
+	return ''
+}
 </script>
 
 <template>
@@ -67,8 +83,8 @@ defineProps<Props>()
 							:value="record.value"
 							:label="__('Value')"
 						/>
-						<p v-if="record.priority != null" class="text-xs text-ink-gray-5">
-							{{ __('Priority {0}', [record.priority]) }}
+						<p v-if="details(record)" class="text-xs text-ink-gray-5">
+							{{ details(record) }}
 						</p>
 					</td>
 					<td

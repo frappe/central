@@ -73,7 +73,10 @@ export interface MailDnsRecord {
 	host: string
 	fqdn: string
 	value: string
+	/** Mailroom sends 0 for a record type that has none. */
 	priority: number | null
+	weight: number | null
+	port: number | null
 	ttl: number | null
 	is_mandatory: boolean
 	is_verified: boolean
