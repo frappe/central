@@ -489,8 +489,7 @@ class TestWhereAMethodSaysItCameFrom(IntegrationTestCase):
 		self.assertEqual(self._add(after_decline=True).fallback_reason, "Stripe Decline")
 
 	def test_a_claim_with_no_terminal_decline_records_no_reason(self):
-		"""Stripe refused nothing: no attempt, a timeout, a mandate the customer revoked,
-		or a card that Razorpay declined."""
+		"""Stripe refused nothing: no attempt, a timeout, a revoked mandate, or a Razorpay decline."""
 		for gateway, failure_code in (
 			("Stripe", None),
 			("Stripe", "gateway_timeout"),
