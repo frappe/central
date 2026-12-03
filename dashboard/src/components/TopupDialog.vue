@@ -10,9 +10,7 @@ import {
 } from 'frappe-ui'
 import { computed, nextTick, type Ref, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
-import PaymentNetworkMark, {
-	type PaymentNetwork,
-} from '@/components/PaymentNetworkMark.vue'
+import PaymentNetworkMark from '@/components/PaymentNetworkMark.vue'
 import { useSession } from '@/composables/useSession'
 import { useTopup } from '@/composables/useTopup'
 import { getErrorMessage } from '@/lib/feedback'
@@ -24,10 +22,11 @@ import type { PaymentInstrument } from '@/types/billing'
 //
 // This is the **recharge** surface (ADR 0023), which is not the same list as saving
 // a method for auto-pay: netbanking can top up a wallet but cannot be saved. The
-// customer picks the instrument and that decides the rail, so a card reaches Stripe
-// even though Razorpay owns the INR default. Stripe collects the card in an embedded
-// Element right here; Razorpay collects in its hosted sheet; PayPal renders its
-// Buttons in a second phase. The wallet is credited only after the gateway confirms.
+// customer picks the instrument and that decides the rail: an INR card goes to
+// Razorpay and a USD card to Stripe (ADR 0029). Stripe collects the card in an
+// embedded Element right here; Razorpay collects in its hosted sheet, limited to the
+// tapped method; PayPal renders its Buttons in a second phase. The wallet is
+// credited only after the gateway confirms.
 // `instrument` is set when the caller already knows what the customer is paying
 // with — the Amex/Diners route says so by arriving here at all. Asking again is
 // the whole reason that route felt broken, so the picker is skipped and the
@@ -95,16 +94,9 @@ const chosenLabel = computed(
 )
 const icons: Record<string, string> = {
 	Card: 'lucide-credit-card',
-	'RuPay Card': 'lucide-credit-card',
 	UPI: 'lucide-smartphone',
 	Netbanking: 'lucide-landmark',
 }
-const marks: Record<string, PaymentNetwork[]> = {
-	Card: ['visa', 'mastercard'],
-	'RuPay Card': ['rupay', 'diners'],
-	UPI: ['upi'],
-}
-
 // Payment rail. INR always uses the Razorpay sheet; international currencies use a
 // card (Stripe Element). PayPal (directly settled, ADR 0007) is temporarily hidden
 // — its gateway + Buttons plumbing is kept intact (useTopup.mountPayPal) so it can
@@ -367,7 +359,7 @@ const topUpWalletErrorTitle = __("Couldn't top up your wallet")
 							<span class="flex items-center gap-2.5">
 								{{ tile.label }}
 								<PaymentNetworkMark
-									v-for="mark in marks[tile.instrument] ?? []"
+									v-for="mark in tile.networks"
 									:key="mark"
 									:network="mark"
 								/>
