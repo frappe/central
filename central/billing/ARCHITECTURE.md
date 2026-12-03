@@ -725,7 +725,7 @@ platform.sync.record_meter_rollups  (Central writes the runtime it bills)
 
 Usage months (ADR 0028, #207): every writer stores a line in the day slot of its Usage Month
   → one row per service, subject, meter, dimension, month and subscription, d01 to d31, bit masks
-    (filled, billed, written off, estimated, open, unreported) and a JSON slot per day: source (Pushed, Read By
+    (filled, billed, written off, estimated, open, unreported, underived) and a JSON slot per day: source (Pushed, Read By
     Central, Estimated, Segment), the Usage Report or Usage Segment that set it, as_of, landed_at, the bundle, the invoice
   → usage_month.write_lines locks the batch's rows in name order; a lock refused under snapshot
     isolation returns the whole batch as conflicts, which the service sends again; the refusal
@@ -790,7 +790,10 @@ Usage months (ADR 0028, #207): every writer stores a line in the day slot of its
   → usage_recount rates one row per subscription, resource type, dimension and month (the
     rated row, counted_at set) from the open day slots; invoicing reads rated rows and Usage
     Rollup rows; stamp_invoice stamps the rated row and each counted slot
-  → Central's own reads and estimates keep their lines as a Usage Report of their own
+  → Central's own reads and estimates keep their lines as a Usage Report of their own; each line
+    carries its evidence: a storage read names what Cargo answered (read cargo.bucket_usage, at,
+    used_bytes), a Grove read its landing window, requests, tokens and the SHA-256 of Grove's
+    model entry (read grove.usage), and an estimate the day and report it copied
 
 AI (ADR 0027): grove_bridge.read_ai_usage (hourly) → day slot per team, model, landing day (USD)
   → usage_recount → one rated Usage Month per subscription, month and model, at
@@ -914,6 +917,35 @@ Pushed usage (ADR 0026, #204): a service signs a report to api.metering.report
     be ahead) and a day written by another worker at the same time; the service sends these
     again. It is false for a malformed line, an unknown meter and a bad value, dimension, amount,
     currency or day format; the service never sends these again
+  → each line may carry `evidence`, how the service worked out its value (ADR 0028, #209). It
+    stays only in the kept body, never in the slot. service_reports.evidence_of keeps it as the
+    day's derivation when it is an object with an integer `v` from 1 to 99, at most 8 KB as
+    canonical JSON, and every key its Service Meter names in `evidence_keys` (storage: peak,
+    peak_at, readings; ai: requests, records, pricings; `v` is always required). Missing or
+    malformed evidence never refuses a line: the value is stored and the reply's `underived`
+    counts the stored lines without a derivation
+  → the derivation verdict is made once, on receipt, by usage_month.has_derivation: the line has
+    checked evidence, Central's own evidence (a read, an estimate, or a folded Usage Day as
+    {"v": 1, "folded": name}), or a segment. MonthRow._set_value keeps it in the day's
+    `underived` bit; _add_correction keeps it in the correction's `derived` check. A later change
+    to `evidence_keys` never changes a stored verdict, so a dispute answer stays the same
+  → usage_evidence.DayEvidence.of(month row, day) answers a dispute (operators:
+    api/admin/revenue.get_usage_day_evidence) in the shape its DayAnswer TypedDict states: the
+    day's value and source, `derived` (the stored verdict), the report that set it (name, kind,
+    sha256, whether its body is kept, intact and validly signed), the body's line for the day,
+    and `derivation` tagged by kind: Evidence (with the line's evidence), Segment (with the
+    segment), Migrated (a folded day), Unrecorded (derived, but the kept body shows no
+    evidence) or None (arrived without a derivation); then the same for each correction of the
+    day. It never checks evidence again. A day or correction stored before the verdict was kept
+    reads derived with kind Unrecorded (the mark_derived_usage_corrections patch marks existing
+    corrections derived, as count_underived_days_from_now does days). A meter since removed
+    from its Service compares a line's raw value to the stored quantity. Each body is read once
+    per call, and of two lines for the same day the one whose
+    value the day holds (ServiceMeter.quantity_of) is taken
+  → readiness M8 (usage_evidence.check_days_carry_a_derivation): one row per service with
+    `underived` days in months from the start of last month, not pruned: the subjects, the days
+    and up to 5 example subjects. The count_underived_days_from_now patch clears the mask on
+    every existing row, so only days stored after evidence was sent are counted
   → report_subjects.subjects_by_day resolves the subjects once per distinct day in the report
     with bundled_buckets.billed_subjects_of(service, day, names): the service's Team Services
     with a subscription, made by the end of that UTC day; for storage, a server's backup bucket on a day its server billed, with
@@ -1063,6 +1095,7 @@ The team and the signed-in user are counted apart, and either one can lock. A us
 | ERPNext out of sync | `erpnext_sync` (async, never rolls back the invoice; check retry backoff) |
 | A late usage value was not billed | the Usage Month's Corrections tab: Open waits for the next draft (a month below the minimum keeps a higher value Open); Credit Due lowers the bill (readiness M4, an operator issues the credit note); No Charge stayed inside the bundle or allowance and changes nothing; Written Off was a higher value that came more than 90 days after the invoice that billed the day (a lower one is rated at any age), or a value a reissue gave back that a later value replaced (one that keeps its invoice is listed by readiness M7 until an operator bills it by hand and marks it Billed By Hand); Billed names the invoice. A day a reissue gave back is billed with its own value first |
 | Readiness M7 lists a reissued usage correction | a reissue gave back a correction a later Billed or Credited value was rated against (`usage_corrections._release_one`); bill the units the row names by hand, then Mark Billed By Hand on the Usage Month (status Billed By Hand). A row that drops by itself was rated again by a later release (`_unmark_replaced`) and the next draft bills it |
+| Readiness M8 lists a service | its lines came with no `evidence`, or with evidence that `service_reports.evidence_of` refused (not an object, `v` not an integer from 1 to 99, over 8 KB, or a key the Service Meter's `evidence_keys` names is missing). The value still bills. Read one day with `api/admin/revenue.get_usage_day_evidence` to see the line, then fix the sender; a later line with evidence clears the day |
 | A dispute names a day the Usage Month has no value for | is `pruned` set? The month is older than 13 months: its totals and terms stay, the day values and reports are gone. Otherwise readiness M5 lists billed days whose report is missing, M6 a report whose body no longer matches its hash |
 | A server's public IPv4 is not on the invoice | readiness M3; is there a Usage Segment for the server (`subject` = server name) held that day, and is its meter's aggregation State? Was the address held at a moment the server's subscription was billed (a trial, a day paused throughout, or an address attached after the pause bills nothing)? Is the day before `Service.bill_from`? The draft writes the days itself (`usage_segments.project_team`, for the subjects of the team's segments and the servers of its subscriptions, so a server moved to the team counts); the `network` Usage Month slot names the segment |
 | A public IPv4 bills a day the customer says it was released | the server's Usage Segments: who opened and closed each one, the source (State Report, Termination, Operator, Migration), the reference (the region's reported time, or when Central received the report) and when; and the server's Subscription Change rows for the billed stretches. A segment is never edited: close it and open a new one to correct it |
