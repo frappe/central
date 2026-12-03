@@ -144,7 +144,8 @@ class GroveClient:
 		page shows one moment. `spend` in USD: `month_spent`, `capped` (Σ live caps) and
 		`committed` (each live key's cap or its month's spend, whichever is more, plus revoked keys'
 		spend: what a raise is checked against) against `spend_limit`; `limits`, the rate limit rows the team runs under, and `limit_scope`, `Model` or `Key`, how they are counted; `suspended`.
-		`keys`: the team's keys, newest first, masked, each with its cap and this month's spend. `usage`: this month across every key, as `get_usage` answers it."""
+		`keys`: the team's keys, newest first, masked, each with its cap and this month's spend. `usage`: this month across every key, as `get_usage` answers it. `awaiting_first_request`: true
+		until the team's first usage lands at Grove, then never again."""
 		return self.call("grove.api.usage.figures", timeout=timeout, team=team)
 
 	def pull_usage(self, team: str) -> dict:
