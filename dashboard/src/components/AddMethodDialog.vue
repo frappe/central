@@ -9,9 +9,7 @@ import {
 } from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
-import PaymentNetworkMark, {
-	type PaymentNetwork,
-} from '@/components/PaymentNetworkMark.vue'
+import PaymentNetworkMark from '@/components/PaymentNetworkMark.vue'
 import TopupDialog from '@/components/TopupDialog.vue'
 import { useAddPaymentMethod } from '@/composables/useAddPaymentMethod'
 import { useAddStripeCard } from '@/composables/useAddStripeCard'
@@ -100,15 +98,6 @@ function iconFor(tile: PaymentInstrument): string {
 	return tile.instrument === 'UPI Autopay'
 		? 'lucide-smartphone'
 		: 'lucide-credit-card'
-}
-
-// A Razorpay card mandate also takes RuPay (ADR 0029); Stripe takes Visa and Mastercard.
-function marksFor(tile: PaymentInstrument): PaymentNetwork[] {
-	if (tile.instrument === 'UPI Autopay') return ['upi']
-	if (tile.instrument !== 'Card') return []
-	return tile.adapter_key === 'Razorpay'
-		? ['visa', 'mastercard', 'rupay']
-		: ['visa', 'mastercard']
 }
 
 function blockedReason(tile: PaymentInstrument): string | null {
@@ -331,7 +320,7 @@ const addPaymentMethodErrorTitle = __("Couldn't add the payment method")
 								aria-hidden="true"
 							/>
 							<PaymentNetworkMark
-								v-for="mark in marksFor(tile)"
+								v-for="mark in tile.networks"
 								:key="mark"
 								:network="mark"
 							/>
