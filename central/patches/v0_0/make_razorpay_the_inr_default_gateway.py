@@ -12,7 +12,7 @@ def execute() -> None:
 
 	gateway = frappe.get_doc("Payment Gateway", name)
 	row = next((row for row in gateway.currencies if row.currency == "INR"), None)
-	if not (gateway.is_enabled and gateway.credentials_validated_at and row) or row.is_default:
+	if row is None or row.is_default or not (gateway.is_enabled and gateway.credentials_validated_at):
 		return
 
 	row.is_default = 1

@@ -197,7 +197,6 @@ class TestRazorpayBecomesTheInrDefault(GatewayCurrencyTestCase):
 	"""The patch of ADR 0029, run on the gateway setup production had before it."""
 
 	def test_patch_moves_the_inr_default_and_keeps_the_stripe_inr_row(self):
-		from central.billing.payments.charges import _gateway_for_invoice
 		from central.patches.v0_0 import make_razorpay_the_inr_default_gateway
 
 		validated = {"is_enabled": 1, "credentials_validated_at": frappe.utils.now_datetime()}
@@ -207,6 +206,6 @@ class TestRazorpayBecomesTheInrDefault(GatewayCurrencyTestCase):
 		make_razorpay_the_inr_default_gateway.execute()
 
 		# Paying an INR invoice by hand opens a Razorpay order, as the console expects.
-		self.assertEqual(_gateway_for_invoice(frappe._dict(currency="INR")), "Razorpay")
+		self.assertEqual(resolve_gateway_for_currency("INR"), "Razorpay")
 		self.assertEqual(resolve_gateway_for_currency("USD"), "Stripe")
 		self.assertTrue(frappe.db.exists("Payment Gateway Currency", {"parent": "Stripe", "currency": "INR"}))
