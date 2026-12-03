@@ -228,6 +228,15 @@ class MailroomTenantClient(MailroomAPI):
 	def set_account_enabled(self, email: str, enabled: bool) -> dict:
 		return self.call("mail.accounts.set_account_enabled", email=email, enabled=enabled)
 
+	def add_alias(self, email: str, alias: str) -> dict:
+		"""Add one more address that delivers to the account: the account. An alias that the
+		account already has changes nothing."""
+		return self.call("mail.accounts.add_alias", email=email, alias=alias)
+
+	def remove_alias(self, email: str, alias: str) -> dict:
+		"""Remove one alias: the account. An alias that is already gone changes nothing."""
+		return self.call("mail.accounts.remove_alias", email=email, alias=alias)
+
 	def delete_account(self, email: str) -> None:
 		"""Delete the account. An account that is already gone counts as deleted."""
 		try:

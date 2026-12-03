@@ -19,6 +19,7 @@ TENANT_ID = "0199e1a2-3b4c-7d5e-8f60-123456789abc"
 HOSTNAME = "mail.bom.example.test"
 DOMAIN = "acme.example.test"
 EMAIL = f"jane@{DOMAIN}"
+ALIAS = f"j.doe@{DOMAIN}"
 PROFILE = {
 	"tenant": TENANT_ID,
 	"mail_hostname": HOSTNAME,
@@ -243,6 +244,8 @@ class TestMailApi(MailTestCase):
 			lambda: api.delete_domain(self.name, DOMAIN, self.team),
 			lambda: api.create_account(self.name, EMAIL, team=self.team),
 			lambda: api.update_account(self.name, EMAIL, enabled=False, team=self.team),
+			lambda: api.add_alias(self.name, EMAIL, ALIAS, self.team),
+			lambda: api.remove_alias(self.name, EMAIL, ALIAS, self.team),
 			lambda: api.delete_account(self.name, EMAIL, self.team),
 			lambda: api.create_credential(self.name, EMAIL, "app_password", "Phone", team=self.team),
 			lambda: api.delete_credential(self.name, EMAIL, "api_key", "b", self.team),
@@ -279,6 +282,8 @@ class TestMailApi(MailTestCase):
 				"create_app_password": answer({"id": "c", "secret": "minted"}, 201),
 				"list_accounts": answer({"items": [], "total": 0}),
 				"update_account": answer({"email": EMAIL, "daily_send_limit": 250}),
+				"add_alias": answer({"email": EMAIL, "aliases": [{"email": ALIAS}]}),
+				"remove_alias": answer({"email": EMAIL, "aliases": []}),
 				"update_tenant_profile": answer(PROFILE),
 			}
 		)
@@ -319,6 +324,14 @@ class TestMailApi(MailTestCase):
 					"mail.accounts.update_account",
 					{"email": EMAIL, "daily_send_limit": 250, "disable_receiving": False},
 				),
+			),
+			(
+				lambda: api.add_alias(self.name, EMAIL, ALIAS, self.team),
+				("POST", "mail.accounts.add_alias", {"email": EMAIL, "alias": ALIAS}),
+			),
+			(
+				lambda: api.remove_alias(self.name, EMAIL, ALIAS, self.team),
+				("DELETE", "mail.accounts.remove_alias", {"email": EMAIL, "alias": ALIAS}),
 			),
 			(
 				lambda: api.update_tenant(self.name, 500, 5, self.team),

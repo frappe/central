@@ -232,6 +232,23 @@ def update_account(
 @frappe.whitelist(methods=["POST"])
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
+def add_alias(tenant: str, email: str, alias: str, team: str | None = None) -> dict:
+	"""Add an alias, one more address that delivers to the account, and return the account.
+	Mailroom refuses an address that is taken or that is not on a domain of the tenant."""
+	return mail.get_client(team, tenant).add_alias(email, alias)
+
+
+@frappe.whitelist(methods=["POST"])
+@require_capability("mail:manage", MANAGE_DENIED)
+@mail.customer_errors()
+def remove_alias(tenant: str, email: str, alias: str, team: str | None = None) -> dict:
+	"""Remove an alias and return the account. Mail that is sent to the alias then bounces."""
+	return mail.get_client(team, tenant).remove_alias(email, alias)
+
+
+@frappe.whitelist(methods=["POST"])
+@require_capability("mail:manage", MANAGE_DENIED)
+@mail.customer_errors()
 def delete_account(tenant: str, email: str, team: str | None = None) -> dict:
 	"""Delete the account and its mail."""
 	mail.get_client(team, tenant).delete_account(email)
