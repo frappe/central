@@ -434,7 +434,7 @@ class TestWhereAMethodSaysItCameFrom(IntegrationTestCase):
 		frappe.db.delete("Payment Method", {"team": TEAM})
 		frappe.db.set_value("Billing Profile", TEAM, "phone", "9800000000")
 
-	def _failed_attempt(self, failure_code):
+	def _failed_attempt(self, failure_code, gateway="Stripe"):
 		invoice = (
 			frappe.get_doc(
 				{
@@ -463,7 +463,7 @@ class TestWhereAMethodSaysItCameFrom(IntegrationTestCase):
 				"doctype": "Payment Attempt",
 				"invoice": invoice,
 				"team": TEAM,
-				"gateway": "Stripe",
+				"gateway": gateway,
 				"amount": 5000,
 				"currency": "INR",
 				"status": "Initiated",
@@ -489,11 +489,17 @@ class TestWhereAMethodSaysItCameFrom(IntegrationTestCase):
 		self.assertEqual(self._add(after_decline=True).fallback_reason, "Stripe Decline")
 
 	def test_a_claim_with_no_terminal_decline_records_no_reason(self):
-		"""Nothing was refused: no attempt, a timeout, or a mandate the customer revoked."""
-		for failure_code in (None, "gateway_timeout", "india_recurring_payment_mandate_canceled"):
-			with self.subTest(failure_code=failure_code):
+		"""Stripe refused nothing: no attempt, a timeout, a mandate the customer revoked,
+		or a card that Razorpay declined."""
+		for gateway, failure_code in (
+			("Stripe", None),
+			("Stripe", "gateway_timeout"),
+			("Stripe", "india_recurring_payment_mandate_canceled"),
+			("Razorpay", "card_declined"),
+		):
+			with self.subTest(gateway=gateway, failure_code=failure_code):
 				for doctype in ("Payment Method", "Payment Attempt", "Invoice"):
 					frappe.db.delete(doctype, {"team": TEAM})
 				if failure_code:
-					self._failed_attempt(failure_code)
+					self._failed_attempt(failure_code, gateway)
 				self.assertFalse(self._add(after_decline=True).fallback_reason)

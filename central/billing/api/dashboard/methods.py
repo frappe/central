@@ -219,7 +219,7 @@ def _fallback_reason(team: str, after_decline: bool) -> str | None:
 	made. The field feeds the gateway comparison report, so a wrong value there is a
 	wrong answer to which rail authorises better.
 	"""
-	if after_decline and decline.recent_terminal_decline(team):
+	if after_decline and decline.recent_terminal_decline(team, gateway="Stripe"):
 		return "Stripe Decline"
 	return None
 
