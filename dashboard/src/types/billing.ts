@@ -376,6 +376,9 @@ export interface PaymentMethod {
 	mandate_currency?: string | null
 }
 
+/** A card network or payment scheme whose mark a tile shows. */
+export type PaymentNetwork = 'visa' | 'mastercard' | 'rupay' | 'diners' | 'upi'
+
 /** get_payment_method_options — what the team may add, resolved from its currency. */
 /** One tile on a payment surface. The customer picks an instrument and the
  *  instrument picks the gateway (ADR 0029) — we never detect the card network.
@@ -386,6 +389,8 @@ export interface PaymentInstrument {
 	description: string
 	gateway: string
 	adapter_key: 'Stripe' | 'Razorpay' | (string & {})
+	/** The networks the tile's rail accepts, shown as marks on the tile. */
+	networks: PaymentNetwork[]
 	/** Which surface offered it: 'recharge' pays once, 'mandate' is saved. */
 	surface: 'recharge' | 'mandate' | (string & {})
 }

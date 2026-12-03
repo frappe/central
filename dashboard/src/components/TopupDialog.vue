@@ -10,9 +10,7 @@ import {
 } from 'frappe-ui'
 import { computed, nextTick, type Ref, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
-import PaymentNetworkMark, {
-	type PaymentNetwork,
-} from '@/components/PaymentNetworkMark.vue'
+import PaymentNetworkMark from '@/components/PaymentNetworkMark.vue'
 import { useSession } from '@/composables/useSession'
 import { useTopup } from '@/composables/useTopup'
 import { getErrorMessage } from '@/lib/feedback'
@@ -99,15 +97,6 @@ const icons: Record<string, string> = {
 	UPI: 'lucide-smartphone',
 	Netbanking: 'lucide-landmark',
 }
-// A Razorpay card also takes RuPay and Diners (ADR 0029).
-function marksFor(tile: PaymentInstrument): PaymentNetwork[] {
-	if (tile.instrument === 'UPI') return ['upi']
-	if (tile.instrument !== 'Card') return []
-	return tile.adapter_key === 'Razorpay'
-		? ['visa', 'mastercard', 'rupay', 'diners']
-		: ['visa', 'mastercard']
-}
-
 // Payment rail. INR always uses the Razorpay sheet; international currencies use a
 // card (Stripe Element). PayPal (directly settled, ADR 0007) is temporarily hidden
 // — its gateway + Buttons plumbing is kept intact (useTopup.mountPayPal) so it can
@@ -370,7 +359,7 @@ const topUpWalletErrorTitle = __("Couldn't top up your wallet")
 							<span class="flex items-center gap-2.5">
 								{{ tile.label }}
 								<PaymentNetworkMark
-									v-for="mark in marksFor(tile)"
+									v-for="mark in tile.networks"
 									:key="mark"
 									:network="mark"
 								/>
