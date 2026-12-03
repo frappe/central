@@ -5,11 +5,18 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from central.api.support import create_ticket, find_related, get_ticket_options, list_tickets
+from central.api.support import (
+	create_ticket,
+	find_related,
+	get_portal_resources,
+	get_ticket_options,
+	list_tickets,
+)
 from central.iam import clear_grants_cache
 from central.integrations.helpdesk import HelpdeskUnavailable
 from central.support import team_context_line
 from central.tests.test_iam import ensure_user
+from central.tests.test_staff_viewer import ensure_staff_viewer
 from central.tests.utils import ensure_server
 
 SERVER_ISSUE = "Slow performance or high load"
@@ -392,3 +399,52 @@ class TestSupportTickets(SupportTestCase):
 
 		with self.assertRaises(HelpdeskUnavailable):
 			create_ticket(self.team, "server", SERVER_ISSUE, description="It broke.")
+
+
+class TestPortalResources(SupportTestCase):
+	def setUp(self):
+		super().setUp()
+		self.staff = ensure_staff_viewer("support.staff@example.test")
+
+	def _resources_as_staff(self, email: str) -> dict:
+		frappe.set_user(self.staff)
+		return get_portal_resources(email)
+
+	def test_a_customer_cannot_read_another_accounts_resources(self):
+		frappe.set_user(self.owner)
+
+		with self.assertRaises(frappe.PermissionError):
+			get_portal_resources(self.outsider)
+
+	def test_a_member_gets_the_live_servers_and_their_sites_of_every_team(self):
+		terminated = ensure_server(f"support-gone-{self.suffix}", self.team, status="Terminated")
+		self._site("gone", self.team, terminated)
+
+		resources = self._resources_as_staff(self.owner)
+
+		servers = [server["value"] for server in resources["servers"]]
+		self.assertIn({"label": "web-1", "value": self.server}, resources["servers"])
+		self.assertIn(self.foreign_server, servers)
+		self.assertNotIn(terminated, servers)
+		self.assertEqual({site["value"] for site in resources["sites"]}, {self.site, self.foreign_site})
+
+	def test_a_member_scoped_to_one_server_gets_only_that_server_and_its_sites(self):
+		scoped = ensure_user("support.portal.scoped@example.test")
+		second_server = ensure_server(f"support-portal-second-{self.suffix}", self.team, title="web-3")
+		self._site("portal-second", self.team, second_server)
+		self._grant_server(scoped, self.server)
+
+		resources = self._resources_as_staff(scoped)
+
+		self.assertEqual([server["value"] for server in resources["servers"]], [self.server])
+		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
+
+	def test_an_account_outside_every_team_gets_no_resources(self):
+		resources = self._resources_as_staff(self.outsider)
+
+		self.assertEqual(resources, {"has_account": True, "servers": [], "sites": []})
+
+	def test_an_unknown_email_has_no_account(self):
+		resources = self._resources_as_staff("nobody@example.test")
+
+		self.assertFalse(resources["has_account"])
