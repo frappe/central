@@ -21,6 +21,7 @@ from central.billing.api.dashboard._shared import (
 )
 from central.billing.doctype.payment_method.payment_method import without_expired_setups
 from central.billing.payments import decline
+from central.billing.payments.method_replacement import is_replacement_needed
 
 
 @frappe.whitelist()
@@ -34,8 +35,6 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 
 	`needs_replacing` marks a Stripe INR card the team must add again on Razorpay
 	(ADR 0029). The console shows a notice while any row has it."""
-	from central.billing.payments.method_replacement import is_replaced_on_razorpay
-
 	team = _resolve_team(team)
 	currency = _team_currency(team)
 	rows = frappe.get_all(
@@ -61,7 +60,7 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 	listed = without_expired_setups(rows)
 	for row in listed:
 		del row["validated_at"]
-		row["needs_replacing"] = is_replaced_on_razorpay(currency, row.pop("gateway"), row["status"])
+		row["needs_replacing"] = is_replacement_needed(currency, row.pop("gateway"), row["status"])
 	return listed
 
 
