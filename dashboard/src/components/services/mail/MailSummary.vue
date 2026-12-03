@@ -58,7 +58,7 @@ const stats = computed(() => [
 	{ label: __('Sent'), value: total('sent') },
 	{ label: __('Received'), value: total('received') },
 	{ label: __('Failed to send'), value: total('failed') },
-	{ label: __('Marked as spam'), value: total('spam') },
+	{ label: __('Received as spam'), value: total('spam') },
 ])
 
 const seriesConfig = {
