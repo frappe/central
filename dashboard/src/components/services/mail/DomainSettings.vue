@@ -106,7 +106,10 @@ const enableErrorTitle = __("Couldn't enable the domain")
 		:help="__('Mail for an address that no account has')"
 		:description="__('Receives mail sent to an address on this domain that no account has. Without one, that mail is refused.')"
 	>
-		<form class="flex items-start gap-2" @submit.prevent="saveCatchAll">
+		<form
+			class="flex max-w-md items-start gap-2"
+			@submit.prevent="saveCatchAll"
+		>
 			<div class="min-w-0 flex-1">
 				<TextInput
 					v-model="catchAll"
