@@ -280,12 +280,13 @@ class ResourceAction(SystemRecord):
 	def enqueue(self) -> None:
 		from central.integrations.resource_actions import get_job_timeout_seconds
 
-		# A create never waits on a power change, so it must not queue behind the long power waits
-		# of commands, such as the nightly trial stops.
+		# Only a resize and a terminate with a final snapshot hold a worker through a power wait.
+		# Every other action sends once and returns, so it must not queue behind long batch jobs.
+		is_power_wait = self.action == "resize" or self.take_snapshot
 		frappe.enqueue(
 			"central.integrations.resource_actions.process_request",
 			name=self.name,
-			queue="short" if self.action == "create" else "long",
+			queue="long" if is_power_wait else "short",
 			timeout=get_job_timeout_seconds(self.action),
 			enqueue_after_commit=True,
 			job_id=f"resource-action:{self.name}",
@@ -460,6 +461,21 @@ class ResourceAction(SystemRecord):
 			return
 
 		self.enqueue()
+
+	@frappe.whitelist(methods=["POST"])
+	def cancel_request(self) -> None:
+		"""Fail an action that Central has not sent yet, so a stale request never runs later.
+		Atlas is not called, and the queued job finds a finished action and returns."""
+		self.check_permission("write")
+		# The worker locks this row before it moves an action out of Queued, so the two cannot race.
+		frappe.db.get_value(self.doctype, self.name, "status", for_update=True)
+		self.reload()
+		if self.status != "Queued":
+			frappe.throw(_("Only an action that is still Queued can be cancelled."))
+		if self.vm_snapshot:
+			frappe.throw(_("This terminate already stopped the server for its final snapshot."))
+
+		self.set_status("Failed", envelope=build_envelope("ACTION_CANCELLED", action=self.action))
 
 	def onload(self) -> None:
 		# The form shows the error in the operator's language, also when only the code is stored.
