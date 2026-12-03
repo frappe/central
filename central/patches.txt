@@ -148,3 +148,5 @@ central.patches.v0_0.remove_merged_billing_reports
 central.patches.v0_0.remove_suite_site_credentials
 # A plan on an Ended trial keeps its site once the team pays: clear the plans that trials chose before they ended.
 central.patches.v0_0.clear_plans_of_ended_trials
+# Razorpay becomes the default gateway for INR, so a Manual Checkout invoice opens a Razorpay order.
+central.patches.v0_0.make_razorpay_the_inr_default_gateway
