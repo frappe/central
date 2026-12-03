@@ -46,10 +46,13 @@ def is_notice_required(inv, gateway: str | None) -> bool:
 	otherwise the team's own rail.
 
 	It is a property of (gateway, currency), so an Indian mandate on Stripe owes one
-	exactly as a Razorpay one does, and a USD card owes none.
+	exactly as a Razorpay one does, and a USD card owes none. A team with no Active
+	method owes none: no rail will debit it.
 	"""
 	from central.billing.gateways import capabilities
 
+	if not (gateway or frappe.db.exists("Payment Method", {"team": inv.team, "status": "Active"})):
+		return False
 	gateway, currency = (gateway, inv.currency) if gateway else collection_mode.team_rail(inv.team)
 	return bool(gateway and currency and capabilities.requires_predebit_notice(gateway, currency))
 
