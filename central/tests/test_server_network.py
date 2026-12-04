@@ -32,6 +32,7 @@ def creation_request(purpose: str = "base", **options) -> SimpleNamespace:
 		has_public_ipv6=options.get("has_public_ipv6", False),
 		is_firewall_enabled=options.get("is_firewall_enabled", False),
 		user_data=options.get("user_data", ""),
+		plan=options.get("plan"),
 	)
 	return SimpleNamespace(
 		name="action-1",
@@ -102,6 +103,23 @@ class TestCreationNetworkPayload(TestCase):
 		self.assertEqual({key: trial[key] for key in burst}, burst)
 		self.assertNotIn("is_burstable", paid)
 		settings.get_trial_cpu_burst.assert_called_once_with(2000)
+
+	def test_a_burst_plan_server_gets_the_burst_on_atlas(self, _idle) -> None:
+		burst = {"is_burstable": True, "baseline_cpu_millicores": 500, "sliding_window_minutes": 15}
+		plan = Mock(server_cpu_millicores=1000, **{"get_cpu_burst.return_value": burst})
+		settings = Mock()
+
+		with (
+			patch(
+				"frappe.get_cached_doc",
+				side_effect=lambda doctype, *_: plan if doctype == "Plan" else settings,
+			),
+			patch("frappe.get_cached_value", return_value=1.0),
+		):
+			payload = _create_payload(creation_request(plan="burst-plan"))
+
+		self.assertEqual({key: payload[key] for key in burst}, burst)
+		self.assertEqual(payload["cpu_millicores"], 1000)
 
 
 def guest_input(user_data: str) -> CreateServerInput:

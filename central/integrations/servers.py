@@ -38,12 +38,14 @@ ADDRESS_WAIT_SECONDS = 30
 ADDRESS_POLL_SECONDS = 2
 METRICS_CACHE_SECONDS = 60
 MIB = 1024 * 1024
+BURST_OFF_SETTINGS = {"is_burstable": False}
 # A server that leaves its free trial stops sleeping and gets its full CPU at all times.
-TRIAL_END_SETTINGS = {**SLEEP_OFF_SETTINGS, "is_burstable": False}
+TRIAL_END_SETTINGS = {**SLEEP_OFF_SETTINGS, **BURST_OFF_SETTINGS}
 
 
-def observe_server(server: VirtualMachine) -> str:
-	"""Read the owning region and record what it reports about this Team's server."""
+def observe_server(server: VirtualMachine, plan: str | None = None) -> str:
+	"""Read the owning region and record what it reports about this Team's server. A resize passes
+	the `plan` it moves the server to, because billing records the new plan only after the resize."""
 	client = get_client(server)
 	try:
 		remote = client.get_vm(server.atlas_vm_id)
@@ -72,9 +74,10 @@ def observe_server(server: VirtualMachine) -> str:
 	if not all(isinstance(value, dict) for value in (compute, disk, network)):
 		raise AtlasConnectionError(_("Atlas returned incomplete server configuration."))
 
+	cpu_millicores = get_plan_cpu_millicores(compute, plan or server.plan)
 	if any(
 		type(value) is not int or value <= 0
-		for value in (compute.get("cpu_millicores"), compute.get("memory_mib"), disk.get("size_mib"))
+		for value in (cpu_millicores, compute.get("memory_mib"), disk.get("size_mib"))
 	):
 		raise AtlasConnectionError(_("Atlas returned invalid server resource sizes."))
 
@@ -88,7 +91,7 @@ def observe_server(server: VirtualMachine) -> str:
 		{
 			"status": status,
 			"sleep_state": SLEEP_STATE_FROM_REPORT.get(remote.get("sleep_state"), ""),
-			"vcpus": millicores_to_vcpus(compute["cpu_millicores"]),
+			"vcpus": millicores_to_vcpus(cpu_millicores),
 			"memory_megabytes": compute["memory_mib"],
 			"disk_gigabytes": mebibytes_to_gigabytes(disk["size_mib"]),
 			"ipv6_address": network.get("mesh_ipv6"),
@@ -118,6 +121,15 @@ def observe_server(server: VirtualMachine) -> str:
 		)
 
 	return status
+
+
+def get_plan_cpu_millicores(compute: dict, plan: str | None) -> int | None:
+	"""The CPU the server's plan sells. A server on a burst plan runs at its burst on Atlas,
+	but Central records its baseline."""
+	if compute.get("is_burstable") and plan and frappe.get_cached_value("Plan", plan, "burst_vcpus"):
+		return compute.get("baseline_cpu_millicores")
+
+	return compute.get("cpu_millicores")
 
 
 def get_remote_server(server: VirtualMachine) -> dict:
@@ -183,18 +195,20 @@ def set_rescue_mode(server: VirtualMachine, enabled: bool) -> None:
 		)
 
 
-def resize_server(server: VirtualMachine, shape: dict) -> None:
+def resize_server(server: VirtualMachine, shape: dict, plan: str | None = None) -> None:
 	"""Apply a new size on Atlas, then start the server. Safe to repeat: every call sets
 	absolute values. A CPU or memory change stops the server first; a disk-only grow does not.
 	Sleep stays as the owner set it, and ends when the server leaves its trial plan. Deep sleep
-	and coma go off when the new size is too large."""
+	and coma go off when the new size is too large. CPU burst follows the target `plan`."""
 	from central.billing.catalog.trials import is_trial_plan
 
 	client = get_client(server)
 	remote = client.get_vm(server.atlas_vm_id)
 	compute, disk = remote.get("compute") or {}, remote.get("disk") or {}
 
-	cpu_millicores = vcpus_to_millicores(shape["vcpus"])
+	target_plan = frappe.get_cached_doc("Plan", plan) if plan else None
+	burst = target_plan.get_cpu_burst() if target_plan else {}
+	cpu_millicores = target_plan.server_cpu_millicores if burst else vcpus_to_millicores(shape["vcpus"])
 	memory_mib = shape["memory_megabytes"]
 	disk_mib = gigabytes_to_mebibytes(shape["disk_gigabytes"])
 
@@ -215,10 +229,17 @@ def resize_server(server: VirtualMachine, shape: dict) -> None:
 	# is the move off the trial: the server stops sleeping and stops bursting. Otherwise sleep stays, but Atlas
 	# checks the deep sleep and coma size limit against the new size, so those go off first when it is too large.
 	is_offloading = any(compute.get(field) for field in OFFLOAD_OFF_SETTINGS)
-	if is_trial_plan(server.plan) and (is_sleepy or compute.get("is_burstable")):
+	is_burstable = bool(compute.get("is_burstable"))
+	if is_trial_plan(server.plan) and (is_sleepy or is_burstable):
 		client.set_compute_settings(server.atlas_vm_id, TRIAL_END_SETTINGS)
+		is_burstable = False
 	elif is_offloading and not is_offload_allowed(memory_mib, disk_mib):
 		client.set_compute_settings(server.atlas_vm_id, OFFLOAD_OFF_SETTINGS)
+
+	# Atlas refuses a baseline above the CPU, so a shrink below the old baseline drops the burst first.
+	if is_burstable and cpu_millicores < (compute.get("baseline_cpu_millicores") or 0):
+		client.set_compute_settings(server.atlas_vm_id, BURST_OFF_SETTINGS)
+		is_burstable = False
 
 	if is_reshaping:
 		# Atlas refuses to stop a sleeping VM, so wake it first.
@@ -240,8 +261,11 @@ def resize_server(server: VirtualMachine, shape: dict) -> None:
 
 		client.update_disk(server.atlas_vm_id, disk_mib)
 
+	if burst or is_burstable:
+		client.set_compute_settings(server.atlas_vm_id, burst or BURST_OFF_SETTINGS)
+
 	wait_for_power_state(client, server.atlas_vm_id, "start", "running")
-	observe_server(server)
+	observe_server(server, plan)
 
 
 def start_server(server: str) -> None:
