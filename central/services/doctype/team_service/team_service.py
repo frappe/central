@@ -2,13 +2,14 @@
 # For license information, please see license.txt
 
 import datetime
+import re
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
 
 from central.billing.catalog.subscriptions import end_subscription, provision_service_subscription
-from central.integrations.object_storage import ObjectStorageClient, ObjectStorageNotFound
+from central.integrations.object_storage import BucketInteractions, ObjectStorageClient, ObjectStorageNotFound
 from central.services.doctype.deleted_bucket.deleted_bucket import record_deleted_bucket
 from central.services.doctype.service.service import AI_SERVICE, STORAGE_SERVICE
 from central.services.doctype.service_detail.service_detail import ServiceDetail
@@ -30,7 +31,6 @@ class TeamService(Document):
 		external_id: DF.Data | None
 		key_cap_alert_percent: DF.Int
 		region: DF.Link | None
-		secret_access_key: DF.Password | None
 		status: DF.Literal["Active", "Suspended"]
 		subscription: DF.Link | None
 		team: DF.Link
@@ -62,6 +62,7 @@ class TeamService(Document):
 		if not self.bucket_name:
 			frappe.throw(_("A bucket needs a name."))
 		self.validate_bucket_region()
+		self.validate_bucket_name_is_not_reserved()
 		self.validate_bucket_is_unclaimed()
 
 		# Read everything that can refuse first, so a refusal leaves no bucket in Cargo.
@@ -135,8 +136,13 @@ class TeamService(Document):
 		self.save()
 
 	def set_credentials(self, credentials: dict) -> None:
+		"""Keep the access key, which names the key to Cargo. The secret is shown to the user once
+		and never saved: Cargo signs every request Central makes to the bucket."""
 		self.access_key = credentials["access_key"]
-		self.secret_access_key = credentials["secret_access_key"]
+		self.flags.secret_access_key = credentials["secret_access_key"]
+
+	def get_bucket(self) -> BucketInteractions:
+		return BucketInteractions(self.region, self.bucket_name, self.endpoint_url)
 
 	def subscribe_ai(self) -> None:
 		"""Bill the team's AI on the AI plan, once the team has a billing currency."""
@@ -156,6 +162,7 @@ class TeamService(Document):
 			frappe.throw(_("An active service must have a subscription."))
 
 		self.validate_bucket_region()
+		self.validate_bucket_name_is_not_reserved()
 		self.validate_bucket_is_unclaimed()
 		self.validate_one_ai_service()
 		self.external_id = self.bucket_name if self.is_bucket else self.team
@@ -174,39 +181,50 @@ class TeamService(Document):
 		if frappe.db.exists(self.doctype, others):
 			frappe.throw(_("Team {0} already has AI.").format(self.team))
 
+	def validate_bucket_name_is_not_reserved(self) -> None:
+		"""Names in the shape of a server's backup bucket belong to that server, in any region."""
+		if not (self.is_bucket and self.bucket_name):
+			return
+
+		# Older buckets carry the team number and region in their name.
+		if not (self.is_new() or self.has_value_changed("bucket_name")):
+			return
+
+		if re.match(r"\d+-.+-server-", self.bucket_name):
+			frappe.throw(
+				_("Names that start with a team number and a region are reserved. Pick another name.")
+			)
+
 	def validate_bucket_is_unclaimed(self) -> None:
-		"""A readable error ahead of the unique constraint, which is what enforces this.
-		Two records over one bucket would each hold a key the other has rotated away."""
+		"""A readable error ahead of the unique index. Billing reads usage by bucket name alone and
+		each region has its own Cargo, so a name is unique across every team and region."""
 		if not self.bucket_name:
 			return
 
 		duplicate = frappe.db.exists(
 			self.doctype,
 			{
-				"team": self.team,
 				"bucket_name": self.bucket_name,
 				"name": ("!=", self.name or ""),
 			},
 		)
 
 		if duplicate:
-			frappe.throw(
-				_("Team {0} already has a service for bucket {1}.").format(self.team, self.bucket_name)
-			)
+			frappe.throw(_("The bucket name {0} is already taken. Pick another.").format(self.bucket_name))
 
 
-def get_bucket_name(team: str, region: str, name: str) -> str:
-	"""The bucket a team names `name`. Bucket names are shared by every team in a region,
-	so the tenant and region prefix keeps teams apart."""
+def get_server_bucket_name(team: str, region: str, server: str) -> str:
+	"""The backup bucket Central creates for a server. A team's own buckets take the name the team
+	gives them, and `TeamService.validate_bucket_name_is_not_reserved` keeps them out of this shape."""
 	tenant_id = frappe.db.get_value("Team", team, "tenant_id")
 	if not tenant_id:
 		frappe.throw(_("This team has no tenant ID."))
 
-	return bucket_name_for(tenant_id, region, name)
+	return bucket_name_for(tenant_id, region, server)
 
 
 def bucket_name_for(tenant_id: str, region: str, name: str) -> str:
-	"""The bucket name a tenant's `name` takes in a region."""
+	"""The backup bucket name of a tenant's server in a region."""
 	return f"{tenant_id}-{region.casefold()}-{name}"
 
 
@@ -244,9 +262,7 @@ def has_billing_currency(team: str) -> bool:
 
 
 def on_doctype_update():
-	frappe.db.add_unique(
-		"Team Service", ["team", "bucket_name"], constraint_name="unique_team_service_bucket"
-	)
+	frappe.db.add_unique("Team Service", ["bucket_name"], constraint_name="unique_team_service_bucket_name")
 
 
 def billed_subjects(

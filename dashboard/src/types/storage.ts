@@ -57,4 +57,17 @@ export interface BucketObjectPage {
 	objects: BucketObject[]
 	folders: string[]
 	next_offset: string | null
+	/** False when a terminated server never had a backup bucket. */
+	has_bucket?: boolean
+}
+
+/** Which bucket a file browser reads, and the API methods that read it. */
+export interface BucketSource {
+	/** Sent with every call to name the bucket, such as `{ name }` or `{ resource_id }`. */
+	params: Record<string, string>
+	list: string
+	downloadUrl: string
+	remove: string
+	/** Absent where files can only be read and deleted. */
+	uploadUrl?: string
 }

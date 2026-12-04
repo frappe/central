@@ -178,7 +178,7 @@ class TestPilotBootstrapMetadata(IntegrationTestCase):
 			patch(f"{PILOT}.get_telemetry_base_url", return_value=None),
 			patch(f"{PILOT}.ObjectStorageClient.from_region", return_value=cargo),
 			patch(f"{PILOT}.get_storage_endpoint_url", return_value="https://s3.example.test"),
-			patch(f"{PILOT}.get_bucket_name", return_value="7-bundle-test-server-action-1"),
+			patch(f"{PILOT}.get_server_bucket_name", return_value="7-bundle-test-server-action-1"),
 			patch(f"{PILOT}.plan_includes_storage", return_value=True),
 		):
 			metadata = _create_payload(request)["metadata"]
