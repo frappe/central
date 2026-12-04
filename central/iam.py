@@ -5,10 +5,13 @@ from typing import Any
 
 import frappe
 from frappe import _
+from frappe.utils import now_datetime
 from frappe.utils.caching import request_cache
 
 OPERATOR_BYPASS_ROLE = "System Manager"
 STAFF_VIEWER_ROLE = "Staff Viewer"
+SUPPORT_OPERATOR_ROLE = "Support Operator"
+STAFF_READ_ROLES = frozenset({STAFF_VIEWER_ROLE, SUPPORT_OPERATOR_ROLE})
 
 # The revision of the capability taxonomy. Bump it with every change (see CAPABILITIES.md).
 CAPABILITY_VERSION = 10
@@ -76,9 +79,47 @@ def _user_has_operator_bypass(user: str) -> bool:
 
 
 def is_staff_read(user: str, ptype: str | None) -> bool:
-	"""A Staff Viewer reads every team's records in Desk. It grants no capability and no write on
-	team records. The DocType permissions decide which DocTypes and fields it reads."""
-	return ptype in ("read", "select") and STAFF_VIEWER_ROLE in frappe.get_roles(user)
+	"""A Staff Viewer or a Support Operator reads every team's records in Desk. It grants no
+	capability and no write on team records. The DocType permissions decide which DocTypes and
+	fields it reads."""
+	return ptype in ("read", "select") and not STAFF_READ_ROLES.isdisjoint(frappe.get_roles(user))
+
+
+@request_cache
+def get_support_session_teams(user: str) -> list[str]:
+	"""The Active teams where `user`, a Support Operator, has a support session that is not ended
+	and not expired."""
+	if SUPPORT_OPERATOR_ROLE not in frappe.get_roles(user):
+		return []
+
+	session = frappe.qb.DocType("Support Session")
+	team = frappe.qb.DocType("Team")
+	rows = (
+		frappe.qb.from_(session)
+		.join(team)
+		.on(team.name == session.team)
+		.select(team.name)
+		.distinct()
+		.where(
+			(session.operator == user)
+			& session.ended_at.isnull()
+			& (session.expires_at > now_datetime())
+			& (team.status == "Active")
+		)
+		.orderby(team.name)
+	).run(as_dict=True)
+
+	return [row.name for row in rows]
+
+
+def has_support_session(user: str, team: str) -> bool:
+	return team in get_support_session_teams(user)
+
+
+def has_team_console_access(user: str, team: str, statuses: tuple[str, ...] = ("Active",)) -> bool:
+	"""Whether `user` may open `team` in the console: an active member, or a Support Operator in a
+	support session on it. The capabilities then decide what the user sees."""
+	return is_active_team_member(user, team, statuses) or has_support_session(user, team)
 
 
 def get_all_capabilities() -> list[str]:
@@ -274,7 +315,22 @@ def resolve_user_grants(user: str) -> dict[str, list[dict[str, Any]]]:
 			caps = [cap for cap in caps if cap in SERVER_CAPABILITIES]
 		grant["caps"] = caps
 
+	for team in get_support_session_teams(user):
+		grants_by_team[team].append(get_support_session_grant())
+
 	return dict(grants_by_team)
+
+
+def get_support_session_grant() -> dict[str, Any]:
+	"""The team-wide grant of a support session: every view capability and support, so the
+	operator sees the console as the team does and raises tickets, but changes nothing."""
+	caps = [cap for cap in get_all_capabilities() if cap.endswith(":view")]
+	return {
+		"role": SUPPORT_OPERATOR_ROLE,
+		"source": "support",
+		"scope": ALL_SERVERS,
+		"caps": expand_capabilities([*caps, "support:manage"]),
+	}
 
 
 def _get_grant_scope(row) -> str | None:
@@ -351,6 +407,22 @@ def get_capability_gate(capability_field, server_field, team: str, user: str):
 			gate = gate | ((capability_field == capability) & server_field.isin(sorted(servers)))
 
 	return gate
+
+
+def can_allow_site_access(user: str | None, team: str, server: str) -> bool:
+	"""Whether `user` may allow support to sign in as Administrator to a site on `server`.
+	1. An Active member of the Active `team`. The operator bypass or a support session alone does not count.
+	2. Who holds `server:console` on `server`, because the access signs in as Administrator."""
+	return (
+		bool(user)
+		and team in _get_active_member_team_names(user)
+		and can(user, team, "server:console", server=server)
+	)
+
+
+@request_cache
+def _get_active_member_team_names(user: str) -> frozenset[str]:
+	return frozenset(get_user_team_names(user))
 
 
 def get_server_capabilities(user: str, team: str, server: str) -> list[str]:

@@ -298,12 +298,22 @@
    "link_fieldname": "team"
   },
   {
+   "group": "Access",
+   "link_doctype": "Support Session",
+   "link_fieldname": "team"
+  },
+  {
+   "group": "Access",
+   "link_doctype": "Support Access",
+   "link_fieldname": "team"
+  },
+  {
    "group": "Services",
    "link_doctype": "Team Mail Tenant",
    "link_fieldname": "team"
   }
  ],
- "modified": "2026-12-03 18:13:55.000000",
+ "modified": "2026-12-04 06:54:45.000000",
  "modified_by": "Administrator",
  "module": "Identity",
  "name": "Team",
@@ -355,6 +365,20 @@
    "read": 1,
    "role": "Central User",
    "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Support Operator"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Support Operator"
+  },
+  {
+   "permlevel": 2,
+   "read": 1,
+   "role": "Support Operator"
   }
  ],
  "row_format": "Dynamic",

@@ -10,6 +10,15 @@ frappe.ui.form.on("Resource Action", {
 				await frm.reload_doc();
 			});
 		}
+		// A request that was never sent can be dropped without touching the server.
+		if (frm.doc.status === "Queued" && !frm.doc.vm_snapshot && frm.perm[0]?.write) {
+			frm.add_custom_button(__("Cancel Request"), () => {
+				frappe.confirm(__("Cancel this {0}? Central will not send it, and the team is told.", [frm.doc.action]), async () => {
+					await frm.call({ doc: frm.doc, method: "cancel_request", freeze: true });
+					await frm.reload_doc();
+				});
+			});
+		}
 		// A creation that never reached a VM is the only thing safe to send again.
 		if (frm.doc.action === "create" && ["Failed", "Timed Out"].includes(frm.doc.status) && !frm.doc.remote_vm_id) {
 			frm.add_custom_button(__("Retry Creation"), async () => {

@@ -14,7 +14,7 @@ fixtures = [
 	# Warpgate signs in through the Central OpenID Connect provider and checks the Atlas roles.
 	# Product Operators create and edit products; only System Managers delete them.
 	# Staff Viewers read Team, Site and Virtual Machine in Desk, and manage Product and
-	# Email OAuth Provider.
+	# Email OAuth Provider. Support Operators read the same, and open support sessions.
 	{
 		"dt": "Role",
 		"filters": [
@@ -27,6 +27,7 @@ fixtures = [
 					"Atlas Warpgate Admin",
 					"Product Operator",
 					"Staff Viewer",
+					"Support Operator",
 				],
 			]
 		],
@@ -356,6 +357,7 @@ scheduler_events = {
 		"central.billing.payments.reconciliation.recheck_completed_refunds",
 	],
 	"hourly": [
+		"central.identity.doctype.support_access.support_access.expire_support_access",
 		"central.billing.revenue.invoicing.collect_due_invoices",
 		"central.billing.revenue.storage_bridge.read_storage_usage",
 		"central.billing.revenue.grove_bridge.read_ai_usage",
@@ -534,6 +536,8 @@ permission_query_conditions = {
 	"Team Invitation": "central.permissions.team_invitation_query_conditions",
 	"Team Notification": "central.permissions.team_notification_query_conditions",
 	"Activity Event": "central.permissions.activity_event_query_conditions",
+	"Support Session": "central.permissions.support_session_query_conditions",
+	"Support Access": "central.permissions.support_access_query_conditions",
 	"Team Role": "central.permissions.team_role_query_conditions",
 	"Notification Digest Setting": "central.permissions.notification_digest_setting_query_conditions",
 	"Team Service": "central.permissions.team_service_query_conditions",
@@ -558,6 +562,8 @@ has_permission = {
 	"Team Invitation": "central.permissions.team_invitation_has_permission",
 	"Team Notification": "central.permissions.team_notification_has_permission",
 	"Activity Event": "central.permissions.activity_event_has_permission",
+	"Support Session": "central.permissions.support_session_has_permission",
+	"Support Access": "central.permissions.support_access_has_permission",
 	"Team Role": "central.permissions.team_role_has_permission",
 	"Notification Digest Setting": "central.permissions.has_notification_digest_setting_permission",
 	"Team Service": "central.permissions.team_service_has_permission",

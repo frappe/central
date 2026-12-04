@@ -1,6 +1,6 @@
-import { useCall } from 'frappe-ui'
+import { frappeRequest, useCall } from 'frappe-ui'
 import { computed, ref } from 'vue'
-import { API, method } from '@/api/methods'
+import { API, method, methodV1 } from '@/api/methods'
 import { useAuth } from '@/composables/useAuth'
 import { useFrappeEventListener } from '@/composables/useFrappeRealtime'
 import type { Team } from '@/types/api'
@@ -16,8 +16,8 @@ function storedTeam(): string | null {
 	}
 }
 
-// A System Manager opens the console as a team owner from Desk with ?view_as=<team>.
-// It lives for this tab only, so the operator's own stored team stays untouched.
+// A System Manager or a Support Operator opens the console as a team from Desk with
+// ?view_as=<team>. It lives for this tab only, so the operator's own stored team stays untouched.
 function readImpersonatedTeam(): string | null {
 	const url = new URL(window.location.href)
 	const team = url.searchParams.get('view_as')
@@ -118,8 +118,17 @@ const teamsCall = useCall<Team[], { view_as?: string }>({
 	},
 })
 
-/** Leave the impersonated team and go back to it in Desk. */
-function endImpersonation(): void {
+/** Leave the impersonated team and go back to it in Desk. A read-only view is a support
+ *  session, which ends on the server first, so the operator's access stops now. */
+async function endImpersonation(): Promise<void> {
+	const team = teamsCall.data?.find((t) => t.name === impersonatedTeam)
+	if (team?.is_read_only) {
+		await frappeRequest({
+			url: methodV1(API.endSupportSession),
+			method: 'POST',
+			params: { team: team.name },
+		})
+	}
 	clearImpersonation()
 	window.location.assign(
 		`/desk/team/${encodeURIComponent(impersonatedTeam ?? '')}`,

@@ -146,6 +146,14 @@ ERROR_CATALOG: dict[str, dict] = {
 		),
 		"retriable": False,
 	},
+	"ACTION_CANCELLED": {
+		"title": N_("The {action} was cancelled"),
+		"message": N_(
+			"Support cancelled this {action} before it reached your server. Your server did not change."
+		),
+		"remediation": N_("Run the {action} again from your server if you still need it."),
+		"retriable": False,
+	},
 	"CREATE_NOT_ACCEPTED": {
 		"title": N_("The server wasn't created"),
 		"message": N_("The selected region did not accept the request. No server was created."),
