@@ -88,7 +88,7 @@ const routes = [
 				meta: { title: 'New server' },
 			},
 			{
-				path: 'servers/:id/:tab(networking|access|snapshots|settings|activity)?',
+				path: 'servers/:id/:tab(networking|access|snapshots|settings|activity|backups)?',
 				name: 'Server',
 				component: () => import('@/pages/servers/ServerPage.vue'),
 				meta: { title: 'Servers' },
