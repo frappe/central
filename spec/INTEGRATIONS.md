@@ -556,17 +556,40 @@ A member needs `support:view` in an Active team to open or list tickets. Owner, 
 
 A customer can also open a ticket in the Helpdesk portal. The portal's Server Name and Site Name fields ask Central for their options. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints: `get_portal_resources`, `record_site_access_consent` and `request_site_access`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
 
-Central finds the enabled user with that email and reads the lists as that user, so the same grants as the console apply. A member scoped to one server gets only that server and its sites. A terminated server, a site on it, and a deleted trial site are not in the lists.
+Central finds the enabled user with that email and reads the lists as that user, so the same grants as the console apply. Only teams where the user holds `support:view` are in the lists, because the console refuses a ticket in any other team. A member scoped to one server gets only that server and its sites. A terminated server, a site on it, and a deleted trial site are not in the lists.
 
 ```json
 {
   "has_account": true,
-  "servers": [{"label": "web-1", "value": "server-2ap71e7ep6"}],
-  "sites": [{"label": "acme.par-2.fc.frappe.dev", "value": "site-1z15c03.par-2.fc.frappe.dev"}]
+  "servers": [
+    {"label": "web-1", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB"}
+  ],
+  "sites": [
+    {
+      "label": "acme.par-2.fc.frappe.dev",
+      "value": "site-1z15c03.par-2.fc.frappe.dev",
+      "team": "TEAM-00042",
+      "team_title": "Acme Retail",
+      "server": "server-2ap71e7ep6",
+      "plan": "Standard 4 GB",
+      "console_url": "https://cloud.frappe.io/dashboard/servers/server-2ap71e7ep6?team=TEAM-00042",
+      "can_allow_access": true
+    }
+  ]
 }
 ```
 
-`label` is what the customer reads: the server title and the site's console address. `value` is what the ticket stores: the server name and the site name. `has_account` is `false` when no enabled user has the email, and both lists are then empty. Helpdesk reads a site's server and plan with the same key, through the standard REST API.
+| Field | Meaning |
+|---|---|
+| `label` | What the customer reads: the server title or the site's console address. When the lists hold more than one team, the team title follows in brackets, for example `shop.bom.frappe.cloud (Acme Retail)`. |
+| `value` | What the ticket stores: the server name or the site name. |
+| `team`, `team_title` | The team that owns the server or site. |
+| `server` | The site's server. |
+| `plan` | The title of the server's plan, which the console shows for the server and its sites. |
+| `console_url` | The console page that shows the site. The console has no page for one site, so this is the page of its server, opened on its team. |
+| `can_allow_access` | Whether the user may allow support to sign in to the site as Administrator. It uses the approver rule of [IAM: Support Access](IAM.md#support-access), through `iam.can_allow_site_access`. |
+
+`has_account` is `false` when no enabled user has the email, and both lists are then empty.
 
 ## How does support get access to a customer site?
 

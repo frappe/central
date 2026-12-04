@@ -131,7 +131,7 @@ A `Support Access` is a customer's permission for support to sign in to one site
 | Sign in | **Log in as Administrator** on the Support Access form, `SupportAccess.open_site` | A `System Manager` or a `Support Operator` gets a one-time Administrator login while the access is `Accepted` and not past `access_allowed_till`. |
 | End | **Revoke** on the form, the emailed link, or the hourly `expire_support_access` job | `Revoked` or `Expired`. A `Pending` request expires after 7 days. |
 
-- An approver is an Active member of the site's team who holds `server:console` on the site's server, because the access signs in as Administrator.
+- An approver is an Active member of the site's team who holds `server:console` on the site's server, because the access signs in as Administrator. `iam.can_allow_site_access` holds this rule. The Helpdesk portal reads it for each site through `get_portal_resources`.
 - Any `Support Operator` can sign in while the access is active. The access is not bound to one agent, because the ticket can move between agents.
 - Each allow, revoke and sign in adds an Activity Event on the site: `site.support_access_allowed`, `site.support_access_revoked` and `site.support_signed_in`. Members who hold `server:view` on the site see them. Each sign in also adds a comment on the access.
 - After an answer, a background job adds a comment for the agents on the ticket. Central never writes the ticket's **Allow Site Access** field, so that field always holds the customer's own answer. A failed comment leaves a comment on the access.
