@@ -186,6 +186,10 @@ class TeamService(Document):
 		if not (self.is_bucket and self.bucket_name):
 			return
 
+		# Older buckets carry the team number and region in their name.
+		if not (self.is_new() or self.has_value_changed("bucket_name")):
+			return
+
 		if re.match(r"\d+-.+-server-", self.bucket_name):
 			frappe.throw(
 				_("Names that start with a team number and a region are reserved. Pick another name.")

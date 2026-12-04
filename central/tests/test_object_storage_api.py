@@ -247,6 +247,14 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 		# Cargo replaces the key it is named, so Central names the one it holds.
 		self.cargo.rotate_credentials.assert_called_once_with(bucket["bucket_name"], "access")
 
+	def test_a_bucket_named_before_the_reservation_still_rotates(self):
+		bucket = self._create()
+		frappe.db.set_value("Team Service", bucket["name"], "bucket_name", f"7-par-1-server-{self.suffix}")
+
+		rotated = api.rotate_credentials(self.team, bucket["name"])
+
+		self.assertEqual(rotated["access_key"], "rotated")
+
 	def test_quota_is_set_in_cargo(self):
 		bucket = self._create()
 
