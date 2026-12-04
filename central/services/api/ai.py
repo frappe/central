@@ -33,14 +33,16 @@ def get_ai(team: str | None = None) -> dict:
 	and the geographies a key may be minted in. `key_handover_pending` while a converted trial's
 	key is on its way to the team: no key is created until it lands. `unavailable` while Grove is
 	down or in maintenance: the page says so, and the keys keep working at the gateways."""
-	if not ai.get_ai_service(team):
+	service = ai.get_ai_service(team)
+	if not service:
 		return {"enabled": False}
 
+	alert = {"key_cap_alert_percent": frappe.db.get_value("Team Service", service, "key_cap_alert_percent")}
 	try:
 		pending = AITrialKey.is_handover_pending(team)
-		return {"enabled": True, "key_handover_pending": pending, **ai.get_overview(team)}
+		return {"enabled": True, "key_handover_pending": pending, **alert, **ai.get_overview(team)}
 	except GroveUnavailable:
-		return {"enabled": True, "unavailable": True}
+		return {"enabled": True, "unavailable": True, **alert}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -129,6 +131,22 @@ def set_prompt_logging(enabled: bool, team: str | None = None) -> dict:
 	require_ai(team)
 	updated = GroveClient.from_settings().update_team(team, log_payloads=enabled)
 	return {"log_payloads": bool(updated["log_payloads"])}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_capability("service:manage", MANAGE_DENIED)
+def set_key_cap_alert(percent: int, team: str | None = None) -> dict:
+	"""Set the share of a key's monthly cap at which the team is told, 0 to turn it off."""
+	require_ai(team)
+	if not 0 <= percent <= ai.KEY_CAP_ALERT_MAXIMUM:
+		frappe.throw(
+			_("Set the usage alert to a percentage from 1 to {0}, or 0 to turn it off.").format(
+				ai.KEY_CAP_ALERT_MAXIMUM
+			)
+		)
+
+	frappe.db.set_value("Team Service", ai.get_ai_service(team), "key_cap_alert_percent", percent)
+	return {"key_cap_alert_percent": percent}
 
 
 @frappe.whitelist(methods=["POST"])

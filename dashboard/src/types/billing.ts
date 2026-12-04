@@ -557,7 +557,12 @@ export interface TopUpDue {
 	}
 }
 
-export type NotificationCategory = 'Billing' | 'Server' | 'Team' | 'Trial'
+export type NotificationCategory =
+	| 'Billing'
+	| 'Server'
+	| 'Services'
+	| 'Team'
+	| 'Trial'
 export type NotificationSeverity = 'Info' | 'Success' | 'Warning' | 'Error'
 
 /** A Team Notification — one item in the console's unified in-app feed. */

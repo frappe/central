@@ -3,7 +3,7 @@
 
 import json
 from contextlib import contextmanager
-from unittest.mock import PropertyMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import frappe
 import requests
@@ -58,6 +58,10 @@ EMPTY_USAGE = {
 	"model_summary": [],
 	"daily_summary": [],
 }
+
+
+def cap_key(name: str, spent: float, cap: float = 5.0, status: str = "active") -> dict:
+	return {"name": name, "title": name, "status": status, "cap": cap, "month_spent": spent}
 
 
 @contextmanager
@@ -316,7 +320,10 @@ class TestAI(IntegrationTestCase):
 	def test_the_page_says_grove_is_unavailable_instead_of_failing(self):
 		self.enabled()
 		with patch.object(GroveClient, "get_figures", side_effect=GroveUnavailable):
-			self.assertEqual(api.get_ai(self.team), {"enabled": True, "unavailable": True})
+			self.assertEqual(
+				api.get_ai(self.team),
+				{"enabled": True, "unavailable": True, "key_cap_alert_percent": 85},
+			)
 
 	def test_ai_off_answers_with_nothing_and_refuses_the_rest(self):
 		self.assertEqual(api.get_ai(self.team), {"enabled": False})
@@ -640,3 +647,121 @@ class TestAI(IntegrationTestCase):
 			ai_settings.rotate_credential()
 
 		self.assertEqual(frappe.get_single("AI Settings").get_password("control_api_secret"), "s2")
+
+	def figures_client(self, keys):
+		client = MagicMock()
+		client.get_figures.return_value = {"keys": keys}
+		return client
+
+	@contextmanager
+	def alerts_from(self, client):
+		with (
+			patch.object(GroveClient, "from_settings", return_value=client),
+			patch(
+				"central.notification.engine._fan_out_emails",
+				return_value={"queued": 0, "attempted": 0, "failed": 0},
+			),
+		):
+			yield
+
+	def set_alert_percent(self, percent: int, team: str | None = None):
+		frappe.db.set_value(
+			"Team Service", ai.get_ai_service(team or self.team), "key_cap_alert_percent", percent
+		)
+
+	def test_a_key_near_its_cap_alerts_the_team_once_for_that_key_and_cap(self):
+		self.enabled()
+		self.set_alert_percent(85)
+		key = cap_key("app", spent=4.25)
+		with self.alerts_from(self.figures_client([key])):
+			self.assertEqual(ai.alert_keys_near_cap(), 1)
+			# Past the engine's 60 minute window, only the cap and month decide.
+			frappe.db.set_value(
+				"Team Notification",
+				{"team": self.team, "event_type": "ai_key_cap_near"},
+				"creation",
+				frappe.utils.add_to_date(None, hours=-2),
+			)
+			self.assertEqual(ai.alert_keys_near_cap(), 0)
+
+		alert = frappe.get_last_doc(
+			"Team Notification", filters={"team": self.team, "event_type": "ai_key_cap_near"}
+		)
+		self.assertEqual(alert.title, "LLM key near cap")
+		self.assertIn("app has used 85% of its $5.00 monthly cap", alert.message)
+
+		with self.alerts_from(self.figures_client([cap_key("app", spent=5.1, cap=6.0)])):
+			self.assertEqual(ai.alert_keys_near_cap(), 1)
+
+	def test_keys_under_the_share_revoked_or_without_a_cap_send_nothing(self):
+		self.enabled()
+		self.set_alert_percent(85)
+		keys = [
+			cap_key("under", spent=4.0),
+			cap_key("revoked", spent=5.0, status="revoked"),
+			cap_key("no-cap", spent=5.0, cap=0),
+		]
+		with self.alerts_from(self.figures_client(keys)):
+			self.assertEqual(ai.alert_keys_near_cap(), 0)
+
+	def enable_other_team(self):
+		other = frappe.get_doc(
+			{"doctype": "Team", "team_name": "AI Alert Team", "owner_user": self.owner}
+		).insert(ignore_permissions=True)
+		with (
+			patch.object(GroveClient, "provision_team", return_value={"team": other.name}),
+			patch.object(GroveClient, "update_team"),
+		):
+			ai.enable(other.name)
+
+		return other.name
+
+	def test_alert_percent_zero_turns_the_job_off_for_that_team_only(self):
+		self.enabled()
+		self.set_alert_percent(0)
+		other = self.enable_other_team()
+		client = self.figures_client([cap_key("zero-off", spent=5.0)])
+		with self.alerts_from(client):
+			self.assertEqual(ai.alert_keys_near_cap(), 1)
+
+		client.get_figures.assert_called_once_with(other)
+
+	def test_a_new_team_alerts_at_85(self):
+		self.enabled()
+		self.assertEqual(
+			frappe.db.get_value("Team Service", ai.get_ai_service(self.team), "key_cap_alert_percent"), 85
+		)
+		with self.alerts_from(self.figures_client([cap_key("unsaved", spent=4.25)])):
+			self.assertEqual(ai.alert_keys_near_cap(), 1)
+
+	def test_the_alert_percent_is_set_by_a_service_manager_within_0_to_95(self):
+		self.enabled()
+		outsider = ensure_user("grove.outsider@example.test")
+		frappe.set_user(self.owner)
+		for refused in (96, -1):
+			with self.assertRaisesRegex(frappe.ValidationError, "1 to 95"):
+				api.set_key_cap_alert(refused, self.team)
+
+		self.assertEqual(api.set_key_cap_alert(90, self.team), {"key_cap_alert_percent": 90})
+		self.assertEqual(api.get_ai(self.team)["key_cap_alert_percent"], 90)
+		frappe.set_user(outsider)
+		with self.assertRaises(frappe.PermissionError):
+			api.set_key_cap_alert(10, self.team)
+
+	def test_a_grove_failure_for_one_team_still_alerts_the_next(self):
+		self.enabled()
+		self.set_alert_percent(85)
+		other = self.enable_other_team()
+
+		def figures(team):
+			if team == self.team:
+				raise GroveUnavailable
+			return {"keys": [cap_key("app", spent=5.0)]}
+
+		client = MagicMock()
+		client.get_figures.side_effect = figures
+		with self.alerts_from(client):
+			self.assertEqual(ai.alert_keys_near_cap(), 1)
+		self.assertTrue(
+			frappe.db.exists("Team Notification", {"team": other, "event_type": "ai_key_cap_near"})
+		)
