@@ -528,7 +528,7 @@ Central sends stock `HD Ticket` fields only. It does not change the Helpdesk sch
 | `description` | The customer's escaped text, then a Context block with Team, User, Category, Topic, the Server and Site that the caller can view, and links to the Team and records in Central |
 | `raised_by` | The caller's email |
 | `customer` | The team id, such as `TEAM-00012` |
-| `via_customer_portal` | `1` |
+| `source` | `Portal` |
 
 A critical issue is `Unreachable or down`, `Site setup or provisioning failed`, or `Payment method or failed charge`. A ticket for one of these is `Critical`, a priority that must exist in Helpdesk. Every other ticket gets the Helpdesk default priority. The client cannot set a priority.
 
