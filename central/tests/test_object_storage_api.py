@@ -70,8 +70,9 @@ class ObjectStorageTestCase(IntegrationTestCase):
 		return frappe.get_doc(team).insert().name
 
 	def _create(self, team: str | None = None, bucket_name: str = "media") -> dict:
+		# Bucket names are unique across every team and region, so each run takes its own.
 		frappe.set_user(self.owner)
-		return api.create_bucket(team or self.team, bucket_name, self.region)
+		return api.create_bucket(team or self.team, f"{bucket_name}-{self.suffix}", self.region)
 
 	def _tenant_id(self, team: str) -> int:
 		return frappe.db.get_value("Team", team, "tenant_id")
@@ -81,7 +82,7 @@ class TestTeamServiceLifecycle(ObjectStorageTestCase):
 	def test_insert_creates_the_bucket_then_bills_it(self):
 		bucket = self._create()
 
-		self.cargo.create_bucket.assert_called_once_with(f"{self._tenant_id(self.team)}-{self.region}-media")
+		self.cargo.create_bucket.assert_called_once_with(f"media-{self.suffix}")
 		self.subscribe.assert_called_once_with(
 			self.team, "storage-plan", cluster=self.region, changed_by=self.owner
 		)
@@ -158,7 +159,7 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 			{"doctype": "Service Detail", "region": self.region, "service": "storage", "status": "Available"}
 		).insert(ignore_permissions=True)
 		mine = self._create()
-		self._create(self.other_team)
+		self._create(self.other_team, "theirs")
 
 		frappe.set_user(self.viewer)
 		storage = api.get_object_storage(self.team)
@@ -167,19 +168,26 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 		self.assertEqual([bucket.name for bucket in storage["buckets"]], [mine["name"]])
 		self.assertNotIn("secret_access_key", storage["buckets"][0])
 
-	def test_two_teams_can_use_the_same_bucket_name(self):
-		mine = self._create()
-		theirs = self._create(self.other_team)
+	def test_a_bucket_takes_the_name_as_given(self):
+		frappe.set_user(self.owner)
+		bucket = api.create_bucket(self.team, f" Media-{self.suffix} ", self.region)
 
-		self.assertEqual(mine["bucket_name"], f"{self._tenant_id(self.team)}-{self.region}-media")
-		self.assertEqual(theirs["bucket_name"], f"{self._tenant_id(self.other_team)}-{self.region}-media")
+		self.assertEqual(bucket["bucket_name"], f"media-{self.suffix}")
 
-	def test_a_customer_cannot_name_another_teams_bucket(self):
-		other_bucket = f"{self._tenant_id(self.other_team)}-{self.region}-media"
+	def test_a_name_another_team_holds_in_any_region_is_refused(self):
+		frappe.set_user(self.owner)
+		api.create_bucket(
+			self.other_team, f"media-{self.suffix}", ensure_region(f"storage-other-{self.suffix}")
+		)
 
-		bucket = self._create(bucket_name=other_bucket)
+		with self.assertRaisesRegex(frappe.ValidationError, "already taken"):
+			self._create()
 
-		self.assertEqual(bucket["bucket_name"], f"{self._tenant_id(self.team)}-{self.region}-{other_bucket}")
+	def test_a_name_in_the_server_bucket_shape_of_any_region_is_refused(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "reserved"):
+			self._create(bucket_name=f"{self._tenant_id(self.other_team)}-another-region-server-1")
+
+		self.cargo.create_bucket.assert_not_called()
 
 	def test_a_bucket_needs_a_name_and_a_region(self):
 		frappe.set_user(self.owner)
@@ -201,7 +209,7 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 		self.cargo.get_usage.assert_called_once_with(bucket["bucket_name"])
 
 	def test_a_non_member_cannot_list_buckets(self):
-		self._create(self.other_team)
+		self._create(self.other_team, "theirs")
 		frappe.set_user(self.viewer)
 
 		with self.assertRaises(frappe.PermissionError):
@@ -222,7 +230,7 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 				call()
 
 	def test_cannot_reach_another_teams_bucket(self):
-		other = self._create(self.other_team)
+		other = self._create(self.other_team, "theirs")
 
 		for call in (api.rotate_credentials, api.delete_bucket, api.get_bucket_usage):
 			with self.subTest(call=call.__name__), self.assertRaises(frappe.DoesNotExistError):
@@ -455,7 +463,7 @@ class TestBucketObjects(BucketObjectsTestCase):
 					api.list_objects(self.team, self.bucket["name"])
 
 	def test_cannot_read_another_teams_bucket(self):
-		other = self._create(self.other_team)
+		other = self._create(self.other_team, "theirs")
 		frappe.set_user(self.owner)
 
 		for call in (api.list_objects, lambda team, name: api.get_object_url(team, name, "a.png")):
@@ -547,7 +555,7 @@ class TestBucketObjectChanges(BucketObjectsTestCase):
 		self.s3.delete_objects.assert_not_called()
 
 	def test_cannot_change_another_teams_bucket(self):
-		other = self._create(self.other_team)
+		other = self._create(self.other_team, "theirs")
 		frappe.set_user(self.owner)
 
 		with self.assertRaises(frappe.DoesNotExistError):
