@@ -2,6 +2,7 @@
 import { Button, Skeleton, TabButtons } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { API } from '@/api/methods'
 import BucketFiles from '@/components/addons/storage/BucketFiles.vue'
 import BucketSettings from '@/components/addons/storage/BucketSettings.vue'
 import CredentialsDialog from '@/components/addons/storage/CredentialsDialog.vue'
@@ -13,7 +14,7 @@ import { formatBytes } from '@/lib/bytes'
 import { copyToClipboard } from '@/lib/clipboard'
 import { getErrorMessage, reportError, successToast } from '@/lib/feedback'
 import { regionLabel } from '@/lib/serverMap'
-import type { BucketCredentials } from '@/types/storage'
+import type { BucketCredentials, BucketSource } from '@/types/storage'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,6 +28,14 @@ reload()
 const bucket = computed(() =>
 	buckets.value.find((item) => item.name === route.params.name),
 )
+
+const filesSource = computed<BucketSource>(() => ({
+	params: { name: bucket.value?.name ?? '' },
+	list: API.listBucketObjects,
+	downloadUrl: API.bucketDownloadUrl,
+	remove: API.deleteBucketObjects,
+	uploadUrl: API.bucketUploadUrl,
+}))
 
 watch(
 	() => bucket.value?.name,
@@ -173,7 +182,7 @@ const copyEndpoint = async (endpoint: string): Promise<void> => {
 
 				<BucketFiles
 					v-if="activeTab === 'files'"
-					:bucket="bucket"
+					:source="filesSource"
 					:can-manage="canManageServices"
 					class="mt-4 min-h-0 flex-1"
 				/>
