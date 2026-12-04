@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_months, get_first_day, getdate
 
 from central.api.partners import (
 	add_partner,
@@ -10,6 +11,8 @@ from central.api.partners import (
 	get_partner_requests,
 	request_partner_change,
 	set_partner_payer,
+	set_partner_role,
+	set_partner_spending_limit,
 )
 from central.tests.test_team_management import create_user
 from central.tests.utils import central_limit
@@ -88,10 +91,24 @@ class TestPartnerRequests(IntegrationTestCase):
 		set_partner_payer(self.link, "Partner Requested")
 		frappe.set_user(self.partner_owner)
 		set_partner_payer(self.link, "Partner")
-
 		self.assertEqual(frappe.db.get_value("Partner Link Request", request["name"], "status"), "Withdrawn")
-		with self.assertRaises(frappe.ValidationError):
+
+		# Also before the partner starts to pay on the 1st, so no request stays open after it.
+		next_month = get_first_day(add_months(getdate(), 1))
+		frappe.db.set_value("Partner Link", self.link, "partner_pays_from", next_month)
+		with self.assertRaisesRegex(frappe.ValidationError, "set the spending limit yourself"):
 			request_partner_change(self.link, "Budget", "More servers.", 5000)
+
+	def test_a_change_the_customer_makes_itself_withdraws_the_request(self):
+		frappe.set_user(self.partner_owner)
+		access = request_partner_change(self.link, "Developer Access", "We run the upgrade.")["name"]
+		budget = request_partner_change(self.link, "Budget", "More servers.", 5000)["name"]
+
+		frappe.set_user(self.customer_owner)
+		set_partner_role(self.link, "Developer")
+		set_partner_spending_limit(self.link, 3000, "Customer")
+		for request in (access, budget):
+			self.assertEqual(frappe.db.get_value("Partner Link Request", request, "status"), "Withdrawn")
 
 	def test_ending_the_link_withdraws_its_requests(self):
 		frappe.set_user(self.partner_owner)
@@ -108,7 +125,7 @@ class TestPartnerRequests(IntegrationTestCase):
 			frappe.set_user(user)
 			self.assertEqual(len(get_partner_requests(self.link)), count)
 
-	def test_a_request_keeps_its_teams_and_its_sender(self):
+	def test_a_request_cannot_change_after_it_is_sent(self):
 		frappe.set_user(self.partner_owner)
 		request = request_partner_change(self.link, "Developer Access", "We run the upgrade.")["name"]
 
@@ -116,8 +133,14 @@ class TestPartnerRequests(IntegrationTestCase):
 		self.assertEqual(
 			frappe.db.get_value("Partner Link Request", request, "customer_team"), self.customer_team
 		)
-		for field, value in (("requested_by", self.stranger), ("requested_on", "2026-01-01 00:00:00")):
-			with self.assertRaises(frappe.CannotChangeConstantError):
+		for field, value in (
+			("requested_by", self.stranger),
+			("requested_on", "2026-01-01 00:00:00"),
+			("request_type", "Budget"),
+			("amount", 99999),
+			("reason", "Other"),
+		):
+			with self.assertRaises(frappe.PermissionError):
 				frappe.client.set_value("Partner Link Request", request, field, value)
 
 	def _assert_notified(self, event_type: str, team: str) -> None:

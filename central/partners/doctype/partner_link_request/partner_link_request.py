@@ -9,8 +9,6 @@ from frappe.utils import flt, now
 from central.iam import can, user_has_operator_bypass
 
 REASON_MAX_LENGTH = 500
-# Only the request actions change these after the request exists.
-ACTION_FIELDS = ("status", "answered_by", "answered_on", "approved_amount")
 
 
 class PartnerLinkRequest(Document):
@@ -75,14 +73,14 @@ class PartnerLinkRequest(Document):
 		if self.is_new():
 			self._validate_new_request()
 		elif not (self.flags.from_request_action or user_has_operator_bypass()):
-			previous = self.get_doc_before_save()
-			if previous and any(self.get(field) != previous.get(field) for field in ACTION_FIELDS):
+			# The checks of a new request ran once, so no field may change after it except by an action.
+			if any(self.has_value_changed(field) for field in self.meta.get_fieldnames_with_value()):
 				frappe.throw(_("Use the request actions to answer this request."), frappe.PermissionError)
 
 	def _validate_new_request(self) -> None:
 		"""1. Only a partner manager of the link's partner team asks.
 		2. The link is Active, and has no other Open request of this type.
-		3. Developer access while the role is Viewer, a budget while the customer pays."""
+		3. Developer access while the role is Viewer. A budget while the customer is the payer."""
 		link = frappe.get_doc("Partner Link", self.partner_link)
 		self.customer_team, self.partner_team = link.customer_team, link.partner_team
 		user = frappe.session.user
@@ -93,13 +91,7 @@ class PartnerLinkRequest(Document):
 		if not self.reason:
 			frappe.throw(_("Enter why you need it. The customer reads it before it answers."))
 
-		if self.request_type == "Developer Access" and link.role != "Viewer":
-			frappe.throw(_("Your team already has Developer access."))
-		if self.request_type == "Budget":
-			if link.payer == "Partner":
-				frappe.throw(_("You pay for this customer, so you set the spending limit yourself."))
-			if flt(self.amount) <= 0:
-				frappe.throw(_("Enter the monthly amount you need."))
+		self._validate_request_type(link)
 
 		# Lock the link, so two requests cannot both be the open one.
 		frappe.db.get_value("Partner Link", link.name, "name", for_update=True)
@@ -108,6 +100,15 @@ class PartnerLinkRequest(Document):
 			{"partner_link": link.name, "request_type": self.request_type, "status": "Open"},
 		):
 			frappe.throw(_("This request is already open. Wait for the customer to answer it."))
+
+	def _validate_request_type(self, link) -> None:
+		if self.request_type == "Developer Access" and link.role != "Viewer":
+			frappe.throw(_("Your team already has Developer access."))
+		if self.request_type == "Budget":
+			if link.payer == "Partner":
+				frappe.throw(_("You pay for this customer, so you set the spending limit yourself."))
+			if flt(self.amount) <= 0:
+				frappe.throw(_("Enter the monthly amount you need."))
 
 	# Internal; the HTTP surface is central.api.partners.answer_partner_request.
 	def answer(self, approve: bool, approved_amount: float | None = None) -> None:
@@ -119,20 +120,21 @@ class PartnerLinkRequest(Document):
 		if not user_has_operator_bypass(user) and not can(user, self.customer_team, "team:manage_partners"):
 			frappe.throw(_("Only the customer team can answer this request."), frappe.PermissionError)
 
-		if approve:
-			self._apply(approved_amount)
+		if approve and self.request_type == "Budget":
+			self.approved_amount = flt(approved_amount) if approved_amount is not None else self.amount
+			if self.approved_amount <= 0:
+				frappe.throw(_("Enter the monthly budget to approve."))
+		# Close it first: the link change withdraws the Open requests it makes needless.
 		self._close("Approved" if approve else "Declined", answered_by=user)
+		if approve:
+			self._apply()
 
-	def _apply(self, approved_amount: float | None) -> None:
+	def _apply(self) -> None:
 		link = frappe.get_doc("Partner Link", self.partner_link)
 		if self.request_type == "Developer Access":
 			link.set_role("Developer")
-			return
-
-		self.approved_amount = flt(approved_amount) if approved_amount is not None else self.amount
-		if self.approved_amount <= 0:
-			frappe.throw(_("Enter the monthly budget to approve."))
-		link.set_spending_limit(self.approved_amount, "Customer")
+		else:
+			link.set_spending_limit(self.approved_amount, "Customer")
 
 	# Internal; the Partner Link calls it when the request no longer applies.
 	def withdraw(self) -> None:

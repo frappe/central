@@ -361,10 +361,11 @@ A partner asks the customer for a change that only the customer can make. A Part
 Rules:
 
 - A partner user with `team:manage_partners` sends a request from the Customer page. A link has at most one `Open` request of each type.
-- A partner sends a `Developer Access` request only while the link role is `Viewer`, and a `Budget` request only while the customer pays.
+- A partner sends a `Developer Access` request only while the link role is `Viewer`, and a `Budget` request only while `payer` is `Customer`. The partner sets its own limit from the moment it accepts to pay.
+- After a request is sent, only the answer changes it.
 - A customer user with `team:manage_partners` approves or declines it on the Partner page. Approval of `Developer Access` sets the link role to `Developer`. Approval of `Budget` sets `partner_budget` to `approved_amount`.
 - Central sends `partner_request_created` to the customer team and `partner_request_answered` to the partner team, to the members with `team:manage_partners`.
-- When a link ends, Central withdraws its open requests.
+- When a link ends, Central withdraws its open requests. When the customer sets the role to `Developer` or sets `partner_budget` itself, Central withdraws the open request of that type.
 
 ## What ending a link does
 

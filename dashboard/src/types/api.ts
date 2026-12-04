@@ -178,8 +178,8 @@ export interface PartnerLink {
 	spending_limit_currency?: string
 	/** The customer team's own currency: the budget's. On the customer side and the Customer page. */
 	customer_currency?: string
-	/** Whom the customer contacts at the partner. Only on the customer side. */
-	partner_contact?: { name: string; email: string }
+	/** Whom the customer contacts at the partner: its owner, null when it has none. Only on the customer side. */
+	partner_contact?: { name: string; email: string } | null
 }
 
 export type PartnerRequestType = 'Developer Access' | 'Budget'

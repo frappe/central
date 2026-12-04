@@ -85,9 +85,12 @@ def get_team_partner(team: str) -> dict | None:
 	}
 
 
-def _get_partner_contact(partner_team: str) -> dict:
-	"""The partner team's owner, whom the customer contacts."""
+def _get_partner_contact(partner_team: str) -> dict | None:
+	"""The partner team's owner, whom the customer contacts. None for a team with no owner."""
 	owner = frappe.db.get_value("Team", partner_team, "owner_user")
+	if not owner:
+		# get_fullname falls back to the session user, which would show the customer itself.
+		return None
 	return {"name": frappe.utils.get_fullname(owner), "email": owner}
 
 

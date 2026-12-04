@@ -41,8 +41,11 @@ const openRequest = (type: PartnerRequestType) =>
 const openBudget = computed(() => openRequest('Budget'))
 const openAccess = computed(() => openRequest('Developer Access'))
 
-const amount = (value: number) =>
-	money(value, props.customer.currency, { trimTrailingZeros: true })
+// A budget request asks for the customer's budget, which is in the customer's currency.
+const budgetAmount = (value: number) =>
+	money(value, props.customer.customer_currency ?? props.customer.currency, {
+		trimTrailingZeros: true,
+	})
 const ownerAmount = (value: number, owner: LimitOwner) =>
 	money(
 		value,
@@ -184,7 +187,7 @@ const paymentText = computed(() => {
 					v-else-if="openBudget"
 					variant="subtle"
 					theme="amber"
-					:label="__('Asked for {0}', [amount(openBudget.amount)])"
+					:label="__('Asked for {0}', [budgetAmount(openBudget.amount)])"
 				/>
 				<Button
 					v-else-if="canManage && !isPartnerLimit && !isPartnerPayer"

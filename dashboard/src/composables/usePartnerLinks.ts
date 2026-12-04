@@ -101,6 +101,14 @@ export function usePartnerRequests(link: Ref<string | null>) {
 
 	return {
 		requests: computed(() => requestsCall.data ?? []),
+		error: computed(() =>
+			requestsCall.error
+				? getErrorMessage(
+						requestsCall.error,
+						"Your partner's requests couldn't be loaded.",
+					)
+				: '',
+		),
 		reload: () => requestsCall.reload(),
 	}
 }

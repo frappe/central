@@ -191,7 +191,7 @@ function openTeam(): void {
 				/>
 				<PartnerRequestHistory
 					:requests="customer.requests"
-					:currency="customer.currency"
+					:currency="customer.customer_currency ?? customer.currency"
 				/>
 			</template>
 		</main>

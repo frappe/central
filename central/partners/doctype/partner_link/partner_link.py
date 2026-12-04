@@ -241,6 +241,8 @@ class PartnerLink(Document):
 		self.role = role
 		self.flags.from_link_action = True
 		self.save()
+		if role == "Developer":
+			self._withdraw_requests("Developer Access")
 
 	# Internal; the HTTP surface is central.api.partners.set_partner_spending_limit.
 	def set_spending_limit(self, amount: float, owner: str) -> None:
@@ -252,6 +254,21 @@ class PartnerLink(Document):
 		amount = flt(amount)
 		if amount < 0:
 			frappe.throw(_("A spending limit cannot be less than 0."))
+		self._validate_limit_owner(owner)
+
+		if owner == "Partner":
+			self.spending_limit = amount
+		else:
+			self.partner_budget = amount
+		self.flags.from_link_action = True
+		self.flags.is_limit_after_end = self.status == "Ended"
+		self.save()
+		if owner == "Customer":
+			# The customer answered any open budget request with this change.
+			self._withdraw_requests("Budget")
+
+	def _validate_limit_owner(self, owner: str) -> None:
+		"""Refuse a limit change by a team that does not pay now, and is not about to."""
 		if owner not in ("Partner", "Customer"):
 			frappe.throw(_("A spending limit belongs to the partner or to the customer."))
 		if self.status != "Active" and not (owner == "Partner" and self.is_partner_paying):
@@ -259,17 +276,10 @@ class PartnerLink(Document):
 		if not self._is_on_side(owner.lower()):
 			frappe.throw(_("Only the team that pays can set this limit."), frappe.PermissionError)
 
-		if owner == "Partner":
-			if self.payer != "Partner" and not self.is_partner_paying:
-				frappe.throw(_("You set a spending limit after you accept to pay for this customer."))
-			self.spending_limit = amount
-		else:
-			if self.payer == "Partner" and self.is_partner_paying:
-				frappe.throw(_("Your partner pays for your usage, so it sets the spending limit."))
-			self.partner_budget = amount
-		self.flags.from_link_action = True
-		self.flags.is_limit_after_end = self.status == "Ended"
-		self.save()
+		if owner == "Partner" and self.payer != "Partner" and not self.is_partner_paying:
+			frappe.throw(_("You set a spending limit after you accept to pay for this customer."))
+		if owner == "Customer" and self.payer == "Partner" and self.is_partner_paying:
+			frappe.throw(_("Your partner pays for your usage, so it sets the spending limit."))
 
 	@property
 	def is_partner_paying(self) -> bool:

@@ -180,8 +180,14 @@
    "read_only": 1
   }
  ],
- "links": [],
- "modified": "2026-12-04 12:00:00.000000",
+ "links": [
+  {
+   "group": "Requests",
+   "link_doctype": "Partner Link Request",
+   "link_fieldname": "partner_link"
+  }
+ ],
+ "modified": "2026-12-04 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Partners",
  "name": "Partner Link",

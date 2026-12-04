@@ -35,9 +35,11 @@ const intent = usePartnerLinkIntent()
 const { pendingSteps } = useOnboarding()
 const { canManagePartners } = useCapabilities()
 const { link, loading, error, reload } = useTeamPartner()
-const { requests, reload: reloadRequests } = usePartnerRequests(
-	computed(() => link.value?.name ?? null),
-)
+const {
+	requests,
+	error: requestsError,
+	reload: reloadRequests,
+} = usePartnerRequests(computed(() => link.value?.name ?? null))
 
 const adding = ref(false)
 const ending = ref<PartnerLink | null>(null)
@@ -78,7 +80,7 @@ async function changeRole(role: PartnerRole): Promise<void> {
 	roleError.value = ''
 	try {
 		await setPartnerRole(link.value.name, role)
-		await reload()
+		await onLinkChanged()
 		successToast(__('Access changed to {0}', [role]))
 	} catch (failure) {
 		roleError.value = getErrorMessage(failure, "We couldn't change the access.")
@@ -110,10 +112,9 @@ function answer(request: PartnerRequest, approve: boolean): void {
 	}
 }
 
-// An approval changes the link's access or budget, so both reload.
-function onAnswered(): void {
-	reload()
-	reloadRequests()
+// A change to the link's access or budget can close an open request, so both reload.
+async function onLinkChanged(): Promise<void> {
+	await Promise.all([reload(), reloadRequests()])
 }
 
 function setBudget(): void {
@@ -153,7 +154,13 @@ function setBudget(): void {
 			<template v-else-if="link">
 				<PartnerSummaryCard :link="link" />
 
+				<div v-if="requestsError" class="space-y-3">
+					<ErrorMessage :message="requestsError" />
+					<Button :label="__('Try again')" @click="reloadRequests" />
+				</div>
+
 				<PartnerRequestsInbox
+					v-else
 					:requests="requests"
 					:partner-name="link.partner_name"
 					:currency="budgetCurrency"
@@ -223,9 +230,12 @@ function setBudget(): void {
 		<PayerChangeDialog v-model:target="payerChange" @changed="onChanged" />
 		<AnswerPartnerRequestDialog
 			v-model:target="answering"
-			@answered="onAnswered"
+			@answered="onLinkChanged"
 		/>
-		<SpendingLimitDialog v-model:target="budgetChange" @changed="reload" />
+		<SpendingLimitDialog
+			v-model:target="budgetChange"
+			@changed="onLinkChanged"
+		/>
 		<EndPartnerLinkDialog
 			v-model:target="ending"
 			:other-team-name="link?.partner_name ?? ''"
