@@ -10,13 +10,11 @@ import PayerChangeDialog, {
 } from '@/components/partners/PayerChangeDialog.vue'
 import { useCapabilities } from '@/composables/useCapabilities'
 import {
-	isPartnerPaying,
-	nextPayerChangeDay,
+	getPartnerPayerChange,
+	type PartnerPayerAction,
 	useTeamCustomers,
 } from '@/composables/usePartnerLinks'
 import { useSession } from '@/composables/useSession'
-import { formatDate } from '@/lib/format'
-import { __ } from '@/lib/translate'
 import type { CustomerLink, PartnerLink } from '@/types/api'
 
 const session = useSession()
@@ -29,50 +27,17 @@ const payerChange = ref<PayerChange | null>(null)
 const rows = computed(() => customers.value?.customers ?? [])
 const partnerCode = computed(() => customers.value?.partner_code ?? '')
 const currency = computed(() => customers.value?.currency ?? '')
-const startDay = computed(() => formatDate(nextPayerChangeDay()))
 
 function openTeam(row: CustomerLink): void {
 	session.setActiveTeam(row.customer_team, '/dashboard/servers')
 }
 
-function accept(row: CustomerLink): void {
-	payerChange.value = {
-		link: row.name,
-		payer: 'Partner',
-		title: __('Pay for {0}', [row.customer_name]),
-		message: __(
-			"From {0}, {1}'s usage is on your monthly invoice in {2}, and its prices show in {2}.",
-			[startDay.value, row.customer_name, currency.value],
-		),
-		confirmLabel: __('Accept'),
-	}
+function openCustomer(row: CustomerLink): void {
+	router.push({ name: 'Customer', params: { link: row.name } })
 }
 
-function decline(row: CustomerLink): void {
-	payerChange.value = {
-		link: row.name,
-		payer: 'Customer',
-		title: __('Decline the request'),
-		message: __('{0} keeps paying for its own usage.', [row.customer_name]),
-		confirmLabel: __('Decline'),
-		isDestructive: true,
-	}
-}
-
-function stopPaying(row: CustomerLink): void {
-	payerChange.value = {
-		link: row.name,
-		payer: 'Customer',
-		title: __('Stop paying for {0}', [row.customer_name]),
-		message: isPartnerPaying(row)
-			? __('{0} pays for its own usage from {1}.', [
-					row.customer_name,
-					startDay.value,
-				])
-			: __('You will not start paying for {0}.', [row.customer_name]),
-		confirmLabel: __('Stop paying'),
-		isDestructive: true,
-	}
+function changePayer(row: CustomerLink, action: PartnerPayerAction): void {
+	payerChange.value = getPartnerPayerChange(row, action, currency.value)
 }
 </script>
 
@@ -99,10 +64,11 @@ function stopPaying(row: CustomerLink): void {
 				:can-manage="canManagePartners"
 				:can-view-billing="canViewBilling"
 				@open="openTeam"
+				@row-click="openCustomer"
 				@view-bill="router.push('/billing')"
-				@accept="accept"
-				@decline="decline"
-				@stop-paying="stopPaying"
+				@accept="changePayer($event, 'accept')"
+				@decline="changePayer($event, 'decline')"
+				@stop-paying="changePayer($event, 'stop')"
 				@end="ending = $event"
 				@retry="reload"
 			/>

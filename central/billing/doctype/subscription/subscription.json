@@ -10,6 +10,7 @@
   "enabled",
   "team",
   "project",
+  "partner_team",
   "server_id",
   "service_subject",
   "vm_snapshot",
@@ -46,6 +47,14 @@
    "in_preview": 1,
    "label": "Project",
    "options": "Project"
+  },
+  {
+   "description": "The partner team of the person who created this subscription. It counts toward the partner's spending limit.",
+   "fieldname": "partner_team",
+   "fieldtype": "Link",
+   "label": "Created by Partner",
+   "options": "Team",
+   "read_only": 1
   },
   {
    "default": "Preset",
@@ -185,7 +194,7 @@
    "link_fieldname": "subscription"
   }
  ],
- "modified": "2026-10-26 12:00:00.000000",
+ "modified": "2026-12-03 00:24:35.284595",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Subscription",

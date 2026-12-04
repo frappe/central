@@ -112,6 +112,31 @@ class TestPartnerPays(BillingTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self.link.set_payer("Partner Requested")
 
+	def test_a_customer_with_unpaid_invoices_cannot_hand_its_bill_to_the_partner(self):
+		invoice = self._unpaid_invoice()
+		frappe.set_user(self.customer_owner)
+		with self.assertRaisesRegex(frappe.ValidationError, "Pay your unpaid invoices first"):
+			self.link.set_payer("Partner Requested")
+
+		frappe.db.set_value("Invoice", invoice, "status", "Paid")
+		self.link.set_payer("Partner Requested")
+		frappe.db.set_value("Invoice", invoice, "status", "Overdue")
+		frappe.set_user(self.partner_owner)
+		with self.assertRaisesRegex(frappe.ValidationError, "This customer has unpaid invoices"):
+			self.link.set_payer("Partner")
+		self.link.set_payer("Customer")
+
+	def test_the_limit_shows_the_currency_of_the_prices_until_they_are_redone(self):
+		complete_billing_profile(PARTNER, currency="USD")
+		frappe.db.set_value("Subscription", self.customer_sub, "enabled", 1)
+		month_start = get_first_day(getdate())
+		self._partner_pays(from_day=month_start)
+		self.link.reload()
+		self.assertEqual(self.link.get_rate_currency(), "INR")
+
+		reprice_team(CUSTOMER, f"{month_start} 00:00:00")
+		self.assertEqual(self.link.get_rate_currency(), "USD")
+
 	def test_ending_the_link_stops_the_partner_paying_at_month_end(self):
 		today = getdate()
 		self._partner_pays(from_day=get_first_day(today))
@@ -178,6 +203,28 @@ class TestPartnerPays(BillingTestCase):
 		(line,) = [_describe_line(PARTNER, frappe._dict(line)) for line in projection["invoice"]["lines"]]
 		self.assertEqual((line["customer_team"], line["customer_title"]), (CUSTOMER, CUSTOMER))
 		self.assertGreater(projection["invoice"]["expected_collection"], 0)
+
+	def _unpaid_invoice(self) -> str:
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "Invoice",
+					"team": CUSTOMER,
+					"invoice_type": "Billable",
+					"status": "Outstanding",
+					"payment_date": "2026-07-01",
+					"due_date": "2026-07-08",
+					"period_start": JUNE[0],
+					"period_end": JUNE[1],
+					"currency": "INR",
+					"subtotal": 3000,
+					"total": 3000,
+					"expected_collection": 3000,
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
 
 	def _partner_pays(self, from_day) -> None:
 		frappe.db.set_value(

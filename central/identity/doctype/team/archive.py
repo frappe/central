@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_first_day, today
 
-from central.billing.doctype.invoice.invoice import owed_filters, unissued_filters
+from central.billing.doctype.invoice.invoice import count_unpaid_invoices, unissued_filters
 from central.signups.eligibility import has_active_payment_method
 
 
@@ -22,7 +22,7 @@ def get_archive_checks(team: str) -> list[dict]:
 		_get_check("snapshots", add_ons["snapshots"]),
 		_get_check("buckets", add_ons["buckets"]),
 		_get_check("add_ons", add_ons["other"]),
-		_get_check("invoices", _count_unpaid_invoices(team)),
+		_get_check("invoices", count_unpaid_invoices(team)),
 		_get_check("final_bill", int(_has_current_charges(team) and not has_active_payment_method(team))),
 	]
 
@@ -69,15 +69,6 @@ def _count_billing_add_ons(team: str) -> dict[str, int]:
 	snapshots = sum(1 for row in rows if row.vm_snapshot)
 	buckets = sum(1 for row in rows if not row.vm_snapshot and row.service_subject)
 	return {"snapshots": snapshots, "buckets": buckets, "other": len(rows) - snapshots - buckets}
-
-
-def _count_unpaid_invoices(team: str) -> int:
-	"""An issued invoice is unpaid. An invoice not yet issued is unpaid once its month has closed."""
-	billable = [["team", "=", team], ["invoice_type", "=", "Billable"]]
-	closed_month = ["period_end", "<", get_first_day(today())]
-	return frappe.db.count("Invoice", [*owed_filters(), *billable]) + frappe.db.count(
-		"Invoice", [*unissued_filters(), *billable, closed_month]
-	)
 
 
 def _has_current_charges(team: str) -> bool:

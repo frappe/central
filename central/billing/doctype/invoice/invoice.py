@@ -47,6 +47,15 @@ def owed_filters() -> list[list]:
 	return [["status", "in", UNSETTLED], *issued_filters()]
 
 
+def count_unpaid_invoices(team: str) -> int:
+	"""An issued invoice is unpaid. An invoice not yet issued is unpaid once its month has closed."""
+	billable = [["team", "=", team], ["invoice_type", "=", "Billable"]]
+	closed_month = ["period_end", "<", frappe.utils.get_first_day(frappe.utils.today())]
+	return frappe.db.count("Invoice", [*owed_filters(), *billable]) + frappe.db.count(
+		"Invoice", [*unissued_filters(), *billable, closed_month]
+	)
+
+
 def is_unissued(invoice) -> bool:
 	"""`unissued_filters` for one invoice."""
 	return invoice.status == OUTSTANDING and not is_issued(invoice)

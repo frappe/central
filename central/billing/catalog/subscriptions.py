@@ -1140,12 +1140,15 @@ def enforce_headroom(team: str, new_rate, exclude: str | None = None, for_update
 	`for_update` is for the caller that goes on to provision: it reads the run rate
 	under a lock so two creates cannot clear the same headroom."""
 	from central.billing.revenue.tax import is_internal_team
+	from central.partners.doctype.partner_link.partner_link import enforce_partner_spending_limit
 
 	if new_rate is None:
 		frappe.throw(frappe._("This configuration cannot be priced in your currency."))
 	if is_internal_team(team):
 		return
 	headroom = _headroom(team, exclude, for_update)
+	# After _headroom, so a create reads the partner limit under the same Billing Profile lock.
+	enforce_partner_spending_limit(team, new_rate, exclude)
 	if frappe.utils.flt(new_rate) > headroom.available:
 		frappe.throw(
 			frappe._(
@@ -1294,16 +1297,17 @@ def reopen_paused_billing(subscription: str, changed_by: str | None = None):
 	state = latest.get(subscription)
 	if not state or state.change_type != "Paused":
 		return None
-	reopened = _last_rated_changes_of_paused(latest)
+	reopened = _get_resume_rates(doc.team, _last_rated_changes_of_paused(latest))
 	rates = {name: frappe.utils.flt(change.locked_rate) for name, change in reopened.items()}
 	enforce_headroom(doc.team, sum(rates.values()), for_update=True)
 	# Only the server carries the project; its public IPv4 never counts toward a project.
 	enforce_project_headroom(doc.team, doc.project, rates.get(subscription, 0.0))
 
 	doc.enabled = 1
+	doc.flags.changed_by = changed_by
 	doc.save(ignore_permissions=True)
 	for name, change in reopened.items():
-		# The rate locked before the pause, not today's price.
+		# The rate locked before the pause, not today's price, unless the payer's currency changed.
 		_record_change(
 			name,
 			"Resumed",
@@ -1313,6 +1317,28 @@ def reopen_paused_billing(subscription: str, changed_by: str | None = None):
 			currency=change.currency,
 		)
 	return doc
+
+
+def _get_resume_rates(team: str, reopened: dict) -> dict:
+	"""The changes to resume from, each in the currency of today's payer. reprice_team prices
+	only running servers, so a server paused before a change of payer still has the old
+	payer's currency, and is priced again in the new one at today's price."""
+	from central.billing.doctype.billing_profile.billing_profile import get_billing_currency
+
+	currency = get_billing_currency(team)
+	for name, change in reopened.items():
+		if not currency or change.currency == currency:
+			continue
+		doc = frappe.get_doc("Subscription", name)
+		rate, change.currency = doc.resolve_rate_snapshot()
+		if rate is None:
+			frappe.throw(
+				frappe._("{0} has no price in {1}. Add the price before the server resumes.").format(
+					doc.segment_label(), currency
+				)
+			)
+		change.locked_rate = rate
+	return reopened
 
 
 def _last_rated_changes_of_paused(latest: dict) -> dict:

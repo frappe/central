@@ -154,7 +154,7 @@ export interface PartnerLink {
 	partner_pays_from: string | null
 	/** The last day the partner pays, after a stop. */
 	partner_pays_until: string | null
-	/** The currency the partner pays in. Only on the customer side. */
+	/** The currency the partner pays in. On the customer side and the Customer page. */
 	partner_currency?: string
 	reference: string | null
 	linked_on: string
@@ -166,6 +166,80 @@ export interface PartnerLink {
 	customer_name: string
 	customer_logo: string | null
 	customer_email: string
+	/** The partner's monthly limit on the whole customer team while the partner pays, before
+	 *  tax, in the partner's currency. 0 is none. */
+	spending_limit: number
+	/** The customer's monthly budget for the servers partner staff add while the customer pays,
+	 *  before tax, in the customer's currency. 0 is none. */
+	partner_budget: number
+	/** The run rate that today's limit counts. Only on the customer side and the Customer page. */
+	spending_limit_used?: number
+	/** The currency the servers are priced in, which the run rate is in. Only on the customer side. */
+	spending_limit_currency?: string
+	/** The customer team's own currency: the budget's. On the customer side and the Customer page. */
+	customer_currency?: string
+	/** Whom the customer contacts at the partner: its owner, null when it has none. Only on the customer side. */
+	partner_contact?: { name: string; email: string } | null
+}
+
+export type PartnerRequestType = 'Developer Access' | 'Budget'
+
+/** A partner's request for Developer access or a budget, which the customer answers. */
+export interface PartnerRequest {
+	name: string
+	partner_link: string
+	request_type: PartnerRequestType
+	status: 'Open' | 'Approved' | 'Declined' | 'Withdrawn'
+	/** For a budget: the monthly limit asked for. */
+	amount: number
+	/** For an approved budget: the monthly limit the customer set. */
+	approved_amount: number
+	reason: string
+	requested_by: string
+	requested_on: string
+	answered_by: string | null
+	answered_on: string | null
+}
+
+/** One server of a customer, as its partner sees it. */
+export interface CustomerServer {
+	name: string
+	plan: string | null
+	/** The server's committed monthly rate, before tax. */
+	amount: number
+	status: string
+	region: string
+	sites: string[]
+}
+
+export type PaymentHealth = 'OK' | 'Needs attention' | 'No payment method'
+
+/** One customer, for its partner's Customer page. The partner gets no billing details. */
+export interface CustomerSummary extends PartnerLink {
+	/** The currency of the team that pays: amounts, rates and the limit are in it. */
+	currency: string
+	mrr: number
+	servers: CustomerServer[]
+	consumption: {
+		period_end: string
+		so_far: number
+		forecast: number
+		breakdown: { label: string; amount: number }[]
+	}
+	invoices: {
+		name: string
+		period_start: string
+		period_end: string
+		subtotal: number
+		currency: string
+		status: string
+	}[]
+	/** Only while the customer pays. */
+	payment?: { method_type: string | null; health: PaymentHealth }
+	spending_limit_used: number
+	/** Whether the caller can open the customer's team. */
+	can_open: boolean
+	requests: PartnerRequest[]
 }
 
 /** A customer link as the partner's Customers page shows it. */
