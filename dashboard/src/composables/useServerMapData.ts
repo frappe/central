@@ -70,7 +70,7 @@ function reloadOnce(): void {
 const ANNOUNCED: Record<string, (label: string) => void> = {
 	Running: (label) => successToast(`${label} is running.`),
 	Stopped: (label) => infoToast(`${label} is stopped.`),
-	Terminated: (label) => infoToast(`${label} was removed.`),
+	Terminated: (label) => infoToast(`${label} was terminated.`),
 	Failed: (label) => reportError(`${label} failed. Open it to see why.`),
 }
 
@@ -131,14 +131,22 @@ export function useServerMapData() {
 	onScopeDispose(() => window.clearTimeout(reloadTimer))
 
 	return {
-		// Terminated servers are gone, not a state to render — excluded here so no
-		// consumer has to remember to. (Sites exclude Terminated server-side.)
+		// The fleet list shows terminated servers and sites for the record. Every other
+		// consumer acts on a server, so it reads only the live ones.
+		fleetServers: computed<VirtualMachineRow[]>(
+			() => registry.data?.servers ?? [],
+		),
+		fleetSites: computed<SiteRow[]>(() => registry.data?.sites ?? []),
 		servers: computed<VirtualMachineRow[]>(() =>
 			(registry.data?.servers ?? []).filter(
 				(server) => server.status !== 'Terminated',
 			),
 		),
-		sites: computed<SiteRow[]>(() => registry.data?.sites ?? []),
+		sites: computed<SiteRow[]>(() =>
+			(registry.data?.sites ?? []).filter(
+				(site) => site.status !== 'Terminated',
+			),
+		),
 		creations: computed<CreationRow[]>(() => registry.data?.creations ?? []),
 		// False only until the first answer for this team lands. A form that must not
 		// start a second creation waits for this before it enables its button.

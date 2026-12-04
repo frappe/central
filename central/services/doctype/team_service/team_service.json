@@ -21,8 +21,7 @@
   "storage_section",
   "bucket_name",
   "credentials_section",
-  "access_key",
-  "secret_access_key"
+  "access_key"
  ],
  "fields": [
   {
@@ -128,12 +127,6 @@
    "read_only": 1
   },
   {
-   "fieldname": "secret_access_key",
-   "fieldtype": "Password",
-   "label": "Secret Access Key",
-   "read_only": 1
-  },
-  {
    "description": "The subject as the service names it in its usage reports: the bucket for storage, the team for AI.",
    "fieldname": "external_id",
    "fieldtype": "Data",
@@ -145,7 +138,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-19 10:00:00.000000",
+ "modified": "2026-12-04 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Services",
  "name": "Team Service",

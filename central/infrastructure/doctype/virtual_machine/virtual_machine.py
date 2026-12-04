@@ -17,7 +17,12 @@ from central.infrastructure.doctype.resource_action.resource_action import PENDI
 from central.infrastructure.doctype.user_mail_account.user_mail_account import UserMailAccount
 from central.infrastructure.system_record import SystemRecord
 from central.integrations.images import APP_PURPOSE
+from central.integrations.object_storage import BucketInteractions
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
+from central.services.doctype.team_service.team_service import (
+	get_server_bucket_name,
+	get_storage_endpoint_url,
+)
 from central.sso import mint_bench_login
 from central.utils.units import gigabytes_to_mebibytes, mebibytes_to_gigabytes, millicores_to_vcpus
 
@@ -758,6 +763,15 @@ class VirtualMachine(SystemRecord):
 	def require_live(self) -> None:
 		if self.status == "Terminated":
 			frappe.throw(_("This server is terminated."))
+
+	def get_backup_bucket(self) -> BucketInteractions:
+		"""The bucket that keeps this server's offsite site backups after termination. A live
+		server's backups belong to its bench, so they stay out of reach here."""
+		if self.status != "Terminated":
+			frappe.throw(_("A server's backups open here once the server is terminated."))
+
+		bucket_name = get_server_bucket_name(self.team, self.region, self.name)
+		return BucketInteractions(self.region, bucket_name, get_storage_endpoint_url(self.region))
 
 	def publish_state_change(self) -> None:
 		"""Tell this team's consoles that one of its servers changed. The payload is identity only,

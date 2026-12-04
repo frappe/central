@@ -47,13 +47,14 @@ defineEmits<{
 
 const { currentUser } = useAuth()
 
-type StatusTab = 'all' | 'running' | 'stopped' | 'attention'
+type StatusTab = 'all' | 'running' | 'stopped' | 'attention' | 'terminated'
 
 const STATUS_TABS: Record<StatusTab, (row: ResourceRow) => boolean> = {
 	all: () => true,
 	running: (row) => row.visual.key === 'active',
 	stopped: (row) => ['stopped', 'sleeping'].includes(row.visual.key),
 	attention: (row) => ['broken', 'paused'].includes(row.visual.key),
+	terminated: (row) => row.visual.key === 'terminated',
 }
 
 const query = ref(
@@ -76,6 +77,7 @@ const statusTabOptions = computed(() => [
 		label: __('Needs attention {0}', [countIn('attention')]),
 		value: 'attention',
 	},
+	{ label: __('Terminated {0}', [countIn('terminated')]), value: 'terminated' },
 ])
 
 // Most teams run in one region, where a region column and filter would say nothing.

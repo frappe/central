@@ -49,7 +49,7 @@ REGION_LIST_FIELDS = (
 )
 def registry(team: str | None = None) -> dict:
 	"""A team's servers and self-serve sites in one read, for the console map and panel.
-	Gated on `server:view`. Terminated sites are left out."""
+	Gated on `server:view`. Terminated servers and sites stay listed with their state."""
 	servers = frappe.get_list(
 		"Virtual Machine",
 		filters={"team": team},
@@ -139,8 +139,7 @@ def _pilot_audiences(team: str) -> dict[str, str]:
 
 
 def _sites(rows: list[dict], servers: list[dict], pending: dict[str, str]) -> list[dict]:
-	"""The sites on the machines already loaded, with each machine's state. A terminated
-	machine's site is left out."""
+	"""The sites on the machines already loaded, with each machine's state."""
 	machines = {server["name"]: server for server in servers}
 	return [
 		{
@@ -154,7 +153,7 @@ def _sites(rows: list[dict], servers: list[dict], pending: dict[str, str]) -> li
 			"pending_action": pending.get(row["server"]),
 		}
 		for row in rows
-		if (machine := machines.get(row["server"])) and machine["status"] != "Terminated"
+		if (machine := machines.get(row["server"]))
 	]
 
 
@@ -577,7 +576,9 @@ def resize_server(
 	if not resource_id:
 		frappe.throw(_("A server is required."))
 
-	server = get_team_server_name(team, resource_id)
+	machine = get_team_server(team, resource_id)
+	machine.require_live()
+	server = machine.name
 	subscription = frappe.db.get_value("Subscription", {"team": team, "server_id": server}, "name")
 	if not subscription and (trial := Trial.find_open(server)):
 		# The chosen plan is what the team pays once the trial converts.
@@ -616,6 +617,7 @@ def resize_server(
 def rename_server(team: str | None = None, resource_id: str | None = None, title: str = "") -> dict:
 	"""Rename one server. Gated on `server:resize`, the capability to change a server."""
 	server = get_team_server(team, resource_id, for_update=True)
+	server.require_live()
 	server.title = title
 	# Customers cannot write a Virtual Machine; this route checks server:resize.
 	server.save(ignore_permissions=True)

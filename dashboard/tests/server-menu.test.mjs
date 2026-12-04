@@ -203,3 +203,33 @@ test('a terminating server offers no open, power or terminate action', () => {
 	for (const label of ['Open server', 'Start', 'Stop', 'Terminate'])
 		assert.equal(labels.includes(label), false, label)
 })
+
+test('a terminated server offers only its overview, its ID and support', () => {
+	const { getServerActions } = load('../src/lib/capabilities.ts', {
+		'@/lib/format': { capitalise: (text) => text },
+	})
+	const server = {
+		resource_id: 'vm-1',
+		status: 'Terminated',
+		pending_action: null,
+		gateway_url: 'https://vm-1.example.test',
+		capabilities: [
+			'server:console',
+			'server:power',
+			'server:network',
+			'server:resize',
+			'server:snapshot',
+			'server:terminate',
+		],
+	}
+
+	const labels = menu
+		.getServerMenuGroups(server, getServerActions(server, allowed), () => {})
+		.flat()
+		.map((option) => option.label)
+
+	assert.deepEqual(
+		[...labels],
+		['Overview', 'Copy server ID', 'Contact support'],
+	)
+})

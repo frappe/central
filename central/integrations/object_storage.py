@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from functools import cache
 from typing import TYPE_CHECKING
 
-import boto3
 import frappe
 import requests
-from botocore.config import Config
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.handlers import decode_list_object_v2
+from botocore.model import ServiceModel
+from botocore.parsers import ResponseParserError, create_parser
+from botocore.serialize import create_serializer
+from botocore.session import get_session
 from frappe import _
 
 from central.integrations.cargo import TOKEN_HEADER
@@ -14,7 +17,6 @@ from central.sso import mint_cargo_token
 
 if TYPE_CHECKING:
 	from central.infrastructure.doctype.region.region import Region
-	from central.services.doctype.team_service.team_service import TeamService
 
 
 class ObjectStorageConnectionError(frappe.ValidationError):
@@ -97,6 +99,8 @@ class ObjectStorageClient:
 			valid = valid and isinstance(receipt.get("usage"), dict)
 		elif method in {"get_allowed_origins", "set_allowed_origins"}:
 			valid = valid and isinstance(receipt.get("allowed_origins"), list)
+		elif method == "get_signed_url":
+			valid = valid and isinstance(receipt.get("url"), str) and receipt["url"].startswith("http")
 
 		if not valid:
 			raise ObjectStorageRequestUncertain()
@@ -167,6 +171,13 @@ class ObjectStorageClient:
 		"""The websites that may call a bucket from a browser, besides the Central dashboard."""
 		return self._call("get_allowed_origins", name)
 
+	def get_signed_url(self, name: str, endpoint_url: str, operation: str, params: dict | None = None) -> str:
+		"""A short-lived S3 URL for one list, download, upload or batch delete, signed by Cargo
+		with a key it holds. Cargo Settings decide which operations it signs and for how long."""
+		return self._call(
+			"get_signed_url", name, endpoint_url=endpoint_url, operation=operation, params=params or {}
+		)["url"]
+
 	def set_allowed_origins(self, name: str, origins: list[str]) -> dict:
 		"""Replace the websites that may call a bucket from a browser. Cargo always allows the
 		Central dashboard, and refuses the call on a Garage that would ignore the origins."""
@@ -174,43 +185,32 @@ class ObjectStorageClient:
 
 
 class BucketInteractions:
-	"""Read one team bucket over S3 with the bucket's own key. Cargo controls buckets;
-	objects are read from the region's S3 gateway directly."""
+	"""Browse, download, upload and delete one bucket's objects through URLs Cargo signs, so
+	Central holds no bucket key. Central makes list and delete requests itself; only download
+	and upload URLs reach a browser."""
 
 	MAXIMUM_PAGE_SIZE = 1000
-	DOWNLOAD_URL_EXPIRY_SECONDS = 300
-	UPLOAD_URL_EXPIRY_SECONDS = 3600
 	MAXIMUM_DELETE_COUNT = 1000
 
-	def __init__(self, service: TeamService):
-		self.bucket_name = service.bucket_name
-		self.client = boto3.client(
-			"s3",
-			endpoint_url=service.endpoint_url,
-			aws_access_key_id=service.access_key,
-			aws_secret_access_key=service.get_password("secret_access_key"),
-			region_name=service.region,
-			config=Config(
-				signature_version="s3v4",
-				s3={"addressing_style": "path"},
-				connect_timeout=5,
-				read_timeout=20,
-				retries={"max_attempts": 2},
-			),
-		)
+	def __init__(self, region: str, bucket_name: str, endpoint_url: str):
+		self.cargo = ObjectStorageClient.from_region(region)
+		self.bucket_name = bucket_name
+		self.endpoint_url = endpoint_url
+
+	def get_signed_url(self, operation: str, **params) -> str:
+		return self.cargo.get_signed_url(self.bucket_name, self.endpoint_url, operation, params)
 
 	def fetch_objects(self, prefix: str = "", offset: str | None = None, limit: int = 100) -> dict:
-		"""Paginate though the buckets' objects and folders."""
-		arguments = {
-			"Bucket": self.bucket_name,
+		"""One page of the bucket's objects and folders under `prefix`."""
+		params = {
 			"Prefix": prefix,
 			"Delimiter": "/",
 			"MaxKeys": max(1, min(int(limit), self.MAXIMUM_PAGE_SIZE)),
 		}
 		if offset:
-			arguments["ContinuationToken"] = offset
+			params["ContinuationToken"] = offset
 
-		page = self._request(self.client.list_objects_v2, **arguments)
+		page = self._list(**params)
 
 		return {
 			"objects": [
@@ -226,51 +226,49 @@ class BucketInteractions:
 			"next_offset": page.get("NextContinuationToken"),
 		}
 
-	def get_object_url(self, key: str) -> str:
-		"""A short-lived download link for one object, so Central never streams its bytes."""
-		# A presigned URL is signed locally, so ask S3 first: a link to nothing is a dead end.
-		self._request(self.client.head_object, Bucket=self.bucket_name, Key=key)
-		return self.client.generate_presigned_url(
-			"get_object",
-			Params={"Bucket": self.bucket_name, "Key": key},
-			ExpiresIn=self.DOWNLOAD_URL_EXPIRY_SECONDS,
-		)
+	def get_download_url(self, key: str) -> str:
+		"""A download link for the browser, so Central never streams the bytes."""
+		# A signed URL is made without asking S3, so look first: a link to nothing is a dead end.
+		found = self._list(Prefix=key, MaxKeys=1).get("Contents", [])
+		if not found or found[0]["Key"] != key:
+			raise ObjectStorageNotFound(_("The bucket or object does not exist."))
+
+		return self.get_signed_url("get_object", Key=key)
 
 	def get_upload_url(self, key: str, content_type: str) -> str:
-		"""A presigned PUT for one object, so the browser sends its bytes to S3 directly.
-		The browser must send the same Content-Type, because it is signed."""
-		return self.client.generate_presigned_url(
-			"put_object",
-			Params={"Bucket": self.bucket_name, "Key": key, "ContentType": content_type},
-			ExpiresIn=self.UPLOAD_URL_EXPIRY_SECONDS,
-		)
+		"""An upload link for the browser. It must send the same Content-Type, because it is signed."""
+		return self.get_signed_url("put_object", Key=key, ContentType=content_type)
 
 	def delete_objects(self, keys: list[str], prefixes: list[str]) -> int:
-		"""Delete objects and everything under each folder prefix, in one S3 call.
-		Refuses more than MAXIMUM_DELETE_COUNT objects before it deletes any."""
+		"""Delete objects and everything under each folder prefix in one S3 call. Refuses more
+		than MAXIMUM_DELETE_COUNT objects before it deletes any."""
 		targets = set(keys)
 		for prefix in prefixes:
-			page = self._request(self.client.list_objects_v2, Bucket=self.bucket_name, Prefix=prefix)
+			page = self._list(Prefix=prefix, MaxKeys=self.MAXIMUM_DELETE_COUNT)
 			if page.get("IsTruncated"):
 				self._refuse_large_delete()
-
 			targets.update(item["Key"] for item in page.get("Contents", []))
 
 		if len(targets) > self.MAXIMUM_DELETE_COUNT:
 			self._refuse_large_delete()
-
 		if not targets:
 			return 0
 
-		result = self._request(
-			self.client.delete_objects,
-			Bucket=self.bucket_name,
-			Delete={"Objects": [{"Key": key} for key in sorted(targets)], "Quiet": True},
-		)
+		delete = {"Objects": [{"Key": key} for key in sorted(targets)], "Quiet": True}
+		body = create_serializer("rest-xml").serialize_to_request(
+			{"Bucket": self.bucket_name, "Delete": delete}, s3_model().operation_model("DeleteObjects")
+		)["body"]
+		result = self._request("DeleteObjects", "post", self.get_signed_url("delete_objects"), data=body)
 		if result.get("Errors"):
 			raise ObjectStorageRejected(_("Object storage did not delete some objects."))
 
 		return len(targets)
+
+	def _list(self, **params) -> dict:
+		page = self._request("ListObjectsV2", "get", self.get_signed_url("list_objects_v2", **params))
+		# boto3 signs every list with EncodingType=url, so S3 sends the keys percent-encoded.
+		decode_list_object_v2(page, context={"encoding_type_auto_set": True})
+		return page
 
 	def _refuse_large_delete(self) -> None:
 		frappe.throw(
@@ -279,13 +277,58 @@ class BucketInteractions:
 		)
 
 	@staticmethod
-	def _request(call, **arguments) -> dict:
+	def _request(operation: str, method: str, url: str, **arguments) -> dict:
+		"""Send one signed request and read S3's answer as boto3 would return it."""
 		try:
-			return call(**arguments)
-		except ClientError as error:
-			code = error.response.get("Error", {}).get("Code")
-			if code in {"NoSuchBucket", "NoSuchKey", "404"}:
-				raise ObjectStorageNotFound(_("The bucket or object does not exist.")) from error
-			raise ObjectStorageRejected(_("Object storage refused the request.")) from error
-		except BotoCoreError as error:
+			response = requests.request(method, url, timeout=(5, 20), allow_redirects=False, **arguments)
+		except requests.RequestException as error:
 			raise ObjectStorageConnectionError(_("Object storage could not be reached.")) from error
+
+		if response.status_code == 404:
+			raise ObjectStorageNotFound(_("The bucket or object does not exist."))
+		if not 200 <= response.status_code < 300:
+			raise ObjectStorageRejected(_("Object storage refused the request."))
+
+		try:
+			return create_parser("rest-xml").parse(
+				{
+					"status_code": response.status_code,
+					"headers": response.headers,
+					"body": response.content,
+				},
+				s3_model().operation_model(operation).output_shape,
+			)
+		except ResponseParserError as error:
+			raise ObjectStorageRejected(_("Object storage sent an answer Central cannot read.")) from error
+
+
+@cache
+def s3_model() -> ServiceModel:
+	"""botocore's description of the S3 API, which reads and writes its XML."""
+	return get_session().get_service_model("s3")
+
+
+def validate_delete_targets(keys: list[str], prefixes: list[str]) -> None:
+	"""Keys and folder prefixes a delete may take. A folder ends in `/`."""
+	if not keys and not prefixes:
+		frappe.throw(_("Choose what to delete."))
+
+	for key in keys:
+		validate_object_key(key)
+	for prefix in prefixes:
+		validate_object_key(prefix)
+		if not prefix.endswith("/"):
+			frappe.throw(_("A folder must end in '/'."))
+
+
+def validate_object_key(key: str | None) -> None:
+	"""An object key or folder prefix that names something inside the bucket. An empty
+	prefix would match the whole bucket."""
+	if not key or not isinstance(key, str):
+		frappe.throw(_("Choose an object."))
+	if key.startswith("/") or ".." in key.split("/") or len(key.encode()) > 1024:
+		frappe.throw(
+			_(
+				"'{0}' is not a valid file or folder name. Use a name of at most 1024 bytes, without a leading slash or a '..' path segment."
+			).format(key)
+		)

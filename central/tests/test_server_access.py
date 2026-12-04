@@ -9,6 +9,8 @@ from central.api.servers import (
 	get_idle_sleep,
 	get_kernel_state,
 	get_rescue_state,
+	rename_server,
+	resize_server,
 	set_idle_sleep,
 	set_rescue_mode,
 	set_termination_protection,
@@ -186,6 +188,24 @@ class TestServerAccess(IntegrationTestCase):
 		frappe.set_user(self.developer)
 		with self.assertRaises(frappe.ValidationError):
 			submit_command("terminate", self.team, self.server.name)
+
+		enqueue.assert_not_called()
+		self.assertFalse(frappe.db.exists("Resource Action", {"server": self.server.name}))
+
+	@patch("frappe.enqueue")
+	def test_a_terminated_server_refuses_every_action(self, enqueue):
+		self.server.db_set("status", "Terminated")
+		frappe.set_user(self.developer)
+		actions = {
+			action: lambda action=action: submit_command(action, self.team, self.server.name)
+			for action in ("start", "stop", "restart", "terminate")
+		}
+		actions["rename"] = lambda: rename_server(self.team, self.server.name, title="Renamed")
+		actions["resize"] = lambda: resize_server(self.team, self.server.name, plan="any")
+
+		for name, action in actions.items():
+			with self.subTest(name), self.assertRaisesRegex(frappe.ValidationError, "terminated"):
+				action()
 
 		enqueue.assert_not_called()
 		self.assertFalse(frappe.db.exists("Resource Action", {"server": self.server.name}))
