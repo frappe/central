@@ -173,6 +173,8 @@ class PartnerLink(Document):
 			frappe.throw(_("Who pays cannot change from {0} to {1}.").format(self.payer, payer))
 		if not self._is_on_side(side):
 			frappe.throw(_("Your team cannot make this change of who pays."), frappe.PermissionError)
+		if payer in ("Partner Requested", "Partner"):
+			self._require_paid_invoices(payer)
 
 		owner_changes = (self.payer == "Partner") != (payer == "Partner")
 		self.payer = payer
@@ -185,6 +187,21 @@ class PartnerLink(Document):
 		if owner_changes:
 			# A budget request asks the customer, so it no longer applies once the partner pays.
 			self._withdraw_requests("Budget")
+
+	def _require_paid_invoices(self, payer: str) -> None:
+		"""A partner starts to pay only for a customer that owes nothing, so it never takes on the
+		customer's old bills. Frappe Cloud v1 has the same check."""
+		from central.billing.doctype.invoice.invoice import count_unpaid_invoices
+
+		if not count_unpaid_invoices(self.customer_team):
+			return
+		if payer == "Partner Requested":
+			frappe.throw(
+				_(
+					"Pay your unpaid invoices first. Then ask your partner to pay. Find them in Billing, under Invoices."
+				)
+			)
+		frappe.throw(_("This customer has unpaid invoices. You can pay for it after it pays them."))
 
 	def _withdraw_requests(self, request_type: str | None = None) -> None:
 		from central.partners.doctype.partner_link_request.partner_link_request import withdraw_open_requests

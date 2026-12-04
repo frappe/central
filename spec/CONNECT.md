@@ -313,6 +313,7 @@ The customer decides who pays. The partner must accept, because the partner take
 
 Rules:
 
+- The customer asks, and the partner accepts, only while the customer has no unpaid invoice. So the partner never takes on the customer's old bills.
 - A change takes effect on the 1st of the next month. The partner pays from `partner_pays_from` to `partner_pays_until`. A stop before the partner starts cancels the payment. So every month has one payer and one currency.
 - Both sides see the date and the currency before they confirm. While the partner pays, the customer's plans and prices show and are charged in the partner's currency, and the customer's Billing page says "Paid by <partner>".
 - On the 1st, Central prices the customer's running subscriptions again in the new payer's currency (`reprice_paid_customers`). A payer in the same currency keeps every locked price.
