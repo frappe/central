@@ -6,7 +6,12 @@ from frappe.tests import UnitTestCase
 
 from central.errors import AtlasConnectionError, AtlasRejected
 from central.integrations.atlas import OFFLOAD_OFF_SETTINGS
-from central.integrations.servers import TRIAL_END_SETTINGS, convert_trial_server, resize_server
+from central.integrations.servers import (
+	BURST_OFF_SETTINGS,
+	TRIAL_END_SETTINGS,
+	convert_trial_server,
+	resize_server,
+)
 
 SHAPE = {"vcpus": 2, "memory_megabytes": 4096, "disk_gigabytes": 50}
 
@@ -64,7 +69,7 @@ class TestServerResize(UnitTestCase):
 		)
 		self.client.resize.assert_called_once_with("vm-00001", 2000, 4096, 51200)
 		self.client.update_disk.assert_not_called()
-		self.observe.assert_called_once_with(self.server)
+		self.observe.assert_called_once_with(self.server, None)
 
 	def test_a_sleeping_server_wakes_before_it_stops_for_a_resize(self):
 		"""Atlas refuses to stop a sleeping VM, so a compute change starts it first."""
@@ -114,6 +119,37 @@ class TestServerResize(UnitTestCase):
 				resize_server(self.server, SHAPE)
 
 				self.client.set_compute_settings.assert_called_once_with("vm-00001", TRIAL_END_SETTINGS)
+
+	def test_a_server_moving_to_a_burst_plan_gets_the_burst_on_atlas(self):
+		"""The VM grows to the burst, and the plan's own vCPU becomes its baseline."""
+		burst = {"is_burstable": True, "baseline_cpu_millicores": 500, "sliding_window_minutes": 15}
+		plan = MagicMock(server_cpu_millicores=1000, **{"get_cpu_burst.return_value": burst})
+		self.enterContext(patch("central.integrations.servers.frappe.get_cached_doc", return_value=plan))
+		self.client.get_vm.side_effect = [
+			self.remote("stopped", 500, 1024),
+			self.remote("stopped", 500, 1024),
+			self.remote("running", 1000, 1024),
+		]
+
+		resize_server(
+			self.server, {"vcpus": 0.5, "memory_megabytes": 1024, "disk_gigabytes": 25}, "burst-plan"
+		)
+
+		self.client.resize.assert_called_once_with("vm-00001", 1000, 1024, 25600)
+		self.client.set_compute_settings.assert_called_once_with("vm-00001", burst)
+		self.observe.assert_called_once_with(self.server, "burst-plan")
+
+	def test_a_server_leaving_a_burst_plan_stops_bursting(self):
+		self.client.get_vm.side_effect = [
+			self.remote("stopped", 1000, 1024, is_burstable=True),
+			self.remote("stopped", 1000, 1024),
+			self.remote("running"),
+		]
+
+		resize_server(self.server, SHAPE)
+
+		self.client.resize.assert_called_once_with("vm-00001", 2000, 4096, 51200)
+		self.client.set_compute_settings.assert_called_once_with("vm-00001", BURST_OFF_SETTINGS)
 
 	def test_a_converted_trial_server_stops_sleeping_and_bursting(self):
 		with patch("central.integrations.servers.frappe.get_doc", return_value=self.server):
