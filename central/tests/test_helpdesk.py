@@ -56,7 +56,7 @@ class TestHelpdeskClient(IntegrationTestCase):
 		doc = post.call_args.kwargs["json"]["doc"]
 		self.assertEqual(doc["doctype"], "HD Ticket")
 		self.assertEqual(doc["customer"], "TEAM-1")
-		self.assertEqual(doc["via_customer_portal"], 1)
+		self.assertEqual(doc["source"], "Portal")
 		self.assertEqual(doc["utm_source"], "central")
 		self.assertEqual(doc["priority"], "High")
 		self.assertEqual(post.call_args.kwargs["timeout"], WRITE_TIMEOUT)

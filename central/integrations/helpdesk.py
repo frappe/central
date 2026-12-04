@@ -90,7 +90,7 @@ class HelpdeskClient:
 			"description": description,
 			"raised_by": raised_by,
 			"customer": customer,
-			"via_customer_portal": 1,
+			"source": "Portal",
 			"utm_source": "central",
 			"entry_point": "External",
 		}

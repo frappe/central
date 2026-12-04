@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import frappe
+from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
@@ -228,6 +229,23 @@ class TestSupportAccess(IntegrationTestCase):
 
 		expire_support_access()
 		self.assertEqual(frappe.db.get_value("Support Access", access.name, "status"), "Expired")
+
+	def test_desk_actions_use_the_stored_access_not_the_posted_one(self):
+		frappe.set_user(self.support)
+		access = frappe.get_doc("Support Access", record_site_access_consent(self.ticket)["name"])
+		access.db_set("status", "Rejected")
+		forged = frappe.as_json(access.as_dict() | {"status": "Accepted"})
+
+		# A test has no HTTP request, and the method check reads it.
+		with (
+			patch("frappe.handler.is_valid_http_method"),
+			patch("central.infrastructure.doctype.site.site.Site.get_login_url", return_value=LOGIN_URL),
+		):
+			with self.assertRaises(frappe.PermissionError):
+				run_doc_method(method="open_site", docs=forged)
+			with self.assertRaises(frappe.ValidationError):
+				run_doc_method(method="revoke", docs=forged)
+		self.assertEqual(frappe.db.get_value("Support Access", access.name, "status"), "Rejected")
 
 	def test_the_ticket_hears_the_answer(self):
 		frappe.set_user(self.support)
