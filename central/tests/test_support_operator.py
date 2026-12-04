@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import frappe
+from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
@@ -158,6 +159,17 @@ class TestSupportOperator(IntegrationTestCase):
 		self.assertFalse(frappe.has_permission("Support Session", "read", session))
 		with self.assertRaises(frappe.PermissionError):
 			frappe.get_list("Support Session")
+
+	def test_only_the_stored_operator_ends_a_session(self):
+		colleague = ensure_support_operator("support.colleague@example.test")
+		self._open_session()
+		session = frappe.get_last_doc("Support Session", {"operator": self.support, "team": self.team.name})
+
+		frappe.set_user(colleague)
+		# A test has no HTTP request, and the method check reads it.
+		with patch("frappe.handler.is_valid_http_method"), self.assertRaises(frappe.PermissionError):
+			run_doc_method(method="end", docs=frappe.as_json(session.as_dict() | {"operator": colleague}))
+		self.assertFalse(frappe.db.get_value("Support Session", session.name, "ended_at"))
 
 	def _open_session(self) -> None:
 		frappe.set_user(self.support)

@@ -64,6 +64,8 @@ class SupportSession(Document):
 	@frappe.whitelist(methods=["POST"])
 	def end(self) -> None:
 		"""Desk action: end this session now. Only its operator or a System Manager may."""
+		# Desk posts the whole document, so check the stored record, never the posted fields.
+		self.reload()
 		if self.operator != frappe.session.user and not user_has_operator_bypass():
 			frappe.throw(_("Only the operator of this session can end it."), frappe.PermissionError)
 		if not self.is_open:
