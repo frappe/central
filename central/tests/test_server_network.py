@@ -109,8 +109,12 @@ class TestCreationNetworkPayload(TestCase):
 		plan = Mock(server_cpu_millicores=1000, **{"get_cpu_burst.return_value": burst})
 		settings = Mock()
 
-		with patch(
-			"frappe.get_cached_doc", side_effect=lambda doctype, *_: plan if doctype == "Plan" else settings
+		with (
+			patch(
+				"frappe.get_cached_doc",
+				side_effect=lambda doctype, *_: plan if doctype == "Plan" else settings,
+			),
+			patch("frappe.get_cached_value", return_value=1.0),
 		):
 			payload = _create_payload(creation_request(plan="burst-plan"))
 
