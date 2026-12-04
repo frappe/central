@@ -420,6 +420,19 @@ class TestSiteRoutes(SiteOnAMachine):
 			"https://connect.example.test/connect/return?site=site-1z141z4.par-2.example.test",
 		)
 
+	def test_a_terminated_site_refuses_a_login_or_a_claim(self):
+		self.server.db_set("status", "Terminated")
+		with patch("central.api.sites.is_site_reachable", return_value=True) as probe:
+			for action in (login_site, claim_site):
+				with (
+					self.subTest(action.__name__),
+					self.assertRaisesRegex(frappe.ValidationError, "terminated"),
+				):
+					action(self.site().name)
+
+		probe.assert_not_called()
+		self.assertIsNone(self.site().claimed_at)
+
 	def test_a_connector_claim_without_a_site_user_does_not_claim_or_rename(self):
 		self.connector_product()
 		self.site().db_set("subdomain", "acme")
