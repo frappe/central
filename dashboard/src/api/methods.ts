@@ -125,6 +125,7 @@ export const API = {
 	revokeAIApiKey: 'central.services.api.ai.revoke_api_key',
 	pullAIUsage: 'central.services.api.ai.pull_usage',
 	setAIPromptLogging: 'central.services.api.ai.set_prompt_logging',
+	setAIKeyCapAlert: 'central.services.api.ai.set_key_cap_alert',
 
 	objectStorage: 'central.services.api.storage.get_object_storage',
 	bucketUsage: 'central.services.api.storage.get_bucket_usage',

@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import frappe
+import requests
+from frappe.utils import flt, nowdate
 
 from central.integrations.grove import GroveClient
 from central.services.doctype.team_service.team_service import AI_SERVICE
+
+# The top share a team can set, so a key at its alert still has room before the cap stops it.
+KEY_CAP_ALERT_MAXIMUM = 95
 
 
 def get_ai_service(team: str) -> str | None:
@@ -39,6 +44,61 @@ def set_team_suspended(team: str, suspended: bool) -> None:
 	"""Pause or resume every key of a team at Grove. Unlike revoking, this can be undone."""
 	if get_ai_service(team):
 		GroveClient.from_settings().update_team(team, suspended=suspended)
+
+
+def alert_keys_near_cap() -> int:
+	"""Hourly job: tell each team once about every key near its monthly cap, at the share the
+	team set on its AI Team Service. Returns the count sent."""
+	sent = 0
+	for row in frappe.get_all(
+		"Team Service",
+		{"add_on_service": AI_SERVICE, "status": "Active", "key_cap_alert_percent": (">", 0)},
+		["team", "key_cap_alert_percent"],
+	):
+		try:
+			sent += alert_team_keys(row.team, row.key_cap_alert_percent)
+		except (frappe.ValidationError, requests.HTTPError):
+			frappe.log_error(title=f"AI key cap alert failed for {row.team}", message=frappe.get_traceback())
+
+	return sent
+
+
+def alert_team_keys(team: str, percent: int) -> int:
+	"""Send at most one `ai_key_cap_near` per key, cap and month. Returns the count sent."""
+	from central.notification.engine import dispatch
+
+	month = nowdate()[:7]
+	sent = 0
+	for key in GroveClient.from_settings().get_figures(team)["keys"]:
+		if not is_near_cap(key, percent):
+			continue
+
+		cap = round(flt(key["cap"]), 2)
+		reference = f"{key['name']}:{cap}:{month}"
+		if frappe.db.exists(
+			"Team Notification",
+			{"team": team, "event_type": "ai_key_cap_near", "reference_name": reference},
+		):
+			continue
+
+		alert = dispatch(
+			team,
+			"ai_key_cap_near",
+			reference_name=reference,
+			context={
+				"title": key["title"],
+				"cap": "{0:.2f}".format(cap),
+				"percent": int(flt(key["month_spent"]) * 100 / cap),
+			},
+		)
+		sent += int(bool(alert.get("created")))
+
+	return sent
+
+
+def is_near_cap(key: dict, percent: int) -> bool:
+	cap = flt(key.get("cap"))
+	return key.get("status") == "active" and cap > 0 and flt(key.get("month_spent")) >= cap * percent / 100
 
 
 def register_team(team: str) -> dict:

@@ -82,6 +82,10 @@ The **Usage** tab shows **Cost**, **Requests**, and **Tokens** for each day, and
 
 Each key has a cap. A key that reaches its cap is refused until the next month or until you raise the cap.
 
+When a key spends a share of its cap, the members who can see LLM get a notification. They get it one time for each cap. They get it again after you change the cap of the key, or in a new month.
+
+The share is 85% unless you change it on the **Settings** tab of the LLM page. Choose **Off** to turn the notification off for the team. A member can turn it off for themselves in **Settings > Notifications**.
+
 Your plan has a **Monthly limit**. The caps of all live keys and the spend of this month must fit in this limit.
 
 <Screenshot name="services/llm-keys" alt="The API keys tab. A table lists three keys with their geography, creation date, and spend of this month against the cap of each key." />
