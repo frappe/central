@@ -190,6 +190,8 @@ class SupportAccess(Document):
 	def revoke(self) -> None:
 		"""Desk action: support staff end accepted access now."""
 		frappe.only_for(SUPPORT_ROLES)
+		# Desk posts the whole document, so check the stored record, never the posted fields.
+		self.reload()
 		self.end_access(frappe.session.user)
 
 	def end_access(self, user: str) -> None:
@@ -210,6 +212,8 @@ class SupportAccess(Document):
 		from central.integrations.pilot import PilotLoginPending
 
 		frappe.only_for(SUPPORT_ROLES)
+		# Desk posts the whole document, so check the stored record, never the posted fields.
+		self.reload()
 		if not self.is_active:
 			frappe.throw(_("This access is not active."), frappe.PermissionError)
 		site = frappe.get_doc("Site", self.site)
@@ -336,3 +340,5 @@ def expire_support_access() -> None:
 def on_doctype_update() -> None:
 	frappe.db.add_index("Support Access", ["ticket", "site"])
 	frappe.db.add_index("Support Access", ["status", "access_allowed_till"])
+	frappe.db.add_index("Support Access", ["team"])
+	frappe.db.add_index("Support Access", ["site"])
