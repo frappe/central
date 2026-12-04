@@ -260,7 +260,7 @@ def get_site(team: str, site: str) -> dict:
 def get_portal_resources(email: str) -> dict:
 	"""The servers and sites that the enabled account with `email` may raise a ticket about, as Helpdesk options.
 	Only teams where the account holds `support:view` count, and the lists run under its grants, so a member
-	scoped to one server sees only that server. With more than one team, each label names its team."""
+	scoped to one server sees only that server. Each label names its team, so the customer can tell them from v1 entries."""
 	user = frappe.db.get_value("User", {"email": email, "enabled": 1})
 	if not user:
 		return {"has_account": False, "servers": [], "sites": []}
@@ -272,10 +272,6 @@ def get_portal_resources(email: str) -> dict:
 	)
 	servers = get_portal_servers(user, team_titles)
 	sites = get_portal_sites(user, servers, team_titles)
-
-	if len({row["team"] for row in servers + sites}) > 1:
-		for row in servers + sites:
-			row["label"] = f"{row['label']} ({row['team_title']})"
 
 	return {"has_account": True, "servers": servers, "sites": sites}
 
@@ -301,7 +297,7 @@ def get_portal_servers(user: str, team_titles: dict[str, str]) -> list[dict]:
 
 	return [
 		{
-			"label": row.title or row.name,
+			"label": f"{row.title or row.name} ({team_titles[row.team]})",
 			"value": row.name,
 			"team": row.team,
 			"team_title": team_titles[row.team],
@@ -329,10 +325,10 @@ def get_portal_sites(user: str, servers: list[dict], team_titles: dict[str, str]
 
 	return [
 		{
-			"label": Site.get_primary_url(row.name, row.subdomain, row.renamed_at).removeprefix("https://"),
+			"label": f"{Site.get_primary_url(row.name, row.subdomain, row.renamed_at).removeprefix('https://')} ({team_titles[row.team]})",
 			"value": row.name,
 			"team": row.team,
-			"team_title": team_titles.get(row.team),
+			"team_title": team_titles[row.team],
 			"server": row.server,
 			"plan": plans[row.server],
 			"console_url": console_url(f"/servers/{row.server}", row.team),

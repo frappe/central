@@ -562,11 +562,11 @@ Central finds the enabled user with that email and reads the lists as that user,
 {
   "has_account": true,
   "servers": [
-    {"label": "web-1", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB"}
+    {"label": "web-1 (Acme Retail)", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB"}
   ],
   "sites": [
     {
-      "label": "acme.par-2.fc.frappe.dev",
+      "label": "acme.par-2.fc.frappe.dev (Acme Retail)",
       "value": "site-1z15c03.par-2.fc.frappe.dev",
       "team": "TEAM-00042",
       "team_title": "Acme Retail",
@@ -581,7 +581,7 @@ Central finds the enabled user with that email and reads the lists as that user,
 
 | Field | Meaning |
 |---|---|
-| `label` | What the customer reads: the server title or the site's console address. When the lists hold more than one team, the team title follows in brackets, for example `shop.bom.frappe.cloud (Acme Retail)`. |
+| `label` | What the customer reads: the server title or the site's console address. The team title always follows in brackets, for example `shop.bom.frappe.cloud (Acme Retail)`, so the customer can tell a Frappe Cloud v2 entry from a v1 entry in the same list. |
 | `value` | What the ticket stores: the server name or the site name. |
 | `team`, `team_title` | The team that owns the server or site. |
 | `server` | The site's server. |
