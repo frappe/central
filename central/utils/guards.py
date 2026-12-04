@@ -10,7 +10,7 @@ from frappe import _
 from central.iam import (
 	can,
 	can_on_any_server,
-	is_active_team_member,
+	has_team_console_access,
 	resolve_team,
 	user_has_operator_bypass,
 )
@@ -43,7 +43,8 @@ def _resolve_team_call(
 
 
 def require_team_member(func: Callable) -> Callable:
-	"""Gate a team-scoped read on active membership of the `team` argument; operators bypass."""
+	"""Gate a team-scoped read on active membership of the `team` argument; operators bypass.
+	A Support Operator in a support session on the team passes too."""
 
 	return _require_team_member(func, ("Active",))
 
@@ -52,7 +53,8 @@ def require_support_team_member(func: Callable) -> Callable:
 	"""Gate a support endpoint on the `team` argument.
 
 	1. An operator passes.
-	2. The caller must be a member of the Active or Suspended team.
+	2. The caller must be a member of the Active or Suspended team, or a Support Operator in a
+	   support session on it.
 	3. In an Active team the caller also needs `support:view`, which only a team-wide grant
 	   carries. A suspended team holds no grants, and its members keep support to learn why it was suspended."""
 
@@ -62,7 +64,7 @@ def require_support_team_member(func: Callable) -> Callable:
 		bound = _resolve_team_call(func, args, kwargs, statuses)
 		team, user = bound.arguments["team"], frappe.session.user
 		if not user_has_operator_bypass():
-			if not is_active_team_member(user, team, statuses):
+			if not has_team_console_access(user, team, statuses):
 				frappe.throw(_("You are not a member of this team."), frappe.PermissionError)
 			is_active = frappe.db.get_value("Team", team, "status") == "Active"
 			if is_active and not can(user, team, "support:view"):
@@ -78,7 +80,9 @@ def _require_team_member(func: Callable, statuses: tuple[str, ...]) -> Callable:
 	def wrapper(*args, **kwargs):
 		bound = _resolve_team_call(func, args, kwargs, statuses)
 		team = bound.arguments["team"]
-		if not user_has_operator_bypass() and not is_active_team_member(frappe.session.user, team, statuses):
+		if not user_has_operator_bypass() and not has_team_console_access(
+			frappe.session.user, team, statuses
+		):
 			frappe.throw(_("You are not a member of this team."), frappe.PermissionError)
 
 		return func(*bound.args, **bound.kwargs)

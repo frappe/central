@@ -229,6 +229,17 @@ SENTENCES = {
 		N_("Site {resource} was opened for the first time"),
 	),
 	"site.deleted": Sentence(N_("{actor} deleted site {resource}"), N_("Site {resource} was deleted")),
+	"site.support_access_allowed": Sentence(
+		N_("{actor} allowed support to sign in to site {resource}"),
+		N_("Support can sign in to site {resource}"),
+	),
+	"site.support_access_revoked": Sentence(
+		N_("{actor} ended support access to site {resource}"),
+		N_("Support access to site {resource} ended"),
+	),
+	"site.support_signed_in": Sentence(
+		N_("{actor} from support signed in to site {resource}"), N_("Support signed in to site {resource}")
+	),
 	"domain.created": Sentence(N_("{actor} added domain {resource}"), N_("Domain {resource} was added")),
 	"domain.deleted": Sentence(N_("{actor} removed domain {resource}"), N_("Domain {resource} was removed")),
 	"team.created": Sentence(N_("{actor} created the team"), N_("The team was created")),
