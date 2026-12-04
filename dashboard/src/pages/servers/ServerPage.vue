@@ -156,6 +156,13 @@ const actions = computed(() =>
 	}),
 )
 
+// Read from the server's own capabilities: a member can be scoped to some servers only.
+const canOpenBackups = computed(() =>
+	server.value?.capabilities
+		? server.value.capabilities.includes('server:snapshot')
+		: canSnapshotServer.value,
+)
+
 const BACKUPS_TAB = {
 	label: __('Backups'),
 	value: 'backups',
@@ -168,7 +175,7 @@ const tabs = computed(() => {
 	if (!isTerminated(server.value?.status)) return TABS
 
 	const activity = TABS.filter((tab) => tab.value === 'activity')
-	return canSnapshotServer.value ? [...activity, BACKUPS_TAB] : activity
+	return canOpenBackups.value ? [...activity, BACKUPS_TAB] : activity
 })
 
 const activeTab = computed({
@@ -360,7 +367,7 @@ watch(
 				<BackupsTab
 					v-else-if="activeTab === 'backups'"
 					:resource-id="server.resource_id"
-					:can-manage="canSnapshotServer"
+					:can-manage="canOpenBackups"
 					class="mt-6"
 				/>
 
