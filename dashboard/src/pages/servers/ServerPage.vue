@@ -36,6 +36,7 @@ import { useTerminationProtection } from '@/composables/useTerminationProtection
 import { getServerActions } from '@/lib/capabilities'
 import { successToast } from '@/lib/feedback'
 import { METRIC_PERIODS } from '@/lib/serverMetrics'
+import { isTerminated } from '@/lib/status'
 import type { MetricsRange } from '@/types/servers'
 
 type PowerCommand = Exclude<ServerCommand, 'terminate'>
@@ -63,7 +64,13 @@ const {
 	canManageSSHKeys,
 } = useCapabilities()
 
-const { servers, sites, loaded, error: fleetError, reload } = useServerMapData()
+const {
+	fleetServers: servers,
+	fleetSites: sites,
+	loaded,
+	error: fleetError,
+	reload,
+} = useServerMapData()
 const { busy, opening, runCommand, openBench, openConsole, openSite } =
 	useServers()
 
@@ -147,8 +154,20 @@ const actions = computed(() =>
 	}),
 )
 
+// A terminated server has no usage left to show, only the record of what happened to it.
+const tabs = computed(() =>
+	isTerminated(server.value?.status)
+		? TABS.filter((tab) => tab.value === 'activity')
+		: TABS,
+)
+
 const activeTab = computed({
-	get: () => String(route.params.tab || 'overview'),
+	get: () => {
+		const tab = String(route.params.tab || 'overview')
+		return tabs.value.some((option) => option.value === tab)
+			? tab
+			: tabs.value[0].value
+	},
 	set: (tab: string) =>
 		router.replace({
 			params: { ...route.params, tab: tab === 'overview' ? '' : tab },
@@ -247,7 +266,7 @@ watch(
 	([action, target]) => {
 		if (typeof action !== 'string' || !target) return
 
-		linkedActions[action]?.(target)
+		if (!isTerminated(target.status)) linkedActions[action]?.(target)
 		router.replace({ query: { ...route.query, action: undefined } })
 	},
 	{ immediate: true },
@@ -314,7 +333,7 @@ watch(
 				<Tabs v-model="activeTab" class="mt-4 shrink-0 md:mt-8">
 					<TabList variant="browser-tab" size="md">
 						<TabTrigger
-							v-for="tab in TABS"
+							v-for="tab in tabs"
 							:key="tab.value"
 							:value="tab.value"
 							:label="tab.label"
