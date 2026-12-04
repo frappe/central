@@ -3,7 +3,10 @@ from frappe import _
 from frappe.query_builder import DocType
 from frappe.utils.translations import _lt
 
-from central.integrations.object_storage import BucketInteractions
+from central.integrations.object_storage import (
+	validate_delete_targets,
+	validate_object_key,
+)
 from central.services.doctype.team_service.team_service import STORAGE_SERVICE, TeamService
 from central.signups.access import require_service_access
 from central.utils.guards import require_capability
@@ -17,7 +20,7 @@ MANAGE_DENIED = _lt("You can't manage this team's object storage. Ask a team adm
 @require_capability("service:view", VIEW_DENIED)
 def get_object_storage(team: str | None = None) -> dict:
 	"""The regions that serve object storage and the team's buckets, without secrets."""
-	# Team Service is operator-only because it holds secrets; this route redacts them.
+	# Team Service is operator-only because it holds keys; this route redacts them.
 	buckets = frappe.get_all(
 		"Team Service",
 		filters={"team": team, "add_on_service": STORAGE_SERVICE},
@@ -47,18 +50,18 @@ def list_objects(
 ) -> dict:
 	"""One page of a bucket's objects and folders under `prefix`. Pass `next_offset` back
 	as `offset` for the next page."""
-	return BucketInteractions(_team_bucket(team, name)).fetch_objects(prefix, offset, limit)
+	return _team_bucket(team, name).get_bucket().fetch_objects(prefix, offset, limit)
 
 
 # A download link reads the object's contents, which service:view does not grant.
 @frappe.whitelist(methods=["GET"])
 @require_capability("service:manage", MANAGE_DENIED)
-def get_object_url(team: str | None = None, name: str | None = None, key: str | None = None) -> dict:
-	"""A download link for one object that expires in 5 minutes."""
+def get_download_url(team: str | None = None, name: str | None = None, key: str | None = None) -> dict:
+	"""A short-lived download link for one object. Cargo Settings set how long it lasts."""
 	if not key:
 		frappe.throw(_("Choose an object to download."))
 
-	return {"url": BucketInteractions(_team_bucket(team, name)).get_object_url(key)}
+	return {"url": _team_bucket(team, name).get_bucket().get_download_url(key)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -71,10 +74,10 @@ def get_upload_url(
 ) -> dict:
 	"""An upload link for one object that expires in 1 hour. PUT the file to it with the
 	same Content-Type. An existing object with this key is replaced."""
-	_validate_key(key)
+	validate_object_key(key)
 	content_type = content_type or "application/octet-stream"
 
-	return {"url": BucketInteractions(_team_bucket(team, name)).get_upload_url(key, content_type)}
+	return {"url": _team_bucket(team, name).get_bucket().get_upload_url(key, content_type)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -88,17 +91,9 @@ def delete_objects(
 	"""Delete objects and folders. A folder prefix ends in `/` and takes everything under it.
 	Refuses more than 1000 objects in total."""
 	keys, prefixes = keys or [], prefixes or []
-	if not keys and not prefixes:
-		frappe.throw(_("Choose what to delete."))
+	validate_delete_targets(keys, prefixes)
 
-	for key in keys:
-		_validate_key(key)
-	for prefix in prefixes:
-		_validate_key(prefix)
-		if not prefix.endswith("/"):
-			frappe.throw(_("A folder must end in '/'."))
-
-	deleted = BucketInteractions(_team_bucket(team, name)).delete_objects(keys, prefixes)
+	deleted = _team_bucket(team, name).get_bucket().delete_objects(keys, prefixes)
 	return {"deleted": deleted}
 
 
@@ -121,7 +116,7 @@ def create_bucket(team: str | None = None, bucket_name: str | None = None, regio
 			"bucket_name": bucket_name,
 		}
 	)
-	# The route checked service:manage; Team Service is operator-only because it holds secrets.
+	# The route checked service:manage; Team Service is operator-only because it holds keys.
 	service.insert(ignore_permissions=True)
 
 	return _credentials(service)
@@ -132,7 +127,7 @@ def create_bucket(team: str | None = None, bucket_name: str | None = None, regio
 def rotate_credentials(team: str | None = None, name: str | None = None) -> dict:
 	"""Replace a bucket's key and return the new secret once. The old key stops at once."""
 	service = _team_bucket(team, name, for_update=True)
-	# The route checked service:manage; Team Service is operator-only because it holds secrets.
+	# The route checked service:manage; Team Service is operator-only because it holds keys.
 	service.flags.ignore_permissions = True
 	service.rotate_credentials()
 
@@ -144,7 +139,7 @@ def rotate_credentials(team: str | None = None, name: str | None = None) -> dict
 def delete_bucket(team: str | None = None, name: str | None = None) -> dict:
 	"""Delete an empty bucket and its key. Cargo refuses a bucket that still holds objects."""
 	service = _team_bucket(team, name, for_update=True)
-	# The route checked service:manage; Team Service is operator-only because it holds secrets.
+	# The route checked service:manage; Team Service is operator-only because it holds keys.
 	service.delete(ignore_permissions=True)
 
 	return {"name": service.name}
@@ -222,19 +217,6 @@ def _team_bucket(team: str, name: str | None, for_update: bool = False) -> TeamS
 	return frappe.get_doc("Team Service", name, for_update=for_update)
 
 
-def _validate_key(key: str | None) -> None:
-	"""An object key or folder prefix that names something inside the bucket. An empty
-	prefix would match the whole bucket."""
-	if not key or not isinstance(key, str):
-		frappe.throw(_("Choose an object."))
-	if key.startswith("/") or ".." in key.split("/") or len(key.encode()) > 1024:
-		frappe.throw(
-			_(
-				"'{0}' is not a valid file or folder name. Use a name of at most 1024 bytes, without a leading slash or a '..' path segment."
-			).format(key)
-		)
-
-
 def _credentials(service: TeamService) -> dict:
 	return {
 		"name": service.name,
@@ -242,5 +224,5 @@ def _credentials(service: TeamService) -> dict:
 		"region": service.region,
 		"endpoint_url": service.endpoint_url,
 		"access_key": service.access_key,
-		"secret_access_key": service.get_password("secret_access_key"),
+		"secret_access_key": service.flags.secret_access_key,
 	}

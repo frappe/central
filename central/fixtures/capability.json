@@ -101,7 +101,7 @@
  },
  {
   "capability": "server:snapshot",
-  "description": "Create and restore server snapshots",
+  "description": "Create and restore server snapshots, and download and delete the site backups a terminated server leaves",
   "docstatus": 0,
   "doctype": "Capability",
   "modified": "2026-08-07 12:00:00.000000",

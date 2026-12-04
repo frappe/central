@@ -9,7 +9,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from central.billing.catalog.subscriptions import end_subscription, provision_service_subscription
-from central.integrations.object_storage import ObjectStorageClient, ObjectStorageNotFound
+from central.integrations.object_storage import BucketInteractions, ObjectStorageClient, ObjectStorageNotFound
 from central.services.doctype.deleted_bucket.deleted_bucket import record_deleted_bucket
 from central.services.doctype.service.service import AI_SERVICE, STORAGE_SERVICE
 from central.services.doctype.service_detail.service_detail import ServiceDetail
@@ -31,7 +31,6 @@ class TeamService(Document):
 		external_id: DF.Data | None
 		key_cap_alert_percent: DF.Int
 		region: DF.Link | None
-		secret_access_key: DF.Password | None
 		status: DF.Literal["Active", "Suspended"]
 		subscription: DF.Link | None
 		team: DF.Link
@@ -137,8 +136,13 @@ class TeamService(Document):
 		self.save()
 
 	def set_credentials(self, credentials: dict) -> None:
+		"""Keep the access key, which names the key to Cargo. The secret is shown to the user once
+		and never saved: Cargo signs every request Central makes to the bucket."""
 		self.access_key = credentials["access_key"]
-		self.secret_access_key = credentials["secret_access_key"]
+		self.flags.secret_access_key = credentials["secret_access_key"]
+
+	def get_bucket(self) -> BucketInteractions:
+		return BucketInteractions(self.region, self.bucket_name, self.endpoint_url)
 
 	def subscribe_ai(self) -> None:
 		"""Bill the team's AI on the AI plan, once the team has a billing currency."""

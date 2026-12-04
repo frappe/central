@@ -53,7 +53,7 @@ The distinction matters:
 | `server:power` | Start, stop, and restart a server. |
 | `server:network` | Change the firewall, public addresses, and WireGuard access of a server. A team-wide grant also manages the team's firewall rulesets. |
 | `server:resize` | Resize, rebuild, or rename a server. |
-| `server:snapshot` | Create and restore server snapshots. |
+| `server:snapshot` | Create and restore server snapshots. Download and delete the site backups a terminated server leaves. |
 | `server:terminate` | Destroy a server. |
 | `server:console` | Open the web console of a running server, and sign in to its bench or site as Administrator. |
 
