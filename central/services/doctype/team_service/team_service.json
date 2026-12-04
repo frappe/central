@@ -16,6 +16,8 @@
   "subscription",
   "usage_read_until",
   "endpoint_url",
+  "ai_section",
+  "key_cap_alert_percent",
   "storage_section",
   "bucket_name",
   "credentials_section",
@@ -64,6 +66,21 @@
    "label": "Endpoint URL",
    "options": "URL",
    "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.add_on_service=='ai'",
+   "fieldname": "ai_section",
+   "fieldtype": "Section Break",
+   "label": "AI"
+  },
+  {
+   "default": "85",
+   "depends_on": "eval:doc.add_on_service=='ai'",
+   "description": "Members who can view AI hear once when a key spends this share of its monthly cap. The team sets it on the LLM page. 0 turns it off.",
+   "fieldname": "key_cap_alert_percent",
+   "fieldtype": "Int",
+   "label": "Alert at % of Key Cap",
+   "non_negative": 1
   },
   {
    "fieldname": "status",
