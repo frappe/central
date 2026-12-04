@@ -28,6 +28,7 @@ class TeamService(Document):
 		bucket_name: DF.Data | None
 		endpoint_url: DF.Data | None
 		external_id: DF.Data | None
+		key_cap_alert_percent: DF.Int
 		region: DF.Link | None
 		secret_access_key: DF.Password | None
 		status: DF.Literal["Active", "Suspended"]
