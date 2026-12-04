@@ -25,6 +25,4 @@ export interface TeamService {
 	bucket_name?: string
 	/**	Access Key : Data	*/
 	access_key?: string
-	/**	Secret Access Key : Password	*/
-	secret_access_key?: string
 }

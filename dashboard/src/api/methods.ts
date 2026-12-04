@@ -137,9 +137,12 @@ export const API = {
 		'central.services.api.storage.set_bucket_allowed_origins',
 	deleteBucket: 'central.services.api.storage.delete_bucket',
 	listBucketObjects: 'central.services.api.storage.list_objects',
-	bucketObjectUrl: 'central.services.api.storage.get_object_url',
+	bucketDownloadUrl: 'central.services.api.storage.get_download_url',
 	bucketUploadUrl: 'central.services.api.storage.get_upload_url',
 	deleteBucketObjects: 'central.services.api.storage.delete_objects',
+	listServerBackups: 'central.api.server_backups.list_backups',
+	serverBackupUrl: 'central.api.server_backups.get_backup_url',
+	deleteServerBackups: 'central.api.server_backups.delete_backups',
 
 	getAffiliate: 'central.api.affiliates.get_affiliate',
 	setAffiliateProgram: 'central.api.affiliates.set_affiliate_program',

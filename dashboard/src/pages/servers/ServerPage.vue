@@ -13,6 +13,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import AccessTab from '@/components/servers/detail/AccessTab.vue'
 import ActivityTab from '@/components/servers/detail/ActivityTab.vue'
+import BackupsTab from '@/components/servers/detail/BackupsTab.vue'
 import Header from '@/components/servers/detail/Header.vue'
 import NetworkingTab from '@/components/servers/detail/NetworkingTab.vue'
 import OverviewTab from '@/components/servers/detail/OverviewTab.vue'
@@ -37,6 +38,7 @@ import { getServerActions } from '@/lib/capabilities'
 import { successToast } from '@/lib/feedback'
 import { METRIC_PERIODS } from '@/lib/serverMetrics'
 import { isTerminated } from '@/lib/status'
+import { __ } from '@/lib/translate'
 import type { MetricsRange } from '@/types/servers'
 
 type PowerCommand = Exclude<ServerCommand, 'terminate'>
@@ -154,12 +156,20 @@ const actions = computed(() =>
 	}),
 )
 
-// A terminated server has no usage left to show, only the record of what happened to it.
-const tabs = computed(() =>
-	isTerminated(server.value?.status)
-		? TABS.filter((tab) => tab.value === 'activity')
-		: TABS,
-)
+const BACKUPS_TAB = {
+	label: __('Backups'),
+	value: 'backups',
+	iconLeft: 'lucide-archive',
+}
+
+// A terminated server has no usage left to show: only what happened to it, and the
+// offsite site backups its bucket still keeps.
+const tabs = computed(() => {
+	if (!isTerminated(server.value?.status)) return TABS
+
+	const activity = TABS.filter((tab) => tab.value === 'activity')
+	return canSnapshotServer.value ? [...activity, BACKUPS_TAB] : activity
+})
 
 const activeTab = computed({
 	get: () => {
@@ -344,6 +354,13 @@ watch(
 				<ActivityTab
 					v-if="activeTab === 'activity'"
 					:resource-id="server.resource_id"
+					class="mt-6"
+				/>
+
+				<BackupsTab
+					v-else-if="activeTab === 'backups'"
+					:resource-id="server.resource_id"
+					:can-manage="canSnapshotServer"
 					class="mt-6"
 				/>
 
