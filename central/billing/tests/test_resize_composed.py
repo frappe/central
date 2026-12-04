@@ -71,7 +71,7 @@ class TestResizeComposed(IntegrationTestCase):
 			frappe.delete_doc("Subscription", name, force=True)
 		frappe.db.delete("Invoice", {"team": TEAM})
 
-		def record_resize(server, shape):
+		def record_resize(server, shape, _plan):
 			# Like the real resize, which records the region's report on the server it was given.
 			frappe.db.set_value("Virtual Machine", server.name, shape)
 			server.reload()
@@ -583,7 +583,7 @@ class TestResizeComposed(IntegrationTestCase):
 		with patch("frappe.enqueue"):
 			result = subscriptions.begin_resize(sub, includes=BIG, sub_category="General")
 
-		self.resize_server.side_effect = lambda _server, _shape: None
+		self.resize_server.side_effect = lambda _server, _shape, _plan: None
 		_process_locked(result["action"])
 
 		action = frappe.get_doc("Resource Action", result["action"])
@@ -600,7 +600,7 @@ class TestResizeComposed(IntegrationTestCase):
 		with patch("frappe.enqueue"):
 			result = subscriptions.begin_resize(sub, includes=BIG, sub_category="General")
 
-		def record_target(_server, shape):
+		def record_target(_server, shape, _plan):
 			frappe.db.set_value("Virtual Machine", server, shape)
 			_server.reload()
 

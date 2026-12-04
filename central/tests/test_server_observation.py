@@ -79,6 +79,23 @@ class TestServerObservation(IntegrationTestCase):
 		self.assertTrue(self.server.name.startswith("server-"))
 		self.client.get_vm.assert_called_once_with("vm-00001")
 
+	def test_a_burst_plan_server_shows_its_baseline(self):
+		"""Atlas runs the server at its burst, but the plan sells the baseline."""
+		self.client.get_vm.return_value["compute"].update(is_burstable=True, baseline_cpu_millicores=500)
+		get_cached_value = frappe.get_cached_value
+		self.enterContext(
+			patch(
+				"central.integrations.servers.frappe.get_cached_value",
+				side_effect=lambda doctype, *args, **kwargs: (
+					1.0 if doctype == "Plan" else get_cached_value(doctype, *args, **kwargs)
+				),
+			)
+		)
+
+		observe_server(self.server, "burst-plan")
+		self.server.reload()
+		self.assertEqual(self.server.vcpus, 0.5)
+
 	def test_observation_records_public_addresses(self):
 		self.client.get_vm.return_value["network"].update(
 			{"public_ipv4": "203.0.113.10", "public_ipv6": "2001:db8:5::7/128"}
