@@ -82,7 +82,6 @@
   },
   {
    "default": "Internal",
-   "description": "Levels from FRAPPE-ISM-PRO-32.",
    "fieldname": "asset_classification",
    "fieldtype": "Select",
    "label": "Asset Classification",
