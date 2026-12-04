@@ -9,6 +9,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from central.iam import OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE
+
 
 class CentralSettings(Document):
 	"""Console feature flags, one Check each, read at page boot so the console can hide an area."""
@@ -46,6 +48,7 @@ class CentralSettings(Document):
 		github_webhook_secret: DF.Password | None
 		helpdesk_api_key: DF.Data | None
 		helpdesk_api_secret: DF.Password | None
+		helpdesk_caller: DF.Link | None
 		helpdesk_url: DF.Data | None
 		included_transfer_gb: DF.Int
 		invitation_expiry_days: DF.Int
@@ -150,6 +153,17 @@ class CentralSettings(Document):
 		"""Refuse an affiliate program request while Enable Affiliates is off."""
 		if not self.enable_affiliates:
 			frappe.throw(_("The affiliate program is not available."), frappe.PermissionError)
+
+	def require_helpdesk_caller(self, user: str) -> None:
+		"""Refuse a Helpdesk endpoint call from anyone but Helpdesk or support staff.
+		1. The Helpdesk Caller user passes.
+		2. A System Manager or a Support Operator passes.
+		3. Everyone else is refused, so an empty Helpdesk Caller lets only rule 2 pass."""
+		if self.helpdesk_caller and user == self.helpdesk_caller:
+			return
+		if {OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE} & set(frappe.get_roles(user)):
+			return
+		frappe.throw(_("Only Helpdesk can call this method."), frappe.PermissionError)
 
 	def help_links(self) -> dict[str, str | bool | None]:
 		"""The console's Help menu links for window boot. An empty URL hides its menu item.

@@ -17,7 +17,7 @@ from central.integrations.helpdesk import HelpdeskUnavailable
 from central.support import team_context_line
 from central.tests.test_iam import ensure_user
 from central.tests.test_staff_viewer import ensure_staff_viewer
-from central.tests.utils import ensure_server
+from central.tests.utils import ensure_server, set_helpdesk_caller
 
 SERVER_ISSUE = "Slow performance or high load"
 SITE_ISSUE = "Domain, DNS, or SSL certificate"
@@ -405,16 +405,18 @@ class TestPortalResources(SupportTestCase):
 	def setUp(self):
 		super().setUp()
 		self.staff = ensure_staff_viewer("support.staff@example.test")
+		set_helpdesk_caller(self, self.staff)
 
 	def _resources_as_staff(self, email: str) -> dict:
 		frappe.set_user(self.staff)
 		return get_portal_resources(email)
 
-	def test_a_customer_cannot_read_another_accounts_resources(self):
-		frappe.set_user(self.owner)
-
-		with self.assertRaises(frappe.PermissionError):
-			get_portal_resources(self.outsider)
+	def test_only_the_helpdesk_caller_reads_an_accounts_resources(self):
+		other_staff = ensure_staff_viewer("support.other.staff@example.test")
+		for user in (self.owner, other_staff):
+			frappe.set_user(user)
+			with self.assertRaises(frappe.PermissionError, msg=user):
+				get_portal_resources(self.outsider)
 
 	def test_a_member_gets_the_live_servers_and_their_sites_of_every_team(self):
 		terminated = ensure_server(f"support-gone-{self.suffix}", self.team, status="Terminated")
@@ -422,22 +424,58 @@ class TestPortalResources(SupportTestCase):
 
 		resources = self._resources_as_staff(self.owner)
 
-		servers = [server["value"] for server in resources["servers"]]
-		self.assertIn({"label": "web-1", "value": self.server}, resources["servers"])
-		self.assertIn(self.foreign_server, servers)
-		self.assertNotIn(terminated, servers)
-		self.assertEqual({site["value"] for site in resources["sites"]}, {self.site, self.foreign_site})
+		team_title = f"Support {self.suffix}"
+		servers = {server["value"]: server for server in resources["servers"]}
+		self.assertEqual(set(servers), {self.server, self.foreign_server})
+		self.assertEqual(
+			(servers[self.server]["label"], servers[self.server]["team"], servers[self.server]["team_title"]),
+			(f"web-1 ({team_title})", self.team, team_title),
+		)
+		sites = {site["value"]: site for site in resources["sites"]}
+		self.assertEqual(set(sites), {self.site, self.foreign_site})
+		site = sites[self.site]
+		self.assertTrue(site["label"].endswith(f" ({team_title})"))
+		self.assertEqual((site["team"], site["server"]), (self.team, self.server))
+		self.assertTrue(site["console_url"].endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
+		self.assertTrue(site["can_allow_access"])
+
+	def test_only_a_member_with_console_access_can_allow_site_access(self):
+		billing = ensure_user("support.portal.billing@example.test")
+		self._add_member(billing, "Billing")
+		clear_grants_cache()
+
+		resources = self._resources_as_staff(billing)
+
+		self.assertEqual(
+			[server["label"] for server in resources["servers"]], [f"web-1 (Support {self.suffix})"]
+		)
+		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
+		self.assertFalse(resources["sites"][0]["can_allow_access"])
+
+	def test_a_team_without_support_access_is_left_out(self):
+		member = ensure_user("support.portal.nosupport@example.test")
+		self._add_member(member, self._custom_role("server:view"))
+		clear_grants_cache()
+
+		resources = self._resources_as_staff(member)
+
+		self.assertEqual(resources, {"has_account": True, "servers": [], "sites": []})
 
 	def test_a_member_scoped_to_one_server_gets_only_that_server_and_its_sites(self):
 		scoped = ensure_user("support.portal.scoped@example.test")
 		second_server = ensure_server(f"support-portal-second-{self.suffix}", self.team, title="web-3")
 		self._site("portal-second", self.team, second_server)
 		self._grant_server(scoped, self.server)
+		self._add_member(scoped, self._custom_role("support:view"))
+		clear_grants_cache()
 
 		resources = self._resources_as_staff(scoped)
 
-		self.assertEqual([server["value"] for server in resources["servers"]], [self.server])
+		self.assertEqual(
+			[server["label"] for server in resources["servers"]], [f"web-1 (Support {self.suffix})"]
+		)
 		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
+		self.assertTrue(resources["sites"][0]["can_allow_access"])
 
 	def test_an_account_outside_every_team_gets_no_resources(self):
 		resources = self._resources_as_staff(self.outsider)
