@@ -74,8 +74,9 @@ function setLimit(): void {
 	if (!current) return
 	limitChange.value = {
 		link: current.name,
+		owner: 'Partner',
 		limit: current.spending_limit,
-		currency: current.currency,
+		currency: current.partner_currency ?? current.currency,
 		title: __('Spending limit for {0}', [current.customer_name]),
 		message: __(
 			'The most {0} may add to your monthly bill, before tax. A new or larger server over it is refused.',
@@ -91,8 +92,8 @@ function ask(type: PartnerRequestType): void {
 		link: current.name,
 		type,
 		customerName: current.customer_name,
-		currency: current.currency,
-		currentLimit: current.spending_limit,
+		currency: current.customer_currency ?? current.currency,
+		currentLimit: current.partner_budget,
 	}
 }
 

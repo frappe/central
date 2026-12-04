@@ -96,7 +96,7 @@ class PartnerLinkRequest(Document):
 		if self.request_type == "Developer Access" and link.role != "Viewer":
 			frappe.throw(_("Your team already has Developer access."))
 		if self.request_type == "Budget":
-			if link.has_partner_limit:
+			if link.payer == "Partner":
 				frappe.throw(_("You pay for this customer, so you set the spending limit yourself."))
 			if flt(self.amount) <= 0:
 				frappe.throw(_("Enter the monthly amount you need."))
@@ -132,7 +132,7 @@ class PartnerLinkRequest(Document):
 		self.approved_amount = flt(approved_amount) if approved_amount is not None else self.amount
 		if self.approved_amount <= 0:
 			frappe.throw(_("Enter the monthly budget to approve."))
-		link.set_spending_limit(self.approved_amount)
+		link.set_spending_limit(self.approved_amount, "Customer")
 
 	# Internal; the Partner Link calls it when the request no longer applies.
 	def withdraw(self) -> None:

@@ -64,7 +64,7 @@ class TestPartnerRequests(IntegrationTestCase):
 		frappe.set_user(self.customer_owner)
 		answer = answer_partner_request(request["name"], True, 15000)
 		self.assertEqual((answer["amount"], answer["approved_amount"]), (25000, 15000))
-		self.assertEqual(frappe.db.get_value("Partner Link", self.link, "spending_limit"), 15000)
+		self.assertEqual(frappe.db.get_value("Partner Link", self.link, "partner_budget"), 15000)
 
 	def test_only_the_partner_asks_and_only_the_customer_answers(self):
 		for user in (self.stranger, self.customer_owner, self.partner_developer):
@@ -79,7 +79,7 @@ class TestPartnerRequests(IntegrationTestCase):
 
 		frappe.set_user(self.customer_owner)
 		self.assertEqual(answer_partner_request(request["name"], False)["status"], "Declined")
-		self.assertEqual(frappe.db.get_value("Partner Link", self.link, "spending_limit"), 0)
+		self.assertEqual(frappe.db.get_value("Partner Link", self.link, "partner_budget"), 0)
 
 	def test_a_partner_that_pays_does_not_ask_for_a_budget(self):
 		frappe.set_user(self.partner_owner)

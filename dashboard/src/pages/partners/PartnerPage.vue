@@ -94,7 +94,11 @@ function onChanged(): void {
 
 const answering = ref<PartnerRequestAnswer | null>(null)
 const budgetChange = ref<SpendingLimitChange | null>(null)
-const limitCurrency = computed(() => link.value?.spending_limit_currency ?? '')
+// Budgets are in the customer's own currency, whoever pays today.
+const budgetCurrency = computed(
+	() =>
+		link.value?.customer_currency ?? link.value?.spending_limit_currency ?? '',
+)
 
 function answer(request: PartnerRequest, approve: boolean): void {
 	if (!link.value) return
@@ -102,7 +106,7 @@ function answer(request: PartnerRequest, approve: boolean): void {
 		request,
 		approve,
 		partnerName: link.value.partner_name,
-		currency: limitCurrency.value,
+		currency: budgetCurrency.value,
 	}
 }
 
@@ -117,8 +121,9 @@ function setBudget(): void {
 	if (!current) return
 	budgetChange.value = {
 		link: current.name,
-		limit: current.spending_limit,
-		currency: limitCurrency.value,
+		owner: 'Customer',
+		limit: current.partner_budget,
+		currency: budgetCurrency.value,
 		title: __('Budget for {0}', [current.partner_name]),
 		message: __(
 			'The most {0} may add to your monthly bill, before tax. It counts only the servers they add.',
@@ -151,7 +156,7 @@ function setBudget(): void {
 				<PartnerRequestsInbox
 					:requests="requests"
 					:partner-name="link.partner_name"
-					:currency="limitCurrency"
+					:currency="budgetCurrency"
 					:can-manage="canManagePartners"
 					@answer="answer"
 				/>

@@ -126,6 +126,17 @@ class TestPartnerPays(BillingTestCase):
 			self.link.set_payer("Partner")
 		self.link.set_payer("Customer")
 
+	def test_the_limit_shows_the_currency_of_the_prices_until_they_are_redone(self):
+		complete_billing_profile(PARTNER, currency="USD")
+		frappe.db.set_value("Subscription", self.customer_sub, "enabled", 1)
+		month_start = get_first_day(getdate())
+		self._partner_pays(from_day=month_start)
+		self.link.reload()
+		self.assertEqual(self.link.get_rate_currency(), "INR")
+
+		reprice_team(CUSTOMER, f"{month_start} 00:00:00")
+		self.assertEqual(self.link.get_rate_currency(), "USD")
+
 	def test_ending_the_link_stops_the_partner_paying_at_month_end(self):
 		today = getdate()
 		self._partner_pays(from_day=get_first_day(today))

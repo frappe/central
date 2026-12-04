@@ -10,18 +10,18 @@ class TestPartnerCustomerSummary(PartnerBillingTestCase):
 	billing details. The customer sees its partner's contact and the spending limit in use."""
 
 	def test_the_partner_reads_its_customer_without_billing_details(self):
-		frappe.db.set_value("Partner Link", self.link.name, "spending_limit", 5000)
+		frappe.db.set_value("Partner Link", self.link.name, "partner_budget", 5000)
 		frappe.set_user(self.partner_owner)
 		summary = get_customer_summary(self.link.name)
 
 		self.assertEqual((summary["customer_team"], summary["mrr"]), (CUSTOMER, 3000))
-		self.assertEqual((summary["spending_limit"], summary["spending_limit_used"]), (5000, 0))
+		self.assertEqual((summary["partner_budget"], summary["spending_limit_used"]), (5000, 0))
 		self.assertEqual(set(summary["payment"]), {"method_type", "health"})
 		self.assertIn("forecast", summary["consumption"])
 		self.assertTrue(summary["can_open"])
 
 	def test_a_partner_that_pays_sees_no_payment_method(self):
-		frappe.db.set_value("Partner Link", self.link.name, "payer", "Partner")
+		self._partner_pays()
 		frappe.set_user(self.partner_owner)
 		self.assertNotIn("payment", get_customer_summary(self.link.name))
 
@@ -39,7 +39,7 @@ class TestPartnerCustomerSummary(PartnerBillingTestCase):
 			get_customer_summary(self.link.name)
 
 	def test_the_customer_sees_whom_to_contact_and_the_limit_in_use(self):
-		frappe.db.set_value("Partner Link", self.link.name, {"payer": "Partner", "spending_limit": 5000})
+		self._partner_pays(limit=5000)
 		frappe.set_user(self.customer_owner)
 		partner = get_team_partner(CUSTOMER)
 

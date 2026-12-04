@@ -4,10 +4,12 @@ import { computed } from 'vue'
 import type { PayerChange } from '@/components/partners/PayerChangeDialog.vue'
 import SpendingLimitBar from '@/components/partners/SpendingLimitBar.vue'
 import {
+	getLimitAmount,
+	getPartnerLimits,
 	isPartnerPaying,
 	nextPayerChangeDay,
 } from '@/composables/usePartnerLinks'
-import { formatDate } from '@/lib/format'
+import { formatDate, money } from '@/lib/format'
 import { __ } from '@/lib/translate'
 import type { PartnerLink, PartnerRole } from '@/types/api'
 
@@ -101,9 +103,14 @@ const payerAction = computed<PayerChange>(() => {
 	}
 })
 
-// The team that pays sets the limit, because its money is at risk.
-const isSetByPartner = computed(() => props.link.payer === 'Partner')
-const hasLimit = computed(() => props.link.spending_limit > 0)
+// The team that pays sets the limit, because its money is at risk. The team that pays today
+// owns the limit that applies, see getPartnerLimits.
+const limits = computed(() => getPartnerLimits(props.link))
+const isSetByPartner = computed(() => limits.value.current === 'Partner')
+const currentLimit = computed(() =>
+	getLimitAmount(props.link, limits.value.current),
+)
+const hasLimit = computed(() => currentLimit.value > 0)
 
 const limitText = computed(() => {
 	if (isSetByPartner.value)
@@ -152,6 +159,42 @@ const limitWarning = (left: string) =>
 				partner.value,
 				left,
 			])
+
+// After a change of who pays, the other team's limit applies from the 1st.
+const nextLimit = computed(() => {
+	const next = limits.value.next
+	if (!next) return null
+	const { link } = props
+	const value = getLimitAmount(link, next.owner)
+	const from = formatDate(next.from)
+	if (next.owner === 'Customer')
+		return {
+			title: __('Your budget for {0} from {1}', [partner.value, from]),
+			description: value
+				? __('{0}. It counts only the servers {1} adds.', [
+						money(value, link.customer_currency ?? '', {
+							trimTrailingZeros: true,
+						}),
+						partner.value,
+					])
+				: __('Not set. {0} can add servers without a limit.', [partner.value]),
+			canSet: props.canManage,
+			hasValue: value > 0,
+		}
+	return {
+		title: __('Spending limit from {0}', [from]),
+		description: value
+			? __('{0}, set by {1}. It counts all servers in your team.', [
+					money(value, link.partner_currency ?? '', {
+						trimTrailingZeros: true,
+					}),
+					partner.value,
+				])
+			: __('{0} has not set one yet.', [partner.value]),
+		canSet: false,
+		hasValue: value > 0,
+	}
+})
 
 function askToRaise(): void {
 	const email = props.link.partner_contact?.email
@@ -216,12 +259,26 @@ function askToRaise(): void {
 				</SettingsRow>
 				<SpendingLimitBar
 					:used="link.spending_limit_used ?? 0"
-					:limit="link.spending_limit"
+					:limit="currentLimit"
 					:currency="link.spending_limit_currency ?? ''"
 					:used-label="usedLabel"
 					:warning="limitWarning"
 				/>
 			</div>
+
+			<SettingsRow
+				v-if="nextLimit"
+				class="max-sm:flex-col max-sm:items-start max-sm:gap-3"
+				:title="nextLimit.title"
+				:description="nextLimit.description"
+			>
+				<Button
+					v-if="nextLimit.canSet"
+					icon-left="lucide-piggy-bank"
+					:label="nextLimit.hasValue ? __('Change budget') : __('Set a budget')"
+					@click="emit('setBudget')"
+				/>
+			</SettingsRow>
 		</div>
 	</section>
 </template>

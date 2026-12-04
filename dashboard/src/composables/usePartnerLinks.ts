@@ -107,10 +107,12 @@ export function usePartnerRequests(link: Ref<string | null>) {
 
 export function setPartnerSpendingLimit(
 	link: string,
+	owner: LimitOwner,
 	spendingLimit: number,
 ): Promise<PartnerLink> {
 	return call<PartnerLink>(API.setPartnerSpendingLimit, {
 		link,
+		owner,
 		spending_limit: spendingLimit,
 	})
 }
@@ -217,6 +219,44 @@ export function isPartnerPaying(link: PartnerLink): boolean {
 	const from = link.partner_pays_from
 	const until = link.partner_pays_until
 	return Boolean(from && from <= today && (!until || until >= today))
+}
+
+/** The team whose limit it is: the partner's spending limit, or the customer's budget. */
+export type LimitOwner = 'Partner' | 'Customer'
+
+/** The owner of the limit that applies today, and the owner and first day of the limit that
+ *  applies after a change of who pays. The team that pays on a day owns that day's limit. */
+export interface PartnerLimits {
+	current: LimitOwner
+	next: { owner: LimitOwner; from: string } | null
+}
+
+export function getPartnerLimits(link: PartnerLink): PartnerLimits {
+	if (!isPartnerPaying(link))
+		return {
+			current: 'Customer',
+			next:
+				link.payer === 'Partner' && link.partner_pays_from
+					? { owner: 'Partner', from: link.partner_pays_from }
+					: null,
+		}
+	return {
+		current: 'Partner',
+		next:
+			link.payer !== 'Partner' && link.partner_pays_until
+				? { owner: 'Customer', from: dayAfter(link.partner_pays_until) }
+				: null,
+	}
+}
+
+export function getLimitAmount(link: PartnerLink, owner: LimitOwner): number {
+	return owner === 'Partner' ? link.spending_limit : link.partner_budget
+}
+
+function dayAfter(day: string): string {
+	const date = new Date(`${day}T00:00:00`)
+	date.setDate(date.getDate() + 1)
+	return isoDate(date)
 }
 
 export type PartnerPayerAction = 'accept' | 'decline' | 'stop'

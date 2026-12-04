@@ -166,13 +166,18 @@ export interface PartnerLink {
 	customer_name: string
 	customer_logo: string | null
 	customer_email: string
-	/** The most the partner may commit in the customer team each month, before tax. 0 is none.
-	 *  The partner sets it while it pays; otherwise the customer does. */
+	/** The partner's monthly limit on the whole customer team while the partner pays, before
+	 *  tax, in the partner's currency. 0 is none. */
 	spending_limit: number
-	/** The run rate the limit counts. Only on the customer side and the Customer page. */
+	/** The customer's monthly budget for the servers partner staff add while the customer pays,
+	 *  before tax, in the customer's currency. 0 is none. */
+	partner_budget: number
+	/** The run rate that today's limit counts. Only on the customer side and the Customer page. */
 	spending_limit_used?: number
-	/** The currency of the limit: that of the team that pays. Only on the customer side. */
+	/** The currency the servers are priced in, which the run rate is in. Only on the customer side. */
 	spending_limit_currency?: string
+	/** The customer team's own currency: the budget's. On the customer side and the Customer page. */
+	customer_currency?: string
 	/** Whom the customer contacts at the partner. Only on the customer side. */
 	partner_contact?: { name: string; email: string }
 }

@@ -2,7 +2,12 @@
 import { Badge, Button } from 'frappe-ui'
 import { computed } from 'vue'
 import SpendingLimitBar from '@/components/partners/SpendingLimitBar.vue'
-import { isPartnerPaying } from '@/composables/usePartnerLinks'
+import {
+	getLimitAmount,
+	getPartnerLimits,
+	isPartnerPaying,
+	type LimitOwner,
+} from '@/composables/usePartnerLinks'
 import { formatDate, money } from '@/lib/format'
 import { __ } from '@/lib/translate'
 import type { CustomerSummary, PartnerRequestType } from '@/types/api'
@@ -21,6 +26,12 @@ const emit = defineEmits<{
 	ask: [type: PartnerRequestType]
 }>()
 
+// The team that pays today owns the limit that applies, see getPartnerLimits.
+const limits = computed(() => getPartnerLimits(props.customer))
+const isPartnerLimit = computed(() => limits.value.current === 'Partner')
+const currentLimit = computed(() =>
+	getLimitAmount(props.customer, limits.value.current),
+)
 const isPartnerPayer = computed(() => props.customer.payer === 'Partner')
 
 const openRequest = (type: PartnerRequestType) =>
@@ -32,6 +43,14 @@ const openAccess = computed(() => openRequest('Developer Access'))
 
 const amount = (value: number) =>
 	money(value, props.customer.currency, { trimTrailingZeros: true })
+const ownerAmount = (value: number, owner: LimitOwner) =>
+	money(
+		value,
+		(owner === 'Partner'
+			? props.customer.partner_currency
+			: props.customer.customer_currency) ?? props.customer.currency,
+		{ trimTrailingZeros: true },
+	)
 
 const payerText = computed(() => {
 	const customer = props.customer
@@ -52,23 +71,51 @@ const payerText = computed(() => {
 })
 
 const limitTitle = computed(() =>
-	isPartnerPayer.value ? __('Spending limit') : __('Budget'),
+	isPartnerLimit.value ? __('Spending limit') : __('Budget'),
 )
 const limitText = computed(() => {
 	const customer = props.customer
-	if (isPartnerPayer.value)
-		return customer.spending_limit
+	if (isPartnerLimit.value)
+		return currentLimit.value
 			? __('You set it. It counts all servers in this team.')
 			: __('No limit. The customer can add servers on your bill.')
-	return customer.spending_limit
+	return currentLimit.value
 		? __('{0} set it. It counts the servers your team adds.', [
 				customer.customer_name,
 			])
 		: __('No budget. Your team can add servers without a limit.')
 })
 
+// After a change of who pays, the other team's limit applies from the 1st.
+const nextLimit = computed(() => {
+	const next = limits.value.next
+	if (!next) return null
+	const value = getLimitAmount(props.customer, next.owner)
+	const from = formatDate(next.from)
+	if (next.owner === 'Partner')
+		return {
+			title: __('Your spending limit from {0}', [from]),
+			text: value
+				? __('{0}. It counts all servers in this team.', [
+						ownerAmount(value, 'Partner'),
+					])
+				: __('Not set. Set it before you start to pay.'),
+			canSet: props.canManage,
+		}
+	return {
+		title: __('Budget from {0}', [from]),
+		text: value
+			? __('{0} set {1} for the servers your team adds.', [
+					props.customer.customer_name,
+					ownerAmount(value, 'Customer'),
+				])
+			: __('{0} has not set a budget.', [props.customer.customer_name]),
+		canSet: false,
+	}
+})
+
 const limitWarning = (left: string) =>
-	isPartnerPayer.value
+	isPartnerLimit.value
 		? __(
 				'Neither you nor {0} can add a server that costs more than {1} a month.',
 				[props.customer.customer_name, left],
@@ -129,8 +176,8 @@ const paymentText = computed(() => {
 					<p class="mt-0.5 text-p-sm text-ink-gray-5">{{ limitText }}</p>
 				</div>
 				<Button
-					v-if="canManage && isPartnerPayer"
-					:label="customer.spending_limit ? __('Change') : __('Set limit')"
+					v-if="canManage && isPartnerLimit"
+					:label="currentLimit ? __('Change') : __('Set limit')"
 					@click="emit('setLimit')"
 				/>
 				<Badge
@@ -140,19 +187,34 @@ const paymentText = computed(() => {
 					:label="__('Asked for {0}', [amount(openBudget.amount)])"
 				/>
 				<Button
-					v-else-if="canManage"
-					:label="customer.spending_limit ? __('Ask for more') : __('Ask for a budget')"
+					v-else-if="canManage && !isPartnerLimit && !isPartnerPayer"
+					:label="currentLimit ? __('Ask for more') : __('Ask for a budget')"
 					@click="emit('ask', 'Budget')"
 				/>
 			</div>
 			<SpendingLimitBar
 				:used="customer.spending_limit_used"
-				:limit="customer.spending_limit"
+				:limit="currentLimit"
 				:currency="customer.currency"
 				:used-label="
-					isPartnerPayer ? __('a month in use') : __('a month on servers you added')
+					isPartnerLimit ? __('a month in use') : __('a month on servers you added')
 				"
 				:warning="limitWarning"
+			/>
+		</div>
+
+		<div
+			v-if="nextLimit"
+			class="flex flex-wrap items-center justify-between gap-3 p-4"
+		>
+			<div class="min-w-0">
+				<p class="text-base-medium text-ink-gray-8">{{ nextLimit.title }}</p>
+				<p class="mt-0.5 text-p-sm text-ink-gray-5">{{ nextLimit.text }}</p>
+			</div>
+			<Button
+				v-if="nextLimit.canSet"
+				:label="customer.spending_limit ? __('Change') : __('Set limit')"
+				@click="emit('setLimit')"
 			/>
 		</div>
 

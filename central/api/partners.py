@@ -3,7 +3,7 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.utils.translations import _lt
 
-from central.billing.doctype.billing_profile.billing_profile import get_pricing_currency, get_team_currency
+from central.billing.doctype.billing_profile.billing_profile import get_team_currency
 from central.iam import PARTNER_CAPABILITY, can
 from central.identity.doctype.team.partner import (
 	complete_registration,
@@ -67,8 +67,8 @@ def add_partner(team: str, code: str, reference: str | None = None) -> dict:
 @require_capability("team:manage_partners", MANAGE_PARTNERS_REFUSAL)
 def get_team_partner(team: str) -> dict | None:
 	"""The customer team's Active partner link, or None. `partner_currency` is the currency the
-	partner pays in, which the customer sees before asking the partner to pay. The customer also
-	sees whom to contact, and how much of the spending limit is in use, in which currency."""
+	partner pays in and sets its spending limit in. `customer_currency` is the budget's. The
+	customer also sees whom to contact, and how much of today's limit is in use, in which currency."""
 	links = frappe.get_list("Partner Link", filters={"customer_team": team, "status": "Active"}, limit=1)
 	if not links:
 		return None
@@ -78,9 +78,10 @@ def get_team_partner(team: str) -> dict | None:
 	return {
 		**summary,
 		"partner_currency": get_team_currency(summary["partner_team"]),
+		"customer_currency": get_team_currency(team),
 		"partner_contact": _get_partner_contact(summary["partner_team"]),
 		"spending_limit_used": link.get_spending_limit_used(),
-		"spending_limit_currency": get_pricing_currency(team),
+		"spending_limit_currency": link.get_rate_currency(),
 	}
 
 
@@ -146,11 +147,11 @@ def set_partner_payer(link: str, payer: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def set_partner_spending_limit(link: str, spending_limit: float) -> dict:
-	"""Set the most the partner may commit in the customer team each month. 0 removes it.
-	The team that pays sets it."""
+def set_partner_spending_limit(link: str, spending_limit: float, owner: str) -> dict:
+	"""Set the monthly limit of `owner`, Partner or Customer: the team that pays sets its own.
+	0 removes it."""
 	doc = frappe.get_doc("Partner Link", link)
-	doc.set_spending_limit(spending_limit)
+	doc.set_spending_limit(spending_limit, owner)
 	return doc.get_summary()
 
 
@@ -197,10 +198,11 @@ def get_customer_summary(link: str) -> dict:
 	return {
 		**doc.get_summary(),
 		**get_customer_hosting([team])[team],
-		**get_customer_billing(team, include_payment=not doc.has_partner_limit),
+		**get_customer_billing(team, include_payment=not doc.is_partner_paying),
 		# Rates and the limit are in the currency of the team that pays, which may be the partner's.
-		"currency": get_pricing_currency(team),
+		"currency": doc.get_rate_currency(),
 		"partner_currency": get_team_currency(doc.partner_team),
+		"customer_currency": get_team_currency(team),
 		"spending_limit_used": doc.get_spending_limit_used(),
 		"can_open": can(user, team, "server:view"),
 		"requests": get_partner_requests(link),

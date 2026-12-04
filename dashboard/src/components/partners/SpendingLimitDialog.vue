@@ -2,7 +2,10 @@
 import { Button, FormControl } from 'frappe-ui'
 import { ref, watch } from 'vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import { setPartnerSpendingLimit } from '@/composables/usePartnerLinks'
+import {
+	type LimitOwner,
+	setPartnerSpendingLimit,
+} from '@/composables/usePartnerLinks'
 import { getErrorMessage, successToast } from '@/lib/feedback'
 import { money } from '@/lib/format'
 import { __ } from '@/lib/translate'
@@ -11,6 +14,7 @@ import type { PartnerLink } from '@/types/api'
 /** The link whose limit changes, and the words that fit the side that sets it. */
 export interface SpendingLimitChange {
 	link: string
+	owner: LimitOwner
 	limit: number
 	currency: string
 	title: string
@@ -41,17 +45,28 @@ function saveAmount(change: SpendingLimitChange): void {
 	save(change, limit)
 }
 
+function getSavedMessage(
+	owner: LimitOwner,
+	limit: number,
+	currency: string,
+): string {
+	if (owner === 'Customer') {
+		return limit
+			? __('Budget set to {0}', [money(limit, currency)])
+			: __('Budget removed')
+	}
+	return limit
+		? __('Spending limit set to {0}', [money(limit, currency)])
+		: __('Spending limit removed')
+}
+
 async function save(change: SpendingLimitChange, limit: number): Promise<void> {
 	saving.value = true
 	error.value = ''
 	try {
-		const link = await setPartnerSpendingLimit(change.link, limit)
+		const link = await setPartnerSpendingLimit(change.link, change.owner, limit)
 		target.value = null
-		successToast(
-			limit
-				? __('Spending limit set to {0}', [money(limit, change.currency)])
-				: __('Spending limit removed'),
-		)
+		successToast(getSavedMessage(change.owner, limit, change.currency))
 		emit('changed', link)
 	} catch (failure) {
 		error.value = getErrorMessage(failure, "We couldn't save the limit.")

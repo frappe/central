@@ -41,8 +41,9 @@ class Subscription(Document):
 	# end: auto-generated types
 
 	def before_insert(self):
-		# A partner's spending limit on a customer counts what partner staff created.
-		self.partner_team = get_partner_team_of(frappe.session.user, self.team)
+		# A partner's spending limit on a customer counts what partner staff created. A queued
+		# creation runs as Administrator, so `changed_by` names the person who asked for it.
+		self.partner_team = get_partner_team_of(self.flags.changed_by or frappe.session.user, self.team)
 
 	def validate(self):
 		self.validate_duplicate_subscription()

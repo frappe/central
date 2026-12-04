@@ -20,6 +20,7 @@
   "partner_pays_from",
   "partner_pays_until",
   "spending_limit",
+  "partner_budget",
   "ending_section",
   "ended_on",
   "ended_by",
@@ -162,16 +163,25 @@
   },
   {
    "default": "0",
-   "description": "The most the partner may commit in the customer team each month, before tax. The team that pays sets it. 0 is no limit.",
+   "description": "The partner sets it. While the partner pays, the most the customer team may commit each month, before tax, in the partner's currency. 0 is no limit.",
    "fieldname": "spending_limit",
    "fieldtype": "Currency",
    "label": "Spending Limit",
    "non_negative": 1,
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "The customer sets it. While the customer pays, the most partner staff may commit in the customer team each month, before tax, in the customer's currency. 0 is no limit.",
+   "fieldname": "partner_budget",
+   "fieldtype": "Currency",
+   "label": "Partner Budget",
+   "non_negative": 1,
+   "read_only": 1
   }
  ],
  "links": [],
- "modified": "2026-12-03 00:24:35.284595",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Partners",
  "name": "Partner Link",
