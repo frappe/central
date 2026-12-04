@@ -4,7 +4,7 @@ from frappe.query_builder import DocType
 from frappe.utils.translations import _lt
 
 from central.integrations.object_storage import BucketInteractions
-from central.services.doctype.team_service.team_service import STORAGE_SERVICE, TeamService, get_bucket_name
+from central.services.doctype.team_service.team_service import STORAGE_SERVICE, TeamService
 from central.signups.access import require_service_access
 from central.utils.guards import require_capability
 
@@ -105,10 +105,10 @@ def delete_objects(
 @frappe.whitelist(methods=["POST"])
 @require_capability("service:manage", MANAGE_DENIED)
 def create_bucket(team: str | None = None, bucket_name: str | None = None, region: str | None = None) -> dict:
-	"""Create a bucket and return its secret once. The bucket is named
-	`<tenant>-<region>-<bucket_name>`, because bucket names are shared across a region. Not on a free trial."""
+	"""Create a bucket and return its secret once. The bucket takes the name as given, and a
+	name is shared by every team in the region. Not on a free trial."""
 	require_service_access(team)
-	bucket_name = (bucket_name or "").strip()
+	bucket_name = (bucket_name or "").strip().lower()
 	if not bucket_name or not region:
 		frappe.throw(_("A bucket needs a name and a region."))
 
@@ -118,7 +118,7 @@ def create_bucket(team: str | None = None, bucket_name: str | None = None, regio
 			"team": team,
 			"add_on_service": STORAGE_SERVICE,
 			"region": region,
-			"bucket_name": get_bucket_name(team, region, bucket_name),
+			"bucket_name": bucket_name,
 		}
 	)
 	# The route checked service:manage; Team Service is operator-only because it holds secrets.
