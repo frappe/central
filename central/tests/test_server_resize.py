@@ -294,18 +294,15 @@ class TestConsoleResize(UnitTestCase):
 		self.enterContext(patch("central.utils.guards.can", return_value=True))
 		self.enterContext(patch("central.utils.guards.frappe.session", user="user@example.com"))
 
-		def get_value(doctype, filters, field):
-			if doctype == "Virtual Machine":
-				return "server-1"
-			if doctype == "Subscription":
-				return "SUB-1"
-			raise AssertionError(doctype)
-
-		self.enterContext(patch("central.api.servers.frappe.db.get_value", side_effect=get_value))
+		machine = MagicMock()
+		machine.name = "server-1"
+		self.enterContext(patch("central.api.servers.get_team_server", return_value=machine))
+		self.enterContext(patch("central.api.servers.frappe.db.get_value", return_value="SUB-1"))
 
 		result = resize_server(team="TEAM-1", resource_id="server-1", plan="plan-2vcpu", disk_gigabytes="20")
 
 		self.assertEqual(result["queued"], True)
+		machine.require_live.assert_called_once_with()
 		begin.assert_called_once_with(
 			"SUB-1", plan="plan-2vcpu", includes=None, sub_category=None, disk_gigabytes=20
 		)
