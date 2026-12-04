@@ -446,7 +446,9 @@ class TestPortalResources(SupportTestCase):
 
 		resources = self._resources_as_staff(billing)
 
-		self.assertEqual([server["label"] for server in resources["servers"]], ["web-1"])
+		self.assertEqual(
+			[server["label"] for server in resources["servers"]], [f"web-1 (Support {self.suffix})"]
+		)
 		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
 		self.assertFalse(resources["sites"][0]["can_allow_access"])
 
@@ -469,7 +471,9 @@ class TestPortalResources(SupportTestCase):
 
 		resources = self._resources_as_staff(scoped)
 
-		self.assertEqual([server["label"] for server in resources["servers"]], ["web-1"])
+		self.assertEqual(
+			[server["label"] for server in resources["servers"]], [f"web-1 (Support {self.suffix})"]
+		)
 		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
 		self.assertTrue(resources["sites"][0]["can_allow_access"])
 
