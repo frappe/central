@@ -424,22 +424,54 @@ class TestPortalResources(SupportTestCase):
 
 		resources = self._resources_as_staff(self.owner)
 
-		servers = [server["value"] for server in resources["servers"]]
-		self.assertIn({"label": "web-1", "value": self.server}, resources["servers"])
-		self.assertIn(self.foreign_server, servers)
-		self.assertNotIn(terminated, servers)
-		self.assertEqual({site["value"] for site in resources["sites"]}, {self.site, self.foreign_site})
+		team_title = f"Support {self.suffix}"
+		servers = {server["value"]: server for server in resources["servers"]}
+		self.assertEqual(set(servers), {self.server, self.foreign_server})
+		self.assertEqual(
+			(servers[self.server]["label"], servers[self.server]["team"], servers[self.server]["team_title"]),
+			(f"web-1 ({team_title})", self.team, team_title),
+		)
+		sites = {site["value"]: site for site in resources["sites"]}
+		self.assertEqual(set(sites), {self.site, self.foreign_site})
+		site = sites[self.site]
+		self.assertTrue(site["label"].endswith(f" ({team_title})"))
+		self.assertEqual((site["team"], site["server"]), (self.team, self.server))
+		self.assertTrue(site["console_url"].endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
+		self.assertTrue(site["can_allow_access"])
+
+	def test_only_a_member_with_console_access_can_allow_site_access(self):
+		billing = ensure_user("support.portal.billing@example.test")
+		self._add_member(billing, "Billing")
+		clear_grants_cache()
+
+		resources = self._resources_as_staff(billing)
+
+		self.assertEqual([server["label"] for server in resources["servers"]], ["web-1"])
+		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
+		self.assertFalse(resources["sites"][0]["can_allow_access"])
+
+	def test_a_team_without_support_access_is_left_out(self):
+		member = ensure_user("support.portal.nosupport@example.test")
+		self._add_member(member, self._custom_role("server:view"))
+		clear_grants_cache()
+
+		resources = self._resources_as_staff(member)
+
+		self.assertEqual(resources, {"has_account": True, "servers": [], "sites": []})
 
 	def test_a_member_scoped_to_one_server_gets_only_that_server_and_its_sites(self):
 		scoped = ensure_user("support.portal.scoped@example.test")
 		second_server = ensure_server(f"support-portal-second-{self.suffix}", self.team, title="web-3")
 		self._site("portal-second", self.team, second_server)
 		self._grant_server(scoped, self.server)
+		self._add_member(scoped, self._custom_role("support:view"))
+		clear_grants_cache()
 
 		resources = self._resources_as_staff(scoped)
 
-		self.assertEqual([server["value"] for server in resources["servers"]], [self.server])
+		self.assertEqual([server["label"] for server in resources["servers"]], ["web-1"])
 		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
+		self.assertTrue(resources["sites"][0]["can_allow_access"])
 
 	def test_an_account_outside_every_team_gets_no_resources(self):
 		resources = self._resources_as_staff(self.outsider)

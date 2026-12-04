@@ -14,7 +14,12 @@ from frappe.utils.verified_command import get_signed_params
 
 from central.central.doctype.activity_event.activity_event import ActivityEvent
 from central.central.doctype.activity_event.tracked import EventKind
-from central.iam import OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE, can, is_active_team_member
+from central.iam import (
+	OPERATOR_BYPASS_ROLE,
+	SUPPORT_OPERATOR_ROLE,
+	can_allow_site_access,
+	is_active_team_member,
+)
 from central.integrations.helpdesk import HelpdeskClient
 
 ACCESS_LENGTH = timedelta(days=7)
@@ -134,12 +139,7 @@ class SupportAccess(Document):
 		return self.status == "Accepted" and not self.is_expired
 
 	def is_approver(self, user: str | None) -> bool:
-		"""1. An Active member of the site's team.
-		2. Who holds `server:console` on the site's server, because access signs in as Administrator."""
-		return bool(user) and (
-			is_active_team_member(user, self.team)
-			and can(user, self.team, "server:console", server=self.server)
-		)
+		return can_allow_site_access(user, self.team, self.server)
 
 	@staticmethod
 	def is_link_user_signed_in(email: str) -> bool:

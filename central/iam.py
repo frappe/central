@@ -408,6 +408,22 @@ def get_capability_gate(capability_field, server_field, team: str, user: str):
 	return gate
 
 
+def can_allow_site_access(user: str | None, team: str, server: str) -> bool:
+	"""Whether `user` may allow support to sign in as Administrator to a site on `server`.
+	1. An Active member of the Active `team`. The operator bypass or a support session alone does not count.
+	2. Who holds `server:console` on `server`, because the access signs in as Administrator."""
+	return (
+		bool(user)
+		and team in _get_active_member_team_names(user)
+		and can(user, team, "server:console", server=server)
+	)
+
+
+@request_cache
+def _get_active_member_team_names(user: str) -> frozenset[str]:
+	return frozenset(get_user_team_names(user))
+
+
 def get_server_capabilities(user: str, team: str, server: str) -> list[str]:
 	"""The capabilities `user` holds on one server, for the console's buttons."""
 	return sorted(cap for cap in SERVER_CAPABILITIES if can(user, team, cap, server=server))
