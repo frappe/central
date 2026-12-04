@@ -40,6 +40,7 @@ export const API = {
 	archiveTeam: 'central.api.teams.archive_team',
 	teamArchiveChecks: 'central.api.teams.get_team_archive_checks',
 	leaveTeam: 'central.api.teams.leave_team',
+	endSupportSession: 'central.api.teams.end_support_session',
 	inviteTeamMember: 'central.api.teams.invite_team_member',
 	setTeamMemberRoles: 'central.api.teams.set_team_member_roles',
 	setTeamMemberStatus: 'central.api.teams.set_team_member_status',

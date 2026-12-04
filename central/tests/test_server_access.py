@@ -13,7 +13,12 @@ from central.api.servers import (
 	set_rescue_mode,
 	set_termination_protection,
 )
-from central.api.ssh_keys import set_server_ssh_keys
+from central.api.ssh_keys import (
+	delete_team_ssh_key,
+	list_team_ssh_keys,
+	rotate_team_ssh_key,
+	set_server_ssh_keys,
+)
 from central.errors import AtlasConnectionError, AtlasRejected
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
 from central.resource_actions import submit_command
@@ -46,8 +51,8 @@ class TestServerAccess(IntegrationTestCase):
 			}
 		).insert()
 
-		self.first_key = self._key(self.team, "Laptop")
-		self.second_key = self._key(self.team, "CI")
+		self.first_key = self._key(self.team, "Laptop", self.developer)
+		self.second_key = self._key(self.team, "CI", self.developer)
 		self.foreign_key = self._key(self.other_team, "Foreign")
 		self.ssh_client = self.enterContext(patch("central.integrations.ssh_keys.get_client")).return_value
 		self.server_client = self.enterContext(patch("central.integrations.servers.get_client")).return_value
@@ -60,10 +65,14 @@ class TestServerAccess(IntegrationTestCase):
 
 		return team.insert().name
 
-	def _key(self, team: str, title: str):
-		return frappe.get_doc(
+	def _key(self, team: str, title: str, owner: str = "Administrator"):
+		frappe.set_user(owner)
+		key = frappe.get_doc(
 			{"doctype": "Team SSH Key", "team": team, "title": title, "public_key": make_public_key()}
 		).insert()
+		frappe.set_user("Administrator")
+
+		return key
 
 	def _saved_keys(self) -> list[str]:
 		return [row.team_ssh_key for row in frappe.get_doc("Virtual Machine", self.server.name).ssh_keys]
@@ -83,6 +92,32 @@ class TestServerAccess(IntegrationTestCase):
 			set_server_ssh_keys(self.team, self.server.name, [self.first_key.name])
 
 		self.ssh_client.replace_vm_ssh_keys.assert_not_called()
+
+	def test_a_developer_cannot_attach_a_key_another_member_added(self):
+		admin_key = self._key(self.team, "Admin laptop")
+		frappe.set_user(self.developer)
+		with self.assertRaises(frappe.PermissionError):
+			set_server_ssh_keys(self.team, self.server.name, [admin_key.name])
+
+		self.ssh_client.replace_vm_ssh_keys.assert_not_called()
+
+	def test_a_developer_cannot_rotate_or_delete_a_key_another_member_added(self):
+		admin_key = self._key(self.team, "Admin laptop")
+		frappe.set_user(self.developer)
+		with self.assertRaises(frappe.PermissionError):
+			rotate_team_ssh_key(self.team, admin_key.name, make_public_key())
+		with self.assertRaises(frappe.PermissionError):
+			delete_team_ssh_key(self.team, admin_key.name)
+
+		rotate_team_ssh_key(self.team, self.first_key.name, make_public_key())
+
+	def test_the_key_list_says_which_keys_the_caller_can_change(self):
+		admin_key = self._key(self.team, "Admin laptop")
+		frappe.set_user(self.developer)
+		can_change = {key["name"]: key["can_change"] for key in list_team_ssh_keys(self.team)}
+
+		self.assertEqual(can_change[self.first_key.name], True)
+		self.assertEqual(can_change[admin_key.name], False)
 
 	def test_a_key_of_another_team_is_refused(self):
 		frappe.set_user(self.developer)

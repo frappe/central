@@ -6,4 +6,5 @@ export type TeamSSHKey = Required<
 > &
 	Pick<TeamSSHKeyDoc, 'last_sync_error'> & {
 		server_count: number
+		can_change: boolean
 	}

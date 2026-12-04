@@ -4,11 +4,14 @@ from frappe.realtime import has_permission as has_realtime_permission
 
 from central.iam import (
 	ALL_SERVERS,
+	SUPPORT_OPERATOR_ROLE,
 	can,
 	can_on_any_server,
 	get_allowed_servers,
+	get_support_session_teams,
 	get_user_team_names,
 	get_user_team_names_with_capability,
+	has_support_session,
 	is_active_team_member,
 	is_staff_read,
 	user_has_operator_bypass,
@@ -27,7 +30,7 @@ def _team_filter(user: str) -> str:
 
 def team_query_conditions(user: str | None = None) -> str:
 	"""1. An operator sees every team.
-	2. A Staff Viewer sees every team.
+	2. A Staff Viewer or a Support Operator sees every team.
 	3. A user sees each team they are an active member of, and no other."""
 	user = user or frappe.session.user
 	if user_has_operator_bypass(user) or is_staff_read(user, "read"):
@@ -38,7 +41,7 @@ def team_query_conditions(user: str | None = None) -> str:
 
 def team_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. An operator may do anything.
-	2. A Staff Viewer may read every team.
+	2. A Staff Viewer or a Support Operator may read every team.
 	3. Create: a new team may hold only its creator, as Owner. Others join by invitation.
 	4. Write: `team:edit` or `team:manage_members`.
 	5. Delete: `team:delete`.
@@ -114,7 +117,7 @@ def team_invitation_has_permission(doc, user: str | None = None, ptype: str | No
 
 def server_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager sees every server.
-	2. A Staff Viewer sees every server.
+	2. A Staff Viewer or a Support Operator sees every server.
 	3. A user sees every server of a team where the user holds server:view team-wide.
 	4. A user sees each server that a scoped grant with server:view names.
 	5. A user without such a grant sees no server."""
@@ -123,7 +126,7 @@ def server_query_conditions(user: str | None = None) -> str:
 
 def server_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. A System Manager has every permission.
-	2. A Staff Viewer may read every server.
+	2. A Staff Viewer or a Support Operator may read every server.
 	3. Read needs server:view team-wide or on this server.
 	4. Create, write, and delete are denied. Customers change servers through the API."""
 	return is_staff_read(user or frappe.session.user, ptype) or _server_scoped_has_permission(
@@ -140,16 +143,24 @@ def team_ssh_key_query_conditions(user: str | None = None) -> str:
 
 
 def team_ssh_key_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
-	"""1. Operators may manage keys.
-	2. A user who can view a server of the team may read its keys. The key library is
-	   team-wide, so a server-scoped grant also reads it.
-	3. Key managers with team-wide server:ssh-key may create, change, or remove keys.
+	"""1. Operators may manage every key.
+	2. A key without a team gives no access.
+	3. Reading needs server:view on any server of the team.
+	4. Creating needs team-wide server:ssh-key.
+	5. Changing or deleting needs team-wide server:ssh-key, and the user created the key or
+	   holds team:manage_members.
 	"""
 	user = user or frappe.session.user
-	if ptype in MUTATING_PERMISSION_TYPES or user_has_operator_bypass(user):
-		return _team_field_has_permission(doc, (), ("server:ssh-key",), user, ptype)
+	if user_has_operator_bypass(user):
+		return True
+	if not doc.team:
+		return False
+	if ptype not in MUTATING_PERMISSION_TYPES:
+		return can_on_any_server(user, doc.team, "server:view")
+	if not can(user, doc.team, "server:ssh-key"):
+		return False
 
-	return bool(doc.team) and can_on_any_server(user, doc.team, "server:view")
+	return ptype == "create" or doc.owner == user or can(user, doc.team, "team:manage_members")
 
 
 def firewall_ruleset_query_conditions(user: str | None = None) -> str:
@@ -214,7 +225,7 @@ def resource_action_has_permission(doc, user: str | None = None, ptype: str | No
 
 def site_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager sees every site.
-	2. A Staff Viewer sees every site.
+	2. A Staff Viewer or a Support Operator sees every site.
 	3. A user sees the sites of a team where the user holds server:view team-wide.
 	4. A user sees the site on each server that a scoped grant names."""
 	return _staff_readable_query_conditions("Site", "server", user)
@@ -222,7 +233,7 @@ def site_query_conditions(user: str | None = None) -> str:
 
 def site_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. A System Manager has every permission.
-	2. A Staff Viewer may read every site.
+	2. A Staff Viewer or a Support Operator may read every site.
 	3. Read needs server:view team-wide or on the site's server.
 	4. Create, write, and delete are denied. Customers change sites through the API."""
 	return is_staff_read(user or frappe.session.user, ptype) or _server_scoped_has_permission(
@@ -377,16 +388,79 @@ def team_notification_has_permission(
 
 def activity_event_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager sees every event.
-	2. Customers read the activity API, which applies each event's capability and server.
+	2. A Support Operator sees the events of each team where they have an open support session.
+	3. Customers read the activity API, which applies each event's capability and server.
 	"""
-	return _operator_only_query_conditions(user)
+	user = user or frappe.session.user
+	if user_has_operator_bypass(user):
+		return ""
+
+	teams = get_support_session_teams(user)
+	if not teams:
+		return "1 = 0"
+
+	return f"`tabActivity Event`.`team` in ({_escape_values(teams)})"
 
 
 def activity_event_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. A System Manager has every permission.
-	2. Customers have no direct document permission because the activity API applies capabilities.
+	2. A Support Operator may read an event of a team where they have an open support session.
+	3. Customers have no direct document permission because the activity API applies capabilities.
 	"""
-	return user_has_operator_bypass(user or frappe.session.user)
+	user = user or frappe.session.user
+	if user_has_operator_bypass(user):
+		return True
+	if ptype in MUTATING_PERMISSION_TYPES or not doc.team:
+		return False
+
+	return has_support_session(user, doc.team)
+
+
+def support_session_query_conditions(user: str | None = None) -> str:
+	"""1. A System Manager sees every session.
+	2. Any other user sees only the sessions where they are the operator. Only a Support Operator
+	   has sessions and read permission on the DocType.
+	"""
+	user = user or frappe.session.user
+	if user_has_operator_bypass(user):
+		return ""
+
+	return f"`tabSupport Session`.`operator` = {frappe.db.escape(user)}"
+
+
+def support_session_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
+	"""1. A System Manager has every permission.
+	2. Any other user may read a session where they are the operator.
+	3. Any other user may not create or change a session. `SupportSession.start` and `end` write them.
+	"""
+	user = user or frappe.session.user
+	if user_has_operator_bypass(user):
+		return True
+
+	return ptype not in MUTATING_PERMISSION_TYPES and doc.operator == user
+
+
+def support_access_query_conditions(user: str | None = None) -> str:
+	"""1. A System Manager or a Support Operator sees every support access.
+	2. Any other user sees none. Customers answer through the signed email link.
+	"""
+	user = user or frappe.session.user
+	if user_has_operator_bypass(user) or SUPPORT_OPERATOR_ROLE in frappe.get_roles(user):
+		return ""
+
+	return "1 = 0"
+
+
+def support_access_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
+	"""1. A System Manager has every permission.
+	2. A Support Operator may read every support access.
+	3. Nobody else may read or change one. `SupportAccess` writes them.
+	"""
+	user = user or frappe.session.user
+	if user_has_operator_bypass(user):
+		return True
+
+	return ptype not in MUTATING_PERMISSION_TYPES and SUPPORT_OPERATOR_ROLE in frappe.get_roles(user)
 
 
 def team_service_query_conditions(user: str | None = None) -> str:

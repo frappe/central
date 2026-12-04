@@ -7,6 +7,7 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 
 from central import support
+from central.identity.doctype.support_access.support_access import Answer, SupportAccess
 from central.integrations.helpdesk import HelpdeskClient, HelpdeskUnavailable
 from central.utils.guards import require_support_team_member
 
@@ -80,8 +81,50 @@ def _search_or_empty(search: Callable, *args) -> tuple[list, bool]:
 
 
 @frappe.whitelist(methods=["GET"])
+def get_portal_resources(email: str) -> dict:
+	"""The servers and sites a customer may pick in the Helpdesk portal's ticket form.
+	Only the Helpdesk Caller in Central Settings, or support staff, may ask."""
+	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(frappe.session.user)
+	return support.get_portal_resources(email)
+
+
+@frappe.whitelist(methods=["GET"])
 @require_support_team_member
 def list_tickets(team: str | None = None) -> list[dict]:
 	"""The team's open tickets, newest first. Only the caller's own tickets link to the portal."""
 	tickets = HelpdeskClient.from_settings().list_open_tickets(team, support.get_ticket_owner_filter(team))
 	return support.keep_own_ticket_links(tickets)
+
+
+@frappe.whitelist(methods=["POST"])
+def record_site_access_consent(ticket: str) -> dict:
+	"""Helpdesk calls this when a customer answers Allow Site Access: Yes on a new ticket.
+	Central reads the ticket itself before it gives access, so the caller cannot invent consent."""
+	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(frappe.session.user)
+	return _access_state(SupportAccess.record_consent(ticket))
+
+
+@frappe.whitelist(methods=["POST"])
+def request_site_access(ticket: str, reason: str, agent: str | None = None) -> dict:
+	"""Ask the customer by email to allow support to sign in to the ticket's site."""
+	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(frappe.session.user)
+	return _access_state(SupportAccess.request(ticket, reason, agent))
+
+
+# nosemgrep: guest-whitelisted-method -- the signed link is checked in SupportAccess.from_signed_link.
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=20, seconds=60 * 60)
+def answer_site_access(access: str, email: str, signature: str, answer: Answer) -> dict:
+	"""The customer's answer from the emailed link: accept, reject, or revoke."""
+	doc = SupportAccess.from_signed_link(access, email, signature)
+	doc.answer(email, answer)
+	return _access_state(doc)
+
+
+def _access_state(access: SupportAccess) -> dict:
+	return {
+		"name": access.name,
+		"status": access.status,
+		"site": access.site,
+		"access_allowed_till": access.access_allowed_till,
+	}

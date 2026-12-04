@@ -37,6 +37,22 @@ test('sign-in returns to the mailbox callback with its query', () => {
 	)
 })
 
+test('sign-in returns to the support access page with its signed query', () => {
+	const page =
+		'/support-access?access=SUP-ACC-00001&email=a%40b.test&_signature=s1'
+	assert.equal(signInDestination({ 'redirect-to': page }), page)
+	for (const value of [
+		'https://evil.example.com/support-access?access=SUP-ACC-00001',
+		'/support-access-evil?access=SUP-ACC-00001',
+	]) {
+		assert.equal(
+			signInDestination({ 'redirect-to': value }),
+			'/dashboard/servers',
+			value,
+		)
+	}
+})
+
 test('sign-in refuses a foreign origin or a lookalike callback path', () => {
 	for (const value of [
 		'https://evil.example.com/api/method/central.api.email_oauth.callback?state=s1',

@@ -1,15 +1,28 @@
 frappe.ui.form.on("Team", {
 	refresh(frm) {
-		if (!frm.is_new() && frappe.user.has_role("System Manager")) {
-			frm.add_custom_button(__("Billing Summary"), () =>
-				frappe.set_route("query-report", "Billing Lookup", { team: frm.doc.name }),
-			);
-		}
-		if (frm.is_new() || !frm.has_perm("write")) {
+		if (frm.is_new()) {
 			return;
 		}
 
 		const actions = __("Actions");
+		const is_operator = frappe.user.has_role("System Manager");
+		if (is_operator || frappe.user.has_role("Support Operator")) {
+			frm.add_custom_button(__("Billing Summary"), () =>
+				frappe.set_route("query-report", "Billing Lookup", { team: frm.doc.name }),
+			);
+			frm.add_custom_button(__("Sync to Helpdesk"), () => sync_helpdesk_customer(frm), actions);
+			if (is_operator || frm.doc.status === "Active") {
+				frm.add_custom_button(
+					__("Impersonate Team Owner"),
+					() => impersonate_team_owner(frm, is_operator),
+					actions,
+				);
+			}
+		}
+		if (!frm.has_perm("write")) {
+			return;
+		}
+
 		frm.add_custom_button(__("Invite Member"), () => {
 			const dialog = new frappe.ui.Dialog({
 				title: __("Invite Member"),
@@ -39,11 +52,9 @@ frappe.ui.form.on("Team", {
 			dialog.show();
 		}, actions);
 
-		if (frappe.user.has_role("System Manager")) {
+		if (is_operator) {
 			frm.add_custom_button(__("Grant Credit"), () => grant_credit(frm), actions);
 			frm.add_custom_button(__("Adjust Credit"), () => adjust_credit(frm), actions);
-			frm.add_custom_button(__("Sync to Helpdesk"), () => sync_helpdesk_customer(frm), actions);
-			frm.add_custom_button(__("Impersonate Team Owner"), () => impersonate_team_owner(frm), actions);
 			if (frm.doc.status === "Active") {
 				frm.add_custom_button(__("Suspend Team"), () => suspend_team(frm), actions);
 				frm.add_custom_button(__("Archive Team"), () => archive_team(frm), actions);
@@ -64,9 +75,13 @@ function sync_helpdesk_customer(frm) {
 	});
 }
 
-function impersonate_team_owner(frm) {
+function impersonate_team_owner(frm, is_operator) {
+	const access = is_operator
+		? __("You act as the owner. Your changes apply to this team.")
+		: __("You can view this team for two hours. You cannot change anything.");
 	frappe.prompt(
 		[
+			{ fieldtype: "HTML", options: `<p class="text-muted">${access}</p>` },
 			{
 				fieldname: "reason",
 				fieldtype: "Small Text",

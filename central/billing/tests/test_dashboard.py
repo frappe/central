@@ -748,7 +748,7 @@ class TestGatewayTopUp(CustomerDataBase):
 
 		from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 
-		gw = make_stripe_gateway().name
+		gw = make_stripe_gateway((("USD", 1), ("INR", 0))).name
 		complete_billing_profile(TEAM)
 		adapter = MagicMock()
 		adapter.create_customer.return_value = "cus_stripe"
@@ -776,7 +776,7 @@ class TestGatewayTopUp(CustomerDataBase):
 
 		from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 
-		gw = make_stripe_gateway().name
+		gw = make_stripe_gateway((("USD", 1), ("INR", 0))).name
 		complete_billing_profile(TEAM)  # INR
 		adapter = MagicMock()
 		adapter.create_customer.return_value = "cus_stripe"
@@ -939,10 +939,9 @@ class TestWriteEndpointsRejectGet(IntegrationTestCase):
 
 
 class TestPaymentMethodOptions(IntegrationTestCase):
-	"""The customer picks an instrument and the instrument picks the gateway (ADR
-	0023). Stripe takes everything a Stripe India account can carry; Razorpay takes
-	what it cannot — all UPI, netbanking, and card mandates on RuPay, Amex and
-	Diners. Recharge and mandate are separate surfaces with separate lists."""
+	"""The customer picks an instrument and the instrument picks the gateway. A card
+	goes to the default gateway of the currency (ADR 0029): Razorpay for INR, Stripe
+	for USD. Recharge and mandate are separate surfaces with separate lists."""
 
 	TEAM = "team-method-opts"
 
@@ -964,43 +963,32 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		clear_team_tier(self.TEAM)
 		recompute_trust_tier(self.TEAM, paid_invoice_count=0, cumulative_paid=0)
 
-	def test_india_offers_stripe_card_and_razorpay_upi(self):
+	def test_india_saves_card_and_upi_on_razorpay(self):
 		from central.billing.api.dashboard import methods
 
 		out = methods.get_payment_method_options(self.TEAM)
-		self.assertEqual(out["currency"], "INR")
-		self.assertEqual(out["adapter_key"], "Stripe")  # Card rides Stripe, not Razorpay
-		self.assertEqual(out["methods"], ["Card", "UPI Autopay"])  # Card is primary
-		self.assertEqual(frappe.db.get_value("Payment Gateway", out["gateway"], "adapter_key"), "Stripe")
-		self.assertTrue(out["publishable_key"])
-		self.assertIn("allow_upi", out)  # UPI eligibility carried through
-
-	def test_india_card_setup_uses_stripe_gateway(self):
-		from unittest.mock import patch
-
-		from central.billing.api.dashboard import methods
-
-		captured = {}
-
-		def fake_setup(team, gateway):
-			captured["gateway"] = gateway
-			return {"client_secret": "cs", "payment_method": "pm"}
-
-		with patch("central.billing.payments.payments.initiate_payment_method_setup", fake_setup):
-			methods.initiate_card_setup(self.TEAM)
-		self.assertEqual(frappe.db.get_value("Payment Gateway", captured["gateway"], "adapter_key"), "Stripe")
-
-	def test_the_mandate_surface_offers_three_tiles_on_the_right_rails(self):
-		"""Stripe holds a mandate on Visa and Mastercard only, so everything else is
-		Razorpay's — including UPI, which a Stripe India account cannot take at all."""
-		from central.billing.api.dashboard import methods
-
-		out = methods.get_payment_method_options(self.TEAM)
-		rails = {t["instrument"]: t["adapter_key"] for t in out["instruments"]}
+		tiles = {t["instrument"]: t for t in out["instruments"]}
 		self.assertEqual(
-			rails,
-			{"Card": "Stripe", "RuPay Card": "Razorpay", "UPI Autopay": "Razorpay"},
+			{k: t["adapter_key"] for k, t in tiles.items()}, {"Card": "Razorpay", "UPI Autopay": "Razorpay"}
 		)
+		self.assertIn("RuPay", tiles["Card"]["description"])
+		self.assertEqual(out["methods"], ["Card", "UPI Autopay"])
+		# No Stripe card field for INR, although Stripe keeps an INR row for old cards.
+		self.assertIsNone(out["publishable_key"])
+		self.assertIn("allow_upi", out)
+
+	def test_an_india_card_is_saved_on_razorpay_not_in_the_stripe_field(self):
+		from central.billing.api.dashboard import methods
+		from central.billing.tests.test_mandates import stub_adapter
+
+		for gateway in (None, "Razorpay", "Stripe"):
+			with self.subTest(gateway=gateway), self.assertRaises(frappe.ValidationError):
+				methods.initiate_card_setup(self.TEAM, gateway=gateway)
+		# The registration is a gateway round-trip, and a test must never make one.
+		with stub_adapter():
+			out = methods.setup_payment_method_order(self.TEAM, instrument="Card")
+		method = frappe.get_doc("Payment Method", out["payment_method"])
+		self.assertEqual((method.gateway, method.method_type), ("Razorpay", "Card"))
 
 	def test_netbanking_is_not_on_the_mandate_surface_at_all(self):
 		"""It pays once and saves nothing. Offering it here is a promise we can't keep."""
@@ -1019,8 +1007,7 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		self.assertEqual(
 			rails,
 			{
-				"Card": "Stripe",
-				"RuPay Card": "Razorpay",
+				"Card": "Razorpay",
 				"UPI": "Razorpay",
 				"Netbanking": "Razorpay",
 			},
@@ -1043,15 +1030,6 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		frappe.db.set_value("Tax Profile", self.TEAM, {"zero_rated": 1, "zero_rating_reason": "SEZ"})
 		self.assertEqual(invoices.get_topup_options(self.TEAM)["tax_label"], "No GST (SEZ)")
 
-	def test_tiles_name_their_networks_rather_than_saying_other(self):
-		"""A customer holding an unusual Visa must never read a tile as theirs by
-		accident, so no tile is labelled "Other cards"."""
-		from central.billing.api.dashboard import methods
-
-		labels = [t["label"] for t in methods.get_payment_method_options(self.TEAM)["instruments"]]
-		self.assertIn("RuPay card", labels)
-		self.assertNotIn("Other cards", labels)
-
 	def test_the_surface_says_which_cards_it_cannot_save(self):
 		"""Neither rail registers a mandate on Amex or Diners, so the absence of a tile
 		is not enough — a customer holding one would tap the nearest card and fail at
@@ -1062,33 +1040,17 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		self.assertIn("Amex", note)
 		self.assertIn("Diners", note)
 
-	def test_a_card_top_up_goes_to_stripe_even_though_razorpay_owns_the_inr_default(self):
-		from central.billing.payments import instruments
-
-		self.assertEqual(instruments.gateway_for("Card", "INR", instruments.RECHARGE), "Stripe")
-		self.assertEqual(instruments.gateway_for("UPI", "INR", instruments.RECHARGE), "Razorpay")
-
-	def test_a_card_stripe_will_not_mandate_is_registered_on_razorpay(self):
-		from central.billing.api.dashboard import methods
-		from central.billing.tests.test_mandates import stub_adapter
-
-		# The registration itself is a gateway round-trip, and a test must never make
-		# one: the fixture's keys are dummies, so a real call authenticates as nobody.
-		with stub_adapter():
-			out = methods.setup_payment_method_order(self.TEAM, instrument="RuPay Card")
-		method = frappe.get_doc("Payment Method", out["payment_method"])
-		self.assertEqual(method.gateway, "Razorpay")
-		self.assertEqual(method.fallback_reason, "Network Unsupported")
-
 	def test_foreign_currency_is_stripe_card_only(self):
 		from central.billing.api.dashboard import methods
 
 		frappe.db.set_value("Billing Profile", self.TEAM, "currency", "USD")
 		out = methods.get_payment_method_options(self.TEAM)
 		self.assertEqual(out["adapter_key"], "Stripe")
+		self.assertEqual(
+			[(t["instrument"], t["adapter_key"]) for t in out["instruments"]], [("Card", "Stripe")]
+		)
 		self.assertEqual(out["methods"], ["Card"])  # no UPI outside INR
 		self.assertFalse(out["allow_upi"])
-		self.assertEqual([t["instrument"] for t in out["instruments"]], ["Card"])
 
 
 class TestTheAmexAndDinersGapIsStatedUpfront(IntegrationTestCase):

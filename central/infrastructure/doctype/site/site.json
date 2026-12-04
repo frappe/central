@@ -227,9 +227,14 @@
    "group": "Routing",
    "link_doctype": "Site Domain",
    "link_fieldname": "site"
+  },
+  {
+   "group": "Support",
+   "link_doctype": "Support Access",
+   "link_fieldname": "site"
   }
  ],
- "modified": "2026-12-01 20:00:00.000000",
+ "modified": "2026-12-03 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Site",
@@ -262,6 +267,10 @@
   {
    "read": 1,
    "role": "Staff Viewer"
+  },
+  {
+   "read": 1,
+   "role": "Support Operator"
   }
  ],
  "row_format": "Dynamic",

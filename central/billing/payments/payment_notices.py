@@ -150,8 +150,8 @@ def notify_invoice_overdue(invoice: str, team: str) -> None:
 
 def _get_overdue_message(invoice: str, team: str) -> str:
 	"""A charge still in flight can settle the invoice, so the team is told how to avoid suspension
-	if it does not. Otherwise a Manual Checkout team pays by hand and a Prepaid team tops up its
-	wallet (ADR 0005)."""
+	if it does not. Otherwise a Manual Checkout team pays by hand. A Prepaid team tops up its
+	wallet or fixes the payment method that pays what the wallet cannot (ADR 0005)."""
 	from central.billing.payments import charges
 
 	if charges.in_flight_attempt(invoice):
@@ -165,9 +165,10 @@ def _get_overdue_message(invoice: str, team: str) -> str:
 	if mode == "Manual Checkout":
 		return _("Invoice {0} is overdue. Pay it now to avoid suspension.").format(invoice)
 	if mode == "Prepaid":
-		return _("Invoice {0} is overdue. Top up your wallet to settle it and avoid suspension.").format(
-			invoice
-		)
+		return _(
+			"Invoice {0} is overdue. Top up your wallet or update your payment method to settle it "
+			"and avoid suspension."
+		).format(invoice)
 	return _("Invoice {0} is overdue. Please settle it to avoid suspension.").format(invoice)
 
 

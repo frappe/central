@@ -6,7 +6,13 @@ from frappe import _
 from frappe.model.document import bulk_insert
 
 from central.api.pilot import pilot_credential_auth
-from central.iam import can_on_any_server, is_active_team_member, resolve_team, user_has_operator_bypass
+from central.iam import (
+	can_on_any_server,
+	has_team_console_access,
+	is_active_team_member,
+	resolve_team,
+	user_has_operator_bypass,
+)
 from central.notification import CATEGORIES
 from central.notification.doctype.notification_digest_setting.notification_digest_setting import (
 	NotificationDigestSetting,
@@ -20,7 +26,8 @@ PILOT_REPORTABLE_CATEGORIES = ("Server",)
 
 
 def _require_member(user: str, team: str) -> None:
-	"""Gate the preference + feed endpoints on team membership (operators bypass)."""
+	"""Gate a preference write on team membership (operators bypass). A support session reads
+	the feed and the preferences, but it never saves preferences in the team."""
 	if user_has_operator_bypass(user):
 		return
 	if not is_active_team_member(user, team):
@@ -32,11 +39,12 @@ def _require_member(user: str, team: str) -> None:
 
 def _member_team(team: str | None) -> str:
 	"""Resolve the acting team (given, or the caller's sole team) and gate on
-	membership. Feed content is further capability-filtered per row downstream, so
-	a member only ever sees the notifications their grants permit."""
+	membership or a support session. Feed content is further capability-filtered per
+	row downstream, so a reader only ever sees the notifications their grants permit."""
 	user = frappe.session.user
 	team = resolve_team(user, team)
-	_require_member(user, team)
+	if not user_has_operator_bypass(user) and not has_team_console_access(user, team):
+		frappe.throw(_("You are not a member of this team."), frappe.PermissionError)
 
 	return team
 
@@ -96,7 +104,7 @@ def save_user_preferences(team: str, preferences: list[dict], digest_hour: int |
 def get_user_preferences(team: str) -> dict:
 	"""Return the calling user's notification preferences and the event catalog for *team*."""
 	user = frappe.session.user
-	_require_member(user, team)
+	team = _member_team(team)
 	loaded = UserNotificationPreference.load_for_users(team, [user], user_scoped=True)
 	preferences = [
 		{

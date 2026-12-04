@@ -23,6 +23,7 @@
   "column_break_helpdesk",
   "helpdesk_api_key",
   "helpdesk_api_secret",
+  "helpdesk_caller",
   "articles_enabled",
   "press_signup_section",
   "press_signup_token",
@@ -67,6 +68,7 @@
   "block_disposable_emails",
   "column_break_sign_in",
   "sign_in_codes_per_email",
+  "new_accounts_per_ip_per_hour",
   "trials_tab",
   "trial_clock_section",
   "trial_days",
@@ -197,6 +199,13 @@
    "fieldname": "helpdesk_api_secret",
    "fieldtype": "Password",
    "label": "Helpdesk API Secret"
+  },
+  {
+   "description": "The Central user whose API key Helpdesk uses to call Central. Only this user, a System Manager or a Support Operator can call the Helpdesk endpoints. When it is empty, Helpdesk cannot call Central.",
+   "fieldname": "helpdesk_caller",
+   "fieldtype": "Link",
+   "label": "Helpdesk Caller",
+   "options": "User"
   },
   {
    "default": "0",
@@ -468,6 +477,14 @@
    "non_negative": 1
   },
   {
+   "default": "10",
+   "description": "New accounts one IP can create per hour. Invited people do not count. Empty means 10.",
+   "fieldname": "new_accounts_per_ip_per_hour",
+   "fieldtype": "Int",
+   "label": "New Accounts per IP per Hour",
+   "non_negative": 1
+  },
+  {
    "fieldname": "trials_tab",
    "fieldtype": "Tab Break",
    "label": "Trials"
@@ -634,7 +651,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

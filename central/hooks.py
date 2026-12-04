@@ -14,7 +14,7 @@ fixtures = [
 	# Warpgate signs in through the Central OpenID Connect provider and checks the Atlas roles.
 	# Product Operators create and edit products; only System Managers delete them.
 	# Staff Viewers read Team, Site and Virtual Machine in Desk, and manage Product and
-	# Email OAuth Provider.
+	# Email OAuth Provider. Support Operators read the same, and open support sessions.
 	{
 		"dt": "Role",
 		"filters": [
@@ -27,6 +27,7 @@ fixtures = [
 					"Atlas Warpgate Admin",
 					"Product Operator",
 					"Staff Viewer",
+					"Support Operator",
 				],
 			]
 		],
@@ -141,7 +142,7 @@ after_install = [
 	"central.infrastructure.doctype.image_offering.image_offering.ensure_default_offerings",
 	"central.billing.catalog.taxonomy_setup.ensure_catalog_masters",
 	"central.services.doctype.service.service.ensure_services",
-	"central.billing.revenue.public_ipv4_usage.start_on_install",
+	"central.billing.revenue.public_ipv4.start_on_install",
 	"central.billing.settings.ensure_snapshot_settings",
 	"central.billing.settings.ensure_growth_levels",
 	"central.billing.platform.constraints.ensure_constraints",
@@ -234,7 +235,10 @@ doc_events = {
 			"Credit Ledger Entry",
 			"Credit Wallet",
 			"Usage Day",
+			"Usage Month",
 			"Usage Rollup",
+			"Usage Report",
+			"Usage Segment",
 			"Webhook Event",
 			"Billing Event",
 			"Top-up Order",
@@ -336,6 +340,7 @@ scheduler_events = {
 		"central.billing.payments.charges.cleanup_payment_logs",
 		"central.billing.projection.batch.prune",
 		"central.billing.payments.emandate.run_emandate_cycle",
+		"central.billing.payments.method_replacement.run_replacement_sweep",
 		"central.billing.catalog.subscriptions.backfill_missing_subscriptions",
 		"central.billing.payments.settlement.run_billing_details_reminder",
 		"central.billing.revenue.credits.run_credit_expiry",
@@ -343,16 +348,19 @@ scheduler_events = {
 		"central.billing.ingester.customer.sync_pending_profiles",
 		"central.billing.ingester.advance.sync_pending_advances",
 		"central.billing.revenue.usage_ledger.fill_missing_days",
-		"central.billing.revenue.usage_ledger.prune_old_days",
+		"central.billing.revenue.usage_corrections.write_off_expired",
+		"central.billing.revenue.usage_retention.prune_old_months",
+		"central.billing.revenue.usage_retention.prune_reports",
+		"central.billing.revenue.usage_retention.sample_report_bodies",
 		"central.services.doctype.deleted_bucket.deleted_bucket.prune_deleted_buckets",
 		"central.billing.platform.invariants.run_invariant_audit",
 		"central.billing.payments.reconciliation.recheck_completed_refunds",
 	],
 	"hourly": [
+		"central.identity.doctype.support_access.support_access.expire_support_access",
 		"central.billing.revenue.invoicing.collect_due_invoices",
 		"central.billing.revenue.storage_bridge.read_storage_usage",
 		"central.billing.revenue.grove_bridge.read_ai_usage",
-		"central.billing.revenue.public_ipv4_usage.read_public_ipv4",
 		"central.billing.revenue.usage_recount.recount_changed",
 		"central.billing.payments.collection.collect_on_payment_date",
 		"central.billing.ingester.erpnext_sync.retry_failed_syncs",
@@ -384,6 +392,13 @@ after_migrate = [
 	"central.investigator.knowledge.load_knowledge_bases_after_migrate",
 	"central.users.ensure_staff_role_profile",
 ]
+
+# Usage Segment subjects: each subject doctype names the module that tells the segment ledger
+# when its subjects were billed and which of them a team's draft bills. The module defines
+# billed_windows(subjects, before) and team_subjects(team); see revenue/usage_segments.py.
+billing_segment_subjects = {
+	"Virtual Machine": "central.billing.revenue.public_ipv4",
+}
 
 # Testing
 # -------
@@ -503,7 +518,9 @@ _BILLING_TEAM_RECORDS = (
 	"Subscription Change",
 	"Tax Profile",
 	"Top-up Order",
+	"Usage Month",
 	"Usage Rollup",
+	"Usage Segment",
 )
 
 permission_query_conditions = {
@@ -519,6 +536,8 @@ permission_query_conditions = {
 	"Team Invitation": "central.permissions.team_invitation_query_conditions",
 	"Team Notification": "central.permissions.team_notification_query_conditions",
 	"Activity Event": "central.permissions.activity_event_query_conditions",
+	"Support Session": "central.permissions.support_session_query_conditions",
+	"Support Access": "central.permissions.support_access_query_conditions",
 	"Team Role": "central.permissions.team_role_query_conditions",
 	"Notification Digest Setting": "central.permissions.notification_digest_setting_query_conditions",
 	"Team Service": "central.permissions.team_service_query_conditions",
@@ -542,6 +561,8 @@ has_permission = {
 	"Team Invitation": "central.permissions.team_invitation_has_permission",
 	"Team Notification": "central.permissions.team_notification_has_permission",
 	"Activity Event": "central.permissions.activity_event_has_permission",
+	"Support Session": "central.permissions.support_session_has_permission",
+	"Support Access": "central.permissions.support_access_has_permission",
 	"Team Role": "central.permissions.team_role_has_permission",
 	"Notification Digest Setting": "central.permissions.has_notification_digest_setting_permission",
 	"Team Service": "central.permissions.team_service_has_permission",

@@ -1,13 +1,10 @@
-<script lang="ts">
-export type PaymentNetwork = 'visa' | 'mastercard' | 'rupay' | 'diners' | 'upi'
-</script>
-
 <script setup lang="ts">
 import diners from '@/assets/payments/diners.svg?raw'
 import mastercard from '@/assets/payments/mastercard.svg?raw'
 import rupay from '@/assets/payments/rupay.svg?raw'
 import upi from '@/assets/payments/upi.svg?raw'
 import visa from '@/assets/payments/visa.svg?raw'
+import type { PaymentNetwork } from '@/types/billing'
 
 interface Props {
 	network: PaymentNetwork

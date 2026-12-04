@@ -8,8 +8,16 @@ from frappe import _
 from frappe.utils import now_datetime
 from rq import Retry
 
-from central.iam import can, get_active_team_member_users, user_has_operator_bypass
+from central.iam import (
+	can,
+	can_allow_site_access,
+	get_active_team_member_users,
+	get_user_team_names_with_capability,
+	user_has_operator_bypass,
+)
+from central.infrastructure.doctype.site.site import Site
 from central.integrations.helpdesk import HelpdeskClient
+from central.sso import console_url
 
 SUPPORT_CATEGORIES: dict[str, tuple[str, ...]] = {
 	"server": (
@@ -247,6 +255,87 @@ def get_site(team: str, site: str) -> dict:
 		frappe.throw(_("You can't attach that site to a ticket."), frappe.PermissionError)
 
 	return rows[0]
+
+
+def get_portal_resources(email: str) -> dict:
+	"""The servers and sites that the enabled account with `email` may raise a ticket about, as Helpdesk options.
+	Only teams where the account holds `support:view` count, and the lists run under its grants, so a member
+	scoped to one server sees only that server. Each label names its team, so the customer can tell them from v1 entries."""
+	user = frappe.db.get_value("User", {"email": email, "enabled": 1})
+	if not user:
+		return {"has_account": False, "servers": [], "sites": []}
+
+	teams = get_user_team_names_with_capability(user, "support:view")
+	# Read as the system: these are the account's own teams, named for the portal's labels.
+	team_titles = (
+		dict(frappe.db.get_values("Team", {"name": ["in", teams]}, ["name", "team_name"])) if teams else {}
+	)
+	servers = get_portal_servers(user, team_titles)
+	sites = get_portal_sites(user, servers, team_titles)
+
+	return {"has_account": True, "servers": servers, "sites": sites}
+
+
+def get_portal_servers(user: str, team_titles: dict[str, str]) -> list[dict]:
+	"""The live servers of the given teams that `user` may view, with each one's team and plan title."""
+	if not team_titles:
+		return []
+
+	rows = frappe.get_list(
+		"Virtual Machine",
+		filters={"team": ["in", list(team_titles)], "status": ["!=", "Terminated"]},
+		fields=["name", "title", "team", "plan"],
+		order_by="title asc",
+		limit_page_length=0,
+		user=user,
+	)
+	plans = list({row.plan for row in rows if row.plan})
+	# Plan titles are catalog data, the same for every team, and customers do not read Plan.
+	plan_titles = (
+		dict(frappe.db.get_values("Plan", {"name": ["in", plans]}, ["name", "title"])) if plans else {}
+	)
+
+	return [
+		{
+			"label": f"{row.title or row.name} ({team_titles[row.team]})",
+			"value": row.name,
+			"team": row.team,
+			"team_title": team_titles[row.team],
+			"plan": plan_titles.get(row.plan),
+		}
+		for row in rows
+	]
+
+
+def get_portal_sites(user: str, servers: list[dict], team_titles: dict[str, str]) -> list[dict]:
+	"""The sites on `servers` that `user` may view. A site shows its console address and keeps its name.
+	`can_allow_access` says whether `user` may allow support to sign in to it as Administrator."""
+	plans = {server["value"]: server["plan"] for server in servers}
+	if not plans:
+		return []
+
+	rows = frappe.get_list(
+		"Site",
+		filters={"server": ["in", list(plans)], "trial_state": ["!=", "Deleted"]},
+		fields=["name", "subdomain", "renamed_at", "team", "server"],
+		order_by="name asc",
+		limit_page_length=0,
+		user=user,
+	)
+
+	return [
+		{
+			"label": f"{Site.get_primary_url(row.name, row.subdomain, row.renamed_at).removeprefix('https://')} ({team_titles[row.team]})",
+			"value": row.name,
+			"team": row.team,
+			"team_title": team_titles[row.team],
+			"server": row.server,
+			"plan": plans[row.server],
+			"console_url": console_url(f"/servers/{row.server}", row.team),
+			"can_allow_access": can_allow_site_access(user, row.team, row.server),
+		}
+		for row in rows
+	]
 
 
 def build_subject(category: str, issue_type: str, subject: str) -> str:
