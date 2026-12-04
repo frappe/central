@@ -88,6 +88,10 @@ class Site(Document):
 		"""A site has no lifecycle of its own, so its machine's state is its state."""
 		return frappe.db.get_value("Virtual Machine", self.server, "status")
 
+	def require_live(self) -> None:
+		if self.status == "Terminated":
+			frappe.throw(_("This site is terminated."))
+
 	@classmethod
 	def create_once_addressable(cls, server: str) -> None:
 		"""Record the site of a machine that has a routable address. It runs on every report and
