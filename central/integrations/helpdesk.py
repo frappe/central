@@ -289,6 +289,30 @@ class HelpdeskClient:
 				value=customer,
 			)
 
+	def get_ticket(self, ticket: str) -> dict:
+		"""The ticket fields that decide site access: who raised it, who created it, its answer
+		to Allow Site Access, and the site the customer picked."""
+		row = self.call(
+			"frappe.client.get_value",
+			doctype="HD Ticket",
+			filters={"name": ticket},
+			fieldname=["name", "owner", "raised_by", "custom_allow_database_access", "custom_site_name"],
+		)
+		if not row:
+			frappe.throw(_("Helpdesk ticket {0} was not found.").format(ticket), frappe.DoesNotExistError)
+
+		return row
+
+	def add_ticket_comment(self, ticket: str, note: str) -> None:
+		"""An internal note on the ticket, for the agents. The customer does not see it."""
+		body = {
+			"dt": "HD Ticket",
+			"dn": ticket,
+			"method": "new_comment",
+			"args": {"content": html.escape(note)},
+		}
+		self.read_request(requests.post, "run_doc_method", WRITE_TIMEOUT, json=body)
+
 	def list_marked_tickets(self) -> list[dict]:
 		"""The tickets Central opened that have no customer yet, with their descriptions."""
 		rows = self.call(

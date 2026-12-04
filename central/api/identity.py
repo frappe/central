@@ -7,6 +7,7 @@ from frappe.utils import escape_html
 
 from central.iam import (
 	get_all_capabilities,
+	has_support_session,
 	resolve_user_grants,
 	user_has_operator_bypass,
 )
@@ -37,7 +38,8 @@ def my_teams(view_as: str | None = None) -> list[dict[str, Any]]:
 	its `status`, so the console can say why it cannot open it.
 
 	An operator who impersonates a team owner passes `view_as`, and that team is added
-	with `is_impersonated` set."""
+	with `is_impersonated` set. A Support Operator gets it only during a support session,
+	with `is_read_only` set."""
 	user = frappe.session.user
 
 	team = frappe.qb.DocType("Team")
@@ -87,7 +89,9 @@ def my_teams(view_as: str | None = None) -> list[dict[str, Any]]:
 			entry["role"] = r.role
 
 	if view_as and user_has_operator_bypass(user):
-		teams[view_as] = _get_impersonated_team(view_as)
+		teams[view_as] = _get_impersonated_team(view_as, is_read_only=False)
+	elif view_as and has_support_session(user, view_as):
+		teams[view_as] = _get_impersonated_team(view_as, is_read_only=True)
 
 	if not teams:
 		return []
@@ -115,18 +119,19 @@ def my_teams(view_as: str | None = None) -> list[dict[str, Any]]:
 	return list(teams.values())
 
 
-def _get_impersonated_team(name: str) -> dict[str, Any]:
+def _get_impersonated_team(name: str, is_read_only: bool) -> dict[str, Any]:
 	team = frappe.get_doc("Team", name)
 	return {
 		"name": team.name,
 		"label": team.team_name or team.owner_user,
 		"logo": team.team_logo,
 		"owner": team.owner_user,
-		"role": "Owner",
+		"role": None if is_read_only else "Owner",
 		"members": 0,
 		"created": team.creation,
 		"status": team.status,
 		"is_impersonated": True,
+		"is_read_only": is_read_only,
 	}
 
 

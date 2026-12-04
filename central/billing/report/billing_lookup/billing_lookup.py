@@ -6,13 +6,14 @@ from frappe import _
 from frappe.utils import escape_html, flt
 from frappe.utils.translations import _lt
 
-from central.billing.authz import require_operator
+from central.billing.authz import is_operator
 from central.billing.doctype.billing_profile.billing_profile import get_missing_field_labels
 from central.billing.doctype.invoice.invoice import OVERDUE, UNSETTLED
 from central.billing.payments import collection_mode
 from central.billing.report.billing_lookup import subscriptions
 from central.billing.report.billing_lookup.layout import column
 from central.billing.revenue import credits
+from central.iam import has_support_session
 
 EVENTS = "Billing Events"
 METHODS = "Payment Methods"
@@ -40,10 +41,13 @@ UNUSABLE_METHODS = ("Failed", "Expired", "Pending Validation", "Paused")
 
 
 def execute(filters: dict | None = None):
-	require_operator()
+	"""1. A System Manager reads every team.
+	2. A Support Operator reads a team where they have an open support session."""
 	filters = frappe._dict(filters or {})
 	if not filters.team:
 		return [], [], _("Pick a team to see its billing.")
+	if not is_operator() and not has_support_session(frappe.session.user, filters.team):
+		frappe.throw(_("Open this team for support to see its billing."), frappe.PermissionError)
 	columns, rows = VIEWS.get(filters.view, _events)(filters.team)
 	return columns, rows, None, None, _summary(filters.team)
 
