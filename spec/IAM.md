@@ -207,6 +207,50 @@ Central sends the invitation email directly, not through notification preference
 
 The emailed token verifies the address, so a new invitee does not need a second email code. A token never signs in to an existing account.
 
+## Account Deletion
+
+### Purpose
+
+A user deletes their own account from **Settings > Profile**. Central uses Frappe's **Personal Data Deletion Request**, and adds its own steps through `extend_doctype_class` in `central/identity/account_deletion.py`.
+
+### The request names the user by email
+
+The request stores the user's email, in lower case. A user ID can differ from the email, so Central never uses the email as a user ID:
+
+| Step | Reads |
+| --- | --- |
+| `delete_account`, `cancel_account_deletion`, `get_account_deletion` | the session user's email (`get_email_address`) to find and create the request |
+| `before_insert`, `trigger_data_deletion` | the user ID from the email (`get_user_by_email`) for the teams the user owns and belongs to |
+
+### Operation
+
+```text
+delete_account(email)          the typed email must be the user's own
+        |
+        v
+Personal Data Deletion Request  before_insert: refuse a second open request, and refuse while a team the user owns fails a check
+        |  the user confirms by the emailed link
+        v
+Pending Approval
+        |  Frappe's hourly process_data_deletion_request, after Website Settings > Auto Account Deletion hours
+        v
+trigger_data_deletion           check again, archive the teams the user owns, leave the others, then Frappe redacts
+```
+
+`user_data_fields` in `hooks.py` adds the Team Invitation email to Frappe's redaction. Invoices and payments are kept.
+
+### Failure
+
+`trigger_data_deletion` never raises, so one request cannot stop the hourly job for the other requests. A request that cannot go on is put **On Hold**, with the reason as a comment on the request:
+
+| Comment | Cause | What to do |
+| --- | --- | --- |
+| On hold: no user has this email any more. | The user was deleted or their email changed. | Nothing. The user starts again if needed. |
+| On hold: a team the user owns has open items again. | A check failed again, such as a new server. | The user does the item and starts again. |
+| On hold: closing the user's teams failed. See the Error Log. | Archiving or leaving a team raised an error. Central rolls back the partial work. | Read the Error Log entry, whose reference is the request. Fix the cause, then ask the user to start again. |
+
+`cancel_account_deletion` also puts every open request of the user On Hold.
+
 ## Console Login
 
 Console login sends a six-digit code to an enabled user's email. The request response does not disclose whether the account exists. Central limits sends to 20 per IP in ten minutes, and per email to Codes per Email on the Limits tab of Central Settings (default 5). A pending code expires after System Settings, Login with email link expiry (default 10 minutes), counted from the last send or incorrect attempt. It permits Code Attempts incorrect attempts (default 5). Verification consumes the code before it creates a session. The console login form uses only this email code flow.
