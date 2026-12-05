@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Count
-from frappe.utils import escape_html
+from frappe.utils import escape_html, get_email_address
 
 from central.iam import (
 	get_all_capabilities,
@@ -259,34 +259,34 @@ def set_profile_photo(file_url: str | None = None) -> dict[str, Any]:
 @frappe.whitelist(methods=["GET"])
 def get_account_deletion() -> dict[str, Any]:
 	"""The teams that still stop the signed-in user from deleting their account, and their open request."""
-	user = frappe.session.user
-	return {"teams": get_owned_teams(user), "request": get_open_request(user)}
+	return {"teams": get_owned_teams(frappe.session.user), "request": get_open_request(get_email_address())}
 
 
 @frappe.whitelist(methods=["POST"])
 def delete_account(email: str) -> dict[str, Any]:
-	"""Start deleting the signed-in user's own account; Frappe emails a link to confirm it."""
-	user = frappe.session.user
-	if email.strip().lower() != user.lower():
+	"""Start deleting the signed-in user's own account; Frappe emails a link to confirm it.
+	The request is keyed by the user's email, which can differ from the user ID."""
+	user_email = get_email_address()
+	if email.strip().lower() != user_email.lower():
 		frappe.throw(_("Type your email address to confirm."))
 
 	# Only a System Manager may create the request. Its email is always the caller's own.
-	frappe.get_doc({"doctype": "Personal Data Deletion Request", "email": user}).insert(
+	frappe.get_doc({"doctype": "Personal Data Deletion Request", "email": user_email}).insert(
 		ignore_permissions=True
 	)
-	return {"request": get_open_request(user)}
+	return {"request": get_open_request(user_email)}
 
 
 @frappe.whitelist(methods=["POST"])
 def cancel_account_deletion() -> dict[str, Any]:
 	"""Hold every open deletion request of the signed-in user, since two requests sent at once can both pass."""
-	user = frappe.session.user
-	if not get_open_request(user):
+	user_email = get_email_address()
+	if not get_open_request(user_email):
 		frappe.throw(_("Your account is not set to be deleted."))
 
 	frappe.db.set_value(
 		"Personal Data Deletion Request",
-		{"email": user, "status": ("in", OPEN_STATUSES)},
+		{"email": user_email.lower(), "status": ("in", OPEN_STATUSES)},
 		"status",
 		"On Hold",
 	)

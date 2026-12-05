@@ -3,7 +3,7 @@ from typing import Any
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_to_date
+from frappe.utils import add_to_date, get_user_by_email
 
 from central.iam import get_user_team_names
 from central.identity.doctype.team.archive import get_archive_checks, get_credit_balances
@@ -48,11 +48,12 @@ def has_deletion_blockers(user: str) -> bool:
 	)
 
 
-def get_open_request(user: str) -> dict[str, Any] | None:
-	"""The user's deletion request that is still waiting, and when Frappe deletes the account."""
+def get_open_request(email: str) -> dict[str, Any] | None:
+	"""The waiting deletion request for this email, and when Frappe deletes the account. Frappe
+	stores the request's email in lower case."""
 	request = frappe.db.get_value(
 		"Personal Data Deletion Request",
-		{"email": user, "status": ("in", OPEN_STATUSES)},
+		{"email": email.lower(), "status": ("in", OPEN_STATUSES)},
 		["name", "status", "creation"],
 		order_by="creation desc",
 		as_dict=True,
@@ -84,27 +85,38 @@ def close_memberships(user: str) -> None:
 
 
 class AccountDeletionRequest:
-	"""Central's steps on Frappe's Personal Data Deletion Request."""
+	"""Central's steps on Frappe's Personal Data Deletion Request. The request names the user by
+	email, so each step looks the user ID up with `get_user_by_email`."""
 
 	def before_insert(self) -> None:
 		if get_open_request(self.email):
 			frappe.throw(_("Your account is already set to be deleted."))
-		if has_deletion_blockers(self.email):
+		user = get_user_by_email(self.email)
+		if user and has_deletion_blockers(user):
 			frappe.throw(_("Close or hand over the teams you own before you delete your account."))
 
 	@frappe.whitelist()
 	def trigger_data_deletion(self) -> None:
-		"""Check again and close the user's teams before Frappe redacts; hold the request if not clear."""
+		"""Check again and close the user's teams before Frappe redacts. A request that cannot go on is
+		held with the reason on it and never raises, so Frappe's hourly job goes on to the next one."""
 		self.validate_data_anonymization()
-		if not frappe.db.exists("User", self.email):
-			self.put_on_hold()
-			self.add_comment("Info", _("On hold: the user no longer exists."))
-			return
+		user = get_user_by_email(self.email)
+		if not user:
+			return self.hold(_("On hold: no user has this email any more."))
+		if has_deletion_blockers(user):
+			return self.hold(_("On hold: a team the user owns has open items again."))
 
-		if has_deletion_blockers(self.email):
-			self.put_on_hold()
-			self.add_comment("Info", _("On hold: a team the user owns has open items again."))
-			return
+		frappe.db.savepoint("account_deletion")
+		try:
+			close_memberships(user)
+			super().trigger_data_deletion()
+		except Exception:
+			frappe.db.rollback(save_point="account_deletion")
+			frappe.log_error(
+				title="Account deletion failed", reference_doctype=self.doctype, reference_name=self.name
+			)
+			self.hold(_("On hold: closing the user's teams failed. See the Error Log."))
 
-		close_memberships(self.email)
-		super().trigger_data_deletion()
+	def hold(self, reason: str) -> None:
+		self.put_on_hold()
+		self.add_comment("Info", reason)
