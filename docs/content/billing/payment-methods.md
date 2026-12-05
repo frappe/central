@@ -68,7 +68,7 @@ A card or UPI setup that is not finished in 24 hours is not saved. Frappe Cloud 
 
 If you authorised a card or UPI Autopay on the bank's page but closed the window before Frappe Cloud showed it, Frappe Cloud still saves it when Razorpay confirms the payment. The method shows in Billing, and the ₹1 authorisation charge is refunded. If you then added the same card again and that setup finished first, the earlier setup is not saved a second time. Its ₹1 authorisation charge is refunded. If you set up a new UPI Autopay mandate after you started the earlier one, the newer mandate stays: the earlier one is not saved, and its ₹1 authorisation charge is refunded.
 
-If you added a card in the secure card field but closed the window before Frappe Cloud showed it, the card is not saved. After 24 hours Frappe Cloud removes the card from the payment gateway and sends the notice. The card is not charged. Add it again from Billing.
+If you added a card in the secure card field or on the card page but closed the window before Frappe Cloud showed it, Frappe Cloud still saves it when Stripe confirms the card. Frappe Cloud makes the same small check charge and refunds it at once. The card shows in Billing.
 
 A setup that is still not finished after 7 days is not saved, whatever its state at the gateway. Frappe Cloud refunds any ₹1 authorisation charge and removes any card or UPI authorisation at the gateway. It does not send the notice for a setup this old.
 
