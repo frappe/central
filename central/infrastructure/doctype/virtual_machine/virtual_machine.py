@@ -392,7 +392,7 @@ class VirtualMachine(SystemRecord):
 			return
 		except AtlasConnectionError as error:
 			self.log_error(title="Plan CPU burst failed")
-			self.add_comment("Info", _("The plan's CPU burst failed: {0}").format(error))
+			self.add_comment("Info", _("The plan's CPU burst failed: {0}").format(str(error)))
 			return
 
 		self.add_comment("Info", _("The server now bursts its CPU as plan {0} sets.").format(self.plan))
