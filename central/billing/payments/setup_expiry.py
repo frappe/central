@@ -77,7 +77,7 @@ def _expired_since(expired: list, release_before) -> list:
 
 def _settle_setup(name: str, release_before):
 	"""The setup, if it expired now. A Razorpay setup the gateway proves finished is
-	activated. A card the gateway saved but nobody confirmed is removed and expired."""
+	activated. A Stripe card the gateway saved is confirmed, card check included."""
 	row = frappe.db.get_value(
 		"Payment Method", name, ["gateway", "setup_reference", "creation"], as_dict=True
 	)
@@ -89,7 +89,7 @@ def _settle_setup(name: str, release_before):
 	if saved.get("payment"):
 		return _activate_mandate(name, saved["payment"])
 	if saved.get("payment_method"):
-		return expire_and_release(name, "setup saved at the gateway but never confirmed")
+		return _confirm_saved_card(name)
 	return _expire_setup(name)
 
 
@@ -105,6 +105,18 @@ def _read_setup(name: str, row) -> dict | None:
 			f"setup expiry skipped {name}: the gateway could not be read ({error})"
 		)
 		return None
+
+
+def _confirm_saved_card(name: str) -> None:
+	"""Confirm a card the customer saved but did not confirm, as the browser and the setup
+	webhook do, so closing the page does not lose it. The card becomes Active or Failed,
+	never Expired. A confirm that cannot finish now waits for the next run."""
+	from central.billing.payments import payments
+
+	try:
+		payments.confirm_payment_method(name)
+	except (payments.CardNotSaved, GatewayError) as error:
+		frappe.logger("billing").warning(f"setup expiry skipped {name}: the card was not confirmed ({error})")
 
 
 def _activate_mandate(name: str, payment: dict):
