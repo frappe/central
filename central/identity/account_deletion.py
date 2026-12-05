@@ -72,7 +72,7 @@ def get_open_request(email: str) -> dict[str, Any] | None:
 def close_memberships(user: str) -> None:
 	"""Archive the teams `user` owns and leave the rest, as `user`, so the usual checks apply."""
 	previous_user = frappe.session.user
-	frappe.set_user(user)
+	frappe.set_user(user)  # nosemgrep: frappe-setuser -- acts as the user; restored in a finally.
 	try:
 		for name in get_user_team_names(user):
 			team = frappe.get_doc("Team", name)
@@ -81,7 +81,7 @@ def close_memberships(user: str) -> None:
 			else:
 				team.leave()
 	finally:
-		frappe.set_user(previous_user)
+		frappe.set_user(previous_user)  # nosemgrep: frappe-setuser -- restores the session user in a finally.
 
 
 class AccountDeletionRequest:
