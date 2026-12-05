@@ -44,10 +44,10 @@ You can also click your name at the bottom of the sidebar and select **Theme**. 
 1. Open **Settings > Profile**.
 2. Next to **Delete account**, click **Delete**.
 3. Do the items in the list, if there are any. Each item has a button that opens the page where you do it.
-4. Type your email address, then click **Delete account**.
-5. Open the email that we send you and click the link to confirm.
+4. Type the email address of your account, then click **Delete account**.
+5. Open the email that we send to this address and click the link to confirm.
 
-Your account is deleted 3 days after you click **Delete account**. Until then, you can sign in and click **Cancel deletion** in **Settings > Profile**.
+The console shows the date when your account is deleted. This is 3 days after you click **Delete account**, unless your site uses a different waiting period. Until then, you can sign in and click **Cancel deletion** in **Settings > Profile**.
 
 ### What you must do first
 
@@ -62,7 +62,7 @@ Each team that you own is archived with your account. Before you can delete your
 | Other members | Transfer ownership to a member, or remove the members. |
 | A suspended team | Contact support to make the team active again. |
 
-The checks run again when the account is deleted. If you add a server during the 3 days, the deletion stops. To delete your account then, do the items and start again.
+The checks run again when the account is deleted. If you add a server during the waiting period, the deletion stops and your account stays as it is. To delete your account then, do the items and start again. If the deletion stops for a different reason, contact support.
 
 ### What is deleted and what is kept
 
