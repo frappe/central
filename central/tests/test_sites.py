@@ -27,6 +27,13 @@ from central.site_provisioning import (
 from central.tests.test_iam import ensure_user
 
 
+def pilot_error(status_code: int, body: str = "") -> requests.HTTPError:
+	response = requests.Response()
+	response.status_code = status_code
+	response._content = body.encode()
+	return requests.HTTPError(response=response)
+
+
 class SiteOnAMachine(IntegrationTestCase):
 	"""One machine running the site its Pilot image baked."""
 
@@ -1154,12 +1161,7 @@ class TestSiteNaming(SiteOnAMachine):
 	def test_a_rename_pilot_refuses_with_401_is_retried_a_minute_later(self):
 		site = self.site()
 		started = frappe.utils.now_datetime()
-		unauthorized = requests.Response()
-		unauthorized.status_code = 401
-		with patch(
-			"central.integrations.pilot.rename_site",
-			side_effect=requests.HTTPError(response=unauthorized),
-		):
+		with patch("central.integrations.pilot.rename_site", side_effect=pilot_error(401)):
 			site.apply_subdomain()
 
 		self.assertEqual(self.site().rename_status, "refused")
@@ -1173,6 +1175,31 @@ class TestSiteNaming(SiteOnAMachine):
 		retry_refused_renames()
 		self.enqueue_doc.assert_called_once()
 		self.assertEqual(self.enqueue_doc.call_args.kwargs["job_id"], f"site-rename:{site.name}")
+
+	def test_a_rename_refused_while_pilot_starts_is_retried_with_its_reply(self):
+		reply = '{"error": {"code": "invalid_site_name", "message": "Domain provider is not available"}}'
+		for status_code in (422, 502, 503):
+			with self.subTest(status_code=status_code):
+				self.site().db_set({"rename_status": "", "rename_diagnostic": None})
+				with patch(
+					"central.integrations.pilot.rename_site", side_effect=pilot_error(status_code, reply)
+				):
+					self.site().apply_subdomain()
+
+				site = self.site()
+				self.assertEqual(site.rename_status, "refused")
+				self.assertIn("Domain provider is not available", site.rename_diagnostic)
+
+	def test_a_rename_pilot_may_have_accepted_goes_to_an_operator(self):
+		started = frappe.utils.now_datetime()
+		with patch("central.integrations.pilot.rename_site", side_effect=pilot_error(504, "Gateway Timeout")):
+			self.site().apply_subdomain()
+
+		site = self.site()
+		self.assertEqual(site.rename_status, "")
+		self.assertIn("Retry", site.rename_error)
+		self.assertIn("Gateway Timeout", site.rename_diagnostic)
+		self.assertEqual(self.count_rename_error_logs(since=started), 1)
 
 	def test_a_rename_refused_for_an_hour_goes_to_an_operator(self):
 		self.site().db_set({"rename_status": "refused", "rename_diagnostic": "401 Client Error"})
@@ -1227,9 +1254,39 @@ class TestSiteNaming(SiteOnAMachine):
 			site.record_rename_status()
 		get_task.assert_not_called()
 
+	def test_a_rename_task_that_fails_soon_after_the_claim_is_sent_again(self):
+		self.site().db_set({"rename_task": "task-1", "rename_status": "queued"})
+		self.backdate_rename(claimed_minutes_ago=2)
+		started = frappe.utils.now_datetime()
+		with patch(
+			"central.integrations.pilot.get_task",
+			return_value={"status": "failed", "failure": {"code": "command_failed"}},
+		):
+			self.site().record_rename_status()
+
+		site = self.site()
+		self.assertEqual(site.rename_status, "refused")
+		self.assertIsNone(site.rename_task)
+		self.assertIn("command_failed", site.rename_diagnostic)
+		self.assertEqual(self.count_rename_error_logs(since=started), 0)
+
+	def test_an_operator_retries_a_rename_task_that_failed(self):
+		self.site().db_set(
+			{"rename_task": "task-1", "rename_status": "failed", "rename_error": "Pilot did not complete"}
+		)
+
+		self.enqueue_doc.reset_mock()
+		self.site().retry_subdomain_rename()
+
+		site = self.site()
+		self.enqueue_doc.assert_called_once()
+		self.assertIsNone(site.rename_task)
+		self.assertEqual(site.rename_status, "")
+
 	def test_failed_rename_keeps_the_pilot_failure_for_the_operator(self):
 		site = self.site()
 		site.db_set({"rename_task": "task-1", "rename_status": "queued"})
+		self.backdate_rename(claimed_minutes_ago=61)
 		with patch(
 			"central.integrations.pilot.get_task",
 			return_value={"status": "failed", "failure": {"code": "task_interrupted"}},
