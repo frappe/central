@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { TabButtons, Tooltip } from 'frappe-ui'
 import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
 	createListViewQuery,
 	ListView,
@@ -12,6 +13,7 @@ import ServerAddress from '@/components/servers/ServerAddress.vue'
 import ServerRowActions from '@/components/servers/ServerRowActions.vue'
 import { useAuth } from '@/composables/useAuth'
 import type { ConsoleMode, VirtualMachineRow } from '@/composables/useServers'
+import { queryString } from '@/lib/auth'
 import { formatCalendarDate } from '@/lib/datetime'
 import { imageLabel, type ResourceRow } from '@/lib/serverMap'
 import { __ } from '@/lib/translate'
@@ -46,12 +48,16 @@ defineEmits<{
 }>()
 
 const { currentUser } = useAuth()
+const route = useRoute()
+const router = useRouter()
 
 type StatusTab = 'all' | 'running' | 'stopped' | 'attention' | 'terminated'
 
 const STATUS_TABS: Record<StatusTab, (row: ResourceRow) => boolean> = {
-	all: () => true,
-	running: (row) => row.visual.key === 'active',
+	// Terminated servers are history, so All lists only the servers that still exist.
+	all: (row) => row.visual.key !== 'terminated',
+	running: (row) =>
+		['active', 'settingUp', 'resizing'].includes(row.visual.key),
 	stopped: (row) => ['stopped', 'sleeping'].includes(row.visual.key),
 	attention: (row) => ['broken', 'paused'].includes(row.visual.key),
 	terminated: (row) => row.visual.key === 'terminated',
@@ -63,21 +69,30 @@ const query = ref(
 		sort: { key: 'created', direction: 'desc' },
 	}),
 )
-const statusTab = ref<StatusTab>('all')
+const isStatusTab = (value: string): value is StatusTab => value in STATUS_TABS
+
+// The URL owns the tab so that a refresh, the back button and a shared link keep the view.
+const statusTab = computed<StatusTab>({
+	get: () => {
+		const status = queryString(route.query.status)
+		return isStatusTab(status) ? status : 'all'
+	},
+	set: (status) =>
+		router.replace({
+			query: { ...route.query, status: status === 'all' ? undefined : status },
+		}),
+})
 
 const tabRows = computed(() => props.rows.filter(STATUS_TABS[statusTab.value]))
 
 const countIn = (tab: StatusTab) => props.rows.filter(STATUS_TABS[tab]).length
 
 const statusTabOptions = computed(() => [
-	{ label: __('All {0}', [countIn('all')]), value: 'all' },
-	{ label: __('Running {0}', [countIn('running')]), value: 'running' },
-	{ label: __('Stopped {0}', [countIn('stopped')]), value: 'stopped' },
-	{
-		label: __('Needs attention {0}', [countIn('attention')]),
-		value: 'attention',
-	},
-	{ label: __('Terminated {0}', [countIn('terminated')]), value: 'terminated' },
+	{ label: __('All'), value: 'all' },
+	{ label: __('Running'), value: 'running' },
+	{ label: __('Stopped'), value: 'stopped' },
+	{ label: __('Needs attention'), value: 'attention' },
+	{ label: __('Terminated'), value: 'terminated' },
 ])
 
 // Most teams run in one region, where a region column and filter would say nothing.
@@ -248,7 +263,13 @@ const filters = computed<ListViewFilter[]>(() => [
 				class="ml-auto"
 				v-model="statusTab"
 				:options="statusTabOptions"
-			/>
+			>
+				<template #suffix="{ button }">
+					<span class="px-1 text-sm tabular-nums text-ink-gray-5">
+						{{ countIn(button.value as StatusTab) }}
+					</span>
+				</template>
+			</TabButtons>
 		</template>
 
 		<template #name="{ row }">
