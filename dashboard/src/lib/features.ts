@@ -11,6 +11,8 @@ export interface Features {
 	storage: boolean
 	/** AI rollout switch. */
 	llm: boolean
+	/** Mail rollout switch. */
+	mail: boolean
 	/** The public IPv4 switch on the New server page. */
 	publicIpv4: boolean
 	/** The public IPv6 switch on the New server page. */
@@ -26,6 +28,7 @@ export const features: Features = {
 	addons: window.features?.addons ?? true,
 	storage: window.features?.storage ?? import.meta.env.DEV,
 	llm: window.features?.llm ?? import.meta.env.DEV,
+	mail: window.features?.email ?? import.meta.env.DEV,
 	publicIpv4: window.features?.public_ipv4 ?? false,
 	publicIpv6: window.features?.public_ipv6 ?? false,
 	firewall: window.features?.firewall ?? false,

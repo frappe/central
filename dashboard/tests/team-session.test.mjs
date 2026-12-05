@@ -121,6 +121,7 @@ test('resource pages return to their section when the selected team changes', ()
 		['/dashboard/servers/vm-a/access', '/dashboard/servers'],
 		['/dashboard/servers/new', '/dashboard/servers'],
 		['/dashboard/object-storage/bucket-a', '/dashboard/object-storage'],
+		['/dashboard/mail/bom/domains/acme.example', '/dashboard/mail'],
 	]) {
 		const storage = new Map([[storageKey, 'team-a']])
 		const { session, navigations } = startSession(path, storage)

@@ -50,6 +50,26 @@
   "resource": "cluster"
  },
  {
+  "capability": "mail:manage",
+  "description": "Turn mail on and off, add and delete domains, create and delete mail accounts, and create app passwords and API keys for them",
+  "docstatus": 0,
+  "doctype": "Capability",
+  "modified": "2026-12-03 14:00:00.000000",
+  "name": "mail:manage",
+  "plane": "central",
+  "resource": "mail"
+ },
+ {
+  "capability": "mail:view",
+  "description": "View mail domains, accounts and usage",
+  "docstatus": 0,
+  "doctype": "Capability",
+  "modified": "2026-12-03 14:00:00.000000",
+  "name": "mail:view",
+  "plane": "central",
+  "resource": "mail"
+ },
+ {
   "capability": "server:console",
   "description": "Open the web console of selected servers",
   "docstatus": 0,

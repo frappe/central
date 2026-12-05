@@ -31,8 +31,13 @@ type SidebarSection = {
 export const sidebarSections = computed<SidebarSection[]>(() => {
 	const isMobile = useIsMobile()
 
-	const { canViewServers, canViewBilling, canViewServices, isMember } =
-		useCapabilities()
+	const {
+		canViewServers,
+		canViewBilling,
+		canViewServices,
+		canViewMail,
+		isMember,
+	} = useCapabilities()
 	const { isJoined, isPausedByFrappe } = useAffiliate()
 
 	return [
@@ -97,6 +102,12 @@ export const sidebarSections = computed<SidebarSection[]>(() => {
 					icon: 'lucide-bot',
 					to: '/llm',
 					condition: features.addons && features.llm && canViewServices.value,
+				},
+				{
+					label: __('Mail'),
+					icon: 'lucide-mail',
+					to: '/mail',
+					condition: features.addons && features.mail && canViewMail.value,
 				},
 			],
 		},

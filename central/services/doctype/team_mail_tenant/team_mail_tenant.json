@@ -1,0 +1,190 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-03 14:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "team",
+  "mail_region",
+  "mail_region_title",
+  "column_break_identity",
+  "status",
+  "tenant_id",
+  "error_section",
+  "last_error",
+  "server_section",
+  "mail_hostname",
+  "column_break_server",
+  "jmap_url",
+  "limits_section",
+  "max_daily_send_limit",
+  "credentials_section",
+  "tenant_secret"
+ ],
+ "fields": [
+  {
+   "fieldname": "team",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Team",
+   "options": "Team",
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "Mailroom's code for the mail region that holds the tenant, such as bom. Mail regions are Mailroom's own, not Central's regions. A team has one live Mail Tenant in a mail region.",
+   "fieldname": "mail_region",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Mail Region",
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "The name Mailroom gave the mail region when the tenant was created.",
+   "fieldname": "mail_region_title",
+   "fieldtype": "Data",
+   "label": "Mail Region Title",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_identity",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Pending",
+   "description": "Pending until Mailroom confirms the tenant. Archived is final: Mailroom never opens the tenant again.",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Pending\nActive\nSuspended\nArchived",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "description": "The name of the Mail Tenant in Mailroom. This record's own name is its Client Reference there.",
+   "fieldname": "tenant_id",
+   "fieldtype": "Data",
+   "label": "Mailroom Tenant ID",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "depends_on": "eval:doc.last_error",
+   "fieldname": "error_section",
+   "fieldtype": "Section Break",
+   "label": "Last Error"
+  },
+  {
+   "description": "What Mailroom answered when the last setup or status change failed. Cleared when one succeeds.",
+   "fieldname": "last_error",
+   "fieldtype": "Small Text",
+   "label": "Last Error",
+   "read_only": 1
+  },
+  {
+   "fieldname": "server_section",
+   "fieldtype": "Section Break",
+   "label": "Mail Server"
+  },
+  {
+   "description": "The host mail clients connect to for IMAP and SMTP.",
+   "fieldname": "mail_hostname",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Mail Hostname",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_server",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "jmap_url",
+   "fieldtype": "Data",
+   "label": "JMAP URL",
+   "options": "URL",
+   "read_only": 1
+  },
+  {
+   "fieldname": "limits_section",
+   "fieldtype": "Section Break",
+   "label": "Limits"
+  },
+  {
+   "description": "The highest daily send limit this team can select for an account. 0 uses the one in Mail Settings.",
+   "fieldname": "max_daily_send_limit",
+   "fieldtype": "Int",
+   "label": "Max Daily Send Limit",
+   "non_negative": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "credentials_section",
+   "fieldtype": "Section Break",
+   "label": "Credentials"
+  },
+  {
+   "description": "Signs Central's calls for this tenant's domains and accounts. Rotate Secret replaces it.",
+   "fieldname": "tenant_secret",
+   "fieldtype": "Password",
+   "label": "Tenant Secret",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-03 19:07:46.000000",
+ "modified_by": "Administrator",
+ "module": "Services",
+ "name": "Team Mail Tenant",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "team,mail_region,tenant_id,mail_hostname",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [
+  {
+   "color": "Orange",
+   "title": "Pending"
+  },
+  {
+   "color": "Green",
+   "title": "Active"
+  },
+  {
+   "color": "Red",
+   "title": "Suspended"
+  },
+  {
+   "color": "Gray",
+   "title": "Archived"
+  }
+ ],
+ "track_changes": 1
+}

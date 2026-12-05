@@ -10,7 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import add_to_date, now_datetime
 
 from central.errors import throw_action_error
-from central.integrations.mailroom import MailroomClient
+from central.integrations.mailroom import MailroomTenantClient
 
 if TYPE_CHECKING:
 	from central.infrastructure.doctype.frappemail_service.frappemail_service import FrappeMailService
@@ -51,7 +51,7 @@ class UserMailAccount(Document):
 	def provision(cls, service: FrappeMailService) -> Self:
 		"""Create a mailbox on Mailroom and add it to the pool."""
 		# Without credentials, this fails before it leaves a Pending record.
-		client = MailroomClient(service)
+		client = MailroomTenantClient.from_service(service)
 		email = f"notifications-{secrets.token_hex(6)}@{service.domain}"
 		password = secrets.token_urlsafe(24)
 		# The system fills the pool for a FrappeMail Service; no customer creates a mailbox.
@@ -181,7 +181,7 @@ class UserMailAccount(Document):
 
 	def remove_from_mailroom(self) -> None:
 		service = frappe.get_doc("FrappeMail Service", self.frappemail_service)
-		MailroomClient(service).delete_account(self.email)
+		MailroomTenantClient.from_service(service).delete_account(self.email)
 		self.db_set("status", "Deleted", commit=True)
 
 

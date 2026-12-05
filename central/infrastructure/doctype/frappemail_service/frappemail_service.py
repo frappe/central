@@ -6,7 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from central.infrastructure.doctype.user_mail_account.user_mail_account import SMTP_PORTS, UserMailAccount
-from central.integrations.mailroom import MailroomClient
+from central.integrations.mailroom import MailroomTenantClient
 
 # One batch per run keeps the job short and the tenant under Mailroom's rate limit.
 REFILL_BATCH_SIZE = 50
@@ -48,7 +48,7 @@ class FrappeMailService(Document):
 
 	def validate_domain(self) -> None:
 		"""The tenant must hold the domain, and Mailroom creates accounts only on an active one."""
-		domain = MailroomClient(self).get_domain(self.domain)
+		domain = MailroomTenantClient.from_service(self).get_domain(self.domain)
 		if not (domain["enabled"] and domain["is_verified"]):
 			frappe.throw(
 				_("Domain {0} is not active on Mailroom. Enable it and verify its DNS records first.").format(
@@ -64,7 +64,7 @@ class FrappeMailService(Document):
 
 	def set_smtp_server(self) -> None:
 		"""Take the mail server of the tenant's cluster. Mailroom does not name an SMTP port."""
-		self.smtp_server = MailroomClient(self).get_mail_hostname()
+		self.smtp_server = MailroomTenantClient.from_service(self).get_mail_hostname()
 		if not self.smtp_server:
 			frappe.throw(_("The Mailroom tenant has no mail server. Set its cluster on Mailroom first."))
 

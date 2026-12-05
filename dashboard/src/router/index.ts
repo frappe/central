@@ -112,6 +112,24 @@ const routes = [
 				meta: { title: 'Object Storage', feature: ['addons', 'storage'] },
 			},
 			{
+				path: 'mail',
+				name: 'Mail',
+				component: () => import('@/pages/services/Mail.vue'),
+				meta: { title: __('Mail'), feature: ['addons', 'mail'] },
+			},
+			{
+				path: 'mail/:region/domains/:domain',
+				name: 'MailDomain',
+				component: () => import('@/pages/services/MailDomainPage.vue'),
+				meta: { title: __('Mail'), feature: ['addons', 'mail'] },
+			},
+			{
+				path: 'mail/:region/accounts/:email',
+				name: 'MailAccount',
+				component: () => import('@/pages/services/MailAccountPage.vue'),
+				meta: { title: __('Mail'), feature: ['addons', 'mail'] },
+			},
+			{
 				path: 'billing',
 				name: 'Billing',
 				component: () => import('@/pages/billing/BillingOverviewPage.vue'),
