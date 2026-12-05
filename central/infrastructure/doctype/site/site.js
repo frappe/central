@@ -36,7 +36,8 @@ frappe.ui.form.on('Site', {
 			__('Site'),
 		)
 
-		if (form.doc.rename_error && !form.doc.rename_task)
+		const is_rename_stopped = !form.doc.rename_task || ['failed', 'killed'].includes(form.doc.rename_status)
+		if (form.doc.rename_error && is_rename_stopped)
 			form.add_custom_button(__('Retry Site Rename'), () => {
 				form.call('retry_subdomain_rename').then(() => form.reload_doc())
 			})
