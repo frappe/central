@@ -1,15 +1,19 @@
 from unittest.mock import patch
 
 import frappe
+from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, add_months, now_datetime, today
+from frappe.utils.logging import connection_for
 from frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request import (
+	PersonalDataDeletionRequest,
 	process_data_deletion_request,
 )
 
 from central.api.identity import cancel_account_deletion, delete_account, get_account_deletion
 from central.api.teams import invite_team_member
 from central.iam import get_user_team_names
+from central.identity import account_deletion
 from central.tests.test_team_management import create_user
 from central.tests.utils import ensure_server
 
@@ -135,6 +139,62 @@ class TestAccountDeletion(IntegrationTestCase):
 		self.request_deletion()
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc({"doctype": "Personal Data Deletion Request", "email": self.user}).insert()
+
+	def test_a_user_whose_id_is_not_their_email_is_deleted_by_email(self):
+		with test_user(roles=["Central User"], generated_id=True) as user:
+			team = self.make_team("Leaving By Email", user.name)
+			frappe.set_user(user.name)
+			with self.assertRaises(frappe.ValidationError):
+				delete_account(user.name)
+			name = delete_account(user.email)["request"]["name"]
+			self.assertEqual(get_account_deletion()["request"]["name"], name)
+
+			frappe.set_user("Administrator")
+			request = frappe.get_doc("Personal Data Deletion Request", name)
+			self.assertEqual(request.email, user.email.lower())
+			request.db_set("status", "Pending Approval")
+			# Frappe's test user with a generated ID cannot be saved again, which Frappe's step does.
+			with patch.object(PersonalDataDeletionRequest, "trigger_data_deletion") as frappe_step:
+				request.trigger_data_deletion()
+
+			frappe_step.assert_called_once()
+			self.assertEqual(frappe.db.get_value("Team", team, "status"), "Archived")
+
+	def test_one_failing_request_does_not_stop_the_hourly_job(self):
+		failing = self.request_deletion()
+		second_user = create_user("leaving.second@example.test")
+		frappe.set_user(second_user)
+		second = delete_account(second_user)["request"]["name"]
+		frappe.set_user("Administrator")
+		frappe.db.set_value("Personal Data Deletion Request", second, "status", "Pending Approval")
+		for name in (failing.name, second):
+			frappe.db.set_value(
+				"Personal Data Deletion Request", name, "creation", add_days(now_datetime(), -4)
+			)
+
+		close_memberships = account_deletion.close_memberships
+
+		def fail_after_archiving(user: str) -> None:
+			close_memberships(user)
+			if user == self.user:
+				raise RuntimeError("Atlas is down")
+
+		with patch.object(account_deletion, "close_memberships", side_effect=fail_after_archiving):
+			process_data_deletion_request()
+
+		self.assertEqual(
+			frappe.db.get_value("Personal Data Deletion Request", failing.name, "status"), "On Hold"
+		)
+		self.assertEqual(frappe.db.get_value("Team", self.own_team, "status"), "Active")
+		self.assertTrue(frappe.db.exists("User", self.user))
+		self.assertTrue(
+			frappe.db.exists(
+				"Comment",
+				{"reference_name": failing.name, "content": ("like", "%closing the user's teams failed%")},
+			)
+		)
+		self.assertTrue(connection_for("Error Log").get_value("Error Log", {"reference_name": failing.name}))
+		self.assertEqual(frappe.db.get_value("Personal Data Deletion Request", second, "status"), "Deleted")
 
 	def test_a_request_for_a_user_that_is_gone_is_held(self):
 		request = self.request_deletion()
