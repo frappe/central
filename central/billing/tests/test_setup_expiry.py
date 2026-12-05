@@ -9,7 +9,7 @@ import frappe
 
 from central.billing.gateways.base import GatewayTimeout, GatewayUnsupported
 from central.billing.payments import mandates, payments, setup_expiry
-from central.billing.tests.test_payments import saved_card, stub_adapter
+from central.billing.tests.test_payments import card_check, saved_card, stub_adapter
 from central.billing.tests.test_paypal_adapter import make_paypal_gateway
 from central.billing.tests.test_razorpay_adapter import make_razorpay_gateway
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
@@ -167,10 +167,13 @@ class TestExpiry(SetupExpiryTestBase):
 
 
 class TestGatewayIsAsked(SetupExpiryTestBase):
-	def test_a_card_saved_but_never_confirmed_is_detached_and_expired(self):
+	def test_a_card_saved_but_never_confirmed_is_confirmed(self):
 		setup = self.make_method(setup_reference="seti_done", gateway_customer_id="cus_done")
 		adapter = MagicMock()
-		adapter.read_finished_setup.return_value = saved_card(payment_method="pm_done", customer="cus_done")
+		card = saved_card(payment_method="pm_done", customer="cus_done")
+		adapter.read_finished_setup.return_value = card
+		adapter.read_saved_card.return_value = card
+		adapter.validate_payment_method.return_value = card_check(True)
 
 		with (
 			patch("central.billing.gateways.registry.get_adapter", return_value=adapter),
@@ -178,17 +181,10 @@ class TestGatewayIsAsked(SetupExpiryTestBase):
 		):
 			setup_expiry.expire_unfinished_setups(now=NOW)
 
-		self.assertEqual(self.status(setup), "Expired")
-		adapter.remove_saved_method.assert_called_once_with("pm_done", customer_reference="cus_done")
-		adapter.charge.assert_not_called()
-		adapter.validate_payment_method.assert_not_called()
-		self.assertEqual(len(self.notices()), 1)
-		self.assertTrue(
-			frappe.db.exists(
-				"Billing Event",
-				{"subject": setup, "reason": "setup saved at the gateway but never confirmed"},
-			)
-		)
+		self.assertEqual(self.status(setup), "Active")
+		adapter.validate_payment_method.assert_called_once()
+		adapter.remove_saved_method.assert_not_called()
+		self.assertEqual(self.notices(), [])
 
 	def test_a_setup_the_gateway_says_unfinished_expires_with_a_notice(self):
 		setup = self.make_method(setup_reference="seti_open")
