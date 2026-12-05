@@ -170,6 +170,7 @@ DEMO_METAL = {
 	"vcpus": 128,
 	"memory_gib": 512,
 	"disk_gib": 7680,
+	"asset_owner": "Administrator",
 }
 
 
