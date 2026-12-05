@@ -3,6 +3,7 @@ import { Alert, Button, LoadingIndicator } from 'frappe-ui'
 import { computed, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import TranslatedText from '@/components/common/TranslatedText.vue'
 import {
 	type OwnedTeam,
 	useAccountDeletion,
@@ -13,6 +14,7 @@ import { useSupport } from '@/composables/useSupport'
 import type { ArchiveCheck } from '@/composables/useTeamArchiveChecks'
 import { CHECK_COPY, describeCheck } from '@/lib/archiveChecks'
 import { money } from '@/lib/format'
+import { __ } from '@/lib/translate'
 
 interface DeleteAccountDialogProps {
 	/** The signed-in user's email; null closes the dialog. */
@@ -106,8 +108,8 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
 <template>
 	<ConfirmDialog
 		v-model:target="target"
-		title="Delete account"
-		confirm-label="Delete account"
+		:title="__('Delete account')"
+		:confirm-label="__('Delete account')"
 		theme="red"
 		size="md"
 		:loading="deleting"
@@ -119,19 +121,25 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
 	>
 		<div class="space-y-6">
 			<p class="text-p-base text-ink-gray-8">
-				We remove your profile and your access to every team<template
+				<TranslatedText
 					v-if="teams.length"
-					>, and archive
-					<span class="text-p-base-semibold text-ink-gray-9"
-						>{{ teamNames }}</span
-					></template
-				>. Invoices are kept, as the law requires.
+					:text="__('We remove your profile and your access to every team, and archive {0}. Invoices are kept, as the law requires.')"
+				>
+					<template #0>
+						<span class="text-p-base-semibold text-ink-gray-9"
+							>{{ teamNames }}</span
+						>
+					</template>
+				</TranslatedText>
+				<template v-else>
+					{{ __('We remove your profile and your access to every team. Invoices are kept, as the law requires.') }}
+				</template>
 			</p>
 
 			<Alert
 				v-if="creditText"
 				theme="amber"
-				:title="`You lose ${creditText} of team credit`"
+				:title="__('You lose {0} of team credit', [creditText])"
 			/>
 
 			<div
@@ -139,23 +147,23 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
 				class="flex items-center gap-2 text-p-sm text-ink-gray-5"
 			>
 				<LoadingIndicator class="size-4" />
-				Checking your teams…
+				{{ __('Checking your teams…') }}
 			</div>
 			<Alert v-else-if="checksError" theme="red" :title="checksError">
-				<Button label="Try again" @click="reload" />
+				<Button :label="__('Try again')" @click="reload" />
 			</Alert>
 			<section v-else-if="todos.length" class="space-y-3">
 				<div>
 					<h3 class="text-base-semibold text-ink-gray-9">
-						You can't delete your account yet
+						{{ __("You can't delete your account yet") }}
 					</h3>
 					<p class="mt-1 text-p-sm text-ink-gray-5">
-						Finish these first. Delete turns on when the list is clear.
+						{{ __('Finish these first. Delete turns on when the list is clear.') }}
 					</p>
 				</div>
 				<ul
 					class="divide-y divide-outline-gray-1 rounded-6 border border-outline-gray-2"
-					aria-label="Finish these first"
+					:aria-label="__('Finish these first')"
 				>
 					<li
 						v-for="{ team, check } in todos"
@@ -168,7 +176,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
 						/>
 						<div class="min-w-0 flex-1">
 							<p class="text-base text-ink-gray-8">
-								<span class="sr-only">To do:</span>
+								<span class="sr-only">{{ __('To do:') }}</span>
 								{{ describeCheck(check) }}
 							</p>
 							<p class="mt-1 truncate text-sm text-ink-gray-5">
@@ -196,7 +204,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus))
 			</section>
 
 			<p v-if="isClear" class="text-p-sm text-ink-gray-5">
-				We email you a link to confirm. You can cancel for 3 days.
+				{{ __('We email you a link to confirm. You can cancel until your account is deleted.') }}
 			</p>
 		</div>
 	</ConfirmDialog>

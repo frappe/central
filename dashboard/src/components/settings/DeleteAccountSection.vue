@@ -3,11 +3,13 @@ import { Alert, Button, SettingsRow } from 'frappe-ui'
 import { computed, onMounted, ref, watch } from 'vue'
 import DeleteAccountDialog from '@/components/settings/DeleteAccountDialog.vue'
 import { useAccountDeletion } from '@/composables/useAccountDeletion'
-import { useAuth } from '@/composables/useAuth'
+import { useMyProfile } from '@/composables/useMyProfile'
 import { getErrorMessage, successToast } from '@/lib/feedback'
 import { formatDate } from '@/lib/format'
+import { __ } from '@/lib/translate'
 
-const { currentUser } = useAuth()
+const { profile } = useMyProfile()
+const email = computed(() => profile.value?.email ?? null)
 const { request, saving, reload, deleteAccount, cancel } = useAccountDeletion()
 
 const target = ref<string | null>(null)
@@ -17,21 +19,27 @@ onMounted(reload)
 
 const description = computed(() => {
 	if (!request.value) {
-		return 'Delete your account and your personal data. Teams you own are archived.'
+		return __(
+			'Delete your account and your personal data. Teams you own are archived.',
+		)
 	}
 	if (request.value.status === 'Pending Verification') {
-		return 'Confirm with the link we emailed you. Nothing is deleted until you do.'
+		return __(
+			'Confirm with the link we emailed you. Nothing is deleted until you do.',
+		)
 	}
-	return `Your account will be deleted on ${formatDate(request.value.delete_after)}.`
+	return __('Your account will be deleted on {0}.', [
+		formatDate(request.value.delete_after),
+	])
 })
 
 async function onDelete(): Promise<void> {
 	try {
-		await deleteAccount(currentUser.value!)
+		await deleteAccount(email.value!)
 		target.value = null
-		successToast('Check your email to confirm')
+		successToast(__('Check your email to confirm'))
 	} catch (e) {
-		error.value = getErrorMessage(e, "We couldn't start the deletion.")
+		error.value = getErrorMessage(e, __("We couldn't start the deletion."))
 	}
 }
 
@@ -39,9 +47,9 @@ async function onCancel(): Promise<void> {
 	error.value = ''
 	try {
 		await cancel()
-		successToast('Account deletion cancelled')
+		successToast(__('Account deletion cancelled'))
 	} catch (e) {
-		error.value = getErrorMessage(e, "We couldn't cancel the deletion.")
+		error.value = getErrorMessage(e, __("We couldn't cancel the deletion."))
 	}
 }
 </script>
@@ -49,14 +57,20 @@ async function onCancel(): Promise<void> {
 <template>
 	<div class="border-t border-outline-gray-1">
 		<Alert v-if="error && !target" class="mt-3" theme="red" :title="error" />
-		<SettingsRow title="Delete account" :description="description">
+		<SettingsRow :title="__('Delete account')" :description="description">
 			<Button
 				v-if="request"
-				label="Cancel deletion"
+				:label="__('Cancel deletion')"
 				:loading="saving"
 				@click="onCancel"
 			/>
-			<Button v-else theme="red" label="Delete" @click="target = currentUser" />
+			<Button
+				v-else
+				theme="red"
+				:label="__('Delete')"
+				:disabled="!email"
+				@click="target = email"
+			/>
 		</SettingsRow>
 
 		<DeleteAccountDialog
