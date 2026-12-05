@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING, Self
 import frappe
 from frappe import _
 from pydantic import ValidationError
+from redis.exceptions import LockError
 from requests import RequestException
 
 from central.deploy.doctype.deploy_app.deploy_app import DeployApp
-from central.errors import PilotStarting
+from central.errors import AtlasConnectionError, PilotStarting
 from central.iam import can, user_has_operator_bypass
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.region.region import Region
@@ -337,6 +338,64 @@ class VirtualMachine(SystemRecord):
 			self.add_comment(
 				"Info", _("{0} changed compute settings: {1}").format(frappe.session.user, summary)
 			)
+
+	@frappe.whitelist(methods=["POST"])
+	def apply_plan_cpu_burst(self) -> None:
+		"""Operator action: give a server its plan's CPU burst when the server is older than the
+		burst. The CPU limit changes, so the region stops and starts the server once."""
+		from central.integrations.resource_actions import RESIZE_JOB_TIMEOUT_SECONDS
+		from central.integrations.servers import get_compute_settings
+
+		frappe.only_for("System Manager")
+		if self.status != "Running":
+			frappe.throw(_("Only a running server can get its plan's CPU burst."))
+		if not frappe.db.get_value("Plan", self.plan, "burst_vcpus"):
+			frappe.throw(_("Plan {0} has no CPU burst.").format(self.plan))
+		if get_compute_settings(self).is_burstable:
+			frappe.throw(_("This server already bursts its CPU."))
+
+		frappe.enqueue_doc(
+			self.doctype,
+			self.name,
+			"run_plan_cpu_burst",
+			queue="long",
+			timeout=RESIZE_JOB_TIMEOUT_SECONDS,
+			enqueue_after_commit=True,
+			job_id=f"plan-cpu-burst:{self.name}",
+			deduplicate=True,
+		)
+		self.add_comment(
+			"Info",
+			_("{0} queued the plan's CPU burst. The server restarts once.").format(frappe.session.user),
+		)
+
+	def run_plan_cpu_burst(self) -> None:
+		"""Background job: resize the server to its own shape and plan, which sends the burst."""
+		from central.integrations.resource_actions import RESIZE_JOB_TIMEOUT_SECONDS
+		from central.integrations.servers import resize_server
+
+		shape = {
+			"vcpus": self.vcpus,
+			"memory_megabytes": self.memory_megabytes,
+			"disk_gigabytes": self.disk_gigabytes,
+		}
+		# The same lock as a resize or restart, so the two never change one server at once.
+		try:
+			with frappe.cache.lock(
+				f"server-provisioning:{self.name}", timeout=RESIZE_JOB_TIMEOUT_SECONDS, blocking_timeout=0
+			):
+				resize_server(self, shape, self.plan)
+		except LockError:
+			self.add_comment(
+				"Info", _("The plan's CPU burst did not start: another change to this server is running.")
+			)
+			return
+		except AtlasConnectionError as error:
+			self.log_error(title="Plan CPU burst failed")
+			self.add_comment("Info", _("The plan's CPU burst failed: {0}").format(error))
+			return
+
+		self.add_comment("Info", _("The server now bursts its CPU as plan {0} sets.").format(self.plan))
 
 	@staticmethod
 	def is_idle_sleep_available(team: str) -> bool:
