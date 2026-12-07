@@ -5,8 +5,8 @@ import frappe
 
 from central.billing.catalog.plans import get_plan_pricing
 from central.billing.catalog.pricing import set_catalog_rates
+from central.billing.tests.utils import DEFAULT_INCLUDES, make_plan
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
-from central.billing.tests.utils import make_plan
 
 
 class TestGetPlanPricing(IntegrationTestCase):
@@ -60,6 +60,35 @@ class TestPlanIdentity(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.count("Plan"), count_before)
 		self.assertEqual(get_plan_pricing(plan=name, currency="USD")["rate"], 99)
+
+
+class TestPlanCpuBurst(IntegrationTestCase):
+	def test_a_burst_must_exceed_the_plan_and_fit_atlas(self):
+		cases = [
+			({"burst_vcpus": 2}, "more than the plan's"),
+			({"burst_vcpus": 64}, "at most"),
+			({"burst_vcpus": 4, "burst_window_minutes": 0}, "Burst Window"),
+			({"burst_vcpus": 4, "available_on_trial": 1}, "trial plan"),
+		]
+		for values, message in cases:
+			with self.subTest(**values):
+				plan = frappe.get_doc(
+					{"doctype": "Plan", "includes": DEFAULT_INCLUDES, "burst_window_minutes": 15}
+				)
+				plan.update(values)
+				self.assertRaisesRegex(frappe.ValidationError, message, plan.validate_cpu_burst)
+
+	def test_a_burst_plan_runs_at_the_burst_with_its_own_cpu_as_the_baseline(self):
+		plan = frappe.get_doc(
+			{"doctype": "Plan", "includes": DEFAULT_INCLUDES, "burst_vcpus": 4, "burst_window_minutes": 15}
+		)
+
+		plan.validate_cpu_burst()
+		self.assertEqual(plan.server_cpu_millicores, 4000)
+		self.assertEqual(
+			plan.get_cpu_burst(),
+			{"is_burstable": True, "baseline_cpu_millicores": 2000, "sliding_window_minutes": 15},
+		)
 
 
 class TestPlanRequiresIncludes(IntegrationTestCase):

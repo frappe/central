@@ -548,7 +548,7 @@ class TestTrialLifecycle(TrialOnAMachine):
 		plans_at_resize = []
 		with patch(
 			"central.integrations.servers.resize_server",
-			side_effect=lambda server, _shape: plans_at_resize.append(server.plan),
+			side_effect=lambda server, _shape, _plan: plans_at_resize.append(server.plan),
 		):
 			process_resize(move)
 

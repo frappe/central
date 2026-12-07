@@ -7,6 +7,7 @@ humaniser. Endpoint modules (account/invoices/methods) build on these.
 """
 
 from datetime import timedelta
+from typing import NoReturn
 
 import frappe
 from frappe import _
@@ -29,6 +30,7 @@ from central.billing.doctype.billing_profile.billing_profile import (
 	require_billing_profile,
 )
 from central.billing.doctype.payment_method.payment_method import held_method_filters
+from central.billing.gateways import capabilities
 from central.iam import can
 
 # Tier caps (max_spend) are stored in INR; convert to the team's billing currency
@@ -144,16 +146,43 @@ def _gateway_for_currency(currency: str) -> str:
 
 
 def _enabled_gateway_for_currency(currency: str, adapter_key: str) -> str | None:
-	"""Name of the enabled gateway for this adapter, if it handles this currency.
+	"""Name of the enabled gateway for this adapter, if it is a rail for this currency.
 
 	Unlike the default-resolver this picks by adapter regardless of the is_default
-	flag — used when a flow needs a specific rail (PayPal, or the Razorpay a
-	Via-Razorpay PayPal row delegates to). A gateway row is named after its adapter,
-	so "the Stripe gateway" is a primary-key read, not a search with a tiebreak."""
+	flag, for a flow that needs a specific rail. A gateway row is named after its
+	adapter, so "the Stripe gateway" is a primary-key read, not a search with a tiebreak."""
+	if not capabilities.is_rail_for(adapter_key, currency):
+		return None
+	return _settling_gateway(currency, adapter_key)
+
+
+def _settling_gateway(currency: str, adapter_key: str) -> str | None:
+	"""Name of the enabled gateway for this adapter if it settles this currency, rail or not.
+
+	Only PayPal "Via Razorpay" needs this: it settles USD on Razorpay."""
 	if not frappe.db.get_value("Payment Gateway", adapter_key, "is_enabled"):
 		return None
 	handles = frappe.db.exists("Payment Gateway Currency", {"parent": adapter_key, "currency": currency})
 	return adapter_key if handles else None
+
+
+def _named_gateway(gateway: str | None, currency: str) -> str | None:
+	"""Stored name of the gateway the caller named, or None when the caller named none.
+
+	The stored row's adapter_key decides, not the caller's string: the database matches
+	a name in any case, so "razorpay" must not pass a check that only "Razorpay" fails."""
+	if not gateway:
+		return None
+	adapter_key = frappe.db.get_value("Payment Gateway", gateway, "adapter_key")
+	name = adapter_key and _enabled_gateway_for_currency(currency, adapter_key)
+	if not name:
+		_refuse_gateway(gateway, currency)
+	return name
+
+
+def _refuse_gateway(gateway: str, currency: str) -> NoReturn:
+	"""Refuse a gateway the caller named that cannot take this currency."""
+	frappe.throw(_("{0} is not a payment gateway for {1}.").format(gateway, currency), frappe.ValidationError)
 
 
 def _paypal_gateway_for_currency(currency: str) -> str:
@@ -177,9 +206,9 @@ def _paypal_gateway_for_currency(currency: str) -> str:
 def _add_method_gateway(currency: str):
 	"""Gateway to add a payment method in this currency.
 
-	Resolves the default gateway for the currency. A Razorpay gateway (adapter_key
-	= razorpay) wins over any other default because only Razorpay carries UPI
-	Autopay; the adapter drives what rails are shown, not a separate flag."""
+	Resolves the default gateway for the currency. Where Razorpay is a rail (INR), it
+	is preferred over any other default because only Razorpay carries UPI Autopay;
+	the adapter drives what rails are shown, not a separate flag."""
 	from central.billing.gateways.registry import GatewayNotFound, resolve_gateway_for_currency
 
 	try:
@@ -191,8 +220,8 @@ def _add_method_gateway(currency: str):
 	if gw and gw.adapter_key == "Razorpay":
 		return gw
 
-	# The default gateway is not Razorpay — but if Razorpay is enabled and also
-	# handles this currency (non-default), prefer it for UPI.
+	# The default gateway is not Razorpay. Prefer Razorpay for UPI only where it is
+	# an enabled rail for this currency (INR).
 	if _enabled_gateway_for_currency(currency, "Razorpay"):
 		return frappe._dict(name="Razorpay", adapter_key="Razorpay")
 
@@ -200,11 +229,15 @@ def _add_method_gateway(currency: str):
 
 
 def _card_gateway(currency: str) -> str | None:
-	"""The gateway that saves cards for this currency. Saved cards are a Stripe-only
-	rail (ADR 0005) in every currency — INR included, where Razorpay handles only the
-	UPI Autopay e-mandate. Returns an enabled Stripe gateway that handles the
-	currency, or None if there is no card rail for it."""
-	return _enabled_gateway_for_currency(currency, "Stripe")
+	"""The Stripe gateway that saves a card in the console's Stripe card field, where
+	Stripe is the default gateway for the currency (ADR 0029). INR cards are saved on
+	Razorpay, so INR has none, although Stripe keeps an INR row for its old cards."""
+	from central.billing.payments import instruments
+
+	gateway = instruments.gateway_for(instruments.CARD, currency)
+	if gateway and frappe.db.get_value("Payment Gateway", gateway, "adapter_key") == "Stripe":
+		return gateway
+	return None
 
 
 def _from_inr(amount: float, currency: str) -> float:
@@ -302,9 +335,23 @@ def _metered_detail(team: str, li, period: tuple) -> str:
 
 
 def _rollup_allowance(team: str, li, period: tuple) -> float:
-	"""The allowance of the rollup the line billed in its own period."""
-	# Each month of a server has its own rollup and its own bundle.
+	"""The allowance of the usage month, or else the rollup, that the line billed in its own period."""
+	# Each month of a server has its own row and its own bundle.
 	start, end = (frappe.utils.getdate(on) for on in period)
+	month = frappe.db.get_value(
+		"Usage Month",
+		[
+			["team", "=", team],
+			["resource_id", "=", li.subscription_resource],
+			["resource_type", "=", li.resource_type],
+			["counted_at", "is", "set"],
+			["month", "between", [start, end]],
+		],
+		"locked_allowance",
+		order_by="month desc",
+	)
+	if month is not None:
+		return frappe.utils.flt(month)
 	filters = [
 		["team", "=", team],
 		["resource_id", "=", li.subscription_resource],

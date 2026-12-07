@@ -16,7 +16,10 @@ from central.infrastructure.doctype.pilot_credential.pilot_credential import Pil
 from central.infrastructure.doctype.user_mail_account.user_mail_account import UserMailAccount
 from central.integrations.object_storage import ObjectStorageClient, ObjectStorageNotFound
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
-from central.services.doctype.team_service.team_service import get_bucket_name, get_storage_endpoint_url
+from central.services.doctype.team_service.team_service import (
+	get_server_bucket_name,
+	get_storage_endpoint_url,
+)
 from central.sso import central_url, jwks_url, mint_bench_api_token, mint_site_login
 
 PILOT_TASK_TIMEOUT_SECONDS = 35
@@ -118,7 +121,7 @@ def create_bundled_bucket(team: str, region: str, server: str) -> dict | None:
 	"""Create the server's uncapped backup bucket; what it holds above the plan's storage is billed."""
 	endpoint_url = get_storage_endpoint_url(region)
 	client = ObjectStorageClient.from_region(region)
-	name = get_bucket_name(team, region, server)
+	name = get_server_bucket_name(team, region, server)
 	# Cargo returns credentials only on creation, so a bucket left by an earlier attempt is replaced.
 	# Garage refuses to delete a bucket that holds objects, so a bucket with backups stays.
 	try:
@@ -162,7 +165,7 @@ def delete_bundled_bucket(action: str) -> None:
 		if not plan_includes_storage(request.get_configuration().plan):
 			return
 
-		name = get_bucket_name(request.team, request.region, request.server_id)
+		name = get_server_bucket_name(request.team, request.region, request.server_id)
 		try:
 			ObjectStorageClient.from_region(request.region).delete_bucket(name)
 		except ObjectStorageNotFound:

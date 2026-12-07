@@ -148,3 +148,19 @@ central.patches.v0_0.remove_merged_billing_reports
 central.patches.v0_0.remove_suite_site_credentials
 # A plan on an Ended trial keeps its site once the team pays: clear the plans that trials chose before they ended.
 central.patches.v0_0.clear_plans_of_ended_trials
+# Razorpay becomes the default gateway for INR, so a Manual Checkout invoice opens a Razorpay order.
+central.patches.v0_0.make_razorpay_the_inr_default_gateway
+# Keep usage as one row per subject, meter and month with a value per day; fold the Usage Days and recounted rollups into it.
+central.patches.v0_0.fold_usage_days_into_months
+# Keep public IPv4 as Usage Segments: a segment per run of billed days, and an open one for each address held now.
+central.patches.v0_0.move_public_ipv4_to_segments
+# Name the evidence keys each pushed storage and AI line carries.
+central.patches.v0_0.set_meter_evidence_keys
+# Count usage days with no derivation only from now: the days the fold and earlier writers stored are not counted.
+central.patches.v0_0.count_underived_days_from_now
+# Treat existing corrections as derived, as the days are. Only matters where earlier code already wrote rows (dev, test, staged deploys).
+central.patches.v0_0.mark_derived_usage_corrections
+# Support Access, Support Session and Team Role each count from their own prefix, not from the counter they shared with other DocTypes.
+central.patches.v0_0.seed_own_naming_series
+# Cargo signs bucket requests: delete the bucket secrets Central kept on each Team Service.
+central.patches.v0_0.remove_bucket_secrets

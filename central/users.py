@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import frappe
 from disposable_email_domains import blocklist
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, escape_html, random_string, today
 from frappe.utils.telemetry import capture
 
@@ -91,7 +92,7 @@ def sign_in_with_code(
 		if not user and not full_name:
 			return {"needs_name": True}
 
-		name = user.name if user else create_user(email, full_name).name
+		name = user.name if user else create_account_from_code(email, full_name)
 		email_code.discard()
 
 	frappe.local.login_manager.login_as(name)
@@ -103,9 +104,32 @@ def sign_in_with_code(
 	return {"user": name}
 
 
+def create_account_from_code(email: str, full_name: str) -> str:
+	"""A new account from the email-code sign in. An invited email skips the per-IP count."""
+	if not get_pending_invitations(email):
+		count_new_account_from_ip()
+
+	return create_user(email, full_name).name
+
+
+def get_new_account_limit() -> int:
+	"""New accounts one IP may create per hour, so one actor cannot use up the global cap."""
+	return cint(
+		frappe.get_cached_value("Central Settings", "Central Settings", "new_accounts_per_ip_per_hour") or 10
+	)
+
+
+@rate_limit(limit=get_new_account_limit, seconds=60 * 60)
+def count_new_account_from_ip() -> None:
+	"""Count one new account against the caller's IP. Frappe refuses the IP past the limit."""
+
+
 def create_user(email: str, full_name: str, phone: str | None = None):
-	"""Create a Website User whose email is already verified."""
-	_enforce_signup_limit()
+	"""Create a Website User whose email is already verified.
+
+	An invited email skips the hourly cap, because a team admin asked for it."""
+	if not get_pending_invitations(email):
+		_enforce_signup_limit()
 	roles = {CENTRAL_USER_ROLE, frappe.get_single_value("Portal Settings", "default_role")}
 	user = frappe.get_doc(
 		{

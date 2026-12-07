@@ -13,14 +13,15 @@ from frappe.rate_limiter import rate_limit
 from central.billing import authz
 from central.billing.api.dashboard._shared import (
 	_describe_line,
-	_enabled_gateway_for_currency,
 	_gateway_for_currency,
+	_named_gateway,
 	_paypal_gateway_for_currency,
 	_project_titles,
 	_require_billing_setup,
 	_require_manage,
 	_require_view,
 	_resolve_team,
+	_settling_gateway,
 	_team_currency,
 )
 from central.billing.doctype.billing_profile.billing_profile import get_payment_date
@@ -738,25 +739,17 @@ def get_topup_options(team: str | None = None) -> dict:
 	"""The instruments a wallet recharge can be paid with (ADR 0023).
 
 	A different list from the mandate surface: this one pays once with the customer
-	present, so netbanking belongs here and a card of any network Stripe accepts is
-	fine. `publishable_key` is returned for the Stripe rail, which collects the card
-	in-app rather than redirecting.
+	present, so netbanking belongs here and a card of any network its rail accepts is
+	fine. A card goes to the default gateway of the currency (ADR 0029).
 	"""
 	team = _resolve_team(team)
 	currency = _team_currency(team)
 	from central.billing.payments import instruments as instrument_catalogue
 
 	tiles = instrument_catalogue.available(currency, instrument_catalogue.RECHARGE)
-	publishable_key = None
-	card_gw = _enabled_gateway_for_currency(currency, "Stripe")
-	if card_gw:
-		from central.billing.gateways.registry import get_adapter
-
-		publishable_key = get_adapter(frappe.get_doc("Payment Gateway", card_gw)).get_credential("api_key")
 	return {
 		"currency": currency,
 		"instruments": tiles,
-		"publishable_key": publishable_key,
 		# GST charged on top of a top-up, as a percentage. 0 where none applies.
 		"gst_rate": frappe.utils.flt(credits.top_up_gst_rate(team) * 100, 2),
 		# The GST named as invoices name it ("IGST 18%", "No GST (SEZ)"); None with no GST.
@@ -847,7 +840,7 @@ def _top_up_gateway(
 		pp = frappe.get_doc("Payment Gateway", _paypal_gateway_for_currency(currency))
 		if not pp.is_paypal_via_razorpay():
 			return pp.name, False
-		gw = _enabled_gateway_for_currency(currency, "Razorpay")
+		gw = _settling_gateway(currency, "Razorpay")
 		if not gw:
 			frappe.throw(
 				_(
@@ -857,11 +850,10 @@ def _top_up_gateway(
 			)
 		return gw, True
 	if not instrument:
-		return gateway or _gateway_for_currency(currency), False
+		return _named_gateway(gateway, currency) or _gateway_for_currency(currency), False
 
-	# The recharge surface: the customer picked an instrument and that decides the
-	# rail (ADR 0023). Resolving by currency default instead would put every INR
-	# top-up on one provider, including the card ones Stripe should take.
+	# The recharge surface: the instrument the customer picked decides the rail (ADR 0023).
+	# UPI and netbanking go to Razorpay, a card to the currency default gateway (ADR 0029).
 	from central.billing.payments import instruments as instrument_catalogue
 
 	gw = instrument_catalogue.gateway_for(instrument, currency, instrument_catalogue.RECHARGE)

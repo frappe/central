@@ -14,6 +14,13 @@ if TYPE_CHECKING:
 	from central.infrastructure.doctype.resource_action.resource_action import ResourceAction
 
 IMAGE_SITE_NAME = "site.local"
+# Central sends a refused or failed rename again for this long after the claim, then hands it to an operator.
+RENAME_RETRY_MINUTES = 60
+FAILED_RENAME_STATUSES = ("failed", "killed")
+# 401: Pilot does not trust Central yet. 422: Pilot's domain provider could not reach Central yet.
+# 502, 503: the proxy has no Pilot behind it yet. Pilot did not act on any of these requests.
+RETRYABLE_RENAME_STATUS_CODES = (401, 422, 502, 503)
+PILOT_REPLY_LIMIT = 2000
 
 
 class Site(Document):
@@ -88,6 +95,10 @@ class Site(Document):
 	def status(self) -> str | None:
 		"""A site has no lifecycle of its own, so its machine's state is its state."""
 		return frappe.db.get_value("Virtual Machine", self.server, "status")
+
+	def require_live(self) -> None:
+		if self.status == "Terminated":
+			frappe.throw(_("This site is terminated."))
 
 	@classmethod
 	def create_once_addressable(cls, server: str) -> None:
@@ -245,12 +256,12 @@ class Site(Document):
 			task = rename_site(self.server, IMAGE_SITE_NAME, self.rename_target, make_primary=True)
 		# This worker boundary records every failure so an operator can retry it safely.
 		except Exception as exception:
-			if is_unauthorized(exception):
-				self.record_rename_refusal(frappe.get_traceback(with_context=False))
+			diagnostic = get_pilot_failure_diagnostic(exception)
+			if is_rename_retryable(exception):
+				self.record_rename_refusal(diagnostic)
 			else:
 				self.record_rename_failure(
-					_("Pilot did not accept the site rename. Retry it from this Site."),
-					frappe.get_traceback(with_context=False),
+					_("Pilot did not accept the site rename. Retry it from this Site."), diagnostic
 				)
 			return
 
@@ -287,17 +298,25 @@ class Site(Document):
 				rename_completed_at=frappe.utils.now_datetime(), rename_error=None, rename_diagnostic=None
 			)
 		elif task["status"] in {"failed", "killed"}:
-			diagnostic = frappe.as_json(task.get("failure"))
-			self.log_error(title="Pilot site rename failed", message=diagnostic)
-			updates.update(
-				rename_error=_("Pilot did not complete the site rename. Inspect the task in Pilot."),
-				rename_diagnostic=diagnostic,
-			)
+			updates.update(self.get_task_failure_values(frappe.as_json(task.get("failure"))))
 		frappe.db.set_value(
 			"Site",
 			{"name": self.name, "rename_task": task_id, "rename_status": ["in", ["queued", "running"]]},
 			updates,
 		)
+
+	def get_task_failure_values(self, diagnostic: str) -> dict:
+		"""The Site values for a failed or killed Pilot task. Inside the retry window the rename goes
+		back to `refused` without its task, because Pilot resumes the same rename when it is sent
+		again. After the window it goes to an operator."""
+		if self.is_rename_retry_window_open:
+			return {"rename_task": None, **self.get_rename_refusal_values(diagnostic)}
+
+		self.log_error(title="Pilot site rename failed", message=diagnostic)
+		return {
+			"rename_error": _("Pilot did not complete the site rename. Inspect the task in Pilot."),
+			"rename_diagnostic": diagnostic,
+		}
 
 	def record_rename_failure(self, reason: str, diagnostic: str) -> None:
 		"""Keep a safe reason and the operator diagnostic on the Site."""
@@ -307,15 +326,22 @@ class Site(Document):
 		)
 
 	def record_rename_refusal(self, diagnostic: str) -> None:
-		"""Keep a 401 for `retry_refused_renames`. It writes no Error Log, because a retry usually
-		succeeds once Pilot trusts Central."""
-		self.db_set(
-			{
-				"rename_status": "refused",
-				"rename_error": _("Pilot is not ready to rename the site yet. Central retries it."),
-				"rename_diagnostic": f"Pilot refused the site rename\n\n{diagnostic}",
-			}
-		)
+		"""Keep a retryable refusal for `retry_refused_renames`. It writes no Error Log, because a
+		retry usually succeeds once Pilot has finished starting."""
+		self.db_set(self.get_rename_refusal_values(diagnostic))
+
+	def get_rename_refusal_values(self, diagnostic: str) -> dict:
+		return {
+			"rename_status": "refused",
+			"rename_error": _("Pilot is not ready to rename the site yet. Central retries it."),
+			"rename_diagnostic": f"Pilot refused the site rename\n\n{diagnostic}",
+		}
+
+	@property
+	def is_rename_retry_window_open(self) -> bool:
+		"""True while the site was claimed less than `RENAME_RETRY_MINUTES` ago."""
+		retry_until = frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=-RENAME_RETRY_MINUTES)
+		return bool(self.claimed_at) and frappe.utils.get_datetime(self.claimed_at) > retry_until
 
 	def stop_rename_retries(self) -> None:
 		"""Hand a rename that Pilot kept refusing to an operator."""
@@ -329,14 +355,17 @@ class Site(Document):
 
 	@frappe.whitelist(methods=["POST"])
 	def retry_subdomain_rename(self) -> None:
-		"""Operator action: retry a rename that Pilot did not accept."""
+		"""Operator action: send a rename again that Pilot did not accept or did not complete. Pilot
+		resumes a rename that stopped part way."""
 		self.check_permission("write")
-		if self.rename_task:
+		if self.rename_task and self.rename_status not in FAILED_RENAME_STATUSES:
 			frappe.throw(_("Pilot already accepted this site rename."))
 		if not self.rename_error:
 			frappe.throw(_("This site rename has no recorded failure."))
 
-		self.db_set({"rename_error": None, "rename_diagnostic": None})
+		self.db_set(
+			{"rename_task": None, "rename_status": "", "rename_error": None, "rename_diagnostic": None}
+		)
 		self.enqueue_subdomain_rename()
 
 	@frappe.whitelist(methods=["POST"])
@@ -535,33 +564,40 @@ def poll_site_renames() -> None:
 
 def retry_refused_renames() -> None:
 	"""Scheduled job: send each refused rename again, at least a minute after the last try. A site
-	claimed more than an hour ago stops retrying and goes to an operator."""
-	now = frappe.utils.now_datetime()
-	retry_until = frappe.utils.add_to_date(now, hours=-1)
+	claimed more than `RENAME_RETRY_MINUTES` ago stops retrying and goes to an operator."""
+	last_try_before = frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=-1)
 
-	for site in frappe.get_all(
+	for name in frappe.get_all(
 		"Site",
-		filters={
-			"rename_status": "refused",
-			"modified": ["<", frappe.utils.add_to_date(now, minutes=-1)],
-		},
-		fields=["name", "claimed_at"],
+		filters={"rename_status": "refused", "modified": ["<", last_try_before]},
+		pluck="name",
 	):
-		document = frappe.get_doc("Site", site.name)
-		if site.claimed_at and site.claimed_at > retry_until:
-			document.enqueue_subdomain_rename()
+		site = frappe.get_doc("Site", name)
+		if site.is_rename_retry_window_open:
+			site.enqueue_subdomain_rename()
 		else:
-			document.stop_rename_retries()
+			site.stop_rename_retries()
 
 
-def is_unauthorized(exception: Exception) -> bool:
-	"""Pilot answers 401 for a short time after boot, before it trusts Central. It does nothing
-	with the request, so the rename is safe to send again."""
+def is_rename_retryable(exception: Exception) -> bool:
+	"""Whether Pilot refused the rename only because it has not finished starting. Pilot did not act
+	on the request, so it is safe to send again. No answer and 504 are not retried, because
+	Pilot can accept a rename and still fail to answer."""
 	return (
 		isinstance(exception, requests.HTTPError)
 		and exception.response is not None
-		and exception.response.status_code == 401
+		and exception.response.status_code in RETRYABLE_RENAME_STATUS_CODES
 	)
+
+
+def get_pilot_failure_diagnostic(exception: Exception) -> str:
+	"""The traceback, and Pilot's reply when it sent one. The reply says why Pilot refused."""
+	diagnostic = frappe.get_traceback(with_context=False)
+	response = exception.response if isinstance(exception, requests.HTTPError) else None
+	if response is not None and response.text:
+		diagnostic += f"\nPilot replied:\n{response.text[:PILOT_REPLY_LIMIT]}"
+
+	return diagnostic
 
 
 def on_host(url: str, host: str, path: str | None = None) -> str:

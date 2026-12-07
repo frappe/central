@@ -79,6 +79,10 @@ Each adapter has one **Payment Gateway** row. The row is named after its `adapte
 - Routing rule: `gateways/registry.resolve_gateway_for_currency` picks the default-enabled
   gateway for the invoice currency.
 
+Razorpay is a payment rail for INR only (`capabilities.RAIL_CURRENCIES`). A team billed in another currency never gets Razorpay as its default gateway, its card or mandate gateway, its top-up gateway, or a **Pay through** option, and an endpoint refuses Razorpay when the caller names it for that currency. Razorpay can have a USD row only to settle PayPal in the **Via Razorpay** mode, which teams moved from Frappe Cloud v1 use. A Razorpay row with `is_default` for a currency other than INR cannot be saved.
+
+Razorpay is the default gateway for INR, and Stripe is the default for USD (ADR 0029). An INR invoice that the customer pays on the invoice page opens a Razorpay order. Stripe keeps a non-default INR row, so existing Stripe INR methods keep charging and earlier Stripe INR payments refund on Stripe. A card goes to the default gateway of its currency (`payments/instruments.py`): an INR card is saved or charged on Razorpay, and a USD card on Stripe. The INR **Card** tile takes Visa, Mastercard and RuPay for auto-pay, and any network for a top-up. A Razorpay top-up sheet shows only the method the customer picked. When an INR team's Razorpay method becomes Active, `payments/method_replacement.py` detaches each of its Stripe cards at Stripe (Active or Paused), sets it to `Cancelled` and makes the Razorpay method the primary. It skips a card with an open Payment Attempt and keeps a card that Stripe refuses to detach. The daily `run_replacement_sweep` tries both again. While a Stripe INR card remains, `list_payment_methods` marks it `needs_replacing` and the console asks the team to add a card or UPI again.
+
 ### Step 2 · Catalog — Plans & rates
 Taxonomy masters are already seeded. Now create **Plans** and **price them per cluster ×
 currency** (rates live in standalone **Catalog Rate**, not on the Plan).

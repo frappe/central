@@ -374,24 +374,25 @@ export interface PaymentMethod {
 	/** Mandate ceiling — what the bank will let us debit in one go. */
 	mandate_max_amount?: number | null
 	mandate_currency?: string | null
+	/** A Stripe INR card the team must add again on Razorpay (ADR 0029). */
+	needs_replacing: boolean
 }
+
+/** A card network or payment scheme whose mark a tile shows. */
+export type PaymentNetwork = 'visa' | 'mastercard' | 'rupay' | 'diners' | 'upi'
 
 /** get_payment_method_options — what the team may add, resolved from its currency. */
 /** One tile on a payment surface. The customer picks an instrument and the
- *  instrument picks the gateway (ADR 0023) — we never detect the card network.
+ *  instrument picks the gateway (ADR 0029) — we never detect the card network.
  *  Recharge and auto-pay setup return different lists. */
 export interface PaymentInstrument {
-	instrument:
-		| 'Card'
-		| 'RuPay Card'
-		| 'UPI'
-		| 'UPI Autopay'
-		| 'Netbanking'
-		| (string & {})
+	instrument: 'Card' | 'UPI' | 'UPI Autopay' | 'Netbanking' | (string & {})
 	label: string
 	description: string
 	gateway: string
 	adapter_key: 'Stripe' | 'Razorpay' | (string & {})
+	/** The networks the tile's rail accepts, shown as marks on the tile. */
+	networks: PaymentNetwork[]
 	/** Which surface offered it: 'recharge' pays once, 'mandate' is saved. */
 	surface: 'recharge' | 'mandate' | (string & {})
 }
@@ -556,7 +557,12 @@ export interface TopUpDue {
 	}
 }
 
-export type NotificationCategory = 'Billing' | 'Server' | 'Team' | 'Trial'
+export type NotificationCategory =
+	| 'Billing'
+	| 'Server'
+	| 'Services'
+	| 'Team'
+	| 'Trial'
 export type NotificationSeverity = 'Info' | 'Success' | 'Warning' | 'Error'
 
 /** A Team Notification — one item in the console's unified in-app feed. */

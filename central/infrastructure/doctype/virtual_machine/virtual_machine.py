@@ -7,10 +7,11 @@ import frappe
 from frappe import _
 from frappe.utils import get_user_display_id
 from pydantic import ValidationError
+from redis.exceptions import LockError
 from requests import RequestException
 
 from central.deploy.doctype.deploy_app.deploy_app import DeployApp
-from central.errors import PilotStarting
+from central.errors import AtlasConnectionError, PilotStarting
 from central.iam import can, user_has_operator_bypass
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.region.region import Region
@@ -18,7 +19,12 @@ from central.infrastructure.doctype.resource_action.resource_action import PENDI
 from central.infrastructure.doctype.user_mail_account.user_mail_account import UserMailAccount
 from central.infrastructure.system_record import SystemRecord
 from central.integrations.images import APP_PURPOSE
+from central.integrations.object_storage import BucketInteractions
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
+from central.services.doctype.team_service.team_service import (
+	get_server_bucket_name,
+	get_storage_endpoint_url,
+)
 from central.sso import mint_bench_login
 from central.utils.units import gigabytes_to_mebibytes, mebibytes_to_gigabytes, millicores_to_vcpus
 
@@ -334,6 +340,64 @@ class VirtualMachine(SystemRecord):
 				"Info", _("{0} changed compute settings: {1}").format(get_user_display_id(), summary)
 			)
 
+	@frappe.whitelist(methods=["POST"])
+	def apply_plan_cpu_burst(self) -> None:
+		"""Operator action: give a server its plan's CPU burst when the server is older than the
+		burst. The CPU limit changes, so the region stops and starts the server once."""
+		from central.integrations.resource_actions import RESIZE_JOB_TIMEOUT_SECONDS
+		from central.integrations.servers import get_compute_settings
+
+		frappe.only_for("System Manager")
+		if self.status != "Running":
+			frappe.throw(_("Only a running server can get its plan's CPU burst."))
+		if not frappe.db.get_value("Plan", self.plan, "burst_vcpus"):
+			frappe.throw(_("Plan {0} has no CPU burst.").format(self.plan))
+		if get_compute_settings(self).is_burstable:
+			frappe.throw(_("This server already bursts its CPU."))
+
+		frappe.enqueue_doc(
+			self.doctype,
+			self.name,
+			"run_plan_cpu_burst",
+			queue="long",
+			timeout=RESIZE_JOB_TIMEOUT_SECONDS,
+			enqueue_after_commit=True,
+			job_id=f"plan-cpu-burst:{self.name}",
+			deduplicate=True,
+		)
+		self.add_comment(
+			"Info",
+			_("{0} queued the plan's CPU burst. The server restarts once.").format(frappe.session.user),
+		)
+
+	def run_plan_cpu_burst(self) -> None:
+		"""Background job: resize the server to its own shape and plan, which sends the burst."""
+		from central.integrations.resource_actions import RESIZE_JOB_TIMEOUT_SECONDS
+		from central.integrations.servers import resize_server
+
+		shape = {
+			"vcpus": self.vcpus,
+			"memory_megabytes": self.memory_megabytes,
+			"disk_gigabytes": self.disk_gigabytes,
+		}
+		# The same lock as a resize or restart, so the two never change one server at once.
+		try:
+			with frappe.cache.lock(
+				f"server-provisioning:{self.name}", timeout=RESIZE_JOB_TIMEOUT_SECONDS, blocking_timeout=0
+			):
+				resize_server(self, shape, self.plan)
+		except LockError:
+			self.add_comment(
+				"Info", _("The plan's CPU burst did not start: another change to this server is running.")
+			)
+			return
+		except AtlasConnectionError as error:
+			self.log_error(title="Plan CPU burst failed")
+			self.add_comment("Info", _("The plan's CPU burst failed: {0}").format(str(error)))
+			return
+
+		self.add_comment("Info", _("The server now bursts its CPU as plan {0} sets.").format(self.plan))
+
 	@staticmethod
 	def is_idle_sleep_available(team: str) -> bool:
 		"""Sleep when idle is for internal teams only, until a sleeping server costs customers less."""
@@ -444,11 +508,10 @@ class VirtualMachine(SystemRecord):
 			subscription.insert(ignore_permissions=True)
 
 	def sync_public_ipv4_billing(self) -> None:
-		"""Count today's public IPv4 while Atlas reports one on this server."""
-		from central.billing.revenue import public_ipv4_usage
+		"""Record the public IPv4 addresses this server holds, in the same transaction as the report."""
+		from central.billing.revenue.public_ipv4 import record_public_ipv4
 
-		if addresses := public_ipv4_usage.count_addresses(self.public_ipv4):
-			public_ipv4_usage.queue_today(self.name, addresses)
+		record_public_ipv4(self)
 
 	def disable_active_subscription(self):
 		"""Cancel and disable this terminated server's subscription, running or paused.
@@ -760,6 +823,15 @@ class VirtualMachine(SystemRecord):
 	def require_live(self) -> None:
 		if self.status == "Terminated":
 			frappe.throw(_("This server is terminated."))
+
+	def get_backup_bucket(self) -> BucketInteractions:
+		"""The bucket that keeps this server's offsite site backups after termination. A live
+		server's backups belong to its bench, so they stay out of reach here."""
+		if self.status != "Terminated":
+			frappe.throw(_("A server's backups open here once the server is terminated."))
+
+		bucket_name = get_server_bucket_name(self.team, self.region, self.name)
+		return BucketInteractions(self.region, bucket_name, get_storage_endpoint_url(self.region))
 
 	def publish_state_change(self) -> None:
 		"""Tell this team's consoles that one of its servers changed. The payload is identity only,

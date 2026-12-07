@@ -62,10 +62,49 @@ export interface RazorpayHandles {
 	razorpay_signature?: string
 }
 
+/** The one payment method a Razorpay sheet shows. */
+export type RazorpayMethod = 'card' | 'upi' | 'netbanking' | 'paypal'
+
+const RAZORPAY_BLOCKS: Record<RazorpayMethod, string> = {
+	card: 'Pay by card',
+	upi: 'Pay by UPI',
+	netbanking: 'Pay by netbanking',
+	paypal: 'Pay with PayPal',
+}
+
+type RechargeInstrument = 'Card' | 'UPI' | 'Netbanking'
+
+const RAZORPAY_METHOD_FOR_INSTRUMENT: Record<
+	RechargeInstrument,
+	RazorpayMethod
+> = {
+	Card: 'card',
+	UPI: 'upi',
+	Netbanking: 'netbanking',
+}
+
+function isRechargeInstrument(
+	instrument: string,
+): instrument is RechargeInstrument {
+	return Object.prototype.hasOwnProperty.call(
+		RAZORPAY_METHOD_FOR_INSTRUMENT,
+		instrument,
+	)
+}
+
+/** The sheet method for a recharge tile, so the sheet shows what the customer tapped. */
+export function razorpayMethodFor(
+	instrument?: string,
+): RazorpayMethod | undefined {
+	return instrument && isRechargeInstrument(instrument)
+		? RAZORPAY_METHOD_FOR_INSTRUMENT[instrument]
+		: undefined
+}
+
 interface RazorpayOptions {
 	name?: string
 	description?: string
-	displayPayPal?: boolean
+	onlyMethod?: RazorpayMethod
 }
 
 interface PayPalCallbacks {
@@ -104,15 +143,11 @@ function loadScript(src: string): Promise<void> {
 }
 
 // Razorpay Checkout — resolves with the payment handles to verify server-side.
-// `displayPayPal` surfaces PayPal inside the sheet (a Via-Razorpay PayPal top-up,
-// ADR 0005): PayPal is collected as a method here and settles through Razorpay.
+// `onlyMethod` limits the sheet to one method: the recharge tile the customer
+// tapped, or PayPal for a Via-Razorpay PayPal top-up (ADR 0005).
 export async function openRazorpayCheckout(
 	order: RazorpayOrder,
-	{
-		name = 'Frappe Cloud',
-		description = '',
-		displayPayPal = false,
-	}: RazorpayOptions = {},
+	{ name = 'Frappe Cloud', description = '', onlyMethod }: RazorpayOptions = {},
 ): Promise<RazorpayHandles> {
 	await loadScript('https://checkout.razorpay.com/v1/checkout.js')
 	return new Promise<RazorpayHandles>((resolve, reject) => {
@@ -151,18 +186,16 @@ export async function openRazorpayCheckout(
 		// customer_id in recurring mode, so without this the sheet re-asks for the
 		// contact details we already hold on the billing profile.
 		if (order.prefill) options.prefill = order.prefill
-		// Show only the PayPal block for a Via-Razorpay PayPal top-up, so the sheet
-		// opens straight on PayPal rather than the full method menu.
-		if (displayPayPal) {
+		if (onlyMethod) {
 			options.config = {
 				display: {
 					blocks: {
-						paypal: {
-							name: 'Pay with PayPal',
-							instruments: [{ method: 'paypal' }],
+						only: {
+							name: RAZORPAY_BLOCKS[onlyMethod],
+							instruments: [{ method: onlyMethod }],
 						},
 					},
-					sequence: ['block.paypal'],
+					sequence: ['block.only'],
 					preferences: { show_default_blocks: false },
 				},
 			}

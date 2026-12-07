@@ -140,6 +140,7 @@ def claim_site(name: str, return_to: str | None = None) -> dict:
 	A failed login leaves the site unclaimed, so the console can try again. `return_to` is
 	the AI app a connector sign in goes back to."""
 	site = authorized_site(name, "server:console")
+	site.require_live()
 	state = site_state(site, return_to=return_to)
 	# A connector without a site user only gets the site's address back, which is no sign in.
 	signs_in = not return_to or site.get_login_user(frappe.session.user)[0]
@@ -173,6 +174,7 @@ def login_site(name: str, product: str | None = None, return_to: str | None = No
 	It lands on the page of `product` when given, such as an app just installed on the site.
 	`return_to` is the AI app a connector sign in goes back to."""
 	site = authorized_site(name, "server:console")
+	site.require_live()
 	return site_state(site, with_login=True, product=product, return_to=return_to)
 
 

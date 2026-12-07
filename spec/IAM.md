@@ -14,7 +14,7 @@ flowchart LR
 
 - Central is the global authority for users, Teams, roles, and capabilities. Every `server:*` decision is made here, before any regional call.
 - A region never sees a capability. Central signs a short-lived, tenant-scoped token for the call it is about to make; the region checks only that the token's tenant matches the resource's tenant. See [Integrations](INTEGRATIONS.md).
-- `System Manager` is the only authorization bypass. `Staff Viewer` is the Desk role for Frappe employees. It grants no capability. See [Staff Desk Access](#staff-desk-access).
+- `System Manager` is the only authorization bypass. `Staff Viewer` is the Desk role for Frappe employees. It grants no capability. `Support Operator` is the Desk role for support staff. It gets read-only capabilities on one team only during a support session. See [Staff Desk Access](#staff-desk-access) and [Support Sessions](#support-sessions).
 
 ## Permission Model
 
@@ -83,6 +83,7 @@ Desk is for Frappe staff. Customers use the console. Desk access uses Frappe rol
 |---|---|---|
 | Frappe Cloud staff | Role `System Manager` | Every DocType. Full operator bypass in Central IAM. |
 | Other Frappe employees | Role profile `Frappe Employee`, which holds `Central User` and `Staff Viewer` | Read only: Team, Site, and Virtual Machine of every team. Full access: Product and Email OAuth Provider. Preview Trial Images on a Product. Console access to their own teams. |
+| Support staff | Role `Support Operator` | Read only: Team, Site, and Virtual Machine of every team, with Team members. Activity Event and Billing Lookup of a team with an open support session. Read-only console access to that team. See [Support Sessions](#support-sessions). |
 | Product owners | Role `Product Operator` | Read, write, and create on Product. |
 | Customers | Role `Central User`, without desk access | None. They use the console. |
 
@@ -95,7 +96,47 @@ Desk is for Frappe staff. Customers use the console. Desk access uses Frappe rol
 - The `Frappe Employee` role profile holds `Central User`, so a staff member keeps console access to their own teams. `Central User` reads the customer data fields, so a staff member on the profile reads them on every team.
 - `users.ensure_staff_role_profile` creates the `Frappe Employee` role profile after migrate when it does not exist. It does not change an existing profile, so a change in Desk stays.
 - A role profile replaces all other roles of its users. Do not give a role profile to a user that needs roles that code adds, such as the Atlas roles from Warpgate access.
+- `Support Operator` has the same reads on Team, Site, and Virtual Machine as `Staff Viewer`, through the same `iam.is_staff_read` rule. It also reads Team permission level 2, so it sees the members of every team, because a permission level applies to all records of a DocType. It does not read Virtual Machine permission level 2.
+- `Support Operator` has no access to Product or Email OAuth Provider.
 - To add a DocType for staff, add a `Staff Viewer` read permission to the DocType and add the `Staff Viewer` rule to its permission functions.
+
+## Support Sessions
+
+A support session lets a `Support Operator` see one customer team in the console as the team sees it, for a limited time, without the operator bypass. A session never signs in to a site. To sign in to a customer's site, support needs a [Support Access](#support-access).
+
+| Step | Where | Result |
+|---|---|---|
+| Open | **Impersonate Team Owner** on the Team form, `central.api.teams.impersonate_team_owner` | `Team.get_impersonation_url` inserts a `Support Session` for the operator. It ends the operator's open session on the same team first. The team must be `Active`. The reason, the owner email, the comment, and the `team.impersonated` Activity Event are the same as for a System Manager. |
+| Access | `iam.resolve_user_grants` | Each open session adds one team-wide grant with the source `support`. It holds every capability that ends in `:view` and `support:manage`. It holds no write capability. |
+| Console | `my_teams(view_as)` | It adds the team with `is_read_only` set. The banner says that the operator cannot change anything. |
+| End | **Exit** on the console banner, `central.api.teams.end_support_session`, or **End Session** on the Support Session form | It sets `ended_at`. The grant stops at once. |
+| Expire | `expires_at`, two hours after the start | An expired session grants nothing. No job is necessary. |
+
+- A session is open when `ended_at` is empty, `expires_at` is in the future, the operator holds the `Support Operator` role, and the team is `Active`. `iam.get_support_session_teams` reads this. It is cached for each request, and `SupportSession.start` and `end` clear the cache.
+- The grant goes through `iam.can`, `iam.get_allowed_servers`, and the permission rules. The operator bypass checks in `permissions.py` do not know support sessions.
+- `iam.has_team_console_access` lets a session pass the membership gates: `require_team_member`, `require_support_team_member`, and the notification feed. Actions that need a real membership, such as leave team or transfer ownership, still fail.
+- `support:manage` lets the operator see and raise tickets for the team, to test the support flow.
+- A System Manager that opens a team gets no session. It keeps the operator bypass and can change the team.
+- Only `SupportSession.start` creates a session. No role can create or change one in Desk. A System Manager reads every session. A `Support Operator` reads only their own sessions.
+
+## Support Access
+
+A `Support Access` is a customer's permission for support to sign in to one site as Administrator. It always belongs to a Helpdesk ticket. Central reads the ticket itself, so a Helpdesk script can ask for access but cannot invent the customer's answer. Only the **Helpdesk Caller** user in Central Settings, a `System Manager` or a `Support Operator` can call the consent and request endpoints. `Staff Viewer` alone cannot, so an employee cannot make Central email a customer. The Helpdesk calls are in [Integrations](INTEGRATIONS.md#how-does-support-get-access-to-a-customer-site).
+
+| Step | Where | Result |
+|---|---|---|
+| Consent on the ticket | `central.api.support.record_site_access_consent(ticket)` | The ticket must say **Allow Site Access: Yes**, its `owner` must be its `raised_by`, and the raiser must be an approver. Central creates the access as `Accepted` for 7 days and emails the raiser a link to revoke it. A ticket gives access once. A second call returns the access the ticket already has, in any state and for any site. |
+| Request | `central.api.support.request_site_access(ticket, reason, agent)` | The ticket's raiser must be an Active member of the site's team. Central creates a `Pending` access for the ticket's site and emails a signed link to each approver among the raiser and the team owner. It returns the open access of the ticket and site when one exists. |
+| Answer | `/support-access?access=<name>&email=<email>&_signature=<hmac>`, `central.api.support.answer_site_access` | The person the link was sent to allows or declines a `Pending` request, or ends an `Accepted` access. To allow, that person must be signed in to Central as the link's email, because anyone who has the link could otherwise allow it. A Guest sees **Sign in to allow**, which opens `/dashboard/login` and returns to the same link. Decline and end need only the link. Central checks the approver rule again when the person answers. The person who allowed the access can always end it. |
+| Sign in | **Log in as Administrator** on the Support Access form, `SupportAccess.open_site` | A `System Manager` or a `Support Operator` gets a one-time Administrator login while the access is `Accepted` and not past `access_allowed_till`. |
+| End | **Revoke** on the form, the emailed link, or the hourly `expire_support_access` job | `Revoked` or `Expired`. A `Pending` request expires after 7 days. |
+
+- An approver is an Active member of the site's team who holds `server:console` on the site's server, because the access signs in as Administrator. `iam.can_allow_site_access` holds this rule. The Helpdesk portal reads it for each site through `get_portal_resources`.
+- Any `Support Operator` can sign in while the access is active. The access is not bound to one agent, because the ticket can move between agents.
+- Each allow, revoke and sign in adds an Activity Event on the site: `site.support_access_allowed`, `site.support_access_revoked` and `site.support_signed_in`. Members who hold `server:view` on the site see them. Each sign in also adds a comment on the access.
+- After an answer, a background job adds a comment for the agents on the ticket. Central never writes the ticket's **Allow Site Access** field, so that field always holds the customer's own answer. A failed comment leaves a comment on the access.
+- Helpdesk lets an agent edit **Allow Site Access**, so Central cannot prove that the raiser set it. The raiser gets the confirmation email and the team sees the activity event, so a wrong `Yes` is visible and can be revoked. To close this gap, Helpdesk can put the field on a permission level that customers write and agents only read.
+- Only `SupportAccess` creates or changes an access. A `System Manager` and a `Support Operator` read every access in Desk. Customers have no Desk access to it.
 
 ## User And Invitation Flow
 
@@ -165,6 +206,50 @@ Central sends the invitation email directly, not through notification preference
 | Guest without an account | Enter a full name. Central creates the account, joins the Team, and signs the user in. |
 
 The emailed token verifies the address, so a new invitee does not need a second email code. A token never signs in to an existing account.
+
+## Account Deletion
+
+### Purpose
+
+A user deletes their own account from **Settings > Profile**. Central uses Frappe's **Personal Data Deletion Request**, and adds its own steps through `extend_doctype_class` in `central/identity/account_deletion.py`.
+
+### The request names the user by email
+
+The request stores the user's email, in lower case. A user ID can differ from the email, so Central never uses the email as a user ID:
+
+| Step | Reads |
+| --- | --- |
+| `delete_account`, `cancel_account_deletion`, `get_account_deletion` | the session user's email (`get_email_address`) to find and create the request |
+| `before_insert`, `trigger_data_deletion` | the user ID from the email (`get_user_by_email`) for the teams the user owns and belongs to |
+
+### Operation
+
+```text
+delete_account(email)          the typed email must be the user's own
+        |
+        v
+Personal Data Deletion Request  before_insert: refuse a second open request, and refuse while a team the user owns fails a check
+        |  the user confirms by the emailed link
+        v
+Pending Approval
+        |  Frappe's hourly process_data_deletion_request, after Website Settings > Auto Account Deletion hours
+        v
+trigger_data_deletion           check again, archive the teams the user owns, leave the others, then Frappe redacts
+```
+
+`user_data_fields` in `hooks.py` adds the Team Invitation email to Frappe's redaction. Invoices and payments are kept.
+
+### Failure
+
+`trigger_data_deletion` never raises, so one request cannot stop the hourly job for the other requests. A request that cannot go on is put **On Hold**, with the reason as a comment on the request:
+
+| Comment | Cause | What to do |
+| --- | --- | --- |
+| On hold: no user has this email any more. | The user was deleted or their email changed. | Nothing. The user starts again if needed. |
+| On hold: a team the user owns has open items again. | A check failed again, such as a new server. | The user does the item and starts again. |
+| On hold: closing the user's teams failed. See the Error Log. | Archiving or leaving a team raised an error. Central rolls back the partial work. | Read the Error Log entry, whose reference is the request. Fix the cause, then ask the user to start again. |
+
+`cancel_account_deletion` also puts every open request of the user On Hold.
 
 ## Console Login
 

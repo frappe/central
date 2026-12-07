@@ -79,8 +79,12 @@ export interface AIState {
 	unavailable?: boolean
 	// A converted trial's key is on its way to the team: no key is created until it lands.
 	key_handover_pending?: boolean
+	// The share of a key's monthly cap at which the team is told; 0 is off.
+	key_cap_alert_percent?: number
 	spend?: AISpend
 	usage?: AIMonthUsage
+	// No usage of the team has landed at Grove yet. Never true again once one has.
+	awaiting_first_request?: boolean
 	geographies?: AIGeography[]
 	// The rate this month's usage is billed at in the team's currency; null for a USD team.
 	billing_rate?: AIBillingRate | null

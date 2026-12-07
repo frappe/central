@@ -7,7 +7,13 @@ from frappe.model.document import Document
 from frappe.utils import now_datetime
 
 from central.billing import settings as billing_settings
-from central.iam import can, clear_grants_cache, user_has_operator_bypass
+from central.iam import (
+	OPERATOR_BYPASS_ROLE,
+	SUPPORT_OPERATOR_ROLE,
+	can,
+	clear_grants_cache,
+	user_has_operator_bypass,
+)
 from central.identity.doctype.team.lifecycle import TeamLifecycle
 from central.identity.doctype.team.tenant import (
 	allocate_tenant_id,
@@ -206,7 +212,7 @@ class Team(TeamLifecycle, Document):
 		"""Operator action: copy this team and its Active members to Helpdesk as a customer and its contacts."""
 		from central import support
 
-		frappe.only_for("System Manager")
+		frappe.only_for((OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE))
 		support.sync_helpdesk_customer(self.name)
 
 	# Internal; the HTTP surface is central.api.teams.invite_team_member.

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ 'rtl' if is_rtl() else 'ltr' }}">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>{{ _("Support access") }}</title>
+		<link rel="stylesheet" href="/assets/frappe/css/fonts/inter/inter.css" />
+		<style>
+			:root { color-scheme: light dark; --page: #f8f8f8; --card: #ffffff; --ink: #383838; --ink-strong: #171717; --ink-muted: #6b6b6b; --line: #ededed; --button: #171717; --button-ink: #ffffff; --danger: #e03636; }
+			@media (prefers-color-scheme: dark) {
+				:root { --page: #0f0f0f; --card: #171717; --ink: #d9d9d9; --ink-strong: #f8f8f8; --ink-muted: #a3a3a3; --line: #262626; --button: #f8f8f8; --button-ink: #171717; --danger: #ff6b6b; }
+			}
+			* { box-sizing: border-box; }
+			body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--page); color: var(--ink); font-family: "InterVariable", "Inter", system-ui, sans-serif; font-size: 14px; line-height: 1.5; }
+			main { width: 100%; max-width: 440px; background: var(--card); border-radius: 16px; box-shadow: 0 0 0 1px var(--line); padding: 24px; }
+			h1 { margin: 0 0 8px; font-size: 18px; line-height: 1.4; color: var(--ink-strong); }
+			dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 16px 0; }
+			dt { color: var(--ink-muted); }
+			dd { margin: 0; overflow-wrap: anywhere; }
+			.actions { display: flex; gap: 8px; margin-top: 20px; }
+			button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink-strong); cursor: pointer; }
+			a.button { display: inline-block; font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--button); text-decoration: none; }
+			button.primary, a.button.primary { background: var(--button); color: var(--button-ink); border-color: var(--button); }
+			a.button:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
+			.note { color: var(--ink-muted); margin-top: 12px; }
+			button:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
+			button:disabled { opacity: 0.6; cursor: default; }
+			.error { color: var(--danger); margin-top: 12px; }
+		</style>
+	</head>
+	<body>
+		<main>
+			{% if not access %}
+			<h1>{{ _("This link is not valid") }}</h1>
+			<p>{{ _("Open the latest email from Frappe Cloud support, or reply to your ticket.") }}</p>
+			{% else %}
+			<h1>{{ _("Support access to {0}").format(access.site | e) }}</h1>
+			<p>
+				{% if is_answerable %}{{ _("Frappe Cloud support asks to sign in to this site as Administrator. If you allow it, support can sign in for 7 days, and every sign in shows in your team's activity.") }}
+				{% elif is_active %}{{ _("Support can sign in to this site as Administrator. You can end this access now.") }}
+				{% else %}{{ _("This request is closed.") }}{% endif %}
+			</p>
+			<dl>
+				<dt>{{ _("Ticket") }}</dt><dd>#{{ access.ticket | e }}</dd>
+				<dt>{{ _("Reason") }}</dt><dd>{{ access.reason | e }}</dd>
+				<dt>{{ _("Status") }}</dt><dd>{{ _(access.status) }}</dd>
+				{% if is_active %}<dt>{{ _("Access ends") }}</dt><dd>{{ frappe.format(access.access_allowed_till, {"fieldtype": "Datetime"}) }}</dd>{% endif %}
+			</dl>
+			<form
+				id="answer"
+				class="actions"
+				data-access="{{ access.name | e }}"
+				data-email="{{ email | e }}"
+				data-signature="{{ signature | e }}"
+				data-csrf-token="{{ csrf_token | e }}"
+				data-error="{{ _('Your answer was not saved. Reload the page and try again.') | e }}"
+			>
+				{% if is_answerable %}
+				{% if can_allow %}<button type="submit" class="primary" value="accept">{{ _("Allow access") }}</button>
+				{% elif not signed_in_as %}<a class="button primary" href="{{ login_url | e }}">{{ _("Sign in to allow") }}</a>{% endif %}
+				<button type="submit" value="reject">{{ _("Decline") }}</button>
+				{% elif is_active %}
+				<button type="submit" class="primary" value="revoke">{{ _("End access now") }}</button>
+				{% endif %}
+			</form>
+			{% if is_answerable and signed_in_as and not can_allow %}
+			<p class="note">{{ _("You are signed in as {0}. Sign out, then sign in as {1} to allow access.").format(signed_in_as | e, email | e) }}</p>
+			{% endif %}
+			<p class="error" id="error" role="alert" hidden></p>
+			{% endif %}
+		</main>
+		<script src="/assets/central/js/support_access.js"></script>
+	</body>
+</html>

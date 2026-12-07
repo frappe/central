@@ -7,6 +7,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils.translations import _lt
 
 from central.iam import can, expand_capabilities, get_all_capabilities
+from central.identity.doctype.support_session.support_session import SupportSession
 from central.identity.doctype.team.archive import get_archive_checks, get_credit_balances
 from central.identity.doctype.team.team import Team
 from central.identity.doctype.team_invitation.team_invitation import get_invitation_by_token
@@ -178,6 +179,13 @@ def impersonate_team_owner(team: str, reason: str, notify_owner: bool | int = 1)
 	"""Operator action: the console address that opens as this team."""
 	url = frappe.get_doc("Team", team).get_impersonation_url(reason, bool(frappe.utils.cint(notify_owner)))
 	return {"url": url}
+
+
+@frappe.whitelist(methods=["POST"])
+def end_support_session(team: str) -> dict[str, Any]:
+	"""End the caller's open support session on the team. Nothing happens when there is none."""
+	SupportSession.end_open_sessions(frappe.session.user, team)
+	return {"team": team, "ended": True}
 
 
 @frappe.whitelist(methods=["POST"])

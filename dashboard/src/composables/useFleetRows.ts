@@ -90,9 +90,13 @@ export function useFleetRows(
 	)
 
 	// One list, sorted by name — no servers-then-sites tell; a site is just another VM.
+	// Terminated rows go last, below the servers a person can still act on.
+	const isTerminated = (row: ResourceRow) => row.visual.key === 'terminated'
 	const rows = computed<ResourceRow[]>(() =>
-		[...serverRows.value, ...siteRows.value].sort((a, b) =>
-			a.name.localeCompare(b.name),
+		[...serverRows.value, ...siteRows.value].sort(
+			(a, b) =>
+				Number(isTerminated(a)) - Number(isTerminated(b)) ||
+				a.name.localeCompare(b.name),
 		),
 	)
 

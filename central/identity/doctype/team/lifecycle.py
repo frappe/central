@@ -4,6 +4,8 @@ from frappe.utils import get_user_display_id
 
 from central.central.doctype.activity_event.activity_event import ActivityEvent
 from central.central.doctype.activity_event.tracked import EventKind
+from central.iam import OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE, user_has_operator_bypass
+from central.identity.doctype.support_session.support_session import SupportSession
 from central.identity.doctype.team.archive import get_archive_blockers
 
 
@@ -107,11 +109,17 @@ class TeamLifecycle:
 	# Internal; the HTTP surface is central.api.teams.impersonate_team_owner.
 	def get_impersonation_url(self, reason: str, notify_owner: bool = True) -> str:
 		"""Operator action: open the console as this team. The reason stays on the team for staff.
-		The owner gets an email unless the operator opts out."""
-		frappe.only_for("System Manager")
+		The owner gets an email unless the operator opts out. A System Manager acts with the operator
+		bypass. A Support Operator gets a read-only support session on an Active team."""
+		frappe.only_for((OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE))
 		reason = (reason or "").strip()
 		if not reason:
 			frappe.throw(_("Enter why you are opening this team."))
+
+		if not user_has_operator_bypass():
+			if self.status != "Active":
+				frappe.throw(_("Only an active team can be opened for support."))
+			SupportSession.start(self.name, reason, notify_owner)
 
 		if notify_owner:
 			from central.notification.engine import dispatch

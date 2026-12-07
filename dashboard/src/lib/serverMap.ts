@@ -6,8 +6,8 @@ import { formatMemory, gigabytesToMegabytes } from '@/lib/units'
 import type { Region } from '@/types/Region'
 
 // Display mapping for the servers map: one place that turns a Virtual Machine's mirror
-// status into what the map shows (label, badge, dot colour, motion). Terminated
-// servers never reach the map — useServerMapData filters them out.
+// status into what the map shows (label, badge, dot colour, motion). A terminated
+// server rows in the list but never pins on the map.
 
 type BadgeTheme = 'green' | 'gray' | 'amber' | 'red' | 'blue'
 
@@ -25,6 +25,7 @@ export interface ServerVisual {
 		| 'broken'
 		| 'resizing'
 		| 'terminating'
+		| 'terminated'
 	label: string
 	badgeTheme: BadgeTheme
 	/** CSS variable for the status dot, and for the motion ring around a pin. */
@@ -95,6 +96,14 @@ const VISUALS: Record<ServerVisual['key'], ServerVisual> = {
 		dot: 'var(--ink-red-6)',
 		motion: 'progress',
 	},
+	terminated: {
+		key: 'terminated',
+		label: __('Terminated'),
+		badgeTheme: 'gray',
+		dot: 'var(--ink-gray-4)',
+		isDimmed: true,
+		motion: 'none',
+	},
 }
 
 // Higher wins when a cluster shows one member's motion for the whole group.
@@ -138,6 +147,7 @@ const STATUS_VISUAL: Record<string, ServerVisual> = {
 	Stopped: VISUALS.stopped,
 	Failed: VISUALS.broken,
 	Terminating: VISUALS.terminating,
+	Terminated: VISUALS.terminated,
 }
 
 export function statusVisual(server: VirtualMachineRow): ServerVisual {
@@ -158,6 +168,7 @@ export const STATUS_FILTERS: ServerVisual[] = [
 	VISUALS.sleeping,
 	VISUALS.stopped,
 	VISUALS.broken,
+	VISUALS.terminated,
 ]
 
 /** "4 vCPU, 8 GB RAM, 75 GB Disk" from the mirror's raw size fields. */

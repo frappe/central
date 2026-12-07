@@ -128,3 +128,84 @@ class TestGatewayRoster(GatewayCurrencyTestCase):
 
 		self.assertEqual(gw.adapter_key, "Stripe")
 		self.assertEqual(frappe.db.get_value("Payment Gateway", "Stripe", "adapter_key"), "Stripe")
+
+
+class TestRazorpayIsAnInrRail(GatewayCurrencyTestCase):
+	"""Razorpay keeps a USD row only to settle PayPal "Via Razorpay". It never routes a USD team."""
+
+	def setUp(self):
+		super().setUp()
+		configure_gateway("Stripe", [("USD", 1), ("INR", 1)], is_enabled=1)
+		configure_gateway("Razorpay", [("INR", 0), ("USD", 0)], is_enabled=1)
+
+	def test_razorpay_routes_only_inr(self):
+		from central.billing.api.dashboard._shared import _add_method_gateway, _enabled_gateway_for_currency
+
+		cases = {("INR", "Razorpay"): "Razorpay", ("USD", "Razorpay"): None, ("USD", "Stripe"): "Stripe"}
+		for (currency, adapter_key), expected in cases.items():
+			with self.subTest(currency=currency, adapter_key=adapter_key):
+				self.assertEqual(_enabled_gateway_for_currency(currency, adapter_key), expected)
+
+		self.assertEqual(_add_method_gateway("USD").name, "Stripe")
+
+	def test_a_usd_team_cannot_name_razorpay_but_paypal_still_settles_on_it(self):
+		"""The rail check reads the stored row, so a case variant of the name is refused too."""
+		import inspect
+		from unittest.mock import MagicMock, patch
+
+		from central.billing.api import billing_api, dashboard
+		from central.billing.api.dashboard.invoices import _top_up_gateway
+		from central.billing.tests.test_paypal_adapter import make_paypal_gateway
+		from central.billing.tests.utils import complete_billing_profile, ensure_team
+
+		team = ensure_team("team-usd-rail")
+		complete_billing_profile(team, currency="USD")
+		frappe.local.pilot_credential = frappe._dict(team=team)
+		validated = frappe.utils.now_datetime()
+		frappe.db.set_value(
+			"Payment Gateway", {"name": ("in", ADAPTERS)}, "credentials_validated_at", validated
+		)
+		get_adapter = self.enterContext(patch("central.billing.gateways.registry.get_adapter", MagicMock()))
+		endpoints = {
+			"initiate_card_setup": lambda gw: dashboard.initiate_card_setup(team=team, gateway=gw),
+			"setup_payment_method_order": lambda gw: dashboard.setup_payment_method_order(
+				team=team, gateway=gw
+			),
+			"create_topup_order": lambda gw: dashboard.create_topup_order(team=team, amount=10, gateway=gw),
+			"hosted add": lambda gw: inspect.unwrap(billing_api.add_payment_method)(gateway=gw),
+		}
+		for endpoint, call in endpoints.items():
+			for gateway in ("Razorpay", "razorpay"):
+				with (
+					self.subTest(endpoint=endpoint, gateway=gateway),
+					self.assertRaises(frappe.ValidationError),
+				):
+					call(gateway)
+		get_adapter.assert_not_called()
+
+		offered = [option["adapter_key"] for option in inspect.unwrap(billing_api.get_payment_gateways)()]
+		self.assertEqual(offered, ["Stripe"])
+		make_paypal_gateway([("USD", 0)], paypal_settlement_mode="Via Razorpay")
+		self.assertEqual(_top_up_gateway("USD", None, "paypal", None), ("Razorpay", True))
+
+	def test_razorpay_cannot_be_the_default_outside_inr(self):
+		with self.assertRaises(frappe.ValidationError):
+			configure_gateway("Razorpay", [("USD", 1)], is_enabled=1)
+
+
+class TestRazorpayBecomesTheInrDefault(GatewayCurrencyTestCase):
+	"""The patch of ADR 0029, run on the gateway setup production had before it."""
+
+	def test_patch_moves_the_inr_default_and_keeps_the_stripe_inr_row(self):
+		from central.patches.v0_0 import make_razorpay_the_inr_default_gateway
+
+		validated = {"is_enabled": 1, "credentials_validated_at": frappe.utils.now_datetime()}
+		configure_gateway("Stripe", [("INR", 1), ("USD", 1)], **validated)
+		configure_gateway("Razorpay", [("INR", 0), ("USD", 0)], **validated)
+
+		make_razorpay_the_inr_default_gateway.execute()
+
+		# The INR default is Razorpay, so an INR invoice paid by hand opens a Razorpay order.
+		self.assertEqual(resolve_gateway_for_currency("INR"), "Razorpay")
+		self.assertEqual(resolve_gateway_for_currency("USD"), "Stripe")
+		self.assertTrue(frappe.db.exists("Payment Gateway Currency", {"parent": "Stripe", "currency": "INR"}))

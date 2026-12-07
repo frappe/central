@@ -21,11 +21,20 @@ import {
 	reportError,
 	successToast,
 } from '@/lib/feedback'
-import type { StorageBucket } from '@/types/storage'
+import type { BucketSource } from '@/types/storage'
+
+interface EmptyCopy {
+	title: string
+	description: string
+}
 
 interface Props {
-	bucket: StorageBucket
+	source: BucketSource
 	canManage: boolean
+	/** Replaces the empty-folder copy at the top of the bucket. */
+	emptyState?: EmptyCopy
+	/** Shown when the source has no bucket at all. */
+	missingState?: EmptyCopy
 }
 
 interface Upload {
@@ -51,6 +60,7 @@ const {
 	objects,
 	folders,
 	page,
+	hasBucket,
 	hasNext,
 	loading,
 	error,
@@ -88,16 +98,17 @@ let clearSelection = (): void => {}
 const query = ref(createListViewQuery({ pageSize: PAGE_SIZE }))
 const searchPrefix = computed(() => prefix.value + query.value.search.trim())
 
+const sourceKey = computed(() => JSON.stringify(props.source.params))
+const canUpload = computed(() => props.canManage && !!props.source.uploadUrl)
+
 watch(
-	[() => props.bucket.name, prefix],
+	[sourceKey, prefix],
 	() => (query.value = createListViewQuery({ pageSize: PAGE_SIZE })),
 )
 
-watch(
-	[() => props.bucket.name, searchPrefix],
-	([name, path]) => load(name, path),
-	{ immediate: true },
-)
+watch([sourceKey, searchPrefix], ([, path]) => load(props.source, path), {
+	immediate: true,
+})
 
 const crumbs = computed(() => {
 	const parts = prefix.value.split('/').filter(Boolean)
@@ -114,12 +125,17 @@ const searchPlaceholder = computed(() =>
 		: 'Search by name',
 )
 
-const emptyState = computed(() => ({
-	title: prefix.value ? 'This folder is empty' : 'No files yet',
-	description: props.canManage
-		? 'Upload files here, or with any S3 client using the details under Settings.'
-		: 'Files uploaded to this bucket show here.',
-}))
+const emptyState = computed(() => {
+	if (!hasBucket.value && props.missingState) return props.missingState
+	if (!prefix.value && props.emptyState) return props.emptyState
+
+	return {
+		title: prefix.value ? 'This folder is empty' : 'No files yet',
+		description: canUpload.value
+			? 'Upload files here, or with any S3 client using the details under Settings.'
+			: 'Files uploaded to this bucket show here.',
+	}
+})
 
 const folderRows = computed<FileRow[]>(() =>
 	folders.value.map((folder) => ({
@@ -158,7 +174,7 @@ const download = async (key: string): Promise<void> => {
 	downloading.value = key
 
 	try {
-		window.open(await getDownloadUrl(props.bucket.name, key), '_blank')
+		window.open(await getDownloadUrl(props.source, key), '_blank')
 	} catch (failure) {
 		reportError(
 			getErrorMessage(failure, "The download link couldn't be created."),
@@ -186,7 +202,7 @@ const uploadOne = async (file: File): Promise<void> => {
 
 	try {
 		await upload(
-			props.bucket.name,
+			props.source,
 			row.key,
 			file,
 			(fraction) => (row.progress = fraction),
@@ -209,7 +225,7 @@ const startUploads = async (event: Event): Promise<void> => {
 	input.value = ''
 
 	await Promise.all(files.map(uploadOne))
-	retry(props.bucket.name, searchPrefix.value)
+	retry(props.source, searchPrefix.value)
 }
 
 const dismissUpload = (entry: Upload): void => {
@@ -240,14 +256,14 @@ const confirmDelete = async (rows: FileRow[]): Promise<void> => {
 
 	try {
 		const deleted = await remove(
-			props.bucket.name,
+			props.source,
 			rows.filter((row) => !row.isFolder).map((row) => row.id),
 			rows.filter((row) => row.isFolder).map((row) => row.id),
 		)
 		deleteTarget.value = null
 		clearSelection()
 		successToast(`Deleted ${deleted} ${deleted === 1 ? 'object' : 'objects'}`)
-		retry(props.bucket.name, searchPrefix.value)
+		retry(props.source, searchPrefix.value)
 	} catch (failure) {
 		deleteError.value = getErrorMessage(
 			failure,
@@ -353,9 +369,9 @@ const confirmDelete = async (rows: FileRow[]): Promise<void> => {
 			:show-count="false"
 			:search-placeholder="searchPlaceholder"
 			:empty-state="emptyState"
-			@retry="retry(bucket.name, searchPrefix)"
+			@retry="retry(source, searchPrefix)"
 		>
-			<template v-if="canManage" #toolbar>
+			<template v-if="canUpload" #toolbar>
 				<Button
 					variant="solid"
 					icon-left="lucide-upload"
@@ -440,14 +456,14 @@ const confirmDelete = async (rows: FileRow[]): Promise<void> => {
 					icon="lucide-chevron-left"
 					label="Previous page"
 					:disabled="page === 0 || loading"
-					@click="previous(bucket.name, searchPrefix)"
+					@click="previous(source, searchPrefix)"
 				/>
 
 				<Button
 					icon="lucide-chevron-right"
 					label="Next page"
 					:disabled="!hasNext || loading"
-					@click="next(bucket.name, searchPrefix)"
+					@click="next(source, searchPrefix)"
 				/>
 			</div>
 		</footer>

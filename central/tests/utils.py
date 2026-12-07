@@ -77,3 +77,9 @@ def central_limit(fieldname: str, value: int):
 	finally:
 		frappe.db.set_single_value("Central Settings", fieldname, previous)
 		frappe.clear_document_cache("Central Settings", "Central Settings")
+
+
+def set_helpdesk_caller(test, user: str) -> None:
+	"""Name the user Helpdesk calls Central as, until the test ends."""
+	frappe.db.set_single_value("Central Settings", "helpdesk_caller", user)
+	test.addCleanup(frappe.db.set_single_value, "Central Settings", "helpdesk_caller", None)

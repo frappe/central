@@ -25,6 +25,8 @@ class MetalServer(Document):
 			MetalServerIncident,
 		)
 
+		asset_classification: DF.Literal["Restricted", "Confidential", "Internal", "Public"]
+		asset_owner: DF.Link
 		atlas_host_id: DF.Data | None
 		bmc_password: DF.Password | None
 		bmc_url: DF.Data | None

@@ -244,6 +244,9 @@ def _create_payload(request) -> dict:
 		payload["public_ipv6"] = "auto"
 	if request.is_free_trial:
 		payload.update(settings.get_trial_cpu_burst(configuration.cpu_millicores))
+	elif configuration.plan and frappe.get_cached_value("Plan", configuration.plan, "burst_vcpus"):
+		plan = frappe.get_cached_doc("Plan", configuration.plan)
+		payload.update(cpu_millicores=plan.server_cpu_millicores, **plan.get_cpu_burst())
 	if configuration.image_tags.get("purpose") == "pilot":
 		payload["metadata"].update(get_bootstrap_metadata(request))
 
@@ -341,7 +344,7 @@ def process_resize(action) -> None:
 		if not first_dispatch:
 			servers.observe_server(server)
 		if _needs_resize(server, target, configuration):
-			servers.resize_server(server, target)
+			servers.resize_server(server, target, configuration.plan)
 		if not _matches_shape(server, target):
 			raise AtlasConnectionError(_("Atlas did not report the requested server size."))
 	except AtlasRejected as error:

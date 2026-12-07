@@ -24,7 +24,7 @@ test('An ended trial shows the deletion date', async ({ page, trials }) => {
 
 	const dialog = page.getByRole('dialog')
 	await expect(dialog.getByText('Your free trial has ended')).toBeVisible()
-	await expect(dialog.getByText(/This site is stopped\. Choose a plan and add a payment method before .+ to keep it\./)).toBeVisible()
+	await expect(dialog.getByText(/This site is closed\. Choose a plan and add a payment method before .+ to keep it\./)).toBeVisible()
 })
 
 test('A payment method during the trial opens the plans', async ({ page, trials }) => {
