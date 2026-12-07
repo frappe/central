@@ -164,3 +164,5 @@ central.patches.v0_0.mark_derived_usage_corrections
 central.patches.v0_0.seed_own_naming_series
 # Cargo signs bucket requests: delete the bucket secrets Central kept on each Team Service.
 central.patches.v0_0.remove_bucket_secrets
+# Mandate setups whose ₹1 authorisation Razorpay refused to refund get its payment id back, so the hourly job refunds it.
+central.patches.v0_0.record_unrefunded_mandate_authorisations
