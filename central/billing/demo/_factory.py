@@ -166,6 +166,7 @@ _PLAN_BY_KEY: dict[str, str] = {}
 # Two bare metal machines per demo region, so the unit economics reports have a cost to split.
 DEMO_METAL = {
 	"vendor": "demo-metal",
+	"asset_owner": "Administrator",
 	"cost_per_month_inr": 50000,
 	"vcpus": 128,
 	"memory_gib": 512,
