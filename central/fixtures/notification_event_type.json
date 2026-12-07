@@ -880,5 +880,41 @@
   "severity": "Info",
   "is_critical": 0,
   "reportable_by": "None"
+ },
+ {
+  "action_label": "Review request",
+  "action_route": "/partner",
+  "category": "Team",
+  "create_in_app": 1,
+  "direct_recipients": null,
+  "docstatus": 0,
+  "doctype": "Notification Event Type",
+  "event_type": "partner_request_created",
+  "in_app_body": "{{ partner_name }} asks for {{ 'a budget' if request_type == 'Budget' else 'Developer access' }} on {{ customer_name }}.\n\nReason: {{ message }}",
+  "in_app_title": "Your partner sent a request",
+  "is_critical": 0,
+  "modified": "2026-12-03 00:00:00",
+  "name": "partner_request_created",
+  "reportable_by": "None",
+  "required_cap": "team:manage_partners",
+  "severity": "Info"
+ },
+ {
+  "action_label": "Open customers",
+  "action_route": "/customers",
+  "category": "Team",
+  "create_in_app": 1,
+  "direct_recipients": null,
+  "docstatus": 0,
+  "doctype": "Notification Event Type",
+  "event_type": "partner_request_answered",
+  "in_app_body": "{{ customer_name }} {{ status | lower }} your request for {{ 'a budget' if request_type == 'Budget' else 'Developer access' }}.",
+  "in_app_title": "A customer answered your request",
+  "is_critical": 0,
+  "modified": "2026-12-03 00:00:00",
+  "name": "partner_request_answered",
+  "reportable_by": "None",
+  "required_cap": "team:manage_partners",
+  "severity": "Info"
  }
 ]

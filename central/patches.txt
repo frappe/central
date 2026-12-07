@@ -112,3 +112,5 @@ central.patches.v0_0.mark_old_setups_released
 central.patches.v0_0.flag_upi_mandates_below_the_gst_ceiling
 # Partner links made before links had a role get Viewer, the role a new link starts with.
 central.patches.v0_0.set_partner_link_role
+# Servers partner staff created before servers recorded their partner count toward its budget.
+central.patches.v0_0.set_subscription_partner_team

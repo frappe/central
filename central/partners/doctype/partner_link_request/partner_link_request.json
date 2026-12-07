@@ -1,0 +1,209 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:PLREQ-{#####}",
+ "creation": "2026-12-03 00:56:37.424540",
+ "description": "A partner asks its customer for Developer access or a budget. Only the customer answers it.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "partner_link",
+  "customer_team",
+  "partner_team",
+  "column_break_identity",
+  "request_type",
+  "status",
+  "amount",
+  "reason",
+  "request_section",
+  "requested_by",
+  "column_break_request",
+  "requested_on",
+  "answer_section",
+  "answered_by",
+  "approved_amount",
+  "column_break_answer",
+  "answered_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "partner_link",
+   "fieldtype": "Link",
+   "label": "Partner Link",
+   "options": "Partner Link",
+   "reqd": 1,
+   "set_only_once": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "customer_team",
+   "fieldtype": "Link",
+   "label": "Customer Team",
+   "options": "Team",
+   "fetch_from": "partner_link.customer_team",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "partner_team",
+   "fieldtype": "Link",
+   "label": "Partner Team",
+   "options": "Team",
+   "fetch_from": "partner_link.partner_team",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "column_break_identity",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "request_type",
+   "fieldtype": "Select",
+   "label": "Request Type",
+   "options": "Developer Access\nBudget",
+   "reqd": 1,
+   "set_only_once": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Open\nApproved\nDeclined\nWithdrawn",
+   "default": "Open",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount Asked",
+   "description": "For a budget: the monthly limit the partner asks for, before tax.",
+   "depends_on": "eval:doc.request_type == 'Budget'",
+   "non_negative": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "description": "Why the partner needs it. The customer reads it before it answers.",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "request_section",
+   "fieldtype": "Section Break",
+   "label": "Request"
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Link",
+   "label": "Requested By",
+   "options": "User",
+   "read_only": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "column_break_request",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "requested_on",
+   "fieldtype": "Datetime",
+   "label": "Requested On",
+   "read_only": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "answer_section",
+   "fieldtype": "Section Break",
+   "label": "Answer",
+   "depends_on": "eval:doc.status != 'Open'"
+  },
+  {
+   "fieldname": "answered_by",
+   "fieldtype": "Link",
+   "label": "Answered By",
+   "options": "User",
+   "read_only": 1,
+   "description": "Empty when Central withdrew the request."
+  },
+  {
+   "fieldname": "approved_amount",
+   "fieldtype": "Currency",
+   "label": "Approved Amount",
+   "description": "For an approved budget: the monthly limit the customer set. It can differ from the amount asked.",
+   "depends_on": "eval:doc.request_type == 'Budget'",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_answer",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "answered_on",
+   "fieldtype": "Datetime",
+   "label": "Answered On",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-04 00:35:01.368441",
+ "modified_by": "Administrator",
+ "module": "Partners",
+ "name": "Partner Link Request",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Central User",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Staff Viewer"
+  }
+ ],
+ "search_fields": "customer_team,partner_team,request_type",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [
+  {
+   "color": "Orange",
+   "title": "Open"
+  },
+  {
+   "color": "Green",
+   "title": "Approved"
+  },
+  {
+   "color": "Red",
+   "title": "Declined"
+  },
+  {
+   "color": "Gray",
+   "title": "Withdrawn"
+  }
+ ],
+ "title_field": "customer_team",
+ "track_changes": 1
+}

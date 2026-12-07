@@ -62,6 +62,11 @@ export const API = {
 	endPartnerLink: 'central.api.partners.end_partner_link',
 	setPartnerRole: 'central.api.partners.set_partner_role',
 	setPartnerPayer: 'central.api.partners.set_partner_payer',
+	setPartnerSpendingLimit: 'central.api.partners.set_partner_spending_limit',
+	requestPartnerChange: 'central.api.partners.request_partner_change',
+	answerPartnerRequest: 'central.api.partners.answer_partner_request',
+	getPartnerRequests: 'central.api.partners.get_partner_requests',
+	getCustomerSummary: 'central.api.partners.get_customer_summary',
 
 	registry: 'central.api.servers.registry',
 	listInstances: 'central.api.servers.list_instances',
