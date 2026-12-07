@@ -177,9 +177,9 @@ def release_late_setup(payment_method: str) -> None:
 		return  # The setup order captures it by itself; the next try refunds the capture.
 
 	if payment.get("status") == "captured":
-		from central.billing.payments import mandates
+		from central.billing.payments import mandate_refunds
 
-		mandates.refund_authorisation(method, payment["id"], frappe.utils.flt(payment.get("amount")) / 100)
+		mandate_refunds.refund_authorisation(method, payment)
 	if saved.get("payment_method"):
 		_remove_saved_method(method, adapter, saved["payment_method"], saved.get("customer"))
 	frappe.db.set_value(

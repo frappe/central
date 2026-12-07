@@ -369,6 +369,7 @@ scheduler_events = {
 		"central.billing.payments.webhooks.retry_failed_webhooks",
 		"central.billing.payments.setup_expiry.expire_unfinished_setups",
 		"central.billing.payments.setup_expiry.retry_unfinished_releases",
+		"central.billing.payments.mandate_refunds.refund_owed_authorisations",
 		"central.billing.platform.alerts.run_operator_alerts",
 		"central.signups.alerts.alert_failed_signups",
 		"central.notification.digest.send_due_digests",

@@ -15,7 +15,7 @@ import frappe
 from frappe import _
 
 from central.billing.doctype.billing_profile.billing_profile import normalize_phone, usable_phone
-from central.billing.payments import payments, setup_lockout
+from central.billing.payments import mandate_refunds, payments, setup_lockout
 from central.billing.payments.decline import ORDER_MISMATCH, PAYMENT_NOT_AUTHORISED, SIGNATURE_INVALID
 from central.billing.revenue import tax
 from central.billing.states import transition
@@ -360,7 +360,7 @@ def _settle_late_proof(method, payment: dict) -> None:
 
 	if method.status == "Active" and method.gateway_method_id == payment.get("token_id"):
 		if is_proven_setup_payment(method, payment):
-			_queue_authorisation_refund(method, payment)
+			mandate_refunds.queue_authorisation_refund(method, payment)
 		return
 	setup_expiry.queue_late_release(method)
 
@@ -418,6 +418,7 @@ def _notes_team(payment: dict) -> str | None:
 def _activate_mandate(method, adapter, payment: dict, actor: str):
 	"""Make the mandate Active on its token and refund the authorisation payment."""
 	method.gateway_method_id = payment["token_id"]
+	method.authorisation_payment_id = payment["id"]
 	method.display_label = _mandate_label(method, payment)
 	method.set_instrument_fingerprint(adapter.read_instrument_fingerprint(payment))
 	transition(method, "Active", actor=actor)
@@ -432,7 +433,7 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	_fill_profile_contact(method.team, payment)
 
 	payments.densify_priorities(method.team)  # slot the new method into the fallback order
-	_queue_authorisation_refund(method, payment)
+	mandate_refunds.queue_authorisation_refund(method, payment)
 	method.reload()
 	return method
 
@@ -461,57 +462,6 @@ def _missing_contact(profile, payment: dict) -> dict:
 	if phone:
 		missing["phone"] = phone
 	return missing
-
-
-def _queue_authorisation_refund(method, payment: dict) -> None:
-	"""Queue the refund of the authorisation payment. It registers the mandate and pays no bill."""
-	if payment.get("status") != "captured":
-		return
-
-	# A savepoint rollback in jobs.each_isolated does not drop a job queued after commit.
-	# That is safe: the ₹1 is owed back whatever happens to the row, and the key is idempotent.
-	frappe.enqueue(
-		"central.billing.payments.mandates.refund_authorisation_payment",
-		payment_method=method.name,
-		payment_id=payment["id"],
-		amount=frappe.utils.flt(payment.get("amount")) / 100,
-		job_id=f"mandate-authorisation-refund::{payment['id']}",
-		deduplicate=True,
-		enqueue_after_commit=True,
-	)
-
-
-def refund_authorisation_payment(payment_method: str, payment_id: str, amount: float) -> None:
-	"""Refund the authorisation payment that registered a mandate.
-
-	1. The refund is keyed on the payment, so a retried job never refunds twice.
-	2. A failure leaves a comment on the method for an operator and fails the job.
-	   The mandate stays active either way.
-	"""
-	method = frappe.get_doc("Payment Method", payment_method)
-	try:
-		refund_authorisation(method, payment_id, amount)
-	except Exception as error:
-		method.add_comment(
-			"Comment", f"Authorisation payment {payment_id} ({amount} INR) was not refunded: {error}"
-		)
-		# The job's own rollback would drop the comment the operator needs.
-		frappe.db.commit()
-		raise
-
-
-def refund_authorisation(method, payment_id: str, amount: float) -> None:
-	"""Refund an authorisation payment, or raise. Keyed on the payment, so a repeat
-	returns the first refund instead of making a second one."""
-	result = _adapter(method.gateway).refund(
-		frappe._dict(gateway_transaction_id=payment_id),
-		amount,
-		reason="Mandate authorisation",
-		idempotency_key=f"mandate-authorisation-{payment_id}",
-	)
-	if not result.success:
-		# nosemgrep: central-untranslated-exception -- an operator reads it in the comment or the Error Log
-		raise frappe.ValidationError(f"Gateway refund status: {result.status}")
 
 
 def _is_mandate_payment(method, payment: dict) -> bool:

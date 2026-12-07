@@ -625,6 +625,7 @@ class RazorpaySetupBase(SetupExpiryTestBase):
 		make_razorpay_gateway()
 		self.adapter = MagicMock()
 		self.adapter.read_instrument_fingerprint.return_value = None
+		self.adapter.get_payment.return_value = setup_payment()
 		self.enterContext(patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter))
 		self.enterContext(patch("frappe.enqueue", side_effect=self.enqueue))
 
