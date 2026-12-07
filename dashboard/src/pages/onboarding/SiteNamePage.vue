@@ -7,6 +7,7 @@ import AuthErrorMessage from '@/components/auth/AuthErrorMessage.vue'
 import AuthShell from '@/components/auth/AuthShell.vue'
 import ProductLogo from '@/components/auth/ProductLogo.vue'
 import SignedInAs from '@/components/auth/SignedInAs.vue'
+import ConnectorSitePicker from '@/components/onboarding/ConnectorSitePicker.vue'
 import OpenTrialCard from '@/components/onboarding/OpenTrialCard.vue'
 import { useOpenTrial } from '@/composables/useOpenTrial'
 import { useProduct } from '@/composables/useProduct'
@@ -18,6 +19,7 @@ import {
 	getFrappe,
 	methodUrl,
 	postFrappe,
+	queryString,
 } from '@/lib/auth'
 import { carriedQuery } from '@/lib/authRedirect'
 
@@ -47,6 +49,9 @@ const { activeTeamLabel } = useSession()
 const isFreeTrial = ref(true)
 // The page could not start: there is nothing to retry here, so it offers the console.
 const loadError = ref('')
+// An AI app's connector picks one of the team's sites; a team without one gets a new site instead.
+const returnTo = queryString(route.query.return_to)
+const hasNoConnectorSite = ref(false)
 const provisioning = {
 	path: '/onboarding/provisioning',
 	query: carriedQuery(route.query),
@@ -239,6 +244,12 @@ async function createSite() {
 				:route="{ path: '/servers' }"
 			/>
 		</template>
+		<ConnectorSitePicker
+			v-else-if="returnTo && !hasNoConnectorSite"
+			:product="productKey"
+			:return-to="returnTo"
+			@empty="hasNoConnectorSite = true"
+		/>
 		<template v-else-if="!isFreeTrial">
 			<h1 class="flex items-center gap-2 text-2xl-semibold text-ink-gray-9">
 				<ProductLogo />
