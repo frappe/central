@@ -5,7 +5,7 @@ description: Manage your team's servers, snapshots and keys from a script or ano
 
 # Use the API
 
-You can manage your team from a script or from another app. The API covers servers, images, snapshots, firewall rules, SSH keys, WireGuard devices and activity.
+You can manage your team from a script or from another app. The API covers servers, images, snapshots, firewall rules, SSH keys and activity.
 
 ## Open the API reference
 
@@ -81,7 +81,7 @@ Read the action again with `central.api.servers.action_status`, with `name` set 
 | --- | --- |
 | `Queued`, `Dispatching`, `Sent`, `In Progress`, `Uncertain` | The action is not finished. Read it again in a few seconds. |
 | `Succeeded` | The action is done. |
-| `Failed`, `Timed Out` | The action stopped. `error` tells you why. Some failed actions can run again with `central.api.servers.retry_action`. |
+| `Failed`, `Timed Out` | The action stopped. `error` tells you why. Open the server in the console to try a failed action again. |
 
 ## Errors
 
