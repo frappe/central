@@ -196,8 +196,8 @@ def set_rescue_mode(server: VirtualMachine, enabled: bool) -> None:
 
 
 def resize_server(server: VirtualMachine, shape: dict, plan: str | None = None) -> None:
-	"""Apply a new size on Atlas, then start the server. Safe to repeat: every call sets
-	absolute values. A CPU or memory change stops the server first; a disk-only grow does not.
+	"""Apply a new size on Atlas, start the server, then set CPU burst. Safe to repeat: every call
+	sets absolute values. A CPU or memory change stops the server first; a disk-only grow does not.
 	Sleep stays as the owner set it, and ends when the server leaves its trial plan. Deep sleep
 	and coma go off when the new size is too large. CPU burst follows the target `plan`."""
 	from central.billing.catalog.trials import is_trial_plan
@@ -261,10 +261,12 @@ def resize_server(server: VirtualMachine, shape: dict, plan: str | None = None) 
 
 		client.update_disk(server.atlas_vm_id, disk_mib)
 
+	# Atlas refuses any change while a resize moves the VM to another host. The start waits out
+	# that move, and a refused burst then leaves the server running on its new size.
+	wait_for_power_state(client, server.atlas_vm_id, "start", "running")
 	if burst or is_burstable:
 		client.set_compute_settings(server.atlas_vm_id, burst or BURST_OFF_SETTINGS)
 
-	wait_for_power_state(client, server.atlas_vm_id, "start", "running")
 	observe_server(server, plan)
 
 
