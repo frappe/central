@@ -280,7 +280,7 @@ iam.resolve_user_grants               keeps only the key's team and the key's ca
 
 Frappe checks the token. Central only narrows the request, so `can()`, the list query conditions and `is_active_team_member` all see the key's limits. The result is the intersection of the key's scopes and the user's role. An API key never carries the operator bypass.
 
-The controller checks the scopes, the team and the expiry limit, so a key inserted through `/api/resource` gets the same rules as one made in Settings. Only the create rate limit is on the route. A key never holds `server:console`, so it cannot open an Administrator session on a bench. A key reaches only `KEY_METHODS`: the public API in `PUBLIC_API` ([API](API.md)), without the Teams group and `update_profile`. Team members, roles, invitations, billing, the console's own flows and the key endpoints stay out, so a leaked key cannot widen itself or create another key.
+The controller checks the scopes, the team and the expiry limit, so a key inserted through `/api/resource` gets the same rules as one made in Settings. Only the create rate limit is on the route. A key never holds `server:console`, so it cannot open an Administrator session on a bench. A key reaches only `@public_api` endpoints ([API](API.md)); `api_key.authenticate` refuses every other method, and resolves only paths under `central.api.`. `identity.my_teams` lists only the key's team. Team members, roles, invitations, billing, the console's own flows and the key endpoints stay out, so a leaked key cannot widen itself or create another key.
 
 ## Console Login
 

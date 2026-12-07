@@ -10,7 +10,6 @@ from frappe import _
 from central.iam import (
 	can,
 	can_on_any_server,
-	get_request_api_key,
 	has_team_console_access,
 	resolve_team,
 	user_has_operator_bypass,
@@ -43,6 +42,13 @@ def _resolve_team_call(
 	return bound
 
 
+def public_api(func: Callable) -> Callable:
+	"""Opt an endpoint into the public API: the API reference lists it and an API key may call it.
+	Place it right under `@frappe.whitelist`."""
+	func.is_public_api = True
+	return func
+
+
 def require_team_member(func: Callable) -> Callable:
 	"""Gate a team-scoped read on active membership of the `team` argument; operators bypass.
 	A Support Operator in a support session on the team passes too."""
@@ -57,7 +63,7 @@ def require_support_team_member(func: Callable) -> Callable:
 	2. The caller must be a member of the Active or Suspended team, or a Support Operator in a
 	   support session on it.
 	3. In an Active team the caller also needs `support:view`, which only a team-wide grant
-	   carries. An API Key cannot reach support on a suspended team. A suspended team holds no grants, and its members keep support to learn why it was suspended."""
+	   carries. A suspended team holds no grants, and its members keep support to learn why it was suspended."""
 
 	@functools.wraps(func)
 	def wrapper(*args, **kwargs):
@@ -68,8 +74,7 @@ def require_support_team_member(func: Callable) -> Callable:
 			if not has_team_console_access(user, team, statuses):
 				frappe.throw(_("You are not a member of this team."), frappe.PermissionError)
 			is_active = frappe.db.get_value("Team", team, "status") == "Active"
-			# A suspended team holds no grants, so an API Key without the scope is refused there too.
-			if (is_active or get_request_api_key(user)) and not can(user, team, "support:view"):
+			if is_active and not can(user, team, "support:view"):
 				frappe.throw(_("You do not have access to support for this team."), frappe.PermissionError)
 
 		return func(*bound.args, **bound.kwargs)

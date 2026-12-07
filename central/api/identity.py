@@ -18,6 +18,7 @@ from central.api.models.teams import (
 )
 from central.iam import (
 	get_all_capabilities,
+	get_request_api_key,
 	has_support_session,
 	resolve_user_grants,
 	user_has_operator_bypass,
@@ -25,9 +26,11 @@ from central.iam import (
 from central.identity.account_deletion import OPEN_STATUSES, get_open_request, get_owned_teams
 from central.identity.doctype.api_key.api_key import EXPIRY_DAYS, get_expiry
 from central.identity.doctype.api_key.api_key import SCOPES as API_KEY_SCOPES
+from central.utils.guards import public_api
 
 
 @frappe.whitelist(methods=["GET"])
+@public_api
 def my_capabilities(team: str | None = None) -> list[str]:
 	"""The capabilities the session user holds on a team, or on any team when none is given.
 	A server capability is listed when the user holds it on any server; each server row
@@ -43,7 +46,14 @@ def my_capabilities(team: str | None = None) -> list[str]:
 	return sorted({cap for grant in team_grants for cap in grant.get("caps", [])})
 
 
+def _key_team_rows(rows: list, user: str) -> list:
+	"""A key acts on one team, so it must not reveal the user's other teams."""
+	key = get_request_api_key(user)
+	return [row for row in rows if row.name == key.team] if key else rows
+
+
 @frappe.whitelist(methods=["GET"])
+@public_api
 def my_teams(view_as: str | None = None) -> list[TeamSummary]:
 	"""Teams the signed-in user can switch between in the console — the teams they
 	are an active member of, each with a display label, the owner email, the
@@ -81,6 +91,8 @@ def my_teams(view_as: str | None = None) -> list[TeamSummary]:
 		)
 		.orderby(team.team_name)
 	).run(as_dict=True)
+
+	rows = _key_team_rows(rows, user)
 
 	# One row per role grant, so a member holding two roles in a team lands here
 	# twice. Fold to one entry per team, keeping the strongest role.

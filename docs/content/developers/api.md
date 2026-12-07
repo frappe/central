@@ -1,11 +1,11 @@
 ---
 title: Use the API
-description: Manage your team's servers, snapshots, keys and support tickets from a script or another app with an API key.
+description: Manage your team's servers, snapshots and keys from a script or another app with an API key.
 ---
 
 # Use the API
 
-You can manage your team from a script or from another app. The API covers servers, images, snapshots, firewall rules, SSH keys, WireGuard devices, team members, activity and support tickets.
+You can manage your team from a script or from another app. The API covers servers, images, snapshots, firewall rules, SSH keys, WireGuard devices and activity.
 
 ## Open the API reference
 
@@ -23,7 +23,7 @@ Open **Settings > Access > API Keys** in the console and click **Add API key**. 
 | --- | --- |
 | Team | The only team the key acts on. |
 | Expiration | 1, 7, 30, 90 or 365 days. |
-| Permissions | **Servers**: Read or Write. **Support**: Write. **Read only** and **Full access** set both at once. |
+| Permissions | **Servers**: Read or Write. |
 
 The key never does more than your role in the team allows. It cannot manage team members, billing or other API keys, and it cannot open a server console.
 
