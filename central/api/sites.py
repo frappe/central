@@ -180,6 +180,30 @@ def login_site(name: str, product: str | None = None, return_to: str | None = No
 
 @frappe.whitelist(methods=["GET"])
 @require_capability(
+	"server:console", _lt("You can't sign in to this team's sites. Ask a team admin to review your access.")
+)
+def connector_sites(team: str | None = None) -> list[dict]:
+	"""The team's live sites the caller may sign in to, for an AI app's connector to pick from."""
+	rows = frappe.get_list(
+		"Site",
+		filters={"team": team, "server.status": ["!=", "Terminated"]},
+		fields=["name", "subdomain", "renamed_at", "server"],
+		order_by="creation desc",
+	)
+	user = frappe.session.user
+	return [connector_site(row) for row in rows if can(user, team, "server:console", server=row.server)]
+
+
+def connector_site(row: frappe._dict) -> dict:
+	"""A site as the picker shows it: its server's title, its address and the region it runs in."""
+	server = frappe.db.get_value("Virtual Machine", row.server, ["title", "region"], as_dict=True)
+	region = frappe.db.get_value("Region", server.region, "display_name") if server.region else None
+	url = Site.get_primary_url(row.name, row.subdomain, row.renamed_at)
+	return {"name": row.name, "title": server.title, "url": url, "region": region or server.region}
+
+
+@frappe.whitelist(methods=["GET"])
+@require_capability(
 	"server:view", _lt("You can't view this team's sites. Ask a team admin to review your access.")
 )
 def onboarding_status(team: str | None = None, product: str | None = None) -> dict:
