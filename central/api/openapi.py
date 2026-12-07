@@ -14,7 +14,6 @@ API_GROUPS = {
 	"snapshots": ("Snapshots", "Server snapshots and their schedules."),
 	"firewall_rulesets": ("Firewall Rulesets", "Team firewall rules and the servers that use them."),
 	"ssh_keys": ("SSH Keys", "Team SSH keys and the servers they reach."),
-	"wireguard": ("WireGuard", "Devices that reach team servers through the regional gateway."),
 	"activity": ("Activity", "What happened on a team and its servers, newest first."),
 }
 

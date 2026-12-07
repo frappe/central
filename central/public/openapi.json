@@ -296,97 +296,6 @@
     ],
     "type": "object"
    },
-   "CreateComposedServerRequest": {
-    "properties": {
-     "app_inputs": {
-      "additionalProperties": {
-       "type": "string"
-      },
-      "type": [
-       "object",
-       "null"
-      ]
-     },
-     "has_public_ipv4": {
-      "type": "boolean"
-     },
-     "has_public_ipv6": {
-      "type": "boolean"
-     },
-     "hostname": {
-      "type": [
-       "string",
-       "null"
-      ]
-     },
-     "image_id": {
-      "type": "string"
-     },
-     "includes": {
-      "items": {
-       "type": "object"
-      },
-      "type": "array"
-     },
-     "is_firewall_enabled": {
-      "type": "boolean"
-     },
-     "offering": {
-      "type": "string"
-     },
-     "region": {
-      "type": "string"
-     },
-     "request_key": {
-      "type": "string"
-     },
-     "snapshot": {
-      "type": [
-       "string",
-       "null"
-      ]
-     },
-     "ssh_key_ids": {
-      "items": {
-       "type": "string"
-      },
-      "type": [
-       "array",
-       "null"
-      ]
-     },
-     "ssh_keys": {
-      "items": {
-       "type": "string"
-      },
-      "type": [
-       "array",
-       "null"
-      ]
-     },
-     "sub_category": {
-      "type": "string"
-     },
-     "team": {
-      "type": "string"
-     },
-     "title": {
-      "type": "string"
-     },
-     "user_data": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "team",
-     "region",
-     "title",
-     "request_key",
-     "includes",
-     "sub_category"
-    ],
-    "type": "object"
-   },
    "CreateServerRequest": {
     "properties": {
      "app_inputs": {
@@ -490,29 +399,6 @@
     ],
     "type": "object"
    },
-   "CreateWireguardDeviceRequest": {
-    "properties": {
-     "public_key": {
-      "type": "string"
-     },
-     "region": {
-      "type": "string"
-     },
-     "team": {
-      "type": "string"
-     },
-     "title": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "team",
-     "region",
-     "title",
-     "public_key"
-    ],
-    "type": "object"
-   },
    "DeleteFirewallRulesetRequest": {
     "properties": {
      "name": {
@@ -582,32 +468,6 @@
     "required": [
      "team",
      "name"
-    ],
-    "type": "object"
-   },
-   "DeleteWireguardDeviceRequest": {
-    "properties": {
-     "name": {
-      "type": "string"
-     },
-     "team": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "team",
-     "name"
-    ],
-    "type": "object"
-   },
-   "DeleteWireguardDeviceResponse": {
-    "properties": {
-     "is_removed": {
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "is_removed"
     ],
     "type": "object"
    },
@@ -1272,17 +1132,6 @@
     },
     "type": "object"
    },
-   "RetryActionRequest": {
-    "properties": {
-     "name": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "name"
-    ],
-    "type": "object"
-   },
    "RotateTeamSshKeyRequest": {
     "properties": {
      "name": {
@@ -1712,26 +1561,6 @@
     ],
     "type": "object"
    },
-   "SetServerWireguardAccessRequest": {
-    "properties": {
-     "enabled": {
-      "type": "boolean"
-     },
-     "resource_id": {
-      "type": [
-       "string",
-       "null"
-      ]
-     },
-     "team": {
-      "type": [
-       "string",
-       "null"
-      ]
-     }
-    },
-    "type": "object"
-   },
    "SetTerminationProtectionRequest": {
     "properties": {
      "enabled": {
@@ -2098,144 +1927,6 @@
       ]
      }
     },
-    "type": "object"
-   },
-   "WireGuardDevice": {
-    "description": "`added_by_name` and `can_delete` come with the device list.",
-    "properties": {
-     "added_by": {
-      "type": "string"
-     },
-     "added_by_name": {
-      "type": [
-       "string",
-       "null"
-      ]
-     },
-     "address": {
-      "type": "string"
-     },
-     "allowed_ips": {
-      "type": "string"
-     },
-     "can_delete": {
-      "type": "boolean"
-     },
-     "creation": {
-      "type": "string"
-     },
-     "endpoint": {
-      "type": "string"
-     },
-     "gateway_public_key": {
-      "type": "string"
-     },
-     "name": {
-      "type": "string"
-     },
-     "public_key": {
-      "type": "string"
-     },
-     "region": {
-      "type": "string"
-     },
-     "status": {
-      "type": "string"
-     },
-     "title": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "added_by",
-     "address",
-     "allowed_ips",
-     "creation",
-     "endpoint",
-     "gateway_public_key",
-     "name",
-     "public_key",
-     "region",
-     "status",
-     "title"
-    ],
-    "type": "object"
-   },
-   "WireGuardDevices": {
-    "properties": {
-     "devices": {
-      "items": {
-       "$ref": "#/components/schemas/WireGuardDevice"
-      },
-      "type": "array"
-     },
-     "regions": {
-      "items": {
-       "$ref": "#/components/schemas/WireGuardRegion"
-      },
-      "type": "array"
-     },
-     "servers": {
-      "items": {
-       "$ref": "#/components/schemas/WireGuardServer"
-      },
-      "type": "array"
-     }
-    },
-    "required": [
-     "devices",
-     "regions",
-     "servers"
-    ],
-    "type": "object"
-   },
-   "WireGuardRegion": {
-    "properties": {
-     "display_name": {
-      "type": "string"
-     },
-     "name": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "display_name",
-     "name"
-    ],
-    "type": "object"
-   },
-   "WireGuardServer": {
-    "properties": {
-     "has_wireguard_access": {
-      "type": "boolean"
-     },
-     "ipv6_address": {
-      "type": [
-       "string",
-       "null"
-      ]
-     },
-     "is_blocked_by_firewall": {
-      "type": "boolean"
-     },
-     "region": {
-      "type": "string"
-     },
-     "resource_id": {
-      "type": "string"
-     },
-     "title": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "has_wireguard_access",
-     "ipv6_address",
-     "is_blocked_by_firewall",
-     "region",
-     "resource_id",
-     "title"
-    ],
     "type": "object"
    }
   },
@@ -3112,52 +2803,6 @@
     ]
    }
   },
-  "/api/method/central.api.servers.create_composed_server": {
-   "post": {
-    "deprecated": false,
-    "description": "Create a custom-sized server from an image, or restore one from a `snapshot`.\n\nChanges data.",
-    "operationId": "servers.create_composed_server",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/CreateComposedServerRequest"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "message": {
-           "$ref": "#/components/schemas/ActionStatus"
-          }
-         },
-         "required": [
-          "message"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "401": {
-      "description": "Missing or invalid API key"
-     },
-     "403": {
-      "description": "The token user lacks the capability"
-     }
-    },
-    "summary": "Create composed server",
-    "tags": [
-     "Servers"
-    ]
-   }
-  },
   "/api/method/central.api.servers.create_server": {
    "post": {
     "deprecated": false,
@@ -3445,52 +3090,6 @@
     ]
    }
   },
-  "/api/method/central.api.servers.retry_action": {
-   "post": {
-    "deprecated": false,
-    "description": "Send a failed creation again on its own record. Gated on `server:create`.\n\nChanges data.",
-    "operationId": "servers.retry_action",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/RetryActionRequest"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "message": {
-           "$ref": "#/components/schemas/ActionStatus"
-          }
-         },
-         "required": [
-          "message"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "401": {
-      "description": "Missing or invalid API key"
-     },
-     "403": {
-      "description": "The token user lacks the capability"
-     }
-    },
-    "summary": "Retry action",
-    "tags": [
-     "Servers"
-    ]
-   }
-  },
   "/api/method/central.api.servers.server_metrics": {
    "get": {
     "deprecated": false,
@@ -3715,37 +3314,6 @@
      }
     },
     "summary": "Set server public ip",
-    "tags": [
-     "Servers"
-    ]
-   }
-  },
-  "/api/method/central.api.servers.set_server_wireguard_access": {
-   "post": {
-    "deprecated": false,
-    "description": "Turn WireGuard device access on or off. Gated on `server:network`.\n\nChanges data.",
-    "operationId": "servers.set_server_wireguard_access",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/SetServerWireguardAccessRequest"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "OK"
-     },
-     "401": {
-      "description": "Missing or invalid API key"
-     },
-     "403": {
-      "description": "The token user lacks the capability"
-     }
-    },
-    "summary": "Set server wireguard access",
     "tags": [
      "Servers"
     ]
@@ -4420,145 +3988,6 @@
      "SSH Keys"
     ]
    }
-  },
-  "/api/method/central.api.wireguard.create_wireguard_device": {
-   "post": {
-    "deprecated": false,
-    "description": "Register a device with the region's gateway and return its settings.\n\nChanges data.",
-    "operationId": "wireguard.create_wireguard_device",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/CreateWireguardDeviceRequest"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "message": {
-           "$ref": "#/components/schemas/WireGuardDevice"
-          }
-         },
-         "required": [
-          "message"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "401": {
-      "description": "Missing or invalid API key"
-     },
-     "403": {
-      "description": "The token user lacks the capability"
-     }
-    },
-    "summary": "Create wireguard device",
-    "tags": [
-     "WireGuard"
-    ]
-   }
-  },
-  "/api/method/central.api.wireguard.delete_wireguard_device": {
-   "post": {
-    "deprecated": false,
-    "description": "Remove a device from its gateway. A gateway outage leaves it Removing until a retry works.\n\nChanges data.",
-    "operationId": "wireguard.delete_wireguard_device",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/DeleteWireguardDeviceRequest"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "message": {
-           "$ref": "#/components/schemas/DeleteWireguardDeviceResponse"
-          }
-         },
-         "required": [
-          "message"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "401": {
-      "description": "Missing or invalid API key"
-     },
-     "403": {
-      "description": "The token user lacks the capability"
-     }
-    },
-    "summary": "Delete wireguard device",
-    "tags": [
-     "WireGuard"
-    ]
-   }
-  },
-  "/api/method/central.api.wireguard.list_wireguard_devices": {
-   "get": {
-    "deprecated": false,
-    "description": "Return the team's devices with the gateway regions and the servers a device could reach.\n\nRead-only.",
-    "operationId": "wireguard.list_wireguard_devices",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "team",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "properties": {
-          "message": {
-           "$ref": "#/components/schemas/WireGuardDevices"
-          }
-         },
-         "required": [
-          "message"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "401": {
-      "description": "Missing or invalid API key"
-     },
-     "403": {
-      "description": "The token user lacks the capability"
-     }
-    },
-    "summary": "List wireguard devices",
-    "tags": [
-     "WireGuard"
-    ]
-   }
   }
  },
  "security": [
@@ -4590,10 +4019,6 @@
   {
    "description": "Team SSH keys and the servers they reach.",
    "name": "SSH Keys"
-  },
-  {
-   "description": "Devices that reach team servers through the regional gateway.",
-   "name": "WireGuard"
   },
   {
    "description": "What happened on a team and its servers, newest first.",

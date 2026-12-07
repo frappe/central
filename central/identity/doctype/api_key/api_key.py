@@ -9,7 +9,7 @@ from central.iam import expand_capabilities, is_active_team_member, is_api_key_r
 
 # What each scope level grants. Write includes Read, and every level stays inside the user's role:
 # `iam.resolve_user_grants` intersects the two. `server:console` is left out, so a key never opens
-# an Administrator session on a bench.
+# an Administrator session on a bench, and `server:wireguard`, so a key never adds a device to the network.
 SCOPES = {
 	"Servers": {
 		"Read": ("server:view", "cluster:view"),
@@ -21,7 +21,6 @@ SCOPES = {
 			"server:snapshot",
 			"server:network",
 			"server:ssh-key",
-			"server:wireguard",
 		),
 	},
 }
@@ -78,7 +77,7 @@ class APIKey(Document):
 			frappe.throw(_("Give each category one level, and at least one category."))
 
 		for row in self.scopes:
-			if row.access not in SCOPES[row.category]:
+			if row.access not in SCOPES.get(row.category, {}):
 				frappe.throw(_("{0} has no {1} level.").format(row.category, row.access))
 
 	def get_capabilities(self) -> frozenset[str]:
@@ -102,6 +101,24 @@ def get_expiry(days: int):
 		frappe.throw(_("Choose an expiry of {0} days.").format(", ".join(str(days) for days in EXPIRY_DAYS)))
 
 	return add_to_date(now_datetime(), days=days)
+
+
+def remove_departed_api_keys(team: Document) -> None:
+	"""Delete the keys of users who are no longer Active members of `team`, and every key of an archived team."""
+	# A suspended team keeps its keys: it holds no grants, so they do nothing until it is unsuspended.
+	if team.status == "Suspended":
+		return
+
+	users = frappe.get_all("API Key", {"team": team.name}, pluck="user", distinct=True)
+	departed = [
+		user for user in users if team.status == "Archived" or not is_active_team_member(user, team.name)
+	]
+	if not departed:
+		return
+
+	for name in frappe.get_all("API Key", {"team": team.name, "user": ("in", departed)}, pluck="name"):
+		# The member who removed this user does not own the key, and the Team save already passed its checks.
+		frappe.delete_doc("API Key", name, ignore_permissions=True, force=True)
 
 
 def on_doctype_update() -> None:
@@ -155,6 +172,10 @@ def is_key_method(path: str) -> bool:
 
 
 def _record_use(key: APIKey) -> None:
+	# Maintenance mode serves reads from a read-only transaction, so the key works but its use is not recorded.
+	if frappe.flags.read_only:
+		return
+
 	last_used = key.last_used_at and get_datetime(key.last_used_at)
 	if last_used and last_used > add_to_date(now_datetime(), minutes=-LAST_USED_INTERVAL_MINUTES):
 		return

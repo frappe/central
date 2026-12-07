@@ -115,6 +115,8 @@ class TestAPIKeys(IntegrationTestCase):
 			"/api/method/central.api.identity.create_api_key",
 			"/api/method/central.api.teams.invite_team_member",
 			"/api/method/central.api.support.create_ticket",
+			"/api/method/central.api.wireguard.create_wireguard_device",
+			"/api/method/central.api.servers.create_composed_server",
 			"/api/method/central.api.missing.method",
 			"/api/resource/User",
 			"/api/method/frappe.client.get_list",
@@ -155,9 +157,23 @@ class TestAPIKeys(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self.create({"Servers": "Read"}, team=self.other_team)
 
-		for scopes in ({}, {"Servers": "Admin"}):
+		for scopes in ({}, {"Servers": "Admin"}, {"Billing": "Read"}):
 			with self.subTest(scopes=scopes), self.assertRaises(frappe.ValidationError):
 				self.create(scopes)
+
+	def test_a_key_is_deleted_when_its_user_leaves_the_team(self):
+		frappe.set_user("Administrator")
+		team = self.make_team("Keys C", {self.user: "Developer", self.viewer: "Viewer"})
+		frappe.set_user(self.user)
+		departing = self.create({"Servers": "Read"}, team=team).split(":")[0]
+		frappe.set_user(self.viewer)
+		staying = self.create({"Servers": "Read"}, team=team).split(":")[0]
+
+		frappe.set_user(self.owner)
+		frappe.get_doc("Team", team).remove_member(self.user)
+
+		self.assertFalse(frappe.db.exists("API Key", {"api_key": departing}))
+		self.assertTrue(frappe.db.exists("API Key", {"api_key": staying}))
 
 	def test_an_expiry_past_the_limit_is_refused_on_every_path(self):
 		key = frappe.get_doc(

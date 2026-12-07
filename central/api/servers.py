@@ -728,7 +728,6 @@ def set_server_ipv4_internet(
 
 
 @frappe.whitelist(methods=["POST"])
-@public_api
 @handle_resource_operation
 @require_capability(
 	"server:network",
@@ -856,7 +855,6 @@ def create_server(
 
 
 @frappe.whitelist(methods=["POST"])
-@public_api
 @handle_resource_operation
 def create_composed_server(
 	team: str,
@@ -910,7 +908,6 @@ def action_status(name: str) -> ActionStatus:
 
 
 @frappe.whitelist(methods=["POST"])
-@public_api
 @handle_resource_operation
 def retry_action(name: str) -> ActionStatus:
 	"""Send a failed creation again on its own record. Gated on `server:create`."""

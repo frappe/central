@@ -6,7 +6,7 @@ from central.api.models.servers import DeleteWireguardDeviceResponse, WireGuardD
 from central.errors import handle_resource_operation
 from central.infrastructure.doctype.virtual_machine.firewall import is_blocking_devices
 from central.permissions import wireguard_device_has_permission
-from central.utils.guards import public_api, require_capability
+from central.utils.guards import require_capability
 
 ACCESS_MESSAGE = _lt(
 	"You can't manage WireGuard devices for this team. Ask a team admin to review your access."
@@ -28,7 +28,6 @@ DEVICE_FIELDS = (
 
 
 @frappe.whitelist(methods=["GET"])
-@public_api
 @require_capability("server:wireguard", ACCESS_MESSAGE)
 def list_wireguard_devices(team: str) -> WireGuardDevices:
 	"""Return the team's devices with the gateway regions and the servers a device could reach."""
@@ -92,7 +91,6 @@ def list_wireguard_devices(team: str) -> WireGuardDevices:
 
 
 @frappe.whitelist(methods=["POST"])
-@public_api
 @require_capability("server:wireguard", ACCESS_MESSAGE)
 @handle_resource_operation
 def create_wireguard_device(team: str, region: str, title: str, public_key: str) -> WireGuardDevice:
@@ -111,7 +109,6 @@ def create_wireguard_device(team: str, region: str, title: str, public_key: str)
 
 
 @frappe.whitelist(methods=["POST"])
-@public_api
 @require_capability("server:wireguard", ACCESS_MESSAGE)
 @handle_resource_operation
 def delete_wireguard_device(team: str, name: str) -> DeleteWireguardDeviceResponse:

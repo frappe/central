@@ -221,21 +221,6 @@ The request stores the user's email, in lower case. A user ID can differ from th
 | --- | --- |
 | `delete_account`, `cancel_account_deletion`, `get_account_deletion` | the session user's email (`get_email_address`) to find and create the request |
 | `before_insert`, `trigger_data_deletion` | the user ID from the email (`get_user_by_email`) for the teams the user owns and belongs to |
-## API Keys
-
-### Purpose
-
-A user creates an API key in Settings > API Keys so that a script or an agent can call the API. A key acts as its user on one team, inside the scopes the user chose, until it expires.
-
-### Configuration
-
-| Field | Meaning |
-| --- | --- |
-| `team` | The only team the key acts on. The user must be an active member. |
-| `scopes` | One level per category, from `SCOPES` in `central/identity/doctype/api_key/api_key.py`. Write includes Read. |
-| `expires_at` | 1, 7, 30, 90 or 365 days after creation. An expired key is refused. |
-| `api_key`, `api_secret` | The token halves. The secret is a Password field and is shown once, at creation. |
-| `enabled` | An operator clears it to stop a key at once. The user's Revoke deletes the key. |
 
 ### Operation
 
@@ -265,6 +250,26 @@ trigger_data_deletion           check again, archive the teams the user owns, le
 | On hold: closing the user's teams failed. See the Error Log. | Archiving or leaving a team raised an error. Central rolls back the partial work. | Read the Error Log entry, whose reference is the request. Fix the cause, then ask the user to start again. |
 
 `cancel_account_deletion` also puts every open request of the user On Hold.
+
+## API Keys
+
+### Purpose
+
+A user creates an API key in Settings > API Keys so that a script or an agent can call the API. A key acts as its user on one team, inside the scopes the user chose, until it expires.
+
+### Configuration
+
+| Field | Meaning |
+| --- | --- |
+| `team` | The only team the key acts on. The user must be an active member. |
+| `scopes` | One level per category, from `SCOPES` in `central/identity/doctype/api_key/api_key.py`. Write includes Read. |
+| `expires_at` | 1, 7, 30, 90 or 365 days after creation. An expired key is refused. |
+| `api_key`, `api_secret` | The token halves. The secret is a Password field and is shown once, at creation. |
+| `enabled` | An operator clears it to stop a key at once. The user's Revoke deletes the key. |
+
+### Operation
+
+```text
 Authorization: token <api_key>:<api_secret>
 Frappe-Authorization-Source: API Key
         |
@@ -280,7 +285,11 @@ iam.resolve_user_grants               keeps only the key's team and the key's ca
 
 Frappe checks the token. Central only narrows the request, so `can()`, the list query conditions and `is_active_team_member` all see the key's limits. The result is the intersection of the key's scopes and the user's role. An API key never carries the operator bypass.
 
-The controller checks the scopes, the team and the expiry limit, so a key inserted through `/api/resource` gets the same rules as one made in Settings. Only the create rate limit is on the route. A key never holds `server:console`, so it cannot open an Administrator session on a bench. A key reaches only `@public_api` endpoints ([API](API.md)); `api_key.authenticate` refuses every other method, and resolves only paths under `central.api.`. `identity.my_teams` lists only the key's team. Team members, roles, invitations, billing, the console's own flows and the key endpoints stay out, so a leaked key cannot widen itself or create another key.
+The controller checks the scopes, the team and the expiry limit, so a key inserted through `/api/resource` gets the same rules as one made in Settings. Only the create rate limit is on the route. A key never holds `server:console`, so it cannot open an Administrator session on a bench. A key never holds `server:wireguard`, so it cannot add a device to the team's private network. A key reaches only `@public_api` endpoints ([API](API.md)); `api_key.authenticate` refuses every other method, and resolves only paths under `central.api.`. `identity.my_teams` lists only the key's team. Team members, roles, invitations, billing, the console's own flows and the key endpoints stay out, so a leaked key cannot widen itself or create another key.
+
+A key stops existing when its user stops being an Active member of its team. `Team.on_update` calls `remove_departed_api_keys`, which deletes the keys of every user who was removed, left, or was suspended. An archived team loses all its keys, and deleting a team deletes them. A suspended team keeps its keys, but they can do nothing, because a suspended team holds no grants.
+
+In maintenance mode Central serves reads from a read-only transaction. A key still works there, but `last_used_at` is not updated.
 
 ## Console Login
 
