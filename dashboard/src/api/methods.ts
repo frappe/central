@@ -163,6 +163,7 @@ export const API = {
 	claimSite: 'central.api.sites.claim_site',
 	getSite: 'central.api.sites.get_site',
 	loginSite: 'central.api.sites.login_site',
+	connectorSites: 'central.api.sites.connector_sites',
 	terminateSite: 'central.api.sites.terminate_site',
 	getOpenTrial: 'central.api.sites.get_open_trial',
 	backupTrialSite: 'central.api.sites.backup_trial_site',
