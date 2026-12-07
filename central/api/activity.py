@@ -15,7 +15,7 @@ from central.utils.guards import public_api, require_capability, require_team_me
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 100
-CATEGORIES = ("action", "configuration", "snapshot", "site", "team", "member", "access")
+CATEGORIES = ("action", "configuration", "snapshot", "site", "team", "member", "access", "ai")
 # A job, a schedule or a region report: the sentence names no actor.
 NO_ACTOR = {"label": "", "kind": "system", "image": None}
 

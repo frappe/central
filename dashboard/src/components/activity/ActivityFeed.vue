@@ -10,10 +10,13 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import { type ActivityScope, useActivityFeed } from '@/composables/useActivity'
 import { groupActivity } from '@/lib/activity'
 import { __ } from '@/lib/translate'
+import type { ActivityCategory } from '@/types/activity'
 
 interface Props {
 	scope: ActivityScope
 	resourceId?: string
+	category?: ActivityCategory
+	description?: string
 }
 
 const props = defineProps<Props>()
@@ -30,7 +33,7 @@ const {
 	error,
 	reload,
 	loadMore,
-} = useActivityFeed(toRef(props, 'scope'), resourceId)
+} = useActivityFeed(toRef(props, 'scope'), resourceId, props.category)
 
 const SERVER_TYPES = [
 	{ label: __('All types'), value: '' },
@@ -50,6 +53,7 @@ const TEAM_TYPES = [
 	{ label: __('Configuration'), value: 'configuration' },
 	{ label: __('Sites'), value: 'site' },
 	{ label: __('Snapshots'), value: 'snapshot' },
+	{ label: __('LLM'), value: 'ai' },
 ]
 
 const daysAgo = (count: number): string =>
@@ -67,20 +71,23 @@ const PERIOD_PRESETS: DateRangePreset[] = [
 const types = computed(() =>
 	props.scope === 'server' ? SERVER_TYPES : TEAM_TYPES,
 )
-const isFiltered = computed(() => Boolean(category.value || period.value[0]))
+const isFiltered = computed(() =>
+	Boolean((!props.category && category.value) || period.value[0]),
+)
 const months = computed(() => groupActivity(events.value))
 // A server's own tab already names the server, so its name needs no link there.
 const linkResource = computed(() => props.scope === 'team')
 
 const emptyDescription = computed(() => {
 	if (isFiltered.value) return __('Try another type or date range.')
+	if (props.description) return props.description
 	if (props.scope === 'server')
 		return __('Changes to this server, its sites and its snapshots show here.')
 	return __('Changes to the team, its members and its servers show here.')
 })
 
 function clearFilters() {
-	category.value = ''
+	category.value = props.category ?? ''
 	period.value = []
 }
 
@@ -95,6 +102,7 @@ const loadActivityErrorTitle = __("Couldn't load the activity")
 		<div class="flex flex-wrap items-center gap-2 pb-3">
 			<slot name="controls" />
 			<Select
+				v-if="!props.category"
 				v-model="category"
 				class="w-40"
 				:options="types"
