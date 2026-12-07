@@ -77,6 +77,18 @@ onMounted(async () => {
 		return
 	}
 	void loadDomain()
+	// The picker comes first; only a person with nothing to pick goes on to a trial.
+	if (returnTo) isCheckingTrial.value = false
+	else await checkTrial()
+})
+
+async function startTrialInstead() {
+	hasNoConnectorSite.value = true
+	isCheckingTrial.value = true
+	await checkTrial()
+}
+
+async function checkTrial() {
 	try {
 		const open = await loadOpenTrial()
 		if (
@@ -115,7 +127,7 @@ onMounted(async () => {
 	} finally {
 		isCheckingTrial.value = false
 	}
-})
+}
 
 async function loadDomain() {
 	try {
@@ -217,6 +229,12 @@ async function createSite() {
 		>
 			<LoadingIndicator class="size-5 text-ink-gray-5" />
 		</div>
+		<ConnectorSitePicker
+			v-else-if="returnTo && !hasNoConnectorSite && !loadError"
+			:product="productKey"
+			:return-to="returnTo"
+			@empty="startTrialInstead"
+		/>
 		<OpenTrialCard
 			v-else-if="offerOpenTrial && openTrial"
 			:trial="openTrial"
@@ -244,12 +262,6 @@ async function createSite() {
 				:route="{ path: '/servers' }"
 			/>
 		</template>
-		<ConnectorSitePicker
-			v-else-if="returnTo && !hasNoConnectorSite"
-			:product="productKey"
-			:return-to="returnTo"
-			@empty="hasNoConnectorSite = true"
-		/>
 		<template v-else-if="!isFreeTrial">
 			<h1 class="flex items-center gap-2 text-2xl-semibold text-ink-gray-9">
 				<ProductLogo />
