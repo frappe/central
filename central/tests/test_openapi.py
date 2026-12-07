@@ -1,3 +1,4 @@
+import importlib
 import json
 from pathlib import Path
 
@@ -74,9 +75,13 @@ class TestOpenAPI(IntegrationTestCase):
 				self.assertTrue(description.endswith(("Read-only.", "Changes data.")), path)
 				self.assertGreater(len(description), len("Changes data.") + 1, path)
 
-	def test_the_document_has_the_expected_size(self):
-		count = sum(len(methods) for methods in build_document()["paths"].values())
-		self.assertGreaterEqual(count, 60)
+	def test_every_public_api_endpoint_is_documented(self):
+		paths = set(build_document()["paths"])
+		for path in sorted(Path(frappe.get_app_path("central", "api")).glob("*.py")):
+			module = importlib.import_module(f"central.api.{path.stem}")
+			for name, function in vars(module).items():
+				if getattr(function, "is_public_api", False) and function.__module__ == module.__name__:
+					self.assertIn(f"/api/method/{module.__name__}.{name}", paths)
 
 	def test_every_argument_has_a_type(self):
 		document = build_document()

@@ -260,13 +260,13 @@ dashboard/src/components/<feature>/   Feature components, one folder per domain
 
 ### Public API
 
-The public API is the opt-in list `PUBLIC_API` in `central/api/openapi.py`. API keys reach only this list, and `central/public/openapi.json` publishes it. [`spec/API.md`](spec/API.md) is the authority. When you change a whitelisted function in `central/api/`, do these steps in the same pull request:
+The public API is opt in: an endpoint is public only when it carries `@public_api` from `central/utils/guards.py`, right under `@frappe.whitelist`. API keys reach only these endpoints, and `central/public/openapi.json` publishes them. [`spec/API.md`](spec/API.md) is the authority. When you change a whitelisted function in `central/api/`, do these steps in the same pull request:
 
 | You change | Also do |
 | --- | --- |
 | The answer of a public endpoint, such as a new or removed key | Update its TypedDict in `central/api/models/`. Use `bool` for a yes or no field, and convert the value with `bool()` at the endpoint. |
 | The arguments of a public endpoint | Keep the type hints exact. The request model comes from them. |
-| A new endpoint that customers use | Decide whether it is public. Add it to `PUBLIC_API` with a named response model only on purpose. Keep console-only flows and staff actions out. |
+| A new endpoint that customers use | Decide whether an API key user needs it. Add `@public_api` and a named response model only on purpose. Keep console-only flows, support and staff actions out. A new module also needs its group in `API_GROUPS` in `central/api/openapi.py`. |
 | Any public endpoint | Run `../../env/bin/python scripts/generate_openapi.py` and commit `central/public/openapi.json`. `test_openapi` fails on a stale file. |
 | A model | Check it against the real answer with `assert_matches_model` in the test that already calls the endpoint. |
 | How a customer calls the API, such as a header, an error, or API keys | Update `docs/content/developers/api.md` and `spec/API.md`. |

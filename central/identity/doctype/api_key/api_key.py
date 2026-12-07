@@ -5,7 +5,6 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-from central.api.openapi import PUBLIC_API
 from central.iam import expand_capabilities, is_active_team_member, is_api_key_request
 
 # What each scope level grants. Write includes Read, and every level stays inside the user's role:
@@ -25,22 +24,9 @@ SCOPES = {
 			"server:wireguard",
 		),
 	},
-	"Support": {"Write": ("support:view",)},
 }
 EXPIRY_DAYS = (1, 7, 30, 90, 365)
 
-# A key reaches the public API only, minus what would let a leaked key widen its own reach:
-# team members, roles and invitations, and the profile. The key endpoints are not public at all.
-KEY_EXCLUDED_METHODS = frozenset(("central.api.identity.update_profile",))
-KEY_METHODS = (
-	frozenset(
-		f"central.api.{module}.{name}"
-		for module, (_title, _about, names) in PUBLIC_API.items()
-		if module != "teams"
-		for name in names
-	)
-	- KEY_EXCLUDED_METHODS
-)
 METHOD_PATH = re.compile(r"/api/(?:v[12]/)?method/([\w.]+)/?")
 LAST_USED_INTERVAL_MINUTES = 5
 
@@ -113,7 +99,7 @@ class APIKey(Document):
 
 def get_expiry(days: int):
 	if days not in EXPIRY_DAYS:
-		frappe.throw(_("Choose an expiry of {0} days.").format(", ".join(map(str, EXPIRY_DAYS))))
+		frappe.throw(_("Choose an expiry of {0} days.").format(", ".join(str(days) for days in EXPIRY_DAYS)))
 
 	return add_to_date(now_datetime(), days=days)
 
@@ -127,7 +113,7 @@ def authenticate() -> None:
 
 	1. A request that does not name this DocType as its authorization source is not a key request.
 	2. An expired key, or a key of a disabled user, is refused.
-	3. A key reaches only the methods listed above.
+	3. A key reaches only `@public_api` endpoints.
 	4. Every capability check in the request then sees only the key's team and scopes."""
 	if not is_api_key_request():
 		return
@@ -160,7 +146,12 @@ def get_request_key() -> APIKey:
 def is_key_method(path: str) -> bool:
 	match = METHOD_PATH.fullmatch(path)
 	method = match.group(1) if match else ""
-	return method in KEY_METHODS
+	if not method.startswith("central.api."):
+		return False
+	try:
+		return getattr(frappe.get_attr(method), "is_public_api", False)
+	except (ImportError, AttributeError):
+		return False
 
 
 def _record_use(key: APIKey) -> None:

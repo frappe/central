@@ -4,9 +4,8 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime, set_request
 from frappe.utils.password import get_decrypted_password
 
-from central.api.identity import create_api_key, list_api_keys, revoke_api_key
+from central.api.identity import create_api_key, list_api_keys, my_teams, revoke_api_key
 from central.api.models.teams import APIKeyRow
-from central.api.support import get_ticket_options
 from central.iam import (
 	can,
 	clear_grants_cache,
@@ -91,13 +90,10 @@ class TestAPIKeys(IntegrationTestCase):
 		self.assertFalse(user_has_operator_bypass(self.user))
 		self.assertFalse(can(self.user, self.other_team, "server:view"))
 
-	def test_a_key_without_support_is_refused_on_a_suspended_team(self):
+	def test_a_key_lists_only_its_own_team(self):
 		self.sign_in(self.create({"Servers": "Read"}))
-		frappe.db.set_value("Team", self.team, "status", "Suspended")
-		self.addCleanup(frappe.db.set_value, "Team", self.team, "status", "Active")
 
-		with self.assertRaises(frappe.PermissionError):
-			get_ticket_options(self.team)
+		self.assertEqual([team["name"] for team in my_teams()], [self.team])
 
 	def test_an_expired_or_disabled_key_is_refused(self):
 		token = self.create({"Servers": "Read"})
@@ -111,13 +107,15 @@ class TestAPIKeys(IntegrationTestCase):
 		with self.assertRaises(frappe.AuthenticationError):
 			self.sign_in(token)
 
-	def test_a_key_reaches_only_the_listed_methods(self):
+	def test_a_key_reaches_only_public_api_methods(self):
 		token = self.create({"Servers": "Write"})
 		self.sign_in(token, "/api/v2/method/central.api.servers.registry")
 
 		for path in (
 			"/api/method/central.api.identity.create_api_key",
 			"/api/method/central.api.teams.invite_team_member",
+			"/api/method/central.api.support.create_ticket",
+			"/api/method/central.api.missing.method",
 			"/api/resource/User",
 			"/api/method/frappe.client.get_list",
 		):
@@ -125,7 +123,7 @@ class TestAPIKeys(IntegrationTestCase):
 				self.sign_in(token, path)
 
 	def test_the_secret_is_shown_once(self):
-		token = self.create({"Servers": "Read", "Support": "Write"})
+		token = self.create({"Servers": "Read"})
 		api_key, secret = token.split(":")
 		name = frappe.db.get_value("API Key", {"api_key": api_key})
 
@@ -137,7 +135,7 @@ class TestAPIKeys(IntegrationTestCase):
 		self.assertEqual(key.key_prefix, api_key[:8])
 		self.assertNotIn("api_key", key)
 		self.assertNotIn("api_secret", key)
-		self.assertEqual(key.scopes, {"Servers": "Read", "Support": "Write"})
+		self.assertEqual(key.scopes, {"Servers": "Read"})
 
 	def test_a_user_cannot_see_or_revoke_another_users_key(self):
 		token = self.create({"Servers": "Read"})
@@ -157,7 +155,7 @@ class TestAPIKeys(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self.create({"Servers": "Read"}, team=self.other_team)
 
-		for scopes in ({}, {"Support": "Read"}):
+		for scopes in ({}, {"Servers": "Admin"}):
 			with self.subTest(scopes=scopes), self.assertRaises(frappe.ValidationError):
 				self.create(scopes)
 

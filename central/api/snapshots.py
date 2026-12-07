@@ -17,7 +17,7 @@ from central.billing.settings import daily_snapshot_retention_hours, free_snapsh
 from central.iam import can, get_server_capabilities
 from central.infrastructure.doctype.virtual_machine.virtual_machine import get_team_server
 from central.infrastructure.doctype.vm_snapshot.vm_snapshot import VMSnapshot
-from central.utils.guards import require_capability
+from central.utils.guards import public_api, require_capability
 
 SNAPSHOT_FIELDS = (
 	"name",
@@ -39,6 +39,7 @@ SNAPSHOT_FIELDS = (
 
 
 @frappe.whitelist(methods=["GET"])
+@public_api
 @require_capability(
 	"server:view",
 	_lt("You can't view this team's snapshots. Ask a team admin to review your access."),
@@ -88,6 +89,7 @@ def snapshot_pricing(team: str | None = None, region: str | None = None) -> Snap
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @require_capability(
 	"server:snapshot",
 	_lt("You can't manage this team's snapshots. Ask a team admin to review your access."),
@@ -116,6 +118,7 @@ def take_snapshot(
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @require_capability(
 	"server:snapshot", _lt("You can't manage this team's snapshots. Ask a team admin to review your access.")
 )
@@ -126,6 +129,7 @@ def keep_snapshot(team: str | None = None, name: str | None = None) -> SnapshotN
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @require_capability(
 	"server:snapshot", _lt("You can't manage this team's snapshots. Ask a team admin to review your access.")
 )
@@ -151,6 +155,7 @@ def delete_snapshots(
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @require_capability(
 	"server:snapshot",
 	_lt("You can't manage this team's snapshots. Ask a team admin to review your access."),

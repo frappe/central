@@ -11,7 +11,7 @@ from central.central.doctype.activity_event.activity_event import ActivityEvent,
 from central.central.doctype.activity_event.tracked import get_sentence
 from central.iam import user_has_operator_bypass
 from central.infrastructure.doctype.virtual_machine.virtual_machine import get_team_server_name
-from central.utils.guards import require_capability, require_team_member
+from central.utils.guards import public_api, require_capability, require_team_member
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 100
@@ -21,6 +21,7 @@ NO_ACTOR = {"label": "", "kind": "system", "image": None}
 
 
 @frappe.whitelist(methods=["GET"])
+@public_api
 @require_capability(
 	"server:view",
 	_lt("You can't view this server's activity. Ask a team admin to review your access."),
@@ -41,6 +42,7 @@ def server_activity(
 
 
 @frappe.whitelist(methods=["GET"])
+@public_api
 @require_team_member
 def team_activity(
 	team: str,

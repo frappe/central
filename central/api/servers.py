@@ -41,7 +41,7 @@ from central.integrations.atlas import ConsoleMode
 from central.integrations.servers import get_cached_metrics, get_console_url, reconcile
 from central.server_models import ActionStatus, FirewallChange
 from central.signups.access import get_locked_servers
-from central.utils.guards import require_capability
+from central.utils.guards import public_api, require_capability
 
 METRICS_PERIOD_HOURS = {"1h": 1, "24h": 24, "7d": 168, "14d": 336, "30d": 720}
 
@@ -60,6 +60,7 @@ REGION_LIST_FIELDS = (
 
 
 @frappe.whitelist(methods=["GET"])
+@public_api
 @require_capability(
 	"server:view", _lt("You can't view this team's servers. Ask a team admin to review your access.")
 )
@@ -175,6 +176,7 @@ def _sites(rows: list[dict], servers: list[dict], pending: dict[str, str]) -> li
 
 
 @frappe.whitelist(methods=["GET"])
+@public_api
 @require_capability(
 	"server:view",
 	_lt("You can't view this team's servers. Ask a team admin to review your access."),
@@ -252,6 +254,7 @@ def server_overview(team: str | None = None, resource_id: str | None = None) -> 
 
 
 @frappe.whitelist(methods=["GET"])
+@public_api
 @require_capability(
 	"server:view",
 	_lt("You can't view this team's servers. Ask a team admin to review your access."),
@@ -500,6 +503,7 @@ def _overview_plan(server: dict, team: str) -> dict:
 
 
 @frappe.whitelist(methods=["GET"])
+@public_api
 @require_capability(
 	"cluster:view", _lt("You can't view clusters for this team. Ask a team admin to review your access.")
 )
@@ -555,6 +559,7 @@ def open_console(
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 def start_server(team: str | None = None, resource_id: str | None = None) -> ActionStatus:
 	"""Start a stopped server. Gated on `server:power`."""
@@ -562,6 +567,7 @@ def start_server(team: str | None = None, resource_id: str | None = None) -> Act
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 def stop_server(team: str | None = None, resource_id: str | None = None) -> ActionStatus:
 	"""Stop a running server. Gated on `server:power`."""
@@ -569,6 +575,7 @@ def stop_server(team: str | None = None, resource_id: str | None = None) -> Acti
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 def restart_server(team: str | None = None, resource_id: str | None = None) -> ActionStatus:
 	"""Restart a running server. Gated on `server:power`."""
@@ -576,6 +583,7 @@ def restart_server(team: str | None = None, resource_id: str | None = None) -> A
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 @require_capability(
 	"server:resize",
@@ -631,6 +639,7 @@ def resize_server(
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @require_capability(
 	"server:resize",
 	_lt("You can't rename this server. Ask a team admin to review your access."),
@@ -650,6 +659,7 @@ def rename_server(
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 @require_capability(
 	"server:terminate",
@@ -677,6 +687,7 @@ def public_ipv4_pricing(team: str | None = None, region: str | None = None) -> P
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 @require_capability(
 	"server:network",
@@ -701,6 +712,7 @@ def set_server_public_ip(
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 @require_capability(
 	"server:network",
@@ -716,6 +728,7 @@ def set_server_ipv4_internet(
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 @require_capability(
 	"server:network",
@@ -731,6 +744,7 @@ def set_server_wireguard_access(
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 @require_capability(
 	"server:network",
@@ -781,6 +795,7 @@ def _update_one_firewall(team: str, resource_id: str, change: FirewallChange) ->
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 def terminate_server(
 	team: str | None = None, resource_id: str | None = None, take_snapshot: bool | int | str = False
@@ -797,6 +812,7 @@ def _run_command(action: str, team: str | None, resource_id: str | None, take_sn
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 def create_server(
 	team: str,
@@ -840,6 +856,7 @@ def create_server(
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 def create_composed_server(
 	team: str,
@@ -885,6 +902,7 @@ def create_composed_server(
 
 
 @frappe.whitelist(methods=["GET"])
+@public_api
 def action_status(name: str) -> ActionStatus:
 	from central.resource_actions import get_status
 
@@ -892,6 +910,7 @@ def action_status(name: str) -> ActionStatus:
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 def retry_action(name: str) -> ActionStatus:
 	"""Send a failed creation again on its own record. Gated on `server:create`."""

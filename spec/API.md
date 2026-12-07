@@ -7,7 +7,9 @@ The OpenAPI 3.1 document is generated from the code. No hand edit survives a reg
 
 ## What is documented
 
-The public API is opt in. `PUBLIC_API` in `central/api/openapi.py` names each public endpoint, grouped by module with the name and description the reference shows. An endpoint that is not in this list is not documented, even when it is whitelisted. To publish an endpoint, add its name to `PUBLIC_API` and regenerate the document. The generator fails when a listed name is not a logged-in endpoint that answers JSON.
+The public API is opt in. An endpoint is public only when it carries the `@public_api` decorator from `central/utils/guards.py`, placed right under `@frappe.whitelist`. An API key can call only these endpoints, and the document lists only these endpoints. `API_GROUPS` in `central/api/openapi.py` gives each module the group name and description the reference shows. To publish an endpoint, add `@public_api` and regenerate the document. The generator fails when a marked function is not a logged-in endpoint that answers JSON, and `test_openapi` fails when a marked function is missing from the document.
+
+The public API is what a script needs to run a team's infrastructure: servers, images, snapshots, firewall rulesets, SSH keys, WireGuard devices and activity, plus `identity.my_teams` and `identity.my_capabilities`. A key cannot resize a server that is still on a trial, because that also needs `billing:manage`.
 
 Each function becomes one path, `/api/method/central.api.<module>.<function>`, with an operationId of `<module>.<function>`.
 The operation takes the function signature as query parameters when the function allows GET, and as a JSON request body otherwise.
@@ -23,13 +25,16 @@ Every operation declares the responses `200`, `401`, and `403`. Every descriptio
 
 ## What is excluded
 
-These endpoints are not in `PUBLIC_API`:
+These endpoints have no `@public_api`:
 
 | Endpoints | Why |
 | --- | --- |
 | Trial signup and onboarding: every endpoint in `central.api.sites`, `servers.keep_trial_site` and `teams.set_onboarding_step` | The console's signup flow. Their arguments follow its pages. |
 | `identity.set_profile_photo` and `teams.set_team_logo` | They take the address of a file that the console uploaded first. |
-| `support.find_related` | The console's search-as-you-type in the support dialog. |
+| Every endpoint in `central.api.support` | Support tickets are opened from the console. |
+| Every endpoint in `central.api.teams`, and `identity.my_profile`, `my_invitations` and `update_profile` | Members, roles, invitations and the profile stay in the console, so a leaked key cannot widen its own reach. |
+| `servers.open_console` | A key never holds `server:console`. |
+| `servers.change_kernel`, `get_kernel_state`, `set_rescue_mode`, `get_rescue_state`, `server_hostnames` and `public_ipv4_pricing`, `snapshots.snapshot_pricing`, `ssh_keys.retry_team_ssh_key_sync` | Recovery tools and console prompts. |
 | `servers.get_idle_sleep`, `servers.set_idle_sleep` and `servers.refresh_servers` | Sleep is for internal teams only, and refresh is a manual reconcile. |
 | Staff actions: impersonate, suspend, unsuspend and restore a team | Their own checks refuse customers. |
 | Guest endpoints: pilot, oidc, jwks, sso, signups, auth, state_delivery, email_oauth and grove | No token identifies the caller. |

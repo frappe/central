@@ -188,7 +188,7 @@ const submit = async (): Promise<void> => {
 					<Alert
 						v-else
 						theme="amber"
-						:description="__('Acts as you on the team\'s servers and support tickets, within your role. It can\'t open a console, manage members, billing or API keys.')"
+						:description="__('Acts as you on the team\'s servers, within your role. It can\'t open a console, manage members, billing or API keys.')"
 					/>
 				</div>
 

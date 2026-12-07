@@ -14,7 +14,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Category",
-   "options": "Servers\nSupport",
+   "options": "Servers",
    "reqd": 1
   },
   {
