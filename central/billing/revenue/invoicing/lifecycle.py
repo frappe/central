@@ -168,10 +168,12 @@ def settle_with_new_credit(team: str) -> list[dict]:
 		pluck="name",
 		order_by="period_start asc, creation asc",
 	)
-	return [_settle_with_credit(invoice) for invoice in invoices]
+	return [settle_with_credit(invoice) for invoice in invoices]
 
 
-def _settle_with_credit(invoice: str) -> dict:
+def settle_with_credit(
+	invoice: str, reason: str = "credit added later covered it", actor: str = "scheduler"
+) -> dict:
 	"""Pay one unpaid invoice with the wallet, when the wallet covers all of it.
 
 	1. A charge in flight does not stop the credit. If that charge goes through later, it lands on a
@@ -198,7 +200,7 @@ def _settle_with_credit(invoice: str) -> dict:
 
 	_apply_draw(doc, draw)
 	doc.expected_collection = 0
-	_settle_paid_by_credit(doc, "credit added later covered it", draw.wallet)
+	_settle_paid_by_credit(doc, reason, draw.wallet, actor)
 	return {"invoice": invoice, "applied": draw.wallet, "status": "Paid"}
 
 
@@ -218,12 +220,12 @@ def _apply_draw(doc, draw: frappe._dict) -> None:
 	doc.advance_tax_applied = frappe.utils.flt(doc.advance_tax_applied) + draw.gst
 
 
-def _settle_paid_by_credit(doc, reason: str, applied: float) -> None:
+def _settle_paid_by_credit(doc, reason: str, applied: float, actor: str = "scheduler") -> None:
 	"""Move an invoice that credit paid in full to Paid and queue it for the ERPNext sync."""
 	from central.billing.ingester.erpnext_sync import enqueue_invoice_sync
 
 	doc.paid_at = frappe.utils.now_datetime()
-	transition(doc, "Paid", reason=reason, actor="scheduler", amount=applied)
+	transition(doc, "Paid", reason=reason, actor=actor, amount=applied)
 	save_billing_record(doc)
 	enqueue_invoice_sync(doc.name)
 
