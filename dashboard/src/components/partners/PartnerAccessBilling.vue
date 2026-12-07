@@ -252,7 +252,6 @@ function askToRaise(): void {
 					/>
 					<Button
 						v-else-if="canSetBudget"
-						icon-left="lucide-piggy-bank"
 						:label="hasLimit ? __('Change budget') : __('Set a budget')"
 						@click="emit('setBudget')"
 					/>
@@ -274,7 +273,6 @@ function askToRaise(): void {
 			>
 				<Button
 					v-if="nextLimit.canSet"
-					icon-left="lucide-piggy-bank"
 					:label="nextLimit.hasValue ? __('Change budget') : __('Set a budget')"
 					@click="emit('setBudget')"
 				/>
