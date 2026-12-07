@@ -9,6 +9,8 @@ from frappe import _
 from frappe.model.document import Document
 
 from central.billing.catalog.subscriptions import end_subscription, provision_service_subscription
+from central.central.doctype.activity_event.activity_event import ActivityEvent
+from central.central.doctype.activity_event.tracked import AI
 from central.integrations.object_storage import BucketInteractions, ObjectStorageClient, ObjectStorageNotFound
 from central.services.doctype.deleted_bucket.deleted_bucket import record_deleted_bucket
 from central.services.doctype.service.service import AI_SERVICE, STORAGE_SERVICE
@@ -81,6 +83,10 @@ class TeamService(Document):
 		self.update(
 			{"status": "Active", "subscription": subscription["subscription"], "endpoint_url": endpoint_url}
 		)
+
+	def after_insert(self) -> None:
+		if self.is_ai:
+			ActivityEvent.record(self, "ai.enabled", AI)
 
 	def on_trash(self) -> None:
 		"""Delete the bucket with its record. Cargo refuses a bucket that still holds objects."""
