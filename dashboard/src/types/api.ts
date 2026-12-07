@@ -237,6 +237,14 @@ export interface TrialSiteState {
 	login_pending: boolean
 }
 
+/** A site an AI app's connector can sign in to. */
+export interface ConnectorSite {
+	name: string
+	title: string | null
+	url: string
+	region: string | null
+}
+
 /** The files of a trial site's backup that Central offers, as in `DOWNLOADABLE_BACKUP_KINDS`. */
 export type TrialBackupFileKind =
 	| 'database'
