@@ -1,11 +1,29 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
-"""Admin corrections to an invoice: cancel it, or cancel it and refund the money."""
+"""Admin actions on an invoice: settle it now, cancel it, or cancel it and refund the money."""
 
 import frappe
 from frappe import _
 
 from central.billing import authz
+
+
+@frappe.whitelist(methods=["GET"])
+def get_settle_options(invoice: str) -> dict:
+	"""The team's active methods, which of them can be charged now, and the wallet balance."""
+	authz.require_operator()
+	from central.billing.payments import operator_settle
+
+	return operator_settle.get_settle_options(invoice)
+
+
+@frappe.whitelist(methods=["POST"])
+def settle_invoice(invoice: str, payment_method: str, reason: str) -> dict:
+	"""Charge an issued unpaid invoice now with one method, or pay it from the wallet."""
+	authz.require_operator()
+	from central.billing.payments import operator_settle
+
+	return operator_settle.settle(invoice, payment_method, reason)
 
 
 @frappe.whitelist(methods=["POST"])
