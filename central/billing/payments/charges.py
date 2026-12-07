@@ -60,7 +60,7 @@ _TERMINAL_ATTEMPT = ("Captured", "Failed", "Refunded")
 _UNSETTLED_INVOICE = ("Outstanding", "Overdue")
 
 
-def _adapter_for(gateway: str):
+def adapter_for(gateway: str):
 	from central.billing.gateways.registry import get_adapter
 
 	return get_adapter(frappe.get_doc("Payment Gateway", gateway))
@@ -113,14 +113,14 @@ def _claim_attempt(
 	).for_update().run()
 	inv = frappe.get_doc("Invoice", invoice)
 
-	if reason := _uncollectable_reason(inv):
+	if reason := uncollectable_reason(inv):
 		return {"charged": False, "reason": reason}
 
 	if in_flight := in_flight_attempt(invoice):
 		return {"charged": False, "reason": "attempt_in_flight", "attempt": in_flight}
 
 	method_name, gateway_name = _resolve_method(inv, payment_method, gateway)
-	adapter = _adapter_for(gateway_name)
+	adapter = adapter_for(gateway_name)
 
 	# A debit over what this method may take off-session (the rail's silent ceiling, e.g.
 	# ₹15,000 in INR, or its mandate's maximum) is never attempted: it would just fail.
@@ -128,7 +128,7 @@ def _claim_attempt(
 	# off-session limit also moves an Auto Charge or Prepaid team to Action Required
 	# and tells it (ADR 0022, #106).
 	amount = frappe.utils.flt(inv.expected_collection)
-	if not _is_silent_debit_allowed(adapter, gateway_name, method_name, inv.currency, amount):
+	if not is_silent_debit_allowed(adapter, gateway_name, method_name, inv.currency, amount):
 		from central.billing.payments import collection_mode
 
 		if not on_session and not collection_mode.is_within_off_session_limit(inv.team, amount, invoice):
@@ -175,7 +175,7 @@ def _claim_attempt(
 	return {"claimed": True, "attempt": attempt.name}
 
 
-def _is_silent_debit_allowed(adapter, gateway: str, method_name: str, currency: str, amount: float) -> bool:
+def is_silent_debit_allowed(adapter, gateway: str, method_name: str, currency: str, amount: float) -> bool:
 	"""Whether this method may be charged `amount` off-session."""
 	from central.billing.payments import collection_mode
 
@@ -184,7 +184,7 @@ def _is_silent_debit_allowed(adapter, gateway: str, method_name: str, currency: 
 	return adapter.can_charge_silently(amount, currency) and collection_mode.is_within_limit(limit, amount)
 
 
-def _uncollectable_reason(inv) -> str | None:
+def uncollectable_reason(inv) -> str | None:
 	"""Why this invoice cannot be charged now; None when it can."""
 	# An Overdue invoice is still collectable — retrying the card is exactly what a
 	# customer clicking Pay (or dunning) does — so allow both unsettled states.
@@ -207,7 +207,7 @@ def _charge_claimed_attempt(attempt_name: str) -> dict:
 	attempt = frappe.get_doc("Payment Attempt", attempt_name)
 	attempt.flags.ignore_links = True  # only its status and outcome change here
 	method = frappe.get_doc("Payment Method", attempt.payment_method)
-	adapter = _adapter_for(attempt.gateway)
+	adapter = adapter_for(attempt.gateway)
 
 	charge_input = frappe._dict(
 		amount=frappe.utils.flt(attempt.amount),
@@ -332,7 +332,7 @@ def create_invoice_payment_order(invoice: str, gateway: str | None = None) -> di
 	attempt = frappe.get_doc("Payment Attempt", claim["attempt"])
 	gw_doc = frappe.get_doc("Payment Gateway", attempt.gateway)
 	try:
-		handles = _adapter_for(attempt.gateway).create_order(
+		handles = adapter_for(attempt.gateway).create_order(
 			frappe.utils.flt(attempt.amount),
 			attempt.currency,
 			attempt.name,
@@ -409,7 +409,7 @@ def _claim_on_session_attempt(invoice: str, gateway: str | None) -> dict:
 	).for_update().run()
 	inv = frappe.get_doc("Invoice", invoice)
 
-	if reason := _uncollectable_reason(inv):
+	if reason := uncollectable_reason(inv):
 		return {"created": False, "reason": reason}
 	if in_flight := in_flight_attempt(invoice):
 		return {"created": False, "reason": "attempt_in_flight", "attempt": in_flight}
@@ -443,7 +443,7 @@ def confirm_invoice_payment(
 	back from the gateway and must belong to this attempt's order and cover its amount,
 	so a payment made for anything else settles nothing."""
 	att = frappe.get_doc("Payment Attempt", attempt)
-	adapter = _adapter_for(att.gateway)
+	adapter = adapter_for(att.gateway)
 	ok = adapter.verify_payment_signature(
 		{
 			"razorpay_order_id": razorpay_order_id,
