@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Alert, Button, Dialog, Skeleton, TabButtons, Tooltip } from 'frappe-ui'
 import { computed, ref } from 'vue'
+import ActivityFeed from '@/components/activity/ActivityFeed.vue'
 import CopyableValue from '@/components/common/CopyableValue.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import AISettings from '@/components/services/llm/AISettings.vue'
@@ -32,6 +33,7 @@ const TABS = [
 	{ label: __('Usage'), value: 'usage', glyph: 'lucide-chart-column' },
 	{ label: __('API keys'), value: 'keys', glyph: 'lucide-key-round' },
 	{ label: __('Models'), value: 'models', glyph: 'lucide-boxes' },
+	{ label: __('Activity'), value: 'activity', glyph: 'lucide-history' },
 	{ label: __('Settings'), value: 'settings', glyph: 'lucide-settings' },
 ]
 const tab = ref('usage')
@@ -145,6 +147,12 @@ const enableAI = async (): Promise<void> => {
 				<AISettings
 					v-show="tab === 'settings'"
 					:can-manage="canManageServices"
+				/>
+				<ActivityFeed
+					v-if="tab === 'activity'"
+					scope="team"
+					category="ai"
+					:description="__('Changes to API keys and LLM settings show here, with who made them.')"
 				/>
 			</template>
 

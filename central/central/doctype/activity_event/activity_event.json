@@ -96,7 +96,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Category",
-   "options": "action\nconfiguration\nsnapshot\nsite\nteam\nmember\naccess",
+   "options": "action\nconfiguration\nsnapshot\nsite\nteam\nmember\naccess\nai",
    "read_only": 1,
    "reqd": 1,
    "search_index": 1
@@ -180,7 +180,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-07 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Activity Event",

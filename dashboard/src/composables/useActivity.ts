@@ -11,9 +11,10 @@ export type ActivityScope = 'server' | 'team'
 export function useActivityFeed(
 	scope: Ref<ActivityScope>,
 	resourceId: Ref<string | null>,
+	fixedCategory = '',
 ) {
 	const { activeTeam } = useSession()
-	const category = ref('')
+	const category = ref(fixedCategory)
 	// [fromISO, toISO]; empty means the whole retention window
 	const period = ref<string[]>([])
 	const events = ref<ActivityEvent[]>([])
