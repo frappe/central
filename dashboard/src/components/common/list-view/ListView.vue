@@ -2,7 +2,7 @@
 import {
 	Alert,
 	Button,
-	Combobox,
+	Popover,
 	ScrollArea,
 	Skeleton,
 	TextInput,
@@ -16,8 +16,9 @@ import {
 	ListRow,
 	ListRows,
 } from 'frappe-ui/list'
-import { computed, getCurrentInstance, ref } from 'vue'
+import { computed, getCurrentInstance, ref, useSlots } from 'vue'
 import { __ } from '@/lib/translate'
+import ListViewFilters from './ListViewFilters.vue'
 import ListViewPagination from './ListViewPagination.vue'
 import ListViewState from './ListViewState.vue'
 import {
@@ -253,6 +254,16 @@ const showListControls = computed(
 	() => props.searchable || props.filters.length > 0,
 )
 
+const slots = useSlots()
+
+const hasFilterControls = computed(
+	() => props.filters.length > 0 || Boolean(slots.filters),
+)
+
+const activeFilterCount = computed(
+	() => Object.values(query.value.filters).filter(Boolean).length,
+)
+
 const refreshListErrorTitle = __("Couldn't refresh the list")
 const loadListErrorTitle = __("Couldn't load this list")
 </script>
@@ -260,75 +271,115 @@ const loadListErrorTitle = __("Couldn't load this list")
 <template>
 	<section class="flex h-full min-h-0 min-w-0 flex-col">
 		<div
-			v-if="showListControls || $slots.toolbar || $slots['controls-start'] || hasSelection"
-			class="flex flex-wrap items-center justify-between gap-3 pb-3"
+			v-if="showListControls || $slots.toolbar || $slots['controls-start'] || $slots.scope || hasSelection"
+			class="pb-3 [container-type:inline-size]"
 		>
-			<!-- Selection takes over the controls row, so the table never shifts. -->
-			<div
-				v-if="hasSelection"
-				class="flex min-w-0 flex-1 items-center justify-between gap-3"
-			>
-				<p class="text-sm-medium text-ink-gray-8 tabular-nums">
-					{{ __('{0} selected', [selectedRows.length]) }}
-				</p>
-
-				<div class="flex items-center gap-2">
-					<slot
-						name="selection-actions"
-						:rows="selectedRows"
-						:clear="clearSelection"
-					/>
-					<Button
-						:label="__('Clear')"
-						variant="ghost"
-						@click="clearSelection"
-					/>
-				</div>
-			</div>
-
-			<div
-				v-else-if="showListControls || $slots['controls-start']"
-				class="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-0"
-			>
-				<slot name="controls-start" />
-
-				<TextInput
-					v-if="searchable"
-					:model-value="query.search"
-					class="w-full sm:w-64"
-					:placeholder="searchPlaceholder"
-					:debounce="250"
-					@update:model-value="setSearch"
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<!-- Selection takes over the controls row, so the table never shifts. -->
+				<div
+					v-if="hasSelection"
+					class="flex min-w-0 flex-1 items-center justify-between gap-3"
 				>
-					<template #prefix>
-						<span class="lucide-search size-4" aria-hidden="true" />
-					</template>
-				</TextInput>
+					<p class="text-sm-medium text-ink-gray-8 tabular-nums">
+						{{ __('{0} selected', [selectedRows.length]) }}
+					</p>
 
-				<Combobox
-					v-for="filter in filters"
-					:key="filter.key"
-					trigger="button"
-					side="bottom"
-					align="start"
-					:model-value="query.filters[filter.key] || ''"
-					class="min-w-36 max-w-60"
-					:placeholder="__('Search…')"
-					:options="[
-						{ label: filter.allLabel || __('All {0}', [filter.label.toLowerCase()]), value: '' },
-						...filter.options,
-					]"
-					@update:model-value="setFilter(filter.key, $event)"
-				/>
+					<div class="flex items-center gap-2">
+						<slot
+							name="selection-actions"
+							:rows="selectedRows"
+							:clear="clearSelection"
+						/>
+						<Button
+							:label="__('Clear')"
+							variant="ghost"
+							@click="clearSelection"
+						/>
+					</div>
+				</div>
 
-				<slot name="filters" />
-			</div>
+				<template v-else>
+					<div
+						v-if="showListControls || $slots['controls-start']"
+						class="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+					>
+						<slot name="controls-start" />
 
-			<div
-				v-if="$slots.toolbar"
-				class="ml-auto flex shrink-0 items-center gap-3"
-			>
-				<slot name="toolbar" />
+						<TextInput
+							v-if="searchable"
+							:model-value="query.search"
+							class="min-w-0 flex-1 [@container(min-width:40rem)]:min-w-40 [@container(min-width:40rem)]:max-w-64"
+							:placeholder="searchPlaceholder"
+							:debounce="250"
+							@update:model-value="setSearch"
+						>
+							<template #prefix>
+								<span class="lucide-search size-4" aria-hidden="true" />
+							</template>
+						</TextInput>
+
+						<!-- A list too narrow for the scope at the end of the row shows its compact form here. -->
+						<div
+							v-if="$slots.scope"
+							class="[@container(min-width:72rem)]:hidden"
+						>
+							<slot name="scope" :compact="true" />
+						</div>
+
+						<!-- Narrow lists fold the filters into a popover. -->
+						<Popover v-if="hasFilterControls" align="start">
+							<template #trigger>
+								<Button
+									class="[@container(min-width:40rem)]:hidden"
+									:label="
+										activeFilterCount
+											? __('Filters {0}', [activeFilterCount])
+											: __('Filters')
+									"
+									icon-left="lucide-list-filter"
+								/>
+							</template>
+
+							<div class="flex w-64 flex-col gap-2 p-2">
+								<ListViewFilters
+									:filters="filters"
+									:values="query.filters"
+									stacked
+									@change="setFilter"
+								>
+									<slot name="filters" />
+								</ListViewFilters>
+							</div>
+						</Popover>
+
+						<div
+							v-if="hasFilterControls"
+							class="hidden [@container(min-width:40rem)]:contents"
+						>
+							<ListViewFilters
+								:filters="filters"
+								:values="query.filters"
+								@change="setFilter"
+							>
+								<slot name="filters" />
+							</ListViewFilters>
+						</div>
+					</div>
+
+					<div
+						v-if="$slots.scope"
+						class="hidden [@container(min-width:72rem)]:block"
+					>
+						<slot name="scope" :compact="false" />
+					</div>
+				</template>
+
+				<div
+					v-if="$slots.toolbar"
+					class="ml-auto flex shrink-0 items-center gap-3"
+				>
+					<slot name="toolbar" />
+				</div>
 			</div>
 		</div>
 
