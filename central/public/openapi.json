@@ -1,0 +1,4028 @@
+{
+ "components": {
+  "schemas": {
+   "ActionStatus": {
+    "properties": {
+     "action": {
+      "type": "string"
+     },
+     "error": {
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "status": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "action",
+     "error",
+     "resource_id",
+     "status",
+     "title"
+    ],
+    "type": "object"
+   },
+   "ActivityActor": {
+    "properties": {
+     "image": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "kind": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "image",
+     "kind",
+     "label"
+    ],
+    "type": "object"
+   },
+   "ActivityEvent": {
+    "properties": {
+     "actor": {
+      "$ref": "#/components/schemas/ActivityActor"
+     },
+     "category": {
+      "type": "string"
+     },
+     "details": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "error": {
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "event": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "initiator": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ActivityActor"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "occurred_at": {
+      "type": "string"
+     },
+     "resource": {
+      "$ref": "#/components/schemas/ActivityResource"
+     },
+     "sentence": {
+      "type": "string"
+     },
+     "status": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "actor",
+     "category",
+     "details",
+     "error",
+     "event",
+     "id",
+     "initiator",
+     "occurred_at",
+     "resource",
+     "sentence",
+     "status"
+    ],
+    "type": "object"
+   },
+   "ActivityFeed": {
+    "description": "Newest first. Pass `next_cursor` as `cursor` for the next page while it is set.",
+    "properties": {
+     "events": {
+      "items": {
+       "$ref": "#/components/schemas/ActivityEvent"
+      },
+      "type": "array"
+     },
+     "next_cursor": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "events",
+     "next_cursor"
+    ],
+    "type": "object"
+   },
+   "ActivityResource": {
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "label",
+     "name",
+     "type"
+    ],
+    "type": "object"
+   },
+   "AppInput": {
+    "description": "One entry of `inputs` in an app's template.yaml, as Cargo sends it.",
+    "properties": {
+     "description": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "max_length": {
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "required": {
+      "type": "boolean"
+     },
+     "type": {
+      "enum": [
+       "string",
+       "email",
+       "domain",
+       "password"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "description",
+     "label",
+     "max_length",
+     "name",
+     "pattern",
+     "required",
+     "type"
+    ],
+    "type": "object"
+   },
+   "AppMinimumSize": {
+    "properties": {
+     "cpu_millicores": {
+      "type": "integer"
+     },
+     "disk_mib": {
+      "type": "integer"
+     },
+     "memory_mib": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "cpu_millicores",
+     "disk_mib",
+     "memory_mib"
+    ],
+    "type": "object"
+   },
+   "AppPort": {
+    "properties": {
+     "port": {
+      "type": "integer"
+     },
+     "protocol": {
+      "enum": [
+       "tcp",
+       "udp"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "port",
+     "protocol"
+    ],
+    "type": "object"
+   },
+   "AppRequirements": {
+    "description": "What Cargo's `get_one_click_image_requirements` returns for an app.",
+    "properties": {
+     "documentation": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "inputs": {
+      "items": {
+       "$ref": "#/components/schemas/AppInput"
+      },
+      "type": "array"
+     },
+     "minimum_size": {
+      "$ref": "#/components/schemas/AppMinimumSize"
+     },
+     "ports": {
+      "items": {
+       "$ref": "#/components/schemas/AppPort"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "documentation",
+     "inputs",
+     "minimum_size",
+     "ports"
+    ],
+    "type": "object"
+   },
+   "AutomaticSnapshots": {
+    "properties": {
+     "automatic": {
+      "type": "boolean"
+     },
+     "region_automatic": {
+      "type": "boolean"
+     },
+     "resource_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "automatic",
+     "region_automatic",
+     "resource_id"
+    ],
+    "type": "object"
+   },
+   "CreateServerRequest": {
+    "properties": {
+     "app_inputs": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "has_public_ipv4": {
+      "type": "boolean"
+     },
+     "has_public_ipv6": {
+      "type": "boolean"
+     },
+     "hostname": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "image_id": {
+      "type": "string"
+     },
+     "is_firewall_enabled": {
+      "type": "boolean"
+     },
+     "offering": {
+      "type": "string"
+     },
+     "plan": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     },
+     "request_key": {
+      "type": "string"
+     },
+     "snapshot": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "ssh_key_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "ssh_keys": {
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "team": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "user_data": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "region",
+     "title",
+     "request_key",
+     "plan"
+    ],
+    "type": "object"
+   },
+   "CreateTeamSshKeyRequest": {
+    "properties": {
+     "public_key": {
+      "type": "string"
+     },
+     "team": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "title",
+     "public_key"
+    ],
+    "type": "object"
+   },
+   "DeleteFirewallRulesetRequest": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "team": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "name"
+    ],
+    "type": "object"
+   },
+   "DeleteSnapshotsRequest": {
+    "properties": {
+     "names": {
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "DeleteSnapshotsResponse": {
+    "description": "`failed` maps each snapshot that was not deleted to the reason.",
+    "properties": {
+     "deleted": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "failed": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "deleted",
+     "failed"
+    ],
+    "type": "object"
+   },
+   "DeleteTeamSshKeyRequest": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "team": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "name"
+    ],
+    "type": "object"
+   },
+   "FirewallRulesetSummary": {
+    "properties": {
+     "last_sync_error": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "rules": {
+      "type": "object"
+     },
+     "server_count": {
+      "type": "integer"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "last_sync_error",
+     "name",
+     "rules",
+     "server_count",
+     "title"
+    ],
+    "type": "object"
+   },
+   "ImageOffering": {
+    "properties": {
+     "available_in": {
+      "type": "string"
+     },
+     "description": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "logo": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "available_in",
+     "description",
+     "logo",
+     "name",
+     "title"
+    ],
+    "type": "object"
+   },
+   "ImagePage": {
+    "description": "One page of a region's images. Ask again with `next_offset` while it is set.",
+    "properties": {
+     "items": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "next_offset": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "items",
+     "next_offset"
+    ],
+    "type": "object"
+   },
+   "KeepSnapshotRequest": {
+    "properties": {
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "OperatorLinks": {
+    "description": "Desk and Atlas form links, shown to operators only.",
+    "properties": {
+     "atlas_url": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "desk_url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "atlas_url",
+     "desk_url"
+    ],
+    "type": "object"
+   },
+   "PlanCatalog": {
+    "description": "The plans a new server can take, grouped by plan family, with the image they apply to.",
+    "properties": {
+     "currency": {
+      "type": "string"
+     },
+     "image_id": {
+      "type": "string"
+     },
+     "plans": {
+      "additionalProperties": {
+       "items": {
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "type": "object"
+     },
+     "profiles": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "rate_card": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "currency",
+     "image_id",
+     "plans",
+     "profiles",
+     "rate_card"
+    ],
+    "type": "object"
+   },
+   "ReadyApp": {
+    "description": "A ready-to-run application the region's Cargo has built an image of.",
+    "properties": {
+     "application": {
+      "type": "string"
+     },
+     "documentation": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "information": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "logo": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "os_version": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "snapshot_id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "application",
+     "documentation",
+     "information",
+     "logo",
+     "os_version",
+     "snapshot_id",
+     "title"
+    ],
+    "type": "object"
+   },
+   "Region": {
+    "properties": {
+     "country_code": {
+      "type": "string"
+     },
+     "display_name": {
+      "type": "string"
+     },
+     "latitude": {
+      "type": "number"
+     },
+     "longitude": {
+      "type": "number"
+     },
+     "provider": {
+      "type": "string"
+     },
+     "reachable": {
+      "type": "boolean"
+     },
+     "region": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "country_code",
+     "display_name",
+     "latitude",
+     "longitude",
+     "provider",
+     "reachable",
+     "region",
+     "status"
+    ],
+    "type": "object"
+   },
+   "RegionDetails": {
+    "properties": {
+     "country_code": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "display_name": {
+      "type": "string"
+     },
+     "has_wireguard_gateway": {
+      "type": "boolean"
+     },
+     "provider": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "country_code",
+     "display_name",
+     "has_wireguard_gateway",
+     "provider"
+    ],
+    "type": "object"
+   },
+   "Registry": {
+    "description": "A team's servers, self-serve sites and unfinished creations.",
+    "properties": {
+     "creations": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "servers": {
+      "items": {
+       "$ref": "#/components/schemas/RegistryServer"
+      },
+      "type": "array"
+     },
+     "sites": {
+      "items": {
+       "$ref": "#/components/schemas/RegistrySite"
+      },
+      "type": "array"
+     },
+     "team": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "creations",
+     "servers",
+     "sites",
+     "team"
+    ],
+    "type": "object"
+   },
+   "RegistryServer": {
+    "properties": {
+     "atlas_vm_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "capabilities": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "created_by": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "created_by_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "creation": {
+      "type": "string"
+     },
+     "disk_gigabytes": {
+      "type": "number"
+     },
+     "frappe_version": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "gateway_url": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "has_wireguard_access": {
+      "type": "boolean"
+     },
+     "image_description": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "image_offering": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "image_title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "ipv6_address": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "is_access_locked": {
+      "type": "boolean"
+     },
+     "is_idle_sleep_available": {
+      "type": "boolean"
+     },
+     "memory_megabytes": {
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     },
+     "pending_action": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "pilot_audience": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "plan": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "plan_title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "public_ipv4": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "public_ipv6": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "region": {
+      "type": "string"
+     },
+     "resource_id": {
+      "type": "string"
+     },
+     "sleep_state": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "state_observed_at": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "status": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "vcpus": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "atlas_vm_id",
+     "capabilities",
+     "created_by",
+     "created_by_name",
+     "creation",
+     "disk_gigabytes",
+     "frappe_version",
+     "gateway_url",
+     "has_wireguard_access",
+     "image_description",
+     "image_offering",
+     "image_title",
+     "ipv6_address",
+     "is_access_locked",
+     "is_idle_sleep_available",
+     "memory_megabytes",
+     "name",
+     "pending_action",
+     "pilot_audience",
+     "plan",
+     "plan_title",
+     "public_ipv4",
+     "public_ipv6",
+     "region",
+     "resource_id",
+     "sleep_state",
+     "state_observed_at",
+     "status",
+     "title",
+     "vcpus"
+    ],
+    "type": "object"
+   },
+   "RegistrySite": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "pending_action": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "region": {
+      "type": "string"
+     },
+     "server": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "subdomain": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "pending_action",
+     "region",
+     "server",
+     "status",
+     "subdomain",
+     "url"
+    ],
+    "type": "object"
+   },
+   "RenameServerRequest": {
+    "properties": {
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RenameServerResponse": {
+    "properties": {
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "type": "object"
+   },
+   "ResizeServerRequest": {
+    "properties": {
+     "disk_gigabytes": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "includes": {
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "plan": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sub_category": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "ResizeServerResponse": {
+    "description": "`queued` is false when nothing had to change. The action fields come with a queued resize.",
+    "properties": {
+     "action": {
+      "type": "string"
+     },
+     "error": {
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "queued": {
+      "type": "boolean"
+     },
+     "resized": {
+      "type": "boolean"
+     },
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "status": {
+      "type": "string"
+     },
+     "subscription": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "queued",
+     "resized"
+    ],
+    "type": "object"
+   },
+   "RestartServerRequest": {
+    "properties": {
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "RotateTeamSshKeyRequest": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "public_key": {
+      "type": "string"
+     },
+     "team": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "name",
+     "public_key"
+    ],
+    "type": "object"
+   },
+   "RotateTeamSshKeyResponse": {
+    "properties": {
+     "fingerprint": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "fingerprint",
+     "name"
+    ],
+    "type": "object"
+   },
+   "SaveFirewallRulesetRequest": {
+    "properties": {
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "rules": {
+      "type": "object"
+     },
+     "team": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "title",
+     "rules"
+    ],
+    "type": "object"
+   },
+   "ServerDetails": {
+    "description": "One server as its page shows it. `operator_links` is set only for staff.",
+    "properties": {
+     "application": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "atlas_vm_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "created_by": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "created_by_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "creation": {
+      "type": "string"
+     },
+     "disk_gigabytes": {
+      "type": "number"
+     },
+     "documentation_url": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "firewall_rules": {
+      "type": "object"
+     },
+     "firewall_rulesets": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "frappe_version": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "gateway_url": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "has_ipv4_internet": {
+      "type": "boolean"
+     },
+     "has_public_ipv6": {
+      "type": "boolean"
+     },
+     "has_wireguard_access": {
+      "type": "boolean"
+     },
+     "image_offering": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "ipv6_address": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "is_firewall_enabled": {
+      "type": "boolean"
+     },
+     "is_termination_protected": {
+      "type": "boolean"
+     },
+     "memory_megabytes": {
+      "type": "integer"
+     },
+     "operator_links": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/OperatorLinks"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "plan": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "plan_billing_cycle": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "plan_currency": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "plan_rate": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "plan_title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "public_ipv4": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "public_ipv6": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "region": {
+      "type": "string"
+     },
+     "region_details": {
+      "$ref": "#/components/schemas/RegionDetails"
+     },
+     "resource_id": {
+      "type": "string"
+     },
+     "ssh_command": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "ssh_keys": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "status": {
+      "type": "string"
+     },
+     "team_name": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "vcpus": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "application",
+     "atlas_vm_id",
+     "created_by",
+     "created_by_name",
+     "creation",
+     "disk_gigabytes",
+     "documentation_url",
+     "firewall_rules",
+     "firewall_rulesets",
+     "frappe_version",
+     "gateway_url",
+     "has_ipv4_internet",
+     "has_public_ipv6",
+     "has_wireguard_access",
+     "image_offering",
+     "ipv6_address",
+     "is_firewall_enabled",
+     "is_termination_protected",
+     "memory_megabytes",
+     "operator_links",
+     "plan",
+     "plan_billing_cycle",
+     "plan_currency",
+     "plan_rate",
+     "plan_title",
+     "public_ipv4",
+     "public_ipv6",
+     "region",
+     "region_details",
+     "resource_id",
+     "ssh_command",
+     "ssh_keys",
+     "status",
+     "team_name",
+     "title",
+     "vcpus"
+    ],
+    "type": "object"
+   },
+   "ServerMetrics": {
+    "description": "Usage samples. `points` and `sample_interval_seconds` are present only when `available`.",
+    "properties": {
+     "available": {
+      "type": "boolean"
+     },
+     "points": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "sample_interval_seconds": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "available"
+    ],
+    "type": "object"
+   },
+   "ServerOverview": {
+    "properties": {
+     "server": {
+      "$ref": "#/components/schemas/ServerDetails"
+     }
+    },
+    "required": [
+     "server"
+    ],
+    "type": "object"
+   },
+   "SetAutomaticSnapshotsRequest": {
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "SetServerFirewallRulesetsRequest": {
+    "properties": {
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "rulesets": {
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "SetServerIpv4InternetRequest": {
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "SetServerPublicIpRequest": {
+    "properties": {
+     "is_attached": {
+      "type": "boolean"
+     },
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "version": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "SetServerPublicIpResponse": {
+    "properties": {
+     "is_pending": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "is_pending"
+    ],
+    "type": "object"
+   },
+   "SetServerSshKeysRequest": {
+    "properties": {
+     "resource_id": {
+      "type": "string"
+     },
+     "ssh_keys": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "team": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "resource_id",
+     "ssh_keys"
+    ],
+    "type": "object"
+   },
+   "SetTerminationProtectionRequest": {
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "Snapshot": {
+    "properties": {
+     "atlas_image_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "capabilities": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "creation": {
+      "type": "string"
+     },
+     "error_detail": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "expires_at": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "image_offering": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "is_billed": {
+      "type": "boolean"
+     },
+     "is_free": {
+      "type": "boolean"
+     },
+     "is_restorable": {
+      "type": "boolean"
+     },
+     "monthly_cost": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     },
+     "server": {
+      "type": "string"
+     },
+     "server_title": {
+      "type": "string"
+     },
+     "size_gib": {
+      "type": "integer"
+     },
+     "size_mib": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "snapshot_type": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "atlas_image_id",
+     "capabilities",
+     "creation",
+     "error_detail",
+     "expires_at",
+     "image_offering",
+     "is_billed",
+     "is_free",
+     "is_restorable",
+     "monthly_cost",
+     "name",
+     "region",
+     "server",
+     "server_title",
+     "size_gib",
+     "size_mib",
+     "snapshot_type",
+     "status",
+     "title"
+    ],
+    "type": "object"
+   },
+   "SnapshotList": {
+    "description": "`server` is set when the list is for one server.",
+    "properties": {
+     "currency": {
+      "type": "string"
+     },
+     "daily_retention_hours": {
+      "type": "integer"
+     },
+     "free_per_server": {
+      "type": "integer"
+     },
+     "rates": {
+      "additionalProperties": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "type": "object"
+     },
+     "server": {
+      "$ref": "#/components/schemas/AutomaticSnapshots"
+     },
+     "snapshots": {
+      "items": {
+       "$ref": "#/components/schemas/Snapshot"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "currency",
+     "daily_retention_hours",
+     "free_per_server",
+     "rates",
+     "snapshots"
+    ],
+    "type": "object"
+   },
+   "SnapshotName": {
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "StartServerRequest": {
+    "properties": {
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "StopServerRequest": {
+    "properties": {
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "TakeSnapshotRequest": {
+    "properties": {
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "TeamSshKey": {
+    "properties": {
+     "can_change": {
+      "type": "boolean"
+     },
+     "fingerprint": {
+      "type": "string"
+     },
+     "last_sync_error": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "public_key": {
+      "type": "string"
+     },
+     "server_count": {
+      "type": "integer"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "can_change",
+     "fingerprint",
+     "name",
+     "public_key",
+     "server_count",
+     "title"
+    ],
+    "type": "object"
+   },
+   "TeamSummary": {
+    "description": "A team the signed-in user can switch to.",
+    "properties": {
+     "created": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "logo": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "members": {
+      "type": "integer"
+     },
+     "name": {
+      "type": "string"
+     },
+     "onboarding": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "owner": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "created",
+     "label",
+     "logo",
+     "members",
+     "name",
+     "onboarding",
+     "owner",
+     "role",
+     "status"
+    ],
+    "type": "object"
+   },
+   "TerminateServerRequest": {
+    "properties": {
+     "resource_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "take_snapshot": {
+      "type": "boolean"
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "UpdateServerFirewallRequest": {
+    "properties": {
+     "firewall": {
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "resource_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "team": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   }
+  },
+  "securitySchemes": {
+   "apiKey": {
+    "description": "`token <api key>:<api secret>`, sent with `Frappe-Authorization-Source: API Key`. The key's team and permissions, within its user's role, apply.",
+    "in": "header",
+    "name": "Authorization",
+    "type": "apiKey"
+   }
+  }
+ },
+ "info": {
+  "description": "Central is the control plane for Frappe Cloud v2. It owns identity, teams, servers, sites and billing. Send `Authorization: token <api key>:<api secret>` and `Frappe-Authorization-Source: API Key`. A key acts on one team, within its permissions and its user's role.",
+  "title": "Central API",
+  "version": "0.7.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/api/method/central.api.activity.server_activity": {
+   "get": {
+    "deprecated": false,
+    "description": "One server's activity, including its sites, domains and snapshots, newest first.\n\nRead-only.",
+    "operationId": "activity.server_activity",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "resource_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "category",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "until",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ActivityFeed"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Server activity",
+    "tags": [
+     "Activity"
+    ]
+   }
+  },
+  "/api/method/central.api.activity.team_activity": {
+   "get": {
+    "deprecated": false,
+    "description": "The team's activity, newest first. Each member sees the events their capabilities allow.\n\nRead-only.",
+    "operationId": "activity.team_activity",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "category",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "until",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ActivityFeed"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Team activity",
+    "tags": [
+     "Activity"
+    ]
+   }
+  },
+  "/api/method/central.api.firewall_rulesets.delete_firewall_ruleset": {
+   "post": {
+    "deprecated": false,
+    "description": "Delete a ruleset that no server uses.\n\nChanges data.",
+    "operationId": "firewall_rulesets.delete_firewall_ruleset",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteFirewallRulesetRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Delete firewall ruleset",
+    "tags": [
+     "Firewall Rulesets"
+    ]
+   }
+  },
+  "/api/method/central.api.firewall_rulesets.list_firewall_rulesets": {
+   "get": {
+    "deprecated": false,
+    "description": "Return the team's rulesets, each with the number of servers that use it.\n\nRead-only.",
+    "operationId": "firewall_rulesets.list_firewall_rulesets",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "items": {
+            "$ref": "#/components/schemas/FirewallRulesetSummary"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "List firewall rulesets",
+    "tags": [
+     "Firewall Rulesets"
+    ]
+   }
+  },
+  "/api/method/central.api.firewall_rulesets.save_firewall_ruleset": {
+   "post": {
+    "deprecated": false,
+    "description": "Create a ruleset, or change the one in `name`. A change goes to every server that uses it.\n\nChanges data.",
+    "operationId": "firewall_rulesets.save_firewall_ruleset",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveFirewallRulesetRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Save firewall ruleset",
+    "tags": [
+     "Firewall Rulesets"
+    ]
+   }
+  },
+  "/api/method/central.api.firewall_rulesets.set_server_firewall_rulesets": {
+   "post": {
+    "deprecated": false,
+    "description": "Make a server use these team rulesets together. With none, the server keeps the rules\nas its own.\n\nChanges data.",
+    "operationId": "firewall_rulesets.set_server_firewall_rulesets",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetServerFirewallRulesetsRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Set server firewall rulesets",
+    "tags": [
+     "Firewall Rulesets"
+    ]
+   }
+  },
+  "/api/method/central.api.identity.my_capabilities": {
+   "get": {
+    "deprecated": false,
+    "description": "The capabilities the session user holds on a team, or on any team when none is given.\nA server capability is listed when the user holds it on any server; each server row\ncarries its own list.\n\nRead-only.",
+    "operationId": "identity.my_capabilities",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "My capabilities",
+    "tags": [
+     "Identity"
+    ]
+   }
+  },
+  "/api/method/central.api.identity.my_teams": {
+   "get": {
+    "deprecated": false,
+    "description": "Teams the signed-in user can switch between in the console \u2014 the teams they\nare an active member of, each with a display label, the owner email, the\ncaller's own role, how many people are in it, when it was created, and the\nonboarding steps the caller still has to answer as its owner. A suspended team is listed with\nits `status`, so the console can say why it cannot open it.\n\nAn operator who impersonates a team owner passes `view_as`, and that team is added\nwith `is_impersonated` set. A Support Operator gets it only during a support session,\nwith `is_read_only` set.\n\nRead-only.",
+    "operationId": "identity.my_teams",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "view_as",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "items": {
+            "$ref": "#/components/schemas/TeamSummary"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "My teams",
+    "tags": [
+     "Identity"
+    ]
+   }
+  },
+  "/api/method/central.api.images.eligible_plans": {
+   "get": {
+    "deprecated": false,
+    "description": "Eligible plans\n\nRead-only.",
+    "operationId": "images.eligible_plans",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "region",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offering",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "image_id",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "snapshot",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/PlanCatalog"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Eligible plans",
+    "tags": [
+     "Images"
+    ]
+   }
+  },
+  "/api/method/central.api.images.get_app_requirements": {
+   "get": {
+    "deprecated": false,
+    "description": "Get app requirements\n\nRead-only.",
+    "operationId": "images.get_app_requirements",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "region",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "application",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/AppRequirements"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Get app requirements",
+    "tags": [
+     "Images"
+    ]
+   }
+  },
+  "/api/method/central.api.images.list_apps": {
+   "get": {
+    "deprecated": false,
+    "description": "List apps\n\nRead-only.",
+    "operationId": "images.list_apps",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "region",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "items": {
+            "$ref": "#/components/schemas/ReadyApp"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "List apps",
+    "tags": [
+     "Images"
+    ]
+   }
+  },
+  "/api/method/central.api.images.list_images": {
+   "get": {
+    "deprecated": false,
+    "description": "List images\n\nRead-only.",
+    "operationId": "images.list_images",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "region",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offering",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "flow",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ImagePage"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "List images",
+    "tags": [
+     "Images"
+    ]
+   }
+  },
+  "/api/method/central.api.images.list_offerings": {
+   "get": {
+    "deprecated": false,
+    "description": "List offerings\n\nRead-only.",
+    "operationId": "images.list_offerings",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "flow",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "items": {
+            "$ref": "#/components/schemas/ImageOffering"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "List offerings",
+    "tags": [
+     "Images"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.action_status": {
+   "get": {
+    "deprecated": false,
+    "description": "Action status\n\nRead-only.",
+    "operationId": "servers.action_status",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ActionStatus"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Action status",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.create_server": {
+   "post": {
+    "deprecated": false,
+    "description": "Create a server from an image, or restore one from a `snapshot`.\n\nChanges data.",
+    "operationId": "servers.create_server",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateServerRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ActionStatus"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Create server",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.list_instances": {
+   "get": {
+    "deprecated": false,
+    "description": "The Active regions a team can place a new server in. It does not list servers: use\n`servers.registry` for that. Gated on `cluster:view`, the same as `registry`. The team only\nresolves the gate, because every team sees the same regions.\n\nRead-only.",
+    "operationId": "servers.list_instances",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "items": {
+            "$ref": "#/components/schemas/Region"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "List instances",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.registry": {
+   "get": {
+    "deprecated": false,
+    "description": "List a team's servers and self-serve sites in one read, for the console map and panel.\nGated on `server:view`. Terminated servers and sites stay listed with their state.\n\nRead-only.",
+    "operationId": "servers.registry",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/Registry"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Registry",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.rename_server": {
+   "post": {
+    "deprecated": false,
+    "description": "Rename one server. Gated on `server:resize`, the capability to change a server.\n\nChanges data.",
+    "operationId": "servers.rename_server",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RenameServerRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/RenameServerResponse"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Rename server",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.resize_server": {
+   "post": {
+    "deprecated": false,
+    "description": "Resize a server's CPU, memory and disk. Gated on `server:resize`.\nA compute change stops the server first. A larger disk does not, and a smaller disk is refused.\nOn an open trial it keeps the paid plan the site moves to when the trial converts.\n\nChanges data.",
+    "operationId": "servers.resize_server",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ResizeServerRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ResizeServerResponse"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Resize server",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.restart_server": {
+   "post": {
+    "deprecated": false,
+    "description": "Restart a running server. Gated on `server:power`.\n\nChanges data.",
+    "operationId": "servers.restart_server",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RestartServerRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ActionStatus"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Restart server",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.server_metrics": {
+   "get": {
+    "deprecated": false,
+    "description": "One server's samples from its region over a preset `period`, or from `start` to `end`\nwhen `period` is custom. The region measures a server only while it runs.\n\nRead-only.",
+    "operationId": "servers.server_metrics",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "resource_id",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "period",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "start",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "end",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ServerMetrics"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Server metrics",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.server_overview": {
+   "get": {
+    "deprecated": false,
+    "description": "One server's details and status, by its `resource_id` from `servers.registry`.\n\nRead-only.",
+    "operationId": "servers.server_overview",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "resource_id",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ServerOverview"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Server overview",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.set_server_ipv4_internet": {
+   "post": {
+    "deprecated": false,
+    "description": "Turn IPv4 internet access on or off. Gated on `server:network`.\n\nChanges data.",
+    "operationId": "servers.set_server_ipv4_internet",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetServerIpv4InternetRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Set server ipv4 internet",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.set_server_public_ip": {
+   "post": {
+    "deprecated": false,
+    "description": "Attach or detach the public IPv4 or IPv6 address. Gated on `server:network`. Returns\n`is_pending` when Atlas is still applying the change.\n\nChanges data.",
+    "operationId": "servers.set_server_public_ip",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetServerPublicIpRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/SetServerPublicIpResponse"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Set server public ip",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.set_termination_protection": {
+   "post": {
+    "deprecated": false,
+    "description": "Turn termination protection on or off. Gated on `server:terminate`.\n\nChanges data.",
+    "operationId": "servers.set_termination_protection",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetTerminationProtectionRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Set termination protection",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.start_server": {
+   "post": {
+    "deprecated": false,
+    "description": "Start a stopped server. Gated on `server:power`.\n\nChanges data.",
+    "operationId": "servers.start_server",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartServerRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ActionStatus"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Start server",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.stop_server": {
+   "post": {
+    "deprecated": false,
+    "description": "Stop a running server. Gated on `server:power`.\n\nChanges data.",
+    "operationId": "servers.stop_server",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StopServerRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ActionStatus"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Stop server",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.terminate_server": {
+   "post": {
+    "deprecated": false,
+    "description": "Terminate a server. Gated on `server:terminate`. With `take_snapshot`, it first takes\na final snapshot, which also needs `server:snapshot`.\n\nChanges data.",
+    "operationId": "servers.terminate_server",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TerminateServerRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/ActionStatus"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Terminate server",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.servers.update_server_firewall": {
+   "post": {
+    "deprecated": false,
+    "description": "Change the firewall of each server in `resource_ids`. Gated on `server:network` on each\nserver. Returns each server's error, or None when it changed.\n\nChanges data.",
+    "operationId": "servers.update_server_firewall",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateServerFirewallRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "additionalProperties": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "type": "object"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Update server firewall",
+    "tags": [
+     "Servers"
+    ]
+   }
+  },
+  "/api/method/central.api.snapshots.delete_snapshots": {
+   "post": {
+    "deprecated": false,
+    "description": "Delete snapshots from their region. One failure does not stop the others; each\nreason comes back by name. Gated on `server:snapshot`.\n\nChanges data.",
+    "operationId": "snapshots.delete_snapshots",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteSnapshotsRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/DeleteSnapshotsResponse"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Delete snapshots",
+    "tags": [
+     "Snapshots"
+    ]
+   }
+  },
+  "/api/method/central.api.snapshots.keep_snapshot": {
+   "post": {
+    "deprecated": false,
+    "description": "Keep a daily snapshot past its deletion time. Gated on `server:snapshot`.\n\nChanges data.",
+    "operationId": "snapshots.keep_snapshot",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KeepSnapshotRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/SnapshotName"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Keep snapshot",
+    "tags": [
+     "Snapshots"
+    ]
+   }
+  },
+  "/api/method/central.api.snapshots.list_snapshots": {
+   "get": {
+    "deprecated": false,
+    "description": "The team's snapshots, newest first, each with what it costs. Pass `resource_id` for\none server's snapshots and its automatic setting. Gated on `server:view`.\n\nRead-only.",
+    "operationId": "snapshots.list_snapshots",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "resource_id",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/SnapshotList"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "List snapshots",
+    "tags": [
+     "Snapshots"
+    ]
+   }
+  },
+  "/api/method/central.api.snapshots.set_automatic_snapshots": {
+   "post": {
+    "deprecated": false,
+    "description": "Turn the daily free snapshot of one server on or off. Gated on `server:snapshot`.\n\nChanges data.",
+    "operationId": "snapshots.set_automatic_snapshots",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetAutomaticSnapshotsRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/AutomaticSnapshots"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Set automatic snapshots",
+    "tags": [
+     "Snapshots"
+    ]
+   }
+  },
+  "/api/method/central.api.snapshots.take_snapshot": {
+   "post": {
+    "deprecated": false,
+    "description": "Take a paid snapshot of a server now. Gated on `server:snapshot`. A free trial has none,\nbecause a server made from it gives server access.\n\nChanges data.",
+    "operationId": "snapshots.take_snapshot",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TakeSnapshotRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/SnapshotName"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Take snapshot",
+    "tags": [
+     "Snapshots"
+    ]
+   }
+  },
+  "/api/method/central.api.ssh_keys.create_team_ssh_key": {
+   "post": {
+    "deprecated": false,
+    "description": "Create one public key for a Team.\n\nChanges data.",
+    "operationId": "ssh_keys.create_team_ssh_key",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateTeamSshKeyRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/TeamSshKey"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Create team ssh key",
+    "tags": [
+     "SSH Keys"
+    ]
+   }
+  },
+  "/api/method/central.api.ssh_keys.delete_team_ssh_key": {
+   "post": {
+    "deprecated": false,
+    "description": "Delete a key after it is removed from all servers.\n\nChanges data.",
+    "operationId": "ssh_keys.delete_team_ssh_key",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteTeamSshKeyRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Delete team ssh key",
+    "tags": [
+     "SSH Keys"
+    ]
+   }
+  },
+  "/api/method/central.api.ssh_keys.list_team_ssh_keys": {
+   "get": {
+    "deprecated": false,
+    "description": "Return the public keys that this Team can select for servers. `can_change` says whether the\ncaller may rotate, delete, add or remove the key, so the console shows only actions that work.\n\nRead-only.",
+    "operationId": "ssh_keys.list_team_ssh_keys",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "items": {
+            "$ref": "#/components/schemas/TeamSshKey"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "List team ssh keys",
+    "tags": [
+     "SSH Keys"
+    ]
+   }
+  },
+  "/api/method/central.api.ssh_keys.rotate_team_ssh_key": {
+   "post": {
+    "deprecated": false,
+    "description": "Save a new public key and queue replacement on selected servers.\n\nChanges data.",
+    "operationId": "ssh_keys.rotate_team_ssh_key",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RotateTeamSshKeyRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "message": {
+           "$ref": "#/components/schemas/RotateTeamSshKeyResponse"
+          }
+         },
+         "required": [
+          "message"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Rotate team ssh key",
+    "tags": [
+     "SSH Keys"
+    ]
+   }
+  },
+  "/api/method/central.api.ssh_keys.set_server_ssh_keys": {
+   "post": {
+    "deprecated": false,
+    "description": "Replace the team keys that can sign in to one server.\n\nChanges data.",
+    "operationId": "ssh_keys.set_server_ssh_keys",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetServerSshKeysRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "401": {
+      "description": "Missing or invalid API key"
+     },
+     "403": {
+      "description": "The token user lacks the capability"
+     }
+    },
+    "summary": "Set server ssh keys",
+    "tags": [
+     "SSH Keys"
+    ]
+   }
+  }
+ },
+ "security": [
+  {
+   "apiKey": []
+  }
+ ],
+ "tags": [
+  {
+   "description": "The teams and capabilities of the key's user.",
+   "name": "Identity"
+  },
+  {
+   "description": "Create, size, power and protect servers.",
+   "name": "Servers"
+  },
+  {
+   "description": "Offerings, images and apps a new server can start from.",
+   "name": "Images"
+  },
+  {
+   "description": "Server snapshots and their schedules.",
+   "name": "Snapshots"
+  },
+  {
+   "description": "Team firewall rules and the servers that use them.",
+   "name": "Firewall Rulesets"
+  },
+  {
+   "description": "Team SSH keys and the servers they reach.",
+   "name": "SSH Keys"
+  },
+  {
+   "description": "What happened on a team and its servers, newest first.",
+   "name": "Activity"
+  }
+ ]
+}

@@ -258,6 +258,19 @@ dashboard/src/components/<feature>/   Feature components, one folder per domain
 - Update the related documentation in the same pull request as a behavior, interface, operation, or layout change.
 - Update `CAPABILITIES.md` and the fixtures together when the capability set changes.
 
+### Public API
+
+The public API is opt in: an endpoint is public only when it carries `@public_api` from `central/utils/guards.py`, right under `@frappe.whitelist`. API keys reach only these endpoints, and `central/public/openapi.json` publishes them. [`spec/API.md`](spec/API.md) is the authority. When you change a whitelisted function in `central/api/`, do these steps in the same pull request:
+
+| You change | Also do |
+| --- | --- |
+| The answer of a public endpoint, such as a new or removed key | Update its TypedDict in `central/api/models/`. Use `bool` for a yes or no field, and convert the value with `bool()` at the endpoint. |
+| The arguments of a public endpoint | Keep the type hints exact. The request model comes from them. |
+| A new endpoint that customers use | Decide whether an API key user needs it. Add `@public_api` and a named response model only on purpose. Keep console-only flows, support and staff actions out. A new module also needs its group in `API_GROUPS` in `central/api/openapi.py`. |
+| Any public endpoint | Run `../../env/bin/python scripts/generate_openapi.py` and commit `central/public/openapi.json`. `test_openapi` fails on a stale file. |
+| A model | Check it against the real answer with `assert_matches_model` in the test that already calls the endpoint. |
+| How a customer calls the API, such as a header, an error, or API keys | Update `docs/content/developers/api.md` and `spec/API.md`. |
+
 ## Validation and handover
 
 From `apps/central`, using the Bench Python environment:
