@@ -139,6 +139,36 @@ class TestServerResize(UnitTestCase):
 		self.client.set_compute_settings.assert_called_once_with("vm-00001", burst)
 		self.observe.assert_called_once_with(self.server, "burst-plan")
 
+	def test_a_burst_plan_resize_sets_the_burst_after_a_move_to_another_host(self):
+		"""Atlas refuses a burst change while it moves the VM, so the server starts first. A
+		refused burst then leaves it running."""
+		burst = {"is_burstable": True, "baseline_cpu_millicores": 500, "sliding_window_minutes": 15}
+		plan = MagicMock(server_cpu_millicores=1000, **{"get_cpu_burst.return_value": burst})
+		self.enterContext(patch("central.integrations.servers.frappe.get_cached_doc", return_value=plan))
+		self.client.get_vm.side_effect = [
+			self.remote("stopped", 500, 1024),
+			self.remote("stopped", 500, 1024),
+			self.remote("migrating", 500, 1024),
+			self.remote("stopped", 1000, 2048),
+			self.remote("running", 1000, 2048),
+		]
+		self.client.set_compute_settings.side_effect = AtlasRejected("locked by an internal operation")
+
+		with self.assertRaises(AtlasRejected):
+			resize_server(
+				self.server, {"vcpus": 0.5, "memory_megabytes": 2048, "disk_gigabytes": 25}, "burst-plan"
+			)
+
+		self.assertEqual(
+			[
+				entry[0]
+				for entry in self.client.method_calls
+				if entry[0] in ("vm_action", "set_compute_settings")
+			],
+			["vm_action", "set_compute_settings"],
+		)
+		self.client.vm_action.assert_called_once_with("vm-00001", "start")
+
 	def test_a_server_leaving_a_burst_plan_stops_bursting(self):
 		self.client.get_vm.side_effect = [
 			self.remote("stopped", 1000, 1024, is_burstable=True),
