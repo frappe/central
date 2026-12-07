@@ -22,18 +22,23 @@ interface ConnectorSitePickerProps {
 }
 
 const props = defineProps<ConnectorSitePickerProps>()
+// Only a person with one team and no site there has nothing to pick, so the page offers a new site.
 const emit = defineEmits<{ empty: [] }>()
 
 // A sleeping site wakes before it can mint a login, so a pending login is retried for about a minute.
 const LOGIN_RETRY_MS = 2000
 const LOGIN_RETRIES = 30
 const SEARCH_FROM = 6
-const CLIENTS: Record<string, string> = { chatgpt: 'ChatGPT', claude: 'Claude' }
+// Product names, not translated.
+const CLIENTS: Record<string, string> = {
+	chatgpt: 'ChatGPT',
+	claude: 'Claude',
+}
 
 const route = useRoute()
 const { currentUser } = useAuth()
 const { teams, activeTeam } = useSession()
-const client = CLIENTS[queryString(route.query.utm_source)] ?? 'your AI app'
+const client = CLIENTS[queryString(route.query.utm_source)] ?? ''
 const team = ref(activeTeam.value)
 const sites = ref<ConnectorSite[]>([])
 const selected = ref('')
@@ -43,6 +48,7 @@ const connecting = ref(false)
 const opening = ref<ConnectorSite | null>(null)
 const error = ref('')
 let retries = 0
+let loadId = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 onScopeDispose(() => clearTimeout(timer))
 
@@ -55,6 +61,16 @@ const teamOptions = computed(() =>
 		icon: t.name === team.value ? 'lucide-check' : undefined,
 		onClick: () => (team.value = t.name),
 	})),
+)
+const heading = computed(() =>
+	client
+		? __('Connect {0} to a site', [client])
+		: __('Connect your AI app to a site'),
+)
+const lead = computed(() =>
+	client
+		? __('{0} gets the same access you have on the site you pick.', [client])
+		: __('Your AI app gets the same access you have on the site you pick.'),
 )
 const matches = computed(() => {
 	const words = query.value.trim().toLowerCase()
@@ -70,6 +86,16 @@ const matches = computed(() => {
 const chosen = computed(() =>
 	sites.value.find((site) => site.name === selected.value),
 )
+const connectLabel = computed(() =>
+	chosen.value
+		? __('Connect {0}', [siteTitle(chosen.value)])
+		: __('Pick a site'),
+)
+const emptyText = computed(() =>
+	query.value
+		? __('No site matches "{0}".', [query.value])
+		: __('{0} has no site you can sign in to.', [teamLabel.value]),
+)
 
 watch(matches, (list) => {
 	if (!list.some((site) => site.name === selected.value))
@@ -80,23 +106,33 @@ watch(team, () => {
 	void loadSites()
 })
 onMounted(async () => {
-	await loadSites()
-	if (!sites.value.length) emit('empty')
+	const loaded = await loadSites()
+	if (loaded && !sites.value.length && teams.value.length <= 1) emit('empty')
 })
 
-async function loadSites() {
+// A team switched mid-request answers late, so only the newest request may fill the list.
+async function loadSites(): Promise<boolean> {
+	const id = ++loadId
+	sites.value = []
+	selected.value = ''
 	loading.value = true
 	error.value = ''
 	try {
-		sites.value = await getFrappe<ConnectorSite[]>(
+		const result = await getFrappe<ConnectorSite[]>(
 			methodUrl(API.connectorSites),
 			{ team: team.value || undefined },
 		)
+		if (id === loadId) sites.value = result
+		return true
 	} catch (exception) {
-		sites.value = []
-		error.value = frappeErrorMessage(exception, 'Could not load your sites.')
+		if (id === loadId)
+			error.value = frappeErrorMessage(
+				exception,
+				__('Could not load your sites.'),
+			)
+		return false
 	} finally {
-		loading.value = false
+		if (id === loadId) loading.value = false
 	}
 }
 
@@ -104,8 +140,12 @@ function address(site: ConnectorSite) {
 	return site.url.replace(/^https?:\/\//, '')
 }
 
+function siteTitle(site: ConnectorSite) {
+	return site.title || address(site)
+}
+
 function connect() {
-	if (!chosen.value || connecting.value) return
+	if (!chosen.value || connecting.value || loading.value) return
 	connecting.value = true
 	error.value = ''
 	retries = 0
@@ -122,9 +162,11 @@ async function signIn(site: ConnectorSite) {
 		if (state.login_url) return open(site, state.login_url)
 		if (state.login_pending && retries++ < LOGIN_RETRIES)
 			return void (timer = setTimeout(() => signIn(site), LOGIN_RETRY_MS))
-		fail(`We could not sign you in to ${address(site)}. Try again.`)
+		fail(__('We could not sign you in to {0}. Try again.', [address(site)]))
 	} catch (exception) {
-		fail(frappeErrorMessage(exception, 'Could not sign you in to this site.'))
+		fail(
+			frappeErrorMessage(exception, __('Could not sign you in to this site.')),
+		)
 	}
 }
 
@@ -147,23 +189,25 @@ function fail(message: string) {
 	>
 		<LoadingIndicator class="size-5 text-ink-gray-5" />
 		<h1 class="mt-6 text-xl-semibold text-ink-gray-9">
-			Opening {{ opening.title || address(opening) }}
+			{{ __('Opening {0}', [siteTitle(opening)]) }}
 		</h1>
 		<p class="mt-2 text-p-base text-ink-gray-5">
-			Signing you in to
-			<span class="text-ink-gray-7">{{ address(opening) }}</span>. You'll be
-			back in {{ client }} in a moment.
+			{{ client
+					? __("Signing you in to {0}. You'll be back in {1} in a moment.", [
+							address(opening),
+							client,
+						])
+					: __("Signing you in to {0}. You'll be back in your AI app in a moment.", [
+							address(opening),
+						]) }}
 		</p>
 	</div>
 	<template v-else>
 		<h1 class="flex items-center gap-2 text-2xl-semibold text-ink-gray-9">
 			<ProductLogo />
-			Connect {{ client }} to a site
+			{{ heading }}
 		</h1>
-		<p class="mt-2 text-p-base text-ink-gray-5">
-			{{ client === 'your AI app' ? 'It' : client }}
-			gets the same access you have on the site you pick.
-		</p>
+		<p class="mt-2 text-p-base text-ink-gray-5">{{ lead }}</p>
 
 		<div class="mt-6 flex items-center gap-3">
 			<TextInput
@@ -171,7 +215,7 @@ function fail(message: string) {
 				v-model="query"
 				class="flex-1"
 				size="md"
-				placeholder="Find a site"
+				:placeholder="__('Find a site')"
 			>
 				<template #prefix>
 					<span class="lucide-search size-4 text-ink-gray-5" />
@@ -193,14 +237,14 @@ function fail(message: string) {
 			v-if="loading"
 			class="flex justify-center py-10"
 			aria-busy="true"
-			aria-label="Loading sites"
+			:aria-label="__('Loading sites')"
 		>
 			<LoadingIndicator class="size-5 text-ink-gray-5" />
 		</div>
 		<ul
-			v-else
+			v-else-if="!error || sites.length"
 			role="radiogroup"
-			:aria-label="`Site for ${client}`"
+			:aria-label="__('Site to connect')"
 			class="-mx-2 mt-3 max-h-[300px] overflow-y-auto"
 		>
 			<li v-for="site in matches" :key="site.name">
@@ -221,7 +265,7 @@ function fail(message: string) {
 									? 'text-ink-gray-9'
 									: 'text-ink-gray-6 group-hover:text-ink-gray-8'
 							"
-							>{{ site.title || address(site) }}</span
+							>{{ siteTitle(site) }}</span
 						>
 						<span class="truncate text-p-sm text-ink-gray-5"
 							>{{ address(site) }}</span
@@ -237,24 +281,20 @@ function fail(message: string) {
 				</button>
 			</li>
 			<li v-if="!matches.length" class="px-2 py-6 text-p-sm text-ink-gray-5">
-				{{ query
-						? `No site matches "${query}".`
-						: `${teamLabel} has no site you can sign in to.` }}
+				{{ emptyText }}
 			</li>
 		</ul>
 
 		<div class="mt-6 flex flex-col gap-2">
 			<p class="text-p-sm text-ink-gray-5">
-				Signed in as <span class="text-ink-gray-7">{{ currentUser }}</span>
+				{{ __('Signed in as {0}', [currentUser ?? '']) }}
 			</p>
 			<Button
 				variant="solid"
 				size="md"
 				class="w-full"
-				:label="
-					chosen ? `Connect ${chosen.title || address(chosen)}` : 'Pick a site'
-				"
-				:disabled="!chosen"
+				:label="connectLabel"
+				:disabled="!chosen || loading"
 				:loading="connecting"
 				@click="connect"
 			/>
