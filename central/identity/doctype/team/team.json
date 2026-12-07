@@ -306,6 +306,11 @@
    "group": "Access",
    "link_doctype": "Support Access",
    "link_fieldname": "team"
+  },
+  {
+   "group": "Access",
+   "link_doctype": "API Key",
+   "link_fieldname": "team"
   }
  ],
  "modified": "2026-12-03 13:00:00.000000",

@@ -3,10 +3,11 @@ from frappe import _
 from frappe.query_builder.functions import Count
 from frappe.utils.translations import _lt
 
+from central.api.models.servers import FirewallRulesetSummary
 from central.errors import handle_resource_operation
 from central.iam import can, can_on_any_server
 from central.infrastructure.doctype.virtual_machine.virtual_machine import get_team_server
-from central.utils.guards import require_capability
+from central.utils.guards import public_api, require_capability
 
 
 def require_ruleset_manager(team: str) -> None:
@@ -19,7 +20,8 @@ def require_ruleset_manager(team: str) -> None:
 
 
 @frappe.whitelist(methods=["GET"])
-def list_firewall_rulesets(team: str) -> list[dict]:
+@public_api
+def list_firewall_rulesets(team: str) -> list[FirewallRulesetSummary]:
 	"""Return the team's rulesets, each with the number of servers that use it."""
 	if not can_on_any_server(frappe.session.user, team, "server:view"):
 		frappe.throw(_("You can't view this team's firewall rulesets."), frappe.PermissionError)
@@ -55,6 +57,7 @@ def list_firewall_rulesets(team: str) -> list[dict]:
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 def save_firewall_ruleset(team: str, title: str, rules: dict | str, name: str | None = None) -> str:
 	"""Create a ruleset, or change the one in `name`. A change goes to every server that uses it."""
 	require_ruleset_manager(team)
@@ -66,6 +69,7 @@ def save_firewall_ruleset(team: str, title: str, rules: dict | str, name: str | 
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 def delete_firewall_ruleset(team: str, name: str) -> None:
 	"""Delete a ruleset that no server uses."""
 	require_ruleset_manager(team)
@@ -73,6 +77,7 @@ def delete_firewall_ruleset(team: str, name: str) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
+@public_api
 @handle_resource_operation
 @require_capability(
 	"server:network",
