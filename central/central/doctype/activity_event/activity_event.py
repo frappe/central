@@ -51,7 +51,7 @@ class ActivityEvent(Document):
 		from frappe.types import DF
 
 		actor: DF.Link | None
-		category: DF.Literal["action", "configuration", "snapshot", "site", "team", "member", "access"]
+		category: DF.Literal["action", "configuration", "snapshot", "site", "team", "member", "access", "ai"]
 		details: DF.JSON | None
 		error: DF.SmallText | None
 		event: DF.Data

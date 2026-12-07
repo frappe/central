@@ -146,6 +146,15 @@ TRACKED: dict[str, Tracked] = {
 			"public_key": EventKind("rotated", "access", "server:ssh-key"),
 		},
 	),
+	"Team Service": Tracked(
+		"ai",
+		"ai",
+		"service:view",
+		fields={"key_cap_alert_percent": N_("Key usage alert")},
+		field_events={"key_cap_alert_percent": EventKind("key_alert_changed", "ai", "service:view")},
+		label_field="add_on_service",
+		lifecycle=False,
+	),
 }
 
 # The end state of a server action, recorded on the server: (succeeded, failed).
@@ -166,6 +175,7 @@ SHAPE_DETAILS: tuple[tuple[str, Callable[[ServerShape], str]], ...] = (
 
 CONSOLE = EventKind("console_opened", "access", "server:console")
 KERNEL_CHANGED = EventKind("kernel_changed", "configuration", "server:view")
+AI = EventKind("updated", "ai", "service:view")
 
 
 class Sentence(NamedTuple):
@@ -292,6 +302,21 @@ SENTENCES = {
 	),
 	"ssh_key.deleted": Sentence(
 		N_("{actor} deleted SSH key {resource}"), N_("SSH key {resource} was deleted")
+	),
+	"ai.enabled": Sentence(N_("{actor} turned on LLM"), N_("LLM was turned on")),
+	"ai.key_created": Sentence(
+		N_("{actor} created API key {resource}"), N_("API key {resource} was created")
+	),
+	"ai.key_revoked": Sentence(
+		N_("{actor} revoked API key {resource}"), N_("API key {resource} was revoked")
+	),
+	"ai.key_cap_changed": Sentence(
+		N_("{actor} changed the monthly cap of API key {resource}"),
+		N_("The monthly cap of API key {resource} changed"),
+	),
+	"ai.prompt_logging_changed": Sentence(N_("{actor} changed prompt logging"), N_("Prompt logging changed")),
+	"ai.key_alert_changed": Sentence(
+		N_("{actor} changed the key usage alert"), N_("The key usage alert changed")
 	),
 }
 

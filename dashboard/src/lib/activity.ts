@@ -41,6 +41,12 @@ const EVENT_ICONS: Record<string, string> = {
 	'ssh_key.created': 'lucide-key-round',
 	'ssh_key.rotated': 'lucide-key-round',
 	'ssh_key.deleted': 'lucide-trash-2',
+	'ai.enabled': 'lucide-bot',
+	'ai.key_created': 'lucide-key-round',
+	'ai.key_revoked': 'lucide-trash-2',
+	'ai.key_cap_changed': 'lucide-gauge',
+	'ai.prompt_logging_changed': 'lucide-file-text',
+	'ai.key_alert_changed': 'lucide-bell',
 }
 
 const CATEGORY_ICONS: Record<ActivityCategory, string> = {
@@ -51,6 +57,7 @@ const CATEGORY_ICONS: Record<ActivityCategory, string> = {
 	team: 'lucide-users',
 	member: 'lucide-user-round',
 	access: 'lucide-key-round',
+	ai: 'lucide-bot',
 }
 
 /** Specific icon for each event, falling back to its category. */
