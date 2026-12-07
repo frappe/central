@@ -5,7 +5,14 @@ import frappe
 import requests
 from frappe.tests import IntegrationTestCase
 
-from central.api.sites import claim_site, get_site, login_site, onboarding_status, terminate_site
+from central.api.sites import (
+	claim_site,
+	connector_sites,
+	get_site,
+	login_site,
+	onboarding_status,
+	terminate_site,
+)
 from central.errors import AtlasResourceGone
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.site.site import (
@@ -606,6 +613,33 @@ class TestSiteRoutes(SiteOnAMachine):
 		with self.assertRaises(frappe.PermissionError) as missing:
 			get_site("no-such-site.example.test")
 		self.assertEqual(str(foreign.exception), str(missing.exception))
+
+	def test_a_connector_lists_the_teams_live_sites_with_their_region(self):
+		self.region.db_set("display_name", "Paris")
+		site = self.site()
+
+		self.assertEqual(
+			connector_sites(self.team.name),
+			[{"name": site.name, "title": self.server.title, "url": site.primary_url, "region": "Paris"}],
+		)
+
+	def test_a_connector_does_not_list_a_terminated_site(self):
+		self.server.db_set("status", "Terminated")
+		self.assertEqual(connector_sites(self.team.name), [])
+
+	def test_a_viewer_cannot_list_sites_for_a_connector(self):
+		viewer = ensure_user("connector.viewer@example.test")
+		self.team.append("members", {"user": viewer, "role": "Viewer", "status": "Active"})
+		self.team.save()
+		frappe.set_user(viewer)
+
+		with self.assertRaises(frappe.PermissionError):
+			connector_sites(self.team.name)
+
+	def test_another_team_cannot_list_sites_for_a_connector(self):
+		frappe.set_user(ensure_user("connector.outsider@example.test"))
+		with self.assertRaises(frappe.PermissionError):
+			connector_sites(self.team.name)
 
 	def test_status_is_get_and_login_is_post_only(self):
 		self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[get_site], ("GET", "QUERY"))
