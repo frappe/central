@@ -14,6 +14,7 @@ import {
 	postFrappe,
 	queryString,
 } from '@/lib/auth'
+import { __ } from '@/lib/translate'
 import type { ConnectorSite, TrialSiteState } from '@/types/api'
 
 interface ConnectorSitePickerProps {
