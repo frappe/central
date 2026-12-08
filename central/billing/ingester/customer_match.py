@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 import frappe
 from frappe import _
+from frappe.utils import get_email_address
 
 from central.billing.ingester import connection
 
@@ -61,7 +62,7 @@ def match_customer(profile, customer: str) -> Match:
 def emails_of(profile) -> list[str]:
 	"""The team owner's email and the billing email, the ones the contact carries."""
 	owner = profile.team_owner or frappe.db.get_value("Team", profile.team, "owner_user")
-	return [email for email in dict.fromkeys([owner, profile.email]) if email]
+	return [email for email in dict.fromkeys([owner and get_email_address(owner), profile.email]) if email]
 
 
 def _candidates(emails: list[str]) -> list[Candidate]:

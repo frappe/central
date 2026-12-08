@@ -16,10 +16,11 @@ export function getTeamSwitcherRows(teams: Team[]): TeamSwitcherRow[] {
 	return teams.map((team) => {
 		const matches = groups.get(team.label.trim().toLocaleLowerCase())!
 		const hasUniqueOwner =
-			team.owner &&
-			matches.filter((match) => match.owner === team.owner).length === 1
+			team.owner_email &&
+			matches.filter((match) => match.owner_email === team.owner_email)
+				.length === 1
 		const owner =
-			matches.length > 1 ? (hasUniqueOwner ? team.owner! : team.name) : ''
+			matches.length > 1 ? (hasUniqueOwner ? team.owner_email! : team.name) : ''
 		const detail = [owner, team.status === 'Suspended' ? 'Suspended' : '']
 			.filter(Boolean)
 			.join(' · ')

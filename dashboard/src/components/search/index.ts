@@ -189,8 +189,8 @@ export function useSearchIndex() {
 			groups['Team members'] = {
 				searchOnly: true,
 				items: members.value.map((member) => ({
-					name: member.full_name || member.user,
-					description: member.user,
+					name: member.full_name || member.email || member.user,
+					description: member.email ?? member.user,
 					icon: 'lucide-user',
 					route: '/team/members',
 				})),
