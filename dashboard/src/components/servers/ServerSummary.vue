@@ -16,7 +16,6 @@ interface Props {
 }
 
 defineProps<Props>()
-const emit = defineEmits<{ rename: [] }>()
 
 const tiles = [
 	{ type: 'Compute', label: 'vCPU', icon: 'lucide-cpu' },
@@ -33,16 +32,7 @@ const tiles = [
 				<h2 class="truncate text-2xl-semibold text-ink-gray-9">
 					{{ plan || 'No plan selected' }}
 				</h2>
-				<p class="flex min-w-0 items-center gap-2 text-base text-ink-gray-5">
-					<span class="truncate">{{ server }}</span>
-					<button
-						type="button"
-						class="shrink-0 rounded-2 text-ink-gray-7 underline underline-offset-2 hover:text-ink-gray-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-						@click="emit('rename')"
-					>
-						Rename
-					</button>
-				</p>
+				<p class="truncate text-base text-ink-gray-5">{{ server }}</p>
 			</div>
 			<p class="shrink-0 text-4xl-semibold text-ink-gray-9">
 				{{ price }}

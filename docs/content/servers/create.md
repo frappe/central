@@ -16,7 +16,7 @@ This page shows how to create a server from an image. To create a server from a 
 ## Steps
 
 1. Go to **Servers**. Click **New server**.
-2. Keep the suggested **Name**, such as `Frappe Mumbai`, or type your own, such as `pos-mumbai`. You can also click **Rename** in the summary.
+2. Type a **Name**, such as `pos-mumbai`.
 3. Under **Image**, select **Frappe**, **Apps**, or **Ubuntu**. See [Images](/servers/#images).
 4. Select an **Image build**. For **Apps**, select the **App** and fill in its settings. See [Apps](/apps/).
 5. In **SSH keys**, select the keys that can sign in to the server.
