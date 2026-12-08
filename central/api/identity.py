@@ -317,6 +317,7 @@ def cancel_account_deletion() -> dict[str, Any]:
 	return {"request": None}
 
 
+@frappe.whitelist()
 def list_api_keys() -> ListAPIKeysResponse:
 	"""The signed-in user's API keys, newest first, and the scope levels a new key can take.
 	Only the first characters of a key come back, and its secret never does."""
