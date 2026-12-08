@@ -357,15 +357,21 @@ def get_latest_site_backup(server: str, site_names: list[str]) -> dict | None:
 
 
 def open_site_backup_file(
-	server: str, site_names: list[str], timestamp: str, file_id: str
+	server: str, site_names: list[str], timestamp: str, file_id: str, resume: dict[str, str] | None = None
 ) -> requests.Response:
-	"""Stream one backup file of the site from the bench. The caller closes the response."""
+	"""Stream one backup file of the site from the bench. `resume` holds the Range and If-Range
+	headers of a resumed download, which Pilot answers with 206. The caller closes the response."""
 	base_url = _expected_gateway_url(frappe.get_doc("Virtual Machine", server))
 	backup = f"{quote(timestamp, safe='')}/files/{quote(file_id, safe='')}"
 	_site, response = call_pilot_site(
 		site_names,
 		lambda site: _send_pilot_request(
-			"GET", server, base_url, f"/api/v1/sites/{site}/backups/{backup}/content", stream=True
+			"GET",
+			server,
+			base_url,
+			f"/api/v1/sites/{site}/backups/{backup}/content",
+			stream=True,
+			headers=resume,
 		),
 	)
 	return response
@@ -467,6 +473,7 @@ def _send_pilot_request(
 	payload: dict | None = None,
 	params: dict | None = None,
 	stream: bool = False,
+	headers: dict[str, str] | None = None,
 ) -> requests.Response:
 	"""Send one request to a server's pilot as the bench. Raises on an error status."""
 	audience_id = frappe.db.get_value(
@@ -478,7 +485,7 @@ def _send_pilot_request(
 	response = requests.request(
 		method,
 		f"{_gateway_url(base_url)}{path}",
-		headers={"Authorization": f"Bearer {mint_bench_api_token(audience_id)}"},
+		headers={**(headers or {}), "Authorization": f"Bearer {mint_bench_api_token(audience_id)}"},
 		json=payload,
 		params=params,
 		timeout=PILOT_TASK_TIMEOUT_SECONDS,
