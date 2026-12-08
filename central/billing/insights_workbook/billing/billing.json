@@ -6658,6 +6658,736 @@
    "sort_order": 154,
    "title": "To charge (USD)",
    "workbook": "billing"
+  },
+  "billing-metal-vcpus-allocated": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "progress": true,
+      "target": {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_vcpus",
+        "data_type": "Decimal",
+        "measure_name": "of sellable"
+       }
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "allocated_vcpus",
+      "data_type": "Decimal",
+      "measure_name": "vCPUs allocated",
+      "id": "vCPUs allocated"
+     }
+    ],
+    "number_formats": {
+     "vCPUs allocated": {
+      "decimals": 0
+     }
+    },
+    "sparkline": false
+   },
+   "description": null,
+   "folder": null,
+   "info": "Allocated vCPUs, Atlas's platform servers included, against sellable vCPUs. Sellable applies the CPU overcommit, so above 100% means sold past it.",
+   "name": "billing-metal-vcpus-allocated",
+   "query": "billing-metal-utilisation-today-query",
+   "sort_order": 155,
+   "title": "vCPUs allocated",
+   "workbook": "billing"
+  },
+  "billing-metal-memory-allocated": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "progress": true,
+      "target": {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_memory_gib",
+        "data_type": "Decimal",
+        "measure_name": "of sellable"
+       }
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "allocated_memory_gib",
+      "data_type": "Decimal",
+      "measure_name": "Memory allocated (GiB)",
+      "id": "Memory allocated (GiB)"
+     }
+    ],
+    "number_formats": {
+     "Memory allocated (GiB)": {
+      "decimals": 0
+     }
+    },
+    "sparkline": false
+   },
+   "description": null,
+   "folder": null,
+   "info": "Allocated memory against sellable memory: physical less the host reserve.",
+   "name": "billing-metal-memory-allocated",
+   "query": "billing-metal-utilisation-today-query",
+   "sort_order": 156,
+   "title": "Memory allocated (GiB)",
+   "workbook": "billing"
+  },
+  "billing-metal-disk-allocated": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "progress": true,
+      "target": {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_disk_gib",
+        "data_type": "Decimal",
+        "measure_name": "of sellable"
+       }
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "allocated_disk_gib",
+      "data_type": "Decimal",
+      "measure_name": "Disk allocated (GiB)",
+      "id": "Disk allocated (GiB)"
+     }
+    ],
+    "number_formats": {
+     "Disk allocated (GiB)": {
+      "decimals": 0
+     }
+    },
+    "sparkline": false
+   },
+   "description": null,
+   "folder": null,
+   "info": "Allocated disk against sellable disk: physical less the host reserve.",
+   "name": "billing-metal-disk-allocated",
+   "query": "billing-metal-utilisation-today-query",
+   "sort_order": 157,
+   "title": "Disk allocated (GiB)",
+   "workbook": "billing"
+  },
+  "billing-metal-cpu-used": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "progress": true,
+      "target": {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_vcpus",
+        "data_type": "Decimal",
+        "measure_name": "of sellable"
+       }
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "used_vcpus",
+      "data_type": "Decimal",
+      "measure_name": "CPU used (vCPUs)",
+      "id": "CPU used (vCPUs)"
+     }
+    ],
+    "number_formats": {
+     "CPU used (vCPUs)": {
+      "decimals": 0
+     }
+    },
+    "sparkline": false
+   },
+   "description": null,
+   "folder": null,
+   "info": "Measured CPU on the hosts, as vCPUs busy on the last day, against sellable vCPUs. Machines without telemetry are left out.",
+   "name": "billing-metal-cpu-used",
+   "query": "billing-metal-utilisation-today-query",
+   "sort_order": 158,
+   "title": "CPU used (vCPUs)",
+   "workbook": "billing"
+  },
+  "billing-metal-memory-used": {
+   "chart_type": "Number",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "number_column_options": [
+     {
+      "progress": true,
+      "target": {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_memory_gib",
+        "data_type": "Decimal",
+        "measure_name": "of sellable"
+       }
+      }
+     }
+    ],
+    "number_columns": [
+     {
+      "aggregation": "sum",
+      "column_name": "used_memory_gib",
+      "data_type": "Decimal",
+      "measure_name": "Memory used (GiB)",
+      "id": "Memory used (GiB)"
+     }
+    ],
+    "number_formats": {
+     "Memory used (GiB)": {
+      "decimals": 0
+     }
+    },
+    "sparkline": false
+   },
+   "description": null,
+   "folder": null,
+   "info": "Measured memory on the hosts, the host's cache included, against sellable memory. Machines without telemetry are left out.",
+   "name": "billing-metal-memory-used",
+   "query": "billing-metal-utilisation-today-query",
+   "sort_order": 159,
+   "title": "Memory used (GiB)",
+   "workbook": "billing"
+  },
+  "billing-metal-vcpus-per-machine": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {
+     "Has (sellable)": {
+      "decimals": 0
+     },
+     "Allocated": {
+      "decimals": 0
+     },
+     "Used": {
+      "decimals": 0
+     }
+    },
+    "x_axis": {
+     "dimension": {
+      "column_name": "machine",
+      "data_type": "String",
+      "dimension_name": "Machine"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_vcpus",
+        "data_type": "Decimal",
+        "measure_name": "Has (sellable)"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "allocated_vcpus",
+        "data_type": "Decimal",
+        "measure_name": "Allocated"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "used_vcpus",
+        "data_type": "Decimal",
+        "measure_name": "Used"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": false
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "vCPUs per machine on the last day recorded. Has is sellable: physical less the host reserve, times the CPU overcommit. Allocated includes Atlas's own platform servers. Used is measured on the host.",
+   "name": "billing-metal-vcpus-per-machine",
+   "query": "billing-metal-utilisation-today-query",
+   "sort_order": 160,
+   "title": "vCPUs per machine",
+   "workbook": "billing"
+  },
+  "billing-metal-memory-per-machine": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {
+     "Has (sellable)": {
+      "decimals": 0
+     },
+     "Allocated": {
+      "decimals": 0
+     },
+     "Used": {
+      "decimals": 0
+     }
+    },
+    "x_axis": {
+     "dimension": {
+      "column_name": "machine",
+      "data_type": "String",
+      "dimension_name": "Machine"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_memory_gib",
+        "data_type": "Decimal",
+        "measure_name": "Has (sellable)"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "allocated_memory_gib",
+        "data_type": "Decimal",
+        "measure_name": "Allocated"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "used_memory_gib",
+        "data_type": "Decimal",
+        "measure_name": "Used"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": false
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Memory in GiB per machine on the last day recorded. Has is sellable: physical less the host reserve. Allocated includes Atlas's own platform servers. Used is measured on the host and includes its cache.",
+   "name": "billing-metal-memory-per-machine",
+   "query": "billing-metal-utilisation-today-query",
+   "sort_order": 161,
+   "title": "Memory per machine (GiB)",
+   "workbook": "billing"
+  },
+  "billing-metal-disk-per-machine": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {
+     "Has (sellable)": {
+      "decimals": 0
+     },
+     "Allocated": {
+      "decimals": 0
+     }
+    },
+    "x_axis": {
+     "dimension": {
+      "column_name": "machine",
+      "data_type": "String",
+      "dimension_name": "Machine"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_disk_gib",
+        "data_type": "Decimal",
+        "measure_name": "Has (sellable)"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "allocated_disk_gib",
+        "data_type": "Decimal",
+        "measure_name": "Allocated"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": false
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Disk in GiB per machine on the last day recorded. Has is sellable: physical less the host reserve. Allocated includes Atlas's own platform servers. Disk use is not measured yet.",
+   "name": "billing-metal-disk-per-machine",
+   "query": "billing-metal-utilisation-today-query",
+   "sort_order": 162,
+   "title": "Disk per machine (GiB)",
+   "workbook": "billing"
+  },
+  "billing-metal-utilisation-per-machine": {
+   "chart_type": "Table",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "columns": [],
+    "limit": 100,
+    "number_formats": {},
+    "rows": [
+     {
+      "column_name": "machine",
+      "data_type": "String",
+      "dimension_name": "Machine"
+     },
+     {
+      "column_name": "region",
+      "data_type": "String",
+      "dimension_name": "Region"
+     }
+    ],
+    "show_row_totals": false,
+    "values": [
+     {
+      "aggregation": "max",
+      "column_name": "vcpu_allocated_share",
+      "data_type": "Decimal",
+      "measure_name": "vCPU allocated",
+      "format": "percent"
+     },
+     {
+      "aggregation": "max",
+      "column_name": "memory_allocated_share",
+      "data_type": "Decimal",
+      "measure_name": "Memory allocated",
+      "format": "percent"
+     },
+     {
+      "aggregation": "max",
+      "column_name": "disk_allocated_share",
+      "data_type": "Decimal",
+      "measure_name": "Disk allocated",
+      "format": "percent"
+     },
+     {
+      "aggregation": "max",
+      "column_name": "cpu_used_share",
+      "data_type": "Decimal",
+      "measure_name": "CPU used",
+      "format": "percent"
+     },
+     {
+      "aggregation": "max",
+      "column_name": "memory_used_share",
+      "data_type": "Decimal",
+      "measure_name": "Memory used",
+      "format": "percent"
+     }
+    ],
+    "conditional_formatting": {
+     "formats": [
+      {
+       "mode": "cell_rules",
+       "column": {
+        "type": "column",
+        "column_name": "vCPU allocated"
+       },
+       "operator": ">",
+       "value": 1,
+       "color": "red"
+      },
+      {
+       "mode": "cell_rules",
+       "column": {
+        "type": "column",
+        "column_name": "Memory allocated"
+       },
+       "operator": ">",
+       "value": 1,
+       "color": "red"
+      },
+      {
+       "mode": "cell_rules",
+       "column": {
+        "type": "column",
+        "column_name": "Disk allocated"
+       },
+       "operator": ">",
+       "value": 1,
+       "color": "red"
+      }
+     ],
+     "columns": [
+      {
+       "type": "column",
+       "column_name": "vCPU allocated"
+      },
+      {
+       "type": "column",
+       "column_name": "Memory allocated"
+      },
+      {
+       "type": "column",
+       "column_name": "Disk allocated"
+      }
+     ]
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Shares of sellable capacity on the last day recorded. Red is above 100%: sold past the sellable size.",
+   "name": "billing-metal-utilisation-per-machine",
+   "query": "billing-metal-utilisation-today-query",
+   "sort_order": 163,
+   "title": "Each machine: allocated and used",
+   "workbook": "billing"
+  },
+  "billing-metal-vcpus-by-day": {
+   "chart_type": "Line",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {
+     "Has (sellable)": {
+      "decimals": 0
+     },
+     "Allocated": {
+      "decimals": 0
+     },
+     "Used": {
+      "decimals": 0
+     }
+    },
+    "x_axis": {
+     "dimension": {
+      "column_name": "day",
+      "data_type": "Date",
+      "dimension_name": "Day",
+      "granularity": "day"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_vcpus",
+        "data_type": "Decimal",
+        "measure_name": "Has (sellable)"
+       },
+       "type": "line"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "allocated_vcpus",
+        "data_type": "Decimal",
+        "measure_name": "Allocated"
+       },
+       "type": "line"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "used_vcpus",
+        "data_type": "Decimal",
+        "measure_name": "Used"
+       },
+       "type": "line"
+      }
+     ],
+     "stack": false
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "vCPUs of the machines in the filter, per day, for the last 90 days. A day exists from the first daily run. Used counts only machines whose telemetry answered.",
+   "name": "billing-metal-vcpus-by-day",
+   "query": "billing-metal-utilisation-by-day-query",
+   "sort_order": 164,
+   "title": "vCPUs by day",
+   "workbook": "billing"
+  },
+  "billing-metal-memory-by-day": {
+   "chart_type": "Line",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {
+     "Has (sellable)": {
+      "decimals": 0
+     },
+     "Allocated": {
+      "decimals": 0
+     },
+     "Used": {
+      "decimals": 0
+     }
+    },
+    "x_axis": {
+     "dimension": {
+      "column_name": "day",
+      "data_type": "Date",
+      "dimension_name": "Day",
+      "granularity": "day"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_memory_gib",
+        "data_type": "Decimal",
+        "measure_name": "Has (sellable)"
+       },
+       "type": "line"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "allocated_memory_gib",
+        "data_type": "Decimal",
+        "measure_name": "Allocated"
+       },
+       "type": "line"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "used_memory_gib",
+        "data_type": "Decimal",
+        "measure_name": "Used"
+       },
+       "type": "line"
+      }
+     ],
+     "stack": false
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Memory in GiB of the machines in the filter, per day, for the last 90 days. A day exists from the first daily run. Used counts only machines whose telemetry answered.",
+   "name": "billing-metal-memory-by-day",
+   "query": "billing-metal-utilisation-by-day-query",
+   "sort_order": 165,
+   "title": "Memory by day (GiB)",
+   "workbook": "billing"
+  },
+  "billing-metal-disk-by-day": {
+   "chart_type": "Line",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {
+     "Has (sellable)": {
+      "decimals": 0
+     },
+     "Allocated": {
+      "decimals": 0
+     }
+    },
+    "x_axis": {
+     "dimension": {
+      "column_name": "day",
+      "data_type": "Date",
+      "dimension_name": "Day",
+      "granularity": "day"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable_disk_gib",
+        "data_type": "Decimal",
+        "measure_name": "Has (sellable)"
+       },
+       "type": "line"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "allocated_disk_gib",
+        "data_type": "Decimal",
+        "measure_name": "Allocated"
+       },
+       "type": "line"
+      }
+     ],
+     "stack": false
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Disk in GiB of the machines in the filter, per day, for the last 90 days. A day exists from the first daily run.",
+   "name": "billing-metal-disk-by-day",
+   "query": "billing-metal-utilisation-by-day-query",
+   "sort_order": 166,
+   "title": "Disk by day (GiB)",
+   "workbook": "billing"
   }
  },
  "creation": "2026-10-21 00:00:00.000000",
@@ -8828,6 +9558,238 @@
     }
    ],
    "workbook": "billing"
+  },
+  "billing-bare-metal-utilisation": {
+   "items": [
+    {
+     "filter_name": "Region",
+     "filter_type": "String",
+     "icon": "type",
+     "layout": {
+      "h": 2,
+      "i": "item-filter-region",
+      "w": 4,
+      "x": 0,
+      "y": 0
+     },
+     "links": {
+      "billing-metal-vcpus-allocated": "`billing-metal-utilisation-today-query`.`region`",
+      "billing-metal-memory-allocated": "`billing-metal-utilisation-today-query`.`region`",
+      "billing-metal-disk-allocated": "`billing-metal-utilisation-today-query`.`region`",
+      "billing-metal-cpu-used": "`billing-metal-utilisation-today-query`.`region`",
+      "billing-metal-memory-used": "`billing-metal-utilisation-today-query`.`region`",
+      "billing-metal-vcpus-per-machine": "`billing-metal-utilisation-today-query`.`region`",
+      "billing-metal-memory-per-machine": "`billing-metal-utilisation-today-query`.`region`",
+      "billing-metal-disk-per-machine": "`billing-metal-utilisation-today-query`.`region`",
+      "billing-metal-utilisation-per-machine": "`billing-metal-utilisation-today-query`.`region`",
+      "billing-metal-vcpus-by-day": "`billing-metal-utilisation-by-day-query`.`region`",
+      "billing-metal-memory-by-day": "`billing-metal-utilisation-by-day-query`.`region`",
+      "billing-metal-disk-by-day": "`billing-metal-utilisation-by-day-query`.`region`"
+     },
+     "type": "filter"
+    },
+    {
+     "filter_name": "Machine",
+     "filter_type": "String",
+     "icon": "type",
+     "layout": {
+      "h": 2,
+      "i": "item-filter-machine",
+      "w": 4,
+      "x": 4,
+      "y": 0
+     },
+     "links": {
+      "billing-metal-vcpus-allocated": "`billing-metal-utilisation-today-query`.`machine`",
+      "billing-metal-memory-allocated": "`billing-metal-utilisation-today-query`.`machine`",
+      "billing-metal-disk-allocated": "`billing-metal-utilisation-today-query`.`machine`",
+      "billing-metal-cpu-used": "`billing-metal-utilisation-today-query`.`machine`",
+      "billing-metal-memory-used": "`billing-metal-utilisation-today-query`.`machine`",
+      "billing-metal-vcpus-per-machine": "`billing-metal-utilisation-today-query`.`machine`",
+      "billing-metal-memory-per-machine": "`billing-metal-utilisation-today-query`.`machine`",
+      "billing-metal-disk-per-machine": "`billing-metal-utilisation-today-query`.`machine`",
+      "billing-metal-utilisation-per-machine": "`billing-metal-utilisation-today-query`.`machine`",
+      "billing-metal-vcpus-by-day": "`billing-metal-utilisation-by-day-query`.`machine`",
+      "billing-metal-memory-by-day": "`billing-metal-utilisation-by-day-query`.`machine`",
+      "billing-metal-disk-by-day": "`billing-metal-utilisation-by-day-query`.`machine`"
+     },
+     "type": "filter"
+    },
+    {
+     "type": "text",
+     "text": "<h3>Last day recorded · <a href=\"/desk/query-report/Metal%20Capacity?group_by=Machine\">Metal Capacity →</a></h3>",
+     "layout": {
+      "i": "section-today",
+      "x": 0,
+      "y": 2,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "chart": "billing-metal-vcpus-allocated",
+     "layout": {
+      "h": 5,
+      "i": "item-tile-0",
+      "w": 4,
+      "x": 0,
+      "y": 4
+     },
+     "type": "chart"
+    },
+    {
+     "chart": "billing-metal-memory-allocated",
+     "layout": {
+      "h": 5,
+      "i": "item-tile-1",
+      "w": 4,
+      "x": 4,
+      "y": 4
+     },
+     "type": "chart"
+    },
+    {
+     "chart": "billing-metal-disk-allocated",
+     "layout": {
+      "h": 5,
+      "i": "item-tile-2",
+      "w": 4,
+      "x": 8,
+      "y": 4
+     },
+     "type": "chart"
+    },
+    {
+     "chart": "billing-metal-cpu-used",
+     "layout": {
+      "h": 5,
+      "i": "item-tile-3",
+      "w": 4,
+      "x": 12,
+      "y": 4
+     },
+     "type": "chart"
+    },
+    {
+     "chart": "billing-metal-memory-used",
+     "layout": {
+      "h": 5,
+      "i": "item-tile-4",
+      "w": 4,
+      "x": 16,
+      "y": 4
+     },
+     "type": "chart"
+    },
+    {
+     "type": "text",
+     "text": "<h3>Per machine · <a href=\"/desk/query-report/Stranded%20Capacity\">Stranded Capacity →</a></h3>",
+     "layout": {
+      "i": "section-machines",
+      "x": 0,
+      "y": 9,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "chart": "billing-metal-vcpus-per-machine",
+     "layout": {
+      "h": 12,
+      "i": "item-vcpus",
+      "w": 10,
+      "x": 0,
+      "y": 11
+     },
+     "type": "chart"
+    },
+    {
+     "chart": "billing-metal-memory-per-machine",
+     "layout": {
+      "h": 12,
+      "i": "item-memory",
+      "w": 10,
+      "x": 10,
+      "y": 11
+     },
+     "type": "chart"
+    },
+    {
+     "chart": "billing-metal-disk-per-machine",
+     "layout": {
+      "h": 12,
+      "i": "item-disk",
+      "w": 10,
+      "x": 0,
+      "y": 23
+     },
+     "type": "chart"
+    },
+    {
+     "chart": "billing-metal-utilisation-per-machine",
+     "layout": {
+      "h": 12,
+      "i": "item-table",
+      "w": 10,
+      "x": 10,
+      "y": 23
+     },
+     "type": "chart"
+    },
+    {
+     "type": "text",
+     "text": "<h3>Trend · 90 days · <a href=\"/desk/query-report/Capacity%20Forecast\">Capacity Forecast →</a></h3>",
+     "layout": {
+      "i": "section-trend",
+      "x": 0,
+      "y": 35,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "chart": "billing-metal-vcpus-by-day",
+     "layout": {
+      "h": 12,
+      "i": "item-trend-vcpus",
+      "w": 7,
+      "x": 0,
+      "y": 37
+     },
+     "type": "chart"
+    },
+    {
+     "chart": "billing-metal-memory-by-day",
+     "layout": {
+      "h": 12,
+      "i": "item-trend-memory",
+      "w": 7,
+      "x": 7,
+      "y": 37
+     },
+     "type": "chart"
+    },
+    {
+     "chart": "billing-metal-disk-by-day",
+     "layout": {
+      "h": 12,
+      "i": "item-trend-disk",
+      "w": 6,
+      "x": 14,
+      "y": 37
+     },
+     "type": "chart"
+    }
+   ],
+   "name": "billing-bare-metal-utilisation",
+   "title": "Bare Metal Utilisation",
+   "vertical_compact_layout": 1,
+   "visible_to_roles": [
+    {
+     "role": "System Manager"
+    }
+   ],
+   "workbook": "billing"
   }
  },
  "data_backup": null,
@@ -8836,7 +9798,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-01 18:00:00.000000",
+ "modified": "2026-12-08 13:54:46.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -9766,6 +10728,42 @@
    ],
    "sort_order": 41,
    "title": "Next run preview",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-metal-utilisation-today-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-metal-utilisation-today-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "SELECT COALESCE(rg.display_name, d.region) AS region, d.metal_server AS machine, d.day,\n  d.physical_vcpus, d.sellable_vcpus, d.allocated_vcpus, d.platform_vcpus,\n  IF(d.has_usage, d.used_vcpus, NULL) AS used_vcpus,\n  d.physical_memory_gib, d.sellable_memory_gib, d.allocated_memory_gib, d.platform_memory_gib,\n  IF(d.has_usage, d.used_memory_gib, NULL) AS used_memory_gib,\n  d.physical_disk_gib, d.sellable_disk_gib, d.allocated_disk_gib, d.platform_disk_gib,\n  d.allocated_vcpus / NULLIF(d.sellable_vcpus, 0) AS vcpu_allocated_share,\n  d.allocated_memory_gib / NULLIF(d.sellable_memory_gib, 0) AS memory_allocated_share,\n  d.allocated_disk_gib / NULLIF(d.sellable_disk_gib, 0) AS disk_allocated_share,\n  IF(d.has_usage, d.used_vcpus / NULLIF(d.sellable_vcpus, 0), NULL) AS cpu_used_share,\n  IF(d.has_usage, d.used_memory_gib / NULLIF(d.sellable_memory_gib, 0), NULL) AS memory_used_share\nFROM `tabMetal Server Day` d\nJOIN (\n  SELECT metal_server, MAX(day) AS day FROM `tabMetal Server Day` GROUP BY metal_server\n) latest ON latest.metal_server = d.metal_server AND latest.day = d.day\nJOIN `tabMetal Server` m ON m.name = d.metal_server AND m.status = 'Active'\nLEFT JOIN `tabRegion` rg ON rg.name = d.region\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 42,
+   "title": "Metal utilisation today",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-metal-utilisation-by-day-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-metal-utilisation-by-day-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "SELECT COALESCE(rg.display_name, d.region) AS region, d.metal_server AS machine, d.day,\n  d.sellable_vcpus, d.allocated_vcpus, IF(d.has_usage, d.used_vcpus, NULL) AS used_vcpus,\n  d.sellable_memory_gib, d.allocated_memory_gib, IF(d.has_usage, d.used_memory_gib, NULL) AS used_memory_gib,\n  d.sellable_disk_gib, d.allocated_disk_gib\nFROM `tabMetal Server Day` d\nLEFT JOIN `tabRegion` rg ON rg.name = d.region\nWHERE d.day >= CURDATE() - INTERVAL 90 DAY\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 43,
+   "title": "Metal utilisation by day",
    "use_live_connection": 1,
    "workbook": "billing"
   }

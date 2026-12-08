@@ -24,5 +24,13 @@ frappe.query_reports["Metal Capacity"] = {
 			options: "Metal Server",
 			depends_on: "eval:doc.group_by == 'Machine'",
 		},
+		{
+			fieldname: "chart_resource",
+			label: __("Chart"),
+			fieldtype: "Select",
+			options: ["vCPU", "Memory (GiB)", "Disk (GiB)"],
+			default: "vCPU",
+			depends_on: "eval:doc.group_by == 'Machine'",
+		},
 	],
 };
