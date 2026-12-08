@@ -28,9 +28,9 @@ export const freeDiskGb = (
 	return Math.max(total - (profile.usage.allocated_disk_gb ?? 0), 0)
 }
 
-/** True when the team selects the send limits of the tenant. Mailroom decides it for each tenant. */
+/** True when Mailroom offers the tenant a daily send limit to select. */
 export const canSetSendLimits = (limits?: MailLimits | null): boolean =>
-	!!limits?.custom_send_limits && limits.send_limits.length > 0
+	!!limits?.send_limits.length
 
 /** One Mail Tenant as Mailroom holds it now: its limits and its usage.
  *  Call it in the setup of a component that is keyed by the tenant. */

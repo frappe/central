@@ -89,21 +89,17 @@ class MailroomControlClient(MailroomAPI):
 		"""The mail regions with an active cluster: `code` and `title`."""
 		return self.call("client.list_mail_regions") or []
 
-	def create_tenant(
-		self, reference: str, title: str, contact_email: str, mail_region: str, limits: dict
-	) -> dict:
-		"""Create the Mail Tenant of `reference` in `mail_region` with `limits`, such as
-		`max_accounts`: its profile with its `secret`. The same reference again answers the same
-		tenant with a new secret, so a lost answer is recovered by repeating the call. The tenant
-		may set the send limits of its accounts, because the Team pays for the mail that they send."""
+	def create_tenant(self, reference: str, title: str, contact_email: str, mail_region: str) -> dict:
+		"""Create the Mail Tenant of `reference` in `mail_region`: its profile with its `secret`.
+		The same reference again answers the same tenant with a new secret, so a lost answer is
+		recovered by repeating the call. Mailroom gives the tenant the limits of a new tenant and
+		raises them as the tenant ages."""
 		return self.call(
 			"client.tenants.create_tenant",
 			reference=reference,
 			title=title,
 			contact_email=contact_email,
 			mail_region=mail_region,
-			limits=limits,
-			custom_send_limits=True,
 		)
 
 	def get_tenant_id(self, reference: str) -> str | None:

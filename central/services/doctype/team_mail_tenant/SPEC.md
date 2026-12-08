@@ -11,9 +11,6 @@ A mail region is a region of Mailroom. It is not a Central Region, and the two s
 | Record | Field | Use |
 |---|---|---|
 | Mail Settings | **Mailroom URL**, **API Key**, **API Secret** | The Mailroom site and the key of a Mailroom user that has only the **Mailroom Client** role. **Test Connection** shows the user and the mail regions that Mailroom serves. |
-| Mail Settings | **Max Accounts**, **Disk per Account (GB)** | The limits that a new Mail Tenant starts with. The default values are 100 and 5. A value of 0 is no limit. |
-| Mail Settings | **Max Daily Send Limit** | The highest daily send limit that a Team can select. The default value is 1,000. A value of 0 is no ceiling. |
-| Team Mail Tenant | **Max Daily Send Limit** | The ceiling of this one Team. A value of 0 uses the ceiling in Mail Settings. |
 | Central Settings | **Enable Email Delivery Service** | Shows **Mail** in the console. |
 
 A Team can turn mail on only in a mail region that Mailroom lists. To offer or to stop a mail region, change its clusters in Mailroom. Central shows the change in 10 minutes at most.
@@ -45,11 +42,11 @@ A Team has at most one tenant that is not Archived in each mail region.
 
 Turn mail on: Central saves a Pending record and commits it, then asks Mailroom for a tenant with the record name as the reference. When Mailroom answers, the record gets the tenant ID, the secret, the mail host, and the JMAP URL, and becomes Active. If the call fails, the record stays Pending. The same request, or **Retry Setup** in Desk, repeats the call. Mailroom returns the same tenant for the same reference, so a repeat is safe.
 
-Send limits: Central creates each tenant with `custom_send_limits`, so the Team selects the daily send limit of each account and the limit that a new account starts with. Mailroom holds both. A tenant that Mailroom does not let set send limits shows no limit controls in the console. An operator turns this on with **Tenant May Set Send Limits** on the Mail Tenant in Mailroom.
+Limits: Mailroom holds the limits of each tenant, and Central stores none of them. Central sends no limits when it creates a tenant, so the tenant starts with the limits that Mailroom gives a new tenant: its domains, accounts, groups, mailing lists, shared storage, and the highest daily send limit of an account. Mailroom raises these limits as the tenant ages, from its **Mail Tenant Limit Step** records. To give one Team other limits, an operator edits its Mail Tenant in Mailroom, and turns off **Raise Limits With Age** there to keep them.
 
-Send limit ceiling: the Team pays after it sends, so Central limits the daily send limit that a Team can select. The ceiling is **Max Daily Send Limit** on the record, or the one in Mail Settings when the record has 0. The console shows only the limits up to the ceiling, and Central refuses a higher limit. To let one Team select a higher limit, set **Max Daily Send Limit** on its record. An account that already has a higher limit keeps it until someone changes it.
+Send limits: the Team selects the daily send limit of each account and the limit that a new account starts with. Mailroom lists the limits that the tenant can select, which are the ones up to its **Max Daily Send Limit**, and refuses a higher one. The console shows no limit controls when Mailroom lists none.
 
-Storage limits: the Team selects the storage limit of each account and the limit that a new account starts with. Mailroom holds both. Central creates each tenant with the limits from Mail Settings: **Max Accounts** as the number of accounts, **Max Accounts** multiplied by **Disk per Account (GB)** as the **Total Disk Quota**, and **Disk per Account (GB)** as the storage limit of a new account. The accounts and groups share the total: the console makes the storage limit of an account mandatory and shows the largest limit that the account can have. A new account takes the default storage limit. When a tenant has no default, the console asks for one before it creates an account. Central does not store these limits. To change them for one Team, edit its Mail Tenant in Mailroom. A change in Mail Settings applies to new tenants only.
+Storage limits: the Team selects the storage limit of each account and the limit that a new account starts with. Mailroom holds both. A tenant with a **Total Disk Quota** shares it among its accounts and groups: the console makes the storage limit of an account mandatory and shows the largest limit that the account can have. A new account takes the default storage limit. When a tenant has no default, the console asks for one before it creates an account.
 
 Turn mail off: Central refuses while the tenant is Suspended, and while it holds a domain, so one request cannot delete mailboxes. With no domains, Central archives the tenant at Mailroom with its data and sets the record to Archived. An archived reference cannot be used again, so mail turned on again in that region is a new tenant.
 
@@ -68,4 +65,4 @@ Desk actions on the record:
 
 ## Validation
 
-Tests are in `central/services/tests/test_mail.py`. They put a fake Mailroom at the HTTP boundary and cover the setup and its retry, a mail region that Mailroom does not serve, turning mail off, Team suspension, the capability on each route, the limits that Central sends for a new tenant, the send limits that Central passes to Mailroom, the send limit ceiling, the tenant of another Team, and the error text that a customer reads.
+Tests are in `central/services/tests/test_mail.py`. They put a fake Mailroom at the HTTP boundary and cover the setup and its retry, a mail region that Mailroom does not serve, turning mail off, Team suspension, the capability on each route, the send limits that Central passes to Mailroom, the tenant of another Team, and the error text that a customer reads.

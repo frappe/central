@@ -166,7 +166,7 @@ An alias that shows **Off** was turned off through the Mailroom API. It receives
 
 ## Limit the mail that an account sends
 
-The daily send limit of an account is the largest number of recipients that the account can send to in one day. A message to 5 recipients counts as 5. The day starts at 00:00 UTC. When the account is at its limit, the mail server refuses more recipients until the next day. You can select a limit up to the highest limit of your team. Contact support if you need a higher limit.
+The daily send limit of an account is the largest number of recipients that the account can send to in one day. A message to 5 recipients counts as 5. The day starts at 00:00 UTC. When the account is at its limit, the mail server refuses more recipients until the next day. You can select a limit up to the highest limit of the mail region. This limit is low for a new mail region and increases automatically in the first year. Contact support if you need a higher limit.
 
 | To | Do this |
 | --- | --- |
@@ -206,7 +206,7 @@ The **Activity** tab shows the same counts for each day. A day is a day in UTC.
 
 Sent mail is counted for each recipient at the time the mail region accepts the message. A message to 3 recipients counts as 3. The daily send limit of an account uses the same count. A recipient that a message cannot reach is counted in **Failed to send** on the day the delivery fails. Mail to a group is counted one time, for the group. A message that a member sends from a group address is counted for the group, and it uses the daily send limit of the member.
 
-The **Settings** tab shows the same usage against the limits of the mail region.
+The **Settings** tab shows the same usage against the limits of the mail region. The limits of a new mail region are low: the number of domains and accounts, the storage, and the highest daily send limit. They increase automatically in the first year. Contact support if you need a higher limit.
 
 ## Turn off Mail
 

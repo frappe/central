@@ -33,10 +33,8 @@ export interface MailLimits {
 	default_disk_quota_gb: number | null
 	/** The daily send limit a new account starts with, in recipients. Null until the tenant has a mail server. */
 	default_daily_send_limit: number | null
-	/** The daily send limits an account can take. */
+	/** The daily send limits an account can take: those up to the ceiling of the tenant. */
 	send_limits: number[]
-	/** True when the team can set the send limit of an account and the default. */
-	custom_send_limits: boolean
 }
 
 export interface MailUsage {

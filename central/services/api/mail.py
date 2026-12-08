@@ -58,7 +58,7 @@ def get_tenant(tenant: str, team: str | None = None) -> dict:
 	`limits` also holds the daily send limits that the team can select, and the send limit and
 	the storage limit that a new account gets. With a `max_disk_gb`, each account needs a storage
 	limit, and `usage.allocated_disk_gb` is what the accounts have together."""
-	return get_profile(team, tenant, mail.get_client(team, tenant).get_profile())
+	return get_profile(tenant, mail.get_client(team, tenant).get_profile())
 
 
 @frappe.whitelist(methods=["POST"])
@@ -72,13 +72,11 @@ def update_tenant(
 ) -> dict:
 	"""Set what a new account of the tenant starts with: its daily send limit, one of the
 	`send_limits` of the tenant, and its storage limit, where 0 is none. The accounts that
-	exist keep theirs. A send limit above the ceiling of the team is refused. Returns as
-	`get_tenant`."""
-	mail.validate_send_limit(team, tenant, default_daily_send_limit)
+	exist keep theirs. Returns as `get_tenant`."""
 	profile = mail.get_client(team, tenant).update_profile(
 		default_daily_send_limit=default_daily_send_limit, default_disk_quota_gb=default_disk_quota_gb
 	)
-	return get_profile(team, tenant, profile)
+	return get_profile(tenant, profile)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -215,10 +213,8 @@ def update_account(
 	team: str | None = None,
 ) -> dict:
 	"""Change what is passed. A disabled account cannot sign in, and its mail stays. A new
-	`daily_send_limit` applies at once, and one above the ceiling of the team is refused. With
-	`disable_receiving`, the account only sends: mail that is sent to it bounces, and the mail
-	that it has stays."""
-	mail.validate_send_limit(team, tenant, daily_send_limit)
+	`daily_send_limit` applies at once. With `disable_receiving`, the account only sends: mail
+	that is sent to it bounces, and the mail that it has stays."""
 	client = mail.get_client(team, tenant)
 	account = client.update_account(
 		email,
@@ -304,17 +300,10 @@ def delete_credential(tenant: str, email: str, kind: str, id: str, team: str | N
 	return {"id": id}
 
 
-def get_profile(team: str, tenant: str, profile: dict) -> dict:
+def get_profile(tenant: str, profile: dict) -> dict:
 	"""What the console reads of a Mailroom tenant profile, under the name of the Team Mail
-	Tenant. Its `send_limits` are the ones that the team can select."""
-	limits = profile["limits"]
-	send_limits = mail.get_allowed_send_limits(team, tenant, limits["send_limits"])
-
-	return {
-		"name": tenant,
-		**{field: profile[field] for field in PROFILE_FIELDS},
-		"limits": {**limits, "send_limits": send_limits},
-	}
+	Tenant."""
+	return {"name": tenant, **{field: profile[field] for field in PROFILE_FIELDS}}
 
 
 def validate_kind(kind: str) -> None:
