@@ -10,13 +10,13 @@ This page shows how to create a server from an image. To create a server from a 
 ## Before you begin
 
 - You need the **Owner**, **Admin**, or **Developer** role.
-- Your team needs a payment method. If it has none, the page shows **Add a payment method to create servers**. See [Payment methods](/billing/payment-methods).
+- Your team needs a payment method. If it has none, the summary shows **No payment method** above **Create server**. Click **Add** there, or click **Create server** and the payment dialog opens. See [Payment methods](/billing/payment-methods).
 - Add your public key in **Settings > SSH keys** if you want to sign in with SSH. You can also add a key on this page. See [Connect with SSH](/servers/access).
 
 ## Steps
 
 1. Go to **Servers**. Click **New server**.
-2. Type a **Name**, such as `pos-mumbai`.
+2. Keep the suggested **Name**, such as `Frappe Mumbai`, or type your own, such as `pos-mumbai`. You can also click **Rename** in the summary.
 3. Under **Image**, select **Frappe**, **Apps**, or **Ubuntu**. See [Images](/servers/#images).
 4. Select an **Image build**. For **Apps**, select the **App** and fill in its settings. See [Apps](/apps/).
 5. In **SSH keys**, select the keys that can sign in to the server.
