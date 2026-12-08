@@ -156,7 +156,7 @@
 	"src/pages/github/ConnectGitHubPage.vue": 29,
 	"src/pages/onboarding/SiteNamePage.vue": 14,
 	"src/pages/onboarding/SiteReadyPage.vue": 12,
-	"src/pages/servers/NewServerPage.vue": 46,
+	"src/pages/servers/NewServerPage.vue": 42,
 	"src/pages/servers/ServerPage.vue": 22,
 	"src/pages/settings/SettingsDetailPage.vue": 1,
 	"src/pages/settings/SettingsPage.vue": 1,

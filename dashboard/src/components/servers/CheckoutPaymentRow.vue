@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
 import { computed } from 'vue'
+import { __ } from '@/lib/translate'
 
 interface CheckoutPaymentRowProps {
 	/** True after a Create server click that stopped for a missing payment method. */
@@ -15,9 +16,11 @@ const props = defineProps<CheckoutPaymentRowProps>()
 const emit = defineEmits<{ add: [] }>()
 
 const description = computed(() => {
-	if (props.isHighlighted) return 'Add a payment method to create this server.'
-	if (props.welcomeCredit) return `Add one to get ${props.welcomeCredit}.`
-	return 'Servers are billed monthly to your payment method.'
+	if (props.isHighlighted)
+		return __('Add a payment method to create this server.')
+	if (props.welcomeCredit)
+		return __('Add one to get {0}.', [props.welcomeCredit])
+	return __('Servers are billed monthly to your payment method.')
 })
 </script>
 
@@ -31,7 +34,7 @@ const description = computed(() => {
 			class="lucide-circle-check size-4 text-ink-green-6"
 			aria-hidden="true"
 		/>
-		Payment method added
+		{{ __('Payment method added') }}
 	</div>
 	<div
 		v-else
@@ -49,7 +52,9 @@ const description = computed(() => {
 				aria-hidden="true"
 			/>
 			<div class="min-w-0 space-y-0.5">
-				<p class="text-base-medium text-ink-gray-8">No payment method</p>
+				<p class="text-base-medium text-ink-gray-8">
+					{{ __('No payment method') }}
+				</p>
 				<p
 					class="text-p-sm"
 					:class="isHighlighted ? 'text-ink-amber-7' : 'text-ink-gray-5'"
@@ -62,7 +67,7 @@ const description = computed(() => {
 		<Button
 			class="shrink-0"
 			:variant="isHighlighted ? 'solid' : 'subtle'"
-			label="Add"
+			:label="__('Add')"
 			@click="emit('add')"
 		/>
 	</div>
