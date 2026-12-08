@@ -69,6 +69,10 @@
   "column_break_sign_in",
   "sign_in_codes_per_email",
   "new_accounts_per_ip_per_hour",
+  "disposable_emails_section",
+  "blocked_email_domains",
+  "column_break_disposable_emails",
+  "blocked_mail_servers",
   "trials_tab",
   "trial_clock_section",
   "trial_days",
@@ -485,6 +489,30 @@
    "fieldtype": "Int",
    "label": "New Accounts per IP per Hour",
    "non_negative": 1
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "block_disposable_emails",
+   "fieldname": "disposable_emails_section",
+   "fieldtype": "Section Break",
+   "label": "Disposable Emails"
+  },
+  {
+   "description": "Refuse a new account from these domains and their subdomains, on top of the disposable list. One domain per line, such as jobkeeping.com.",
+   "fieldname": "blocked_email_domains",
+   "fieldtype": "Small Text",
+   "label": "Blocked Email Domains"
+  },
+  {
+   "fieldname": "column_break_disposable_emails",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "wabblywabble.com\nwallywatts.com\nerinn.biz\nmailna.in\ngenerator.email",
+   "description": "Refuse a new account from any domain whose mail servers are these hosts or under them. This catches new temporary domains that share a provider's servers. One host per line.",
+   "fieldname": "blocked_mail_servers",
+   "fieldtype": "Small Text",
+   "label": "Blocked Mail Servers"
   },
   {
    "fieldname": "trials_tab",
