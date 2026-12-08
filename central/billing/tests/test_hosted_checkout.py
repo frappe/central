@@ -297,11 +297,7 @@ class TestHostedCardSetupInRegulatedCurrency(BillingTestCase):
 
 		events = [
 			self._receive_setup_event(event_type, {"id": "seti_usd"})
-			for event_type in (
-				"setup_intent.created",
-				"setup_intent.requires_action",
-				"setup_intent.succeeded",
-			)
+			for event_type in ("setup_intent.created", "setup_intent.requires_action")
 		]
 
 		card = frappe.db.get_value("Payment Method", method, ["status", "failed_attempts"], as_dict=True)
@@ -313,6 +309,33 @@ class TestHostedCardSetupInRegulatedCurrency(BillingTestCase):
 		)
 		statuses = {frappe.db.get_value("Webhook Event", name, "status") for name in events}
 		self.assertEqual(statuses, {"Ignored"})
+
+	def test_a_card_saved_after_the_customer_left_is_confirmed_once(self):
+		from central.billing.tests.test_payments import card_check, saved_card
+
+		method = self._open_usd_card_setup()["reference"].split("|")[-1]
+		self.adapter.read_saved_card.return_value = saved_card(customer="cus_usd")
+		self.adapter.validate_payment_method.return_value = card_check(True)
+
+		first = self._receive_setup_event("setup_intent.succeeded", {"id": "seti_usd"})
+		frappe.db.set_value("Webhook Event", first, "gateway_event_id", "evt_first")
+		repeat = self._receive_setup_event("setup_intent.succeeded", {"id": "seti_usd"})
+
+		self.assertEqual(frappe.db.get_value("Payment Method", method, "status"), "Active")
+		self.adapter.validate_payment_method.assert_called_once()
+		statuses = {frappe.db.get_value("Webhook Event", name, "status") for name in (first, repeat)}
+		self.assertEqual(statuses, {"Processed"})
+
+	def test_a_saved_card_that_fails_the_card_check_fails(self):
+		from central.billing.tests.test_payments import card_check, saved_card
+
+		method = self._open_usd_card_setup()["reference"].split("|")[-1]
+		self.adapter.read_saved_card.return_value = saved_card(customer="cus_usd")
+		self.adapter.validate_payment_method.return_value = card_check(False)
+
+		self._receive_setup_event("setup_intent.succeeded", {"id": "seti_usd"})
+
+		self.assertEqual(frappe.db.get_value("Payment Method", method, "status"), "Failed")
 
 
 class TestInAppBillingProfile(BillingTestCase):

@@ -82,6 +82,10 @@ The **Usage** tab shows **Cost**, **Requests**, and **Tokens** for each day, and
 
 Each key has a cap. A key that reaches its cap is refused until the next month or until you raise the cap.
 
+When a key spends a share of its cap, the members who can see LLM get a notification. They get it one time for each cap. They get it again after you change the cap of the key, or in a new month.
+
+The share is 85% unless you change it on the **Settings** tab of the LLM page. Choose **Off** to turn the notification off for the team. A member can turn it off for themselves in **Settings > Notifications**.
+
 Your plan has a **Monthly limit**. The caps of all live keys and the spend of this month must fit in this limit.
 
 <Screenshot name="services/llm-keys" alt="The API keys tab. A table lists three keys with their geography, creation date, and spend of this month against the cap of each key." />
@@ -109,6 +113,12 @@ Apps that use the key stop working in a few minutes. The cap of the key becomes 
 ## Log prompts and outputs
 
 Click the **Settings** tab. Turn on **Log prompts and outputs** to keep the prompts and the model replies. Support can then look into a failed request. This is off until you turn it on.
+
+## See who changed LLM
+
+Click the **Activity** tab. It lists each change to LLM with the person who made it: LLM turned on, an API key created or revoked, a new monthly cap, prompt logging turned on or off, and a new usage alert share. Click a row to see the values, such as the geography and the cap of a new key. You see these events when your role can view services.
+
+The tab does not list requests to the models. To see them, use the **Usage** tab.
 
 ## If LLM is under maintenance
 

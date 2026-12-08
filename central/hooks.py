@@ -310,6 +310,7 @@ scheduler_events = {
 		"45 23 * * *": [
 			"central.billing.doctype.billing_month_snapshot.billing_month_snapshot.record_snapshots",
 			"central.billing.doctype.customer_month.customer_month.record_customer_months",
+			"central.billing.doctype.metal_server_day.metal_server_day.record_metal_server_days",
 		],
 		"*/5 * * * *": [
 			# Credit a recent top-up whose callback and webhook are late.
@@ -361,6 +362,7 @@ scheduler_events = {
 		"central.billing.revenue.invoicing.collect_due_invoices",
 		"central.billing.revenue.storage_bridge.read_storage_usage",
 		"central.billing.revenue.grove_bridge.read_ai_usage",
+		"central.services.ai.alert_keys_near_cap",
 		"central.billing.revenue.usage_recount.recount_changed",
 		"central.billing.payments.collection.collect_on_payment_date",
 		"central.billing.ingester.erpnext_sync.retry_failed_syncs",
@@ -368,6 +370,7 @@ scheduler_events = {
 		"central.billing.payments.webhooks.retry_failed_webhooks",
 		"central.billing.payments.setup_expiry.expire_unfinished_setups",
 		"central.billing.payments.setup_expiry.retry_unfinished_releases",
+		"central.billing.payments.mandate_refunds.refund_owed_authorisations",
 		"central.billing.platform.alerts.run_operator_alerts",
 		"central.signups.alerts.alert_failed_signups",
 		"central.notification.digest.send_due_digests",
@@ -425,6 +428,9 @@ before_tests = [
 # extend_doctype_class = {
 # 	"Task": "central.custom.task.CustomTaskMixin"
 # }
+extend_doctype_class = {
+	"Personal Data Deletion Request": ["central.identity.account_deletion.AccountDeletionRequest"],
+}
 
 # Overriding Methods
 # ------------------------------
@@ -472,26 +478,9 @@ page_renderer = ["central.oidc.DiscoveryPage", "central.signups.affiliate_link.A
 # User Data Protection
 # --------------------
 
-# user_data_fields = [
-# 	{
-# 		"doctype": "{doctype_1}",
-# 		"filter_by": "{filter_by}",
-# 		"redact_fields": ["{field_1}", "{field_2}"],
-# 		"partial": 1,
-# 	},
-# 	{
-# 		"doctype": "{doctype_2}",
-# 		"filter_by": "{filter_by}",
-# 		"partial": 1,
-# 	},
-# 	{
-# 		"doctype": "{doctype_3}",
-# 		"strict": False,
-# 	},
-# 	{
-# 		"doctype": "{doctype_4}"
-# 	}
-# ]
+user_data_fields = [
+	{"doctype": "Team Invitation", "filter_by": "email", "redact_fields": ["email"]},
+]
 
 # Authentication and authorization
 
@@ -543,6 +532,7 @@ permission_query_conditions = {
 	"Team Service": "central.permissions.team_service_query_conditions",
 	"Team Mail Tenant": "central.permissions.team_mail_tenant_query_conditions",
 	"User Notification Preference": "central.permissions.user_notification_preference_query_conditions",
+	"API Key": "central.permissions.api_key_query_conditions",
 	"VM Snapshot": "central.permissions.vm_snapshot_query_conditions",
 	"Deploy App": "central.permissions.deploy_app_query_conditions",
 	"Deploy Request": "central.permissions.deploy_request_query_conditions",
@@ -569,6 +559,7 @@ has_permission = {
 	"Team Service": "central.permissions.team_service_has_permission",
 	"Team Mail Tenant": "central.permissions.team_mail_tenant_has_permission",
 	"User Notification Preference": "central.permissions.user_notification_preference_has_permission",
+	"API Key": "central.permissions.api_key_has_permission",
 	"VM Snapshot": "central.permissions.vm_snapshot_has_permission",
 	"Deploy App": "central.permissions.deploy_app_has_permission",
 	"Deploy Request": "central.permissions.deploy_request_has_permission",
@@ -577,9 +568,8 @@ has_permission = {
 
 # --------------------------------
 
-# auth_hooks = [
-# 	"central.auth.validate"
-# ]
+# Narrows a request signed with an API Key to its team, scopes and methods.
+auth_hooks = ["central.identity.doctype.api_key.api_key.authenticate"]
 
 # Automatically update python controller files with type annotations for this app.
 export_python_type_annotations = True

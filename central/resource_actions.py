@@ -196,6 +196,7 @@ def submit_command(
 	server = frappe.get_doc("Virtual Machine", resource_id, for_update=True)
 	if server.team != team:
 		frappe.throw(_("This server belongs to another Team."), frappe.PermissionError)
+	server.require_live()
 	if not server.atlas_vm_id:
 		frappe.throw(
 			_(

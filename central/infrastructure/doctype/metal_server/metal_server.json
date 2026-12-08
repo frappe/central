@@ -8,6 +8,8 @@
  "field_order": [
   "status",
   "region",
+  "asset_owner",
+  "asset_classification",
   "column_break_main",
   "vendor",
   "cost_per_month_inr",
@@ -70,6 +72,22 @@
    "options": "Region",
    "reqd": 1,
    "search_index": 1
+  },
+  {
+   "fieldname": "asset_owner",
+   "fieldtype": "Link",
+   "label": "Asset Owner",
+   "options": "User",
+   "reqd": 1
+  },
+  {
+   "default": "Internal",
+   "description": "Levels from FRAPPE-ISM-PRO-32.",
+   "fieldname": "asset_classification",
+   "fieldtype": "Select",
+   "label": "Asset Classification",
+   "options": "Restricted\nConfidential\nInternal\nPublic",
+   "reqd": 1
   },
   {
    "fieldname": "vendor",
@@ -310,7 +328,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-03 16:30:00.000000",
+ "modified": "2026-12-04 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Metal Server",

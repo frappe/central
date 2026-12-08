@@ -49,6 +49,11 @@ const CATEGORIES: { key: Category; label: string; hint: string }[] = [
 		hint: 'Server lifecycle, resizes and health.',
 	},
 	{
+		key: 'Services',
+		label: __('Services'),
+		hint: 'LLM and object storage usage and limits.',
+	},
+	{
 		key: 'Team',
 		label: __('Team'),
 		hint: 'Invitations, role changes and membership.',
@@ -78,6 +83,7 @@ function defaults(): Record<Category, Channels> {
 	return {
 		Billing: channels(),
 		Server: channels(),
+		Services: channels(),
 		Team: channels(),
 		Trial: channels(),
 	}

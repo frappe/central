@@ -8,6 +8,7 @@ export type ActivityCategory =
 	| 'team'
 	| 'member'
 	| 'access'
+	| 'ai'
 
 export interface ActivityActor {
 	label: string

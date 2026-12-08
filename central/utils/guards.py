@@ -42,6 +42,13 @@ def _resolve_team_call(
 	return bound
 
 
+def public_api(func: Callable) -> Callable:
+	"""Opt an endpoint into the public API: the API reference lists it and an API key may call it.
+	Place it right under `@frappe.whitelist`."""
+	func.is_public_api = True
+	return func
+
+
 def require_team_member(func: Callable) -> Callable:
 	"""Gate a team-scoped read on active membership of the `team` argument; operators bypass.
 	A Support Operator in a support session on the team passes too."""

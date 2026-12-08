@@ -242,3 +242,18 @@ def clear_setup_lock(team: str) -> dict:
 
 	setup_lockout.clear(team)
 	return {"team": team, "cleared_at": frappe.db.get_value("Billing Profile", team, "setup_lock_cleared_at")}
+
+
+@frappe.whitelist(methods=["POST"])
+def refund_mandate_authorisation(payment_method: str) -> dict:
+	"""Refund a mandate's authorisation payment now, when it is still owed (operator only)."""
+	require_operator()
+	from central.billing.payments import mandate_refunds
+
+	mandate_refunds.refund_owed_authorisation(payment_method)
+	return frappe.db.get_value(
+		"Payment Method",
+		payment_method,
+		["authorisation_refunded_at", "authorisation_refund_error"],
+		as_dict=True,
+	)

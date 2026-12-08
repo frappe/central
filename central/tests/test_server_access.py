@@ -4,14 +4,19 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from central.api.activity import server_activity
+from central.api.models.servers import KernelState, TeamSshKey
 from central.api.servers import (
 	change_kernel,
 	get_idle_sleep,
 	get_kernel_state,
 	get_rescue_state,
+	get_usage_alert_limits,
+	rename_server,
+	resize_server,
 	set_idle_sleep,
 	set_rescue_mode,
 	set_termination_protection,
+	set_usage_alert_limits,
 )
 from central.api.ssh_keys import (
 	delete_team_ssh_key,
@@ -24,7 +29,10 @@ from central.infrastructure.doctype.virtual_machine.virtual_machine import Virtu
 from central.resource_actions import submit_command
 from central.tests.test_iam import ensure_user
 from central.tests.test_server_overview import make_public_key
-from central.tests.utils import ensure_atlas_instance
+from central.tests.utils import assert_matches_model, ensure_atlas_instance
+
+PILOT = "central.integrations.pilot"
+USAGE_ALERT_LIMITS = {"cpu_usage_limit": 90, "memory_usage_limit": 90, "disk_space_limit": 95}
 
 
 class TestServerAccess(IntegrationTestCase):
@@ -114,7 +122,10 @@ class TestServerAccess(IntegrationTestCase):
 	def test_the_key_list_says_which_keys_the_caller_can_change(self):
 		admin_key = self._key(self.team, "Admin laptop")
 		frappe.set_user(self.developer)
-		can_change = {key["name"]: key["can_change"] for key in list_team_ssh_keys(self.team)}
+		keys = list_team_ssh_keys(self.team)
+		for key in keys:
+			assert_matches_model(self, key, TeamSshKey)
+		can_change = {key["name"]: key["can_change"] for key in keys}
 
 		self.assertEqual(can_change[self.first_key.name], True)
 		self.assertEqual(can_change[admin_key.name], False)
@@ -186,6 +197,24 @@ class TestServerAccess(IntegrationTestCase):
 		frappe.set_user(self.developer)
 		with self.assertRaises(frappe.ValidationError):
 			submit_command("terminate", self.team, self.server.name)
+
+		enqueue.assert_not_called()
+		self.assertFalse(frappe.db.exists("Resource Action", {"server": self.server.name}))
+
+	@patch("frappe.enqueue")
+	def test_a_terminated_server_refuses_every_action(self, enqueue):
+		self.server.db_set("status", "Terminated")
+		frappe.set_user(self.developer)
+		actions = {
+			action: lambda action=action: submit_command(action, self.team, self.server.name)
+			for action in ("start", "stop", "restart", "terminate")
+		}
+		actions["rename"] = lambda: rename_server(self.team, self.server.name, title="Renamed")
+		actions["resize"] = lambda: resize_server(self.team, self.server.name, plan="any")
+
+		for name, action in actions.items():
+			with self.subTest(name), self.assertRaisesRegex(frappe.ValidationError, "terminated"):
+				action()
 
 		enqueue.assert_not_called()
 		self.assertFalse(frappe.db.exists("Resource Action", {"server": self.server.name}))
@@ -289,8 +318,10 @@ class TestServerAccess(IntegrationTestCase):
 	def test_kernel_state_lists_the_region_kernels(self):
 		self._remote_kernels()
 		frappe.set_user(self.viewer)
+		state = get_kernel_state(team=self.team, resource_id=self.server.name)
+		assert_matches_model(self, state, KernelState)
 		self.assertEqual(
-			get_kernel_state(team=self.team, resource_id=self.server.name),
+			state,
 			{
 				"kernel_id": "kernel-old",
 				"kernels": [
@@ -462,3 +493,65 @@ class TestServerAccess(IntegrationTestCase):
 		):
 			set_idle_sleep(seconds=0, team=self.team, resource_id=self.server.name)
 		self.server_client.set_compute_settings.assert_not_called()
+
+	def test_a_viewer_reads_usage_alert_limits_but_cannot_change_them(self):
+		"""Reading a server includes its alerts; changing them needs `server:resize`."""
+		frappe.set_user(self.viewer)
+		with patch(f"{PILOT}.read_pilot", return_value={"resource_limits": USAGE_ALERT_LIMITS}) as read:
+			self.assertEqual(
+				get_usage_alert_limits(team=self.team, resource_id=self.server.name), USAGE_ALERT_LIMITS
+			)
+		read.assert_called_once_with(self.server.name, "/api/v1/settings")
+
+		with patch(f"{PILOT}.write_pilot") as write, self.assertRaises(frappe.PermissionError):
+			set_usage_alert_limits(
+				limits={"disk_space_limit": 80}, team=self.team, resource_id=self.server.name
+			)
+		write.assert_not_called()
+
+	def test_a_member_with_server_resize_sets_only_the_changed_usage_alert(self):
+		"""A save sends the changed percentages and leaves the others with Pilot."""
+		frappe.set_user(self.developer)
+		with patch(f"{PILOT}.write_pilot") as write:
+			set_usage_alert_limits(
+				limits='{"disk_space_limit": 95}', team=self.team, resource_id=self.server.name
+			)
+		write.assert_called_once_with(
+			self.server.name,
+			"PATCH",
+			"/api/v1/settings",
+			{"resource_limits": {"disk_space_limit": 95}},
+		)
+
+	def test_usage_alert_limits_refuse_another_team(self):
+		"""A server's alerts belong to the team that owns it."""
+		frappe.set_user(self.developer)
+		with patch(f"{PILOT}.read_pilot") as read, patch(f"{PILOT}.write_pilot") as write:
+			with self.assertRaises(frappe.PermissionError):
+				get_usage_alert_limits(team=self.other_team, resource_id=self.server.name)
+			with self.assertRaises(frappe.PermissionError):
+				set_usage_alert_limits(
+					limits={"disk_space_limit": 80}, team=self.other_team, resource_id=self.server.name
+				)
+		read.assert_not_called()
+		write.assert_not_called()
+
+	def test_usage_alert_limits_refuse_a_value_outside_the_rule(self):
+		"""Each alert is a whole percentage from 0 to 100 and a known alert name."""
+		frappe.set_user(self.developer)
+		for limits in (
+			{"disk_space_limit": 120},
+			{"disk_space_limit": 100},
+			{"disk_space_limit": 96},
+			{"cpu_usage_limit": -1},
+			{"cpu_usage_limit": True},
+			{"site_uptime": 80},
+			{},
+		):
+			with (
+				patch(f"{PILOT}.write_pilot") as write,
+				self.subTest(limits=limits),
+				self.assertRaises(frappe.ValidationError),
+			):
+				set_usage_alert_limits(limits=limits, team=self.team, resource_id=self.server.name)
+			write.assert_not_called()

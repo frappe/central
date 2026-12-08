@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
-import { useRouter, withBase } from 'vitepress'
+import { useRouter } from 'vitepress'
 import { ListboxContent, ListboxFilter, ListboxItem, ListboxRoot } from 'reka-ui'
 import { Dialog, useColorScheme } from 'frappe-ui'
 import MiniSearch from 'minisearch'
@@ -49,7 +49,8 @@ const results = computed(() => {
 
 function go(result: SearchResult) {
 	open.value = false
-	router.go(withBase(result.id))
+	// The search index ids already carry the site base.
+	router.go(result.id)
 }
 
 function toggleTheme() {

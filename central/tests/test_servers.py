@@ -61,10 +61,12 @@ class TestRegistry(IntegrationTestCase):
 		self.assertEqual(sites[name]["url"], f"https://{name}")
 		self.assertEqual(sites[name]["subdomain"], "zz-registry-test")
 
-	def test_a_terminated_machine_takes_its_site_out_of_the_fleet(self):
+	def test_a_terminated_machine_keeps_its_site_in_the_fleet(self):
 		name = self.make_site("zz-registry-terminated", "Terminated")
 
-		self.assertNotIn(name, {row["name"] for row in servers.registry(self.team)["sites"]})
+		sites = {row["name"]: row for row in servers.registry(self.team)["sites"]}
+
+		self.assertEqual(sites[name]["status"], "Terminated")
 
 	def test_a_server_lists_with_its_plan_title(self):
 		plan = make_plan("zz-registry-plan", title="Growth")

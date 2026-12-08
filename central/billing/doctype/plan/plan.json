@@ -16,7 +16,11 @@
   "billing_cycle",
   "annual_discount_pct",
   "section_break_includes",
-  "includes"
+  "includes",
+  "section_break_cpu_burst",
+  "burst_vcpus",
+  "column_break_cpu_burst",
+  "burst_window_minutes"
  ],
  "fields": [
   {
@@ -85,6 +89,32 @@
    "label": "Sub-Category",
    "options": "Plan Sub-Category",
    "description": "Optional sub-category within the Plan Category; only categories with a sub-category axis use it."
+  },
+  {
+   "fieldname": "section_break_cpu_burst",
+   "fieldtype": "Section Break",
+   "label": "CPU Burst"
+  },
+  {
+   "default": "0",
+   "description": "vCPU a server on this plan can burst to for a short time. Its plan's vCPU is the baseline it can always use. 0 turns burst off. The console shows only the plan's vCPU.",
+   "fieldname": "burst_vcpus",
+   "fieldtype": "Float",
+   "label": "Burst vCPUs",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_cpu_burst",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "15",
+   "depends_on": "burst_vcpus",
+   "description": "Minutes over which the region averages the CPU use of a server against its baseline.",
+   "fieldname": "burst_window_minutes",
+   "fieldtype": "Int",
+   "label": "Burst Window (Minutes)",
+   "non_negative": 1
   }
  ],
  "index_web_pages_for_search": 1,
@@ -105,7 +135,7 @@
    "link_fieldname": "plan"
   }
  ],
- "modified": "2026-06-18 12:07:51.148692",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Plan",

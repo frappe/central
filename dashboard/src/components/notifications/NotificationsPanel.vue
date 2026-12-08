@@ -61,6 +61,7 @@ const CATEGORIES = [
 	{ label: 'All categories', value: '', icon: 'lucide-list' },
 	{ label: 'Billing', value: 'Billing', icon: 'lucide-credit-card' },
 	{ label: 'Server', value: 'Server', icon: 'lucide-server' },
+	{ label: __('Services'), value: 'Services', icon: 'lucide-boxes' },
 	{ label: 'Team', value: 'Team', icon: 'lucide-users' },
 	{ label: 'Trial', value: 'Trial', icon: 'lucide-hourglass' },
 ]

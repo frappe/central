@@ -26,7 +26,11 @@ export function useServerFleet() {
 	const { regions } = useRegions()
 	const capabilities = useCapabilities()
 	const session = useSession()
-	const { rows } = useFleetRows(fleet.servers, fleet.sites, regions)
+	const { rows } = useFleetRows(fleet.fleetServers, fleet.fleetSites, regions)
+	// A terminated server has no machine left, so the map neither pins nor frames it.
+	const liveRows = computed(() =>
+		rows.value.filter((row) => row.visual.key !== 'terminated'),
+	)
 
 	const settledIds = useSettledIds(rows)
 
@@ -129,7 +133,12 @@ export function useServerFleet() {
 
 	const pins = computed<MapPin[]>(() =>
 		filteredRows.value
-			.filter((row) => row.region && hasMapCoords(row.region))
+			.filter(
+				(row) =>
+					row.visual.key !== 'terminated' &&
+					row.region &&
+					hasMapCoords(row.region),
+			)
 			.map((row) => {
 				const base = {
 					id: row.id,
@@ -187,7 +196,7 @@ export function useServerFleet() {
 	const placedRegions = computed(() => regions.value.filter(hasMapCoords))
 	const usedRegions = computed(() => [
 		...new Map(
-			rows.value
+			liveRows.value
 				.filter((row) => row.region && hasMapCoords(row.region))
 				.map((row) => [row.cluster, row.region!]),
 		).values(),
@@ -207,7 +216,7 @@ export function useServerFleet() {
 		get: (): FleetView => {
 			if (fleetViewChoice.value !== 'auto') return fleetViewChoice.value
 
-			return hasCrowdedRegion(rows.value) ? 'list' : 'map'
+			return hasCrowdedRegion(liveRows.value) ? 'list' : 'map'
 		},
 		set: (view: FleetView) => {
 			fleetViewChoice.value = view

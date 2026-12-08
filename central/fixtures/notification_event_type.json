@@ -952,5 +952,23 @@
   "reportable_by": "None",
   "required_cap": "server:view",
   "severity": "Error"
+ },
+ {
+  "action_label": "View keys",
+  "action_route": "/llm",
+  "category": "Services",
+  "create_in_app": 1,
+  "direct_recipients": "None",
+  "docstatus": 0,
+  "doctype": "Notification Event Type",
+  "modified": "2026-12-04 00:00:00",
+  "required_cap": "service:view",
+  "event_type": "ai_key_cap_near",
+  "name": "ai_key_cap_near",
+  "severity": "Warning",
+  "in_app_title": "LLM key near cap",
+  "in_app_body": "{{ context.title }} has used {{ context.percent }}% of its ${{ context.cap }} monthly cap. Raise the cap to keep the key working this month.",
+  "is_critical": 0,
+  "reportable_by": "None"
  }
 ]

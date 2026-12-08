@@ -5,6 +5,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, add_to_date, today
 
 from central.api.identity import my_invitations, my_teams
+from central.api.models.teams import ReceivedInvitation
 from central.api.teams import (
 	create_custom_role,
 	create_team,
@@ -22,7 +23,7 @@ from central.api.teams import (
 from central.iam import can, get_user_team_names, resolve_user_grants
 from central.identity.doctype.team_invitation.team_invitation import expire_pending_invitations
 from central.sso import central_url
-from central.tests.utils import central_limit, ensure_server, upload_test_image
+from central.tests.utils import assert_matches_model, central_limit, ensure_server, upload_test_image
 
 
 def _age_invitation(name: str) -> None:
@@ -635,6 +636,7 @@ class TestTeamManagement(IntegrationTestCase):
 		rows = my_invitations()
 
 		mine = next(r for r in rows if r["team"] == self.team.name)
+		assert_matches_model(self, mine, ReceivedInvitation)
 		self.assertEqual(mine["team_name"], "Managed Team")
 		self.assertEqual(mine["role"], "Developer")
 		self.assertEqual(mine["role_name"], "Developer")

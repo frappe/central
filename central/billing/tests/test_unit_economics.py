@@ -23,6 +23,7 @@ def make_metal_server(name="ue-metal-1", cost=40000, vcpus=100, **values):
 			"__newname": name,
 			"region": REGION,
 			"vendor": "test",
+			"asset_owner": "Administrator",
 			"cost_per_month_inr": cost,
 			"vcpus": vcpus,
 			"memory_gib": 400,

@@ -28,6 +28,7 @@ export interface ServerAccess {
 	capabilities?: ServerCapability[] | null
 	/** The server runs a free trial: its site works, and server access waits for an upgrade. */
 	is_access_locked?: boolean
+	status?: string | null
 }
 
 /** Why a server action is off on a free trial server. */
@@ -55,6 +56,18 @@ export function getServerActions(
 	row: ServerAccess | null | undefined,
 	teamActions: ServerActions,
 ): ServerActions {
+	// A terminated server stays listed for the record and takes no action.
+	if (row?.status === 'Terminated')
+		return {
+			open: false,
+			power: false,
+			network: false,
+			resize: false,
+			snapshot: false,
+			terminate: false,
+			console: false,
+		}
+
 	const caps = row?.capabilities
 	const isAccessLocked = !!row?.is_access_locked
 	if (!caps) return { ...teamActions, isAccessLocked }

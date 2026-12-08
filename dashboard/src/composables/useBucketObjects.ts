@@ -1,9 +1,13 @@
 import { frappeRequest } from 'frappe-ui'
 import { computed, ref } from 'vue'
-import { API, methodV1 } from '@/api/methods'
+import { methodV1 } from '@/api/methods'
 import { useSession } from '@/composables/useSession'
 import { getErrorMessage, isAbortError } from '@/lib/feedback'
-import type { BucketObject, BucketObjectPage } from '@/types/storage'
+import type {
+	BucketObject,
+	BucketObjectPage,
+	BucketSource,
+} from '@/types/storage'
 
 const STORAGE_ERRORS: Record<string, string> = {
 	ObjectStorageNotFound: "This bucket doesn't exist in Object Storage.",
@@ -63,11 +67,15 @@ export const useBucketObjects = () => {
 	const cursors = ref<(string | null)[]>([null])
 	const page = ref(0)
 	const nextOffset = ref<string | null>(null)
+	const hasBucket = ref(true)
 	const loading = ref(false)
 	const error = ref('')
 	let generation = 0
 
-	const fetchPage = async (name: string, prefix: string): Promise<void> => {
+	const fetchPage = async (
+		source: BucketSource,
+		prefix: string,
+	): Promise<void> => {
 		const current = ++generation
 		const offset = cursors.value[page.value]
 
@@ -76,11 +84,11 @@ export const useBucketObjects = () => {
 
 		try {
 			const result = await frappeRequest<BucketObjectPage>({
-				url: methodV1(API.listBucketObjects),
+				url: methodV1(source.list),
 				method: 'GET',
 				params: {
 					team: activeTeam.value,
-					name,
+					...source.params,
 					prefix,
 					limit: PAGE_SIZE,
 					...(offset && { offset }),
@@ -92,6 +100,7 @@ export const useBucketObjects = () => {
 			objects.value = result.objects
 			folders.value = result.folders
 			nextOffset.value = result.next_offset
+			hasBucket.value = result.has_bucket ?? true
 		} catch (failure) {
 			if (current === generation) error.value = storageError(failure)
 		} finally {
@@ -103,41 +112,45 @@ export const useBucketObjects = () => {
 		objects,
 		folders,
 		page,
+		hasBucket,
 		loading,
 		error,
 		hasNext: computed(() => !!nextOffset.value),
-		load: (name: string, prefix: string) => {
+		load: (source: BucketSource, prefix: string) => {
 			cursors.value = [null]
 			page.value = 0
-			return fetchPage(name, prefix)
+			return fetchPage(source, prefix)
 		},
 
-		next: (name: string, prefix: string) => {
+		next: (source: BucketSource, prefix: string) => {
 			cursors.value = [
 				...cursors.value.slice(0, page.value + 1),
 				nextOffset.value,
 			]
 			page.value += 1
-			return fetchPage(name, prefix)
+			return fetchPage(source, prefix)
 		},
 
-		previous: (name: string, prefix: string) => {
+		previous: (source: BucketSource, prefix: string) => {
 			page.value -= 1
-			return fetchPage(name, prefix)
+			return fetchPage(source, prefix)
 		},
-		retry: (name: string, prefix: string) => fetchPage(name, prefix),
+		retry: (source: BucketSource, prefix: string) => fetchPage(source, prefix),
 
-		getDownloadUrl: async (name: string, key: string): Promise<string> =>
+		getDownloadUrl: async (
+			source: BucketSource,
+			key: string,
+		): Promise<string> =>
 			(
 				await frappeRequest<{ url: string }>({
-					url: methodV1(API.bucketObjectUrl),
+					url: methodV1(source.downloadUrl),
 					method: 'GET',
-					params: { team: activeTeam.value, name, key },
+					params: { team: activeTeam.value, ...source.params, key },
 				})
 			).url,
 
 		upload: async (
-			name: string,
+			source: BucketSource,
 			key: string,
 			file: File,
 			onProgress: (fraction: number) => void,
@@ -146,12 +159,14 @@ export const useBucketObjects = () => {
 			const contentType = file.type || 'application/octet-stream'
 
 			try {
+				if (!source.uploadUrl)
+					throw new Error("This bucket doesn't take uploads.")
 				const { url } = await frappeRequest<{ url: string }>({
-					url: methodV1(API.bucketUploadUrl),
+					url: methodV1(source.uploadUrl),
 					method: 'POST',
 					params: {
 						team: activeTeam.value,
-						name,
+						...source.params,
 						key,
 						content_type: contentType,
 					},
@@ -164,16 +179,21 @@ export const useBucketObjects = () => {
 		},
 
 		remove: async (
-			name: string,
+			source: BucketSource,
 			keys: string[],
 			prefixes: string[],
 		): Promise<number> => {
 			try {
 				return (
 					await frappeRequest<{ deleted: number }>({
-						url: methodV1(API.deleteBucketObjects),
+						url: methodV1(source.remove),
 						method: 'POST',
-						params: { team: activeTeam.value, name, keys, prefixes },
+						params: {
+							team: activeTeam.value,
+							...source.params,
+							keys,
+							prefixes,
+						},
 					})
 				).deleted
 			} catch (failure) {

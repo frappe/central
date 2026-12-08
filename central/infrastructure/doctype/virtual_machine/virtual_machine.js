@@ -195,6 +195,7 @@ frappe.ui.form.on("Virtual Machine", {
 		);
 		if (frappe.user.has_role("System Manager") && frm.doc.atlas_vm_id) {
 			frm.add_custom_button(__("Compute Settings"), () => open_compute_settings(frm), __("Server"));
+			add_plan_cpu_burst_button(frm);
 		}
 		frm.add_custom_button(__("Start"), () => run(__("Start"), "start_server", "green"), __("Server"));
 		frm.add_custom_button(__("Stop"), () => run(__("Stop"), "stop_server", "orange"), __("Server"));
@@ -215,6 +216,31 @@ frappe.ui.form.on("Virtual Machine", {
 		);
 	},
 });
+
+async function add_plan_cpu_burst_button(frm) {
+	if (frm.doc.status !== "Running" || !frm.doc.plan) return;
+
+	const { message } = await frappe.db.get_value("Plan", frm.doc.plan, "burst_vcpus");
+	if (!message?.burst_vcpus) return;
+
+	frm.add_custom_button(
+		__("Apply Plan CPU Burst"),
+		() =>
+			frappe.confirm(
+				__("Give {0} the CPU burst of plan {1}? The server stops and starts once.", [
+					frm.doc.resource_id,
+					frm.doc.plan,
+				]),
+				async () => {
+					const result = await frm.call({ doc: frm.doc, method: "apply_plan_cpu_burst", freeze: true });
+					if (result.exc) return;
+					frappe.show_alert({ message: __("CPU burst queued. The server restarts once."), indicator: "blue" }, 5);
+					frm.reload_doc();
+				},
+			),
+		__("Server"),
+	);
+}
 
 async function open_compute_settings(frm) {
 	const response = await frm.call({ doc: frm.doc, method: "get_compute_settings", freeze: true });

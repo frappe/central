@@ -31,7 +31,6 @@ class AccountingPushTestCase(IntegrationTestCase):
 		# The customer module holds its own names for the transport.
 		self.enterContext(patch("central.billing.ingester.customer.post", self.remote.post))
 		self.put = self.enterContext(patch("central.billing.ingester.customer.put"))
-		self.enterContext(patch("central.billing.ingester.customer.has_billable_activity", return_value=True))
 		billing_team(TEAM, gstin=GSTIN)
 
 	def _without_customer(self):

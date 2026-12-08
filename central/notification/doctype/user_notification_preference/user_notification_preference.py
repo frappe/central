@@ -21,7 +21,7 @@ class UserNotificationPreference(Document):
 			NotificationEventPreference,
 		)
 
-		category: DF.Literal["Billing", "Server", "Team", "Trial"]
+		category: DF.Literal["Billing", "Server", "Services", "Team", "Trial"]
 		email_enabled: DF.Check
 		events: DF.Table[NotificationEventPreference]
 		frequency: DF.Literal["Instant", "Daily", "Weekly"]

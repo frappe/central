@@ -65,9 +65,9 @@ class TopUpCreditTestCase(IntegrationTestCase):
 	def _assert_it_settles(self, invoice, credit):
 		"""₹100 less leaves the bill to the card; the credit asked for pays all of it."""
 		self._top_up(credit - 100)
-		self.assertEqual(lifecycle._settle_with_credit(invoice)["applied"], 0)
+		self.assertEqual(lifecycle.settle_with_credit(invoice)["applied"], 0)
 		self._top_up(100)
-		self.assertEqual(lifecycle._settle_with_credit(invoice)["status"], "Paid")
+		self.assertEqual(lifecycle.settle_with_credit(invoice)["status"], "Paid")
 
 
 class TestAnIssuedBillWithGst(TopUpCreditTestCase):

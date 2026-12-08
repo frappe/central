@@ -16,8 +16,8 @@ dependencies = [
     "razorpay>=1.4",
     "dnspython>=2.7",
     "disposable-email-domains>=0.0.298",
-    # Reads team bucket objects over S3 (central.integrations.object_storage).
-    "boto3>=1.43,<2",
+    # Reads and writes S3's XML for the signed bucket requests (central.integrations.object_storage).
+    "botocore>=1.43,<2",
     # Same pin as Cargo, so a bench with both apps installs one copy.
     "atlas-client @ git+https://github.com/frappe/atlas.git@90893a126b09311cc495a23125652e11ebeb8fe6#subdirectory=clients/atlas-client",
     "atlas-proxy-client @ git+https://github.com/frappe/atlas.git@abdde5b62bc8ebecbf38c9aa96a72a848c832fc4#subdirectory=clients/atlas-proxy-client",

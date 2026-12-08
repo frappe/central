@@ -66,7 +66,6 @@ class CustomerReuseTestCase(IntegrationTestCase):
 		complete_billing_profile(TEAM)
 		self.enterContext(sync_mode())
 		configure_accounting()
-		self.enterContext(patch("central.billing.ingester.customer.has_billable_activity", return_value=True))
 		self.remote = Remote()
 		for fn in ("fetch", "find"):
 			self.enterContext(patch(f"central.billing.ingester.connection.{fn}", getattr(self.remote, fn)))

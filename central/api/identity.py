@@ -1,19 +1,36 @@
 from typing import Any
 
 import frappe
+from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Count
-from frappe.utils import escape_html
+from frappe.rate_limiter import rate_limit
+from frappe.utils import escape_html, get_email_address
 
+from central.api.models.teams import (
+	CreateAPIKeyResponse,
+	ListAPIKeysResponse,
+	Profile,
+	ReceivedInvitation,
+	SetProfilePhotoResponse,
+	TeamSummary,
+	UpdateProfileResponse,
+)
 from central.iam import (
 	get_all_capabilities,
+	get_request_api_key,
 	has_support_session,
 	resolve_user_grants,
 	user_has_operator_bypass,
 )
+from central.identity.account_deletion import OPEN_STATUSES, get_open_request, get_owned_teams
+from central.identity.doctype.api_key.api_key import EXPIRY_DAYS, get_expiry
+from central.identity.doctype.api_key.api_key import SCOPES as API_KEY_SCOPES
+from central.utils.guards import public_api
 
 
 @frappe.whitelist(methods=["GET"])
+@public_api
 def my_capabilities(team: str | None = None) -> list[str]:
 	"""The capabilities the session user holds on a team, or on any team when none is given.
 	A server capability is listed when the user holds it on any server; each server row
@@ -29,8 +46,15 @@ def my_capabilities(team: str | None = None) -> list[str]:
 	return sorted({cap for grant in team_grants for cap in grant.get("caps", [])})
 
 
+def _key_team_rows(rows: list, user: str) -> list:
+	"""A key acts on one team, so it must not reveal the user's other teams."""
+	key = get_request_api_key(user)
+	return [row for row in rows if row.name == key.team] if key else rows
+
+
 @frappe.whitelist(methods=["GET"])
-def my_teams(view_as: str | None = None) -> list[dict[str, Any]]:
+@public_api
+def my_teams(view_as: str | None = None) -> list[TeamSummary]:
 	"""Teams the signed-in user can switch between in the console — the teams they
 	are an active member of, each with a display label, the owner email, the
 	caller's own role, how many people are in it, when it was created, and the
@@ -67,6 +91,8 @@ def my_teams(view_as: str | None = None) -> list[dict[str, Any]]:
 		)
 		.orderby(team.team_name)
 	).run(as_dict=True)
+
+	rows = _key_team_rows(rows, user)
 
 	# One row per role grant, so a member holding two roles in a team lands here
 	# twice. Fold to one entry per team, keeping the strongest role.
@@ -165,7 +191,7 @@ def _role_rank(role: str | None) -> int:
 
 
 @frappe.whitelist(methods=["GET"])
-def my_invitations() -> list[dict[str, Any]]:
+def my_invitations() -> list[ReceivedInvitation]:
 	"""Pending, unexpired invitations addressed to the signed-in user — the invitee's
 	inbox. Each carries the inviting team's, the role's and the inviter's labels, because the
 	invitee is not in that team yet and the console cannot resolve them."""
@@ -212,7 +238,7 @@ def my_invitations() -> list[dict[str, Any]]:
 
 
 @frappe.whitelist(methods=["GET"])
-def my_profile() -> dict[str, Any]:
+def my_profile() -> Profile:
 	"""The signed-in user's own profile — email, display name, photo."""
 	user = frappe.session.user
 	row = frappe.db.get_value("User", user, ["email", "full_name", "user_image"], as_dict=True)
@@ -226,7 +252,7 @@ def my_profile() -> dict[str, Any]:
 
 
 @frappe.whitelist(methods=["POST"])
-def update_profile(full_name: str) -> dict[str, Any]:
+def update_profile(full_name: str) -> UpdateProfileResponse:
 	"""Update the signed-in user's display name. Only ever operates on the
 	session user — there is no user parameter to abuse. The whole string goes
 	into first_name (frappe recomputes full_name from the parts)."""
@@ -244,7 +270,7 @@ def update_profile(full_name: str) -> dict[str, Any]:
 
 
 @frappe.whitelist(methods=["POST"])
-def set_profile_photo(file_url: str | None = None) -> dict[str, Any]:
+def set_profile_photo(file_url: str | None = None) -> SetProfilePhotoResponse:
 	"""Set the signed-in user's photo to an uploaded image, or clear it."""
 	user = frappe.session.user
 	doc = frappe.get_doc("User", user)
@@ -252,3 +278,98 @@ def set_profile_photo(file_url: str | None = None) -> dict[str, Any]:
 	doc.save()
 
 	return {"user_image": doc.user_image}
+
+
+@frappe.whitelist(methods=["GET"])
+def get_account_deletion() -> dict[str, Any]:
+	"""The teams that still stop the signed-in user from deleting their account, and their open request."""
+	return {"teams": get_owned_teams(frappe.session.user), "request": get_open_request(get_email_address())}
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_account(email: str) -> dict[str, Any]:
+	"""Start deleting the signed-in user's own account; Frappe emails a link to confirm it.
+	The request is keyed by the user's email, which can differ from the user ID."""
+	user_email = get_email_address()
+	if email.strip().lower() != user_email.lower():
+		frappe.throw(_("Type your email address to confirm."))
+
+	# Only a System Manager may create the request. Its email is always the caller's own.
+	frappe.get_doc({"doctype": "Personal Data Deletion Request", "email": user_email}).insert(
+		ignore_permissions=True
+	)
+	return {"request": get_open_request(user_email)}
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_account_deletion() -> dict[str, Any]:
+	"""Hold every open deletion request of the signed-in user, since two requests sent at once can both pass."""
+	user_email = get_email_address()
+	if not get_open_request(user_email):
+		frappe.throw(_("Your account is not set to be deleted."))
+
+	frappe.db.set_value(
+		"Personal Data Deletion Request",
+		{"email": user_email.lower(), "status": ("in", OPEN_STATUSES)},
+		"status",
+		"On Hold",
+	)
+	return {"request": None}
+
+
+@frappe.whitelist()
+def list_api_keys() -> ListAPIKeysResponse:
+	"""The signed-in user's API keys, newest first, and the scope levels a new key can take.
+	Only the first characters of a key come back, and its secret never does."""
+	keys = frappe.get_list(
+		"API Key",
+		filters={"user": frappe.session.user},
+		fields=["name", "title", "team", "api_key", "enabled", "expires_at", "last_used_at", "creation"],
+		order_by="creation desc",
+	)
+	scopes = frappe.get_list(
+		"API Key Scope",
+		parent_doctype="API Key",
+		filters={"parenttype": "API Key", "parent": ("in", [key.name for key in keys] or [""])},
+		fields=["parent", "category", "access"],
+		order_by="idx asc",
+	)
+	for key in keys:
+		key.key_prefix = key.pop("api_key")[:8]
+		key.enabled = bool(key.enabled)
+		key.scopes = {row.category: row.access for row in scopes if row.parent == key.name}
+
+	return {
+		"keys": keys,
+		"scopes": {category: list(levels) for category, levels in API_KEY_SCOPES.items()},
+		"expiry_days": list(EXPIRY_DAYS),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=10, seconds=300, methods="POST", user_based=True)
+def create_api_key(
+	team: str, title: str, expires_in_days: int, scopes: dict[str, str]
+) -> CreateAPIKeyResponse:
+	"""Create an API key that acts as the signed-in user on one team, inside its scopes.
+	The reply holds the only copy of the token: `<api key>:<api secret>`."""
+	secret = frappe.generate_hash(length=32)
+	key = frappe.get_doc(
+		{
+			"doctype": "API Key",
+			"title": title.strip(),
+			"user": frappe.session.user,
+			"team": team,
+			"expires_at": get_expiry(expires_in_days),
+			"scopes": [{"category": category, "access": access} for category, access in scopes.items()],
+			"api_secret": secret,
+		}
+	).insert()
+
+	return {"name": key.name, "token": f"{key.api_key}:{secret}"}
+
+
+@frappe.whitelist(methods=["POST"])
+def revoke_api_key(name: str) -> None:
+	"""Delete one of the signed-in user's API keys. Calls that use it fail from now on."""
+	frappe.delete_doc("API Key", name)

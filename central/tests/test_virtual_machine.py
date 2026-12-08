@@ -210,6 +210,68 @@ class TestVirtualMachine(IntegrationTestCase):
 			with self.assertRaises(AtlasConnectionError):
 				get_compute_settings(server)
 
+	def test_an_operator_queues_the_plan_burst_only_where_it_is_missing(self):
+		server = self._burst_plan_server("vm-burst-queue")
+
+		with (
+			patch(
+				"central.integrations.servers.get_remote_server", return_value={"compute": self._compute()}
+			),
+			patch("frappe.enqueue_doc") as enqueue_doc,
+		):
+			frappe.set_user(self.owner)
+			with self.assertRaises(frappe.PermissionError):
+				server.apply_plan_cpu_burst()
+			frappe.set_user("Administrator")
+			server.apply_plan_cpu_burst()
+
+		self.assertEqual(enqueue_doc.call_args.args[2], "run_plan_cpu_burst")
+
+		with patch(
+			"central.integrations.servers.get_remote_server",
+			return_value={"compute": self._compute(is_burstable=True)},
+		):
+			with self.assertRaises(frappe.ValidationError):
+				server.apply_plan_cpu_burst()
+
+		frappe.db.set_value("Plan", server.plan, "burst_vcpus", 0)
+		with self.assertRaises(frappe.ValidationError):
+			server.apply_plan_cpu_burst()
+
+	def test_the_plan_burst_resizes_the_server_to_its_own_shape_and_plan(self):
+		from central.errors import AtlasRejected
+
+		server = self._burst_plan_server("vm-burst-run")
+
+		with patch("central.integrations.servers.resize_server") as resize_server:
+			server.run_plan_cpu_burst()
+		resize_server.assert_called_once_with(
+			server, {"vcpus": 0.5, "memory_megabytes": 2048, "disk_gigabytes": 25}, server.plan
+		)
+
+		with patch("central.integrations.servers.resize_server", side_effect=AtlasRejected("refused")):
+			server.run_plan_cpu_burst()
+		self.assertTrue(
+			frappe.db.exists(
+				"Comment", {"reference_name": server.name, "content": ("like", "%burst failed%")}
+			)
+		)
+
+	def _burst_plan_server(self, resource_id: str):
+		plan = make_plan("vm-burst-test")
+		frappe.db.set_value("Plan", plan, {"burst_vcpus": 1, "burst_window_minutes": 15})
+		server = self._server(resource_id, "Running")
+		server.db_set(
+			{
+				"plan": plan,
+				"vcpus": 0.5,
+				"memory_megabytes": 2048,
+				"disk_gigabytes": 25,
+				"atlas_vm_id": resource_id,
+			}
+		)
+		return server
+
 	def _server(self, resource_id: str, status: str):
 		return frappe.get_doc(
 			{

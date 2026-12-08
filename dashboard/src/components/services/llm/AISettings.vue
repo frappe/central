@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { SettingsRow, Switch } from 'frappe-ui'
+import { Button, SettingsRow, Switch } from 'frappe-ui'
 import { computed, ref } from 'vue'
+import KeyCapAlertDialog from '@/components/services/llm/KeyCapAlertDialog.vue'
 import { useAI } from '@/composables/useAI'
+import { useKeyCapAlert } from '@/composables/useKeyCapAlert'
 import { reportError, successToast } from '@/lib/feedback'
+import { __ } from '@/lib/translate'
 
 interface AISettingsProps {
 	canManage: boolean
@@ -37,6 +40,29 @@ const setLogging = async (enabled: boolean): Promise<void> => {
 		requested.value = null
 	}
 }
+
+const alertOpen = ref(false)
+const keyCapAlert = useKeyCapAlert()
+
+const alertDescription = computed(() => {
+	const share = keyCapAlert.percent.value
+		? __("At {0}% of a key's monthly cap.", [keyCapAlert.percent.value])
+		: __('Off.')
+	return (
+		share +
+		(props.canManage ? '' : ` ${__('Ask a team admin to change this.')}`)
+	)
+})
+
+const saveAlert = async (percent: number): Promise<void> => {
+	if (!(await keyCapAlert.save(percent))) return
+	alertOpen.value = false
+	successToast(
+		percent
+			? __('Usage alert set to {0}%.', [percent])
+			: __('Usage alert turned off.'),
+	)
+}
 </script>
 
 <template>
@@ -50,5 +76,19 @@ const setLogging = async (enabled: boolean): Promise<void> => {
 				@update:model-value="setLogging"
 			/>
 		</SettingsRow>
+		<SettingsRow :title="__('Usage alert')" :description="alertDescription">
+			<Button
+				:label="__('Edit')"
+				:disabled="!canManage || !!ai?.spend?.suspended"
+				@click="alertOpen = true"
+			/>
+		</SettingsRow>
+		<KeyCapAlertDialog
+			v-model:open="alertOpen"
+			:percent="keyCapAlert.percent.value"
+			:saving="keyCapAlert.saving.value"
+			:error="keyCapAlert.error.value"
+			@save="saveAlert"
+		/>
 	</section>
 </template>

@@ -308,12 +308,17 @@
    "link_fieldname": "team"
   },
   {
+   "group": "Access",
+   "link_doctype": "API Key",
+   "link_fieldname": "team"
+  },
+  {
    "group": "Services",
    "link_doctype": "Team Mail Tenant",
    "link_fieldname": "team"
   }
  ],
- "modified": "2026-12-04 06:54:45.000000",
+ "modified": "2026-12-08 23:45:00.000000",
  "modified_by": "Administrator",
  "module": "Identity",
  "name": "Team",

@@ -22,7 +22,7 @@
  "fields": [
   {"fieldname": "user", "fieldtype": "Link", "options": "User", "in_list_view": 1, "in_standard_filter": 1, "label": "User", "reqd": 1},
   {"fieldname": "team", "fieldtype": "Link", "options": "Team", "in_list_view": 1, "in_standard_filter": 1, "label": "Team", "reqd": 1},
-  {"default": "Billing", "fieldname": "category", "fieldtype": "Select", "in_list_view": 1, "in_standard_filter": 1, "label": "Category", "options": "Billing\nServer\nTeam\nTrial", "reqd": 1},
+  {"default": "Billing", "fieldname": "category", "fieldtype": "Select", "in_list_view": 1, "in_standard_filter": 1, "label": "Category", "options": "Billing\nServer\nServices\nTeam\nTrial", "reqd": 1},
   {"fieldname": "column_break_prefs", "fieldtype": "Column Break"},
   {"default": "1", "fieldname": "email_enabled", "fieldtype": "Check", "in_list_view": 1, "label": "Email Enabled"},
   {"default": "1", "fieldname": "in_app_enabled", "fieldtype": "Check", "in_list_view": 1, "label": "In-App Enabled"},

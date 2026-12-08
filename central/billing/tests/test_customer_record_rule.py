@@ -1,6 +1,6 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
-"""A team gets accounting records only when it has something to account for."""
+"""A team gets accounting records once its billing profile is complete."""
 
 from unittest.mock import patch
 
@@ -32,52 +32,10 @@ class TestCustomerRecordRule(IntegrationTestCase):
 		complete_billing_profile(TEAM)
 		self.profile = frappe.get_doc("Billing Profile", TEAM)
 
-	def test_a_complete_profile_alone_creates_no_customer(self):
-		with _sync_on():
-			self.assertFalse(customer.is_sync_allowed(self.profile))
-			self.assertNotIn(TEAM, customer._pending_teams())
-
-	def test_an_enabled_subscription_creates_the_customer(self):
-		make_plan(PLAN)
-		subscription = make_billing_subscription(TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
-		frappe.db.set_value("Subscription", subscription, "enabled", 1)
-
+	def test_a_complete_profile_is_synced_with_nothing_billable(self):
 		with _sync_on():
 			self.assertTrue(customer.is_sync_allowed(self.profile))
-
-	def test_enabling_a_subscription_queues_the_sync(self):
-		make_plan(PLAN)
-		name = make_billing_subscription(TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
-		subscription = frappe.get_doc("Subscription", name)
-		subscription.flags.ignore_validate = True
-		subscription.enabled = 1
-
-		with patch("central.billing.ingester.customer.enqueue_for") as enqueue:
-			subscription.save(ignore_permissions=True)
-
-		enqueue.assert_called_once_with(TEAM)
-
-	def test_a_paid_top_up_creates_the_customer(self):
-		with patch("central.billing.ingester.advance.enqueue_sync"):
-			credits.purchase(TEAM, 100, "INR", gateway="Stripe", gateway_payment_id="pay_customer_rule")
-
-		with _sync_on():
-			self.assertTrue(customer.is_sync_allowed(self.profile))
-
-	def test_free_credit_alone_creates_no_customer(self):
-		credits.grant_promotional_credits(TEAM, 100, "INR")
-
-		with _sync_on():
-			self.assertFalse(customer.is_sync_allowed(self.profile))
-
-	def test_a_cancelled_subscription_with_an_unpaid_invoice_keeps_its_customer(self):
-		make_plan(PLAN)
-		subscription = make_billing_subscription(TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
-		add_segment(subscription, "Created", 1000, "2026-06-01 00:00:00")
-		invoicing.generate_draft_invoice(subscription, "2026-06-01", "2026-06-30")
-
-		with _sync_on():
-			self.assertTrue(customer.is_sync_allowed(self.profile))
+			self.assertIn(TEAM, customer._pending_teams())
 
 
 class TestWaivedInvoiceAccounting(IntegrationTestCase):

@@ -218,7 +218,7 @@ class TestEligibilityComposed(IntegrationTestCase):
 
 		# The reshape + re-lock are deferred to a background job; run it inline here to
 		# assert the end-to-end effect (queued path).
-		def record_resize(server, shape):
+		def record_resize(server, shape, _plan):
 			frappe.db.set_value("Virtual Machine", server.name, shape)
 			server.reload()
 

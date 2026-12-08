@@ -5,7 +5,13 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from central.billing.catalog.composition import COMPUTE, composition_quantities
 from central.billing.catalog.pricing import get_catalog_rates, resolve_rate
+from central.utils.units import vcpus_to_millicores
+
+# Atlas refuses a burstable server with a window outside these minutes, or more than 32 vCPUs.
+BURST_WINDOW_MINUTES = (1, 1440)
+MAXIMUM_VCPUS = 32
 
 
 class Plan(Document):
@@ -22,6 +28,8 @@ class Plan(Document):
 		annual_discount_pct: DF.Float
 		available_on_trial: DF.Check
 		billing_cycle: DF.Literal["Monthly", "Annual"]
+		burst_vcpus: DF.Float
+		burst_window_minutes: DF.Int
 		category: DF.Link
 		includes: DF.Table[PlanIncludes]
 		is_active: DF.Check
@@ -34,6 +42,7 @@ class Plan(Document):
 		self._validate_sub_category()
 		self._validate_includes_against_category()
 		self._validate_unique_metered_resource()
+		self.validate_cpu_burst()
 
 	def _validate_has_includes(self):
 		"""A Plan must declare what it bills: at least one `Plan Includes` row (#85).
@@ -116,6 +125,45 @@ class Plan(Document):
 					", ".join(sorted(offenders)), self.category, ", ".join(sorted(allowed))
 				)
 			)
+
+	def validate_cpu_burst(self) -> None:
+		"""A burst plan needs a burst above its own vCPU and a window Atlas accepts. A trial server
+		takes its burst from Central Settings, so a trial plan cannot burst."""
+		if not self.burst_vcpus:
+			return
+
+		if self.available_on_trial:
+			frappe.throw(_("A trial plan cannot burst. Set Burst vCPUs to 0."))
+		if not self.vcpus < self.burst_vcpus <= MAXIMUM_VCPUS:
+			frappe.throw(
+				_("Burst vCPUs must be more than the plan's {0} vCPU and at most {1}.").format(
+					self.vcpus, MAXIMUM_VCPUS
+				)
+			)
+		minimum, maximum = BURST_WINDOW_MINUTES
+		if not minimum <= self.burst_window_minutes <= maximum:
+			frappe.throw(_("Burst Window must be from {0} to {1} minutes.").format(minimum, maximum))
+
+	@property
+	def vcpus(self) -> float:
+		return composition_quantities(self.includes).get(COMPUTE, 0.0)
+
+	@property
+	def server_cpu_millicores(self) -> int:
+		"""The CPU a server on this plan gets on Atlas: the burst when the plan bursts."""
+		return vcpus_to_millicores(self.burst_vcpus or self.vcpus)
+
+	def get_cpu_burst(self) -> dict[str, bool | int]:
+		"""Atlas burst settings for a server on this plan: the plan's vCPU is the baseline it can
+		always use. Empty when the plan does not burst."""
+		if not self.burst_vcpus:
+			return {}
+
+		return {
+			"is_burstable": True,
+			"baseline_cpu_millicores": vcpus_to_millicores(self.vcpus),
+			"sliding_window_minutes": self.burst_window_minutes,
+		}
 
 	def get_rate(self, currency: str, cluster: str | None = None):
 		"""Resolved flat rate for (currency, cluster). The rate IS the price."""

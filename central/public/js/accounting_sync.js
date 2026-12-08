@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Frappe and contributors
 // For license information, please see license.txt
 
-// Preview and Send Now for the forms whose records go to the accounting system:
+// Preview and Send Now (Sync Customer on Billing Profile) for the forms whose records go to the accounting system:
 // Billing Profile, Credit Ledger Entry and Invoice. The server decides what is sent.
 frappe.provide("central.billing");
 
@@ -12,7 +12,12 @@ central.billing.add_accounting_sync_actions = function (frm) {
 	if (frm.is_new() || !frm.doc.__onload?.accounting_sync_actions) return;
 	const group = __("Accounting");
 	frm.add_custom_button(__("Preview"), () => preview_accounting_sync(frm), group);
-	frm.add_custom_button(__("Send Now"), () => confirm_accounting_sync(frm), group);
+	if (frm.doctype === "Billing Profile") {
+		// A team needs no subscription or invoice to get its customer, address and contact.
+		frm.add_custom_button(__("Sync Customer"), () => confirm_accounting_sync(frm));
+	} else {
+		frm.add_custom_button(__("Send Now"), () => confirm_accounting_sync(frm), group);
+	}
 	if (frm.doc.pdf_url || frm.doc.receipt_url) {
 		frm.add_custom_button(__("Fetch PDF Again"), () => fetch_pdf_again(frm), group);
 	}
@@ -84,10 +89,15 @@ function preview_accounting_sync(frm) {
 
 function confirm_accounting_sync(frm) {
 	frappe.confirm(
-		__(
-			"Send {0} to the accounting system now? The team's customer and its advances are sent first when they are missing. Central does not delete what it makes there.",
-			[frm.docname]
-		),
+		frm.doctype === "Billing Profile"
+			? __(
+					"Send the customer, address and contact of {0} to the accounting system now? Central does not delete what it makes there.",
+					[frm.docname]
+			  )
+			: __(
+					"Send {0} to the accounting system now? The team's customer and its advances are sent first when they are missing. Central does not delete what it makes there.",
+					[frm.docname]
+			  ),
 		() =>
 			frappe
 				.call({

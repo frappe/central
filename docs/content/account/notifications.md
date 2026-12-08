@@ -8,6 +8,7 @@ Frappe Cloud tells you about events on your team, such as a failed server or an 
 | --- | --- |
 | Billing | Payments, invoices, credit balance, and mandates. |
 | Servers | Server lifecycle, resizes, and health. |
+| Services | LLM and object storage usage and limits. |
 | Team | Invitations, role changes, and membership. |
 | Trial | When a free trial ends, stops, and is deleted. |
 

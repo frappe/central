@@ -59,6 +59,15 @@ Each column `key` names its cell slot, so `<template #status="{ row, value }">` 
 
 Listen to `@row-click` to make rows clickable; it emits the row. A clickable row cannot contain buttons, so a button stretches over the row instead. Give a control in a clickable row the `relative` class to put it above that button. `RowActionsMenu` already does this.
 
+Put tabs that set which rows the list shows, such as status tabs, in the `#scope` slot. The slot receives `compact`. When the list is 72rem or wider, the slot shows at the end of the row with `compact: false`, so render tabs. When the list is narrower, it shows after the search with `compact: true`, so render a select. This keeps the controls on one row. Put extra filter controls, such as a date range, in the `#filters` slot. When the list is narrower than 40rem, a Filters button opens the filters in a popover and shows how many filters are set.
+
+```vue
+<template #scope="{ compact }">
+  <Select v-if="compact" v-model="status" :options="statuses" :aria-label="__('Status')" />
+  <TabButtons v-else v-model="status" :options="statuses" :aria-label="__('Status')" />
+</template>
+```
+
 When rows are selected, the `#selection-actions` slot replaces the search and filter controls, and the toolbar stays, so the table does not move. The footer shows the row count only from 5 rows, because a shorter list is counted at a glance. Size a column by its content: `size` is a share of the free width, so give the main column the largest share and keep short values, such as a date or a badge, narrow.
 
 Set `:show-page-size="false"` to hide the 10/20/50 choice when the page owns the page size. Set the size with `createListViewQuery({ pageSize })`.

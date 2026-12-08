@@ -140,7 +140,7 @@ def _require_sync_allowed(team: str) -> None:
 	if not customer.is_sync_allowed(frappe.get_doc("Billing Profile", team)):
 		frappe.throw(
 			_(
-				"Team {0} is not sent to the accounting system. Its billing details are incomplete, it is internal or a staging trial, or it has nothing billable yet."
+				"Team {0} is not sent to the accounting system. Its billing details are incomplete, or it is internal or a staging trial."
 			).format(team)
 		)
 

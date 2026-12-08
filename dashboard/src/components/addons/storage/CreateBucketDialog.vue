@@ -116,7 +116,11 @@ const regionDescription = __(
 				autofocus
 				:label="__('Name')"
 				:placeholder="__('media')"
-				:description="__('Lowercase letters, digits, dots and hyphens.')"
+				:description="
+					__(
+						'Lowercase letters, digits, dots and hyphens. Every team in the region shares one set of names, so pick a name that is unique.',
+					)
+				"
 				required
 				pattern="[a-z0-9.\-]*[a-z0-9]"
 				:title="__('Lowercase letters, digits, dots and hyphens, ending in a letter or digit.')"

@@ -24,6 +24,7 @@ def make_machine(name: str, **fields) -> str:
 			"region": REGION,
 			"status": "Active",
 			"vendor": "Test",
+			"asset_owner": "Administrator",
 			"cost_per_month_inr": 1000,
 			"vcpus": 8,
 			**fields,

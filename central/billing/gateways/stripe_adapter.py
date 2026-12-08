@@ -53,6 +53,8 @@ STRIPE_WEBHOOK_EVENTS = (
 	# Recorded on the card only. The customer can retry on the same SetupIntent, so
 	# one failed try does not fail the card.
 	"setup_intent.setup_failed",
+	# A saved card is confirmed even when the customer closed the page before the console did it.
+	"setup_intent.succeeded",
 )
 
 

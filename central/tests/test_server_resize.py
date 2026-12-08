@@ -6,7 +6,12 @@ from frappe.tests import UnitTestCase
 
 from central.errors import AtlasConnectionError, AtlasRejected
 from central.integrations.atlas import OFFLOAD_OFF_SETTINGS
-from central.integrations.servers import TRIAL_END_SETTINGS, convert_trial_server, resize_server
+from central.integrations.servers import (
+	BURST_OFF_SETTINGS,
+	TRIAL_END_SETTINGS,
+	convert_trial_server,
+	resize_server,
+)
 
 SHAPE = {"vcpus": 2, "memory_megabytes": 4096, "disk_gigabytes": 50}
 
@@ -32,10 +37,12 @@ class TestServerResize(UnitTestCase):
 		deep_sleep_after_idle_seconds: int = 0,
 		desired_state: str | None = None,
 		is_burstable: bool = False,
+		sleep_state: str | None = None,
 	):
 		return {
 			"current_state": state,
 			"desired_state": desired_state or ("stopped" if state == "stopped" else "running"),
+			"sleep_state": sleep_state,
 			"compute": {
 				"cpu_millicores": cpu_millicores,
 				"memory_mib": memory_mib,
@@ -64,7 +71,7 @@ class TestServerResize(UnitTestCase):
 		)
 		self.client.resize.assert_called_once_with("vm-00001", 2000, 4096, 51200)
 		self.client.update_disk.assert_not_called()
-		self.observe.assert_called_once_with(self.server)
+		self.observe.assert_called_once_with(self.server, None)
 
 	def test_a_sleeping_server_wakes_before_it_stops_for_a_resize(self):
 		"""Atlas refuses to stop a sleeping VM, so a compute change starts it first."""
@@ -114,6 +121,94 @@ class TestServerResize(UnitTestCase):
 				resize_server(self.server, SHAPE)
 
 				self.client.set_compute_settings.assert_called_once_with("vm-00001", TRIAL_END_SETTINGS)
+
+	def test_a_trial_server_in_coma_is_stopped_before_its_resize(self):
+		"""A sleeping VM reports stopped. Central sends a real stop and waits until the VM is no
+		longer asleep, so the resize never lands while a coma VM wakes."""
+		self.is_trial_plan.return_value = True
+		asleep = {"desired_state": "running", "sleep_state": "coma"}
+		self.client.get_vm.side_effect = [
+			self.remote(
+				"stopped", sleep_after_idle_seconds=600, deep_sleep_after_idle_seconds=3600, **asleep
+			),
+			self.remote("stopped", **asleep),
+			self.remote("stopped", **asleep),
+			self.remote("stopped"),
+			self.remote("stopped"),
+			self.remote("running"),
+		]
+
+		resize_server(self.server, SHAPE)
+
+		self.assertEqual(
+			[entry[0] for entry in self.client.method_calls if entry[0] != "get_vm"],
+			["set_compute_settings", "vm_action", "resize", "vm_action"],
+		)
+		self.client.set_compute_settings.assert_called_once_with("vm-00001", TRIAL_END_SETTINGS)
+		self.assertEqual(
+			self.client.vm_action.call_args_list, [call("vm-00001", "stop"), call("vm-00001", "start")]
+		)
+
+	def test_a_server_moving_to_a_burst_plan_gets_the_burst_on_atlas(self):
+		"""The VM grows to the burst, and the plan's own vCPU becomes its baseline."""
+		burst = {"is_burstable": True, "baseline_cpu_millicores": 500, "sliding_window_minutes": 15}
+		plan = MagicMock(server_cpu_millicores=1000, **{"get_cpu_burst.return_value": burst})
+		self.enterContext(patch("central.integrations.servers.frappe.get_cached_doc", return_value=plan))
+		self.client.get_vm.side_effect = [
+			self.remote("stopped", 500, 1024),
+			self.remote("stopped", 500, 1024),
+			self.remote("running", 1000, 1024),
+		]
+
+		resize_server(
+			self.server, {"vcpus": 0.5, "memory_megabytes": 1024, "disk_gigabytes": 25}, "burst-plan"
+		)
+
+		self.client.resize.assert_called_once_with("vm-00001", 1000, 1024, 25600)
+		self.client.set_compute_settings.assert_called_once_with("vm-00001", burst)
+		self.observe.assert_called_once_with(self.server, "burst-plan")
+
+	def test_a_burst_plan_resize_sets_the_burst_after_a_move_to_another_host(self):
+		"""Atlas refuses a burst change while it moves the VM, so the server starts first. A
+		refused burst then leaves it running."""
+		burst = {"is_burstable": True, "baseline_cpu_millicores": 500, "sliding_window_minutes": 15}
+		plan = MagicMock(server_cpu_millicores=1000, **{"get_cpu_burst.return_value": burst})
+		self.enterContext(patch("central.integrations.servers.frappe.get_cached_doc", return_value=plan))
+		self.client.get_vm.side_effect = [
+			self.remote("stopped", 500, 1024),
+			self.remote("stopped", 500, 1024),
+			self.remote("migrating", 500, 1024),
+			self.remote("stopped", 1000, 2048),
+			self.remote("running", 1000, 2048),
+		]
+		self.client.set_compute_settings.side_effect = AtlasRejected("locked by an internal operation")
+
+		with self.assertRaises(AtlasRejected):
+			resize_server(
+				self.server, {"vcpus": 0.5, "memory_megabytes": 2048, "disk_gigabytes": 25}, "burst-plan"
+			)
+
+		self.assertEqual(
+			[
+				entry[0]
+				for entry in self.client.method_calls
+				if entry[0] in ("vm_action", "set_compute_settings")
+			],
+			["vm_action", "set_compute_settings"],
+		)
+		self.client.vm_action.assert_called_once_with("vm-00001", "start")
+
+	def test_a_server_leaving_a_burst_plan_stops_bursting(self):
+		self.client.get_vm.side_effect = [
+			self.remote("stopped", 1000, 1024, is_burstable=True),
+			self.remote("stopped", 1000, 1024),
+			self.remote("running"),
+		]
+
+		resize_server(self.server, SHAPE)
+
+		self.client.resize.assert_called_once_with("vm-00001", 2000, 4096, 51200)
+		self.client.set_compute_settings.assert_called_once_with("vm-00001", BURST_OFF_SETTINGS)
 
 	def test_a_converted_trial_server_stops_sleeping_and_bursting(self):
 		with patch("central.integrations.servers.frappe.get_doc", return_value=self.server):
@@ -294,18 +389,15 @@ class TestConsoleResize(UnitTestCase):
 		self.enterContext(patch("central.utils.guards.can", return_value=True))
 		self.enterContext(patch("central.utils.guards.frappe.session", user="user@example.com"))
 
-		def get_value(doctype, filters, field):
-			if doctype == "Virtual Machine":
-				return "server-1"
-			if doctype == "Subscription":
-				return "SUB-1"
-			raise AssertionError(doctype)
-
-		self.enterContext(patch("central.api.servers.frappe.db.get_value", side_effect=get_value))
+		machine = MagicMock()
+		machine.name = "server-1"
+		self.enterContext(patch("central.api.servers.get_team_server", return_value=machine))
+		self.enterContext(patch("central.api.servers.frappe.db.get_value", return_value="SUB-1"))
 
 		result = resize_server(team="TEAM-1", resource_id="server-1", plan="plan-2vcpu", disk_gigabytes="20")
 
 		self.assertEqual(result["queued"], True)
+		machine.require_live.assert_called_once_with()
 		begin.assert_called_once_with(
 			"SUB-1", plan="plan-2vcpu", includes=None, sub_category=None, disk_gigabytes=20
 		)
