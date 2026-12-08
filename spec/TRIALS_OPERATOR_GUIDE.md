@@ -28,6 +28,8 @@ A team without a payment method can only have free trial sites. To create any ot
 | Central Settings, Trials tab | Trial Servers Limit | 1, counted across all teams of one owner |
 | Central Settings, Limits tab | Require Payment Method for Servers | On |
 | Central Settings, Trials tab | Trial Idle Shutdown (Minutes) | 10 |
+| Central Settings, Trials tab | Trial Deep Sleep After Idle (Minutes) | 0, which turns deep sleep off. When set, it must be longer than Trial Idle Shutdown. |
+| Central Settings, Trials tab | Trial Coma After Idle (Minutes) | 0, which turns coma off. When set, it must be longer than Trial Deep Sleep After Idle. A server wakes from coma more slowly. |
 | Region | FrappeMail Service | Enabled, with its Mailroom tenant set. Keep enough free mailboxes, because an empty pool stops new trials. See [Mailroom mailboxes](INTEGRATIONS.md#mailroom-mailboxes). |
 | Central Settings, Trials tab | Trial Baseline CPU (Millicores) | 250. 0 gives a trial server its full CPU. |
 | Central Settings, Trials tab | Trial CPU Window (Minutes) | 15 |
