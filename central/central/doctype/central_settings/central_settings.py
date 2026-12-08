@@ -64,8 +64,10 @@ class CentralSettings(Document):
 		signup_image_minimum_age_minutes: DF.Int
 		support_ticket_url: DF.Data | None
 		trial_baseline_cpu_millicores: DF.Int
+		trial_coma_minutes: DF.Int
 		trial_cpu_window_minutes: DF.Int
 		trial_days: DF.Int
+		trial_deep_sleep_minutes: DF.Int
 		trial_deletion_days: DF.Int
 		trial_idle_shutdown_minutes: DF.Int
 		trial_notice_days: DF.Int
@@ -76,6 +78,7 @@ class CentralSettings(Document):
 	def validate(self) -> None:
 		self.validate_limits()
 		self.validate_trial_cpu_window()
+		self.validate_trial_offload()
 		self.validate_common_site_config()
 
 	def on_update(self) -> None:
@@ -105,6 +108,15 @@ class CentralSettings(Document):
 		"""Atlas refuses a burstable server with a window outside 1 to 1440 minutes, which would fail every trial signup."""
 		if self.trial_baseline_cpu_millicores and not 1 <= self.trial_cpu_window_minutes <= 1440:
 			frappe.throw(_("Trial CPU Window must be from 1 to 1440 minutes."))
+
+	def validate_trial_offload(self) -> None:
+		"""Atlas refuses coma without a shorter, nonzero deep sleep, which would fail every trial signup."""
+		if self.trial_coma_minutes and not self.trial_deep_sleep_minutes:
+			frappe.throw(
+				_("Trial Coma needs Trial Deep Sleep. Set Trial Deep Sleep, or set Trial Coma to 0.")
+			)
+		if self.trial_coma_minutes and self.trial_coma_minutes <= self.trial_deep_sleep_minutes:
+			frappe.throw(_("Trial Coma must be longer than Trial Deep Sleep."))
 
 	def get_trial_cpu_burst(self, cpu_millicores: int) -> dict[str, bool | int]:
 		"""The CPU burst of a new free trial server, so its region places it by the baseline

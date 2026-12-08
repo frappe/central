@@ -51,6 +51,34 @@ class IntegrationTestCentralSettings(IntegrationTestCase):
 				frappe.db.get_single_value("Central Settings", "signup_image_minimum_age_minutes"), minutes
 			)
 
+	def test_trial_deep_sleep_and_coma_patch_seeds_missing_values_and_preserves_operator_settings(self):
+		from central.patches.v0_0.seed_trial_deep_sleep_and_coma import execute
+
+		for field in ("trial_deep_sleep_minutes", "trial_coma_minutes"):
+			frappe.db.delete("Singles", {"doctype": "Central Settings", "field": field})
+		execute()
+		self.assertEqual(frappe.db.get_single_value("Central Settings", "trial_deep_sleep_minutes"), 60)
+		self.assertEqual(frappe.db.get_single_value("Central Settings", "trial_coma_minutes"), 1440)
+
+		frappe.db.set_single_value("Central Settings", "trial_deep_sleep_minutes", 120)
+		frappe.db.set_single_value("Central Settings", "trial_coma_minutes", 2880)
+		execute()
+		self.assertEqual(frappe.db.get_single_value("Central Settings", "trial_deep_sleep_minutes"), 120)
+		self.assertEqual(frappe.db.get_single_value("Central Settings", "trial_coma_minutes"), 2880)
+
+	def test_a_trial_coma_needs_a_shorter_deep_sleep(self):
+		settings = frappe.get_doc("Central Settings")
+		for deep_sleep, coma in ((0, 1440), (60, 60), (120, 60)):
+			settings.trial_deep_sleep_minutes = deep_sleep
+			settings.trial_coma_minutes = coma
+			with self.assertRaises(frappe.ValidationError):
+				settings.validate_trial_offload()
+
+		for deep_sleep, coma in ((60, 1440), (60, 0), (0, 0)):
+			settings.trial_deep_sleep_minutes = deep_sleep
+			settings.trial_coma_minutes = coma
+			settings.validate_trial_offload()
+
 	def test_feature_flags_reflect_the_checks(self):
 		self._set(enable_addons=1, enable_llm_service=1, enable_pdf_print_service=0)
 		flags = frappe.get_cached_doc("Central Settings").feature_flags()

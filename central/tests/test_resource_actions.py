@@ -269,6 +269,66 @@ class TestResourceActions(IntegrationTestCase):
 
 		self.assertEqual(self.client.return_value.create_vm.call_args.args[0]["sleep_after_idle_seconds"], 0)
 
+	def set_trial_sleep(self, idle: int, deep_sleep: int, coma: int) -> None:
+		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
+		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", idle)
+		frappe.db.set_single_value("Central Settings", "trial_deep_sleep_minutes", deep_sleep)
+		frappe.db.set_single_value("Central Settings", "trial_coma_minutes", coma)
+		frappe.clear_cache(doctype="Central Settings")
+
+	def created_payload(self) -> dict:
+		_process_locked(self.submit()["action"])
+		return self.client.return_value.create_vm.call_args.args[0]
+
+	def test_a_trial_server_deep_sleeps_and_goes_into_a_coma_after_the_configured_idle_time(self):
+		self.set_trial_sleep(idle=10, deep_sleep=60, coma=1440)
+		payload = self.created_payload()
+
+		self.assertEqual(payload["sleep_after_idle_seconds"], 600)
+		self.assertEqual(payload["deep_sleep_after_idle_seconds"], 3600)
+		self.assertEqual(payload["coma_after_idle_seconds"], 86400)
+
+	def test_a_paid_server_never_deep_sleeps_or_goes_into_a_coma(self):
+		frappe.db.set_single_value("Central Settings", "trial_deep_sleep_minutes", 60)
+		frappe.db.set_single_value("Central Settings", "trial_coma_minutes", 1440)
+		frappe.clear_cache(doctype="Central Settings")
+		payload = self.created_payload()
+
+		self.assertEqual(payload["deep_sleep_after_idle_seconds"], 0)
+		self.assertEqual(payload["coma_after_idle_seconds"], 0)
+
+	def test_a_trial_server_that_never_sleeps_never_deep_sleeps(self):
+		self.set_trial_sleep(idle=0, deep_sleep=60, coma=1440)
+		payload = self.created_payload()
+
+		self.assertEqual(payload["deep_sleep_after_idle_seconds"], 0)
+		self.assertEqual(payload["coma_after_idle_seconds"], 0)
+
+	def test_a_zero_coma_time_keeps_deep_sleep_only(self):
+		self.set_trial_sleep(idle=10, deep_sleep=60, coma=0)
+		payload = self.created_payload()
+
+		self.assertEqual(payload["deep_sleep_after_idle_seconds"], 3600)
+		self.assertEqual(payload["coma_after_idle_seconds"], 0)
+
+	def test_a_zero_deep_sleep_time_turns_deep_sleep_and_coma_off(self):
+		self.set_trial_sleep(idle=10, deep_sleep=0, coma=1440)
+		payload = self.created_payload()
+
+		self.assertEqual(payload["sleep_after_idle_seconds"], 600)
+		self.assertEqual(payload["deep_sleep_after_idle_seconds"], 0)
+		self.assertEqual(payload["coma_after_idle_seconds"], 0)
+
+	def test_a_trial_server_over_the_offload_limit_only_sleeps(self):
+		"""Atlas refuses a deep sleep or coma delay on a server over 4 GiB memory or 50 GiB disk."""
+		self.set_trial_sleep(idle=10, deep_sleep=60, coma=1440)
+		with patch("central.integrations.servers.is_offload_allowed", return_value=False):
+			payload = self.created_payload()
+
+		self.assertEqual(payload["sleep_after_idle_seconds"], 600)
+		self.assertEqual(payload["deep_sleep_after_idle_seconds"], 0)
+		self.assertEqual(payload["coma_after_idle_seconds"], 0)
+
 	def test_a_repeated_request_under_a_new_key_returns_the_saved_one(self):
 		first = self.submit()
 		self.assertEqual(self.submit(request_key="lost-reply-key-000001")["action"], first["action"])

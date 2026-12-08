@@ -236,6 +236,7 @@ def _create_payload(request) -> dict:
 		"user_data": configuration.user_data,
 		"firewall": firewall.get_new_server_firewall(configuration.is_firewall_enabled),
 		"sleep_after_idle_seconds": idle_shutdown_seconds(request),
+		**offload_seconds(request, configuration.memory_mib, configuration.disk_mib),
 		"metadata": {"central_action_id": request.name},
 	}
 	if configuration.has_public_ipv4:
@@ -261,6 +262,25 @@ def idle_shutdown_seconds(request) -> int:
 	minutes = frappe.get_cached_value("Central Settings", "Central Settings", "trial_idle_shutdown_minutes")
 
 	return max(0, cint(minutes)) * 60
+
+
+def offload_seconds(request, memory_mib: int, disk_mib: int) -> dict[str, int]:
+	"""How long a sleeping trial or staging machine may sit idle before its region moves its saved memory (deep sleep) and then its disk (coma) to object storage. Both stay off when the machine does not sleep, or is too large, because Atlas refuses a delay on a machine over its offload limit."""
+	off = {"deep_sleep_after_idle_seconds": 0, "coma_after_idle_seconds": 0}
+	if not idle_shutdown_seconds(request) or not servers.is_offload_allowed(memory_mib, disk_mib):
+		return off
+
+	settings = frappe.get_cached_doc("Central Settings")
+	deep_sleep = max(0, cint(settings.trial_deep_sleep_minutes)) * 60
+	coma = max(0, cint(settings.trial_coma_minutes)) * 60
+	if not deep_sleep:
+		return off
+
+	# Atlas refuses a coma that is not longer than deep sleep.
+	return {
+		"deep_sleep_after_idle_seconds": deep_sleep,
+		"coma_after_idle_seconds": coma if coma > deep_sleep else 0,
+	}
 
 
 def _finalize(request) -> None:

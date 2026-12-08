@@ -322,7 +322,7 @@ Show Open Pilot only for a Pilot-managed resource. A plain Ubuntu VM must not fa
 
 Do not expose privileged VM creation or system tenant zero to customers.
 
-Idle sleep is on for a trial server. Other servers sleep only when the owner turns sleep on.
+Idle sleep is on for a trial server. Other servers sleep only when the owner turns sleep on. A sleeping trial server also moves its saved memory to object storage (deep sleep) and then its disk (coma) after the idle times in **Central Settings**: **Trial Deep Sleep (Minutes)** and **Trial Coma (Minutes)**. They default to 60 and 1440. Zero turns a setting off. Coma must be longer than deep sleep, and needs it. A server over the offload limit, or a server that does not sleep, gets neither.
 
 Record each operation separately from observed state and show a useful error on failure.
 

@@ -79,6 +79,8 @@
   "trial_servers_per_team",
   "column_break_trial_limits",
   "trial_idle_shutdown_minutes",
+  "trial_deep_sleep_minutes",
+  "trial_coma_minutes",
   "trial_baseline_cpu_millicores",
   "trial_cpu_window_minutes",
   "affiliates_section",
@@ -547,6 +549,24 @@
    "fieldname": "trial_idle_shutdown_minutes",
    "fieldtype": "Int",
    "label": "Trial Idle Shutdown (Minutes)",
+   "non_negative": 1
+  },
+  {
+   "default": "60",
+   "depends_on": "trial_idle_shutdown_minutes",
+   "description": "Idle minutes before a sleeping trial server moves its saved memory to object storage. 0 turns it off. Only for servers with at most 4 GiB memory and 50 GiB disk.",
+   "fieldname": "trial_deep_sleep_minutes",
+   "fieldtype": "Int",
+   "label": "Trial Deep Sleep (Minutes)",
+   "non_negative": 1
+  },
+  {
+   "default": "1440",
+   "depends_on": "eval:doc.trial_idle_shutdown_minutes && doc.trial_deep_sleep_minutes",
+   "description": "Idle minutes before a deep sleeping trial server also moves its disk to object storage. It must be longer than Trial Deep Sleep. 0 turns it off.",
+   "fieldname": "trial_coma_minutes",
+   "fieldtype": "Int",
+   "label": "Trial Coma (Minutes)",
    "non_negative": 1
   },
   {
