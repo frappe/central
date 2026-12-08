@@ -64,6 +64,7 @@ Each home starts with a **Status** table. It rates some figures OK, Watch or Act
 | P&L | See revenue, bare metal cost, gross profit and margin by month, growth, a 6-month forecast, money against credit, and refunds and disputes. |
 | Unit Economics | See bare metal cost against what servers earn, by region, with a drill-down per machine and per team. |
 | Bare Metal Yield | See what the sellable bare metal could earn at the rate card, what it earns, and how much is not earned because of unsold capacity, servers used free and discounts, and what servers that pay nothing cost in bare metal. |
+| Bare Metal Utilisation | See, per machine, what each machine has, what is allocated and what is used, for vCPU, memory and disk, and how that changed over the last 90 days. It reads [Metal Server Day](#metal-server-day). |
 | First Payment | See how many teams try to pay for the first time, how many fail, why they fail, how many recover and how, and which teams are lost. It also shows how invoice payment retries succeed. See [How the first payment is tracked](#how-the-first-payment-is-tracked). |
 
 ## Billing Ops
@@ -154,7 +155,7 @@ These reports open from Unit Economics and Bare Metal Yield.
 | Internal Usage and Waivers | What did our own teams use, and how much was waived? |
 | Bare Metal Yield | Of what the sellable bare metal could earn, how much does it earn? Potential revenue, cash revenue, yield and the gap to unsold capacity, servers used free and discounts, per region or per machine. Also what servers that pay nothing cost in bare metal. |
 | Machine Profitability | Is each machine earning its cost? **This Month**: its whole monthly cost against what its servers pay, with allocated and used CPU and memory. **Since in Service**: purchase, running and repair cost to date, revenue earned, gross profit, payback months, ROI, age, downtime and warranty. |
-| Metal Capacity | How full is the bare metal? **Group By Region**: the metal in each region, what Central's servers hold, and what the idle part costs. These numbers match Unit Economics. **Group By Machine**: physical, reserved, sellable, allocated (with Atlas's platform servers), used and remaining, per resource. |
+| Metal Capacity | How full is the bare metal? **Group By Region**: the metal in each region, what Central's servers hold, and what the idle part costs. These numbers match Unit Economics. **Group By Machine**: physical, reserved, sellable, allocated (with Atlas's platform servers), used and remaining, per resource. Select the resource to chart in **Chart**. |
 | Capacity Forecast | When do we buy the next machine, and what shape? Remaining capacity against recent growth, months left, run-out and buy-by dates, and the machine shape new demand needs. |
 | Stranded Capacity | What stops us selling more? The resource each machine runs out of first, how much of the others it strands, and that stranded capacity priced at the component rate card. |
 | VM Packing Matrix | How many servers of each plan fit on a machine of each model, and which resource limits it? |
@@ -261,3 +262,16 @@ The text is Markdown and has these sections:
 | Next run | The outcomes of the latest [next run preview](#next-run-preview), in each currency. |
 
 Money is in INR. USD counts at the rate of the month, the same as Business Summary. Before the 10th of the next month the dialog shows that the figures can change. From the 10th the month is frozen, and every section but Next run gives the same text each time.
+
+## Metal Server Day
+
+Metal Server Day keeps how full each Active Metal Server was on one day, one row per machine per day. A job writes it every day at 23:45 IST with the same figures as Metal Capacity grouped by machine. The Bare Metal Utilisation dashboard reads it, so it can show the trend over days.
+
+| Fields | Meaning |
+|---|---|
+| Physical, Sellable | What the machine has, and that less the host reserve. Sellable vCPUs apply the CPU overcommit. |
+| Allocated, Of Which Platform | What the servers on the machine hold, Atlas's platform servers included, and the platform part. |
+| Used | CPU and memory measured on the host, the average of the last day. Disk use is not measured yet. |
+| Has Usage | The region's telemetry answered for the machine. Without it, Used and Of Which Platform read 0 and the dashboard leaves Used out. |
+
+The job writes a row again when it runs again on the same day. A day before the first run has no row.

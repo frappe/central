@@ -310,6 +310,7 @@ scheduler_events = {
 		"45 23 * * *": [
 			"central.billing.doctype.billing_month_snapshot.billing_month_snapshot.record_snapshots",
 			"central.billing.doctype.customer_month.customer_month.record_customer_months",
+			"central.billing.doctype.metal_server_day.metal_server_day.record_metal_server_days",
 		],
 		"*/5 * * * *": [
 			# Credit a recent top-up whose callback and webhook are late.

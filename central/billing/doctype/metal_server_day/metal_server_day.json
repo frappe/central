@@ -1,0 +1,256 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-08 12:00:00.000000",
+ "description": "How full one bare metal machine was on one day: what it has, what is allocated and what is used, per resource. A daily job writes it with the same figures as the Metal Capacity report. The Bare Metal Utilisation dashboard reads it.",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "metal_server",
+  "region",
+  "day",
+  "column_break_identity",
+  "recorded_at",
+  "has_usage",
+  "section_vcpus",
+  "physical_vcpus",
+  "sellable_vcpus",
+  "column_break_vcpus",
+  "allocated_vcpus",
+  "platform_vcpus",
+  "used_vcpus",
+  "section_memory_gib",
+  "physical_memory_gib",
+  "sellable_memory_gib",
+  "column_break_memory_gib",
+  "allocated_memory_gib",
+  "platform_memory_gib",
+  "used_memory_gib",
+  "section_disk_gib",
+  "physical_disk_gib",
+  "sellable_disk_gib",
+  "column_break_disk_gib",
+  "allocated_disk_gib",
+  "platform_disk_gib"
+ ],
+ "fields": [
+  {
+   "fieldname": "metal_server",
+   "fieldtype": "Link",
+   "label": "Metal Server",
+   "options": "Metal Server",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "region",
+   "fieldtype": "Link",
+   "label": "Region",
+   "options": "Region",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "day",
+   "fieldtype": "Date",
+   "label": "Day",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_break_identity",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "recorded_at",
+   "fieldtype": "Datetime",
+   "label": "Recorded At",
+   "read_only": 1,
+   "description": "When the daily job last wrote this row."
+  },
+  {
+   "fieldname": "has_usage",
+   "fieldtype": "Check",
+   "label": "Has Usage",
+   "read_only": 1,
+   "description": "The region's telemetry answered for this machine, so the used and platform figures are measured. Without it they read zero."
+  },
+  {
+   "fieldname": "section_vcpus",
+   "fieldtype": "Section Break",
+   "label": "vCPU"
+  },
+  {
+   "fieldname": "physical_vcpus",
+   "fieldtype": "Float",
+   "label": "Physical vCPUs",
+   "precision": "1",
+   "read_only": 1,
+   "description": "What the machine has."
+  },
+  {
+   "fieldname": "sellable_vcpus",
+   "fieldtype": "Float",
+   "label": "Sellable vCPUs",
+   "precision": "1",
+   "read_only": 1,
+   "description": "Physical less the host reserve, times the CPU overcommit."
+  },
+  {
+   "fieldname": "column_break_vcpus",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "allocated_vcpus",
+   "fieldtype": "Float",
+   "label": "Allocated vCPUs",
+   "precision": "1",
+   "read_only": 1,
+   "description": "What the servers on the machine hold, Atlas's platform servers included.",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "platform_vcpus",
+   "fieldtype": "Float",
+   "label": "Of Which Platform vCPUs",
+   "precision": "1",
+   "read_only": 1,
+   "description": "Atlas's own servers, such as the proxy. Zero when telemetry does not answer."
+  },
+  {
+   "fieldname": "used_vcpus",
+   "fieldtype": "Float",
+   "label": "Used vCPUs",
+   "precision": "1",
+   "read_only": 1,
+   "description": "Measured on the host, the average of the last day."
+  },
+  {
+   "fieldname": "section_memory_gib",
+   "fieldtype": "Section Break",
+   "label": "Memory"
+  },
+  {
+   "fieldname": "physical_memory_gib",
+   "fieldtype": "Float",
+   "label": "Physical Memory (GiB)",
+   "precision": "1",
+   "read_only": 1,
+   "description": "What the machine has."
+  },
+  {
+   "fieldname": "sellable_memory_gib",
+   "fieldtype": "Float",
+   "label": "Sellable Memory (GiB)",
+   "precision": "1",
+   "read_only": 1,
+   "description": "Physical less the host reserve."
+  },
+  {
+   "fieldname": "column_break_memory_gib",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "allocated_memory_gib",
+   "fieldtype": "Float",
+   "label": "Allocated Memory (GiB)",
+   "precision": "1",
+   "read_only": 1,
+   "description": "What the servers on the machine hold, Atlas's platform servers included.",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "platform_memory_gib",
+   "fieldtype": "Float",
+   "label": "Of Which Platform Memory (GiB)",
+   "precision": "1",
+   "read_only": 1,
+   "description": "Atlas's own servers, such as the proxy. Zero when telemetry does not answer."
+  },
+  {
+   "fieldname": "used_memory_gib",
+   "fieldtype": "Float",
+   "label": "Used Memory (GiB)",
+   "precision": "1",
+   "read_only": 1,
+   "description": "Measured on the host, the average of the last day. It includes the host's own cache."
+  },
+  {
+   "fieldname": "section_disk_gib",
+   "fieldtype": "Section Break",
+   "label": "Disk"
+  },
+  {
+   "fieldname": "physical_disk_gib",
+   "fieldtype": "Float",
+   "label": "Physical Disk (GiB)",
+   "precision": "1",
+   "read_only": 1,
+   "description": "What the machine has."
+  },
+  {
+   "fieldname": "sellable_disk_gib",
+   "fieldtype": "Float",
+   "label": "Sellable Disk (GiB)",
+   "precision": "1",
+   "read_only": 1,
+   "description": "Physical less the host reserve."
+  },
+  {
+   "fieldname": "column_break_disk_gib",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "allocated_disk_gib",
+   "fieldtype": "Float",
+   "label": "Allocated Disk (GiB)",
+   "precision": "1",
+   "read_only": 1,
+   "description": "What the servers on the machine hold, Atlas's platform servers included."
+  },
+  {
+   "fieldname": "platform_disk_gib",
+   "fieldtype": "Float",
+   "label": "Of Which Platform Disk (GiB)",
+   "precision": "1",
+   "read_only": 1,
+   "description": "Atlas's own servers, such as the proxy. Zero when telemetry does not answer."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-08 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Billing",
+ "name": "Metal Server Day",
+ "naming_rule": "By script",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 1,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "search_fields": "metal_server",
+ "title_field": "metal_server",
+ "show_title_field_in_link": 0,
+ "sort_field": "day",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}
