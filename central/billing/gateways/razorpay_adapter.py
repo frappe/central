@@ -203,21 +203,22 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 	def refund(
 		self, payment_attempt, amount, reason: str, idempotency_key: str | None = None
 	) -> RefundResult:
-		"""Refund to the source, with `X-Refund-Idempotency` so a retried refund is not made twice."""
+		"""Refund to the source. A retry returns the first refund instead of making a second one.
+
+		The live account refused refunds sent with the `X-Refund-Idempotency` header ("Access
+		is forbidden") while its dashboard refunded the same payment. So the key goes in
+		`receipt`, and the payment's refunds are read first: one with the key is already made."""
 		client = self._client()
+		payment_id = payment_attempt.gateway_transaction_id
 		body = {"amount": round((amount or 0) * 100)}
-		options = {}
-		if idempotency_key:
-			body["receipt"] = idempotency_key[:40]
-			# The same key and body return the first refund; the SDK passes headers to requests.
-			options["headers"] = {"X-Refund-Idempotency": _refund_key(idempotency_key)}
 		try:
-			refund = client.payment.refund(payment_attempt.gateway_transaction_id, body, **options)
+			if idempotency_key:
+				body["receipt"] = _refund_key(idempotency_key)
+				if earlier := _refund_with_receipt(client, payment_id, body["receipt"]):
+					return _refund_result(earlier)
+			return _refund_result(client.payment.refund(payment_id, body))
 		except _TRANSIENT as e:
 			raise GatewayTimeout(str(e)) from e
-
-		status = _REFUND_STATUS.get(refund.get("status"), "Failed")
-		return RefundResult(status=status, gateway_refund_id=refund.get("id"), raw=dict(refund))
 
 	def get_refund_status(self, gateway_refund_id: str) -> str:
 		"""Completed, Pending or Failed, as Razorpay reports the refund now."""
@@ -473,7 +474,18 @@ def _settled_or_live(payments: list[dict]) -> PaymentResult | None:
 	return None
 
 
+def _refund_with_receipt(client, payment_id: str, receipt: str) -> dict | None:
+	"""The payment's refund that carries this receipt, if one was made already."""
+	refunds = client.payment.fetch_multiple_refund(payment_id, {"count": 100}).get("items") or []
+	return next((refund for refund in refunds if refund.get("receipt") == receipt), None)
+
+
+def _refund_result(refund: dict) -> RefundResult:
+	status = _REFUND_STATUS.get(refund.get("status"), "Failed")
+	return RefundResult(status=status, gateway_refund_id=refund.get("id"), raw=dict(refund))
+
+
 def _refund_key(key: str) -> str:
-	"""Razorpay takes 10 to 40 characters of letters, digits, `_` and `-`, and the key must
-	not repeat across the sites that share one Razorpay account: a SHA-1 of both is 40."""
+	"""A refund receipt Razorpay takes (at most 40 characters) that does not repeat across
+	the sites that share one Razorpay account: a SHA-1 of both is 40."""
 	return hashlib.sha1(f"{frappe.local.site}:{key}".encode()).hexdigest()
