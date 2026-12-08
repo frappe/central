@@ -182,6 +182,7 @@ watch(
 				<div v-else class="space-y-8">
 					<section ref="nameField" class="grid gap-3 md:grid-cols-2">
 						<TextInput
+							v-focus
 							v-model="name"
 							label="Name"
 							required
@@ -444,11 +445,7 @@ watch(
 						@select="selectRegion"
 					/>
 				</div>
-				<ServerSummary
-					class="vt-server-summary"
-					v-bind="summary"
-					@rename="focusName"
-				>
+				<ServerSummary class="vt-server-summary" v-bind="summary">
 					<div class="space-y-3">
 						<CheckoutPaymentRow
 							v-if="(paymentMethodRequired || hasJustAddedPaymentMethod) && !action"

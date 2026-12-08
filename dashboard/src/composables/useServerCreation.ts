@@ -69,6 +69,12 @@ export function useServerCreation() {
 	} = operation
 	const { canCreateServer } = useCapabilities()
 
+	const name = ref('')
+	// Shown only after a submit, so an empty form does not open with an error.
+	const isNameChecked = ref(false)
+	const nameError = computed(() =>
+		isNameChecked.value && !name.value.trim() ? 'Enter a server name.' : '',
+	)
 	const selectedRegion = ref<string | null>(null)
 
 	const selectedRegionRow = computed(
@@ -169,32 +175,6 @@ export function useServerCreation() {
 			logo: item.logo,
 		})),
 	)
-
-	// Follows the image and region until the user types a name of their own.
-	const typedName = ref<string | null>(null)
-	const suggestedName = computed(() => {
-		const imageTitle =
-			app.value?.title ??
-			offeringOptions.value.find((option) => option.value === offering.value)
-				?.label ??
-			'Server'
-		const city = selectedRegionRow.value
-			? regionLabel(selectedRegionRow.value).split(',')[0]
-			: ''
-		return [imageTitle, city].filter(Boolean).join(' ')
-	})
-	const name = computed({
-		get: () => typedName.value ?? suggestedName.value,
-		set: (value: string) => {
-			typedName.value = value
-		},
-	})
-	// Shown only after a submit, so an empty form does not open with an error.
-	const isNameChecked = ref(false)
-	const nameError = computed(() =>
-		isNameChecked.value && !name.value.trim() ? 'Enter a server name.' : '',
-	)
-
 	const sshKeyIds = ref<string[]>([])
 	watch(activeTeam, () => {
 		sshKeyIds.value = []
