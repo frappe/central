@@ -297,8 +297,11 @@ def wait_for_power_state(client: AtlasClient, vm_id: str, action: str, state: st
 	deadline = time.monotonic() + POWER_WAIT_SECONDS
 	acted = False
 	while True:
-		current = client.get_vm(vm_id).get("current_state")
-		if current == state:
+		remote = client.get_vm(vm_id)
+		current = remote.get("current_state")
+		# A sleeping VM reports `stopped` but keeps a checkpoint and wakes on traffic. A stop
+		# ends sleep only after Metal discards the checkpoint, bringing back a coma VM's disk first.
+		if current == state and not remote.get("sleep_state"):
 			return
 		if not acted and current not in ("migrating", "pending"):
 			client.vm_action(vm_id, action)
