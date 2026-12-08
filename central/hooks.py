@@ -406,6 +406,9 @@ billing_segment_subjects = {
 # Testing
 # -------
 
+# Frappe v17 gives new users a random ID. The tests still create users by email and use it as the ID.
+email_as_user_id_in_tests = True
+
 # Tests run on a fresh site (patches skipped), so seed the taxonomy masters the test
 # fixtures depend on — and apply the money constraints — before the suite runs.
 before_tests = [

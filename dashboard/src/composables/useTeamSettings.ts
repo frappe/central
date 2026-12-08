@@ -5,6 +5,7 @@ import { useAuth } from '@/composables/useAuth'
 import { useCapabilities } from '@/composables/useCapabilities'
 import { useSession } from '@/composables/useSession'
 import { getErrorMessage, successToast } from '@/lib/feedback'
+import { __ } from '@/lib/translate'
 import type { Team } from '@/types/api'
 
 const renameCall = useCall<
@@ -100,7 +101,7 @@ export function useTeamSettings() {
 		)
 	}
 
-	function transferOwnership(user: string) {
+	function transferOwnership(user: string, fullName: string) {
 		return run(
 			transferCall,
 			{ team: activeTeam.value!, user },
@@ -108,7 +109,7 @@ export function useTeamSettings() {
 				await session.reload()
 				caps.reload()
 			},
-			`${user} is now the owner`,
+			__('{0} is now the owner', [fullName]),
 		)
 	}
 
