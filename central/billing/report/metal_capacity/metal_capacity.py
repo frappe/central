@@ -26,7 +26,8 @@ def _by_machine(filters: dict):
 			continue
 		for resource, numbers in fleet.capacity(machine).items():
 			rows.append(_row(machine, resource, numbers))
-	return get_columns(), rows, _message(fleet), _chart(rows), _summary(rows)
+	chart = _chart(rows, filters.get("chart_resource") or "vCPU")
+	return get_columns(), rows, _message(fleet), chart, _summary(rows)
 
 
 def _row(machine, resource: str, numbers: dict) -> dict:
@@ -59,21 +60,33 @@ def _message(fleet: Fleet) -> str:
 	return text
 
 
-def _chart(rows: list[dict]) -> dict | None:
-	vcpu = [row for row in rows if row["resource"] == "vCPU"]
-	if not vcpu:
+def _chart(rows: list[dict], resource: str) -> dict | None:
+	"""Allocated and remaining of one resource per machine, stacked to the sellable size, with use as a line.
+
+	One resource at a time, because vCPUs and GiB do not share an axis."""
+	these = [row for row in rows if row["resource"] == resource]
+	if not these:
 		return None
+	datasets = [
+		_series(_("Allocated"), "bar", these, "allocated"),
+		_series(_("Remaining"), "bar", these, "remaining"),
+	]
+	if _has_use(these):
+		datasets.append(_series(_("Used"), "line", these, "used"))
 	return {
-		"data": {
-			"labels": [row["metal_server"] for row in vcpu],
-			"datasets": [
-				{"name": _("Allocated vCPUs"), "values": [flt(row["allocated"], 1) for row in vcpu]},
-				{"name": _("Remaining vCPUs"), "values": [flt(row["remaining"], 1) for row in vcpu]},
-			],
-		},
-		"type": "bar",
+		"title": _(resource),
+		"data": {"labels": [row["metal_server"] for row in these], "datasets": datasets},
+		"type": "axis-mixed",
 		"barOptions": {"stacked": 1},
 	}
+
+
+def _series(name: str, chart_type: str, rows: list[dict], field: str) -> dict:
+	return {"name": name, "chartType": chart_type, "values": [flt(row[field], 1) for row in rows]}
+
+
+def _has_use(rows: list[dict]) -> bool:
+	return any(row["used"] is not None for row in rows)
 
 
 def _summary(rows: list[dict]) -> list[dict]:
