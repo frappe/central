@@ -79,6 +79,8 @@
   "trial_servers_per_team",
   "column_break_trial_limits",
   "trial_idle_shutdown_minutes",
+  "trial_deep_sleep_after_idle_minutes",
+  "trial_coma_after_idle_minutes",
   "trial_baseline_cpu_millicores",
   "trial_cpu_window_minutes",
   "affiliates_section",
@@ -550,6 +552,24 @@
    "non_negative": 1
   },
   {
+   "default": "0",
+   "depends_on": "trial_idle_shutdown_minutes",
+   "description": "Idle minutes before a new trial server moves its saved memory to object storage. Counted from the last request, so it must be longer than Trial Idle Shutdown. 0 turns deep sleep off. Only a server with at most 4 GiB memory and 50 GiB disk gets it.",
+   "fieldname": "trial_deep_sleep_after_idle_minutes",
+   "fieldtype": "Int",
+   "label": "Trial Deep Sleep After Idle (Minutes)",
+   "non_negative": 1
+  },
+  {
+   "default": "0",
+   "depends_on": "trial_deep_sleep_after_idle_minutes",
+   "description": "Idle minutes before a new trial server also moves its disk to object storage. Must be longer than Trial Deep Sleep After Idle. 0 turns coma off. A server wakes from coma more slowly.",
+   "fieldname": "trial_coma_after_idle_minutes",
+   "fieldtype": "Int",
+   "label": "Trial Coma After Idle (Minutes)",
+   "non_negative": 1
+  },
+  {
    "default": "250",
    "description": "CPU a new trial server can always use. It can burst to its full CPU for a short time. 0 gives the full CPU at all times.",
    "fieldname": "trial_baseline_cpu_millicores",
@@ -651,7 +671,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-04 12:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

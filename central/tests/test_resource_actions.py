@@ -236,6 +236,32 @@ class TestResourceActions(IntegrationTestCase):
 		payload = self.client.return_value.create_vm.call_args.args[0]
 		self.assertEqual(payload["sleep_after_idle_seconds"], 45 * 60)
 
+	def test_a_trial_server_gets_the_configured_deep_sleep_and_coma(self):
+		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
+		for fieldname, minutes in (
+			("trial_idle_shutdown_minutes", 10),
+			("trial_deep_sleep_after_idle_minutes", 60),
+			("trial_coma_after_idle_minutes", 1440),
+		):
+			frappe.db.set_single_value("Central Settings", fieldname, minutes)
+		frappe.clear_cache(doctype="Central Settings")
+		_process_locked(self.submit()["action"])
+
+		payload = self.client.return_value.create_vm.call_args.args[0]
+		self.assertEqual(
+			(payload["deep_sleep_after_idle_seconds"], payload["coma_after_idle_seconds"]), (3600, 86400)
+		)
+
+	def test_trial_offload_delays_must_follow_idle_shutdown(self):
+		settings = frappe.get_single("Central Settings")
+		settings.trial_idle_shutdown_minutes = 10
+		for deep_sleep, coma in ((10, 0), (60, 60), (0, 60)):
+			with self.subTest(deep_sleep=deep_sleep, coma=coma):
+				settings.trial_deep_sleep_after_idle_minutes = deep_sleep
+				settings.trial_coma_after_idle_minutes = coma
+				with self.assertRaises(frappe.ValidationError):
+					settings.validate_trial_sleep_times()
+
 	def test_a_site_without_a_product_is_not_a_free_trial(self):
 		name = self.submit(resource_type="Site", subdomain="plain", site=SiteCreation())["action"]
 
