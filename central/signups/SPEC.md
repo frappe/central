@@ -96,6 +96,8 @@ When the server of an Ended trial is stopped, not asleep, it serves nothing and 
 
 A free trial server is burstable. It can always use the Trial Baseline CPU from Central Settings and can burst to its full CPU, averaged over the Trial CPU Window. The region places the server by its baseline, so trials take less host capacity. A Trial Baseline CPU of 0 gives the full CPU. The setting applies only to new trial servers.
 
+A free trial server sleeps after Trial Idle Shutdown. When Trial Deep Sleep After Idle is set, the region also moves the saved memory of the sleeping server to object storage after that time. When Trial Coma After Idle is set, it then moves the disk too. Both times count from the last request. Only a server with at most 4 GiB memory and 50 GiB disk gets them. A server wakes more slowly from deep sleep, and most slowly from coma. These settings apply only to new trial servers. Conversion turns all three off.
+
 ### Limits
 
 | Request | What Central checks |
@@ -197,7 +199,7 @@ A member with `server:snapshot` can download the data of an Ended trial's site f
 |---|---|
 | `backup_trial_site(name)` | Queues a job that asks Pilot for a backup of the site with its files. A sleeping server wakes for it. A stopped server is started first. The job keeps the Pilot task for one hour, so `get_trial_site_backup` can say when it failed. A failure is an Error Log on the Site. |
 | `get_trial_site_backup(name)` | `failed`: whether the backup last asked for failed, at Central or in Pilot. `backup`: the newest backup (`timestamp`, `created_at` and `files` with `file_id`, `kind`, `size_bytes`), or null. A server that is still waking up gives null. |
-| `download_trial_site_backup(name, timestamp, file_id)` | Streams one file of the newest backup from the server through Central, because the trial has no bucket to sign a link for. For the site config file, it sends the file under its own name with only `encryption_key` and `backup_encryption_key`, so `bench restore` and a restore from files accept it. |
+| `download_trial_site_backup(name, timestamp, file_id)` | Streams one file of the newest backup from the server through Central, because the trial has no bucket to sign a link for. It sends the Range and If-Range headers of a resumed download on to Pilot when Range asks for one byte range, and answers with Pilot's 206, ETag and Last-Modified, so a browser can resume a large file after a dropped connection. It also turns nginx buffering off, because nginx buffers at most 1 GB of a response. For the site config file, it always reads the whole file, and it sends the file under its own name with only `encryption_key` and `backup_encryption_key`, so `bench restore` and a restore from files accept it. |
 
 The backup offers the database, the public files, the private files and the config. A restore needs `encryption_key` to read the site's encrypted passwords, such as email account passwords and API secrets, and `backup_encryption_key` to open an encrypted backup. The config holds only these keys. The full site config file also holds the server's database credentials, which Pilot keeps from a trial, and the keys that close the site, which would close a restored site too. The backup stays on the server, so it is deleted with the server on Trial Deletes On. The console dialog asks for the backup, checks every 5 seconds for up to 10 minutes, and then shows a download button for each file. It stops at once when the backup fails.
 

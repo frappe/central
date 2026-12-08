@@ -78,7 +78,7 @@ def create_api_key(label: str, geography: str, cap: int, team: str | None = None
 		frappe.throw(_("Enter a name for the API key so you can identify it later."))
 	if not geography:
 		frappe.throw(_("Pick a geography for the API key."))
-	key = GroveClient.from_settings().provision_key(team, label, geography, whole_dollars(cap))
+	key = ai.create_key(team, label, geography, whole_dollars(cap))
 	return {
 		"name": key["name"],
 		"label": label,
@@ -106,9 +106,7 @@ def set_api_key_caps(team: str | None = None, caps: dict[str, int] | None = None
 	saves all or none: it refuses caps that add up past the tier's spend limit, and another
 	team's key."""
 	require_ai(team)
-	rows = GroveClient.from_settings().update_caps(
-		team, {key: whole_dollars(cap) for key, cap in (caps or {}).items()}
-	)
+	rows = ai.set_key_caps(team, {key: whole_dollars(cap) for key, cap in (caps or {}).items()})
 	return [{field: row.get(field) for field in KEY_FIELDS} for row in rows]
 
 
@@ -129,8 +127,7 @@ def set_prompt_logging(enabled: bool, team: str | None = None) -> dict:
 	"""Whether the gateways store the prompts and outputs of the team's keys, for a short time,
 	so support can look into a request. Grove holds the setting; Central keeps no copy."""
 	require_ai(team)
-	updated = GroveClient.from_settings().update_team(team, log_payloads=enabled)
-	return {"log_payloads": bool(updated["log_payloads"])}
+	return {"log_payloads": ai.set_prompt_logging(team, enabled)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -138,14 +135,7 @@ def set_prompt_logging(enabled: bool, team: str | None = None) -> dict:
 def set_key_cap_alert(percent: int, team: str | None = None) -> dict:
 	"""Set the share of a key's monthly cap at which the team is told, 0 to turn it off."""
 	require_ai(team)
-	if not 0 <= percent <= ai.KEY_CAP_ALERT_MAXIMUM:
-		frappe.throw(
-			_("Set the usage alert to a percentage from 1 to {0}, or 0 to turn it off.").format(
-				ai.KEY_CAP_ALERT_MAXIMUM
-			)
-		)
-
-	frappe.db.set_value("Team Service", ai.get_ai_service(team), "key_cap_alert_percent", percent)
+	ai.set_key_cap_alert(team, percent)
 	return {"key_cap_alert_percent": percent}
 
 
@@ -172,7 +162,7 @@ def get_models(team: str | None = None, geography: str | None = None) -> list[di
 def revoke_api_key(team: str | None = None, key: str | None = None) -> dict:
 	"""Revoke one of the team's keys. Grove refuses another team's key."""
 	require_ai(team)
-	GroveClient.from_settings().revoke_key(team, key)
+	ai.revoke_key(team, key)
 
 	return {"name": key}
 

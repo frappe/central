@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import frappe
 import requests
+from frappe import _
 from frappe.utils import flt, nowdate
+from frappe.utils.translations import N_
 
+from central.central.doctype.activity_event.activity_event import ActivityEvent, get_detail, truncate
+from central.central.doctype.activity_event.tracked import AI
 from central.integrations.grove import GroveClient
 from central.services.doctype.team_service.team_service import AI_SERVICE
 
@@ -31,6 +35,74 @@ def enable(team: str) -> str:
 	service.insert(ignore_permissions=True)
 
 	return service.name
+
+
+def create_key(team: str, label: str, geography: str, cap: int) -> dict:
+	"""Mint a key at Grove and record who did it. A refused mint records nothing."""
+	key = GroveClient.from_settings().provision_key(team, label, geography, cap)
+	details = [
+		get_detail(N_("Geography"), new=key.get("geography") or geography),
+		get_detail(N_("Monthly cap in USD"), new=cap),
+	]
+	record_event(team, "ai.key_created", label, details)
+	return key
+
+
+def revoke_key(team: str, key: str) -> None:
+	"""Revoke one of the team's keys at Grove and record who did it, by the key's title."""
+	client = GroveClient.from_settings()
+	keys = {row["name"]: row for row in client.get_figures(team)["keys"]}
+	if key not in keys:
+		frappe.throw(_("This API key isn't in this team. Refresh the page and try again."))
+
+	client.revoke_key(team, key)
+	record_event(team, "ai.key_revoked", get_key_label(keys[key]))
+
+
+def set_key_caps(team: str, caps: dict[str, int]) -> list[dict]:
+	"""Set several keys' monthly caps at Grove, all or none, and record one event per key."""
+	rows = GroveClient.from_settings().update_caps(team, caps)
+	for row in rows:
+		if row["name"] in caps:
+			cap = get_detail(N_("Monthly cap in USD"), new=caps[row["name"]])
+			record_event(team, "ai.key_cap_changed", get_key_label(row), [cap])
+	return rows
+
+
+def set_prompt_logging(team: str, enabled: bool) -> bool:
+	"""Whether Grove's gateways store the team's prompts and outputs. Grove holds the setting."""
+	updated = bool(GroveClient.from_settings().update_team(team, log_payloads=enabled)["log_payloads"])
+	record_event(
+		team,
+		"ai.prompt_logging_changed",
+		details=[get_detail(N_("Prompt logging"), new="on" if updated else "off")],
+	)
+	return updated
+
+
+def set_key_cap_alert(team: str, percent: int) -> None:
+	"""Set the share of a key's monthly cap at which the team is told, 0 to turn it off."""
+	if not 0 <= percent <= KEY_CAP_ALERT_MAXIMUM:
+		frappe.throw(
+			_("Set the usage alert to a percentage from 1 to {0}, or 0 to turn it off.").format(
+				KEY_CAP_ALERT_MAXIMUM
+			)
+		)
+
+	service = frappe.get_doc("Team Service", get_ai_service(team))
+	service.db_set("key_cap_alert_percent", percent)
+	service.save_version()
+
+
+def get_key_label(row: dict) -> str:
+	"""How the feed names a key: its title, else its masked secret, else its Grove name."""
+	return row.get("title") or row.get("masked") or row["name"]
+
+
+def record_event(team: str, event: str, label: str | None = None, details: list[dict] | None = None) -> None:
+	"""Record an AI change on the team's AI service. Grove sees only Central, so only Central knows who."""
+	service = frappe.get_doc("Team Service", get_ai_service(team))
+	ActivityEvent.record(service, event, AI, label=truncate(label), details=details)
 
 
 def stop_team_keys(team: str) -> None:

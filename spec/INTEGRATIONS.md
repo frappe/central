@@ -171,7 +171,7 @@ A region with **WireGuard Gateway** on serves customer devices at `https://wireg
 
 ## Compute settings
 
-Atlas owns the sleep and CPU burst settings of a VM. Central stores no copy. **Compute Settings** on the Virtual Machine form reads them from `GET /virtual-machines/{id}` and sends only the changed fields to `POST /virtual-machines/{id}/actions/resize`. Atlas takes these fields in any VM state. A customer server that sleeps answers its first request late.
+Atlas owns the sleep and CPU burst settings of a VM. Central stores no copy. **Compute Settings** on the Virtual Machine form reads them from `GET /virtual-machines/{id}` and sends only the changed fields to `POST /virtual-machines/{id}/actions/resize`. Atlas takes these fields in any VM state, except while it moves the VM to another host. A customer server that sleeps answers its first request late.
 
 The server owner changes only `sleep_after_idle_seconds`, on the **Settings** tab of the server. Only internal teams, which have **Is Internal** set on their Billing Profile, get this section, until a sleeping server costs customers less. Both routes refuse other teams. `central.api.servers.get_idle_sleep` needs `server:view`. `central.api.servers.set_idle_sleep` needs `server:resize`, and refuses an open free trial. It takes zero, or 5 minutes to 24 hours. Zero also turns deep sleep and coma off. Deep sleep, coma, and CPU burst stay in Desk.
 
@@ -187,6 +187,18 @@ The server owner changes only `sleep_after_idle_seconds`, on the **Settings** ta
 Zero turns a setting off. Atlas refuses deep sleep and coma on a VM with more than 4 GiB of memory or 50 GiB of disk. Desk makes these two fields read-only on a larger server. Atlas explains sleep in [Sleepy VMs](https://github.com/frappe/atlas/blob/develop/docs/compute/sleepy-vms.md).
 
 A resize keeps the sleep settings, because Atlas keeps every field that a resize leaves out. When the new size is past the offload limit, Central first turns deep sleep and coma off, because Atlas refuses that size while they are set. A resize off a trial plan turns all three sleep settings off.
+
+### Usage alerts
+
+Pilot owns the usage alert limits of a server and Central stores no copy. The **Settings** tab of the server reads them from `GET /api/v1/settings` and sends only the changed values to `PATCH /api/v1/settings`, in the `resource_limits` object. Each value is a whole percentage from 1 to 95, or 0 to turn that alert off. Central refuses a higher value, because an alert above 95 percent leaves no time to act. Pilot turns each alert on at 90 percent by default, also on older hosts. A value outside that range, a value that is not a whole number, or an unknown key is refused before Central calls Pilot.
+
+| Field | Pilot key | Alert |
+|---|---|---|
+| CPU % | `cpu_usage_limit` | CPU use stays above this percentage. |
+| Memory % | `memory_usage_limit` | Memory use stays above this percentage. |
+| Disk % | `disk_space_limit` | Disk use stays above this percentage. |
+
+`central.api.servers.get_usage_alert_limits` needs `server:view`. `central.api.servers.set_usage_alert_limits` needs `server:resize`. Both routes resolve the server from the team and the resource id.
 
 ## Termination protection
 
@@ -353,7 +365,7 @@ An app server is a normal server after creation. Central does not route a name t
 
 The current creation flow requires the Atlas VM API and automatic management hostname. Staging also needs current schema, key trust, a healthy host, available images, and wildcard DNS.
 
-Central receives signed state reports at `central.api.state_delivery.receive`. See [Inbound webhooks](WEBHOOKS.md) for the contract. State reports supplement repair reads. They do not replace durable intent, and a callback is never the only recovery path. Resize uses the Atlas resize API, which moves a VM to another host when its host cannot fit the new size. When no host in the region can fit the new size, Atlas keeps the old size. Central then starts the server again if it was running, and fails the resize with `REGION_AT_CAPACITY`. Atlas does not stop a sleeping VM, so a CPU or memory resize starts a sleeping server first.
+Central receives signed state reports at `central.api.state_delivery.receive`. See [Inbound webhooks](WEBHOOKS.md) for the contract. State reports supplement repair reads. They do not replace durable intent, and a callback is never the only recovery path. Resize uses the Atlas resize API, which moves a VM to another host when its host cannot fit the new size. When no host in the region can fit the new size, Atlas keeps the old size. Central then starts the server again if it was running, and fails the resize with `REGION_AT_CAPACITY`. Atlas does not stop a paused VM, so a CPU or memory resize starts a paused server first. A sleeping VM reports `stopped` but keeps its sleep checkpoint, so Central waits for a stop until Atlas reports no `sleep_state`. A VM in deep sleep or coma gets its memory or disk back from object storage first, so the stop can take minutes. A resize sets the target plan's CPU burst after the server starts again, because Atlas refuses the change while it moves the VM.
 
 Central verifies domain ownership and owns the proxy route through [Site Domain](../central/infrastructure/doctype/site_domain/SPEC.md). The regional proxy terminates TLS for a regional name. For a custom domain, the proxy passes TLS to the VM, and Pilot holds the certificate. Central does not issue or store certificates.
 

@@ -114,6 +114,12 @@ Apps that use the key stop working in a few minutes. The cap of the key becomes 
 
 Click the **Settings** tab. Turn on **Log prompts and outputs** to keep the prompts and the model replies. Support can then look into a failed request. This is off until you turn it on.
 
+## See who changed LLM
+
+Click the **Activity** tab. It lists each change to LLM with the person who made it: LLM turned on, an API key created or revoked, a new monthly cap, prompt logging turned on or off, and a new usage alert share. Click a row to see the values, such as the geography and the cap of a new key. You see these events when your role can view services.
+
+The tab does not list requests to the models. To see them, use the **Usage** tab.
+
 ## If LLM is under maintenance
 
 The page shows **LLM service is under maintenance** when it cannot reach the service. Your API keys keep working. You cannot see or change usage, keys, and caps until the service is back.

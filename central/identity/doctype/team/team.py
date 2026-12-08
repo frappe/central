@@ -161,6 +161,7 @@ class Team(TeamLifecycle, Document):
 
 	def on_update(self) -> None:
 		from central.billing.payments.provisioning import on_team_update
+		from central.identity.doctype.api_key.api_key import remove_departed_api_keys
 		from central.infrastructure.doctype.wireguard_device.wireguard_device import remove_departed_devices
 		from central.support import enqueue_helpdesk_customer_sync
 
@@ -170,6 +171,7 @@ class Team(TeamLifecycle, Document):
 		# A staging-trial team keeps a complete billing profile, so it can create servers.
 		on_team_update(self)
 		remove_departed_devices(self)
+		remove_departed_api_keys(self)
 		if self.has_member_change() or self.has_value_changed("status"):
 			enqueue_helpdesk_customer_sync(self.name)
 
@@ -206,6 +208,9 @@ class Team(TeamLifecycle, Document):
 		for name in frappe.get_all("WireGuard Device", {"team": self.name}, pluck="name"):
 			# Team deletion already passed team:delete and its on_trash takes the peer off the gateway.
 			frappe.delete_doc("WireGuard Device", name, ignore_permissions=True, force=True)
+		for name in frappe.get_all("API Key", {"team": self.name}, pluck="name"):
+			# Team deletion already passed team:delete, and a key of a deleted team must not survive it.
+			frappe.delete_doc("API Key", name, ignore_permissions=True, force=True)
 
 	@frappe.whitelist()
 	def sync_helpdesk_customer(self) -> None:

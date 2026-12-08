@@ -530,6 +530,18 @@
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
+   "label": "Bare Metal Utilisation Dashboard",
+   "link_type": "URL",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link",
+   "url": "/insights/dashboards/billing-bare-metal-utilisation"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
    "label": "Unit Economics",
    "link_to": "Unit Economics",
    "link_type": "Report",
