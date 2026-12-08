@@ -166,3 +166,5 @@ central.patches.v0_0.seed_own_naming_series
 central.patches.v0_0.remove_bucket_secrets
 # Mandate setups whose ₹1 authorisation Razorpay refused to refund get its payment id back, so the hourly job refunds it.
 central.patches.v0_0.record_unrefunded_mandate_authorisations
+# Fill Blocked Mail Servers with the temporary mail hosts known when the setting was added.
+central.patches.v0_0.seed_blocked_mail_servers

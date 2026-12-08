@@ -68,7 +68,7 @@ def upload_test_image(doctype: str, name: str, fieldname: str) -> str:
 
 
 @contextmanager
-def central_limit(fieldname: str, value: int):
+def central_limit(fieldname: str, value: int | str):
 	"""Set one Central Settings limit for the block, then put the old value back."""
 	previous = frappe.db.get_single_value("Central Settings", fieldname)
 	frappe.db.set_single_value("Central Settings", fieldname, value)

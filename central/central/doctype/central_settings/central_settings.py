@@ -26,6 +26,8 @@ class CentralSettings(Document):
 		affiliate_cookie_days: DF.Int
 		articles_enabled: DF.Check
 		block_disposable_emails: DF.Check
+		blocked_email_domains: DF.SmallText | None
+		blocked_mail_servers: DF.SmallText | None
 		central_id: DF.Int
 		common_site_config: DF.JSON | None
 		disk_iops: DF.Int
