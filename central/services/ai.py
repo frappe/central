@@ -37,9 +37,10 @@ def enable(team: str) -> str:
 	return service.name
 
 
-def create_key(team: str, label: str, geography: str, cap: int) -> dict:
-	"""Mint a key at Grove and record who did it. A refused mint records nothing."""
-	key = GroveClient.from_settings().provision_key(team, label, geography, cap)
+def create_key(team: str, label: str, geography: str, cap: int, expiry: str | None = None) -> dict:
+	"""Mint an API key at Grove and record who did it. A refused mint records nothing, and Grove
+	refuses a team that does not have the API platform."""
+	key = GroveClient.from_settings().provision_key(team, label, geography, cap, expiry=expiry)
 	details = [
 		get_detail(N_("Geography"), new=key.get("geography") or geography),
 		get_detail(N_("Monthly cap in USD"), new=cap),
@@ -49,9 +50,11 @@ def create_key(team: str, label: str, geography: str, cap: int) -> dict:
 
 
 def revoke_key(team: str, key: str) -> None:
-	"""Revoke one of the team's keys at Grove and record who did it, by the key's title."""
+	"""Revoke one of the team's keys at Grove, of either profile, and record who did it, by the
+	key's title."""
 	client = GroveClient.from_settings()
-	keys = {row["name"]: row for row in client.get_figures(team)["keys"]}
+	figures = client.get_figures(team)
+	keys = {row["name"]: row for row in (*figures["keys"], *figures["subscription"]["keys"])}
 	if key not in keys:
 		frappe.throw(_("This API key isn't in this team. Refresh the page and try again."))
 
@@ -113,9 +116,23 @@ def stop_team_keys(team: str) -> None:
 
 
 def set_team_suspended(team: str, suspended: bool) -> None:
-	"""Pause or resume every key of a team at Grove. Unlike revoking, this can be undone."""
+	"""Pause or resume every key of a team at Grove. Unlike revoking, this can be undone.
+	`suspended` is the operator's hold. An unpaid invoice holds the team too, so its keys resume
+	only when neither does."""
 	if get_ai_service(team):
-		GroveClient.from_settings().update_team(team, suspended=suspended)
+		is_unpaid = frappe.db.exists("Subscription", {"team": team, "account_standing": "Suspended"})
+		GroveClient.from_settings().update_team(team, suspended=bool(suspended or is_unpaid))
+
+
+def follow_account_standing(team: str) -> None:
+	"""Dunning suspended the team's subscriptions, or a payment restored them: its keys pause or
+	resume with them. A flat AI plan is used first and paid later, so an unpaid team stops here.
+	A failure is logged and does not stop dunning."""
+	try:
+		set_team_suspended(team, frappe.db.get_value("Team", team, "status") == "Suspended")
+	except Exception:
+		# ponytail: one try. Add a retry job if Grove outages leave unpaid teams' keys running.
+		frappe.log_error(title=f"AI keys did not follow the account standing of {team}")
 
 
 def alert_keys_near_cap() -> int:
@@ -210,19 +227,33 @@ def on_level_update(doc, method: str | None = None) -> None:
 
 
 def get_overview(team: str) -> dict:
-	"""The team's AI at a glance: `spend` (this month's, and the keys' caps against the tier's
-	spend limit), this month's `usage`, `awaiting_first_request` (no usage of the team has landed yet) and
-	the `geographies` a key may be minted in. What a key may call and how fast is the key's own:
-	see `list_api_keys`."""
+	"""The team's AI at a glance: `can_use_api_platform` (Grove mints API keys for it), `spend`
+	(this month's, and the keys' caps against the tier's spend limit), this month's `usage`,
+	`awaiting_first_request` (no usage of the team has landed yet) and the `geographies` a key may
+	be minted in. What a key may call and how fast is the key's own: see `list_api_keys`."""
 	client = GroveClient.from_settings()
 	figures = client.get_figures(team)
 	return {
+		"can_use_api_platform": has_api_platform(team, figures),
 		"spend": figures["spend"],
 		"usage": get_month_usage(team, figures["usage"]),
 		"awaiting_first_request": figures["awaiting_first_request"],
 		"geographies": client.list_geographies(),
 		"billing_rate": get_billing_rate(team),
 	}
+
+
+def has_api_platform(team: str, figures: dict | None = None) -> bool:
+	"""Whether Grove mints API keys for the team, which decides if the console shows the LLM page.
+	An operator switches it on at Grove, once, and Grove never switches it off. So the answer is
+	read off `figures` when the caller holds them and kept once it is true: the page does not hide
+	while Grove is down."""
+	key = f"ai_api_platform:{team}"
+	if figures and figures.get("can_use_api_platform"):
+		frappe.cache.set_value(key, True)
+		return True
+
+	return bool(frappe.cache.get_value(key))
 
 
 def get_billing_rate(team: str) -> dict | None:

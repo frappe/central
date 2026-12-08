@@ -18,6 +18,9 @@
   "endpoint_url",
   "ai_section",
   "key_cap_alert_percent",
+  "column_break_ai",
+  "booked_plan",
+  "booked_from",
   "storage_section",
   "bucket_name",
   "credentials_section",
@@ -82,6 +85,26 @@
    "non_negative": 1
   },
   {
+   "fieldname": "column_break_ai",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.booked_from",
+   "description": "The lower AI plan the team asked for. Empty with a date in Booked From: the team cancelled its AI plan.",
+   "fieldname": "booked_plan",
+   "fieldtype": "Link",
+   "label": "Booked AI Plan",
+   "options": "Plan",
+   "read_only": 1
+  },
+  {
+   "description": "The first day of the UTC month the team's lower AI plan, or the end of its plan, starts on. The hourly job applies it then.",
+   "fieldname": "booked_from",
+   "fieldtype": "Date",
+   "label": "Booked From",
+   "read_only": 1
+  },
+  {
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
@@ -138,7 +161,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-04 14:00:00.000000",
+ "modified": "2026-12-08 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Services",
  "name": "Team Service",

@@ -243,14 +243,26 @@ class ResourceAction(SystemRecord):
 			self.capture_trial_event("trial_failed", status=self.status, error_code=self.error_code)
 
 	def release_creation_resources(self) -> None:
-		"""Release what a failed creation reserved. No server will link the mailbox, trial key or
-		bucket, so termination would not release them."""
+		"""Release what a failed creation reserved. No server will link the mailbox, AI key or
+		bucket, so termination would not release them. The AI plan this creation started for its
+		team ends with it, unless the team uses the plan by then."""
 		# A creation the region never accepted leaves no machine to use its credential.
 		if not self.remote_vm_id:
 			PilotCredential.revoke_by_id(self.credential)
 
 		UserMailAccount.queue_removal(resource_action=self.name, server=("is", "not set"))
 		AITrialKey.queue_revoke(resource_action=self.name, server=("is", "not set"))
+		jobs = ["revoke_server_keys"]
+		# Read off the raw payload: an older request does not validate as today's configuration.
+		if (frappe.parse_json(self.request_payload or "{}") or {}).get("ai_plan"):
+			jobs.append("undo_first_plan")
+		for job in jobs:
+			frappe.enqueue(
+				f"central.services.ai_plan.{job}",
+				team=self.team,
+				server=self.server_id,
+				enqueue_after_commit=True,
+			)
 		if not self.server:
 			frappe.enqueue(
 				"central.integrations.pilot.delete_bundled_bucket",

@@ -26,6 +26,7 @@ RESOURCE_TYPES = [
 	"Snapshot",
 	"Tokens",
 	"AI Usage",
+	"AI Allowance",
 	"Storage",
 	"Backup",
 	"Emails",
@@ -105,6 +106,19 @@ CATEGORIES = [
 		"settlement_mode": "Postpaid Overage",
 		"reporting_mode": "Authoritative",
 		"allowed": ["Tokens", "AI Usage"],
+		"sub_categories": [],
+	},
+	{
+		# A flat monthly price for a monthly allowance, which Grove's gateways count. It bills the
+		# plan held when the UTC month ends and takes no room from the spending limit (ADR 0031).
+		"category_name": "AI Subscription",
+		"configurator_builder": "Simple",
+		"sub_category_label": "",
+		"description": "AI plans: a flat monthly price for an allowance in USD that the team's subscription keys share.",
+		"billing_type": "Fixed",
+		"billing_interval": "Monthly",
+		"is_outside_spending_limit": 1,
+		"allowed": ["AI Allowance"],
 		"sub_categories": [],
 	},
 	{
@@ -205,9 +219,14 @@ def ensure_catalog_masters():
 
 	ensure_starter_plans()
 
-	from central.billing.catalog.plan_setup import ensure_ai_plan, ensure_public_ipv4_plan
+	from central.billing.catalog.plan_setup import (
+		ensure_ai_plan,
+		ensure_ai_subscription_plans,
+		ensure_public_ipv4_plan,
+	)
 
 	ensure_ai_plan()
+	ensure_ai_subscription_plans()
 	ensure_public_ipv4_plan()
 
 
@@ -244,6 +263,7 @@ def _ensure_category(spec):
 				"provision_target": spec.get("provision_target", ""),
 				"sub_category_label": spec["sub_category_label"],
 				"description": spec["description"],
+				"is_outside_spending_limit": spec.get("is_outside_spending_limit", 0),
 				**behaviour,
 				"allowed_resource_types": [{"resource_type": rt} for rt in spec["allowed"]],
 			}

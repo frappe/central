@@ -61,6 +61,8 @@ class CreateServerInput(BaseModel):
 	# The answers to an app's inputs, as `AppAnswers`. Central turns them into the user data, and
 	# routes a `site_name` answer to the server.
 	app_inputs: dict[str, str] = Field(default_factory=dict, max_length=20)
+	# The AI plan a team's first paid Pilot server starts. A team that holds a plan sends none.
+	ai_plan: str | None = None
 
 
 class SiteCreation(BaseModel):
@@ -94,6 +96,8 @@ class ServerCreation(BaseModel):
 	# The https guide of an app server, from its template.
 	documentation_url: str | None = None
 	site: SiteCreation | None = None
+	# The AI plan this creation started for its team. Its failure ends that plan.
+	ai_plan: str | None = None
 	cpu_millicores: int = Field(ge=100, le=32000)
 	memory_mib: PositiveInt
 	disk_mib: PositiveInt

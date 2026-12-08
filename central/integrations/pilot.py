@@ -15,6 +15,7 @@ from central.billing.catalog.trials import is_trial_plan
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.user_mail_account.user_mail_account import UserMailAccount
 from central.integrations.object_storage import ObjectStorageClient, ObjectStorageNotFound
+from central.services import ai_plan
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
 from central.services.doctype.team_service.team_service import (
 	get_server_bucket_name,
@@ -73,6 +74,9 @@ def get_bootstrap_metadata(action) -> dict[str, str]:
 	# A free trial boots with a Grove key, from the pool or minted now: AI works before the team holds any key.
 	if trial_key := AITrialKey.assign(action):
 		common_site_config |= trial_key.get_site_config()
+	# A paid server of a team with an AI plan boots with a key that draws on the plan.
+	elif subscription_key := ai_plan.mint_server_key(action):
+		common_site_config |= subscription_key
 	metadata["pilot-common-site-config"] = json.dumps(common_site_config)
 
 	common_config = {}

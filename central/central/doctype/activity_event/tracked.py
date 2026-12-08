@@ -318,6 +318,10 @@ SENTENCES = {
 	"ai.key_alert_changed": Sentence(
 		N_("{actor} changed the key usage alert"), N_("The key usage alert changed")
 	),
+	"ai.plan_changed": Sentence(
+		N_("{actor} changed the AI plan to {resource}"), N_("The AI plan changed to {resource}")
+	),
+	"ai.plan_cancelled": Sentence(N_("{actor} cancelled the AI plan"), N_("The AI plan was cancelled")),
 }
 
 GENERIC_SENTENCES = {

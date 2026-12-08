@@ -231,12 +231,19 @@ class VirtualMachine(SystemRecord):
 
 	def release_resources(self) -> None:
 		"""A terminated server ends its trial, loses its routes and Pilot access, and releases what
-		it held: its mailbox, its AI trial key, and the push-to-deploy apps it ran."""
+		it held: its mailbox, its AI keys, and the push-to-deploy apps it ran. The team's AI plan
+		stays: the team cancels it on the AI plan page."""
 		self.close_trial()
 		self.enqueue_route_removal()
 		self.revoke_pilot_credentials()
 		UserMailAccount.queue_removal(server=self.name)
 		AITrialKey.queue_revoke(server=self.name)
+		frappe.enqueue(
+			"central.services.ai_plan.revoke_server_keys",
+			team=self.team,
+			server=self.name,
+			enqueue_after_commit=True,
+		)
 		DeployApp.disable_for_server(self.name)
 		self.queue_status_notification("server_terminated")
 

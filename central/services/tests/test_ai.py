@@ -38,6 +38,9 @@ LISTED = {
 	"gateway_url": "https://eu.llm.frappe.cloud",
 	"cap": 5.0,
 }
+# The team's keys on its AI plan, as Grove's figures list them beside its API keys.
+PLAN_KEY = {**LISTED, "name": "s1", "title": "site", "profile": "Subscription", "server": "server-1"}
+PLAN_KEYS = {"subscription": {"keys": [PLAN_KEY]}}
 MODELS = [
 	{
 		"name": "acme/m",
@@ -350,11 +353,16 @@ class TestAI(IntegrationTestCase):
 		with patch.object(GroveClient, "get_figures", side_effect=GroveUnavailable):
 			self.assertEqual(
 				api.get_ai(self.team),
-				{"enabled": True, "unavailable": True, "key_cap_alert_percent": 85},
+				{
+					"enabled": True,
+					"unavailable": True,
+					"can_use_api_platform": False,
+					"key_cap_alert_percent": 85,
+				},
 			)
 
 	def test_ai_off_answers_with_nothing_and_refuses_the_rest(self):
-		self.assertEqual(api.get_ai(self.team), {"enabled": False})
+		self.assertEqual(api.get_ai(self.team), {"enabled": False, "can_use_api_platform": False})
 		with self.assertRaises(frappe.ValidationError):
 			api.list_api_keys(self.team)
 
@@ -430,7 +438,7 @@ class TestAI(IntegrationTestCase):
 					self.assertRaises(frappe.ValidationError),
 				):
 					api.create_api_key(label, geography, cap, self.team)
-		provision_key.assert_called_once_with(self.team, "app", "eu", 5)
+		provision_key.assert_called_once_with(self.team, "app", "eu", 5, expiry=None)
 		list_models.assert_called_once_with(team=self.team, geography="eu")
 		self.assertEqual(
 			self.ai_events()[-1],
@@ -477,14 +485,50 @@ class TestAI(IntegrationTestCase):
 		)
 
 		with (
-			patch.object(GroveClient, "get_figures", return_value={"keys": [LISTED]}),
+			patch.object(GroveClient, "get_figures", return_value={"keys": [LISTED], **PLAN_KEYS}),
 			patch.object(GroveClient, "revoke_key") as revoke_key,
 		):
 			with self.assertRaises(frappe.ValidationError):
 				api.revoke_api_key(self.team, "another-teams-key")
 			api.revoke_api_key(self.team, "k1")
-		revoke_key.assert_called_once_with(self.team, "k1")
-		self.assertEqual(self.ai_events()[-1][:3], ("ai.key_revoked", None, "app"))
+			# A key on the AI plan is revoked the same way.
+			api.revoke_api_key(self.team, "s1")
+		revoke_key.assert_called_with(self.team, "s1")
+		self.assertEqual(self.ai_events()[-1][:3], ("ai.key_revoked", None, "site"))
+
+	def test_a_key_on_the_ai_plan_takes_no_cap_or_geography_and_is_listed_by_its_profile(self):
+		self.enabled()
+		held = patch("central.services.ai_plan.get_held_plan", return_value=frappe._dict(plan="ai-20"))
+		with (
+			held as get_held_plan,
+			patch.object(GroveClient, "provision_key", return_value=MINTED) as provision_key,
+			patch.object(GroveClient, "list_models", return_value=MODELS),
+		):
+			created = api.create_api_key("app", team=self.team, profile="Subscription", expiry="7 Days")
+			refused = [
+				{"geography": "eu"},
+				{"cap": "5"},
+				{"server": "another-teams-server"},
+				{"profile": "Unknown"},
+			]
+			for values in refused:
+				with self.subTest(values=values), self.assertRaises(frappe.ValidationError):
+					api.create_api_key("app", **{"team": self.team, "profile": "Subscription", **values})
+			get_held_plan.return_value = None
+			with self.assertRaisesRegex(frappe.ValidationError, "Choose an AI plan"):
+				api.create_api_key("app", team=self.team, profile="Subscription")
+
+		provision_key.assert_called_once_with(
+			self.team, "app", expiry="7 Days", profile="Subscription", server=None
+		)
+		self.assertEqual(created["api_key"], MINTED["api_key"])
+
+		with patch.object(GroveClient, "get_figures", return_value={"keys": [LISTED], **PLAN_KEYS}):
+			[listed] = api.list_api_keys(self.team, profile="Subscription")
+		# Grove names the server a key is for.
+		self.assertEqual(
+			(listed["name"], listed["profile"], listed["server"]), ("s1", "Subscription", "server-1")
+		)
 
 	def test_a_grove_refusal_records_nothing(self):
 		self.enabled()

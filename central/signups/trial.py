@@ -193,8 +193,9 @@ class Trial:
 	def convert(self) -> None:
 		"""Start billing the site's server on its paid plan, keep it awake, and start it again if the
 		trial stopped it.
-		The trial's AI key is handed to the team in the background, best effort: its outcome is the
-		AI Trial Key record's; a failure is a comment here and the key is revoked."""
+		The trial's AI key is handed to the team's AI plan in the background, best effort: its
+		outcome is the AI Trial Key record's; a failure is a comment here and the key is revoked.
+		While the team holds no AI plan the key stays the trial's, until the team picks one."""
 		# The plan is checked once, here. The move goes to it even if the catalog changes after.
 		self.move_to(
 			"Converted", trial_error=None, conversion_plan=self.get_conversion_plan(), **self.get_cost()
