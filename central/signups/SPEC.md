@@ -96,6 +96,8 @@ When the server of an Ended trial is stopped, not asleep, it serves nothing and 
 
 A free trial server is burstable. It can always use the Trial Baseline CPU from Central Settings and can burst to its full CPU, averaged over the Trial CPU Window. The region places the server by its baseline, so trials take less host capacity. A Trial Baseline CPU of 0 gives the full CPU. The setting applies only to new trial servers.
 
+A free trial server sleeps after Trial Idle Shutdown. When Trial Deep Sleep After Idle is set, the region also moves the saved memory of the sleeping server to object storage after that time. When Trial Coma After Idle is set, it then moves the disk too. Both times count from the last request. Only a server with at most 4 GiB memory and 50 GiB disk gets them. A server wakes more slowly from deep sleep, and most slowly from coma. These settings apply only to new trial servers. Conversion turns all three off.
+
 ### Limits
 
 | Request | What Central checks |
