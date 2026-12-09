@@ -8,7 +8,7 @@ from frappe.query_builder.functions import Count
 
 from central.billing import settings
 from central.billing.catalog.entitlements import cap_for, get_ladder
-from central.billing.catalog.subscriptions import active_segments
+from central.billing.catalog.subscriptions import active_segments, plans_outside_spending_limit
 from central.billing.doctype.invoice.invoice import unissued_filters
 from central.billing.india_gst import INDIA
 from central.billing.platform.invariants import Violation
@@ -58,12 +58,16 @@ def _profiles() -> dict:
 	}
 
 
-def _billed_run_rates() -> dict[str, float]:
-	"""Monthly run rate of every team the next run bills, internal teams left out."""
+def _billed_run_rates(for_spending_limit: bool = False) -> dict[str, float]:
+	"""Monthly run rate of every team the next run bills, internal teams left out. With
+	`for_spending_limit`, plans whose category is outside the spending limit are left out too
+	(ADR 0031)."""
 	internal = _internal_teams()
+	segments = [s for s in active_segments({"enabled": 1}) if s.team not in internal]
+	outside = plans_outside_spending_limit({s.plan for s in segments}) if for_spending_limit else set()
 	rates: dict[str, float] = {}
-	for segment in active_segments({"enabled": 1}):
-		if segment.team not in internal:
+	for segment in segments:
+		if segment.plan not in outside:
 			rates[segment.team] = rates.get(segment.team, 0.0) + frappe.utils.flt(segment.locked_rate)
 	return rates
 
@@ -188,7 +192,7 @@ def check_spend_within_tier() -> list[Violation]:
 	profiles = _profiles()
 	ladder = {level.name: level for level in get_ladder()}
 	found = []
-	for team, rate in _billed_run_rates().items():
+	for team, rate in _billed_run_rates(for_spending_limit=True).items():
 		profile = profiles.get(team)
 		if not profile:
 			continue
