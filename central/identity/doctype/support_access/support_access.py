@@ -18,6 +18,7 @@ from central.iam import (
 	OPERATOR_BYPASS_ROLE,
 	SUPPORT_OPERATOR_ROLE,
 	can_allow_site_access,
+	clear_grants_cache,
 	is_active_team_member,
 )
 from central.integrations.helpdesk import HelpdeskClient
@@ -33,7 +34,11 @@ Answer = Literal["accept", "reject", "revoke"]
 class SupportAccess(Document):
 	"""A customer's permission for support to sign in to one site as Administrator.
 	It comes from a Helpdesk ticket: the customer allows access on the ticket, or answers a
-	support request by email. Central reads the ticket itself, so a caller cannot invent consent."""
+	support request by email. Central reads the ticket itself, so a caller cannot invent consent.
+	While it is open, a Support Operator holds `server:console` on the site's server."""
+
+	def on_update(self) -> None:
+		clear_grants_cache()
 
 	@classmethod
 	def record_consent(cls, ticket: str) -> Self:

@@ -8,7 +8,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
 from central.api.support import answer_site_access, record_site_access_consent, request_site_access
-from central.iam import clear_grants_cache
+from central.iam import can, clear_grants_cache
 from central.identity.doctype.support_access.support_access import (
 	SupportAccess,
 	add_helpdesk_note,
@@ -229,6 +229,38 @@ class TestSupportAccess(IntegrationTestCase):
 
 		expire_support_access()
 		self.assertEqual(frappe.db.get_value("Support Access", access.name, "status"), "Expired")
+
+	def test_open_access_gives_support_console_access_to_the_sites_server_only(self):
+		server = self.site.server
+		other_server = (
+			frappe.get_doc(
+				{
+					"doctype": "Virtual Machine",
+					"resource_id": f"access-other-{self.suffix}",
+					"team": self.team.name,
+					"region": frappe.db.get_value("Virtual Machine", server, "region"),
+					"status": "Running",
+				}
+			)
+			.insert()
+			.name
+		)
+		frappe.set_user(self.support)
+		access = frappe.get_doc("Support Access", record_site_access_consent(self.ticket)["name"])
+
+		self.assertTrue(can(self.support, self.team.name, "server:console", server=server))
+		self.assertFalse(can(self.support, self.team.name, "server:console", server=other_server))
+		self.assertFalse(can(self.support, self.team.name, "server:console"))
+		self.assertFalse(can(self.outsider, self.team.name, "server:console", server=server))
+
+		frappe.db.set_value("Site", self.site.name, "server", other_server)
+		clear_grants_cache()
+		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
+		self.assertFalse(can(self.support, self.team.name, "server:console", server=other_server))
+		frappe.db.set_value("Site", self.site.name, "server", server)
+
+		access.revoke()
+		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
 
 	def test_desk_actions_use_the_stored_access_not_the_posted_one(self):
 		frappe.set_user(self.support)
