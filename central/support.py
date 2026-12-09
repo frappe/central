@@ -143,6 +143,12 @@ def get_ticket_owner_filter(team: str) -> str | None:
 	return get_user_email()
 
 
+def get_customer_title(team: str) -> str:
+	"""How a Helpdesk link names the team's customer, such as `Acme (TEAM-00012)`.
+	The customer stays named by the team id, so filters and search keep working."""
+	return "{0} ({1})".format(frappe.db.get_value("Team", team, "team_name"), team)
+
+
 def get_customer_contacts(team: str) -> list[dict]:
 	"""The Active members of `team` as Helpdesk customer contacts, one per user.
 	A member who manages the team is a Helpdesk Customer Manager."""
@@ -171,7 +177,7 @@ def sync_helpdesk_customer(team: str) -> None:
 	client = HelpdeskClient.from_settings()
 	for _attempt in range(SYNC_ATTEMPTS):
 		started = now_datetime()
-		client.sync_customer(team, get_customer_contacts(team))
+		client.sync_customer(team, get_customer_title(team), get_customer_contacts(team))
 		modified = frappe.db.get_value("Team", team, "modified")
 		if not modified or modified <= started:
 			return
@@ -180,7 +186,7 @@ def sync_helpdesk_customer(team: str) -> None:
 def ensure_helpdesk_customer(team: str) -> None:
 	"""Create the team's customer when it is missing, so an opened ticket can name it.
 	The contacts stay with the queued sync, which a member change already starts."""
-	HelpdeskClient.from_settings().ensure_customer(team)
+	HelpdeskClient.from_settings().ensure_customer(team, get_customer_title(team))
 
 
 def enqueue_helpdesk_customer_sync(team: str) -> None:

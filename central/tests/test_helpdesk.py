@@ -92,7 +92,7 @@ class TestHelpdeskClient(IntegrationTestCase):
 				self.response(200, {"message": {"name": "TEAM-1"}}),
 			],
 		) as post:
-			self.client.sync_customer("TEAM-1", contacts)
+			self.client.sync_customer("TEAM-1", "Acme (TEAM-1)", contacts)
 
 		methods = [call.args[0].rsplit("/", 1)[-1] for call in post.call_args_list]
 		self.assertEqual(
@@ -106,11 +106,11 @@ class TestHelpdeskClient(IntegrationTestCase):
 		)
 		self.assertEqual(
 			post.call_args_list[1].kwargs["json"]["doc"],
-			{"doctype": "HD Customer", "customer_name": "TEAM-1"},
+			{"doctype": "HD Customer", "customer_name": "TEAM-1", "custom_display_name": "Acme (TEAM-1)"},
 		)
 		self.assertEqual(
 			post.call_args_list[3].kwargs["json"]["fieldname"],
-			{"contacts": [{"contact_name": "CT-1", "is_manager": 1}]},
+			{"contacts": [{"contact_name": "CT-1", "is_manager": 1}], "custom_display_name": "Acme (TEAM-1)"},
 		)
 
 	def test_sync_customer_adds_only_the_missing_contacts_in_one_call(self):
@@ -127,7 +127,7 @@ class TestHelpdeskClient(IntegrationTestCase):
 				self.response(200, {"message": {"name": "TEAM-1"}}),
 			],
 		) as post:
-			self.client.sync_customer("TEAM-1", contacts)
+			self.client.sync_customer("TEAM-1", "Acme (TEAM-1)", contacts)
 
 		insert_many = post.call_args_list[2].kwargs["json"]
 		self.assertEqual(
@@ -147,7 +147,8 @@ class TestHelpdeskClient(IntegrationTestCase):
 				"contacts": [
 					{"contact_name": "CT-1", "is_manager": 1},
 					{"contact_name": "CT-2", "is_manager": 0},
-				]
+				],
+				"custom_display_name": "Acme (TEAM-1)",
 			},
 		)
 
@@ -166,7 +167,7 @@ class TestHelpdeskClient(IntegrationTestCase):
 				self.response(200, {"message": {"name": "TEAM-1"}}),
 			],
 		) as post:
-			self.client.sync_customer("TEAM-1", contacts)
+			self.client.sync_customer("TEAM-1", "Acme (TEAM-1)", contacts)
 
 		batches = [call.kwargs["json"]["docs"] for call in post.call_args_list[2:4]]
 		self.assertEqual([len(batch) for batch in batches], [CONTACT_INSERT_LIMIT, 1])
@@ -183,10 +184,13 @@ class TestHelpdeskClient(IntegrationTestCase):
 				self.response(200, {"message": {"name": "TEAM-1"}}),
 			],
 		) as post:
-			self.client.sync_customer("TEAM-1", [])
+			self.client.sync_customer("TEAM-1", "Acme (TEAM-1)", [])
 
 		self.assertEqual(post.call_count, 2)
-		self.assertEqual(post.call_args_list[1].kwargs["json"]["fieldname"], {"contacts": []})
+		self.assertEqual(
+			post.call_args_list[1].kwargs["json"]["fieldname"],
+			{"contacts": [], "custom_display_name": "Acme (TEAM-1)"},
+		)
 
 	def test_an_unavailable_status_says_the_helpdesk_is_unavailable(self):
 		for status in (502, 503, 504):

@@ -172,7 +172,11 @@ class Team(TeamLifecycle, Document):
 		on_team_update(self)
 		remove_departed_devices(self)
 		remove_departed_api_keys(self)
-		if self.has_member_change() or self.has_value_changed("status"):
+		if (
+			self.has_member_change()
+			or self.has_value_changed("status")
+			or self.has_value_changed("team_name")
+		):
 			enqueue_helpdesk_customer_sync(self.name)
 
 	def has_member_change(self) -> bool:
