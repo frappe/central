@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
-from central.billing.gateways.base import MANDATE_CHARGEABLE, GatewayTimeout, GatewayUnsupported
+from central.billing.gateways.base import GatewayTimeout, GatewayUnsupported, MandateState
 from central.billing.payments import mandates, payments, setup_expiry
 from central.billing.tests.test_payments import card_check, saved_card, stub_adapter
 from central.billing.tests.test_paypal_adapter import make_paypal_gateway
@@ -36,7 +36,7 @@ def gateway_reads(answer=None, error=None):
 	adapter = MagicMock()
 	adapter.read_finished_setup.return_value = answer or {}
 	adapter.read_finished_setup.side_effect = error
-	adapter.get_token_state.return_value = (MANDATE_CHARGEABLE, None)
+	adapter.get_token_state.return_value = (MandateState.CHARGEABLE, None)
 	return patch("central.billing.gateways.registry.get_adapter", return_value=adapter)
 
 
@@ -637,7 +637,7 @@ class RazorpaySetupBase(SetupExpiryTestBase):
 		self.adapter = MagicMock()
 		self.adapter.read_instrument_fingerprint.return_value = None
 		self.adapter.get_payment.return_value = setup_payment()
-		self.adapter.get_token_state.return_value = (MANDATE_CHARGEABLE, None)
+		self.adapter.get_token_state.return_value = (MandateState.CHARGEABLE, None)
 		self.enterContext(patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter))
 		self.enterContext(patch("frappe.enqueue", side_effect=self.enqueue))
 

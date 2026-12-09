@@ -10,6 +10,7 @@ from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import ClassVar
 
 import frappe
@@ -17,13 +18,16 @@ from frappe import _
 
 from central.billing.payments.decline import Failure
 
-# What a mandate or a recurring token allows, in Central's words. Each adapter maps its
-# gateway's statuses to these, so the payments code never reads a gateway status.
-MANDATE_CHARGEABLE = "chargeable"  # the bank registered it, so an off-session charge can run
-MANDATE_WAITING = "waiting"  # the bank has not answered yet
-MANDATE_PAUSED = "paused"  # the customer or the bank paused it
-MANDATE_REFUSED = "refused"  # the bank refused to register it
-MANDATE_REVOKED = "revoked"  # the customer or the bank ended it
+
+class MandateState(StrEnum):
+	"""What a mandate or a recurring token allows, in Central's words. Each adapter maps its
+	gateway's statuses to these, so the payments code never reads a gateway status."""
+
+	CHARGEABLE = "chargeable"  # the bank registered it, so an off-session charge can run
+	WAITING = "waiting"  # the bank has not answered yet
+	PAUSED = "paused"  # the customer or the bank paused it
+	REFUSED = "refused"  # the bank refused to register it
+	REVOKED = "revoked"  # the customer or the bank ended it
 
 
 def event_time(value) -> datetime | None:
@@ -424,14 +428,16 @@ class GatewayAdapter(ABC):
 	def get_mandate_status(self, mandate_reference: str) -> str:
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_mandate_status")
 
-	def get_token_state(self, customer_reference: str, token_reference: str) -> tuple[str, str | None]:
-		"""The status of a saved recurring token, as a MANDATE_* value, and the gateway's
+	def get_token_state(
+		self, customer_reference: str, token_reference: str
+	) -> tuple[MandateState, str | None]:
+		"""The status of a saved recurring token, as a MandateState, and the gateway's
 		reason for a refusal."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_token_state")
 
 	@staticmethod
-	def mandate_from_event(payload: dict) -> tuple[str | None, str]:
-		"""The mandate or token id a verified webhook body names, and its MANDATE_* status."""
+	def mandate_from_event(payload: dict) -> tuple[str | None, MandateState]:
+		"""The mandate or token id a verified webhook body names, and its MandateState."""
 		raise GatewayUnsupported("This gateway sends no mandate events")
 
 	def read_instrument_fingerprint(self, payment: dict) -> str | None:

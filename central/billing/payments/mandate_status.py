@@ -3,17 +3,12 @@
 
 import frappe
 
-from central.billing.gateways.base import (
-	MANDATE_CHARGEABLE,
-	MANDATE_PAUSED,
-	MANDATE_REFUSED,
-	MANDATE_REVOKED,
-)
+from central.billing.gateways.base import MandateState
 from central.billing.payments.decline import TOKEN_REFUSED
 from central.billing.states import transition
 
 # A mandate in either status cannot be charged off-session again.
-ENDED_MANDATE_STATUSES = (MANDATE_REFUSED, MANDATE_REVOKED)
+ENDED_MANDATE_STATUSES = (MandateState.REFUSED, MandateState.REVOKED)
 # The methods whose token can still change at the gateway.
 LIVE_METHOD_STATUSES = ("Pending Validation", "Active", "Paused")
 
@@ -55,8 +50,10 @@ def apply_mandate_event(event_name: str) -> dict:
 	return {"handled": True, "result": results[0], "payment_method": methods[0]}
 
 
-def apply_mandate_status(payment_method: str, status: str, actor: str, reason: str | None = None) -> str:
-	"""Follow the mandate's MANDATE_* status at the gateway, and say what changed. `reason` is
+def apply_mandate_status(
+	payment_method: str, status: MandateState, actor: str, reason: str | None = None
+) -> str:
+	"""Follow the mandate's MandateState at the gateway, and say what changed. `reason` is
 	the gateway's reason for a refusal, when it gives one.
 
 	1. A closed method (Failed, Cancelled, Expired) does not change.
@@ -69,9 +66,9 @@ def apply_mandate_status(payment_method: str, status: str, actor: str, reason: s
 		return "method_already_closed"
 	if status in ENDED_MANDATE_STATUSES:
 		return _retire(method, status, actor, reason)
-	if status == MANDATE_PAUSED and method.status == "Active":
+	if status == MandateState.PAUSED and method.status == "Active":
 		return _move(method, "Paused", actor, "mandate_paused", "mandate paused at the gateway")
-	if status == MANDATE_CHARGEABLE:
+	if status == MandateState.CHARGEABLE:
 		return _confirm(method, actor)
 	return "mandate_still_live"
 
@@ -96,7 +93,7 @@ def _move(method, status: str, actor: str, result: str, reason: str) -> str:
 	return result
 
 
-def _retire(method, status: str, actor: str, reason: str | None) -> str:
+def _retire(method, status: MandateState, actor: str, reason: str | None) -> str:
 	"""Retire a method whose mandate ended.
 
 	1. A refused token keeps TOKEN_REFUSED and the bank's reason, so the customer reads why.
@@ -106,11 +103,11 @@ def _retire(method, status: str, actor: str, reason: str | None) -> str:
 	from central.billing.payments import collection_mode
 
 	was_charged = method.status in ("Active", "Paused")
-	if status == MANDATE_REFUSED:
+	if status == MandateState.REFUSED:
 		method.record_failure(
 			{"failure_code": TOKEN_REFUSED, "failure_reason": reason or "The bank refused the token."}
 		)
-	target = "Failed" if status == MANDATE_REFUSED and method.status != "Paused" else "Cancelled"
+	target = "Failed" if status == MandateState.REFUSED and method.status != "Paused" else "Cancelled"
 	transition(method, target, actor=actor, reason=f"mandate {status} at the gateway")
 	method.reauth_required = int(was_charged)
 	# Only billing code moves a method's status; a webhook or job has no session user to check.
