@@ -32,7 +32,7 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 	token) and setups that expired unfinished: such a setup is not usable, is not in
 	the charge order, and has no label or expiry yet. A Pending Validation method with
 	a token waits for the bank to confirm it, and is listed. A card that expired after
-	use stays listed.
+	use stays listed. Active methods come first, in charge order.
 
 	`needs_replacing` marks a Stripe INR card the team must add again on Razorpay
 	(ADR 0029). The console shows a notice while any row has it."""
@@ -59,7 +59,8 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 		],
 		order_by="priority asc, creation asc",
 	)
-	listed = without_expired_setups(rows)
+	# Only Active methods are in the charge order, so every other row comes after them.
+	listed = sorted(without_expired_setups(rows), key=lambda row: row["status"] != "Active")
 	for row in listed:
 		del row["validated_at"]
 		row["needs_replacing"] = is_replacement_needed(currency, row.pop("gateway"), row["status"])

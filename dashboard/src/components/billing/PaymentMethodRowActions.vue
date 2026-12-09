@@ -36,8 +36,8 @@ interface ActionItem {
 const options = computed(() => {
 	if (!props.canManage) return []
 	const items: ActionItem[] = []
-	// A method that waits for its bank is not in the charge order yet, so it can only be removed.
-	const isOrdered = props.method.status !== 'Pending Validation'
+	// Only an Active method is in the charge order. Any other method can only be removed.
+	const isOrdered = props.method.status === 'Active'
 	// Any row that is not the primary can become it — which is every method row
 	// while the wallet holds the title.
 	if (isOrdered && !props.isPrimary)
