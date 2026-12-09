@@ -15,7 +15,7 @@ dependencies = [
     "stripe>=15,<16",
     "razorpay>=1.4",
     "dnspython>=2.7",
-    "disposable-email-domains>=0.0.298",
+    "disposable-email-domains>=0.0.301",
     # Reads and writes S3's XML for the signed bucket requests (central.integrations.object_storage).
     "botocore>=1.43,<2",
     # Same pin as Cargo, so a bench with both apps installs one copy.
