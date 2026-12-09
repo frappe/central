@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import re
+from urllib.parse import urlencode
 
 import frappe
 from frappe import _
@@ -142,6 +143,12 @@ def get_ticket_owner_filter(team: str) -> str | None:
 	return get_user_email()
 
 
+def get_customer_title(team: str) -> str:
+	"""How a Helpdesk link names the team's customer, such as `Acme (TEAM-00012)`.
+	The customer stays named by the team id, so filters and search keep working."""
+	return "{0} ({1})".format(frappe.db.get_value("Team", team, "team_name"), team)
+
+
 def get_customer_contacts(team: str) -> list[dict]:
 	"""The Active members of `team` as Helpdesk customer contacts, one per user.
 	A member who manages the team is a Helpdesk Customer Manager."""
@@ -170,7 +177,7 @@ def sync_helpdesk_customer(team: str) -> None:
 	client = HelpdeskClient.from_settings()
 	for _attempt in range(SYNC_ATTEMPTS):
 		started = now_datetime()
-		client.sync_customer(team, get_customer_contacts(team))
+		client.sync_customer(team, get_customer_title(team), get_customer_contacts(team))
 		modified = frappe.db.get_value("Team", team, "modified")
 		if not modified or modified <= started:
 			return
@@ -179,7 +186,7 @@ def sync_helpdesk_customer(team: str) -> None:
 def ensure_helpdesk_customer(team: str) -> None:
 	"""Create the team's customer when it is missing, so an opened ticket can name it.
 	The contacts stay with the queued sync, which a member change already starts."""
-	HelpdeskClient.from_settings().ensure_customer(team)
+	HelpdeskClient.from_settings().ensure_customer(team, get_customer_title(team))
 
 
 def enqueue_helpdesk_customer_sync(team: str) -> None:
@@ -384,6 +391,13 @@ def central_links(team: str, server: dict | None, site: dict | None) -> str:
 		links.append(f'<a href="{base}/app/site/{html.escape(site["name"], quote=True)}">Site</a>')
 
 	return f"Open in Central: {' · '.join(links)}<br>"
+
+
+def add_console_note(ticket: str, team: str) -> None:
+	"""Background job: an agent note on a new ticket with the console link that names the ticket,
+	so a support session opened from it records the ticket in its reason."""
+	link = console_url("/servers?" + urlencode({"view_as": team, "ticket": ticket}))
+	HelpdeskClient.from_settings().add_ticket_comment(ticket, f"Open in the console: {link}")
 
 
 def describe_server(server: dict | None) -> list[tuple[str, str]]:

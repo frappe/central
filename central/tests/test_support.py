@@ -14,7 +14,8 @@ from central.api.support import (
 )
 from central.iam import clear_grants_cache
 from central.integrations.helpdesk import HelpdeskUnavailable
-from central.support import team_context_line
+from central.sso import console_url
+from central.support import add_console_note, team_context_line
 from central.tests.test_iam import ensure_user
 from central.tests.test_staff_viewer import ensure_staff_viewer
 from central.tests.utils import ensure_server, set_helpdesk_caller
@@ -184,6 +185,7 @@ class TestSupportTickets(SupportTestCase):
 
 	def test_a_ticket_context_links_to_the_team_and_the_server(self):
 		frappe.set_user(self.owner)
+		enqueue = self.enterContext(patch("frappe.enqueue"))
 
 		create_ticket(self.team, "server", SERVER_ISSUE, description="It broke.", server=self.server)
 
@@ -192,6 +194,13 @@ class TestSupportTickets(SupportTestCase):
 		self.assertIn(f'Open in Central: <a href="{base}/app/team/{self.team}">Team</a>', description)
 		self.assertIn(f'<a href="{base}/app/virtual-machine/{self.server}">Server</a>', description)
 		self.assertNotIn("/app/site/", description)
+		self.assertNotIn("view_as", description)
+
+		self.assertEqual(enqueue.call_args.args[0], "central.support.add_console_note")
+		add_console_note(enqueue.call_args.kwargs["ticket"], enqueue.call_args.kwargs["team"])
+		self.customer_helpdesk.add_ticket_comment.assert_called_once_with(
+			"HD-1", f"Open in the console: {console_url(f'/servers?view_as={self.team}&ticket=HD-1')}"
+		)
 
 	def test_an_operator_raises_the_ticket_under_their_email(self):
 		frappe.set_user("Administrator")

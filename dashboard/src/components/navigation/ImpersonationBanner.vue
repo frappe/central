@@ -11,11 +11,21 @@ const isExiting = ref(false)
 const message = computed(() => {
 	const team = impersonatedTeam.value
 	if (!team) return ''
-	return team.is_read_only
-		? __('You are viewing {0} for support. You cannot change anything.', [
-				team.label,
-			])
-		: __('You are viewing {0} as its owner. Your changes apply to this team.', [
+	if (!team.is_read_only) {
+		return __(
+			'You are viewing {0} as its owner. Your changes apply to this team.',
+			[team.label],
+		)
+	}
+	const servers = (team.support_servers ?? []).map(
+		(server) => server.title || server.name,
+	)
+	return servers.length
+		? __(
+				'You are viewing {0} for support. You can open the site, Pilot and the terminal of {1}. Everything else is read-only.',
+				[team.label, servers.join(', ')],
+			)
+		: __('You are viewing {0} for support. You cannot change anything.', [
 				team.label,
 			])
 })
