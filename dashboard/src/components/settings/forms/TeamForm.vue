@@ -2,6 +2,7 @@
 import { Alert, Button, SettingsRow, TextInput } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import CopyableValue from '@/components/common/CopyableValue.vue'
 import ImageUpload from '@/components/common/ImageUpload.vue'
 import ArchiveTeamDialog from '@/components/team/ArchiveTeamDialog.vue'
 import { useCapabilities } from '@/composables/useCapabilities'
@@ -55,7 +56,7 @@ const updateTeamErrorTitle = __("Couldn't update the team")
 				:description="error"
 			/>
 			<ImageUpload
-				v-if="canEditTeam && activeTeam"
+				v-if="activeTeam"
 				:label="__('Logo')"
 				:name="name.trim() || activeTeamLabel"
 				:image="activeTeamLogo"
@@ -66,8 +67,16 @@ const updateTeamErrorTitle = __("Couldn't update the team")
 				}"
 				shape="square"
 				:busy="saving"
+				:read-only="!canEditTeam"
 				@change="setLogo"
-			/>
+			>
+				<div class="min-w-0">
+					<p class="truncate text-base font-medium text-ink-gray-9">
+						{{ activeTeamLabel }}
+					</p>
+					<CopyableValue :value="activeTeam" :label="__('Team ID')" />
+				</div>
+			</ImageUpload>
 
 			<div class="flex items-end gap-2">
 				<TextInput
