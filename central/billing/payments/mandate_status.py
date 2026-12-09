@@ -129,10 +129,12 @@ def recheck_mandate_tokens() -> list:
 	from central.billing.platform.jobs import each_isolated
 
 	gateways = frappe.get_all("Payment Gateway", filters={"adapter_key": "Razorpay"}, pluck="name")
+	if not gateways:
+		return []
 	names = frappe.get_all(
 		"Payment Method",
 		filters={
-			"gateway": ["in", gateways or [""]],
+			"gateway": ["in", gateways],
 			"status": ["in", LIVE_METHOD_STATUSES],
 			"gateway_method_id": ["is", "set"],
 			"gateway_customer_id": ["is", "set"],
