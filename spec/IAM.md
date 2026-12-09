@@ -122,7 +122,7 @@ A support session lets a `Support Operator` see one customer team in the console
 
 ## Support Access
 
-A `Support Access` is a customer's permission for support to sign in to one site as Administrator. It always belongs to a Helpdesk ticket. Central reads the ticket itself, so a Helpdesk script can ask for access but cannot invent the customer's answer. Only the **Helpdesk Caller** user in Central Settings, a `System Manager` or a `Support Operator` can call the consent and request endpoints. `Staff Viewer` alone cannot, so an employee cannot make Central email a customer. The Helpdesk calls are in [Integrations](INTEGRATIONS.md#how-does-support-get-access-to-a-customer-site).
+A `Support Access` is a customer's permission for support to sign in to one site as Administrator and to open its server. It always belongs to a Helpdesk ticket. Central reads the ticket itself, so a Helpdesk script can ask for access but cannot invent the customer's answer. Only the **Helpdesk Caller** user in Central Settings, a `System Manager` or a `Support Operator` can call the consent and request endpoints. `Staff Viewer` alone cannot, so an employee cannot make Central email a customer. The Helpdesk calls are in [Integrations](INTEGRATIONS.md#how-does-support-get-access-to-a-customer-site).
 
 | Step | Where | Result |
 |---|---|---|
@@ -131,6 +131,7 @@ A `Support Access` is a customer's permission for support to sign in to one site
 | Answer | `/support-access?access=<name>&email=<email>&_signature=<hmac>`, `central.api.support.answer_site_access` | The person the link was sent to allows or declines a `Pending` request, or ends an `Accepted` access. To allow, that person must be signed in to Central as the link's email, because anyone who has the link could otherwise allow it. A Guest sees **Sign in to allow**, which opens `/dashboard/login` and returns to the same link. Decline and end need only the link. Central checks the approver rule again when the person answers. The person who allowed the access can always end it. |
 | Sign in | **Log in as Administrator** on the Support Access form, `SupportAccess.open_site` | A `System Manager` or a `Support Operator` gets a one-time Administrator login while the access is `Accepted` and not past `access_allowed_till`. |
 | End | **Revoke** on the form, the emailed link, or the hourly `expire_support_access` job | `Revoked` or `Expired`. A `Pending` request expires after 7 days. |
+| Console | `iam.get_support_access_grant` | While the access is `Accepted` and not past `access_allowed_till`, every `Support Operator` holds `server:console` on the site's server, in a grant with the source `support_access`. In the console, with a support session on the team, the operator opens the site, Pilot and the terminal of that server. The grant needs the site to stay on that server and team. It names no other server and no team-wide capability. |
 
 - An approver is an Active member of the site's team who holds `server:console` on the site's server, because the access signs in as Administrator. `iam.can_allow_site_access` holds this rule. The Helpdesk portal reads it for each site through `get_portal_resources`.
 - Any `Support Operator` can sign in while the access is active. The access is not bound to one agent, because the ticket can move between agents.

@@ -341,6 +341,9 @@ def resolve_user_grants(user: str) -> dict[str, list[dict[str, Any]]]:
 	for team in get_support_session_teams(user):
 		grants_by_team[team].append(get_support_session_grant())
 
+	for row in get_support_access_servers(user):
+		grants_by_team[row.team].append(get_support_access_grant(row.server))
+
 	return _narrow_to_api_key(user, dict(grants_by_team))
 
 
@@ -368,6 +371,44 @@ def get_support_session_grant() -> dict[str, Any]:
 		"source": "support",
 		"scope": ALL_SERVERS,
 		"caps": expand_capabilities([*caps, "support:manage"]),
+	}
+
+
+@request_cache
+def get_support_access_servers(user: str) -> list[dict[str, str]]:
+	"""The team and server of each site a customer lets support sign in to now, when `user` is a
+	Support Operator. The access is for support as a whole, as on its Desk form."""
+	if SUPPORT_OPERATOR_ROLE not in frappe.get_roles(user):
+		return []
+
+	access = frappe.qb.DocType("Support Access")
+	team = frappe.qb.DocType("Team")
+	site = frappe.qb.DocType("Site")
+	# A site that moved to another server or team takes no access with it.
+	return (
+		frappe.qb.from_(access)
+		.join(team)
+		.on(team.name == access.team)
+		.join(site)
+		.on((site.name == access.site) & (site.server == access.server) & (site.team == access.team))
+		.select(access.team, access.server)
+		.distinct()
+		.where(
+			(access.status == "Accepted")
+			& (access.access_allowed_till > now_datetime())
+			& (team.status == "Active")
+		)
+	).run(as_dict=True)
+
+
+def get_support_access_grant(server: str) -> dict[str, Any]:
+	"""The grant of an open Support Access: console access to the site's server only, so support
+	opens the site, Pilot and the terminal as a member with `server:console` does."""
+	return {
+		"role": SUPPORT_OPERATOR_ROLE,
+		"source": "support_access",
+		"scope": server,
+		"caps": expand_capabilities(["server:console"]),
 	}
 
 
