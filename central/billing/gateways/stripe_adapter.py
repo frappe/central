@@ -15,6 +15,9 @@ import stripe
 
 from central.billing.gateways import capabilities
 from central.billing.gateways.base import (
+	MANDATE_CHARGEABLE,
+	MANDATE_REVOKED,
+	MANDATE_WAITING,
 	GatewayAdapter,
 	GatewayAuthError,
 	GatewayError,
@@ -526,6 +529,12 @@ class StripeAdapter(GatewayAdapter):
 		obj = (payload.get("data") or {}).get("object") or {}
 		return _verified(obj) if obj.get("object") == "payment_intent" else None
 
+	@staticmethod
+	def mandate_from_event(payload: dict) -> tuple[str | None, str]:
+		"""A `mandate.updated` event. Stripe sends the mandate as `data.object`."""
+		mandate = (payload.get("data") or {}).get("object") or {}
+		return mandate.get("id"), _mandate_status(mandate.get("status"))
+
 	def get_payment_intent(self, payment_intent_id: str) -> dict:
 		"""Retrieve a PaymentIntent so a top-up can be confirmed from what Stripe
 		actually charged (status + amount + currency), not a client-supplied figure."""
@@ -685,6 +694,17 @@ class StripeAdapter(GatewayAdapter):
 	def get_mandate_status(self, mandate_reference: str) -> str:
 		self._configure()
 		return _to_dict(stripe.Mandate.retrieve(mandate_reference, **self._options())).get("status")
+
+
+def _mandate_status(status: str | None) -> str:
+	"""Stripe charges an `active` mandate and ends one as `inactive`; the other ended words are
+	matched as well. Any other status, such as `pending`, still waits for the bank."""
+	status = (status or "").lower()
+	if status == "active":
+		return MANDATE_CHARGEABLE
+	if status in ("inactive", "cancelled", "canceled", "revoked", "expired"):
+		return MANDATE_REVOKED
+	return MANDATE_WAITING
 
 
 def _declined(error: stripe.error.StripeError) -> PaymentResult:

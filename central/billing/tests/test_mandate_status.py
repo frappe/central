@@ -5,6 +5,12 @@ import json
 
 import frappe
 
+from central.billing.gateways.base import (
+	MANDATE_CHARGEABLE,
+	MANDATE_REFUSED,
+	MANDATE_REVOKED,
+	MANDATE_WAITING,
+)
 from central.billing.payments import mandate_status, webhooks
 from central.billing.payments.decline import TOKEN_REFUSED
 from central.billing.tests.test_setup_expiry import TEAM, RazorpaySetupBase, hours_before_now, setup_payment
@@ -50,7 +56,7 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		)
 
 	def test_a_setup_waits_for_the_bank_and_activates_on_its_confirmation(self):
-		self.adapter.get_token_state.return_value = ("initiated", None)
+		self.adapter.get_token_state.return_value = (MANDATE_WAITING, None)
 		setup = self.make_mandate_setup(started=hours_before_now(1))
 
 		self.deliver("payment.captured", "payment", setup_payment())
@@ -59,14 +65,14 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		self.assertEqual(method.status, "Pending Validation")
 		self.assertEqual(method.gateway_method_id, "token_setup")
 
-		self.adapter.get_token_state.return_value = ("confirmed", None)
+		self.adapter.get_token_state.return_value = (MANDATE_CHARGEABLE, None)
 		out = self.deliver_token("confirmed")
 
 		self.assertEqual(out["result"], "mandate_confirmed")
 		self.assertEqual(self.status(setup), "Active")
 
 	def test_a_token_the_bank_rejects_fails_the_setup(self):
-		self.adapter.get_token_state.return_value = ("rejected", "Rejected by bank")
+		self.adapter.get_token_state.return_value = (MANDATE_REFUSED, "Rejected by bank")
 		setup = self.make_mandate_setup(started=hours_before_now(1))
 
 		self.deliver("payment.captured", "payment", setup_payment())
@@ -109,7 +115,7 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		active = self.make_active_mandate()
 		# Every other token on the site answers with no status, so the job changes nothing else.
 		self.adapter.get_token_state.side_effect = lambda customer, token: (
-			("cancelled", None) if token == "token_setup" else ("", None)
+			(MANDATE_REVOKED, None) if token == "token_setup" else (MANDATE_WAITING, None)
 		)
 
 		mandate_status.recheck_mandate_tokens()

@@ -15,7 +15,7 @@ import frappe
 from frappe import _
 
 from central.billing.doctype.billing_profile.billing_profile import normalize_phone, usable_phone
-from central.billing.gateways.base import GatewayError
+from central.billing.gateways.base import MANDATE_CHARGEABLE, MANDATE_WAITING, GatewayError
 from central.billing.payments import mandate_refunds, payments, setup_lockout
 from central.billing.payments.decline import (
 	ORDER_MISMATCH,
@@ -23,7 +23,7 @@ from central.billing.payments.decline import (
 	SIGNATURE_INVALID,
 	TOKEN_REFUSED,
 )
-from central.billing.payments.mandate_status import CONFIRMED_TOKEN, DEAD_MANDATE_STATUSES
+from central.billing.payments.mandate_status import ENDED_MANDATE_STATUSES
 from central.billing.revenue import tax
 from central.billing.states import transition
 
@@ -433,9 +433,9 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	method.display_label = _mandate_label(method, payment)
 	method.set_instrument_fingerprint(adapter.read_instrument_fingerprint(payment))
 	state, reason = _read_token_state(method, adapter)
-	if state in DEAD_MANDATE_STATUSES:
-		return _refuse_mandate(method, TOKEN_REFUSED, reason or f"The bank reported the token as {state}.")
-	if state != CONFIRMED_TOKEN:
+	if state in ENDED_MANDATE_STATUSES:
+		return _refuse_mandate(method, TOKEN_REFUSED, reason or f"The gateway reported the token as {state}.")
+	if state != MANDATE_CHARGEABLE:
 		# Only billing code changes a method; the caller checked billing:manage or is the system.
 		method.save(ignore_permissions=True)
 		return method
@@ -504,14 +504,14 @@ def _mandate_label(method, payment: dict) -> str:
 
 
 def _read_token_state(method, adapter) -> tuple[str, str | None]:
-	"""The token's status at the gateway. Empty when it cannot be read now, so the method waits."""
+	"""The token's MANDATE_* status. MANDATE_WAITING when it cannot be read now, so the method waits."""
 	try:
 		return adapter.get_token_state(method.gateway_customer_id, method.gateway_method_id)
 	except GatewayError as error:
 		frappe.logger("billing").warning(
 			f"mandate {method.name} waits: its token could not be read ({error})"
 		)
-		return "", None
+		return MANDATE_WAITING, None
 
 
 def _refuse_mandate(method, failure_code: str, reason: str):

@@ -17,6 +17,14 @@ from frappe import _
 
 from central.billing.payments.decline import Failure
 
+# What a mandate or a recurring token allows, in Central's words. Each adapter maps its
+# gateway's statuses to these, so the payments code never reads a gateway status.
+MANDATE_CHARGEABLE = "chargeable"  # the bank registered it, so an off-session charge can run
+MANDATE_WAITING = "waiting"  # the bank has not answered yet
+MANDATE_PAUSED = "paused"  # the customer or the bank paused it
+MANDATE_REFUSED = "refused"  # the bank refused to register it
+MANDATE_REVOKED = "revoked"  # the customer or the bank ended it
+
 
 def event_time(value) -> datetime | None:
 	"""A gateway's event timestamp, Unix seconds or ISO 8601, as a naive system-time datetime."""
@@ -417,8 +425,14 @@ class GatewayAdapter(ABC):
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_mandate_status")
 
 	def get_token_state(self, customer_reference: str, token_reference: str) -> tuple[str, str | None]:
-		"""The recurring status of a saved token, lower case, and the gateway's reason for a rejection."""
+		"""The status of a saved recurring token, as a MANDATE_* value, and the gateway's
+		reason for a refusal."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_token_state")
+
+	@staticmethod
+	def mandate_from_event(payload: dict) -> tuple[str | None, str]:
+		"""The mandate or token id a verified webhook body names, and its MANDATE_* status."""
+		raise GatewayUnsupported("This gateway sends no mandate events")
 
 	def read_instrument_fingerprint(self, payment: dict) -> str | None:
 		"""The gateway's id for the UPI ID or card a mandate payment authorised, across customers, or None."""

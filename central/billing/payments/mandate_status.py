@@ -3,15 +3,16 @@
 
 import frappe
 
+from central.billing.gateways.base import (
+	MANDATE_CHARGEABLE,
+	MANDATE_PAUSED,
+	MANDATE_REFUSED,
+	MANDATE_REVOKED,
+)
 from central.billing.states import transition
 
-# Stripe reports a mandate that can no longer be debited as `inactive`. Razorpay reports a
-# token the bank refused as `rejected`, and one the customer revoked as `cancelled`. Either
-# way the method cannot be charged off-session.
-DEAD_MANDATE_STATUSES = ("inactive", "cancelled", "canceled", "revoked", "expired", "rejected")
-# Razorpay's status for a token the bank registered, the only one a recurring charge works on.
-CONFIRMED_TOKEN = "confirmed"
-PAUSED_TOKEN = "paused"
+# A mandate in either status cannot be charged off-session again.
+ENDED_MANDATE_STATUSES = (MANDATE_REFUSED, MANDATE_REVOKED)
 # The methods whose token can still change at the gateway.
 LIVE_METHOD_STATUSES = ("Pending Validation", "Active", "Paused")
 
@@ -32,28 +33,16 @@ def _live_methods_for_mandate(mandate_id: str) -> list[str]:
 	return [row[0] for row in rows]
 
 
-def read_mandate_event(payload: dict) -> tuple[str | None, str]:
-	"""The mandate id and its lower-case status. Razorpay sends the token as
-	`payload.token.entity`; Stripe sends the mandate as `data.object`."""
-	token = ((payload.get("payload") or {}).get("token") or {}).get("entity")
-	if token:
-		return token.get("id"), _lower(token.get("recurring_details"))
-	mandate = (payload.get("data") or {}).get("object") or {}
-	return mandate.get("id"), _lower(mandate)
-
-
-def _lower(entity: dict | None) -> str:
-	return ((entity or {}).get("status") or "").lower()
-
-
 def apply_mandate_event(event_name: str) -> dict:
 	"""Bring every live Payment Method that holds the mandate or token an event names in line
 	with it. The answer reports the oldest of them."""
+	from central.billing.gateways.registry import adapter_class
 	from central.billing.payments import charges
 
 	event = frappe.get_doc("Webhook Event", event_name)
 	payload = frappe.parse_json(event.raw_payload) if event.raw_payload else {}
-	mandate_id, status = read_mandate_event(payload)
+	adapter_key = frappe.db.get_value("Payment Gateway", event.gateway, "adapter_key")
+	mandate_id, status = adapter_class(adapter_key).mandate_from_event(payload)
 
 	methods = _live_methods_for_mandate(mandate_id) if mandate_id else []
 	if not methods:
@@ -66,21 +55,21 @@ def apply_mandate_event(event_name: str) -> dict:
 
 
 def apply_mandate_status(payment_method: str, status: str, actor: str) -> str:
-	"""Follow the mandate's status at the gateway, and say what changed.
+	"""Follow the mandate's MANDATE_* status at the gateway, and say what changed.
 
 	1. A closed method (Failed, Cancelled, Expired) does not change.
-	2. A dead mandate retires the method and asks the team to act, because the next charge cannot run.
-	3. A paused token pauses an Active method, and a confirmed one resumes a Paused method.
-	4. A confirmed token activates a Razorpay setup that waited for the bank.
+	2. A refused or revoked mandate retires the method and asks the team to act, because the next charge cannot run.
+	3. A paused mandate pauses an Active method, and a chargeable one resumes a Paused method.
+	4. A chargeable token activates a Razorpay setup that waited for the bank.
 	5. Any other status changes nothing."""
 	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
 	if method.status not in LIVE_METHOD_STATUSES:
 		return "method_already_closed"
-	if status in DEAD_MANDATE_STATUSES:
+	if status in ENDED_MANDATE_STATUSES:
 		return _retire(method, status, actor)
-	if status == PAUSED_TOKEN and method.status == "Active":
+	if status == MANDATE_PAUSED and method.status == "Active":
 		return _move(method, "Paused", actor, "mandate_paused", "mandate paused at the gateway")
-	if status == CONFIRMED_TOKEN:
+	if status == MANDATE_CHARGEABLE:
 		return _confirm(method, actor)
 	return "mandate_still_live"
 
@@ -112,7 +101,7 @@ def _retire(method, status: str, actor: str) -> str:
 	A paused method can only be cancelled."""
 	from central.billing.payments import collection_mode
 
-	target = "Failed" if status == "rejected" and method.status != "Paused" else "Cancelled"
+	target = "Failed" if status == MANDATE_REFUSED and method.status != "Paused" else "Cancelled"
 	transition(method, target, actor=actor, reason=f"mandate {status} at the gateway")
 	method.reauth_required = 1
 	# Only billing code moves a method's status; a webhook or job has no session user to check.
