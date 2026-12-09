@@ -1109,11 +1109,57 @@ def team_run_rate(team: str, exclude: str | None = None) -> float:
 	its subscriptions (preset and composed alike). A team bills in one currency, so the
 	rates are already comparable. `exclude` drops one subscription — used by resize to
 	measure headroom as if the config being resized weren't there. One batched query
-	via `team_active_segments` (no per-subscription N+1, review notes #2). A plan whose
-	category is outside the spending limit is left out (ADR 0031)."""
-	segments = [s for s in active_segments({"team": team, "enabled": 1}) if s.subscription != exclude]
+	via `team_active_segments` (no per-subscription N+1, review notes #2)."""
+	return frappe.utils.flt(
+		sum(s.locked_rate for s in active_segments({"team": team, "enabled": 1}) if s.subscription != exclude)
+	)
+
+
+def locked_team_run_rate(team: str, exclude: str | None = None) -> float:
+	"""`team_run_rate` read under a lock, for a caller about to provision against it.
+
+	Two creates that read the same run rate both pass, and the team ends up running
+	more than it was cleared for. Reading the rows under a lock makes the second
+	caller wait for the first and then see what it committed. The Billing Profile row
+	is locked first, because a team with no subscription yet has no row to lock.
+	"""
+	return frappe.utils.flt(
+		sum(s.locked_rate for s in _locked_open_segments(team) if s.subscription != exclude)
+	)
+
+
+def spending_limit_run_rate(team: str, exclude: str | None = None, for_update: bool = False) -> float:
+	"""The part of the team's run rate that uses its spending limit. A plan whose category is
+	outside the spending limit is left out (ADR 0031). `for_update` reads it under the lock
+	of `locked_team_run_rate`."""
+	if for_update:
+		segments = _locked_open_segments(team)
+	else:
+		segments = active_segments({"team": team, "enabled": 1})
 	outside = plans_outside_spending_limit({s.plan for s in segments})
-	return frappe.utils.flt(sum(s.locked_rate for s in segments if s.plan not in outside))
+	return frappe.utils.flt(
+		sum(s.locked_rate for s in segments if s.subscription != exclude and s.plan not in outside)
+	)
+
+
+def _locked_open_segments(team: str) -> list:
+	"""The open segment of each enabled subscription of the team, read under a lock, with the
+	subscription's plan."""
+	frappe.db.get_value("Billing Profile", team, "name", for_update=True)
+	sub = frappe.qb.DocType("Subscription")
+	plans = dict(
+		frappe.qb.from_(sub)
+		.select(sub.name, sub.plan)
+		.where((sub.team == team) & (sub.enabled == 1))
+		.for_update()
+		.run()
+	)
+	latest = latest_segment_by_subscription(list(plans), for_update=True)
+	return [
+		frappe._dict(subscription=name, plan=plans[name], locked_rate=seg.locked_rate)
+		for name, seg in latest.items()
+		if seg.change_type not in CLOSING_CHANGE_TYPES
+	]
 
 
 def plans_outside_spending_limit(plans: set) -> set[str]:
@@ -1129,31 +1175,6 @@ def plans_outside_spending_limit(plans: set) -> set[str]:
 		.select(plan.name)
 		.where(plan.name.isin(list(plans)) & (category.is_outside_spending_limit == 1))
 		.run(pluck=True)
-	)
-
-
-def locked_team_run_rate(team: str, exclude: str | None = None) -> float:
-	"""`team_run_rate` read under a lock, for a caller about to provision against it.
-
-	Two creates that read the same run rate both pass, and the team ends up running
-	more than it was cleared for. Reading the rows under a lock makes the second
-	caller wait for the first and then see what it committed. The Billing Profile row
-	is locked first, because a team with no subscription yet has no row to lock.
-	"""
-	frappe.db.get_value("Billing Profile", team, "name", for_update=True)
-	sub = frappe.qb.DocType("Subscription")
-	rows = (
-		frappe.qb.from_(sub)
-		.select(sub.name, sub.plan)
-		.where((sub.team == team) & (sub.enabled == 1))
-		.for_update()
-		.run(as_dict=True)
-	)
-	outside = plans_outside_spending_limit({row.plan for row in rows})
-	names = [row.name for row in rows if row.name != exclude and row.plan not in outside]
-	latest = latest_segment_by_subscription(names, for_update=True)
-	return frappe.utils.flt(
-		sum(seg.locked_rate for seg in latest.values() if seg.change_type not in CLOSING_CHANGE_TYPES)
 	)
 
 
@@ -1205,7 +1226,7 @@ class Headroom(NamedTuple):
 def _headroom(team: str, exclude: str | None, for_update: bool) -> Headroom:
 	from central.billing.catalog.entitlements import get_team_caps
 
-	running = locked_team_run_rate(team, exclude) if for_update else team_run_rate(team, exclude=exclude)
+	running = spending_limit_run_rate(team, exclude, for_update)
 	caps = get_team_caps(team)
 	return Headroom(frappe.utils.flt(caps.max_spend), running, caps.currency)
 

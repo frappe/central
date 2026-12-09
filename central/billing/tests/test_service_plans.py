@@ -6,7 +6,10 @@ from datetime import timedelta
 
 import frappe
 
+from central.billing.api.dashboard._shared import _describe_line
 from central.billing.catalog import subscriptions
+from central.billing.payments import settlement
+from central.billing.revenue import credits
 from central.billing.revenue.invoicing.lines import team_line_items
 from central.billing.revenue.usage_ledger import utc_day_start
 from central.billing.tests.utils import (
@@ -14,6 +17,7 @@ from central.billing.tests.utils import (
 	add_segment,
 	make_billing_subscription,
 	make_plan,
+	set_team_tier,
 )
 
 TEAM = "service-plan-team"
@@ -116,6 +120,35 @@ class TestOtherServicePlans(ServicePlanCase):
 		self.assertEqual([(line["unit"], line["days"], line["amount"]) for line in lines], [("day", 15, 15)])
 		self.assertTrue(all(line["subscription_resource"] == "svc-subject" for line in lines))
 
+	def test_a_server_whose_cluster_is_not_known_gets_no_line(self):
+		sub = make_billing_subscription(TEAM, CLUSTER, self.ai_20)
+		frappe.db.set_value("Subscription", sub, {"server_id": "vm-without-cluster", "service_subject": None})
+		add_segment(sub, "Created", 20, IN_MONTH, plan=self.ai_20)
+
+		self.assertEqual(self.plan_lines(), [])
+
+	def test_a_service_plan_line_names_the_plan_and_no_server(self):
+		frappe.db.set_value("Plan", self.ai_20, "title", "AI 20")
+		by_time = make_plan("svc-by-time", category=BY_TIME_CATEGORY, includes=INCLUDES)
+		add_segment(self.service_subscription(self.ai_20, "svc-a"), "Created", 20, IN_MONTH, plan=self.ai_20)
+		add_segment(self.service_subscription(by_time, "svc-b"), "Created", 30, IN_MONTH, plan=by_time)
+
+		rows = {
+			line["unit"]: _describe_line(TEAM, frappe._dict(line), (MONTH_START, MONTH_END))
+			for line in self.plan_lines()
+		}
+
+		self.assertEqual(
+			(
+				rows["month"]["item"],
+				rows["month"]["server"],
+				rows["month"]["server_id"],
+				rows["month"]["detail"],
+			),
+			("AI 20", None, None, "1–30 Jun"),
+		)
+		self.assertEqual((rows["day"]["server"], rows["day"]["server_id"]), (None, None))
+
 	def test_a_metered_plan_with_no_server_gets_no_fixed_line(self):
 		plan = make_plan("svc-metered", category=METERED_CATEGORY, includes=INCLUDES)
 		sub = self.service_subscription(plan)
@@ -125,13 +158,26 @@ class TestOtherServicePlans(ServicePlanCase):
 
 
 class TestSpendingLimit(ServicePlanCase):
-	def test_a_plan_outside_the_spending_limit_adds_nothing_to_the_run_rate(self):
+	def setUp(self):
+		super().setUp()
 		inside = make_plan("svc-inside", category=BY_TIME_CATEGORY, includes=INCLUDES)
 		add_segment(self.service_subscription(self.ai_20, "svc-a"), "Created", 20, IN_MONTH, plan=self.ai_20)
 		add_segment(self.service_subscription(inside, "svc-b"), "Created", 30, IN_MONTH, plan=inside)
 
-		self.assertEqual(subscriptions.team_run_rate(TEAM), 30)
-		self.assertEqual(subscriptions.locked_team_run_rate(TEAM), 30)
+	def test_a_plan_outside_the_spending_limit_adds_nothing_to_the_tier_cap_check(self):
+		self.assertEqual(subscriptions.spending_limit_run_rate(TEAM), 30)
+		self.assertEqual(subscriptions.spending_limit_run_rate(TEAM, for_update=True), 30)
+		self.assertEqual(subscriptions.team_run_rate(TEAM), 50)
+		self.assertEqual(subscriptions.locked_team_run_rate(TEAM), 50)
+
+	def test_the_wallet_still_pays_for_a_plan_outside_the_spending_limit(self):
+		set_team_tier(TEAM, max_spend=100000)
+		credits.grant_promotional_credits(TEAM, 1000, "INR")
+
+		self.assertEqual(
+			settlement.credit_funded_headroom(TEAM),
+			frappe.utils.flt(settlement.credit_funded_spend(TEAM) - 50),
+		)
 
 
 class TestMonthlyCategoryValidation(BillingTestCase):

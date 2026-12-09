@@ -277,12 +277,7 @@ def _describe_line(team: str, li, period: tuple) -> dict:
 		title = frappe.db.get_value("Plan", li.plan, "title") if li.plan else None
 		row["item"] = title or li.plan or "Subscription plan"
 		row["kind"] = "Plan"
-		# Which machine this line belongs to. A team running three VMs gets three
-		# sets of lines, and on the same plan they are otherwise indistinguishable —
-		# the plan title alone says what was billed but never what it was billed for.
-		# The machine's technical id — what a Virtual Machine is actually named by, and what
-		# support and the cluster logs know it as. A friendly name is optional and
-		# may be absent or duplicated; this never is.
+		# Name the server, as the plan title alone does not tell a team's servers apart.
 		row["server"], row["server_id"] = _plan_line_server(li)
 		# Hourly lines come from a start, plan-change or stop day: they're
 		# tied to one calendar date, so name it. Daily lines span a range within the
@@ -364,19 +359,13 @@ def _rollup_allowance(team: str, li, period: tuple) -> float:
 	)
 
 
-def _server_name(resource_id: str | None) -> str | None:
-	"""The server's own name, falling back to the id metering keys it by."""
-	if not resource_id:
-		return None
-	return frappe.db.get_value("Virtual Machine", resource_id, "title") or resource_id
-
-
 def _plan_line_server(li) -> tuple[str | None, str | None]:
-	"""The server's name and id of a plan line. A monthly service plan line has no server: its
-	resource is a service subject (ADR 0031)."""
-	if li.unit == "month":
+	"""The server's name and its Virtual Machine id for a plan line. Both are None when the
+	resource is not a server, as for a service plan, which bills a service subject (ADR 0031)."""
+	name = _metered_server(li.subscription_resource)
+	if not name:
 		return None, None
-	return _server_name(li.subscription_resource), li.subscription_resource
+	return name, li.subscription_resource
 
 
 def _metered_server(resource_id: str | None) -> str | None:
