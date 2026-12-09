@@ -6,10 +6,11 @@ from frappe.utils import add_days, add_months, flt, getdate, today
 
 from central.billing.catalog.subscriptions import active_segments
 from central.billing.doctype.invoice.invoice import UNSETTLED, owed_filters
-from central.billing.report._economics import BilledMonth, to_inr
+from central.billing.report._economics import BilledMonth
 from central.billing.report._inventory import FUNDING_CLASSES, PAID, Inventory
 from central.billing.report._revenue import is_revenue
 from central.billing.revenue.credits import credit_lots_by_wallet
+from central.billing.revenue.exchange_rates import to_inr
 from central.billing.revenue.tax import internal_teams
 
 EXPIRY_WINDOWS = (30, 60)

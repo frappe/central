@@ -3,6 +3,7 @@
 
 import frappe
 from frappe import _
+from frappe.utils import flt
 from frappe.utils.caching import request_cache
 
 from central.billing import settings
@@ -52,6 +53,14 @@ def report_usd_to_inr(on=None) -> float:
 	4. Else 0, and the reports leave USD out.
 	"""
 	return settings.reporting_usd_to_inr() or _kept_usd_to_inr(month_key("USD", "INR", on)["month"])
+
+
+def to_inr(amount: float, currency: str | None, on=None) -> float | None:
+	"""`amount` in INR at the report rate of the month of `on`, or None when there is no rate."""
+	if not amount or currency in (None, "INR"):
+		return flt(amount)
+	rate = report_usd_to_inr(on) if currency == "USD" else 0
+	return flt(amount) * rate if rate else None
 
 
 @request_cache

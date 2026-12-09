@@ -7,9 +7,10 @@ from central.billing.catalog.subscriptions import (
 	active_segments,
 	latest_segment_by_subscription,
 )
-from central.billing.report._economics import BilledMonth, to_inr
+from central.billing.report._economics import BilledMonth
 from central.billing.report._month_figures import month_invoices
 from central.billing.report._revenue import NOT_REVENUE_STATUSES, is_revenue
+from central.billing.revenue.exchange_rates import to_inr
 
 BRIDGE_FIELDS = ("new_server_mrr", "removed_server_mrr", "upgrade_mrr", "downgrade_mrr")
 MONEY_FIELDS = ("billed", "cash_paid", "paid_by_free_credit", "cost")

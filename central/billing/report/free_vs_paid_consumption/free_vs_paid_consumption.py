@@ -6,9 +6,9 @@ from frappe import _
 from frappe.utils import flt
 
 from central.billing.report._columns import column, inr
-from central.billing.report._economics import to_inr
 from central.billing.report._inventory import FUNDING_CLASSES, PAID, Inventory
 from central.billing.report._telemetry import Telemetry
+from central.billing.revenue.exchange_rates import to_inr
 
 
 def execute(filters: dict | None = None):
