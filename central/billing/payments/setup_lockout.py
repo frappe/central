@@ -13,6 +13,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Max
+from frappe.utils import get_user_display_id
 
 from central import iam
 from central.billing.doctype.billing_event import billing_event
@@ -142,7 +143,7 @@ def lock_alert(team: str, user: str | None, lockout: "Lockout") -> dict:
 	if user:
 		who = _(
 			"User {0} had {1} failed attempts in a row across their teams, the latest in team {2} ({3})."
-		).format(user, count, team_name, team)
+		).format(get_user_display_id(user), count, team_name, team)
 	else:
 		who = _("Team {0} ({1}) had {2} failed attempts in a row.").format(team_name, team, count)
 	sentences = [who, _wait_sentence(lockout)]

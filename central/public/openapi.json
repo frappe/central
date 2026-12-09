@@ -798,6 +798,12 @@
        "null"
       ]
      },
+     "created_by_email": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "created_by_name": {
       "type": [
        "string",
@@ -929,6 +935,7 @@
      "atlas_vm_id",
      "capabilities",
      "created_by",
+     "created_by_email",
      "created_by_name",
      "creation",
      "disk_gigabytes",
@@ -1212,6 +1219,12 @@
        "null"
       ]
      },
+     "created_by_email": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "created_by_name": {
       "type": [
        "string",
@@ -1371,6 +1384,7 @@
      "application",
      "atlas_vm_id",
      "created_by",
+     "created_by_email",
      "created_by_name",
      "creation",
      "disk_gigabytes",
@@ -1863,6 +1877,12 @@
      "owner": {
       "type": "string"
      },
+     "owner_email": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "role": {
       "type": "string"
      },
@@ -1878,6 +1898,7 @@
      "name",
      "onboarding",
      "owner",
+     "owner_email",
      "role",
      "status"
     ],

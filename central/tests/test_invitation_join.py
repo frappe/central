@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, today
+from frappe.utils import add_days, get_user_by_email, today
 
 from central.api.auth import send_code, sign_up_with_invitation, verify_code
 from central.api.teams import get_invitation
@@ -118,6 +118,7 @@ class TestInvitationJoin(IntegrationTestCase):
 	def test_invitee_hears_of_a_new_and_a_revoked_invitation(self):
 		publish = "central.identity.doctype.team_invitation.team_invitation.frappe.publish_realtime"
 		email = f"join.live.{frappe.generate_hash(length=8)}@example.test"
+		create_user(email)
 		with patch(publish) as published:
 			invitation = self._invite(email)
 			frappe.set_user(self.owner)
@@ -125,7 +126,7 @@ class TestInvitationJoin(IntegrationTestCase):
 
 		calls = [call for call in published.call_args_list if call.args[0] == "my_invitations_changed"]
 		self.assertEqual(len(calls), 2)
-		self.assertTrue(all(call.kwargs["user"] == email for call in calls))
+		self.assertTrue(all(call.kwargs["user"] == get_user_by_email(email) for call in calls))
 
 	def _invite(self, email: str):
 		frappe.set_user(self.owner)

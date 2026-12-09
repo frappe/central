@@ -23,6 +23,7 @@ class TeamSummary(TypedDict):
 	label: str
 	logo: str | None
 	owner: str
+	owner_email: str | None
 	role: str
 	members: int
 	created: str
@@ -53,6 +54,7 @@ class RoleGrant(TypedDict):
 class TeamMember(TypedDict):
 	user: str
 	full_name: str | None
+	email: str | None
 	user_image: str | None
 	roles: list[RoleGrant]
 	status: str

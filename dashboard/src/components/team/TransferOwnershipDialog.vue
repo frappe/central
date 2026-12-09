@@ -34,7 +34,7 @@ const confirmed = computed(
 
 const confirm = async (): Promise<void> => {
 	if (!props.member || !confirmed.value) return
-	if (await transferOwnership(props.member.user)) {
+	if (await transferOwnership(props.member.user, props.member.full_name)) {
 		reload()
 		open.value = false
 	}
