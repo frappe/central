@@ -12,7 +12,7 @@ from central.billing.gateways.base import (
 	MANDATE_WAITING,
 )
 from central.billing.payments import mandate_refunds, mandate_status, setup_expiry, webhooks
-from central.billing.payments.decline import TOKEN_REFUSED
+from central.billing.payments.decline import TOKEN_REFUSED, method_failure_message
 from central.billing.tests.test_setup_expiry import (
 	NOW,
 	TEAM,
@@ -30,6 +30,13 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		super().setUp()
 		# A retired mandate asks the team to act on its billing profile.
 		complete_billing_profile(TEAM)
+		self.set_collection_mode("Auto Charge")
+
+	def set_collection_mode(self, mode: str):
+		frappe.db.set_value("Billing Profile", TEAM, "collection_mode", mode)
+
+	def collection_mode(self) -> str:
+		return frappe.db.get_value("Billing Profile", TEAM, "collection_mode")
 
 	def deliver(self, event_type: str, entity_kind: str, entity: dict) -> dict:
 		event = frappe.get_doc(
@@ -126,14 +133,37 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		self.assertEqual(self.deliver_token("confirmed")["result"], "mandate_resumed")
 		self.assertEqual(self.status(active), "Active")
 
-	def test_a_cancelled_or_rejected_token_retires_an_active_method(self):
+	def test_a_cancelled_or_rejected_token_on_the_last_active_method_asks_the_team_to_act(self):
 		for status, expected in (("cancelled", "Cancelled"), ("rejected", "Failed")):
+			self.set_collection_mode("Auto Charge")
 			active = self.make_active_mandate(token=f"token_{status}")
 
 			self.assertEqual(self.deliver_token(status, token=f"token_{status}")["result"], "mandate_revoked")
 			self.assertEqual(self.status(active), expected)
 			self.assertTrue(frappe.db.get_value("Payment Method", active, "reauth_required"))
-		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "collection_mode"), "Action Required")
+			self.assertEqual(self.collection_mode(), "Action Required")
+		self.assertEqual(frappe.db.get_value("Payment Method", active, "failure_code"), TOKEN_REFUSED)
+
+	def test_a_team_with_another_active_method_keeps_paying_automatically(self):
+		self.make_active_mandate(token="token_other")
+		active = self.make_active_mandate()
+
+		self.deliver_token("cancelled")
+
+		self.assertEqual(self.status(active), "Cancelled")
+		self.assertEqual(self.collection_mode(), "Auto Charge")
+
+	def test_a_late_rejection_fails_a_waiting_setup_with_the_bank_reason(self):
+		setup = self.wait_for_the_bank(started=hours_before_now(1))
+
+		self.deliver_token("rejected")
+
+		method = frappe.get_doc("Payment Method", setup)
+		self.assertEqual(method.status, "Failed")
+		self.assertEqual(method.failure_code, TOKEN_REFUSED)
+		self.assertFalse(method.reauth_required)
+		self.assertEqual(method.get_confirmation()["message"], method_failure_message(TOKEN_REFUSED))
+		self.assertEqual(self.collection_mode(), "Auto Charge")
 
 	def test_a_token_event_reaches_the_live_method_and_not_a_closed_one_on_the_same_token(self):
 		# A setup cancelled on restart keeps its token for the new method. It is older, so a

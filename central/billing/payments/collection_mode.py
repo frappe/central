@@ -190,7 +190,7 @@ def choose(team: str, mode: str) -> dict:
 	first invoice would discover the gap on the customer's behalf.
 	"""
 	if mode in RETURNABLE:
-		if not _has_chargeable_method(team):
+		if not has_chargeable_method(team):
 			frappe.throw(
 				_("Add a card or UPI mandate before switching to automatic payments."),
 				frappe.ValidationError,
@@ -217,7 +217,7 @@ def is_manual_checkout_offered(team: str) -> bool:
 	return frappe.db.get_value("Billing Profile", team, "currency") == "INR"
 
 
-def _has_chargeable_method(team: str) -> bool:
+def has_chargeable_method(team: str) -> bool:
 	"""An active method. A mandate awaiting re-authorisation still counts."""
 	return bool(
 		frappe.get_all(
@@ -243,7 +243,7 @@ def status(team: str) -> dict:
 		"reason": p.collection_action_reason,
 		"threshold": shown_limit(team, p.collection_action_reason),
 		"choices": list(CUSTOMER_CHOOSABLE),
-		"can_return_to_auto": _has_chargeable_method(team),
+		"can_return_to_auto": has_chargeable_method(team),
 		"choice": CHOICE_OF_MODE.get(mode),
 		"manual_offered": is_manual_checkout_offered(team),
 		"charged_method": _first_method_label(team),
