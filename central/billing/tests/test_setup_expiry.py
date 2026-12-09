@@ -123,6 +123,15 @@ class TestExpiry(SetupExpiryTestBase):
 		self.assertEqual(listed, [card])
 		self.assertEqual(self.status(setup), "Expired")
 
+	def test_a_method_waiting_for_its_bank_is_listed_but_an_unfinished_setup_is_not(self):
+		from central.billing.api.dashboard import methods
+
+		self.make_method(started=hours_before_now(1))
+		waiting = self.make_method(started=hours_before_now(1), gateway_method_id="token_waiting")
+
+		listed = [row["name"] for row in methods.list_payment_methods(TEAM)]
+		self.assertEqual(listed, [waiting])
+
 	def test_pilot_lists_an_expired_card_but_not_an_expired_setup(self):
 		from central.billing.api import billing_api
 
