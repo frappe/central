@@ -3,6 +3,8 @@ from frappe import _
 from frappe.utils import flt
 from frappe.utils.translations import _lt
 
+from central.billing.payments.settlement import is_behind_on_payment, require_good_standing
+from central.errors import throw_action_error
 from central.integrations.grove import GroveClient, GroveUnavailable
 from central.services import ai
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
@@ -48,8 +50,10 @@ def get_ai(team: str | None = None) -> dict:
 @frappe.whitelist(methods=["POST"])
 @require_capability("service:manage", MANAGE_DENIED)
 def enable_ai(team: str | None = None) -> dict:
-	"""Turn AI on for the team. Safe to repeat. Not on a free trial."""
+	"""Turn AI on for the team. Safe to repeat. Not on a free trial, nor while the team is
+	behind on payment."""
 	require_service_access(team)
+	require_good_standing(team)
 	return {"name": ai.enable(team)}
 
 
@@ -69,8 +73,10 @@ def list_api_keys(team: str | None = None) -> list[dict]:
 def create_api_key(label: str, geography: str, cap: int, team: str | None = None) -> dict:
 	"""Mint a key for the team in `geography` with `cap` whole USD to spend a month, and return
 	its secret. This is the only time it is shown. `models` is what it may call, for the quickstart.
-	Refused while a converted trial's key is on its way to the team."""
+	Refused while a converted trial's key is on its way to the team, and while the team is behind
+	on payment."""
 	require_ai(team)
+	require_good_standing(team)
 	if AITrialKey.is_handover_pending(team):
 		frappe.throw(_("Your trial's API key is being moved to this team. Try again in a few minutes."))
 	label = label.strip()
@@ -104,10 +110,24 @@ def _get_models(team: str, geography: str) -> list[dict]:
 def set_api_key_caps(team: str | None = None, caps: dict[str, int] | None = None) -> list[dict]:
 	"""Set the monthly caps of several of the team's keys in one go, {key: whole USD}. Grove
 	saves all or none: it refuses caps that add up past the tier's spend limit, and another
-	team's key."""
+	team's key. While the team is behind on payment, a cap may only go down."""
 	require_ai(team)
-	rows = ai.set_key_caps(team, {key: whole_dollars(cap) for key, cap in (caps or {}).items()})
+	caps = {key: whole_dollars(cap) for key, cap in (caps or {}).items()}
+	_require_standing_to_raise(team, caps)
+	rows = ai.set_key_caps(team, caps)
 	return [{field: row.get(field) for field in KEY_FIELDS} for row in rows]
+
+
+def _require_standing_to_raise(team: str, caps: dict[str, int]) -> None:
+	"""Refuse a higher cap while the team is behind on payment. Grove is asked for the current
+	caps only then, so a team that is paid up makes no extra call."""
+	if not is_behind_on_payment(team):
+		return
+	current = {
+		row["name"]: flt(row.get("cap")) for row in GroveClient.from_settings().get_figures(team)["keys"]
+	}
+	if any(cap > current.get(key, 0) for key, cap in caps.items()):
+		throw_action_error("PAYMENT_OVERDUE")
 
 
 def whole_dollars(cap: int | float | str | None) -> int:
