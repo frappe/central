@@ -22,6 +22,8 @@ The **Payment methods** card on **Billing > Payments** lists your prepaid credit
 
 While your wallet has a balance, the wallet is the primary and every card is a fallback.
 
+A payment method that is not active, for example one that waits for your bank, shows after the active methods. It has no **Primary** or **Fallback** label and is not charged.
+
 ## How you pay
 
 The **How you pay** card on **Billing > Payments** shows how your invoices are paid. Your wallet always pays first. Then:
