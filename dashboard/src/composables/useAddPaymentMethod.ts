@@ -16,6 +16,7 @@ import { API, method } from '@/api/methods'
 import { useSession } from '@/composables/useSession'
 import { getErrorMessage, successToast } from '@/lib/feedback'
 import { openRazorpayCheckout, type RazorpayOrder } from '@/lib/gateway'
+import { __ } from '@/lib/translate'
 
 interface MethodResult {
 	payment_method: string
@@ -86,8 +87,10 @@ export function useAddPaymentMethod({
 			// Razorpay charges a recurring token only after the bank confirms it, which can take a while.
 			successToast(
 				res?.status === 'Pending Validation'
-					? `${methodType} saved. We will use it once your bank confirms it.`
-					: `${methodType} added`,
+					? __('{0} saved. We will use it once your bank confirms it.', [
+							methodType,
+						])
+					: __('{0} added', [methodType]),
 			)
 			onDone?.(res)
 			return res
