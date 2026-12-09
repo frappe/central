@@ -23,7 +23,7 @@ This page lists common problems with teams, billing, and servers, and how to fix
 | Problem | Fix |
 | --- | --- |
 | **Add your billing details** banner. | Click **Add billing details** and enter your currency, legal name, and address. You need them to add credit, add a payment method, and create servers. |
-| **Add a payment method to create servers.** | Your credit does not cover the server and the team has no payment method. [Add a card](/billing/payment-methods#add-a-card) or [add credit](/billing/limits#add-credit). |
+| **No payment method**, or **Add a payment method to create this server.** | Your credit does not cover the server and the team has no payment method. [Add a card](/billing/payment-methods#add-a-card) or [add credit](/billing/limits#add-credit). |
 | **Your trust tier limit is reached.** | Your team runs the most servers your tier allows. Terminate a server you no longer need, or contact support to review your tier. |
 | **This plan and your pending server requests exceed your spending limit.** | Choose a smaller plan, or contact support to review your limit. See [Credits and spend limits](/billing/limits). |
 | A red or amber banner says an amount is overdue or outstanding. | Click **Pay now** and pay the invoice. See [Pay an outstanding invoice](/billing/invoices#pay-an-outstanding-invoice). |
