@@ -77,9 +77,7 @@ defineExpose({ focus })
 			</div>
 		</div>
 
-		<div
-			class="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain py-2"
-		>
+		<div class="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
 			<SupportAnswers
 				:query="query"
 				:loading="loading"
