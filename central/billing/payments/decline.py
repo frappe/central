@@ -135,6 +135,8 @@ def customer_reason(failure_code: str | None, fallback: str | None = None) -> st
 SIGNATURE_INVALID = "signature_invalid"
 ORDER_MISMATCH = "order_mismatch"
 PAYMENT_NOT_AUTHORISED = "payment_not_authorised"
+# The bank refused to register the recurring token, so no later charge can run on it.
+TOKEN_REFUSED = "token_refused"
 MANDATE_REFUSALS = (SIGNATURE_INVALID, ORDER_MISMATCH, PAYMENT_NOT_AUTHORISED)
 
 
@@ -155,6 +157,10 @@ def method_failure_message(
 	bank's decline code is the more specific reason, so it is used when we can word it."""
 	if failure_code in MANDATE_REFUSALS:
 		return _("The mandate authorisation could not be confirmed. Try adding it again.")
+	if failure_code == TOKEN_REFUSED:
+		return _(
+			"Your bank did not approve automatic payments on this method. Try another card or UPI ID, or add credit to your account instead."
+		)
 	code = decline_code if (decline_code or "").lower() in _CUSTOMER_REASON else failure_code
 	if method_type == "Card":
 		return _("{0}. Try another card, or add credit to your account instead.").format(

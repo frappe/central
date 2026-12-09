@@ -12,7 +12,7 @@ TRANSIENT = (razorpay.errors.GatewayError, razorpay.errors.ServerError, requests
 
 
 class RazorpaySetup:
-	"""Setup reads and token removal for the Razorpay adapter."""
+	"""Setup reads, token status and token removal for the Razorpay adapter."""
 
 	def read_finished_setup(self, setup_reference: str) -> dict:
 		"""The payment that authorised a token on the setup order, or `{}`. Read only.
@@ -41,6 +41,18 @@ class RazorpaySetup:
 		except razorpay.errors.BadRequestError as e:
 			if not (is_missing_id(e) or is_already_cancelled(e)):
 				raise
+
+	def get_token_state(self, customer_reference: str, token_reference: str) -> tuple[str, str | None]:
+		"""Razorpay charges a recurring token only after the bank confirms it: `confirmed`. Before
+		that, or after `rejected`, `paused` or `cancelled`, a charge is refused as `request_refused`."""
+		try:
+			token = self._client().token.fetch(customer_reference, token_reference)
+		except TRANSIENT as error:
+			raise GatewayTimeout(str(error)) from error
+		except razorpay.errors.BadRequestError as error:
+			raise GatewayError(str(error)) from error
+		details = token.get("recurring_details") or {}
+		return (details.get("status") or "").lower(), details.get("failure_reason")
 
 
 def is_token_authorisation(payment: dict) -> bool:

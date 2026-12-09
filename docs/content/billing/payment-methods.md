@@ -60,6 +60,12 @@ When the wait starts, a card setup or card top-up that is still open in another 
 
 Your failed attempts in all your teams count together. The count goes back to zero when you add a payment method, when a top-up you make is paid, or after 7 days with no failed attempt. To try again sooner, contact support. When support clears the wait for a team, you can try again in that team only. In your other teams, you must still wait.
 
+### When your bank must confirm a card or UPI Autopay
+
+Razorpay charges a card or UPI Autopay automatically only after your bank confirms the authorisation. Until your bank confirms it, the method shows **Waiting for your bank** in **Billing**, and Frappe Cloud does not charge it. When the bank confirms it, the method becomes active. If the bank does not approve it, the method shows **Failed**. Add another card or UPI ID, or add credit. Frappe Cloud refunds the ₹1 authorisation charge in both cases.
+
+If you pause a UPI Autopay mandate or a card authorisation in your bank or UPI app, the method shows **Paused** and Frappe Cloud does not charge it. Frappe Cloud checks each authorisation with Razorpay every day, so after you resume it the method becomes active again within a day. If you cancel it, the method shows **Cancelled**, and your account shows **Action Required** until you add another payment method or add credit.
+
 ## If you do not finish adding a method
 
 You can close the bank's page or the dialog at any time. Start again at once: an unfinished setup does not block a new one. When you start again, Frappe Cloud cancels the unfinished setup. About 30 minutes to 1.5 hours later, it refunds any ₹1 authorisation charge the setup took and removes any card or UPI authorisation it saved at the gateway. If you used the same card or UPI account again, it keeps that authorisation for your new payment method.

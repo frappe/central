@@ -244,6 +244,11 @@ const showTopup = ref(false)
 							theme="amber"
 							label="Re-auth needed"
 						/>
+						<Badge
+							v-else-if="pm.status === 'Pending Validation'"
+							theme="amber"
+							:label="__('Waiting for your bank')"
+						/>
 						<Badge v-else-if="pm.status !== 'Active'" :label="pm.status" />
 					</div>
 					<div

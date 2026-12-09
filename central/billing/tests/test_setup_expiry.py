@@ -36,6 +36,7 @@ def gateway_reads(answer=None, error=None):
 	adapter = MagicMock()
 	adapter.read_finished_setup.return_value = answer or {}
 	adapter.read_finished_setup.side_effect = error
+	adapter.get_token_state.return_value = ("confirmed", None)
 	return patch("central.billing.gateways.registry.get_adapter", return_value=adapter)
 
 
@@ -626,6 +627,7 @@ class RazorpaySetupBase(SetupExpiryTestBase):
 		self.adapter = MagicMock()
 		self.adapter.read_instrument_fingerprint.return_value = None
 		self.adapter.get_payment.return_value = setup_payment()
+		self.adapter.get_token_state.return_value = ("confirmed", None)
 		self.enterContext(patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter))
 		self.enterContext(patch("frappe.enqueue", side_effect=self.enqueue))
 
