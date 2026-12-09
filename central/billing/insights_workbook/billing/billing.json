@@ -3587,8 +3587,8 @@
    "title": "Invoices by how they were paid",
    "workbook": "billing"
   },
-  "billing-capacity-in-use-by-day": {
-   "chart_type": "Line",
+  "billing-capacity-by-resource": {
+   "chart_type": "Bar",
    "config": {
     "filters": {
      "filters": [],
@@ -3596,25 +3596,24 @@
     },
     "limit": 10000,
     "number_formats": {
-     "CPU": {
+     "Used": {
       "decimals": 0,
       "suffix": "%"
      },
-     "Memory": {
+     "Sold, not used": {
       "decimals": 0,
       "suffix": "%"
      },
-     "Disk": {
+     "Available": {
       "decimals": 0,
       "suffix": "%"
      }
     },
     "x_axis": {
      "dimension": {
-      "column_name": "day",
-      "data_type": "Date",
-      "dimension_name": "Day",
-      "granularity": "day"
+      "column_name": "resource",
+      "data_type": "String",
+      "dimension_name": "Resource"
      }
     },
     "y_axis": {
@@ -3622,40 +3621,39 @@
       {
        "measure": {
         "aggregation": "sum",
-        "column_name": "cpu_sold",
+        "column_name": "used",
         "data_type": "Decimal",
-        "measure_name": "CPU"
+        "measure_name": "Used"
        },
-       "type": "line"
+       "type": "bar"
       },
       {
        "measure": {
         "aggregation": "sum",
-        "column_name": "memory_sold",
+        "column_name": "sold_not_used",
         "data_type": "Decimal",
-        "measure_name": "Memory"
+        "measure_name": "Sold, not used"
        },
-       "type": "line"
+       "type": "bar"
       },
       {
        "measure": {
         "aggregation": "sum",
-        "column_name": "disk_sold",
+        "column_name": "available",
         "data_type": "Decimal",
-        "measure_name": "Disk"
+        "measure_name": "Available"
        },
-       "type": "line"
+       "type": "bar"
       }
      ],
-     "stack": false,
-     "show_data_points": true
+     "stack": true
     }
    },
    "description": null,
    "folder": null,
-   "info": "The share of sellable CPU, memory and disk that servers hold, per day, for the last 90 days. 100% is full. CPU is shared, so it can go above 100%.",
-   "name": "billing-capacity-in-use-by-day",
-   "query": "billing-capacity-in-use-by-day-query",
+   "info": "Today, across all active machines, as a share of what can be sold. Used and sold, not used together are what servers hold. A bar above 100% is sold beyond the machines: CPU is shared, so it can be. Disk use is not measured, so disk shows sold and available only.",
+   "name": "billing-capacity-by-resource",
+   "query": "billing-capacity-by-resource-query",
    "sort_order": 185,
    "title": "Capacity sold, CPU, memory and disk",
    "workbook": "billing"
@@ -4267,7 +4265,7 @@
       "x": 0,
       "y": 0,
       "w": 20,
-      "h": 11
+      "h": 13
      }
     },
     {
@@ -4276,7 +4274,7 @@
      "layout": {
       "i": "heading-1",
       "x": 0,
-      "y": 11,
+      "y": 13,
       "w": 20,
       "h": 2
      }
@@ -4287,7 +4285,7 @@
      "layout": {
       "i": "billing-next-run-to-charge-inr",
       "x": 0,
-      "y": 13,
+      "y": 15,
       "w": 5,
       "h": 6
      }
@@ -4298,7 +4296,7 @@
      "layout": {
       "i": "billing-next-run-at-risk-inr",
       "x": 5,
-      "y": 13,
+      "y": 15,
       "w": 5,
       "h": 6
      }
@@ -4309,7 +4307,7 @@
      "layout": {
       "i": "billing-next-run-to-charge-usd",
       "x": 10,
-      "y": 13,
+      "y": 15,
       "w": 5,
       "h": 6
      }
@@ -4320,7 +4318,7 @@
      "layout": {
       "i": "billing-next-run-at-risk-usd",
       "x": 15,
-      "y": 13,
+      "y": 15,
       "w": 5,
       "h": 6
      }
@@ -4331,7 +4329,7 @@
      "layout": {
       "i": "billing-why-the-next-run-would-not-collect",
       "x": 0,
-      "y": 19,
+      "y": 21,
       "w": 10,
       "h": 10
      }
@@ -4342,7 +4340,7 @@
      "layout": {
       "i": "billing-payment-method-health",
       "x": 10,
-      "y": 19,
+      "y": 21,
       "w": 10,
       "h": 10
      }
@@ -4353,7 +4351,7 @@
      "layout": {
       "i": "heading-2",
       "x": 0,
-      "y": 29,
+      "y": 31,
       "w": 20,
       "h": 2
      }
@@ -4364,7 +4362,7 @@
      "layout": {
       "i": "billing-coverage-invoiced",
       "x": 0,
-      "y": 31,
+      "y": 33,
       "w": 5,
       "h": 6
      }
@@ -4375,7 +4373,7 @@
      "layout": {
       "i": "billing-coverage-paid",
       "x": 5,
-      "y": 31,
+      "y": 33,
       "w": 5,
       "h": 6
      }
@@ -4386,7 +4384,7 @@
      "layout": {
       "i": "billing-still-unpaid",
       "x": 10,
-      "y": 31,
+      "y": 33,
       "w": 5,
       "h": 6
      }
@@ -4397,7 +4395,7 @@
      "layout": {
       "i": "billing-run-errors",
       "x": 15,
-      "y": 31,
+      "y": 33,
       "w": 5,
       "h": 6
      }
@@ -4408,7 +4406,7 @@
      "layout": {
       "i": "billing-last-run-outcome",
       "x": 0,
-      "y": 37,
+      "y": 39,
       "w": 10,
       "h": 10
      }
@@ -4419,7 +4417,7 @@
      "layout": {
       "i": "billing-how-this-month-s-invoices-settled",
       "x": 10,
-      "y": 37,
+      "y": 39,
       "w": 10,
       "h": 10
      }
@@ -4430,7 +4428,7 @@
      "layout": {
       "i": "billing-invoices-drafted-and-paid-per-hour",
       "x": 0,
-      "y": 47,
+      "y": 49,
       "w": 10,
       "h": 10
      }
@@ -4441,7 +4439,7 @@
      "layout": {
       "i": "billing-paid-share-and-payment-failure-rate-per-run",
       "x": 10,
-      "y": 47,
+      "y": 49,
       "w": 10,
       "h": 10
      }
@@ -4452,7 +4450,7 @@
      "layout": {
       "i": "heading-3",
       "x": 0,
-      "y": 57,
+      "y": 59,
       "w": 20,
       "h": 2
      }
@@ -4463,7 +4461,7 @@
      "layout": {
       "i": "billing-still-to-collect-inr",
       "x": 0,
-      "y": 59,
+      "y": 61,
       "w": 5,
       "h": 6
      }
@@ -4474,7 +4472,7 @@
      "layout": {
       "i": "billing-still-to-collect-usd",
       "x": 5,
-      "y": 59,
+      "y": 61,
       "w": 5,
       "h": 6
      }
@@ -4485,7 +4483,7 @@
      "layout": {
       "i": "billing-overdue-invoices",
       "x": 10,
-      "y": 59,
+      "y": 61,
       "w": 5,
       "h": 6
      }
@@ -4496,7 +4494,7 @@
      "layout": {
       "i": "billing-payment-success-30-days",
       "x": 15,
-      "y": 59,
+      "y": 61,
       "w": 5,
       "h": 6
      }
@@ -4507,7 +4505,7 @@
      "layout": {
       "i": "billing-owed-by-age-inr",
       "x": 0,
-      "y": 65,
+      "y": 67,
       "w": 10,
       "h": 10
      }
@@ -4518,7 +4516,7 @@
      "layout": {
       "i": "billing-invoiced-vs-collected-inr",
       "x": 10,
-      "y": 65,
+      "y": 67,
       "w": 10,
       "h": 10
      }
@@ -4529,7 +4527,7 @@
      "layout": {
       "i": "billing-teams-owing-the-most",
       "x": 0,
-      "y": 75,
+      "y": 77,
       "w": 20,
       "h": 10
      }
@@ -4692,9 +4690,9 @@
     },
     {
      "type": "chart",
-     "chart": "billing-capacity-in-use-by-day",
+     "chart": "billing-capacity-by-resource",
      "layout": {
-      "i": "billing-capacity-in-use-by-day",
+      "i": "billing-capacity-by-resource",
       "x": 0,
       "y": 26,
       "w": 20,
@@ -4774,7 +4772,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-09 22:19:24.000000",
+ "modified": "2026-12-09 22:26:59.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -5525,21 +5523,21 @@
    "use_live_connection": 1,
    "workbook": "billing"
   },
-  "billing-capacity-in-use-by-day-query": {
+  "billing-capacity-by-resource-query": {
    "folder": null,
    "is_builder_query": 0,
    "is_native_query": 1,
    "is_script_query": 0,
-   "name": "billing-capacity-in-use-by-day-query",
+   "name": "billing-capacity-by-resource-query",
    "operations": [
     {
      "data_source": "Site DB",
-     "raw_sql": "SELECT\n  d.day,\n  100 * SUM(d.allocated_vcpus) / NULLIF(SUM(d.sellable_vcpus), 0) AS cpu_sold,\n  100 * SUM(d.allocated_memory_gib) / NULLIF(SUM(d.sellable_memory_gib), 0) AS memory_sold,\n  100 * SUM(d.allocated_disk_gib) / NULLIF(SUM(d.sellable_disk_gib), 0) AS disk_sold\nFROM `tabMetal Server Day` d\nWHERE d.day >= CURDATE() - INTERVAL 90 DAY\nGROUP BY d.day\n",
+     "raw_sql": "WITH today AS (\n  SELECT d.*\n  FROM `tabMetal Server Day` d\n  JOIN (\n    SELECT metal_server, MAX(day) AS day FROM `tabMetal Server Day` GROUP BY metal_server\n  ) latest ON latest.metal_server = d.metal_server AND latest.day = d.day\n  JOIN `tabMetal Server` m ON m.name = d.metal_server AND m.status = 'Active'\n),\ntotals AS (\n  SELECT 'CPU' AS resource, 1 AS sort_order, SUM(sellable_vcpus) AS sellable, SUM(allocated_vcpus) AS sold,\n    SUM(IF(has_usage, used_vcpus, 0)) AS used FROM today\n  UNION ALL\n  SELECT 'Memory', 2, SUM(sellable_memory_gib), SUM(allocated_memory_gib), SUM(IF(has_usage, used_memory_gib, 0)) FROM today\n  UNION ALL\n  SELECT 'Disk', 3, SUM(sellable_disk_gib), SUM(allocated_disk_gib), 0 FROM today\n)\nSELECT resource,\n  100 * LEAST(used, sold) / NULLIF(sellable, 0) AS used,\n  100 * (sold - LEAST(used, sold)) / NULLIF(sellable, 0) AS sold_not_used,\n  100 * GREATEST(sellable - sold, 0) / NULLIF(sellable, 0) AS available\nFROM totals\nORDER BY sort_order\n",
      "type": "sql"
     }
    ],
    "sort_order": 51,
-   "title": "Capacity in use by day",
+   "title": "Capacity by resource",
    "use_live_connection": 1,
    "workbook": "billing"
   },
