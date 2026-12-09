@@ -17,6 +17,7 @@
   "section_break_billing",
   "billing_type",
   "billing_interval",
+  "is_outside_spending_limit",
   "column_break_billing",
   "pricing_mode",
   "settlement_mode",
@@ -90,7 +91,14 @@
    "fieldtype": "Select",
    "label": "Billing Interval",
    "options": "\nHourly\nDaily\nMonthly",
-   "description": "The metering cadence for a Metered family. Leave blank for Fixed families."
+   "description": "Metered: the metering cadence. Fixed: blank, Hourly or Daily bill by time; Monthly bills the full price of the plan held when the UTC month ends, for a service plan with no server (ADR 0031)."
+  },
+  {
+   "default": "0",
+   "fieldname": "is_outside_spending_limit",
+   "fieldtype": "Check",
+   "label": "Outside Spending Limit",
+   "description": "The plan's price does not use the team's spending limit, for example a service plan whose own allowance caps what it costs."
   },
   {
    "fieldname": "column_break_billing",
@@ -148,7 +156,7 @@
    "link_fieldname": "category"
   }
  ],
- "modified": "2026-06-23 00:00:00.000000",
+ "modified": "2026-12-09 13:59:09.412468",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Plan Category",

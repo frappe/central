@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
 
+import frappe
+from frappe import _
 from frappe.model.document import Document
 
 
@@ -24,6 +26,7 @@ class PlanCategory(Document):
 		configurator_builder: DF.Literal["VM Rungs", "Simple"]
 		description: DF.SmallText | None
 		is_active: DF.Check
+		is_outside_spending_limit: DF.Check
 		pricing_mode: DF.Literal["", "Grandfathered", "Live"]
 		provision_target: DF.Literal["", "Server", "Resource"]
 		reporting_mode: DF.Literal["", "Authoritative", "Incremental"]
@@ -37,6 +40,22 @@ class PlanCategory(Document):
 		if self.billing_type != "Metered":
 			self.settlement_mode = None
 			self.reporting_mode = None
+		self.validate_monthly_target()
+
+	def validate_monthly_target(self):
+		"""A server bills by time, so a Fixed category of server plans cannot bill Monthly
+		(ADR 0031). Checked only when one of the three fields changes."""
+		fields = ("billing_type", "billing_interval", "provision_target")
+		if not self.is_new() and not any(self.has_value_changed(field) for field in fields):
+			return
+		if (
+			self.billing_type == "Fixed"
+			and self.billing_interval == "Monthly"
+			and self.provision_target == "Server"
+		):
+			frappe.throw(
+				_("A category of server plans bills by time, so its Billing Interval cannot be Monthly.")
+			)
 
 	def allowed_types(self) -> set[str]:
 		"""The resource types a member plan's composition may use. Empty = unconstrained."""
