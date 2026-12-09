@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 from central.billing.catalog.pricing import set_catalog_rates
 from central.billing.revenue import usage_month
@@ -449,15 +450,19 @@ def _clear_metered_plans(resource_type, keep=None):
 			frappe.delete_doc("Plan", plan, force=True)
 
 
-def make_user(email=None):
+def make_user(email=None) -> str:
 	"""Create (or reuse) a plain user with no platform roles — stands in for a
-	customer or the role-less Agent key."""
+	customer or the role-less Agent key. Return the user's ID, which is not the email on frappe v17."""
 	email = email or f"cust-{frappe.generate_hash(6)}@example.com"
-	if not frappe.db.exists("User", email):
-		frappe.get_doc(
-			{"doctype": "User", "email": email, "first_name": "Cust", "send_welcome_email": 0}
-		).insert(ignore_permissions=True)
-	return email
+	user = get_user_by_email(email)
+	if user:
+		return user
+
+	return (
+		frappe.get_doc({"doctype": "User", "email": email, "first_name": "Cust", "send_welcome_email": 0})
+		.insert(ignore_permissions=True)
+		.name
+	)
 
 
 def ensure_team(slug, owner=None):
