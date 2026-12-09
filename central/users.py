@@ -127,7 +127,7 @@ def sign_in_with_code(
 
 	frappe.local.login_manager.login_as(name)
 	if not user:
-		capture("signup_verified", "central", user=name, properties={"product": product})
+		capture("signup_verified", "central", user=email, properties={"product": product})
 		for invitation in get_pending_invitations(email):
 			frappe.get_doc("Team Invitation", invitation).accept()
 

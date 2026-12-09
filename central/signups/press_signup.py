@@ -85,7 +85,7 @@ class PressSignup:
 		capture(
 			"signup_verified",
 			"central",
-			user=name,
+			user=self.email,
 			properties={"product": self.product, "source": SIGNUP_SOURCE},
 		)
 		return name
