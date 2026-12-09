@@ -70,6 +70,8 @@ The charge uses your saved payment method. While the bank confirms the payment, 
 
 When an invoice is unpaid, **Billing > Overview** shows a banner with the amount and a **Pay now** button. The banner is amber for an outstanding invoice and red for an overdue invoice.
 
+Two states also show a banner at the top of every page, for every member of the team: a red banner when an invoice is overdue, and an amber banner when an invoice waits for your billing details. Members with billing access see the amount. Members who can manage billing also see **Pay now** or **Add billing details**.
+
 ## When a payment fails
 
 When you pay automatically, Frappe Cloud charges an invoice on its payment date. When you pay each invoice yourself, Frappe Cloud does not charge or retry it. When the charge fails, Frappe Cloud tries again every 2 days until the invoice due date, and sends a notification with the reason. When no retry fits before the due date, Frappe Cloud tries once more 24 hours after the failed charge. After the last retry, the invoice becomes `Overdue`. While your bank has not confirmed a charge, the invoice does not become `Overdue`, and the billing summary shows **Payment in progress**. On the day before the suspension date, every unpaid invoice becomes `Overdue` and you get a notification, also when your bank has not confirmed a charge yet. If the invoice stays unpaid, Frappe Cloud stops the team's servers on the 15th of the month. The data on the servers is kept. When you pay the invoice, Frappe Cloud starts the servers again.
