@@ -93,6 +93,18 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 			self.assertTrue(frappe.db.get_value("Payment Method", active, "reauth_required"))
 		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "collection_mode"), "Action Required")
 
+	def test_a_token_event_reaches_the_live_method_and_not_a_closed_one_on_the_same_token(self):
+		# A setup cancelled on restart keeps its token for the new method. It is older, so a
+		# lookup that ignores status finds it first.
+		closed = self.make_mandate_setup(
+			status="Cancelled", gateway_method_id="token_setup", started=hours_before_now(30)
+		)
+		active = self.make_active_mandate()
+
+		self.assertEqual(self.deliver_token("rejected")["result"], "mandate_revoked")
+		self.assertEqual(self.status(active), "Failed")
+		self.assertEqual(self.status(closed), "Cancelled")
+
 	def test_the_daily_check_retires_a_token_revoked_without_a_webhook(self):
 		active = self.make_active_mandate()
 		# Every other token on the site answers with no status, so the job changes nothing else.
