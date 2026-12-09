@@ -18,6 +18,7 @@ from central.infrastructure.doctype.site.site import (
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
 from central.integrations.pilot import PilotLoginPending, fetch_site_login_url
 from central.integrations.servers import observe_server
+from central.signups.funnel import capture_trial_event
 from central.signups.journey import SetupJourney, get_eta_seconds
 from central.site_provisioning import (
 	signup_offering,
@@ -1560,6 +1561,23 @@ class TestTrialFunnelEvents(SiteOnAMachine):
 		self.assertEqual(capture.call_args.args[0], "trial_requested")
 		self.assertEqual(capture.call_args.kwargs["team"], self.team.name)
 		self.assertEqual(capture.call_args.kwargs["properties"]["product"], "raven")
+
+	def test_a_trial_event_names_the_user_by_email_not_by_id(self):
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": f"funnel.{frappe.generate_hash(length=8)}@example.com",
+				"first_name": "Funnel",
+			}
+		).insert(ignore_permissions=True)
+		email = f"moved.{frappe.generate_hash(length=8)}@example.com"
+		frappe.db.set_value("User", user.name, "email", email)
+
+		with patch("central.signups.funnel.capture") as capture:
+			capture_trial_event("trial_claimed", self.team.name, "raven", user=user.name)
+			frappe.db.after_commit.run()
+
+		self.assertEqual(capture.call_args.kwargs["user"], email)
 
 	def test_a_trial_request_carries_how_the_team_first_found_us(self):
 		self.team.db_set(
