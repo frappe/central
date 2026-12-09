@@ -44,7 +44,8 @@ class PlanCategory(Document):
 
 	def validate_monthly_target(self):
 		"""A server bills by time, so a Fixed category of server plans cannot bill Monthly
-		(ADR 0031). Checked only when one of the three fields changes."""
+		(ADR 0031). A category saved before this check must still save when it changes none
+		of these fields."""
 		fields = ("billing_type", "billing_interval", "provision_target")
 		if not self.is_new() and not any(self.has_value_changed(field) for field in fields):
 			return

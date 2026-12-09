@@ -50,9 +50,9 @@ def compute_line_items(
 	period end). `Paused` and `Cancelled` rows close the prior segment and carry no rate. The
 	date of a mid-day plan change bills hourly; all other dates bill daily.
 
-	Single-cluster entry point — the dashboard forecast asks per cluster. The monthly
-	run bills a whole team at once and uses `team_line_items` instead, which reads the
-	team's subscriptions once rather than once per cluster.
+	Single-cluster entry point, for `generate.rate_subscription_period`. It bills only
+	subscriptions that have a cluster. The monthly run and the dashboard forecast use
+	`team_line_items`, which also bills a service plan that has no server.
 	"""
 	subscriptions = frappe.get_all(
 		"Subscription",
@@ -85,9 +85,9 @@ def team_line_items(team: str, period_start, period_end, explain: bool = False, 
 	read of its subscriptions, their server clusters and their changes.
 
 	The monthly run bills a team as one consolidated invoice, so it wants all the
-	team's lines together. Looping clusters and calling `compute_line_items` per cluster
-	re-reads the whole team once per cluster; this reads it once and tags each line with
-	its own subscription's cluster. The union of lines is identical either way.
+	team's lines together. It reads the team once and tags each line with its own
+	subscription's cluster. It also bills a service plan with no server, snapshot or
+	public IP when the plan's category is Fixed (ADR 0031). `compute_line_items` does not.
 	"""
 	subscriptions = frappe.get_all(
 		"Subscription",
@@ -95,7 +95,7 @@ def team_line_items(team: str, period_start, period_end, explain: bool = False, 
 		fields=["name", "plan", "server_id", "service_subject", "vm_snapshot", "public_ip_server"],
 	)
 	clusters = _subscription_clusters(subscriptions)
-	intervals = service_plans.fixed_intervals([s for s in subscriptions if s.name not in clusters])
+	intervals = service_plans.fixed_intervals(subscriptions)
 	changes_by_sub = _resolve_changes([s.name for s in subscriptions], changes)
 
 	bounds = _period_bounds(period_start, period_end)

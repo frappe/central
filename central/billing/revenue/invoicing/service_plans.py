@@ -1,13 +1,7 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
 """The fixed lines of a service plan that has a price and no server (ADR 0031).
-
-A team can subscribe to a service's own plan, such as an AI plan or a bundle. Its subscription
-has no server, snapshot or public IP, so it has no cluster. When the plan's category is Fixed,
-it still bills its price: by time when the category leaves `billing_interval` blank, Hourly or
-Daily, as a server's plan does, or once for the month when it says Monthly. A Metered category
-never gets a fixed line: its `locked_rate` is a unit rate, and it bills only through usage.
-"""
+`lines.team_line_items` calls it for each team."""
 
 from datetime import timedelta
 
@@ -20,9 +14,17 @@ MONTHLY = "Monthly"
 
 
 def fixed_intervals(subscriptions: list) -> dict[str, str]:
-	"""The category's `billing_interval` of each subscription whose plan is in a Fixed category,
-	by subscription. Subscriptions on a Metered category are left out."""
-	plans = {s.plan for s in subscriptions if s.plan}
+	"""The category's `billing_interval` of each service plan subscription whose plan is in a
+	Fixed category, by subscription. A subscription on a Metered category is left out. A
+	subscription with a server, snapshot or public IP is left out too, also when its cluster
+	is not known: it bills only in its cluster."""
+	subscriptions = [s for s in subscriptions if not _has_server_resource(s)]
+	interval_of = _fixed_plan_intervals({s.plan for s in subscriptions if s.plan})
+	return {s.name: interval_of[s.plan] for s in subscriptions if s.plan in interval_of}
+
+
+def _fixed_plan_intervals(plans: set) -> dict[str, str]:
+	"""The category's `billing_interval` of each plan among `plans` in a Fixed category."""
 	if not plans:
 		return {}
 	plan, category = frappe.qb.DocType("Plan"), frappe.qb.DocType("Plan Category")
@@ -34,8 +36,12 @@ def fixed_intervals(subscriptions: list) -> dict[str, str]:
 		.where(plan.name.isin(list(plans)) & (category.billing_type == "Fixed"))
 		.run(as_dict=True)
 	)
-	interval_of = {row.name: row.billing_interval or "" for row in rows}
-	return {s.name: interval_of[s.plan] for s in subscriptions if s.plan in interval_of}
+	return {row.name: row.billing_interval or "" for row in rows}
+
+
+def _has_server_resource(sub) -> bool:
+	"""True when the subscription bills a server, a snapshot or a public IP."""
+	return bool(sub.server_id or sub.vm_snapshot or sub.public_ip_server)
 
 
 def month_lines(sub, changes: list, bounds, explain: bool = False) -> list[dict]:
