@@ -82,7 +82,7 @@ def _confirm(method, actor: str) -> str:
 		return _move(method, "Active", actor, "mandate_resumed", "mandate resumed at the gateway")
 	if method.status != "Pending Validation" or not mandates.has_stored_setup_proof(method):
 		return "mandate_still_live"
-	method = mandates.activate_confirmed_mandate(method.name, actor=actor)
+	method = mandates.activate_confirmed_mandate(method, actor=actor)
 	return "mandate_confirmed" if method.status == "Active" else "mandate_still_pending"
 
 
