@@ -45,7 +45,7 @@ test('A failed invoice load offers a retry that works', async ({ page, playwrigh
 	const login = await ownerApi.post('/api/method/login', { form: { usr: owner.email, pwd: owner.password } })
 	expect(login.ok(), `login failed: ${login.status()}`).toBeTruthy()
 	const grant = await ownerApi.post('/api/method/central.api.teams.set_team_member_roles', {
-		form: { team: owner.team, user: member.email, roles: JSON.stringify([{ role: 'Billing' }]) },
+		form: { team: owner.team, user: member.user, roles: JSON.stringify([{ role: 'Billing' }]) },
 	})
 	expect(grant.ok(), `set_team_member_roles failed: ${grant.status()} ${await grant.text()}`).toBeTruthy()
 	await ownerApi.dispose()

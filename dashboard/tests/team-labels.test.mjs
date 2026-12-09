@@ -27,8 +27,12 @@ const { capabilityLabel, groupCapabilitiesByCategory } = loadModule(
 
 test('duplicate labels use distinct owners, including case and surrounding spaces', () => {
 	const rows = getTeamSwitcherRows([
-		{ name: 'team-a', label: 'Northwind', owner: 'design@example.com' },
-		{ name: 'team-b', label: ' northwind ', owner: 'platform@example.com' },
+		{ name: 'team-a', label: 'Northwind', owner_email: 'design@example.com' },
+		{
+			name: 'team-b',
+			label: ' northwind ',
+			owner_email: 'platform@example.com',
+		},
 	])
 	assert.equal(rows[0].detail, 'design@example.com')
 	assert.equal(rows[1].detail, 'platform@example.com')
@@ -36,10 +40,10 @@ test('duplicate labels use distinct owners, including case and surrounding space
 })
 
 test('duplicate labels with the same or missing owner use unique team IDs', () => {
-	for (const owner of ['support@example.com', null]) {
+	for (const owner_email of ['support@example.com', null]) {
 		const rows = getTeamSwitcherRows([
-			{ name: 'team-staging', label: 'Customer Services', owner },
-			{ name: 'team-production', label: 'Customer Services', owner },
+			{ name: 'team-staging', label: 'Customer Services', owner_email },
+			{ name: 'team-production', label: 'Customer Services', owner_email },
 		])
 		assert.equal(rows[0].detail, 'team-staging')
 		assert.equal(rows[1].detail, 'team-production')
@@ -48,7 +52,9 @@ test('duplicate labels with the same or missing owner use unique team IDs', () =
 
 test('a unique long name keeps its complete identity without an extra detail line', () => {
 	const label = "Prathamesh Kurunkar's Team"
-	const [row] = getTeamSwitcherRows([{ name: 'team-a', label, owner: null }])
+	const [row] = getTeamSwitcherRows([
+		{ name: 'team-a', label, owner_email: null },
+	])
 	assert.equal(row.identity, label)
 	assert.equal(row.detail, '')
 	assert.equal(getTeamSwitcherRows([]).length, 0)
