@@ -16,6 +16,7 @@ from central.billing.api.dashboard._shared import (
 	_missing_profile_fields,
 	_missing_profile_labels,
 	_profile_complete,
+	_resolve_member_team,
 	_resolve_team,
 	_team_clusters,
 	_team_currency,
@@ -28,7 +29,7 @@ from central.billing.doctype.billing_profile.billing_profile import (
 	PAYMENT_DAY_CHANGES_PER_CYCLE,
 )
 from central.billing.revenue import dunning, gst_status
-from central.iam import can, has_team_console_access, resolve_team, user_has_operator_bypass
+from central.iam import can
 
 # The one hold a customer clears; the others are Central's to fix.
 DETAILS_HOLD = "Billing Details"
@@ -446,11 +447,8 @@ def get_billing_standing(team: str | None = None) -> dict:
 	   because an overdue invoice stops every member adding spend. The operator bypass may too.
 	2. Anyone else is refused.
 	3. Amounts and the currency are given only to a user with `billing:view`."""
-	user = frappe.session.user
-	team = resolve_team(user, team)
-	if not (has_team_console_access(user, team) or user_has_operator_bypass(user)):
-		frappe.throw(_("You are not a member of this team."), frappe.PermissionError)
-	shows_amounts = can(user, team, authz.VIEW)
+	team = _resolve_member_team(team)
+	shows_amounts = can(frappe.session.user, team, authz.VIEW)
 	invoice = frappe.qb.DocType("Invoice")
 	held = (
 		(invoice.status == "Outstanding") & invoice.due_date.isnull() & (invoice.hold_reason == DETAILS_HOLD)
