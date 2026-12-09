@@ -331,6 +331,25 @@ def activate_proven_mandate(payment_method: str, payment: dict, actor: str):
 	return _activate_mandate(method, _adapter(method.gateway), payment, actor=actor)
 
 
+def activate_confirmed_mandate(payment_method: str, actor: str):
+	"""Activate a setup that waited for its bank, once its token can be charged. Central
+	checked the payment and the token it stores when it captured the ₹1, so the payment is
+	not read again: the hourly refund job can have refunded it since."""
+	from central.billing.payments import setup_expiry
+
+	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
+	if method.status != "Pending Validation" or not has_stored_setup_proof(method):
+		return method
+	reason = _reason_not_to_activate(method, method.gateway_method_id)
+	if reason:
+		return setup_expiry.expire_and_release(method.name, reason, actor=actor) or method
+
+	_make_active(method, actor)
+	mandate_refunds.queue_owed_refund(method)
+	method.reload()
+	return method
+
+
 def _reason_not_to_activate(method, token_id: str) -> str | None:
 	"""Why a proven setup must not become Active, or None. The browser confirm does not ask."""
 	if _has_live_method_on_token(method, token_id):
@@ -435,26 +454,37 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	state, reason = _read_token_state(method, adapter)
 	if state in ENDED_MANDATE_STATUSES:
 		return _refuse_mandate(method, TOKEN_REFUSED, reason or f"The gateway reported the token as {state}.")
+	# The payer's contact is known only now. A method activated later has no payment to read it from.
+	_fill_profile_contact(method.team, payment)
 	if state != MANDATE_CHARGEABLE:
 		# Only billing code changes a method; the caller checked billing:manage or is the system.
 		method.save(ignore_permissions=True)
 		return method
 
+	_make_active(method, actor)
+	mandate_refunds.queue_authorisation_refund(method, payment)
+	method.reload()
+	return method
+
+
+def _make_active(method, actor: str) -> None:
+	"""Activate the method on its stored token and put it in the team's charge order."""
 	transition(method, "Active", actor=actor)
 	method.validated_at = frappe.utils.now_datetime()
 	method.reauth_required = 0
+	# Only billing code changes a method; the caller checked billing:manage or is the system.
 	method.save(ignore_permissions=True)
 
 	# A re-authorised UPI mandate supersedes the old one; cards coexist as backups
 	# (the fallback list, #28), so only retire siblings for UPI mandates.
 	if method.method_type == MANDATE_METHOD:
 		_retire_superseded_mandates(method)
-	_fill_profile_contact(method.team, payment)
-
 	payments.densify_priorities(method.team)  # slot the new method into the fallback order
-	mandate_refunds.queue_authorisation_refund(method, payment)
-	method.reload()
-	return method
+
+
+def has_stored_setup_proof(method) -> bool:
+	"""True when the method stores the token and the ₹1 payment Central checked at capture."""
+	return bool(method.gateway_method_id and method.authorisation_payment_id)
 
 
 def _fill_profile_contact(team: str, payment: dict) -> None:

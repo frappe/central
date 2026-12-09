@@ -11,9 +11,15 @@ from central.billing.gateways.base import (
 	MANDATE_REVOKED,
 	MANDATE_WAITING,
 )
-from central.billing.payments import mandate_status, webhooks
+from central.billing.payments import mandate_refunds, mandate_status, setup_expiry, webhooks
 from central.billing.payments.decline import TOKEN_REFUSED
-from central.billing.tests.test_setup_expiry import TEAM, RazorpaySetupBase, hours_before_now, setup_payment
+from central.billing.tests.test_setup_expiry import (
+	NOW,
+	TEAM,
+	RazorpaySetupBase,
+	hours_before_now,
+	setup_payment,
+)
 from central.billing.tests.utils import complete_billing_profile
 
 
@@ -55,21 +61,51 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 			started=hours_before_now(3),
 		)
 
-	def test_a_setup_waits_for_the_bank_and_activates_on_its_confirmation(self):
+	def wait_for_the_bank(self, started) -> str:
+		"""A setup whose ₹1 was captured and then refunded by the hourly job, while its token
+		still waits for the bank."""
 		self.adapter.get_token_state.return_value = (MANDATE_WAITING, None)
-		setup = self.make_mandate_setup(started=hours_before_now(1))
-
+		setup = self.make_mandate_setup(started=started)
 		self.deliver("payment.captured", "payment", setup_payment())
 
-		method = frappe.get_doc("Payment Method", setup)
-		self.assertEqual(method.status, "Pending Validation")
-		self.assertEqual(method.gateway_method_id, "token_setup")
+		mandate_refunds.refund_owed_authorisation(setup)
+		self.adapter.get_payment.return_value = setup_payment(status="refunded", amount_refunded=100)
+		self.assertEqual(self.status(setup), "Pending Validation")
+		self.assertEqual(frappe.db.get_value("Payment Method", setup, "gateway_method_id"), "token_setup")
+		return setup
+
+	def assert_activated_once_refunded(self, setup: str):
+		self.assertEqual(self.status(setup), "Active")
+		self.assertTrue(frappe.db.get_value("Payment Method", setup, "validated_at"))
+		self.assertEqual(self.refunds, ["pay_setup"])
+
+	def test_a_setup_waits_for_the_bank_and_activates_on_its_confirmation(self):
+		setup = self.wait_for_the_bank(started=hours_before_now(1))
 
 		self.adapter.get_token_state.return_value = (MANDATE_CHARGEABLE, None)
 		out = self.deliver_token("confirmed")
 
 		self.assertEqual(out["result"], "mandate_confirmed")
-		self.assertEqual(self.status(setup), "Active")
+		self.assert_activated_once_refunded(setup)
+
+	def test_the_daily_check_activates_a_setup_whose_confirmation_was_missed(self):
+		setup = self.wait_for_the_bank(started=hours_before_now(1))
+		self.adapter.get_token_state.side_effect = lambda customer, token: (
+			(MANDATE_CHARGEABLE, None) if token == "token_setup" else (MANDATE_WAITING, None)
+		)
+
+		mandate_status.recheck_mandate_tokens()
+
+		self.assert_activated_once_refunded(setup)
+
+	def test_the_setup_expiry_job_activates_a_waiting_setup_from_its_token(self):
+		setup = self.wait_for_the_bank(started=hours_before_now(25))
+		self.adapter.get_token_state.return_value = (MANDATE_CHARGEABLE, None)
+
+		setup_expiry.expire_unfinished_setups(now=NOW)
+
+		self.assert_activated_once_refunded(setup)
+		self.adapter.read_finished_setup.assert_not_called()
 
 	def test_a_token_the_bank_rejects_fails_the_setup(self):
 		self.adapter.get_token_state.return_value = (MANDATE_REFUSED, "Rejected by bank")

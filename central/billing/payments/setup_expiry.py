@@ -78,11 +78,18 @@ def _expired_since(expired: list, release_before) -> list:
 def _settle_setup(name: str, release_before):
 	"""The setup, if it expired now. A Razorpay setup the gateway proves finished is
 	activated. A Stripe card the gateway saved is confirmed, card check included."""
+	from central.billing.payments import mandates
+
 	row = frappe.db.get_value(
-		"Payment Method", name, ["gateway", "setup_reference", "creation"], as_dict=True
+		"Payment Method",
+		name,
+		["gateway", "setup_reference", "creation", "gateway_method_id", "authorisation_payment_id"],
+		as_dict=True,
 	)
 	if release_before and row.creation <= release_before:
 		return expire_and_release(name, f"setup still unfinished after {SETUP_RELEASE_DAYS} days")
+	if mandates.has_stored_setup_proof(row):
+		return _settle_waiting_token(name)
 	saved = _read_setup(name, row)
 	if saved is None:
 		return None
@@ -117,6 +124,23 @@ def _confirm_saved_card(name: str) -> None:
 		payments.confirm_payment_method(name)
 	except (payments.CardNotSaved, GatewayError) as error:
 		frappe.logger("billing").warning(f"setup expiry skipped {name}: the card was not confirmed ({error})")
+
+
+def _settle_waiting_token(name: str):
+	"""The setup, if it expired now. A mandate that waits for its bank is settled from its
+	token, because the ₹1 that proved it can be refunded already. A token that cannot be read
+	now waits for the next run."""
+	from central.billing.payments import mandate_status
+
+	try:
+		mandate_status.recheck_token(name)
+	except GatewayError as error:
+		frappe.logger("billing").warning(
+			f"setup expiry skipped {name}: the token could not be read ({error})"
+		)
+		return None
+	method = frappe.get_doc("Payment Method", name)
+	return method if method.status == "Expired" else None
 
 
 def _activate_mandate(name: str, payment: dict):

@@ -75,17 +75,15 @@ def apply_mandate_status(payment_method: str, status: str, actor: str) -> str:
 
 
 def _confirm(method, actor: str) -> str:
-	"""Resume a paused method, or finish a setup that waited for its token."""
-	from central.billing.gateways.registry import get_adapter
+	"""Resume a paused method, or finish a setup that waited for its token. The setup is
+	activated from the payment and token checked at capture, never from the live payment."""
 	from central.billing.payments import mandates
 
 	if method.status == "Paused":
 		return _move(method, "Active", actor, "mandate_resumed", "mandate resumed at the gateway")
-	if method.status != "Pending Validation" or not method.authorisation_payment_id:
+	if method.status != "Pending Validation" or not mandates.has_stored_setup_proof(method):
 		return "mandate_still_live"
-	adapter = get_adapter(frappe.get_doc("Payment Gateway", method.gateway))
-	payment = adapter.get_payment(method.authorisation_payment_id)
-	method = mandates.activate_proven_mandate(method.name, payment, actor=actor)
+	method = mandates.activate_confirmed_mandate(method.name, actor=actor)
 	return "mandate_confirmed" if method.status == "Active" else "mandate_still_pending"
 
 
@@ -128,10 +126,12 @@ def recheck_mandate_tokens() -> list:
 		},
 		pluck="name",
 	)
-	return each_isolated("recheck_mandate_tokens", "Payment Method", names, _recheck_token)
+	return each_isolated("recheck_mandate_tokens", "Payment Method", names, recheck_token)
 
 
-def _recheck_token(payment_method: str) -> str:
+def recheck_token(payment_method: str) -> str:
+	"""Read the method's token at the gateway and follow its status. Raises GatewayError when
+	the token cannot be read now."""
 	from central.billing.gateways.registry import get_adapter
 
 	gateway, customer, token = frappe.db.get_value(
