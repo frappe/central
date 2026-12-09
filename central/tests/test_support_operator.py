@@ -106,8 +106,11 @@ class TestSupportOperator(IntegrationTestCase):
 		self._open_session()
 
 		self.assertEqual(
-			[(team["name"], team["is_read_only"]) for team in my_teams(view_as=self.team.name)],
-			[(self.team.name, True)],
+			[
+				(team["name"], team["is_read_only"], team["support_servers"])
+				for team in my_teams(view_as=self.team.name)
+			],
+			[(self.team.name, True, [])],
 		)
 		self.assertEqual([member["user"] for member in list_team_members(self.team.name)], [self.owner])
 		with self.assertRaises(frappe.PermissionError):

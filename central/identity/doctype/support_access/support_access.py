@@ -257,15 +257,14 @@ class SupportAccess(Document):
 		for user in approvers:
 			self.send_email(
 				user,
-				_("Support asks to sign in to {0}").format(self.site),
+				_("Support asks to open {0} and its server").format(self.site),
 				[
 					_(
-						"Frappe Cloud support asks to sign in to site {0} as Administrator, for ticket #{1}."
+						"Frappe Cloud support asks to sign in to site {0} as Administrator and to open its server, for ticket #{1}."
 					).format(self.site, self.ticket),
+					_("On that server, support can open every site, Pilot, and a root terminal."),
 					_("Reason: {0}").format(self.reason),
-					_(
-						"If you allow it, support can sign in for 7 days. You can revoke it from the same link."
-					),
+					_("If you allow it, this access lasts 7 days. You can revoke it from the same link."),
 				],
 				N_("Review request"),
 			)
@@ -273,11 +272,12 @@ class SupportAccess(Document):
 	def send_confirmation_email(self, user: str) -> None:
 		self.send_email(
 			user,
-			_("Support can sign in to {0}").format(self.site),
+			_("Support can open {0} and its server").format(self.site),
 			[
 				_(
-					"You allowed Frappe Cloud support to sign in to site {0} as Administrator, for ticket #{1}."
+					"You allowed Frappe Cloud support to sign in to site {0} as Administrator and to open its server, for ticket #{1}."
 				).format(self.site, self.ticket),
+				_("On that server, support can open every site, Pilot, and a root terminal."),
 				_("Access ends on {0}. Every sign in shows in your team's activity.").format(
 					frappe.format(self.access_allowed_till, {"fieldtype": "Datetime"})
 				),

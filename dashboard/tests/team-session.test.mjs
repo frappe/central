@@ -196,7 +196,15 @@ test('an operator opened from Desk sees the impersonated team for this tab only'
 })
 
 test('a support link opens a support session for a team that is not listed yet', async () => {
-	for (const isRefused of [false, true]) {
+	for (const [search, isRefused, reason] of [
+		['?view_as=team-c&ticket=84692', false, 'Investigating ticket 84692'],
+		[
+			'?view_as=team-c&ticket=84692%3Cb%3E',
+			false,
+			'Opened from a support link',
+		],
+		['?view_as=team-c', true, 'Opened from a support link'],
+	]) {
 		const requests = []
 		const tabStorage = new Map()
 		const { navigations } = startSession(
@@ -204,7 +212,7 @@ test('a support link opens a support session for a team that is not listed yet',
 			new Map(),
 			false,
 			{
-				search: '?view_as=team-c',
+				search,
 				tabStorage,
 				request: async (options) => {
 					requests.push(options)
@@ -219,7 +227,7 @@ test('a support link opens a support session for a team that is not listed yet',
 			{ ...requests[0].params },
 			{
 				team: 'team-c',
-				reason: 'Opened from a support link',
+				reason,
 				notify_owner: 0,
 			},
 		)

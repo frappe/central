@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import re
+from urllib.parse import urlencode
 
 import frappe
 from frappe import _
@@ -382,9 +383,15 @@ def central_links(team: str, server: dict | None, site: dict | None) -> str:
 		links.append(f'<a href="{base}/app/virtual-machine/{name}">Server</a>')
 	if site:
 		links.append(f'<a href="{base}/app/site/{html.escape(site["name"], quote=True)}">Site</a>')
-	links.append(f'<a href="{base}/dashboard/servers?view_as={html.escape(team, quote=True)}">Console</a>')
 
 	return f"Open in Central: {' · '.join(links)}<br>"
+
+
+def add_console_note(ticket: str, team: str) -> None:
+	"""Background job: an agent note on a new ticket with the console link that names the ticket,
+	so a support session opened from it records the ticket in its reason."""
+	link = console_url("/servers?" + urlencode({"view_as": team, "ticket": ticket}))
+	HelpdeskClient.from_settings().add_ticket_comment(ticket, f"Open in the console: {link}")
 
 
 def describe_server(server: dict | None) -> list[tuple[str, str]]:
