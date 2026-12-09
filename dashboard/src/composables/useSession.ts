@@ -55,9 +55,19 @@ function readLinkedTeam(): string | null {
 	return team
 }
 
+function readLinkedTicket(): string | null {
+	const url = new URL(window.location.href)
+	const ticket = url.searchParams.get('ticket')
+	if (ticket === null) return null
+	url.searchParams.delete('ticket')
+	window.history.replaceState(window.history.state, '', url)
+	return /^\d+$/.test(ticket) ? ticket : null
+}
+
 const isImpersonationLinked = new URL(window.location.href).searchParams.has(
 	'view_as',
 )
+const linkedTicket = readLinkedTicket()
 const impersonatedTeam = readImpersonatedTeam()
 const linkedTeam = readLinkedTeam()
 const activeTeam = ref<string | null>(
@@ -130,7 +140,13 @@ async function openSupportSession(team: string): Promise<void> {
 		await frappeRequest({
 			url: methodV1(API.impersonateTeamOwner),
 			method: 'POST',
-			params: { team, reason: 'Opened from a support link', notify_owner: 0 },
+			params: {
+				team,
+				reason: linkedTicket
+					? `Investigating ticket ${linkedTicket}`
+					: 'Opened from a support link',
+				notify_owner: 0,
+			},
 		})
 	} catch {
 		clearImpersonation()

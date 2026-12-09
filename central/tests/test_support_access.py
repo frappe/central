@@ -7,6 +7,7 @@ from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
+from central.api.identity import my_teams
 from central.api.support import answer_site_access, record_site_access_consent, request_site_access
 from central.iam import can, clear_grants_cache
 from central.identity.doctype.support_access.support_access import (
@@ -14,6 +15,7 @@ from central.identity.doctype.support_access.support_access import (
 	add_helpdesk_note,
 	expire_support_access,
 )
+from central.identity.doctype.support_session.support_session import SupportSession
 from central.tests.test_iam import ensure_user
 from central.tests.test_support_operator import ensure_support_operator
 from central.tests.utils import ensure_atlas_instance, set_helpdesk_caller
@@ -245,10 +247,16 @@ class TestSupportAccess(IntegrationTestCase):
 			.insert()
 			.name
 		)
+		other_support = ensure_support_operator("access.other.support@example.test")
 		frappe.set_user(self.support)
 		access = frappe.get_doc("Support Access", record_site_access_consent(self.ticket)["name"])
+		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
 
+		session = SupportSession.start(self.team.name, "Investigating ticket 1", notify_owner=False)
 		self.assertTrue(can(self.support, self.team.name, "server:console", server=server))
+		[team] = [team for team in my_teams(view_as=self.team.name) if team["name"] == self.team.name]
+		self.assertEqual([row.name for row in team["support_servers"]], [server])
+		self.assertFalse(can(other_support, self.team.name, "server:console", server=server))
 		self.assertFalse(can(self.support, self.team.name, "server:console", server=other_server))
 		self.assertFalse(can(self.support, self.team.name, "server:console"))
 		self.assertFalse(can(self.outsider, self.team.name, "server:console", server=server))
@@ -259,6 +267,10 @@ class TestSupportAccess(IntegrationTestCase):
 		self.assertFalse(can(self.support, self.team.name, "server:console", server=other_server))
 		frappe.db.set_value("Site", self.site.name, "server", server)
 
+		session.end()
+		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
+
+		SupportSession.start(self.team.name, "Investigating ticket 1", notify_owner=False)
 		access.revoke()
 		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
 
