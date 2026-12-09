@@ -3588,7 +3588,7 @@
    "workbook": "billing"
   },
   "billing-capacity-by-resource": {
-   "chart_type": "Row",
+   "chart_type": "Bar",
    "config": {
     "filters": {
      "filters": [],
@@ -3611,9 +3611,9 @@
     },
     "x_axis": {
      "dimension": {
-      "column_name": "machine_resource",
+      "column_name": "resource",
       "data_type": "String",
-      "dimension_name": "Machine and resource"
+      "dimension_name": "Resource"
      }
     },
     "y_axis": {
@@ -3625,7 +3625,7 @@
         "data_type": "Decimal",
         "measure_name": "Used"
        },
-       "type": "row"
+       "type": "bar"
       },
       {
        "measure": {
@@ -3634,7 +3634,7 @@
         "data_type": "Decimal",
         "measure_name": "Sold, not used"
        },
-       "type": "row"
+       "type": "bar"
       },
       {
        "measure": {
@@ -3643,7 +3643,7 @@
         "data_type": "Decimal",
         "measure_name": "Available"
        },
-       "type": "row"
+       "type": "bar"
       }
      ],
      "stack": true
@@ -3651,11 +3651,54 @@
    },
    "description": null,
    "folder": null,
-   "info": "Today, for all active machines together and for each machine, as a share of what can be sold. Used and sold, not used together are what servers hold. A bar above 100% is sold beyond the machine: CPU is shared, so it can be. Disk use is not measured, so disk shows sold and available only.",
+   "info": "Today, for all active machines together, as a share of what can be sold. Used and sold, not used together are what servers hold. CPU is shared, so it can be sold above 100%. Disk use is not measured, so disk shows sold and available only.",
    "name": "billing-capacity-by-resource",
    "query": "billing-capacity-by-resource-query",
    "sort_order": 185,
-   "title": "Capacity: used, sold and available",
+   "title": "All machines: used, sold and available",
+   "workbook": "billing"
+  },
+  "billing-capacity-per-machine": {
+   "chart_type": "Heatmap",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "x_column": {
+     "column_name": "measure",
+     "data_type": "String",
+     "dimension_name": "Measure"
+    },
+    "y_column": {
+     "column_name": "machine",
+     "data_type": "String",
+     "dimension_name": "Machine"
+    },
+    "value_column": {
+     "aggregation": "sum",
+     "column_name": "share",
+     "data_type": "Decimal",
+     "measure_name": "Share"
+    },
+    "show_values": true,
+    "palette": "sequential",
+    "min": 0,
+    "max": 100,
+    "number_formats": {
+     "Share": {
+      "decimals": 0,
+      "suffix": "%"
+     }
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Today, the share of each machine's sellable CPU, memory and disk that servers hold (sold) and really use (used). A darker cell is fuller; 100% and above is the darkest. CPU is shared, so it can be sold above 100%. An empty cell has no figure: disk use is not measured, and a machine with no disk size on its record has no disk share.",
+   "name": "billing-capacity-per-machine",
+   "query": "billing-capacity-per-machine-query",
+   "sort_order": 186,
+   "title": "Each machine: how full it is",
    "workbook": "billing"
   }
  },
@@ -4611,8 +4654,19 @@
       "i": "billing-capacity-by-resource",
       "x": 0,
       "y": 26,
-      "w": 20,
-      "h": 24
+      "w": 8,
+      "h": 16
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-capacity-per-machine",
+     "layout": {
+      "i": "billing-capacity-per-machine",
+      "x": 8,
+      "y": 26,
+      "w": 12,
+      "h": 16
      }
     },
     {
@@ -4621,7 +4675,7 @@
      "layout": {
       "i": "heading-2",
       "x": 0,
-      "y": 50,
+      "y": 42,
       "w": 20,
       "h": 2
      }
@@ -4632,7 +4686,7 @@
      "layout": {
       "i": "billing-who-uses-our-servers",
       "x": 0,
-      "y": 52,
+      "y": 44,
       "w": 10,
       "h": 10
      }
@@ -4643,7 +4697,7 @@
      "layout": {
       "i": "billing-where-the-bare-metal-bill-goes",
       "x": 10,
-      "y": 52,
+      "y": 44,
       "w": 10,
       "h": 10
      }
@@ -4654,7 +4708,7 @@
      "layout": {
       "i": "billing-each-region-yield",
       "x": 0,
-      "y": 62,
+      "y": 54,
       "w": 20,
       "h": 10
      }
@@ -4677,7 +4731,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-09 22:34:58.000000",
+ "modified": "2026-12-09 22:40:14.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -5437,12 +5491,30 @@
    "operations": [
     {
      "data_source": "Site DB",
-     "raw_sql": "WITH today AS (\n  SELECT d.*\n  FROM `tabMetal Server Day` d\n  JOIN (\n    SELECT metal_server, MAX(day) AS day FROM `tabMetal Server Day` GROUP BY metal_server\n  ) latest ON latest.metal_server = d.metal_server AND latest.day = d.day\n  JOIN `tabMetal Server` m ON m.name = d.metal_server AND m.status = 'Active'\n),\nmachines AS (\n  SELECT 'All machines' AS machine, SUM(sellable_vcpus) AS sellable_vcpus, SUM(allocated_vcpus) AS allocated_vcpus,\n    SUM(IF(has_usage, used_vcpus, 0)) AS used_vcpus, SUM(sellable_memory_gib) AS sellable_memory_gib,\n    SUM(allocated_memory_gib) AS allocated_memory_gib, SUM(IF(has_usage, used_memory_gib, 0)) AS used_memory_gib,\n    SUM(sellable_disk_gib) AS sellable_disk_gib, SUM(allocated_disk_gib) AS allocated_disk_gib\n  FROM today\n  UNION ALL\n  SELECT metal_server, sellable_vcpus, allocated_vcpus, IF(has_usage, used_vcpus, 0), sellable_memory_gib,\n    allocated_memory_gib, IF(has_usage, used_memory_gib, 0), sellable_disk_gib, allocated_disk_gib\n  FROM today\n),\nresources AS (\n  SELECT machine, 'CPU' AS resource, sellable_vcpus AS sellable, allocated_vcpus AS sold, used_vcpus AS used FROM machines\n  UNION ALL SELECT machine, 'Memory', sellable_memory_gib, allocated_memory_gib, used_memory_gib FROM machines\n  UNION ALL SELECT machine, 'Disk', sellable_disk_gib, allocated_disk_gib, 0 FROM machines\n)\nSELECT CONCAT(machine, ' · ', resource) AS machine_resource, machine, resource,\n  100 * LEAST(used, sold) / NULLIF(sellable, 0) AS used,\n  100 * (sold - LEAST(used, sold)) / NULLIF(sellable, 0) AS sold_not_used,\n  100 * GREATEST(sellable - sold, 0) / NULLIF(sellable, 0) AS available\nFROM resources\nORDER BY machine = 'All machines' DESC, machine, FIELD(resource, 'CPU', 'Memory', 'Disk')\n",
+     "raw_sql": "WITH today AS (\n  SELECT d.*\n  FROM `tabMetal Server Day` d\n  JOIN (\n    SELECT metal_server, MAX(day) AS day FROM `tabMetal Server Day` GROUP BY metal_server\n  ) latest ON latest.metal_server = d.metal_server AND latest.day = d.day\n  JOIN `tabMetal Server` m ON m.name = d.metal_server AND m.status = 'Active'\n),\ntotals AS (\n  SELECT 'CPU' AS resource, SUM(sellable_vcpus) AS sellable, SUM(allocated_vcpus) AS sold,\n    SUM(IF(has_usage, used_vcpus, 0)) AS used FROM today\n  UNION ALL\n  SELECT 'Memory', SUM(sellable_memory_gib), SUM(allocated_memory_gib), SUM(IF(has_usage, used_memory_gib, 0)) FROM today\n  UNION ALL\n  SELECT 'Disk', SUM(sellable_disk_gib), SUM(allocated_disk_gib), 0 FROM today\n)\nSELECT resource,\n  100 * LEAST(used, sold) / NULLIF(sellable, 0) AS used,\n  100 * (sold - LEAST(used, sold)) / NULLIF(sellable, 0) AS sold_not_used,\n  100 * GREATEST(sellable - sold, 0) / NULLIF(sellable, 0) AS available\nFROM totals\n",
      "type": "sql"
     }
    ],
    "sort_order": 51,
    "title": "Capacity by resource",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-capacity-per-machine-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-capacity-per-machine-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH today AS (\n  SELECT d.*\n  FROM `tabMetal Server Day` d\n  JOIN (\n    SELECT metal_server, MAX(day) AS day FROM `tabMetal Server Day` GROUP BY metal_server\n  ) latest ON latest.metal_server = d.metal_server AND latest.day = d.day\n  JOIN `tabMetal Server` m ON m.name = d.metal_server AND m.status = 'Active'\n)\nSELECT metal_server AS machine, 'CPU sold' AS measure, 100 * allocated_vcpus / NULLIF(sellable_vcpus, 0) AS share FROM today\nUNION ALL\nSELECT metal_server, 'CPU used', IF(has_usage, 100 * used_vcpus / NULLIF(sellable_vcpus, 0), NULL) FROM today\nUNION ALL\nSELECT metal_server, 'Memory sold', 100 * allocated_memory_gib / NULLIF(sellable_memory_gib, 0) FROM today\nUNION ALL\nSELECT metal_server, 'Memory used', IF(has_usage, 100 * used_memory_gib / NULLIF(sellable_memory_gib, 0), NULL) FROM today\nUNION ALL\nSELECT metal_server, 'Disk sold', 100 * allocated_disk_gib / NULLIF(sellable_disk_gib, 0) FROM today\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 52,
+   "title": "Capacity per machine",
    "use_live_connection": 1,
    "workbook": "billing"
   }
