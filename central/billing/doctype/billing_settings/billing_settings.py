@@ -13,6 +13,7 @@ that module carries the fallback for a knob nobody has configured yet.
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import get_user_display_id
 
 from central.billing.platform import kinds
 from central.billing.settings import GATEWAY_MINIMUM_CHARGES
@@ -66,7 +67,7 @@ class BillingSettings(Document):
 			"doctype": self.doctype,
 			"subject": self.name,
 			"team": None,
-			"detail": f"Test alert sent by {frappe.session.user}",
+			"detail": f"Test alert sent by {get_user_display_id()}",
 		}
 		return notify_operators("Billing test alert", [alert])
 
