@@ -126,6 +126,7 @@ class TestMailTenantLifecycle(MailTestCase):
 				"title": f"Mail {self.suffix}",
 				"contact_email": self.owner,
 				"mail_region": "bom",
+				"client_type": "Frappe Cloud",
 			},
 		)
 		tenant = self.tenant(name)

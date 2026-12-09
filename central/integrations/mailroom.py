@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 API_PATH = "/api/v2/method/mailroom.api."
 TIMEOUT_SECONDS = (5, 60)
 NOT_FOUND = "DoesNotExistError"
+CLIENT_TYPE = "Frappe Cloud"  # what Mailroom records as the client of a tenant
 # Mailroom names a method's verb by its first word. Every other method is a POST.
 VERBS = {
 	"list": "GET",
@@ -100,6 +101,7 @@ class MailroomControlClient(MailroomAPI):
 			title=title,
 			contact_email=contact_email,
 			mail_region=mail_region,
+			client_type=CLIENT_TYPE,
 		)
 
 	def get_tenant_id(self, reference: str) -> str | None:

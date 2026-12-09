@@ -260,7 +260,7 @@ Central uses two credentials, with two clients in `central/integrations/mailroom
 | Call | When Central makes it |
 |---|---|
 | `client.list_mail_regions` | When a Team opens the Mail page or turns mail on. The answer is the list of mail regions that the console offers: each mail region with an enabled, active cluster. Central keeps the answer for 10 minutes. |
-| `client.tenants.create_tenant` | When a Team turns mail on in a mail region, and on each retry of a setup that did not finish. The `reference` is the name of the Team Mail Tenant, so a repeat returns the same tenant with a new secret. Central sends no `limits`, so Mailroom gives the tenant the limits of a new tenant and raises them as the tenant ages. |
+| `client.tenants.create_tenant` | When a Team turns mail on in a mail region, and on each retry of a setup that did not finish. The `reference` is the name of the Team Mail Tenant, so a repeat returns the same tenant with a new secret. Central sends no `limits`, so Mailroom gives the tenant the limits of a new tenant and raises them as the tenant ages. Central sends the `client_type` `Frappe Cloud`, which Mailroom's operators see on the tenant. |
 | `client.tenants.suspend_tenant`, `resume_tenant` | When an operator suspends or resumes the Team, or uses the Desk action on one tenant. |
 | `client.tenants.archive_tenant` | When a Team turns mail off, with `delete_data`. Mailroom then deletes the data of the tenant. |
 | `client.tenants.get_tenant` | Before Central closes a Pending record, with the record name as the `reference`. A setup call that got no answer can leave a tenant at Mailroom, and Central archives that tenant too. |
