@@ -10,7 +10,7 @@ This page shows how to create a server from an image. To create a server from a 
 ## Before you begin
 
 - You need the **Owner**, **Admin**, or **Developer** role.
-- Your team needs a payment method. If it has none, the page shows **Add a payment method to create servers**. See [Payment methods](/billing/payment-methods).
+- Your team needs a payment method. If it has none, the summary shows **No payment method** above **Create server**. Click **Add** there, or click **Create server** and the payment dialog opens. See [Payment methods](/billing/payment-methods).
 - Add your public key in **Settings > SSH keys** if you want to sign in with SSH. You can also add a key on this page. See [Connect with SSH](/servers/access).
 
 ## Steps

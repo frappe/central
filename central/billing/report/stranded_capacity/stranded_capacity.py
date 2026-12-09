@@ -53,7 +53,7 @@ def _key(resource: str) -> str:
 
 def _message(fleet: Fleet, rates: dict) -> str:
 	text = _(
-		"Stranded capacity is what cannot be sold once the binding resource is full, at today's server mix. It is priced at the component rate card per month."
+		"Stranded capacity is what cannot be sold once the binding resource is full, at today's server mix. It is priced at the component rate card per month. The resource a machine runs out of first strands nothing, so it has no bar for that machine."
 	)
 	if not any(rates.values()):
 		text += " " + _("The component rate card has no INR rates, so stranded revenue reads 0.")
@@ -65,16 +65,21 @@ def _message(fleet: Fleet, rates: dict) -> str:
 
 
 def _chart(rows: list[dict]) -> dict | None:
+	"""Stranded share per machine and resource. A resource that strands nothing anywhere has no bar."""
 	if not rows:
 		return None
+	datasets = [
+		{"name": name, "values": [row[f"{key}_stranded_percent"] for row in rows]}
+		for key, name in (
+			("vcpu", _("vCPU stranded %")),
+			("memory", _("Memory stranded %")),
+			("disk", _("Disk stranded %")),
+		)
+	]
 	return {
 		"data": {
 			"labels": [row["metal_server"] for row in rows],
-			"datasets": [
-				{"name": _("vCPU stranded %"), "values": [row["vcpu_stranded_percent"] for row in rows]},
-				{"name": _("Memory stranded %"), "values": [row["memory_stranded_percent"] for row in rows]},
-				{"name": _("Disk stranded %"), "values": [row["disk_stranded_percent"] for row in rows]},
-			],
+			"datasets": [dataset for dataset in datasets if any(dataset["values"])],
 		},
 		"type": "bar",
 	}

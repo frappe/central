@@ -130,10 +130,24 @@ class TestCapacityReports(BillingTestCase):
 	def test_the_most_allocated_resource_binds_and_strands_the_rest(self):
 		frappe.db.set_value("Virtual Machine", "ue-paid", "memory_megabytes", 0)
 		with no_telemetry():
-			_, rows, *_ = stranded_capacity.execute({"region": REGION})
+			_, rows, _message, chart, _summary = stranded_capacity.execute({"region": REGION})
 
 		self.assertEqual(rows[0]["binding"], "vCPU")
 		self.assertEqual(rows[0]["memory_stranded_percent"], 100)
+		# The binding resource strands nothing, so the chart leaves it out.
+		self.assertNotIn("vCPU stranded %", [dataset["name"] for dataset in chart["data"]["datasets"]])
+
+	def test_the_machine_chart_shows_the_resource_asked_for(self):
+		filters = {"region": REGION, "group_by": "Machine", "chart_resource": "Memory (GiB)"}
+		with no_telemetry():
+			chart = metal_capacity.execute(filters)[3]
+
+		self.assertEqual(chart["title"], "Memory (GiB)")
+		self.assertEqual(chart["data"]["labels"], ["ue-metal-1"])
+		# Without telemetry there is no use to draw.
+		self.assertEqual(
+			[dataset["name"] for dataset in chart["data"]["datasets"]], ["Allocated", "Remaining"]
+		)
 
 	def test_a_plan_fits_until_its_scarcest_resource_runs_out(self):
 		with no_telemetry():

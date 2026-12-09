@@ -238,6 +238,8 @@ def _create_payload(request) -> dict:
 		"sleep_after_idle_seconds": idle_shutdown_seconds(request),
 		"metadata": {"central_action_id": request.name},
 	}
+	if payload["sleep_after_idle_seconds"]:
+		payload.update(settings.get_trial_sleep_offload(configuration.memory_mib, configuration.disk_mib))
 	if configuration.has_public_ipv4:
 		payload["public_ipv4"] = "auto"
 	if configuration.has_public_ipv6:

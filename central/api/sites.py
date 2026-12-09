@@ -1,4 +1,5 @@
 import json
+import re
 
 import frappe
 from frappe import _
@@ -31,6 +32,10 @@ from central.signups.journey import ACTION_FIELDS, SetupJourney
 from central.utils.guards import require_capability
 
 BACKUP_CHUNK_BYTES = 1024 * 1024
+SINGLE_BYTE_RANGE = re.compile(r"bytes=(\d+-\d*|-\d+)")
+# A browser resumes a download only from a response with a validator, and sends it back as If-Range.
+RESUME_REQUEST_HEADERS = ("Range", "If-Range")
+RESUME_RESPONSE_HEADERS = ("Content-Length", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified")
 
 
 @frappe.whitelist(methods=["GET"])
@@ -300,7 +305,16 @@ def download_trial_site_backup(name: str, timestamp: str, file_id: str) -> Respo
 	the config that a restore needs: only the encryption keys. Gated on `server:snapshot`."""
 	from central.signups.trial import Trial, get_encryption_keys
 
-	file, upstream = Trial(authorized_site(name, "server:snapshot")).open_backup_file(timestamp, file_id)
+	resume = {
+		header: value for header in RESUME_REQUEST_HEADERS if (value := frappe.get_request_header(header))
+	}
+	# One plain byte range is all a browser sends to resume. Anything else gets the whole file.
+	if not SINGLE_BYTE_RANGE.fullmatch(resume.get("Range", "")):
+		resume = {}
+
+	file, upstream = Trial(authorized_site(name, "server:snapshot")).open_backup_file(
+		timestamp, file_id, resume
+	)
 	headers = {"Content-Disposition": f'attachment; filename="{secure_filename(file_id)}"'}
 	if file["kind"] == "site_config":
 		with upstream:
@@ -309,12 +323,16 @@ def download_trial_site_backup(name: str, timestamp: str, file_id: str) -> Respo
 
 	response = Response(
 		upstream.iter_content(BACKUP_CHUNK_BYTES),
+		status=upstream.status_code,
 		content_type="application/octet-stream",
 		headers=headers,
 		direct_passthrough=True,
 	)
-	if length := upstream.headers.get("Content-Length"):
-		response.headers["Content-Length"] = length
+	for header in RESUME_RESPONSE_HEADERS:
+		if value := upstream.headers.get(header):
+			response.headers[header] = value
+	# nginx keeps at most 1 GB of a buffered response, so a large file streams through unbuffered.
+	response.headers["X-Accel-Buffering"] = "no"
 	response.call_on_close(upstream.close)
 	return response
 

@@ -310,6 +310,7 @@ scheduler_events = {
 		"45 23 * * *": [
 			"central.billing.doctype.billing_month_snapshot.billing_month_snapshot.record_snapshots",
 			"central.billing.doctype.customer_month.customer_month.record_customer_months",
+			"central.billing.doctype.metal_server_day.metal_server_day.record_metal_server_days",
 		],
 		"*/5 * * * *": [
 			# Credit a recent top-up whose callback and webhook are late.
@@ -369,6 +370,7 @@ scheduler_events = {
 		"central.billing.payments.webhooks.retry_failed_webhooks",
 		"central.billing.payments.setup_expiry.expire_unfinished_setups",
 		"central.billing.payments.setup_expiry.retry_unfinished_releases",
+		"central.billing.payments.mandate_refunds.refund_owed_authorisations",
 		"central.billing.platform.alerts.run_operator_alerts",
 		"central.signups.alerts.alert_failed_signups",
 		"central.notification.digest.send_due_digests",
@@ -403,6 +405,9 @@ billing_segment_subjects = {
 
 # Testing
 # -------
+
+# Frappe v17 gives new users a random ID. The tests still create users by email and use it as the ID.
+email_as_user_id_in_tests = True
 
 # Tests run on a fresh site (patches skipped), so seed the taxonomy masters the test
 # fixtures depend on — and apply the money constraints — before the suite runs.

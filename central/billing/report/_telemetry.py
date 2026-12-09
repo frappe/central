@@ -21,13 +21,13 @@ SERVER_METRICS = (
 	"system_network_transmit_bytes_per_second",
 	"system_network_receive_bytes_per_second",
 )
-HOST_METRICS = (
-	"system_cpu_usage_percent",
-	"system_memory_used_bytes",
+# A host reports CPU as seconds per mode since boot, and memory as total and available.
+HOST_ALLOCATION_METRICS = (
 	"metal_vm_allocated_cpu_millicores",
 	"metal_vm_allocated_memory_bytes",
 	"metal_vm_allocated_disk_bytes",
 )
+CPU_IDLE_MODES = ("idle", "iowait")
 
 
 class Telemetry:
@@ -121,16 +121,39 @@ GROUP BY resource_id
 
 
 def _host_sql(ids: list[str]) -> str:
+	"""CPU busy share and memory used over the last day, and Atlas's latest allocation, per host.
+
+	CPU is the growth of the busy modes' seconds against all modes' seconds in the day."""
+	hosts = _in_list(ids)
 	return f"""
-SELECT resource_id,
-  avgIf(value, metric = 'system_cpu_usage_percent'),
-  avgIf(value, metric = 'system_memory_used_bytes') / {GIB},
-  argMaxIf(value, ts, metric = 'metal_vm_allocated_cpu_millicores') / 1000,
-  argMaxIf(value, ts, metric = 'metal_vm_allocated_memory_bytes') / {GIB},
-  argMaxIf(value, ts, metric = 'metal_vm_allocated_disk_bytes') / {GIB}
-FROM samples
-WHERE ts >= now() - INTERVAL 1 DAY
-  AND metric IN ({_in_list(list(HOST_METRICS))})
-  AND resource_id IN ({_in_list(ids)})
-GROUP BY resource_id
+WITH modes AS (
+  SELECT resource_id, labels['mode'] AS mode, max(value) - min(value) AS seconds
+  FROM samples
+  WHERE ts >= now() - INTERVAL 1 DAY
+    AND metric = 'system_cpu_seconds_total' AND labels['cpu'] = 'all'
+    AND resource_id IN ({hosts})
+  GROUP BY resource_id, mode
+),
+cpu AS (
+  SELECT resource_id,
+    100 * sumIf(seconds, mode NOT IN ({_in_list(list(CPU_IDLE_MODES))})) / nullIf(sum(seconds), 0) AS busy
+  FROM modes
+  GROUP BY resource_id
+),
+host AS (
+  SELECT resource_id,
+    avgIf(value, metric = 'system_memory_total_bytes') - avgIf(value, metric = 'system_memory_available_bytes') AS memory_used,
+    argMaxIf(value, ts, metric = 'metal_vm_allocated_cpu_millicores') / 1000 AS allocated_vcpus,
+    argMaxIf(value, ts, metric = 'metal_vm_allocated_memory_bytes') / {GIB} AS allocated_memory_gib,
+    argMaxIf(value, ts, metric = 'metal_vm_allocated_disk_bytes') / {GIB} AS allocated_disk_gib
+  FROM samples
+  WHERE ts >= now() - INTERVAL 1 DAY
+    AND metric IN ({_in_list(["system_memory_total_bytes", "system_memory_available_bytes", *HOST_ALLOCATION_METRICS])})
+    AND resource_id IN ({hosts})
+  GROUP BY resource_id
+)
+SELECT host.resource_id, cpu.busy, host.memory_used / {GIB},
+  host.allocated_vcpus, host.allocated_memory_gib, host.allocated_disk_gib
+FROM host
+LEFT JOIN cpu ON cpu.resource_id = host.resource_id
 """

@@ -26,6 +26,8 @@ class CentralSettings(Document):
 		affiliate_cookie_days: DF.Int
 		articles_enabled: DF.Check
 		block_disposable_emails: DF.Check
+		blocked_email_domains: DF.SmallText | None
+		blocked_mail_servers: DF.SmallText | None
 		central_id: DF.Int
 		common_site_config: DF.JSON | None
 		disk_iops: DF.Int
@@ -64,8 +66,10 @@ class CentralSettings(Document):
 		signup_image_minimum_age_minutes: DF.Int
 		support_ticket_url: DF.Data | None
 		trial_baseline_cpu_millicores: DF.Int
+		trial_coma_after_idle_minutes: DF.Int
 		trial_cpu_window_minutes: DF.Int
 		trial_days: DF.Int
+		trial_deep_sleep_after_idle_minutes: DF.Int
 		trial_deletion_days: DF.Int
 		trial_idle_shutdown_minutes: DF.Int
 		trial_notice_days: DF.Int
@@ -76,6 +80,7 @@ class CentralSettings(Document):
 	def validate(self) -> None:
 		self.validate_limits()
 		self.validate_trial_cpu_window()
+		self.validate_trial_sleep_times()
 		self.validate_common_site_config()
 
 	def on_update(self) -> None:
@@ -105,6 +110,28 @@ class CentralSettings(Document):
 		"""Atlas refuses a burstable server with a window outside 1 to 1440 minutes, which would fail every trial signup."""
 		if self.trial_baseline_cpu_millicores and not 1 <= self.trial_cpu_window_minutes <= 1440:
 			frappe.throw(_("Trial CPU Window must be from 1 to 1440 minutes."))
+
+	def validate_trial_sleep_times(self) -> None:
+		"""Each offload starts from the last request, so a shorter delay than the step before it
+		would offload a server the moment it sleeps. Atlas also refuses coma without a shorter deep sleep."""
+		deep_sleep, coma = self.trial_deep_sleep_after_idle_minutes, self.trial_coma_after_idle_minutes
+		if deep_sleep and not 0 < self.trial_idle_shutdown_minutes < deep_sleep:
+			frappe.throw(_("Trial Deep Sleep After Idle must be longer than Trial Idle Shutdown."))
+		if coma and not 0 < deep_sleep < coma:
+			frappe.throw(_("Trial Coma After Idle must be longer than Trial Deep Sleep After Idle."))
+
+	def get_trial_sleep_offload(self, memory_mib: int, disk_mib: int) -> dict[str, int]:
+		"""The deep sleep and coma delays of a new trial server, in seconds. Empty when they are
+		off or the server is larger than Atlas allows for them."""
+		from central.integrations.servers import is_offload_allowed
+
+		if not self.trial_deep_sleep_after_idle_minutes or not is_offload_allowed(memory_mib, disk_mib):
+			return {}
+
+		return {
+			"deep_sleep_after_idle_seconds": self.trial_deep_sleep_after_idle_minutes * 60,
+			"coma_after_idle_seconds": self.trial_coma_after_idle_minutes * 60,
+		}
 
 	def get_trial_cpu_burst(self, cpu_millicores: int) -> dict[str, bool | int]:
 		"""The CPU burst of a new free trial server, so its region places it by the baseline

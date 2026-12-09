@@ -185,29 +185,52 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 			self.assertEqual(adapter.prepare_charge(invoice, "x" * 64), "order_new")
 		self.assertLessEqual(len(c.order.create.call_args.args[0]["receipt"]), 40)
 
-	def test_a_refund_is_sent_with_an_idempotency_header(self):
+	def test_a_refund_carries_its_key_as_the_receipt_and_no_idempotency_header(self):
+		adapter = self.make_adapter()
+		payment_attempt, amount, reason = self.make_refund_inputs()
+		with self.refund_succeeds():
+			self._mock.payment.fetch_multiple_refund.return_value = {"items": []}
+			result = adapter.refund(payment_attempt, amount, reason, "REF-0001")
+
+		args, kwargs = self._mock.payment.refund.call_args
+		self.assertEqual(args[1]["amount"], 4000)
+		self.assertEqual(len(args[1]["receipt"]), 40)
+		self.assertNotIn("headers", kwargs)
+		self.assertEqual(result.gateway_refund_id, "rfnd_ok")
+
+	def test_a_retried_refund_returns_the_first_refund(self):
 		adapter = self.make_adapter()
 		payment_attempt, amount, reason = self.make_refund_inputs()
 		with self.refund_succeeds():
 			adapter.refund(payment_attempt, amount, reason, "REF-0001")
-		header = self._mock.payment.refund.call_args.kwargs["headers"]["X-Refund-Idempotency"]
-		self.assertEqual(len(header), 40)
+			receipt = self._mock.payment.refund.call_args.args[1]["receipt"]
+			self._mock.payment.refund.reset_mock()
+			self._mock.payment.fetch_multiple_refund.return_value = {
+				"items": [{"id": "rfnd_first", "status": "processed", "receipt": receipt}]
+			}
+			result = adapter.refund(payment_attempt, amount, reason, "REF-0001")
 
-	def test_the_sdk_sends_the_refund_idempotency_header(self):
+		self._mock.payment.refund.assert_not_called()
+		self.assertEqual(result.gateway_refund_id, "rfnd_first")
+
+	def test_the_sdk_refunds_without_the_idempotency_header(self):
 		"""Drives the real SDK client, so a change to its refund signature fails here."""
 		adapter = self.make_adapter()
 		payment_attempt, amount, reason = self.make_refund_inputs()
 		client = razorpay.Client(auth=("rzp_test_key", "rzp_test_secret"))
-		response = MagicMock(status_code=200)
-		response.json.return_value = {"id": "rfnd_sdk", "status": "processed"}
+		listed = MagicMock(status_code=200)
+		listed.json.return_value = {"items": []}
+		made = MagicMock(status_code=200)
+		made.json.return_value = {"id": "rfnd_sdk", "status": "processed"}
 		with (
 			patch.object(RazorpayAdapter, "_client", return_value=client),
-			patch.object(client.session, "post", return_value=response) as post,
+			patch.object(client.session, "get", return_value=listed),
+			patch.object(client.session, "post", return_value=made) as post,
 		):
 			result = adapter.refund(payment_attempt, amount, reason, "REF-0002")
 
 		self.assertEqual(result.gateway_refund_id, "rfnd_sdk")
-		self.assertEqual(len(post.call_args.kwargs["headers"]["X-Refund-Idempotency"]), 40)
+		self.assertNotIn("X-Refund-Idempotency", post.call_args.kwargs.get("headers") or {})
 
 	def make_refund_inputs(self):
 		payment_attempt = frappe._dict(gateway_transaction_id="pay_charged")

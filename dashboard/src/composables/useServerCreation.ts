@@ -28,6 +28,9 @@ import {
 } from '@/lib/serverMap'
 import type { ComposedConfig, Plan, Profile } from '@/types/api'
 
+/** A step the user must take before Create server can send the request. */
+export type SubmitBlocker = 'name' | 'payment'
+
 export function useServerCreation() {
 	const router = useRouter()
 	const route = useRoute()
@@ -383,23 +386,25 @@ export function useServerCreation() {
 			!selectedRegion.value
 		)
 			return false
-		if (paymentMethodRequired.value) return false // the page asks for one instead
 		if (regionFull.value) return false // the region can't seat a new server right now
 		if (bracketExhausted.value) return false // nothing here fits the budget
 		if (app.value && (!appRequirements.value || !isAppComplete())) return false // the app's required settings are still blank
 		return isCustom.value ? !!composedConfig.value : !!selectedPlanObj.value
 	})
 
-	async function submit() {
+	/** Sends the request, or returns what the user must fix first. The name comes before
+	 *  payment, so nobody adds a card and then meets a form error. */
+	async function submit(): Promise<SubmitBlocker | null> {
 		if (
 			!canSubmit.value ||
 			!selectedRegion.value ||
 			!image.value ||
 			!activeTeam.value
 		)
-			return
+			return null
 		isNameChecked.value = true
-		if (nameError.value) return
+		if (nameError.value) return 'name'
+		if (paymentMethodRequired.value) return 'payment'
 		const values = {
 			team: activeTeam.value,
 			region: selectedRegion.value,
@@ -434,6 +439,7 @@ export function useServerCreation() {
 		// A lost reply still leaves the request saved in Central. Ask for it, so the
 		// status panel picks it up instead of the user starting a second server.
 		if (submitError.value && !action.value) fleet.reload()
+		return null
 	}
 
 	function editSettings() {

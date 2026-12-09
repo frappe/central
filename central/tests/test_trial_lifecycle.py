@@ -901,14 +901,53 @@ class TestTrialLifecycle(TrialOnAMachine):
 		}
 		site_config.__enter__ = Mock(return_value=site_config)
 		site_config.__exit__ = Mock(return_value=False)
-		with patch("central.integrations.pilot.open_site_backup_file", return_value=site_config) as open_file:
+		# The config is rewritten to its keys, so a resume asks for the whole file again.
+		with (
+			patch("central.integrations.pilot.open_site_backup_file", return_value=site_config) as open_file,
+			patch("frappe.get_request_header", return_value="bytes=100-"),
+		):
 			response = download_trial_site_backup(self.site().name, "20261201_120000", config)
 
 		open_file.assert_called_once_with(
-			self.server.name, self.site().get_pilot_site_names(), "20261201_120000", config
+			self.server.name, self.site().get_pilot_site_names(), "20261201_120000", config, None
 		)
 		self.assertEqual(frappe.parse_json(response.get_data(as_text=True)), {"encryption_key": "fernet-key"})
 		self.assertIn("site_config_backup.json", response.headers["Content-Disposition"])
+
+	def test_a_trial_backup_download_resumes_from_the_byte_the_browser_asks_for(self):
+		from central.api.sites import download_trial_site_backup
+
+		archive = "20261201_120000-site-private-files.tar"
+		backup = {
+			"timestamp": "20261201_120000",
+			"created_at": "2026-12-01T12:00:00+00:00",
+			"files": [{"filename": archive, "kind": "private-file", "size_bytes": 2048, "path": archive}],
+		}
+		self.site().db_set("trial_state", "Ended")
+		self.enterContext(patch("central.integrations.pilot.get_latest_site_backup", return_value=backup))
+		part = Mock(status_code=206)
+		part.headers = {
+			"Content-Length": "1024",
+			"Content-Range": "bytes 1024-2047/2048",
+			"Accept-Ranges": "bytes",
+			"ETag": '"archive-1"',
+		}
+		part.iter_content.return_value = iter([b"x" * 1024])
+
+		resume = {"Range": "bytes=1024-", "If-Range": '"archive-1"'}
+		for asked, forwarded in ((resume, resume), ({**resume, "Range": "bytes=0-1,5-9"}, {})):
+			with (
+				patch("central.integrations.pilot.open_site_backup_file", return_value=part) as open_file,
+				patch("frappe.get_request_header", side_effect=asked.get),
+			):
+				response = download_trial_site_backup(self.site().name, "20261201_120000", archive)
+
+			self.assertEqual(open_file.call_args.args[4], forwarded)
+
+		self.assertEqual(response.status_code, 206)
+		self.assertEqual(response.headers["Content-Range"], "bytes 1024-2047/2048")
+		self.assertEqual(response.headers["ETag"], '"archive-1"')
+		self.assertEqual(response.headers["X-Accel-Buffering"], "no")
 
 	def test_the_console_hears_that_a_trial_backup_failed(self):
 		self.site().db_set("trial_state", "Ended")

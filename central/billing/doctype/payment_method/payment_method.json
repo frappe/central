@@ -24,6 +24,9 @@
   "instrument_fingerprint",
   "setup_reference",
   "setup_released_at",
+  "authorisation_payment_id",
+  "authorisation_refunded_at",
+  "authorisation_refund_error",
   "setup_intent_id",
   "display_label",
   "section_break_card",
@@ -157,6 +160,33 @@
    "read_only": 1
   },
   {
+   "depends_on": "eval:doc.authorisation_payment_id",
+   "description": "The gateway payment that registered this mandate. Central refunds it, because it pays no bill.",
+   "fieldname": "authorisation_payment_id",
+   "fieldtype": "Data",
+   "label": "Authorisation Payment",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.authorisation_payment_id",
+   "description": "When the authorisation payment was refunded. Empty while the refund is still owed; an hourly job retries it.",
+   "fieldname": "authorisation_refunded_at",
+   "fieldtype": "Datetime",
+   "label": "Authorisation Refunded At",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.authorisation_refund_error && !doc.authorisation_refunded_at",
+   "description": "Why the last refund of the authorisation payment failed.",
+   "fieldname": "authorisation_refund_error",
+   "fieldtype": "Small Text",
+   "label": "Authorisation Refund Error",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "setup_intent_id",
    "fieldtype": "Data",
    "label": "Setup Intent ID",
@@ -276,7 +306,7 @@
    "link_fieldname": "payment_method"
   }
  ],
- "modified": "2026-11-13 18:00:00.000000",
+ "modified": "2026-12-07 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Payment Method",
