@@ -1109,9 +1109,26 @@ def team_run_rate(team: str, exclude: str | None = None) -> float:
 	its subscriptions (preset and composed alike). A team bills in one currency, so the
 	rates are already comparable. `exclude` drops one subscription — used by resize to
 	measure headroom as if the config being resized weren't there. One batched query
-	via `team_active_segments` (no per-subscription N+1, review notes #2)."""
-	return frappe.utils.flt(
-		sum(s.locked_rate for s in active_segments({"team": team, "enabled": 1}) if s.subscription != exclude)
+	via `team_active_segments` (no per-subscription N+1, review notes #2). A plan whose
+	category is outside the spending limit is left out (ADR 0031)."""
+	segments = [s for s in active_segments({"team": team, "enabled": 1}) if s.subscription != exclude]
+	outside = plans_outside_spending_limit({s.plan for s in segments})
+	return frappe.utils.flt(sum(s.locked_rate for s in segments if s.plan not in outside))
+
+
+def plans_outside_spending_limit(plans: set) -> set[str]:
+	"""The plans among `plans` whose category is outside the spending limit (ADR 0031)."""
+	plans = {plan for plan in plans if plan}
+	if not plans:
+		return set()
+	plan, category = frappe.qb.DocType("Plan"), frappe.qb.DocType("Plan Category")
+	return set(
+		frappe.qb.from_(plan)
+		.join(category)
+		.on(plan.category == category.name)
+		.select(plan.name)
+		.where(plan.name.isin(list(plans)) & (category.is_outside_spending_limit == 1))
+		.run(pluck=True)
 	)
 
 
@@ -1125,14 +1142,16 @@ def locked_team_run_rate(team: str, exclude: str | None = None) -> float:
 	"""
 	frappe.db.get_value("Billing Profile", team, "name", for_update=True)
 	sub = frappe.qb.DocType("Subscription")
-	names = (
+	rows = (
 		frappe.qb.from_(sub)
-		.select(sub.name)
+		.select(sub.name, sub.plan)
 		.where((sub.team == team) & (sub.enabled == 1))
 		.for_update()
-		.run(pluck=True)
+		.run(as_dict=True)
 	)
-	latest = latest_segment_by_subscription([n for n in names if n != exclude], for_update=True)
+	outside = plans_outside_spending_limit({row.plan for row in rows})
+	names = [row.name for row in rows if row.name != exclude and row.plan not in outside]
+	latest = latest_segment_by_subscription(names, for_update=True)
 	return frappe.utils.flt(
 		sum(seg.locked_rate for seg in latest.values() if seg.change_type not in CLOSING_CHANGE_TYPES)
 	)
