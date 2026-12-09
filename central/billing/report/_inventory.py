@@ -6,6 +6,7 @@ from frappe.query_builder.functions import Count, Sum
 from frappe.utils import flt
 
 from central.billing.catalog.subscriptions import active_segments
+from central.billing.report._mrr import PAYING, payer_states
 from central.billing.revenue.exchange_rates import report_usd_to_inr
 
 # A server holds region capacity until it is gone for good.
@@ -17,9 +18,6 @@ PAID = "Paying Customer"
 FREE_CREDITS = "Not Paying Yet"
 IDLE = "Idle Capacity"
 FUNDING_CLASSES = (INTERNAL, TRIAL, PAID, FREE_CREDITS)
-
-# Credit a customer bought with money, as against promotional credit.
-PURCHASED_CREDIT = ("Top-up", "Payment Method")
 TRIAL_STATES = ("Active", "Ended", "Deleted")
 
 
@@ -27,7 +25,8 @@ class Inventory:
 	"""The live servers of every region, who funds each one, and its share of the bare metal cost.
 
 	A region's monthly metal cost is split by vCPU: each server carries its vCPUs times the
-	region's cost per vCPU. Only a Paid server earns cash; the others run at no charge."""
+	region's cost per vCPU. Only a Paid server earns money: its list rate times the share of its
+	team's latest invoice that money paid. The others run at no charge."""
 
 	def __init__(self, filters: dict | None = None):
 		self.filters = filters or {}
@@ -128,7 +127,7 @@ class Inventory:
 		server.cost = server.vcpus * cost_per_vcpu(self.capacity.get(server.region))
 		server.currency = segment.currency if segment else None
 		server.list_rate = flt(segment.locked_rate) if segment else 0
-		server.revenue = server.list_rate if server.funding == PAID else 0
+		server.revenue = server.list_rate * funding.money_share(server.team) if server.funding == PAID else 0
 		server.revenue_inr = self.to_inr(server.revenue, server.currency)
 		server.margin = None if server.revenue_inr is None else server.revenue_inr - server.cost
 
@@ -143,13 +142,15 @@ class Inventory:
 
 
 class Funding:
-	"""Who pays for a server: Our Own Team, then Free Trial, then Paying Customer, then Not Paying Yet. The first match wins."""
+	"""Who pays for a server: Our Own Team, then Free Trial, then Paying Customer, then Not Paying Yet. The first match wins.
+
+	A Paying Customer is a team whose latest invoice money paid in part, as `payer_states` decides."""
 
 	def __init__(self, teams: list[str], servers: list[str]):
 		self.internal = set(
 			frappe.get_all("Billing Profile", filters={"team": ["in", teams], "is_internal": 1}, pluck="team")
 		)
-		self.paying = _paying_teams(teams)
+		self.payers = payer_states(set(teams))
 		self.trial_servers = _trial_servers(servers)
 
 	def of(self, team: str, server: str) -> str:
@@ -157,9 +158,12 @@ class Funding:
 			return INTERNAL
 		if server in self.trial_servers:
 			return TRIAL
-		if team in self.paying:
+		if self.payers[team].state == PAYING:
 			return PAID
 		return FREE_CREDITS
+
+	def money_share(self, team: str) -> float:
+		return self.payers[team].money_share
 
 
 def region_capacity(region: str | None = None) -> dict:
@@ -194,20 +198,6 @@ def _segments_by_server(servers: list[str]) -> dict:
 		segment.server_id: segment
 		for segment in active_segments({"enabled": 1, "server_id": ["in", servers]})
 	}
-
-
-def _paying_teams(teams: list[str]) -> set[str]:
-	"""Teams that pay with money: an active payment method, bought credit or a paid invoice."""
-	with_method = frappe.get_all(
-		"Payment Method", filters={"team": ["in", teams], "status": "Active"}, pluck="team"
-	)
-	bought = frappe.get_all(
-		"Credit Ledger Entry",
-		filters={"team": ["in", teams], "entry_type": "Credit", "reference_type": ["in", PURCHASED_CREDIT]},
-		pluck="team",
-	)
-	paid = frappe.get_all("Invoice", filters={"team": ["in", teams], "amount_paid": [">", 0]}, pluck="team")
-	return {*with_method, *bought, *paid}
 
 
 def _trial_servers(servers: list[str]) -> set[str]:

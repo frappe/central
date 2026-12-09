@@ -166,3 +166,5 @@ central.patches.v0_0.seed_own_naming_series
 central.patches.v0_0.remove_bucket_secrets
 # Mandate setups whose ₹1 authorisation Razorpay refused to refund get its payment id back, so the hourly job refunds it.
 central.patches.v0_0.record_unrefunded_mandate_authorisations
+# MRR now counts money only: rewrite every Customer Month and the snapshots' MRR under that rule.
+central.patches.v0_0.recompute_mrr_as_money_paid

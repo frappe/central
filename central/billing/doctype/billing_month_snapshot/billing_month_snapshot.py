@@ -9,6 +9,7 @@ from central.billing.platform.jobs import each_isolated
 from central.billing.report import _month_figures as figures
 from central.billing.report._economics import BilledMonth
 from central.billing.report._inventory import Inventory
+from central.billing.report._mrr import mrr_now
 from central.billing.revenue.tax import internal_teams
 
 DOCTYPE = "Billing Month Snapshot"
@@ -68,7 +69,7 @@ def record_month_end_state(month) -> None:
 	"""Overwrite the month-end state of `month` with the state now. The last write in the month is its end."""
 	internal = internal_teams()
 	state = {
-		"mrr": figures.mrr(internal),
+		**mrr_now(internal),
 		"with_payment_method": figures.teams_with_a_payment_method(internal),
 		**figures.collections(),
 		**_renamed(figures.credit(internal), CREDIT_FIELDS),

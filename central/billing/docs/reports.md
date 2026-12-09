@@ -36,7 +36,7 @@ There are two home dashboards, one for each reader. Customers & Growth is the le
 
 | Window | Meaning |
 |---|---|
-| Now | The state when you open the dashboard. A monthly figure, such as MRR, is the rate of the servers and subscriptions that run now. |
+| Now | The state when you open the dashboard. A monthly figure, such as MRR or the run rate, is read from the servers and subscriptions that run now. See [MRR and run rate](#mrr-and-run-rate). |
 | Last closed month | The invoices of the last calendar month that ended. Before the billing run on the 1st completes, it shows what the run has done so far. |
 | Trend · 12 closed months | One point for each of the last 12 calendar months that ended. |
 
@@ -166,13 +166,36 @@ These reports open from Unit Economics and Bare Metal Yield.
 
 - A region's monthly cost is the sum of `cost_per_month_inr` on its Active Metal Servers. A live server carries its vCPUs times the region's cost per vCPU.
 - A metered line costs its quantity times its Resource Type's cost per unit. A service whose Resource Type has no cost shows cost 0.
-- Who pays is checked in this order, and the first match wins: Our Own Team (Billing Profile marked internal), Free Trial (the server runs a free trial site), Paying Customer (an active payment method, bought credit or a paid invoice), Not Paying Yet (anything else).
+- Who pays is checked in this order, and the first match wins: Our Own Team (Billing Profile marked internal), Free Trial (the server runs a free trial site), Paying Customer (the team's payer state is Paying, see [MRR and run rate](#mrr-and-run-rate)), Not Paying Yet (anything else). A Paying Customer's server earns its list rate times the money share of the team's latest invoice.
 - Sellable capacity is physical less the host reserve. vCPUs are then multiplied by the CPU overcommit ratio.
 - Potential revenue prices each sellable vCPU, GiB of memory and GiB of disk at the region's INR component rate card (Resource Types Compute, Memory and Disk). A resource with no INR rate counts at 0.
 - Yield is cash revenue divided by potential revenue. Potential revenue is unsold plus used free plus discount plus cash revenue. Unsold is the rate card value that no Central server holds, so platform servers count in it. Used free is the rate card value of servers that do not pay. It is revenue we do not earn, not a loss: what those servers cost us is their vCPU share of the metal bill, shown as Cost of Servers That Pay Nothing. On a machine row that share is of the machine's own bill. Discount is the rate card value of paying servers less what they pay, and is below 0 when they pay more than the rate card.
 - Allocated capacity is what Atlas reports for the host, its own platform servers included, when telemetry answers. Otherwise it is the sum of Central's servers placed on the host.
 - A server belongs to a machine when the server's `atlas_host_id` matches the machine's. Atlas sends a server's host in its `vm.state` webhook: when it records the server, when the state changes and when the server moves.
 - Readiness checks R1 (a region with servers but no priced metal) and R2 (a server on no known machine) feed the daily audit and the operator alerts.
+
+## MRR and run rate
+
+MRR is what external teams pay a month in money. `central.billing.report._mrr` owns the rule, and every report, dashboard figure and the Money Update read it from there.
+
+| Term | Rule |
+|---|---|
+| Run rate | What a team's open subscriptions bill a month at list price, paid or not. |
+| Money share | The part of the team's latest invoice that money paid: payment method, bought credit, the tax paid from bought credit, and TDS, divided by the invoice total. From 0 to 1. |
+| MRR | Run rate times money share. Free credit counts as a discount, so a team that free credit pays for has MRR 0. |
+
+The latest invoice is the team's newest Billable invoice with a total above 0 that is Outstanding, Overdue or Paid. Waived and Cancelled invoices are skipped. For the end of a month, it is the newest invoice for a period that began in that month or before.
+
+Each team has one payer state. The first match wins:
+
+| Payer state | Rule |
+|---|---|
+| Paying | Money paid part of the latest invoice. |
+| Owing | The latest invoice is issued and unpaid. |
+| Not Charged Yet | The team has an active payment method or bought credit, and money has not paid its latest invoice. |
+| Free Credit Only | Anything else. |
+
+The run rates of the four states add up to the run rate. Example: a team runs servers worth ₹10,000 a month. Its latest invoice of ₹5,000 was paid ₹1,500 by card and ₹3,500 by free credit. Its run rate is ₹10,000, its money share is 0.3, its MRR is ₹3,000, and its state is Paying.
 
 ## Month figures
 
@@ -181,7 +204,7 @@ These reports open from Unit Economics and Bare Metal Yield.
 | Section | What it contains | Read from |
 |---|---|---|
 | `headline`, `previous` | Billed revenue, cash collected, paid by free credit, held and waived, for the month and for the month before | The month's invoices and lines |
-| `mrr` | What the open segments of enabled subscriptions of external teams bill a month | The Subscription Change ledger, today |
+| `mrr` | MRR, the run rate, and the run rate and team count of each payer state | The Subscription Change ledger and each team's latest invoice, today |
 | `customers` | Customers who paid cash, first payments, failed invoices, teams with a payment method, payment success rate, share of revenue from the 5 largest customers | Invoices, Billing Run Team, Payment Method, Payment Attempt |
 | `credit` | Bought and free credit left, free credit that expires in 30 and 60 days, teams on free credit | The wallet lots, today |
 | `collections` | Outstanding, overdue, invoices on hold, mandates to re-authorise | Owed invoices, today |
@@ -197,25 +220,26 @@ Billing Month Snapshot keeps the month figures, one row per month, so a dashboar
 | Fields | When the job writes them |
 |---|---|
 | Month Figures: billed, cash collected, free credit, held, waived, customers, failed invoices, payment success | For the last closed month, every day until the 10th of the next month. On the 10th the job sets Month Figures Frozen On, and the figures do not change after that. |
-| Month End State: MRR, customers who pay, money owed, credit left, bare metal cost and margins | For the current month, every day. The last write in the month is the state at the month's end. |
+| Month End State: MRR, run rate, who pays, customers who pay, money owed, credit left, bare metal cost and margins | For the current month, every day. The last write in the month is the state at the month's end. |
 
 The first migrate writes the month figures of every closed month that has invoices. It cannot rebuild the state at the end of a past month, so those fields are empty for months before the first migrate.
 
 ## Customer month
 
-Customer Month keeps one row per external team per month: how its MRR moved and what it paid. Customers & Growth and the Customer Growth and Customer Lifetime reports read it. The same 23:45 IST job writes it.
+Customer Month keeps one row per external team per month: how its MRR and run rate moved and what it paid. Customers & Growth and the Customer Growth and Customer Lifetime reports read it. The same 23:45 IST job writes it.
 
 | Fields | Meaning | When the job writes them |
 |---|---|---|
-| MRR, MRR Last Month, Subscriptions | What the team's open subscriptions bill a month, in INR, at the end of the month and at the end of the month before. | For the current month, every day. The last write in the month is the month's end. |
-| From New Servers, From Removed Servers, From Upgrades, From Downgrades | The change in MRR, one subscription at a time. MRR minus MRR Last Month is new servers, minus removed servers, plus upgrades, minus downgrades. A pause counts as a removed server. | With the MRR. |
-| Movement | New, Reactivated, Expansion, Contraction, Flat or Churned. Reactivated is a team that had MRR in an earlier month. | With the MRR. |
-| Churn Reason | Non-payment when we suspended the team in the month. Paused when every subscription that billed is paused. Else Cancelled. | With the MRR, for a churned team. |
+| MRR, MRR Last Month | What the team pays a month in money, in INR, at the end of the month and at the end of the month before. See [MRR and run rate](#mrr-and-run-rate). | For the current month, every day. The last write in the month is the month's end. |
+| Run Rate, Run Rate Last Month, Subscriptions, Payer State | What the team's open subscriptions bill a month at list price, and how the team pays at the end of the month. | With the MRR. |
+| From New Servers, From Removed Servers, From Upgrades, From Downgrades | The change in run rate, one subscription at a time. Run Rate minus Run Rate Last Month is new servers, minus removed servers, plus upgrades, minus downgrades. A pause counts as a removed server. | With the MRR. |
+| Movement | New, Reactivated, Expansion, Contraction, Flat or Churned, by MRR. New is the first month a team pays with money. Reactivated is a team that had MRR in an earlier month. | With the MRR. |
+| Churn Reason | Non-payment when we suspended the team in the month, or its servers run and its latest invoice is unpaid. Free Credit when its servers run and free credit paid its latest invoice. Paused when every subscription that billed is paused. Else Cancelled. | With the MRR, for a churned team. |
 | Billed, Cash Paid, Paid by Free Credit, Cost, Profit | The month's invoices, and what the team's servers and usage cost us. | For the last closed month, every day until the 10th of the next month. Then Month Closed On is set and they do not change. |
 | First Paid Month | The cohort: the first month whose invoice the team paid in cash. | On every write. |
 | Segment, Counted in Growth | Small, Medium or Large by MRR, and whether the team reaches the minimum MRR for growth percentages. | On every write. |
 
-Both ends of a month turn USD into INR at the rate of that month, so a USD team's MRR moves only when its price moves. Metered usage is in Billed, not in MRR.
+Both ends of a month turn USD into INR at the rate of that month, so a USD team's run rate moves only when its price moves. Metered usage is in Billed, not in MRR.
 
 The levels are in Billing Settings > Reports:
 
@@ -225,7 +249,7 @@ The levels are in Billing Settings > Reports:
 | Medium Customer From | ₹5,000 |
 | Large Customer From | ₹25,000 |
 
-The first migrate rebuilds every month from the first subscription change, because the Subscription Change history holds every price a team was on. For a closed month the job cannot tell when a subscription went live. It counts a subscription from its Created change, so a server that was ordered and provisioned later counts from the order. From the first migrate on, the current month counts only enabled subscriptions, the same as the MRR figure.
+The first migrate rebuilds every month from the first subscription change, because the Subscription Change history holds every price a team was on. For a closed month the job cannot tell when a subscription went live. It counts a subscription from its Created change, so a server that was ordered and provisioned later counts from the order. From the first migrate on, the current month counts only enabled subscriptions, the same as the MRR figure. A migrate that changes the MRR rule rewrites every month under the new rule, and sets the MRR, run rate and payer split of each closed month's snapshot from its Customer Month rows.
 
 ## Next run preview
 

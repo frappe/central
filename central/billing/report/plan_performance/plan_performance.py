@@ -16,7 +16,7 @@ SCARCE = {"vcpus": "vCPU", "memory_gib": "GiB of memory", "disk_gib": "GiB of di
 def execute(filters: dict | None = None):
 	"""Which plans are best: servers, customers, MRR, bare metal cost, margin and use per plan.
 
-	MRR counts paying customers only; list MRR counts every live server at its price. Revenue
+	MRR is what paying customers pay in money; list MRR counts every live server at its price. Revenue
 	per scarce unit divides list MRR by the resource the fleet runs out of first."""
 	filters = filters or {}
 	inventory = Inventory(filters)
@@ -72,7 +72,7 @@ def _add(row: dict, server, measured: dict | None) -> None:
 	row["disk_gib"] += server.disk_gib
 	if server.funding == PAID:
 		row["paying_servers"] += 1
-		row["mrr"] += list_inr
+		row["mrr"] += flt(to_inr(server.revenue, server.currency))
 	if measured:
 		row["cpu_samples"].append(measured["cpu_percent"])
 
