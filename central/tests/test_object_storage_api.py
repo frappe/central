@@ -255,6 +255,28 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 
 		self.assertEqual(rotated["access_key"], "rotated")
 
+	def test_a_team_behind_on_payment_adds_no_storage_but_may_lower_a_quota(self):
+		bucket = self._create()
+		self.cargo.get_usage.return_value = {"usage": {"quota_bytes": 50 * 1024**3, "quota_objects": 1000}}
+		with (
+			patch("central.billing.payments.settlement.is_behind_on_payment", return_value=True),
+			patch(f"{api.__name__}.is_behind_on_payment", return_value=True),
+		):
+			for refused in (
+				lambda: api.create_bucket(self.team, f"more-{self.suffix}", self.region),
+				lambda: api.set_bucket_quota(self.team, bucket["name"], 60, 1000),
+				lambda: api.set_bucket_quota(self.team, bucket["name"], 0, 1000),
+				lambda: api.set_bucket_quota(self.team, bucket["name"], 50, 2000),
+			):
+				with self.assertRaises(frappe.ValidationError) as caught:
+					refused()
+				self.assertEqual(caught.exception.envelope["code"], "PAYMENT_OVERDUE")
+
+			api.set_bucket_quota(self.team, bucket["name"], 40, 1000)
+
+		self.cargo.create_bucket.assert_called_once()
+		self.cargo.set_quota.assert_called_once_with(bucket["bucket_name"], 40, 1000)
+
 	def test_quota_is_set_in_cargo(self):
 		bucket = self._create()
 

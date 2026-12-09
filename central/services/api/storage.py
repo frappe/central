@@ -3,6 +3,8 @@ from frappe import _
 from frappe.query_builder import DocType
 from frappe.utils.translations import _lt
 
+from central.billing.payments.settlement import is_behind_on_payment, require_good_standing
+from central.errors import throw_action_error
 from central.integrations.object_storage import (
 	validate_delete_targets,
 	validate_object_key,
@@ -14,6 +16,7 @@ from central.utils.guards import require_capability
 BUCKET_FIELDS = ("name", "bucket_name", "region", "status", "endpoint_url", "access_key", "creation")
 VIEW_DENIED = _lt("You can't view this team's object storage. Ask a team admin to review your access.")
 MANAGE_DENIED = _lt("You can't manage this team's object storage. Ask a team admin to review your access.")
+GIB = 1024**3
 
 
 @frappe.whitelist(methods=["GET"])
@@ -101,8 +104,10 @@ def delete_objects(
 @require_capability("service:manage", MANAGE_DENIED)
 def create_bucket(team: str | None = None, bucket_name: str | None = None, region: str | None = None) -> dict:
 	"""Create a bucket and return its secret once. The bucket takes the name as given, and a
-	name is shared by every team in the region. Not on a free trial."""
+	name is shared by every team in the region. Not on a free trial, nor while the team is behind
+	on payment."""
 	require_service_access(team)
+	require_good_standing(team)
 	bucket_name = (bucket_name or "").strip().lower()
 	if not bucket_name or not region:
 		frappe.throw(_("A bucket needs a name and a region."))
@@ -151,8 +156,11 @@ def set_bucket_quota(
 	team: str | None = None, name: str | None = None, size_gib: int = 0, max_objects: int = 0
 ) -> dict:
 	"""Cap a bucket's total size in GiB and its object count. Zero lifts a cap. Read the
-	caps back from `get_bucket_usage`."""
-	_team_bucket(team, name, for_update=True).set_quota(size_gib, max_objects)
+	caps back from `get_bucket_usage`. While the team is behind on payment, a cap may only go down."""
+	bucket = _team_bucket(team, name, for_update=True)
+	if is_behind_on_payment(team) and _is_quota_raise(bucket.get_usage(), size_gib, max_objects):
+		throw_action_error("PAYMENT_OVERDUE")
+	bucket.set_quota(size_gib, max_objects)
 	return {"name": name, "size_gib": size_gib, "max_objects": max_objects}
 
 
@@ -226,3 +234,16 @@ def _credentials(service: TeamService) -> dict:
 		"access_key": service.access_key,
 		"secret_access_key": service.flags.secret_access_key,
 	}
+
+
+def _is_quota_raise(usage: dict, size_gib: int, max_objects: int) -> bool:
+	"""Whether the new caps allow more than Cargo's current ones. Zero lifts a cap; None is uncapped."""
+	return _is_raise(usage.get("quota_bytes"), size_gib * GIB) or _is_raise(
+		usage.get("quota_objects"), max_objects
+	)
+
+
+def _is_raise(current: int | None, new: int) -> bool:
+	if current is None:
+		return False
+	return not new or new > current
