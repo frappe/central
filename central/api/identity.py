@@ -4,10 +4,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Count
-<<<<<<< HEAD
 from frappe.rate_limiter import rate_limit
-=======
->>>>>>> 2c4b523 (fix: match users by email, not by user ID)
 from frappe.utils import escape_html, get_email_address
 
 from central.api.models.teams import (
@@ -160,12 +157,8 @@ def _get_impersonated_team(name: str, is_read_only: bool) -> dict[str, Any]:
 		"label": team.team_name or team.owner_user,
 		"logo": team.team_logo,
 		"owner": team.owner_user,
-<<<<<<< HEAD
-		"role": None if is_read_only else "Owner",
-=======
 		"owner_email": get_email_address(team.owner_user),
-		"role": "Owner",
->>>>>>> ee703f3 (fix: show names and emails instead of user IDs in the console)
+		"role": None if is_read_only else "Owner",
 		"members": 0,
 		"created": team.creation,
 		"status": team.status,

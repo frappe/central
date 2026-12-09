@@ -32,6 +32,7 @@ class RegistryServer(TypedDict):
 	creation: str
 	created_by: str | None
 	created_by_name: str | None
+	created_by_email: str | None
 
 
 class RegistrySite(TypedDict):
@@ -103,6 +104,7 @@ class ServerDetails(TypedDict):
 	creation: str
 	created_by: str | None
 	created_by_name: str | None
+	created_by_email: str | None
 	team_name: str
 	operator_links: OperatorLinks | None
 	region_details: RegionDetails

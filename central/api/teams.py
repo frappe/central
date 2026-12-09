@@ -37,13 +37,8 @@ from central.utils.guards import require_capability, require_team_member
 
 @frappe.whitelist(methods=["GET"])
 @require_team_member
-<<<<<<< HEAD
 def list_team_members(team: str) -> list[TeamMember]:
-	"""Roster of the team the caller belongs to (user, full name, role grants, status,
-=======
-def list_team_members(team: str) -> list[dict[str, Any]]:
 	"""Roster of the team the caller belongs to (user, full name, email, role grants, status,
->>>>>>> 2c4b523 (fix: match users by email, not by user ID)
 	owner flag) — one entry per user, folding their Team Member rows into a `roles` list."""
 	doc = frappe.get_doc("Team", team)
 	users = {
