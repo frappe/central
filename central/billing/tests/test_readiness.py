@@ -61,6 +61,19 @@ class TestReadiness(IntegrationTestCase):
 		[violation] = _found("T1")
 		self.assertEqual((violation.expected, violation.actual), (500, 1000))
 
+	def test_a_plan_outside_the_spending_limit_is_not_held_to_the_tier(self):
+		set_team_tier(TEAM, max_spend=500)
+		frappe.get_doc(
+			{
+				"doctype": "Plan Category",
+				"category_name": "Readiness Outside Limit",
+				"billing_type": "Fixed",
+				"is_outside_spending_limit": 1,
+			}
+		).insert(ignore_permissions=True)
+		frappe.db.set_value("Plan", PLAN, "category", "Readiness Outside Limit")
+		self.assertEqual(_found("T1"), [])
+
 	def test_internal_team_is_not_held_to_its_tier(self):
 		set_team_tier(TEAM, max_spend=500)
 		frappe.db.set_value("Billing Profile", TEAM, {"is_internal": 1, "internal_reason": "Our own team"})

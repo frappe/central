@@ -534,7 +534,7 @@ flowchart TD
     GDI --> DTI["draft_team_invoice<br/>(per team, isolated, committed)"]
     DTI --> GTI["generate_team_invoice<br/>(per team: one consolidated invoice)"]
     GTI --> RS["reconcile_subscription (fix drift)"]
-    GTI --> LINES["lines.compute_line_items<br/>day-weighted from Sub Change segments"]
+    GTI --> LINES["lines.team_line_items<br/>day-weighted from Sub Change segments;<br/>service plans: service_plans.month_lines"]
     GTI --> URC["usage_recount.recount_team<br/>usage months from their day slots; stamp_invoice marks what was billed"]
     GTI --> MET["+ metering.metered_line_items<br/>max(0, qty−allowance)×rate"]
     GTI --> TAG["_tag_projects: stamp each line's Project, if any"]
@@ -563,7 +563,12 @@ flowchart TD
   → draft_team_invoice (one team = one transaction = one commit)
     → generate_team_invoice (per team, aggregates every cluster it runs in)
       → reconcile_subscription (correct drift if stale)
-      → lines.compute_line_items  (day-weighted, from Subscription Change rate-snapshot segments)
+      → lines.team_line_items  (day-weighted, from Subscription Change rate-snapshot segments)
+        A subscription with no server, snapshot or public IP (a service plan) gets a fixed line only
+        when its plan's category is Fixed (ADR 0031). Monthly categories bill the full price of the
+        plan held when the UTC month ends, on the invoice that ends on the month's last day
+        (`invoicing.service_plans`); other Fixed categories bill by time. A Metered category
+        bills only through usage.
       → usage_recount.recount_team (first writes the day slots of the team's Usage Segments for the
         month and the month before, then usage months from the unbilled day slots; a month whose
         draft billed nothing is closed, and its late days go on the next month)
@@ -999,6 +1004,8 @@ settlement.effective_spend_cap = min(trust-tier cap, wallet)   (credits-only mod
 settlement.can_accept_spend gates money movement; 80% forecast warning
 ```
 `settlement.credit_funded_headroom` is the pre-tax run rate the wallet can fund, under the tier cap. It counts the wallet the way `lifecycle._draw_wallet` spends it: a top-up pays the pre-tax amount and top-up GST no bill has used yet (`credits.advance_gst_balance`) pays the tax, and other credit (promotional, a refund) pays the bill with its GST, so it funds `amount / (1 + GST rate)` (`settlement.credit_funded_spend`). Promotional credit past its expiry date counts for nothing.
+
+The tier-cap checks (`subscriptions.enforce_headroom`, the server plan menu, the resize catalog and readiness check T1) read `subscriptions.spending_limit_run_rate`. It leaves out a plan whose category has `is_outside_spending_limit` set (ADR 0031). `credit_funded_headroom` and the dashboard's running total read the full run rate (`team_run_rate`, `locked_team_run_rate`), because the team pays for every plan.
 
 `open_and_collect`'s credits leg draws `credits.get_balance(team, currency)` — the
 team's one wallet, no scoping of any kind (Projects have no relationship to credits;

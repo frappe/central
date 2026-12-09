@@ -1123,18 +1123,58 @@ def locked_team_run_rate(team: str, exclude: str | None = None) -> float:
 	caller wait for the first and then see what it committed. The Billing Profile row
 	is locked first, because a team with no subscription yet has no row to lock.
 	"""
+	return frappe.utils.flt(
+		sum(s.locked_rate for s in _locked_open_segments(team) if s.subscription != exclude)
+	)
+
+
+def spending_limit_run_rate(team: str, exclude: str | None = None, for_update: bool = False) -> float:
+	"""The part of the team's run rate that uses its spending limit. A plan whose category is
+	outside the spending limit is left out (ADR 0031). `for_update` reads it under the lock
+	of `locked_team_run_rate`."""
+	if for_update:
+		segments = _locked_open_segments(team)
+	else:
+		segments = active_segments({"team": team, "enabled": 1})
+	outside = plans_outside_spending_limit({s.plan for s in segments})
+	return frappe.utils.flt(
+		sum(s.locked_rate for s in segments if s.subscription != exclude and s.plan not in outside)
+	)
+
+
+def _locked_open_segments(team: str) -> list:
+	"""The open segment of each enabled subscription of the team, read under a lock, with the
+	subscription's plan."""
 	frappe.db.get_value("Billing Profile", team, "name", for_update=True)
 	sub = frappe.qb.DocType("Subscription")
-	names = (
+	plans = dict(
 		frappe.qb.from_(sub)
-		.select(sub.name)
+		.select(sub.name, sub.plan)
 		.where((sub.team == team) & (sub.enabled == 1))
 		.for_update()
-		.run(pluck=True)
+		.run()
 	)
-	latest = latest_segment_by_subscription([n for n in names if n != exclude], for_update=True)
-	return frappe.utils.flt(
-		sum(seg.locked_rate for seg in latest.values() if seg.change_type not in CLOSING_CHANGE_TYPES)
+	latest = latest_segment_by_subscription(list(plans), for_update=True)
+	return [
+		frappe._dict(subscription=name, plan=plans[name], locked_rate=seg.locked_rate)
+		for name, seg in latest.items()
+		if seg.change_type not in CLOSING_CHANGE_TYPES
+	]
+
+
+def plans_outside_spending_limit(plans: set) -> set[str]:
+	"""The plans among `plans` whose category is outside the spending limit (ADR 0031)."""
+	plans = {plan for plan in plans if plan}
+	if not plans:
+		return set()
+	plan, category = frappe.qb.DocType("Plan"), frappe.qb.DocType("Plan Category")
+	return set(
+		frappe.qb.from_(plan)
+		.join(category)
+		.on(plan.category == category.name)
+		.select(plan.name)
+		.where(plan.name.isin(list(plans)) & (category.is_outside_spending_limit == 1))
+		.run(pluck=True)
 	)
 
 
@@ -1186,7 +1226,7 @@ class Headroom(NamedTuple):
 def _headroom(team: str, exclude: str | None, for_update: bool) -> Headroom:
 	from central.billing.catalog.entitlements import get_team_caps
 
-	running = locked_team_run_rate(team, exclude) if for_update else team_run_rate(team, exclude=exclude)
+	running = spending_limit_run_rate(team, exclude, for_update)
 	caps = get_team_caps(team)
 	return Headroom(frappe.utils.flt(caps.max_spend), running, caps.currency)
 
