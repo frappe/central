@@ -23,6 +23,7 @@ from central.billing.doctype.subscription_change.subscription_change import (
 	OPENING_CHANGE_TYPES,
 	SEGMENT_CHANGE_TYPES,
 )
+from central.billing.revenue.invoicing import service_plans
 
 
 def _days_in_period(period_start, period_end) -> int:
@@ -91,18 +92,23 @@ def team_line_items(team: str, period_start, period_end, explain: bool = False, 
 	subscriptions = frappe.get_all(
 		"Subscription",
 		filters={"team": team},
-		fields=["name", "server_id", "vm_snapshot", "public_ip_server"],
+		fields=["name", "plan", "server_id", "service_subject", "vm_snapshot", "public_ip_server"],
 	)
 	clusters = _subscription_clusters(subscriptions)
+	intervals = service_plans.fixed_intervals([s for s in subscriptions if s.name not in clusters])
 	changes_by_sub = _resolve_changes([s.name for s in subscriptions], changes)
 
 	bounds = _period_bounds(period_start, period_end)
 	lines = []
 	for sub in subscriptions:
-		cluster = clusters.get(sub.name)
-		if not cluster:
-			continue  # no live server cluster — nothing to bill this subscription against
-		lines += _subscription_lines(sub, cluster, changes_by_sub.get(sub.name, []), bounds, explain)
+		sub_changes = changes_by_sub.get(sub.name, [])
+		if sub.name in clusters:
+			lines += _subscription_lines(sub, clusters[sub.name], sub_changes, bounds, explain)
+		elif intervals.get(sub.name) == service_plans.MONTHLY:
+			lines += service_plans.month_lines(sub, sub_changes, bounds, explain)
+		elif sub.name in intervals:
+			# A service plan with no server that bills by time, as a server's plan does.
+			lines += _subscription_lines(sub, None, sub_changes, bounds, explain)
 	# Assembled per subscription in whatever order the query returned them, which is
 	# creation-desc — so a team's newest machine printed first and its oldest last.
 	return _ordered(lines)
@@ -110,8 +116,8 @@ def team_line_items(team: str, period_start, period_end, explain: bool = False, 
 
 def _subscription_clusters(subscriptions: list) -> dict[str, str]:
 	"""Map each subscription to the cluster it bills in: its server's, its snapshot's, or the
-	server's whose public IPv4 it bills. A service subscription has none and bills only through
-	metered usage."""
+	server's whose public IPv4 it bills. A service subscription has none: it bills through
+	metered usage, and through a fixed line when its plan has a price (ADR 0031)."""
 	from central.billing.catalog.snapshots import snapshot_regions
 
 	servers = _server_clusters([s.server_id or s.public_ip_server for s in subscriptions])
@@ -158,7 +164,7 @@ def _period_bounds(period_start, period_end):
 	)
 
 
-def _subscription_lines(sub, cluster: str, changes: list, b, explain: bool = False) -> list[dict]:
+def _subscription_lines(sub, cluster: str | None, changes: list, b, explain: bool = False) -> list[dict]:
 	"""The daily/hourly fixed lines for one subscription in one cluster.
 
 	Splits the subscription's rate-snapshot changes into billable segments, marks the
@@ -184,7 +190,7 @@ def _subscription_lines(sub, cluster: str, changes: list, b, explain: bool = Fal
 	return _ordered(lines)
 
 
-def _segments(sub, cluster: str, changes: list, b) -> list[dict]:
+def _segments(sub, cluster: str | None, changes: list, b) -> list[dict]:
 	"""The subscription's billable segments, clamped to the period."""
 	segs = []
 	for i, change in enumerate(changes):
@@ -197,7 +203,7 @@ def _segments(sub, cluster: str, changes: list, b) -> list[dict]:
 	return segs
 
 
-def _segment(sub, cluster: str, change, following, b) -> dict | None:
+def _segment(sub, cluster: str | None, change, following, b) -> dict | None:
 	"""One change's billable segment, clamped to the period, or None outside it."""
 	opened_at = frappe.utils.get_datetime(change.effective_at)
 	seg_end_dt = frappe.utils.get_datetime(following.effective_at) if following else b.period_end_excl_dt
@@ -214,7 +220,8 @@ def _segment(sub, cluster: str, change, following, b) -> dict | None:
 		"opened_at": opened_at,
 		"rate": frappe.utils.flt(change.locked_rate),
 		"plan": change.new_value,
-		"server": sub.server_id,
+		# A service plan with no server bills against its service subject (ADR 0031).
+		"server": sub.server_id or sub.get("service_subject"),
 		"cluster": cluster,
 		# A resize that lands inside the period and not on midnight splits its date
 		# between two plans, so that date bills by the hour.

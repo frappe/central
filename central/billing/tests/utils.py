@@ -99,6 +99,7 @@ class BillingTestCase(IntegrationTestCase):
 		"Team Role",
 		"Catalog Rate",
 		"Plan",
+		"Plan Category",
 		"Virtual Machine",
 		"Metal Server",
 		"Team",
