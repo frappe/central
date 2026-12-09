@@ -8,7 +8,7 @@ from frappe.query_builder.functions import Count
 
 from central.billing import settings
 from central.billing.catalog.entitlements import cap_for, get_ladder
-from central.billing.catalog.subscriptions import active_segments
+from central.billing.catalog.subscriptions import active_segments, plans_outside_spending_limit
 from central.billing.doctype.invoice.invoice import unissued_filters
 from central.billing.india_gst import INDIA
 from central.billing.platform.invariants import Violation
@@ -183,12 +183,25 @@ def check_accounting_setup() -> list[Violation]:
 # --- trust tier ---------------------------------------------------------------
 
 
+def _spending_limit_run_rates() -> dict[str, float]:
+	"""The part of each billed team's monthly run rate that uses its spending limit. A plan
+	whose category is outside the spending limit is left out (ADR 0031)."""
+	internal = _internal_teams()
+	segments = [s for s in active_segments({"enabled": 1}) if s.team not in internal]
+	outside = plans_outside_spending_limit({s.plan for s in segments})
+	rates: dict[str, float] = {}
+	for segment in segments:
+		if segment.plan not in outside:
+			rates[segment.team] = rates.get(segment.team, 0.0) + frappe.utils.flt(segment.locked_rate)
+	return rates
+
+
 def check_spend_within_tier() -> list[Violation]:
-	"""A team's monthly run rate fits its trust-tier spend cap."""
+	"""The part of a team's monthly run rate that uses its spending limit fits its trust-tier cap."""
 	profiles = _profiles()
 	ladder = {level.name: level for level in get_ladder()}
 	found = []
-	for team, rate in _billed_run_rates().items():
+	for team, rate in _spending_limit_run_rates().items():
 		profile = profiles.get(team)
 		if not profile:
 			continue
