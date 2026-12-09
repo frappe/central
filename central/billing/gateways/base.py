@@ -416,6 +416,10 @@ class GatewayAdapter(ABC):
 	def get_mandate_status(self, mandate_reference: str) -> str:
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_mandate_status")
 
+	def get_token_state(self, customer_reference: str, token_reference: str) -> tuple[str, str | None]:
+		"""The recurring status of a saved token, lower case, and the gateway's reason for a rejection."""
+		raise GatewayUnsupported(f"{type(self).__name__} does not support get_token_state")
+
 	def read_instrument_fingerprint(self, payment: dict) -> str | None:
 		"""The gateway's id for the UPI ID or card a mandate payment authorised, across customers, or None."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support read_instrument_fingerprint")

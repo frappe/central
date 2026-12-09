@@ -58,6 +58,7 @@ def stub_adapter(signature_ok=True, token="token_live", payment=None):
 	adapter.cancel_mandate.return_value = True
 	adapter.create_customer.return_value = "cust_created"
 	adapter.read_instrument_fingerprint.return_value = "upi:payer@razorpay"
+	adapter.get_token_state.return_value = ("confirmed", None)
 	with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 		yield adapter
 

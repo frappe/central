@@ -463,6 +463,22 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 				c.token.cancel.side_effect = razorpay.errors.BadRequestError(message)
 				adapter.remove_saved_method("token_2", customer_reference="cust_2")
 
+	def test_the_token_state_is_its_recurring_status(self):
+		from central.billing.gateways.base import GatewayError
+
+		adapter = self.make_adapter()
+		with self._client() as c:
+			c.token.fetch.return_value = {
+				"id": "token_2",
+				"recurring_details": {"status": "Rejected", "failure_reason": "Rejected by bank"},
+			}
+			self.assertEqual(adapter.get_token_state("cust_2", "token_2"), ("rejected", "Rejected by bank"))
+			c.token.fetch.assert_called_once_with("cust_2", "token_2")
+
+			c.token.fetch.side_effect = razorpay.errors.BadRequestError("The id provided does not exist")
+			with self.assertRaises(GatewayError):
+				adapter.get_token_state("cust_2", "token_2")
+
 	def test_another_refusal_to_cancel_a_token_raises(self):
 		adapter = self.make_adapter()
 		with self._client() as c:

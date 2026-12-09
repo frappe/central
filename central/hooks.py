@@ -335,6 +335,7 @@ scheduler_events = {
 		"central.billing.ingester.gst_state_backfill.record_missing_gst_states",
 	],
 	"daily": [
+		"central.billing.payments.mandate_status.recheck_mandate_tokens",
 		"central.identity.doctype.team_invitation.team_invitation.expire_pending_invitations",
 		"central.signups.trial.run_trials",
 		"central.billing.revenue.dunning.run_dunning",

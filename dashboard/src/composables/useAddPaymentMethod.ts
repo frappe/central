@@ -83,7 +83,12 @@ export function useAddPaymentMethod({
 				error.value = res.message ?? `Could not add ${methodType}`
 				return
 			}
-			successToast(`${methodType} added`)
+			// Razorpay charges a recurring token only after the bank confirms it, which can take a while.
+			successToast(
+				res?.status === 'Pending Validation'
+					? `${methodType} saved. We will use it once your bank confirms it.`
+					: `${methodType} added`,
+			)
 			onDone?.(res)
 			return res
 		} catch (e) {
