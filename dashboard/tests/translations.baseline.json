@@ -110,7 +110,7 @@
 	"src/components/wireguard/WireGuardServerRow.vue": 6,
 	"src/composables/useAI.ts": 1,
 	"src/composables/useActivity.ts": 1,
-	"src/composables/useAddPaymentMethod.ts": 3,
+	"src/composables/useAddPaymentMethod.ts": 2,
 	"src/composables/useAddStripeCard.ts": 2,
 	"src/composables/useAppMenu.ts": 8,
 	"src/composables/useBillingReports.ts": 3,
