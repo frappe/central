@@ -25,6 +25,8 @@ TEAM_TICKET_LIMIT = 500
 # `frappe.client.insert_many` refuses more than 200 documents in one request.
 CONTACT_INSERT_LIMIT = 200
 SERVICE_USER_CACHE_SECONDS = 24 * 60 * 60
+# A Custom Field on the Helpdesk site, set there as the HD Customer title field.
+CUSTOMER_TITLE_FIELD = "custom_display_name"
 
 TICKET_FIELDS = [
 	"name",
@@ -108,18 +110,18 @@ class HelpdeskClient:
 			"url": self.ticket_portal_url(ticket["name"]),
 		}
 
-	def ensure_customer(self, team: str) -> None:
+	def ensure_customer(self, team: str, title: str) -> None:
 		"""Create the team's HD Customer when Helpdesk does not have it yet."""
 		if not self.call("frappe.client.get_list", doctype="HD Customer", filters={"name": team}):
 			self.call(
 				"frappe.client.insert",
 				timeout=WRITE_TIMEOUT,
-				doc={"doctype": "HD Customer", "customer_name": team},
+				doc={"doctype": "HD Customer", "customer_name": team, CUSTOMER_TITLE_FIELD: title},
 			)
 
-	def sync_customer(self, team: str, contacts: list[dict]) -> None:
-		"""Make `team` an HD Customer whose Contacts are exactly `contacts`, in their order."""
-		self.ensure_customer(team)
+	def sync_customer(self, team: str, title: str, contacts: list[dict]) -> None:
+		"""Make `team` an HD Customer named `title` whose Contacts are exactly `contacts`, in their order."""
+		self.ensure_customer(team, title)
 		contact_names = self.ensure_contacts(contacts)
 
 		rows = [
@@ -134,7 +136,7 @@ class HelpdeskClient:
 			timeout=WRITE_TIMEOUT,
 			doctype="HD Customer",
 			name=team,
-			fieldname={"contacts": rows},
+			fieldname={"contacts": rows, CUSTOMER_TITLE_FIELD: title},
 		)
 
 	def ensure_contacts(self, contacts: list[dict]) -> dict[str, str]:

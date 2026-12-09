@@ -16,7 +16,7 @@ export interface UploadTarget {
 	fieldname: string
 }
 
-/** An image field on a document. Click the image to upload or remove it. */
+/** An image field on a document. Click the image to upload or remove it. The default slot sits to its right. */
 interface ImageUploadProps {
 	label: string
 	/** Shown as initials while there is no image. */
@@ -25,11 +25,14 @@ interface ImageUploadProps {
 	attachTo: UploadTarget
 	shape?: 'circle' | 'square'
 	busy?: boolean
+	/** Shows the image without the upload menu. */
+	readOnly?: boolean
 }
 
 const props = withDefaults(defineProps<ImageUploadProps>(), {
 	shape: 'circle',
 	busy: false,
+	readOnly: false,
 })
 
 const emit = defineEmits<{ change: [fileUrl: string | null] }>()
@@ -64,35 +67,37 @@ function getOptions(openFileSelector: () => void): DropdownOptions {
 		@success="(file: UploadedFile) => emit('change', file.file_url)"
 	>
 		<template #default="{ uploading, error, openFileSelector }">
-			<p class="block text-base text-ink-gray-5">{{ label }}</p>
-			<Dropdown
-				:options="getOptions(openFileSelector)"
-				side="right"
-				align="start"
-			>
-				<button
-					type="button"
-					class="relative mt-1.5 block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 disabled:cursor-not-allowed"
-					:class="shape === 'circle' ? 'rounded-full' : 'rounded-[10px]'"
-					:aria-label="`Change ${label.toLowerCase()}`"
-					:disabled="busy || uploading"
+			<div class="flex items-center gap-3">
+				<Dropdown
+					:options="getOptions(openFileSelector)"
+					side="right"
+					align="start"
 				>
-					<Avatar
-						:image="image ?? undefined"
-						:label="name"
-						size="3xl"
-						:shape="shape"
-						class="size-16"
-					/>
-					<span
-						v-if="busy || uploading"
-						class="absolute inset-0 flex items-center justify-center bg-surface-gray-7/50"
+					<button
+						type="button"
+						class="relative flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 disabled:cursor-not-allowed"
 						:class="shape === 'circle' ? 'rounded-full' : 'rounded-[10px]'"
+						:aria-label="`Change ${label.toLowerCase()}`"
+						:disabled="readOnly || busy || uploading"
 					>
-						<LoadingIndicator class="size-5 text-ink-white" />
-					</span>
-				</button>
-			</Dropdown>
+						<Avatar
+							:image="image ?? undefined"
+							:label="name"
+							size="3xl"
+							:shape="shape"
+							class="size-12"
+						/>
+						<span
+							v-if="busy || uploading"
+							class="absolute inset-0 flex items-center justify-center bg-surface-gray-7/50"
+							:class="shape === 'circle' ? 'rounded-full' : 'rounded-[10px]'"
+						>
+							<LoadingIndicator class="size-5 text-ink-white" />
+						</span>
+					</button>
+				</Dropdown>
+				<slot />
+			</div>
 			<ErrorMessage v-if="error" class="mt-1.5" :message="error" />
 		</template>
 	</FileUploader>

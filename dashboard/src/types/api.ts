@@ -25,8 +25,10 @@ export interface Team {
 	status: 'Active' | 'Suspended'
 	/** Set when a System Manager or a Support Operator opened the console as this team. */
 	is_impersonated?: boolean
-	/** Set for a Support Operator's support session, which can change nothing. */
+	/** Set for a Support Operator's support session, which changes nothing except on `support_servers`. */
 	is_read_only?: boolean
+	/** Servers whose console a customer's Support Access lets this support session open. */
+	support_servers?: { name: string; title: string | null }[]
 }
 
 export type MemberStatus = 'Active' | 'Suspended'

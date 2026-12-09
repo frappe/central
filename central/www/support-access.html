@@ -37,8 +37,8 @@
 			{% else %}
 			<h1>{{ _("Support access to {0}").format(access.site | e) }}</h1>
 			<p>
-				{% if is_answerable %}{{ _("Frappe Cloud support asks to sign in to this site as Administrator. If you allow it, support can sign in for 7 days, and every sign in shows in your team's activity.") }}
-				{% elif is_active %}{{ _("Support can sign in to this site as Administrator. You can end this access now.") }}
+				{% if is_answerable %}{{ _("Frappe Cloud support asks to sign in to this site as Administrator and to open its server. On that server, support can open every site, Pilot, and a root terminal. If you allow it, this access lasts 7 days, and every sign in shows in your team's activity.") }}
+				{% elif is_active %}{{ _("Support can sign in to this site as Administrator and open its server: every site on it, Pilot, and a root terminal. You can end this access now.") }}
 				{% else %}{{ _("This request is closed.") }}{% endif %}
 			</p>
 			<dl>

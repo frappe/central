@@ -18,6 +18,7 @@ from central.iam import (
 	OPERATOR_BYPASS_ROLE,
 	SUPPORT_OPERATOR_ROLE,
 	can_allow_site_access,
+	clear_grants_cache,
 	is_active_team_member,
 )
 from central.integrations.helpdesk import HelpdeskClient
@@ -33,7 +34,11 @@ Answer = Literal["accept", "reject", "revoke"]
 class SupportAccess(Document):
 	"""A customer's permission for support to sign in to one site as Administrator.
 	It comes from a Helpdesk ticket: the customer allows access on the ticket, or answers a
-	support request by email. Central reads the ticket itself, so a caller cannot invent consent."""
+	support request by email. Central reads the ticket itself, so a caller cannot invent consent.
+	While it is open, a Support Operator holds `server:console` on the site's server."""
+
+	def on_update(self) -> None:
+		clear_grants_cache()
 
 	@classmethod
 	def record_consent(cls, ticket: str) -> Self:
@@ -252,15 +257,14 @@ class SupportAccess(Document):
 		for user in approvers:
 			self.send_email(
 				user,
-				_("Support asks to sign in to {0}").format(self.site),
+				_("Support asks to open {0} and its server").format(self.site),
 				[
 					_(
-						"Frappe Cloud support asks to sign in to site {0} as Administrator, for ticket #{1}."
+						"Frappe Cloud support asks to sign in to site {0} as Administrator and to open its server, for ticket #{1}."
 					).format(self.site, self.ticket),
+					_("On that server, support can open every site, Pilot, and a root terminal."),
 					_("Reason: {0}").format(self.reason),
-					_(
-						"If you allow it, support can sign in for 7 days. You can revoke it from the same link."
-					),
+					_("If you allow it, this access lasts 7 days. You can revoke it from the same link."),
 				],
 				N_("Review request"),
 			)
@@ -268,11 +272,12 @@ class SupportAccess(Document):
 	def send_confirmation_email(self, user: str) -> None:
 		self.send_email(
 			user,
-			_("Support can sign in to {0}").format(self.site),
+			_("Support can open {0} and its server").format(self.site),
 			[
 				_(
-					"You allowed Frappe Cloud support to sign in to site {0} as Administrator, for ticket #{1}."
+					"You allowed Frappe Cloud support to sign in to site {0} as Administrator and to open its server, for ticket #{1}."
 				).format(self.site, self.ticket),
+				_("On that server, support can open every site, Pilot, and a root terminal."),
 				_("Access ends on {0}. Every sign in shows in your team's activity.").format(
 					frappe.format(self.access_allowed_till, {"fieldtype": "Datetime"})
 				),
