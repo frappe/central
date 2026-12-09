@@ -79,7 +79,7 @@ def apply_mandate_status(payment_method: str, status: str, actor: str) -> str:
 	if status in DEAD_MANDATE_STATUSES:
 		return _retire(method, status, actor)
 	if status == PAUSED_TOKEN and method.status == "Active":
-		return _move(method, "Paused", actor, "mandate_paused")
+		return _move(method, "Paused", actor, "mandate_paused", "mandate paused at the gateway")
 	if status == CONFIRMED_TOKEN:
 		return _confirm(method, actor)
 	return "mandate_still_live"
@@ -91,7 +91,7 @@ def _confirm(method, actor: str) -> str:
 	from central.billing.payments import mandates
 
 	if method.status == "Paused":
-		return _move(method, "Active", actor, "mandate_resumed")
+		return _move(method, "Active", actor, "mandate_resumed", "mandate resumed at the gateway")
 	if method.status != "Pending Validation" or not method.authorisation_payment_id:
 		return "mandate_still_live"
 	adapter = get_adapter(frappe.get_doc("Payment Gateway", method.gateway))
@@ -100,10 +100,8 @@ def _confirm(method, actor: str) -> str:
 	return "mandate_confirmed" if method.status == "Active" else "mandate_still_pending"
 
 
-def _move(method, status: str, actor: str, result: str) -> str:
-	transition(
-		method, status, actor=actor, reason=f"mandate {result.removeprefix('mandate_')} at the gateway"
-	)
+def _move(method, status: str, actor: str, result: str, reason: str) -> str:
+	transition(method, status, actor=actor, reason=reason)
 	# Only billing code moves a method's status; a webhook or job has no session user to check.
 	method.save(ignore_permissions=True)
 	return result
