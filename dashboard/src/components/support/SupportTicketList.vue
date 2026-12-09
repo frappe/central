@@ -43,7 +43,7 @@ const ticketsLoadErrorTitle = __("Tickets couldn't load")
 			/>
 		</div>
 
-		<div class="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
 			<div v-if="loading && !tickets" class="space-y-2 px-2" aria-busy="true">
 				<Skeleton v-for="index in 3" :key="index" class="h-12 rounded-4" />
 			</div>

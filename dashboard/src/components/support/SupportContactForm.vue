@@ -213,7 +213,6 @@ watch(
 			class="flex items-center justify-between gap-2 border-t border-outline-gray-2 pt-3"
 		>
 			<Button
-				class="-ml-2"
 				variant="ghost"
 				:label="__('Cancel')"
 				:disabled="creating"
