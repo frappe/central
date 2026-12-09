@@ -6,6 +6,7 @@ team header, and trust-tier progress.
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Count, Max, Min, Sum
 from frappe.rate_limiter import rate_limit
 
 from central.billing import authz, settings
@@ -27,6 +28,10 @@ from central.billing.doctype.billing_profile.billing_profile import (
 	PAYMENT_DAY_CHANGES_PER_CYCLE,
 )
 from central.billing.revenue import dunning, gst_status
+from central.iam import can, has_team_console_access, resolve_team, user_has_operator_bypass
+
+# The one hold a customer clears; the others are Central's to fix.
+DETAILS_HOLD = "Billing Details"
 
 
 @frappe.whitelist()
@@ -430,3 +435,52 @@ def get_trust_tier(team: str | None = None) -> dict:
 
 # The in-app notification feed endpoints (list/badge/mark) moved to
 # central.notification.api — billing hosts only the email writer now.
+
+
+@frappe.whitelist()
+def get_billing_standing(team: str | None = None) -> dict:
+	"""What the app-wide billing banner shows: the team's overdue invoices, and its invoices
+	held until it adds billing details. Each is None when there are none.
+
+	1. A user who may open the team in the console (`has_team_console_access`) may read it,
+	   because an overdue invoice stops every member adding spend. The operator bypass may too.
+	2. Anyone else is refused.
+	3. Amounts and the currency are given only to a user with `billing:view`."""
+	user = frappe.session.user
+	team = resolve_team(user, team)
+	if not (has_team_console_access(user, team) or user_has_operator_bypass(user)):
+		frappe.throw(_("You are not a member of this team."), frappe.PermissionError)
+	shows_amounts = can(user, team, authz.VIEW)
+	invoice = frappe.qb.DocType("Invoice")
+	held = (
+		(invoice.status == "Outstanding") & invoice.due_date.isnull() & (invoice.hold_reason == DETAILS_HOLD)
+	)
+	return {
+		"overdue": _invoice_group(team, invoice.status == "Overdue", shows_amounts),
+		"held": _invoice_group(team, held, shows_amounts),
+	}
+
+
+def _invoice_group(team: str, condition, shows_amounts: bool) -> dict | None:
+	"""How many of the team's billable invoices match `condition`, what they ask for, and the
+	earliest suspension date among them."""
+	invoice = frappe.qb.DocType("Invoice")
+	# The route checked console access; totals of the caller's own team read no single document.
+	row = (
+		frappe.qb.from_(invoice)
+		.select(
+			Count(invoice.name).as_("count"),
+			Sum(invoice.expected_collection).as_("amount"),
+			Max(invoice.currency).as_("currency"),
+			Min(invoice.suspends_on).as_("suspends_on"),
+		)
+		.where((invoice.team == team) & (invoice.invoice_type == "Billable") & condition)
+	).run(as_dict=True)[0]
+	if not row.count:
+		return None
+	return {
+		"count": row.count,
+		"amount": frappe.utils.flt(row.amount) if shows_amounts else None,
+		"currency": row.currency if shows_amounts else None,
+		"suspends_on": row.suspends_on,
+	}
