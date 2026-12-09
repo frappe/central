@@ -11,6 +11,7 @@ demo_scenarios.
 import hashlib
 
 import frappe
+from frappe.utils import get_user_by_email
 from frappe.utils.password import update_password
 
 # --- catalog shape ----------------------------------------------------------
@@ -449,8 +450,8 @@ def _team_members(team, slug):
 	doc.members = [m for m in doc.members if m.user == doc.owner_user]
 	for suffix, member_role, status in _MEMBER_ROSTER:
 		email = f"{suffix}-{slug}@example.com"
-		_ensure_member_user(email, f"{suffix.title()} ({slug})")
-		doc.append("members", {"user": email, "role": member_role, "status": status})
+		user = _ensure_member_user(email, f"{suffix.title()} ({slug})")
+		doc.append("members", {"user": user, "role": member_role, "status": status})
 	doc.save(ignore_permissions=True)
 
 
@@ -475,21 +476,26 @@ def _custom_role(team):
 
 
 def _ensure_member_user(email, full_name):
-	"""Roster-only user, created DISABLED so it cannot sign in to the console."""
-	if frappe.db.exists("User", email):
-		return email
+	"""Roster-only user, created DISABLED so it cannot sign in to the console. Return the user's ID."""
+	user = get_user_by_email(email)
+	if user:
+		return user
+
 	first, _, last = full_name.partition(" ")
-	frappe.get_doc(
-		{
-			"doctype": "User",
-			"email": email,
-			"first_name": first,
-			"last_name": last or None,
-			"send_welcome_email": 0,
-			"enabled": 0,
-		}
-	).insert(ignore_permissions=True)
-	return email
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": first,
+				"last_name": last or None,
+				"send_welcome_email": 0,
+				"enabled": 0,
+			}
+		)
+		.insert(ignore_permissions=True)
+		.name
+	)
 
 
 # States that settle from the wallet / free credits — no card on file.
@@ -760,16 +766,21 @@ def _ensure_demo_team(slug):
 
 	Idempotent by `owner_user`: `_wipe_all` leaves Teams intact, so a re-seed
 	reuses the same team."""
-	owner = f"owner-{slug}@example.com"
-	if not frappe.db.exists("User", owner):
-		frappe.get_doc(
-			{
-				"doctype": "User",
-				"email": owner,
-				"send_welcome_email": 0,
-				"first_name": slug.replace("-", " ").title(),
-			}
-		).insert(ignore_permissions=True)
+	owner_email = f"owner-{slug}@example.com"
+	owner = get_user_by_email(owner_email)
+	if not owner:
+		owner = (
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": owner_email,
+					"send_welcome_email": 0,
+					"first_name": slug.replace("-", " ").title(),
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
 	# Every demo owner signs into the console with the same password. Set it on each
 	# seed (owners persist across reseeds) via update_password, which writes the hash
 	# directly and so bypasses the site's password-strength policy.
