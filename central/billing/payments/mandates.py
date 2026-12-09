@@ -332,15 +332,14 @@ def activate_proven_mandate(payment_method: str, payment: dict, actor: str):
 	return _activate_mandate(method, _adapter(method.gateway), payment, actor=actor)
 
 
-def activate_confirmed_mandate(payment_method: str, actor: str):
+def activate_confirmed_mandate(method, actor: str):
 	"""Activate a setup that waited for its bank, once its token can be charged. Central
 	checked the payment and the token it stores when it captured the ₹1, so the payment is
-	not read again: the hourly refund job can have refunded it since."""
+	not read again: the hourly refund job can have refunded it since.
+
+	The caller locks the method and checks that it is Pending Validation with its stored proof."""
 	from central.billing.payments import setup_expiry
 
-	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
-	if method.status != "Pending Validation" or not has_stored_setup_proof(method):
-		return method
 	reason = _reason_not_to_activate(method, method.gateway_method_id)
 	if reason:
 		return setup_expiry.expire_and_release(method.name, reason, actor=actor) or method
