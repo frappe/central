@@ -351,6 +351,22 @@ class TestSnapshotAccess(SnapshotTestCase):
 		with self.assertRaises(frappe.DoesNotExistError):
 			api.take_snapshot(self.team, other_server.name)
 
+	def test_a_team_behind_on_payment_takes_or_keeps_no_paid_snapshot(self):
+		daily = self._available("Automatic")
+
+		frappe.set_user(self.owner)
+		with patch("central.billing.payments.settlement.is_behind_on_payment", return_value=True):
+			for refused in (
+				lambda: api.take_snapshot(self.team, self.server.name),
+				lambda: api.keep_snapshot(self.team, daily.name),
+			):
+				with self.assertRaises(frappe.ValidationError) as caught:
+					refused()
+				self.assertEqual(caught.exception.envelope["code"], "PAYMENT_OVERDUE")
+
+		self.assertEqual(frappe.db.count("VM Snapshot", {"server": self.server.name}), 1)
+		self.assertIsNotNone(frappe.db.get_value("VM Snapshot", daily.name, "expires_at"))
+
 	def test_delete_reports_each_failure_by_name(self):
 		available = self._available()
 		pending = self._snapshot("Manual", self._server("b", self.team))

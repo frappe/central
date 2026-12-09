@@ -73,6 +73,16 @@ def grove_replies(message):
 		yield post
 
 
+@contextmanager
+def behind_on_payment():
+	"""The team owes an overdue invoice. Which records mean that is tested in billing."""
+	with (
+		patch("central.billing.payments.settlement.is_behind_on_payment", return_value=True),
+		patch("central.services.api.ai.is_behind_on_payment", return_value=True),
+	):
+		yield
+
+
 def sent(post) -> tuple[str, dict]:
 	return post.call_args.args[0].rsplit("/api/method/", 1)[1], post.call_args.kwargs["json"]
 
@@ -534,6 +544,30 @@ class TestAI(IntegrationTestCase):
 			self.assertFalse(api.get_ai(self.team)["key_handover_pending"])
 			api.create_api_key("app", "eu", "5", self.team)
 		provision_key.assert_called_once()
+
+	def test_a_team_behind_on_payment_adds_no_ai_spend_but_may_lower_a_cap(self):
+		with behind_on_payment(), patch.object(GroveClient, "provision_team") as provision_team:
+			self.assertRefusedAsOverdue(lambda: api.enable_ai(self.team))
+		provision_team.assert_not_called()
+
+		self.enabled()
+		with (
+			behind_on_payment(),
+			patch.object(GroveClient, "provision_key") as provision_key,
+			patch.object(GroveClient, "get_figures", return_value={"keys": [LISTED]}),
+			patch.object(GroveClient, "update_caps", return_value=[LISTED]) as update_caps,
+		):
+			self.assertRefusedAsOverdue(lambda: api.create_api_key("app", "eu", "5", self.team))
+			self.assertRefusedAsOverdue(lambda: api.set_api_key_caps(self.team, {"k1": 6}))
+			api.set_api_key_caps(self.team, {"k1": 4})
+
+		provision_key.assert_not_called()
+		update_caps.assert_called_once_with(self.team, {"k1": 4})
+
+	def assertRefusedAsOverdue(self, call):
+		with self.assertRaises(frappe.ValidationError) as caught:
+			call()
+		self.assertEqual(caught.exception.envelope["code"], "PAYMENT_OVERDUE")
 
 	def test_prompt_logging_is_set_at_grove_by_a_service_manager_only(self):
 		self.enabled()
