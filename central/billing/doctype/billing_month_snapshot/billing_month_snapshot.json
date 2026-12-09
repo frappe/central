@@ -30,6 +30,7 @@
   "unpriced_usd",
   "section_state",
   "mrr",
+  "run_rate",
   "customers_who_pay",
   "with_payment_method",
   "outstanding",
@@ -50,6 +51,16 @@
   "paying_list_value",
   "margin_at_list",
   "actual_margin",
+  "section_payers",
+  "run_rate_paying",
+  "run_rate_owing",
+  "run_rate_not_charged_yet",
+  "run_rate_free_credit_only",
+  "column_break_payers",
+  "teams_paying",
+  "teams_owing",
+  "teams_not_charged_yet",
+  "teams_free_credit_only",
   "currency"
  ],
  "fields": [
@@ -207,9 +218,17 @@
    "fieldtype": "Currency",
    "label": "MRR",
    "read_only": 1,
-   "description": "What every enabled subscription of an external team bills a month, at its locked rate.",
+   "description": "What external teams pay a month in money: each team's run rate times the share of its latest invoice that money paid. Free credit counts as a discount.",
    "options": "currency",
    "in_list_view": 1
+  },
+  {
+   "fieldname": "run_rate",
+   "fieldtype": "Currency",
+   "label": "Run Rate",
+   "options": "currency",
+   "read_only": 1,
+   "description": "What every live subscription of an external team bills a month at list price, paid or not."
   },
   {
    "fieldname": "customers_who_pay",
@@ -357,6 +376,76 @@
    "in_list_view": 1
   },
   {
+   "fieldname": "section_payers",
+   "fieldtype": "Section Break",
+   "label": "Who Pays",
+   "description": "The run rate split by how each external team pays. The four parts add up to Run Rate."
+  },
+  {
+   "fieldname": "run_rate_paying",
+   "fieldtype": "Currency",
+   "label": "Run Rate: Paying",
+   "options": "currency",
+   "read_only": 1,
+   "description": "Money paid part of the latest invoice."
+  },
+  {
+   "fieldname": "run_rate_owing",
+   "fieldtype": "Currency",
+   "label": "Run Rate: Owing",
+   "options": "currency",
+   "read_only": 1,
+   "description": "The latest invoice is issued and unpaid."
+  },
+  {
+   "fieldname": "run_rate_not_charged_yet",
+   "fieldtype": "Currency",
+   "label": "Run Rate: Not Charged Yet",
+   "options": "currency",
+   "read_only": 1,
+   "description": "A payment method or bought credit, and money has not paid an invoice."
+  },
+  {
+   "fieldname": "run_rate_free_credit_only",
+   "fieldtype": "Currency",
+   "label": "Run Rate: Free Credit Only",
+   "options": "currency",
+   "read_only": 1,
+   "description": "No payment method and no bought credit."
+  },
+  {
+   "fieldname": "column_break_payers",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "teams_paying",
+   "fieldtype": "Int",
+   "label": "Teams: Paying",
+   "read_only": 1,
+   "description": "Money paid part of the latest invoice."
+  },
+  {
+   "fieldname": "teams_owing",
+   "fieldtype": "Int",
+   "label": "Teams: Owing",
+   "read_only": 1,
+   "description": "The latest invoice is issued and unpaid."
+  },
+  {
+   "fieldname": "teams_not_charged_yet",
+   "fieldtype": "Int",
+   "label": "Teams: Not Charged Yet",
+   "read_only": 1,
+   "description": "A payment method or bought credit, and money has not paid an invoice."
+  },
+  {
+   "fieldname": "teams_free_credit_only",
+   "fieldtype": "Int",
+   "label": "Teams: Free Credit Only",
+   "read_only": 1,
+   "description": "No payment method and no bought credit."
+  },
+  {
    "fieldname": "currency",
    "fieldtype": "Link",
    "label": "Currency",
@@ -368,7 +457,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-29 16:00:00.000000",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Month Snapshot",

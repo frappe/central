@@ -92,7 +92,9 @@ def _header(snapshot) -> str:
 
 def _the_month(snapshot, previous) -> str:
 	billed = _("Billed {0}, cash collected {1}").format(_inr(snapshot.billed), _inr(snapshot.cash_collected))
-	mrr = _("MRR at month end {0}").format(_inr(snapshot.mrr))
+	mrr = _("MRR at month end {0}, run rate at list price {1}").format(
+		_inr(snapshot.mrr), _inr(snapshot.run_rate)
+	)
 	if previous and previous.has_month_figures:
 		billed += " " + _("({0}: {1} and {2})").format(
 			_month_name(previous.month, "%B"), _inr(previous.billed), _inr(previous.cash_collected)
@@ -159,8 +161,11 @@ def _customers(snapshot, movers: list) -> str:
 		_("{0} new, {1} churned{2}").format(len(new), len(churned), _churn_reasons(churned)),
 		*_largest_movers(movers),
 		_retention(movers),
-		_("{0} customers pay, {1} teams have a payment method").format(
-			snapshot.customers_who_pay, snapshot.with_payment_method
+		_("{0} teams pay with money, {1} owe, {2} are not charged yet, {3} have free credit only").format(
+			snapshot.teams_paying,
+			snapshot.teams_owing,
+			snapshot.teams_not_charged_yet,
+			snapshot.teams_free_credit_only,
 		),
 	]
 	return _section(_("Customers"), lines)

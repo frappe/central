@@ -4,10 +4,10 @@
 import frappe
 from frappe.utils import add_days, add_months, flt, getdate, today
 
-from central.billing.catalog.subscriptions import active_segments
 from central.billing.doctype.invoice.invoice import UNSETTLED, owed_filters
 from central.billing.report._economics import BilledMonth
 from central.billing.report._inventory import FUNDING_CLASSES, PAID, Inventory
+from central.billing.report._mrr import mrr_now
 from central.billing.report._revenue import is_revenue
 from central.billing.revenue.credits import credit_lots_by_wallet
 from central.billing.revenue.exchange_rates import to_inr
@@ -43,7 +43,7 @@ def month_figures(month=None) -> dict:
 		"headline": headline(billed, invoices, internal),
 		"previous": headline(previous, month_invoices(previous.start), internal),
 		"customers": customers(billed, invoices, internal),
-		"mrr": mrr(internal),
+		"mrr": mrr_now(internal),
 		"credit": credit(internal),
 		"collections": collections(),
 		"services": services(billed, internal),
@@ -94,12 +94,6 @@ def customers(billed: BilledMonth, invoices: list, internal: set) -> dict:
 			"Billing Run Team", {"period_end": billed.end, "outcome": "Failed"}
 		),
 	}
-
-
-def mrr(internal: set) -> float:
-	"""What every open segment of an enabled subscription of an external team bills a month, in INR."""
-	segments = active_segments({"enabled": 1})
-	return flt(sum(_inr(s.locked_rate, s.currency) for s in segments if s.team not in internal), 2)
 
 
 def credit(internal: set) -> dict:
@@ -213,8 +207,9 @@ def _finish_group(group: dict) -> dict:
 def margins(inventory: Inventory) -> dict:
 	"""The live servers' monthly margin at list price against the cash margin, with the gap per funding class.
 
-	List value prices every server at its rate. Revenue counts only paying customers. Both
-	carry the whole metal bill: the servers' vCPU share and the idle capacity."""
+	List value prices every server at its rate. Revenue is what paying customers pay in money:
+	list rate times the money share of their latest invoice. Both carry the whole metal bill:
+	the servers' vCPU share and the idle capacity."""
 	by_funding = {funding: {"servers": 0, "cost": 0.0, "list_value": 0.0} for funding in FUNDING_CLASSES}
 	for server in inventory.servers:
 		row = by_funding[server.funding]
@@ -224,7 +219,7 @@ def margins(inventory: Inventory) -> dict:
 	idle_cost = sum(row["cost"] for row in inventory.idle_rows())
 	metal_cost = idle_cost + sum(row["cost"] for row in by_funding.values())
 	list_value = sum(row["list_value"] for row in by_funding.values())
-	revenue = by_funding[PAID]["list_value"]
+	revenue = sum(flt(server.revenue_inr) for server in inventory.servers)
 	return _rounded(
 		{
 			"customers_who_pay": _count_paying_teams(inventory),

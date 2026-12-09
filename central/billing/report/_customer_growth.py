@@ -2,13 +2,10 @@ import frappe
 from frappe.query_builder.functions import Min
 from frappe.utils import add_months, flt, get_datetime, get_first_day
 
-from central.billing.catalog.subscriptions import (
-	CLOSING_CHANGE_TYPES,
-	active_segments,
-	latest_segment_by_subscription,
-)
+from central.billing.catalog.subscriptions import latest_segment_by_subscription
 from central.billing.report._economics import BilledMonth
 from central.billing.report._month_figures import month_invoices
+from central.billing.report._mrr import OWING, payer_states, run_rates_at
 from central.billing.report._revenue import NOT_REVENUE_STATUSES, is_revenue
 from central.billing.revenue.exchange_rates import to_inr
 
@@ -19,31 +16,43 @@ MONEY_FIELDS = ("billed", "cash_paid", "paid_by_free_credit", "cost")
 class MonthMovement:
 	"""How each team's MRR moved from the start of one month to its end, or to now for the open month.
 
-	Both ends turn into INR at the rate of the month, so a USD team's MRR moves only when its price does."""
+	MRR is the run rate times the money share of the team's latest invoice at each end. The server
+	bridge stays on the run rate. Both ends turn into INR at the rate of the month."""
 
 	def __init__(self, month, at=None):
 		self.start = get_first_day(month)
 		self.at = get_datetime(at) if at else None
-		self.before = rates_at(self.start, get_datetime(self.start))
-		self.after = rates_at(self.start, self.at)
+		self.before = run_rates_at(self.start, get_datetime(self.start))
+		self.after = run_rates_at(self.start, self.at)
+		teams = set(self.before) | set(self.after)
+		self.payers_before = payer_states(teams, self.start)
+		self.payers_after = payer_states(teams, self.at)
 		self.suspended = _suspended_teams(self.start, add_months(self.start, 1))
 		self.had_mrr = _teams_with_mrr_before(self.start)
 		self.closed_by = self._closing_changes()
 
 	def teams(self, internal: set) -> set:
-		"""External teams with MRR at either end."""
+		"""External teams with a run rate at either end."""
 		teams = (self.before.keys() | self.after.keys()) - internal
-		return {team for team in teams if self._mrr(self.before, team) or self._mrr(self.after, team)}
+		return {
+			team for team in teams if self._run_rate(self.before, team) or self._run_rate(self.after, team)
+		}
 
 	def state(self, team: str) -> dict:
 		before, after = self.before.get(team, {}), self.after.get(team, {})
-		mrr, last = sum(after.values()), sum(before.values())
+		run_rate, run_rate_last = sum(after.values()), sum(before.values())
+		mrr = run_rate * _share(self.payers_after, team)
+		last = run_rate_last * _share(self.payers_before, team)
+		payer = self.payers_after.get(team)
 		return {
 			"mrr": flt(mrr, 2),
 			"mrr_last_month": flt(last, 2),
+			"run_rate": flt(run_rate, 2),
+			"run_rate_last_month": flt(run_rate_last, 2),
+			"payer_state": payer.state if payer else None,
 			"subscriptions": len(after),
 			"movement": movement(last, mrr, team in self.had_mrr),
-			"churn_reason": self._churn_reason(team, before) if last and not mrr else None,
+			"churn_reason": self._churn_reason(team, before, run_rate) if last and not mrr else None,
 			**{field: flt(value, 2) for field, value in bridge(before, after).items()},
 		}
 
@@ -55,36 +64,27 @@ class MonthMovement:
 		cutoff = (change.effective_at < self.at) if self.at else None
 		return latest_segment_by_subscription(gone, before=cutoff)
 
-	def _churn_reason(self, team: str, before: dict) -> str:
+	def _churn_reason(self, team: str, before: dict, run_rate: float) -> str:
+		"""Why a team that paid at the start pays nothing at the end."""
 		if team in self.suspended:
 			return "Non-payment"
+		if run_rate:
+			return "Non-payment" if self.payers_after[team].state == OWING else "Free Credit"
+		return self._closed_reason(before)
+
+	def _closed_reason(self, before: dict) -> str:
+		"""Paused when every subscription that billed at the start is paused, else Cancelled."""
 		changes = [self.closed_by[name].change_type for name in before if name in self.closed_by]
 		return "Paused" if changes and all(change == "Paused" for change in changes) else "Cancelled"
 
 	@staticmethod
-	def _mrr(ends: dict, team: str) -> float:
+	def _run_rate(ends: dict, team: str) -> float:
 		return sum(ends.get(team, {}).values())
 
 
-def rates_at(month, at=None) -> dict:
-	"""Each team's open subscriptions at `at`, or now, as {team: {subscription: monthly rate in INR}}."""
-	never_live = _never_live()
-	teams: dict = {}
-	for segment in active_segments({}, during=(at, at) if at else None):
-		if segment.subscription not in never_live:
-			rate = flt(to_inr(segment.locked_rate, segment.currency, month))
-			teams.setdefault(segment.team, {})[segment.subscription] = rate
-	return teams
-
-
-def _never_live() -> set:
-	"""Disabled subscriptions with an open segment: ordered or deferred, never running.
-
-	Today this equals the `enabled` filter of the MRR figure. A closed month cannot tell when a
-	subscription went live, so it counts one that a later month enabled from its Created change."""
-	disabled = frappe.get_all("Subscription", filters={"enabled": 0}, pluck="name")
-	latest = latest_segment_by_subscription(disabled)
-	return {name for name, segment in latest.items() if segment.change_type not in CLOSING_CHANGE_TYPES}
+def _share(payers: dict, team: str) -> float:
+	payer = payers.get(team)
+	return payer.money_share if payer else 0.0
 
 
 def bridge(before: dict, after: dict) -> dict:
