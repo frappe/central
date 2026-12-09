@@ -213,6 +213,7 @@ export const API = {
 	billingGeo: 'central.billing.api.dashboard.get_billing_geo',
 	billingSettings: 'central.billing.api.dashboard.get_billing_settings',
 	collectionStatus: 'central.billing.api.dashboard.get_collection_status',
+	billingStanding: 'central.billing.api.dashboard.get_billing_standing',
 	notifications: 'central.notification.api.list_notifications',
 	notificationBadge: 'central.notification.api.notification_badge',
 	notificationPreferences: 'central.notification.api.get_user_preferences',
