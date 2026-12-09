@@ -31,7 +31,7 @@ from central.billing.doctype.billing_profile.billing_profile import (
 )
 from central.billing.doctype.payment_method.payment_method import held_method_filters
 from central.billing.gateways import capabilities
-from central.iam import can
+from central.iam import can, has_team_console_access, resolve_team, user_has_operator_bypass
 
 # Tier caps (max_spend) are stored in INR; convert to the team's billing currency
 # so a USD team sees a coherent cap-vs-spend comparison.
@@ -65,6 +65,16 @@ def _resolve_resize_team(team: str | None, server: str | None) -> str:
 	if team and server and can(frappe.session.user, team, "server:resize", server=server):
 		return team
 	return _resolve_team(team)
+
+
+def _resolve_member_team(team: str | None) -> str:
+	"""The team for a read that every member needs, such as the billing banner: a user who
+	may open the team in the console, or the operator bypass. Anyone else is refused."""
+	user = frappe.session.user
+	team = resolve_team(user, team)
+	if not (has_team_console_access(user, team) or user_has_operator_bypass(user)):
+		frappe.throw(_("You are not a member of this team."), frappe.PermissionError)
+	return team
 
 
 def _require_view(team: str) -> str:
