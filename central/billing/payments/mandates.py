@@ -15,7 +15,7 @@ import frappe
 from frappe import _
 
 from central.billing.doctype.billing_profile.billing_profile import normalize_phone, usable_phone
-from central.billing.gateways.base import MANDATE_CHARGEABLE, MANDATE_WAITING, GatewayError
+from central.billing.gateways.base import GatewayError, MandateState
 from central.billing.payments import mandate_refunds, payments, setup_lockout
 from central.billing.payments.decline import (
 	ORDER_MISMATCH,
@@ -456,7 +456,7 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 		return _refuse_mandate(method, TOKEN_REFUSED, reason or f"The gateway reported the token as {state}.")
 	# The payer's contact is known only now. A method activated later has no payment to read it from.
 	_fill_profile_contact(method.team, payment)
-	if state != MANDATE_CHARGEABLE:
+	if state != MandateState.CHARGEABLE:
 		# Only billing code changes a method; the caller checked billing:manage or is the system.
 		method.save(ignore_permissions=True)
 		return method
@@ -533,15 +533,15 @@ def _mandate_label(method, payment: dict) -> str:
 	return method.method_type
 
 
-def _read_token_state(method, adapter) -> tuple[str, str | None]:
-	"""The token's MANDATE_* status. MANDATE_WAITING when it cannot be read now, so the method waits."""
+def _read_token_state(method, adapter) -> tuple[MandateState, str | None]:
+	"""The token's MandateState. MandateState.WAITING when it cannot be read now, so the method waits."""
 	try:
 		return adapter.get_token_state(method.gateway_customer_id, method.gateway_method_id)
 	except GatewayError as error:
 		frappe.logger("billing").warning(
 			f"mandate {method.name} waits: its token could not be read ({error})"
 		)
-		return MANDATE_WAITING, None
+		return MandateState.WAITING, None
 
 
 def _refuse_mandate(method, failure_code: str, reason: str):

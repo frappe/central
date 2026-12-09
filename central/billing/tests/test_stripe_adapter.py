@@ -252,10 +252,10 @@ class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
 		from central.billing.gateways import base
 
 		expected = {
-			"active": base.MANDATE_CHARGEABLE,
-			"pending": base.MANDATE_WAITING,
-			"inactive": base.MANDATE_REVOKED,
-			"canceled": base.MANDATE_REVOKED,
+			"active": base.MandateState.CHARGEABLE,
+			"pending": base.MandateState.WAITING,
+			"inactive": base.MandateState.REVOKED,
+			"canceled": base.MandateState.REVOKED,
 		}
 		for status, state in expected.items():
 			payload = {"data": {"object": {"id": "mandate_x", "status": status}}}

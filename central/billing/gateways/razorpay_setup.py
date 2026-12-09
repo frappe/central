@@ -6,13 +6,9 @@ import razorpay
 import requests
 
 from central.billing.gateways.base import (
-	MANDATE_CHARGEABLE,
-	MANDATE_PAUSED,
-	MANDATE_REFUSED,
-	MANDATE_REVOKED,
-	MANDATE_WAITING,
 	GatewayError,
 	GatewayTimeout,
+	MandateState,
 )
 
 # Razorpay raises these for transient/server failures; a refused request is BadRequestError.
@@ -20,10 +16,10 @@ TRANSIENT = (razorpay.errors.GatewayError, razorpay.errors.ServerError, requests
 # Razorpay charges a recurring token only when it is `confirmed`. A status not named here,
 # such as `initiated`, still waits for the bank.
 TOKEN_STATUSES = {
-	"confirmed": MANDATE_CHARGEABLE,
-	"paused": MANDATE_PAUSED,
-	"rejected": MANDATE_REFUSED,
-	"cancelled": MANDATE_REVOKED,
+	"confirmed": MandateState.CHARGEABLE,
+	"paused": MandateState.PAUSED,
+	"rejected": MandateState.REFUSED,
+	"cancelled": MandateState.REVOKED,
 }
 
 
@@ -59,12 +55,14 @@ class RazorpaySetup:
 				raise
 
 	@staticmethod
-	def mandate_from_event(payload: dict) -> tuple[str | None, str]:
+	def mandate_from_event(payload: dict) -> tuple[str | None, MandateState]:
 		"""A `token.*` event. Razorpay sends the token as `payload.token.entity`."""
 		token = ((payload.get("payload") or {}).get("token") or {}).get("entity") or {}
 		return token.get("id"), token_status(token)
 
-	def get_token_state(self, customer_reference: str, token_reference: str) -> tuple[str, str | None]:
+	def get_token_state(
+		self, customer_reference: str, token_reference: str
+	) -> tuple[MandateState, str | None]:
 		"""Razorpay refuses a charge on a token that is not `confirmed` as `request_refused`."""
 		try:
 			token = self._client().token.fetch(customer_reference, token_reference)
@@ -75,10 +73,10 @@ class RazorpaySetup:
 		return token_status(token), (token.get("recurring_details") or {}).get("failure_reason")
 
 
-def token_status(token: dict) -> str:
-	"""The MANDATE_* status of a Razorpay token entity."""
+def token_status(token: dict) -> MandateState:
+	"""The MandateState of a Razorpay token entity."""
 	status = ((token.get("recurring_details") or {}).get("status") or "").lower()
-	return TOKEN_STATUSES.get(status, MANDATE_WAITING)
+	return TOKEN_STATUSES.get(status, MandateState.WAITING)
 
 
 def is_token_authorisation(payment: dict) -> bool:
