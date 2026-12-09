@@ -785,7 +785,6 @@
     "number_column_options": [
      {
       "negative_is_better": true,
-      "progress": true,
       "target": {
        "measure": {
         "aggregation": "sum",
@@ -903,67 +902,6 @@
    "title": "Paid first time",
    "workbook": "billing"
   },
-  "billing-paid-in-money-vs-paid-by-credit": {
-   "chart_type": "Bar",
-   "config": {
-    "filters": {
-     "filters": [],
-     "logical_operator": "And"
-    },
-    "limit": 10000,
-    "number_formats": {
-     "Credit": {
-      "decimals": 0,
-      "prefix": "₹",
-      "shorten": true
-     },
-     "Money": {
-      "decimals": 0,
-      "prefix": "₹",
-      "shorten": true
-     }
-    },
-    "x_axis": {
-     "dimension": {
-      "column_name": "month",
-      "data_type": "Date",
-      "dimension_name": "Month",
-      "granularity": "month"
-     }
-    },
-    "y_axis": {
-     "series": [
-      {
-       "measure": {
-        "aggregation": "sum",
-        "column_name": "paid_in_money",
-        "data_type": "Decimal",
-        "measure_name": "Money"
-       },
-       "type": "bar"
-      },
-      {
-       "measure": {
-        "aggregation": "sum",
-        "column_name": "paid_by_credit",
-        "data_type": "Decimal",
-        "measure_name": "Credit"
-       },
-       "type": "bar"
-      }
-     ],
-     "stack": true
-    }
-   },
-   "description": null,
-   "folder": null,
-   "info": "Billed revenue by how it was paid. Credit covers welcome credit and bought credit.",
-   "name": "billing-paid-in-money-vs-paid-by-credit",
-   "query": "billing-p-and-l-by-month-query",
-   "sort_order": 50,
-   "title": "Paid in money vs paid by credit",
-   "workbook": "billing"
-  },
   "billing-paid-share-and-payment-failure-rate-per-run": {
    "chart_type": "Line",
    "config": {
@@ -1024,9 +962,7 @@
      "logical_operator": "And"
     },
     "number_column_options": [
-     {
-      "progress": true
-     }
+     {}
     ],
     "number_columns": [
      {
@@ -1384,7 +1320,6 @@
     "number_column_options": [
      {
       "negative_is_better": true,
-      "progress": true,
       "target": {
        "measure": {
         "aggregation": "sum",
@@ -1764,7 +1699,6 @@
     },
     "number_column_options": [
      {
-      "progress": true,
       "target": {
        "measure": {
         "aggregation": "sum",
@@ -1780,12 +1714,12 @@
       "aggregation": "sum",
       "column_name": "revenue",
       "data_type": "Decimal",
-      "id": "Yield: earned of potential",
-      "measure_name": "Yield: earned of potential"
+      "id": "Paying servers' MRR, of potential",
+      "measure_name": "Paying servers' MRR, of potential"
      }
     ],
     "number_formats": {
-     "Yield: earned of potential": {
+     "Paying servers' MRR, of potential": {
       "decimals": 0,
       "prefix": "₹"
      }
@@ -1794,11 +1728,11 @@
    },
    "description": null,
    "folder": null,
-   "info": "Cash revenue as a share of what the sellable bare metal would earn at the component rate card.",
+   "info": "The monthly price of servers whose team has a way to pay, against what all sellable CPU, memory and disk would earn at the rate card. It is less than MRR now, which also counts servers on free credit and services. USD is converted at the reporting rate.",
    "name": "billing-yield-cash-revenue-of-potential",
    "query": "billing-yield-by-region-query",
    "sort_order": 78,
-   "title": "Yield: earned of potential",
+   "title": "Paying servers' MRR, of potential",
    "workbook": "billing"
   },
   "billing-snapshot-cash-collected": {
@@ -1814,12 +1748,7 @@
      "logical_operator": "And"
     },
     "number_column_options": [
-     {
-      "comparison": {
-       "source": "previous",
-       "label": "vs last month"
-      }
-     }
+     {}
     ],
     "number_columns": [
      {
@@ -1836,7 +1765,7 @@
       "prefix": "₹"
      }
     },
-    "sparkline": true,
+    "sparkline": false,
     "window": {
      "grain": "month"
     }
@@ -2043,12 +1972,7 @@
      "dimension_name": "month"
     },
     "number_column_options": [
-     {
-      "comparison": {
-       "source": "previous",
-       "label": "vs last month"
-      }
-     }
+     {}
     ],
     "number_columns": [
      {
@@ -2064,7 +1988,7 @@
       "decimals": 0
      }
     },
-    "sparkline": true,
+    "sparkline": false,
     "window": {
      "grain": "month"
     }
@@ -2091,12 +2015,7 @@
      "dimension_name": "month"
     },
     "number_column_options": [
-     {
-      "comparison": {
-       "source": "previous",
-       "label": "vs last month"
-      }
-     }
+     {}
     ],
     "number_columns": [
      {
@@ -2112,7 +2031,7 @@
       "decimals": 0
      }
     },
-    "sparkline": true,
+    "sparkline": false,
     "window": {
      "grain": "month"
     }
@@ -2140,10 +2059,6 @@
     },
     "number_column_options": [
      {
-      "comparison": {
-       "source": "previous",
-       "label": "vs last month"
-      },
       "negative_is_better": true
      }
     ],
@@ -2161,7 +2076,7 @@
       "decimals": 0
      }
     },
-    "sparkline": true,
+    "sparkline": false,
     "window": {
      "grain": "month"
     }
@@ -2188,12 +2103,7 @@
      "dimension_name": "month"
     },
     "number_column_options": [
-     {
-      "comparison": {
-       "source": "previous",
-       "label": "vs last month"
-      }
-     }
+     {}
     ],
     "number_columns": [
      {
@@ -2210,7 +2120,7 @@
       "suffix": "%"
      }
     },
-    "sparkline": true,
+    "sparkline": false,
     "window": {
      "grain": "month"
     }
@@ -3110,9 +3020,7 @@
      "logical_operator": "And"
     },
     "number_column_options": [
-     {
-      "progress": true
-     }
+     {}
     ],
     "number_columns": [
      {
@@ -3380,6 +3288,305 @@
    "title": "Months a customer stays",
    "workbook": "billing"
   },
+  "billing-mrr-by-who-pays": {
+   "chart_type": "Table",
+   "config": {
+    "show_column_totals": true,
+    "columns": [],
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 100,
+    "number_formats": {
+     "INR": {
+      "decimals": 0,
+      "prefix": "₹"
+     },
+     "USD": {
+      "decimals": 0,
+      "prefix": "$"
+     },
+     "Total in INR": {
+      "decimals": 0,
+      "prefix": "₹"
+     }
+    },
+    "rows": [
+     {
+      "column_name": "who_pays",
+      "data_type": "String",
+      "dimension_name": "Who pays"
+     },
+     {
+      "column_name": "kind",
+      "data_type": "String",
+      "dimension_name": "Kind"
+     }
+    ],
+    "show_row_totals": false,
+    "values": [
+     {
+      "aggregation": "sum",
+      "column_name": "mrr_inr",
+      "data_type": "Decimal",
+      "measure_name": "INR"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "mrr_usd",
+      "data_type": "Decimal",
+      "measure_name": "USD"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "mrr_in_inr",
+      "data_type": "Decimal",
+      "measure_name": "Total in INR"
+     }
+    ]
+   },
+   "description": null,
+   "folder": null,
+   "info": "Every enabled subscription's monthly price, internal teams left out. The total is MRR now. A team pays when it has an active payment method, bought credit, or paid an invoice; the rest run on free or promotional credit. Paying customers' servers are the MRR in the yield tile on Capacity. USD is converted at the report rate.",
+   "name": "billing-mrr-by-who-pays",
+   "query": "billing-mrr-by-who-pays-query",
+   "sort_order": 182,
+   "title": "MRR now, by who pays",
+   "workbook": "billing"
+  },
+  "billing-invoices-by-how-paid": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {
+     "Invoiced": {
+      "decimals": 0,
+      "prefix": "₹",
+      "shorten": true
+     },
+     "Paid by payment method": {
+      "decimals": 0,
+      "prefix": "₹",
+      "shorten": true
+     },
+     "Paid by bought credit": {
+      "decimals": 0,
+      "prefix": "₹",
+      "shorten": true
+     },
+     "Paid by free credit": {
+      "decimals": 0,
+      "prefix": "₹",
+      "shorten": true
+     },
+     "TDS": {
+      "decimals": 0,
+      "prefix": "₹",
+      "shorten": true
+     },
+     "Still unpaid": {
+      "decimals": 0,
+      "prefix": "₹",
+      "shorten": true
+     },
+     "Waived": {
+      "decimals": 0,
+      "prefix": "₹",
+      "shorten": true
+     }
+    },
+    "x_axis": {
+     "dimension": {
+      "column_name": "month",
+      "data_type": "Date",
+      "dimension_name": "Month",
+      "granularity": "month"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "payment_method_in_inr",
+        "data_type": "Decimal",
+        "measure_name": "Paid by payment method"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "bought_credit_in_inr",
+        "data_type": "Decimal",
+        "measure_name": "Paid by bought credit"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "free_credit_in_inr",
+        "data_type": "Decimal",
+        "measure_name": "Paid by free credit"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "tds_in_inr",
+        "data_type": "Decimal",
+        "measure_name": "TDS"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "unpaid_in_inr",
+        "data_type": "Decimal",
+        "measure_name": "Still unpaid"
+       },
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "waived_in_inr",
+        "data_type": "Decimal",
+        "measure_name": "Waived"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": true
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "The parts add up to what was invoiced, tax included, internal teams left out. Cash collected is the payment method and bought credit parts. USD is converted at the report rate.",
+   "name": "billing-invoices-by-how-paid",
+   "query": "billing-invoices-by-how-paid-query",
+   "sort_order": 183,
+   "title": "How each month's invoices were paid (INR)",
+   "workbook": "billing"
+  },
+  "billing-invoices-by-how-paid-table": {
+   "chart_type": "Table",
+   "config": {
+    "show_column_totals": false,
+    "columns": [],
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 100,
+    "number_formats": {
+     "Invoiced": {
+      "decimals": 2
+     },
+     "Paid by payment method": {
+      "decimals": 2
+     },
+     "Paid by bought credit": {
+      "decimals": 2
+     },
+     "Paid by free credit": {
+      "decimals": 2
+     },
+     "TDS": {
+      "decimals": 2
+     },
+     "Still unpaid": {
+      "decimals": 2
+     },
+     "Waived": {
+      "decimals": 2
+     },
+     "Of which tax": {
+      "decimals": 2
+     }
+    },
+    "rows": [
+     {
+      "column_name": "month",
+      "data_type": "Date",
+      "dimension_name": "Month",
+      "granularity": "month"
+     },
+     {
+      "column_name": "currency",
+      "data_type": "String",
+      "dimension_name": "Currency"
+     }
+    ],
+    "show_row_totals": false,
+    "values": [
+     {
+      "aggregation": "sum",
+      "column_name": "invoiced",
+      "data_type": "Decimal",
+      "measure_name": "Invoiced"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "payment_method",
+      "data_type": "Decimal",
+      "measure_name": "Paid by payment method"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "bought_credit",
+      "data_type": "Decimal",
+      "measure_name": "Paid by bought credit"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "free_credit",
+      "data_type": "Decimal",
+      "measure_name": "Paid by free credit"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "tds",
+      "data_type": "Decimal",
+      "measure_name": "TDS"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "unpaid",
+      "data_type": "Decimal",
+      "measure_name": "Still unpaid"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "waived",
+      "data_type": "Decimal",
+      "measure_name": "Waived"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "tax",
+      "data_type": "Decimal",
+      "measure_name": "Of which tax"
+     }
+    ]
+   },
+   "description": null,
+   "folder": null,
+   "info": "Per month and currency, in the invoice's own currency. Invoiced is the sum of the payment method, bought credit, free credit, TDS, still unpaid and waived columns. Invoiced less tax is the month's revenue.",
+   "name": "billing-invoices-by-how-paid-table",
+   "query": "billing-invoices-by-how-paid-query",
+   "sort_order": 184,
+   "title": "Invoices by how they were paid",
+   "workbook": "billing"
+  },
   "billing-capacity-in-use-by-day": {
    "chart_type": "Line",
    "config": {
@@ -3440,7 +3647,8 @@
        "type": "line"
       }
      ],
-     "stack": false
+     "stack": false,
+     "show_data_points": true
     }
    },
    "description": null,
@@ -3448,12 +3656,12 @@
    "info": "The share of sellable CPU, memory and disk that servers hold, per day, for the last 90 days. 100% is full. CPU is shared, so it can go above 100%.",
    "name": "billing-capacity-in-use-by-day",
    "query": "billing-capacity-in-use-by-day-query",
-   "sort_order": 182,
+   "sort_order": 185,
    "title": "Capacity sold, CPU, memory and disk",
    "workbook": "billing"
   },
   "billing-capacity-in-use-per-machine": {
-   "chart_type": "Row",
+   "chart_type": "Bar",
    "config": {
     "filters": {
      "filters": [],
@@ -3461,15 +3669,19 @@
     },
     "limit": 10000,
     "number_formats": {
-     "CPU": {
+     "CPU sold": {
       "decimals": 0,
       "suffix": "%"
      },
-     "Memory": {
+     "CPU used": {
       "decimals": 0,
       "suffix": "%"
      },
-     "Disk": {
+     "Memory sold": {
+      "decimals": 0,
+      "suffix": "%"
+     },
+     "Disk sold": {
       "decimals": 0,
       "suffix": "%"
      }
@@ -3485,30 +3697,39 @@
      "series": [
       {
        "measure": {
-        "aggregation": "avg",
-        "column_name": "vcpu_allocated_share",
+        "aggregation": "sum",
+        "column_name": "cpu_sold",
         "data_type": "Decimal",
-        "measure_name": "CPU"
+        "measure_name": "CPU sold"
        },
-       "type": "row"
+       "type": "bar"
       },
       {
        "measure": {
-        "aggregation": "avg",
-        "column_name": "memory_allocated_share",
+        "aggregation": "sum",
+        "column_name": "cpu_used",
         "data_type": "Decimal",
-        "measure_name": "Memory"
+        "measure_name": "CPU used"
        },
-       "type": "row"
+       "type": "bar"
       },
       {
        "measure": {
-        "aggregation": "avg",
-        "column_name": "disk_allocated_share",
+        "aggregation": "sum",
+        "column_name": "memory_sold",
         "data_type": "Decimal",
-        "measure_name": "Disk"
+        "measure_name": "Memory sold"
        },
-       "type": "row"
+       "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "disk_sold",
+        "data_type": "Decimal",
+        "measure_name": "Disk sold"
+       },
+       "type": "bar"
       }
      ],
      "stack": false
@@ -3516,10 +3737,10 @@
    },
    "description": null,
    "folder": null,
-   "info": "Today, the share of each machine's sellable CPU, memory and disk that servers hold. A machine with a short bar is mostly empty.",
+   "info": "Today, per machine: the share of its sellable CPU, memory and disk that servers hold, and the CPU they really use. 100% is full. CPU is shared, so CPU sold can go above 100%.",
    "name": "billing-capacity-in-use-per-machine",
-   "query": "billing-metal-utilisation-today-query",
-   "sort_order": 183,
+   "query": "billing-capacity-per-machine-query",
+   "sort_order": 186,
    "title": "Capacity sold per machine",
    "workbook": "billing"
   }
@@ -3536,7 +3757,7 @@
       "x": 0,
       "y": 0,
       "w": 20,
-      "h": 10
+      "h": 12
      }
     },
     {
@@ -3545,7 +3766,7 @@
      "layout": {
       "i": "heading-1",
       "x": 0,
-      "y": 10,
+      "y": 12,
       "w": 20,
       "h": 2
      }
@@ -3556,9 +3777,9 @@
      "layout": {
       "i": "billing-mrr-now",
       "x": 0,
-      "y": 12,
+      "y": 14,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3567,9 +3788,9 @@
      "layout": {
       "i": "billing-growth-last-month",
       "x": 4,
-      "y": 12,
+      "y": 14,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3578,9 +3799,9 @@
      "layout": {
       "i": "billing-average-monthly-growth-last-3-months",
       "x": 8,
-      "y": 12,
+      "y": 14,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3589,9 +3810,9 @@
      "layout": {
       "i": "billing-growth-net-revenue-retention",
       "x": 12,
-      "y": 12,
+      "y": 14,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3600,9 +3821,9 @@
      "layout": {
       "i": "billing-revenue-this-year",
       "x": 16,
-      "y": 12,
+      "y": 14,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3611,7 +3832,7 @@
      "layout": {
       "i": "billing-growth-mrr-bridge",
       "x": 0,
-      "y": 17,
+      "y": 20,
       "w": 10,
       "h": 10
      }
@@ -3622,9 +3843,20 @@
      "layout": {
       "i": "billing-revenue-actual-and-next-6-months",
       "x": 10,
-      "y": 17,
+      "y": 20,
       "w": 10,
       "h": 10
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-mrr-by-who-pays",
+     "layout": {
+      "i": "billing-mrr-by-who-pays",
+      "x": 0,
+      "y": 30,
+      "w": 20,
+      "h": 13
      }
     },
     {
@@ -3633,7 +3865,7 @@
      "layout": {
       "i": "heading-2",
       "x": 0,
-      "y": 27,
+      "y": 43,
       "w": 20,
       "h": 2
      }
@@ -3644,9 +3876,9 @@
      "layout": {
       "i": "billing-gross-profit-last-month",
       "x": 0,
-      "y": 29,
+      "y": 45,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3655,9 +3887,9 @@
      "layout": {
       "i": "billing-gross-margin-last-month",
       "x": 5,
-      "y": 29,
+      "y": 45,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3666,9 +3898,9 @@
      "layout": {
       "i": "billing-snapshot-cash-collected",
       "x": 10,
-      "y": 29,
+      "y": 45,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3677,9 +3909,9 @@
      "layout": {
       "i": "billing-refunds-last-month",
       "x": 15,
-      "y": 29,
+      "y": 45,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3688,19 +3920,30 @@
      "layout": {
       "i": "billing-revenue-bare-metal-cost-and-gross-profit-by-month",
       "x": 0,
-      "y": 34,
+      "y": 51,
       "w": 10,
       "h": 10
      }
     },
     {
      "type": "chart",
-     "chart": "billing-paid-in-money-vs-paid-by-credit",
+     "chart": "billing-invoices-by-how-paid",
      "layout": {
-      "i": "billing-paid-in-money-vs-paid-by-credit",
+      "i": "billing-invoices-by-how-paid",
       "x": 10,
-      "y": 34,
+      "y": 51,
       "w": 10,
+      "h": 10
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-invoices-by-how-paid-table",
+     "layout": {
+      "i": "billing-invoices-by-how-paid-table",
+      "x": 0,
+      "y": 61,
+      "w": 20,
       "h": 10
      }
     },
@@ -3710,7 +3953,7 @@
      "layout": {
       "i": "heading-3",
       "x": 0,
-      "y": 44,
+      "y": 71,
       "w": 20,
       "h": 2
      }
@@ -3721,7 +3964,7 @@
      "layout": {
       "i": "billing-growth-mrr-by-segment",
       "x": 0,
-      "y": 46,
+      "y": 73,
       "w": 10,
       "h": 10
      }
@@ -3732,7 +3975,7 @@
      "layout": {
       "i": "billing-growth-servers-against-upgrades",
       "x": 10,
-      "y": 46,
+      "y": 73,
       "w": 10,
       "h": 10
      }
@@ -3769,7 +4012,7 @@
       "x": 0,
       "y": 2,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3780,7 +4023,7 @@
       "x": 5,
       "y": 2,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3791,7 +4034,7 @@
       "x": 10,
       "y": 2,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3802,7 +4045,7 @@
       "x": 15,
       "y": 2,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3811,7 +4054,7 @@
      "layout": {
       "i": "billing-trial-funnel",
       "x": 0,
-      "y": 7,
+      "y": 8,
       "w": 10,
       "h": 10
      }
@@ -3822,7 +4065,7 @@
      "layout": {
       "i": "billing-why-trials-are-lost",
       "x": 10,
-      "y": 7,
+      "y": 8,
       "w": 10,
       "h": 10
      }
@@ -3833,7 +4076,7 @@
      "layout": {
       "i": "billing-trials-by-month",
       "x": 0,
-      "y": 17,
+      "y": 18,
       "w": 20,
       "h": 10
      }
@@ -3844,7 +4087,7 @@
      "layout": {
       "i": "heading-1",
       "x": 0,
-      "y": 27,
+      "y": 28,
       "w": 20,
       "h": 2
      }
@@ -3855,9 +4098,9 @@
      "layout": {
       "i": "billing-paid-first-time",
       "x": 0,
-      "y": 29,
+      "y": 30,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3866,9 +4109,9 @@
      "layout": {
       "i": "billing-lost-at-first-payment",
       "x": 5,
-      "y": 29,
+      "y": 30,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3877,9 +4120,9 @@
      "layout": {
       "i": "billing-recovered-after-a-failure",
       "x": 10,
-      "y": 29,
+      "y": 30,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3888,9 +4131,9 @@
      "layout": {
       "i": "billing-abandoned-payment-setups",
       "x": 15,
-      "y": 29,
+      "y": 30,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3899,7 +4142,7 @@
      "layout": {
       "i": "billing-where-first-payments-end-up",
       "x": 0,
-      "y": 34,
+      "y": 36,
       "w": 10,
       "h": 10
      }
@@ -3910,7 +4153,7 @@
      "layout": {
       "i": "billing-why-payments-fail",
       "x": 10,
-      "y": 34,
+      "y": 36,
       "w": 10,
       "h": 10
      }
@@ -3921,7 +4164,7 @@
      "layout": {
       "i": "heading-2",
       "x": 0,
-      "y": 44,
+      "y": 46,
       "w": 20,
       "h": 2
      }
@@ -3932,9 +4175,9 @@
      "layout": {
       "i": "billing-growth-paying",
       "x": 0,
-      "y": 46,
+      "y": 48,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3943,9 +4186,9 @@
      "layout": {
       "i": "billing-growth-new",
       "x": 4,
-      "y": 46,
+      "y": 48,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3954,9 +4197,9 @@
      "layout": {
       "i": "billing-growth-churned",
       "x": 8,
-      "y": 46,
+      "y": 48,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3965,9 +4208,9 @@
      "layout": {
       "i": "billing-customer-lifetime-months",
       "x": 12,
-      "y": 46,
+      "y": 48,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3976,9 +4219,9 @@
      "layout": {
       "i": "billing-customer-lifetime-value",
       "x": 16,
-      "y": 46,
+      "y": 48,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -3987,7 +4230,7 @@
      "layout": {
       "i": "billing-growth-churn-by-reason",
       "x": 0,
-      "y": 51,
+      "y": 54,
       "w": 10,
       "h": 10
      }
@@ -3998,7 +4241,7 @@
      "layout": {
       "i": "billing-growth-cohorts",
       "x": 10,
-      "y": 51,
+      "y": 54,
       "w": 10,
       "h": 10
      }
@@ -4046,7 +4289,7 @@
       "x": 0,
       "y": 13,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4057,7 +4300,7 @@
       "x": 5,
       "y": 13,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4068,7 +4311,7 @@
       "x": 10,
       "y": 13,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4079,7 +4322,7 @@
       "x": 15,
       "y": 13,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4088,7 +4331,7 @@
      "layout": {
       "i": "billing-why-the-next-run-would-not-collect",
       "x": 0,
-      "y": 18,
+      "y": 19,
       "w": 10,
       "h": 10
      }
@@ -4099,7 +4342,7 @@
      "layout": {
       "i": "billing-payment-method-health",
       "x": 10,
-      "y": 18,
+      "y": 19,
       "w": 10,
       "h": 10
      }
@@ -4110,7 +4353,7 @@
      "layout": {
       "i": "heading-2",
       "x": 0,
-      "y": 28,
+      "y": 29,
       "w": 20,
       "h": 2
      }
@@ -4121,9 +4364,9 @@
      "layout": {
       "i": "billing-coverage-invoiced",
       "x": 0,
-      "y": 30,
+      "y": 31,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4132,9 +4375,9 @@
      "layout": {
       "i": "billing-coverage-paid",
       "x": 5,
-      "y": 30,
+      "y": 31,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4143,9 +4386,9 @@
      "layout": {
       "i": "billing-still-unpaid",
       "x": 10,
-      "y": 30,
+      "y": 31,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4154,9 +4397,9 @@
      "layout": {
       "i": "billing-run-errors",
       "x": 15,
-      "y": 30,
+      "y": 31,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4165,7 +4408,7 @@
      "layout": {
       "i": "billing-last-run-outcome",
       "x": 0,
-      "y": 35,
+      "y": 37,
       "w": 10,
       "h": 10
      }
@@ -4176,7 +4419,7 @@
      "layout": {
       "i": "billing-how-this-month-s-invoices-settled",
       "x": 10,
-      "y": 35,
+      "y": 37,
       "w": 10,
       "h": 10
      }
@@ -4187,7 +4430,7 @@
      "layout": {
       "i": "billing-invoices-drafted-and-paid-per-hour",
       "x": 0,
-      "y": 45,
+      "y": 47,
       "w": 10,
       "h": 10
      }
@@ -4198,7 +4441,7 @@
      "layout": {
       "i": "billing-paid-share-and-payment-failure-rate-per-run",
       "x": 10,
-      "y": 45,
+      "y": 47,
       "w": 10,
       "h": 10
      }
@@ -4209,7 +4452,7 @@
      "layout": {
       "i": "heading-3",
       "x": 0,
-      "y": 55,
+      "y": 57,
       "w": 20,
       "h": 2
      }
@@ -4220,9 +4463,9 @@
      "layout": {
       "i": "billing-still-to-collect-inr",
       "x": 0,
-      "y": 57,
+      "y": 59,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4231,9 +4474,9 @@
      "layout": {
       "i": "billing-still-to-collect-usd",
       "x": 5,
-      "y": 57,
+      "y": 59,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4242,9 +4485,9 @@
      "layout": {
       "i": "billing-overdue-invoices",
       "x": 10,
-      "y": 57,
+      "y": 59,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4253,9 +4496,9 @@
      "layout": {
       "i": "billing-payment-success-30-days",
       "x": 15,
-      "y": 57,
+      "y": 59,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4264,7 +4507,7 @@
      "layout": {
       "i": "billing-owed-by-age-inr",
       "x": 0,
-      "y": 62,
+      "y": 65,
       "w": 10,
       "h": 10
      }
@@ -4275,7 +4518,7 @@
      "layout": {
       "i": "billing-invoiced-vs-collected-inr",
       "x": 10,
-      "y": 62,
+      "y": 65,
       "w": 10,
       "h": 10
      }
@@ -4286,7 +4529,7 @@
      "layout": {
       "i": "billing-teams-owing-the-most",
       "x": 0,
-      "y": 72,
+      "y": 75,
       "w": 20,
       "h": 10
      }
@@ -4323,7 +4566,7 @@
       "x": 0,
       "y": 2,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4334,7 +4577,7 @@
       "x": 4,
       "y": 2,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4345,7 +4588,7 @@
       "x": 8,
       "y": 2,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4356,7 +4599,7 @@
       "x": 12,
       "y": 2,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4367,7 +4610,7 @@
       "x": 16,
       "y": 2,
       "w": 4,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4376,7 +4619,7 @@
      "layout": {
       "i": "billing-each-region-monthly-cost-vs-earned",
       "x": 0,
-      "y": 7,
+      "y": 8,
       "w": 10,
       "h": 10
      }
@@ -4387,7 +4630,7 @@
      "layout": {
       "i": "billing-each-region-where-its-potential-goes",
       "x": 10,
-      "y": 7,
+      "y": 8,
       "w": 10,
       "h": 10
      }
@@ -4398,7 +4641,7 @@
      "layout": {
       "i": "heading-1",
       "x": 0,
-      "y": 17,
+      "y": 18,
       "w": 20,
       "h": 2
      }
@@ -4409,9 +4652,9 @@
      "layout": {
       "i": "billing-metal-vcpus-allocated",
       "x": 0,
-      "y": 19,
+      "y": 20,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4420,9 +4663,9 @@
      "layout": {
       "i": "billing-metal-memory-allocated",
       "x": 5,
-      "y": 19,
+      "y": 20,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4431,9 +4674,9 @@
      "layout": {
       "i": "billing-metal-disk-allocated",
       "x": 10,
-      "y": 19,
+      "y": 20,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4442,9 +4685,9 @@
      "layout": {
       "i": "billing-metal-cpu-used",
       "x": 15,
-      "y": 19,
+      "y": 20,
       "w": 5,
-      "h": 5
+      "h": 6
      }
     },
     {
@@ -4453,7 +4696,7 @@
      "layout": {
       "i": "billing-capacity-in-use-by-day",
       "x": 0,
-      "y": 24,
+      "y": 26,
       "w": 20,
       "h": 10
      }
@@ -4464,7 +4707,7 @@
      "layout": {
       "i": "billing-capacity-in-use-per-machine",
       "x": 0,
-      "y": 34,
+      "y": 36,
       "w": 20,
       "h": 10
      }
@@ -4475,7 +4718,7 @@
      "layout": {
       "i": "heading-2",
       "x": 0,
-      "y": 44,
+      "y": 46,
       "w": 20,
       "h": 2
      }
@@ -4486,7 +4729,7 @@
      "layout": {
       "i": "billing-who-uses-our-servers",
       "x": 0,
-      "y": 46,
+      "y": 48,
       "w": 10,
       "h": 10
      }
@@ -4497,7 +4740,7 @@
      "layout": {
       "i": "billing-where-the-bare-metal-bill-goes",
       "x": 10,
-      "y": 46,
+      "y": 48,
       "w": 10,
       "h": 10
      }
@@ -4508,7 +4751,7 @@
      "layout": {
       "i": "billing-each-region-yield",
       "x": 0,
-      "y": 56,
+      "y": 58,
       "w": 20,
       "h": 10
      }
@@ -4531,7 +4774,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-09 20:02:38.000000",
+ "modified": "2026-12-09 22:19:24.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -5057,7 +5300,7 @@
    "operations": [
     {
      "data_source": "Site DB",
-     "raw_sql": "WITH latest AS (SELECT * FROM `tabBilling Month Snapshot` WHERE has_month_end_state = 1 ORDER BY month DESC LIMIT 1),\nfigures AS (\n  SELECT 0 AS sort_order, 'Profit or Loss per Month' AS figure, 'Now' AS time_window, (SELECT actual_margin FROM latest) AS value\n  UNION ALL SELECT 1 AS sort_order, 'Free Credit Expiring in 30 Days (Share)' AS figure, 'Now' AS time_window, (SELECT free_expiring_share_percent FROM latest) AS value\n  UNION ALL SELECT 2 AS sort_order, 'Payment Success' AS figure, 'Last closed month' AS time_window, (SELECT 100 * SUM(status = 'Captured') / NULLIF(COUNT(*), 0) FROM `tabPayment Attempt` WHERE initiated_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 1 MONTH AND initiated_at < DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS value\n),\nrated AS (\n  SELECT f.*, CASE\n    WHEN t.name IS NULL OR f.value IS NULL THEN 'No status'\n    WHEN t.better = 'Higher' AND f.value < t.act_at THEN 'Act'\n    WHEN t.better = 'Lower' AND f.value >= t.act_at THEN 'Act'\n    WHEN t.better = 'Higher' AND f.value < t.watch_at THEN 'Watch'\n    WHEN t.better = 'Lower' AND f.value >= t.watch_at THEN 'Watch'\n    ELSE 'OK'\n  END AS status\n  FROM figures f\n  LEFT JOIN `tabBilling Figure Threshold` t ON t.parent = 'Billing Settings' AND t.figure = f.figure\n)\nSELECT status, figure, time_window, ROUND(value, 2) AS value\nFROM rated\nORDER BY FIELD(status, 'Act', 'Watch', 'OK', 'No status'), sort_order\n",
+     "raw_sql": "WITH latest AS (SELECT * FROM `tabBilling Month Snapshot` WHERE has_month_end_state = 1 ORDER BY month DESC LIMIT 1),\nfigures AS (\n  SELECT 0 AS sort_order, 'Profit or Loss per Month' AS figure, 'Now' AS time_window, ((SELECT COALESCE(SUM(w.mrr_in_inr), 0) FROM (\nWITH latest AS (\n  SELECT c.subscription, c.change_type, c.locked_rate, c.currency,\n    ROW_NUMBER() OVER (PARTITION BY c.subscription ORDER BY c.effective_at DESC, c.creation DESC) AS rn\n  FROM `tabSubscription Change` c\n  WHERE c.change_type IN ('Created', 'Plan Changed', 'Cancelled')\n),\nsubscriptions AS (\n  SELECT l.currency, l.locked_rate,\n    CASE WHEN COALESCE(s.server_id, '') != '' THEN 'Servers' ELSE 'Services' END AS kind,\n    CASE\n      WHEN COALESCE(s.server_id, '') != '' AND (\n        (SELECT MAX(st.trial_state) FROM `tabSite` st WHERE st.server = s.server_id AND st.trial_state != '')\n          IN ('Active', 'Ended', 'Deleted')\n        OR (NOT EXISTS (SELECT 1 FROM `tabSite` st WHERE st.server = s.server_id AND st.trial_state != '')\n          AND EXISTS (SELECT 1 FROM `tabResource Action` ra\n            WHERE ra.server = s.server_id AND ra.action = 'create' AND ra.is_free_trial = 1))\n      ) THEN 'On a free trial'\n      WHEN EXISTS (SELECT 1 FROM `tabPayment Method` pm WHERE pm.team = s.team AND pm.status = 'Active')\n        OR EXISTS (SELECT 1 FROM `tabCredit Ledger Entry` e WHERE e.team = s.team AND e.entry_type = 'Credit'\n          AND e.reference_type IN ('Top-up', 'Payment Method'))\n        OR EXISTS (SELECT 1 FROM `tabInvoice` i WHERE i.team = s.team AND i.amount_paid > 0) THEN 'Paying customers'\n      ELSE 'On free credit'\n    END AS who_pays\n  FROM latest l JOIN `tabSubscription` s ON s.name = l.subscription\n  WHERE l.rn = 1 AND l.change_type != 'Cancelled' AND s.enabled = 1\n    AND NOT EXISTS (SELECT 1 FROM `tabBilling Profile` tp WHERE tp.team = s.team AND tp.is_internal = 1)\n)\nSELECT who_pays, kind,\n  SUM(CASE WHEN currency = 'INR' THEN locked_rate ELSE 0 END) AS mrr_inr,\n  SUM(CASE WHEN currency = 'USD' THEN locked_rate ELSE 0 END) AS mrr_usd,\n  SUM((locked_rate) * CASE currency WHEN 'INR' THEN 1 WHEN 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= CURDATE() ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) ELSE 0 END) AS mrr_in_inr\nFROM subscriptions\nGROUP BY who_pays, kind\n) w WHERE w.who_pays = 'Paying customers' AND w.kind = 'Servers')\n  - (SELECT COALESCE(SUM(cost_per_month_inr), 0) FROM `tabMetal Server` WHERE status = 'Active')) AS value\n  UNION ALL SELECT 1 AS sort_order, 'Free Credit Expiring in 30 Days (Share)' AS figure, 'Last night' AS time_window, (SELECT free_expiring_share_percent FROM latest) AS value\n  UNION ALL SELECT 2 AS sort_order, 'Payment Success' AS figure, 'Last 30 days' AS time_window, (SELECT 100 * SUM(status = 'Captured') / NULLIF(SUM(status IN ('Captured', 'Failed')), 0) FROM `tabPayment Attempt` WHERE creation >= NOW() - INTERVAL 30 DAY) AS value\n),\nrated AS (\n  SELECT f.*, CASE\n    WHEN t.name IS NULL OR f.value IS NULL THEN 'No status'\n    WHEN t.better = 'Higher' AND f.value < t.act_at THEN 'Act'\n    WHEN t.better = 'Lower' AND f.value >= t.act_at THEN 'Act'\n    WHEN t.better = 'Higher' AND f.value < t.watch_at THEN 'Watch'\n    WHEN t.better = 'Lower' AND f.value >= t.watch_at THEN 'Watch'\n    ELSE 'OK'\n  END AS status\n  FROM figures f\n  LEFT JOIN `tabBilling Figure Threshold` t ON t.parent = 'Billing Settings' AND t.figure = f.figure\n)\nSELECT status, figure, time_window, ROUND(value, 2) AS value\nFROM rated\nORDER BY FIELD(status, 'Act', 'Watch', 'OK', 'No status'), sort_order\n",
      "type": "sql"
     }
    ],
@@ -5075,7 +5318,7 @@
    "operations": [
     {
      "data_source": "Site DB",
-     "raw_sql": "WITH latest AS (SELECT * FROM `tabBilling Month Snapshot` WHERE has_month_end_state = 1 ORDER BY month DESC LIMIT 1),\nfigures AS (\n  SELECT 0 AS sort_order, 'Failed Invoices' AS figure, 'Last closed month' AS time_window, (SELECT COUNT(*) FROM `tabBilling Run Team` WHERE period_end = LAST_DAY(DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 1 MONTH) AND outcome = 'Failed') AS value\n  UNION ALL SELECT 1 AS sort_order, 'Overdue Invoices' AS figure, 'Now' AS time_window, (SELECT COUNT(*) FROM `tabInvoice` WHERE invoice_type = 'Billable' AND status = 'Overdue') AS value\n  UNION ALL SELECT 2 AS sort_order, 'Stuck Webhooks' AS figure, 'Now' AS time_window, (SELECT COUNT(*) FROM `tabWebhook Event` WHERE status = 'Failed' OR (status = 'Received' AND creation < NOW() - INTERVAL 15 MINUTE)) AS value\n  UNION ALL SELECT 3 AS sort_order, 'Payment Success' AS figure, 'Last closed month' AS time_window, (SELECT 100 * SUM(status = 'Captured') / NULLIF(COUNT(*), 0) FROM `tabPayment Attempt` WHERE initiated_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 1 MONTH AND initiated_at < DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS value\n),\nrated AS (\n  SELECT f.*, CASE\n    WHEN t.name IS NULL OR f.value IS NULL THEN 'No status'\n    WHEN t.better = 'Higher' AND f.value < t.act_at THEN 'Act'\n    WHEN t.better = 'Lower' AND f.value >= t.act_at THEN 'Act'\n    WHEN t.better = 'Higher' AND f.value < t.watch_at THEN 'Watch'\n    WHEN t.better = 'Lower' AND f.value >= t.watch_at THEN 'Watch'\n    ELSE 'OK'\n  END AS status\n  FROM figures f\n  LEFT JOIN `tabBilling Figure Threshold` t ON t.parent = 'Billing Settings' AND t.figure = f.figure\n)\nSELECT status, figure, time_window, ROUND(value, 2) AS value\nFROM rated\nORDER BY FIELD(status, 'Act', 'Watch', 'OK', 'No status'), sort_order\n",
+     "raw_sql": "WITH latest AS (SELECT * FROM `tabBilling Month Snapshot` WHERE has_month_end_state = 1 ORDER BY month DESC LIMIT 1),\nfigures AS (\n  SELECT 0 AS sort_order, 'Failed Invoices' AS figure, 'Last closed month' AS time_window, (SELECT COUNT(*) FROM `tabBilling Run Team` WHERE period_end = LAST_DAY(DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 1 MONTH) AND outcome = 'Failed') AS value\n  UNION ALL SELECT 1 AS sort_order, 'Overdue Invoices' AS figure, 'Now' AS time_window, (SELECT COUNT(*) FROM `tabInvoice` WHERE invoice_type = 'Billable' AND status = 'Overdue') AS value\n  UNION ALL SELECT 2 AS sort_order, 'Stuck Webhooks' AS figure, 'Now' AS time_window, (SELECT COUNT(*) FROM `tabWebhook Event` WHERE status = 'Failed' OR (status = 'Received' AND creation < NOW() - INTERVAL 15 MINUTE)) AS value\n  UNION ALL SELECT 3 AS sort_order, 'Payment Success' AS figure, 'Last 30 days' AS time_window, (SELECT 100 * SUM(status = 'Captured') / NULLIF(SUM(status IN ('Captured', 'Failed')), 0) FROM `tabPayment Attempt` WHERE creation >= NOW() - INTERVAL 30 DAY) AS value\n),\nrated AS (\n  SELECT f.*, CASE\n    WHEN t.name IS NULL OR f.value IS NULL THEN 'No status'\n    WHEN t.better = 'Higher' AND f.value < t.act_at THEN 'Act'\n    WHEN t.better = 'Lower' AND f.value >= t.act_at THEN 'Act'\n    WHEN t.better = 'Higher' AND f.value < t.watch_at THEN 'Watch'\n    WHEN t.better = 'Lower' AND f.value >= t.watch_at THEN 'Watch'\n    ELSE 'OK'\n  END AS status\n  FROM figures f\n  LEFT JOIN `tabBilling Figure Threshold` t ON t.parent = 'Billing Settings' AND t.figure = f.figure\n)\nSELECT status, figure, time_window, ROUND(value, 2) AS value\nFROM rated\nORDER BY FIELD(status, 'Act', 'Watch', 'OK', 'No status'), sort_order\n",
      "type": "sql"
     }
    ],
@@ -5156,6 +5399,42 @@
    "use_live_connection": 1,
    "workbook": "billing"
   },
+  "billing-mrr-by-who-pays-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-mrr-by-who-pays-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH latest AS (\n  SELECT c.subscription, c.change_type, c.locked_rate, c.currency,\n    ROW_NUMBER() OVER (PARTITION BY c.subscription ORDER BY c.effective_at DESC, c.creation DESC) AS rn\n  FROM `tabSubscription Change` c\n  WHERE c.change_type IN ('Created', 'Plan Changed', 'Cancelled')\n),\nsubscriptions AS (\n  SELECT l.currency, l.locked_rate,\n    CASE WHEN COALESCE(s.server_id, '') != '' THEN 'Servers' ELSE 'Services' END AS kind,\n    CASE\n      WHEN COALESCE(s.server_id, '') != '' AND (\n        (SELECT MAX(st.trial_state) FROM `tabSite` st WHERE st.server = s.server_id AND st.trial_state != '')\n          IN ('Active', 'Ended', 'Deleted')\n        OR (NOT EXISTS (SELECT 1 FROM `tabSite` st WHERE st.server = s.server_id AND st.trial_state != '')\n          AND EXISTS (SELECT 1 FROM `tabResource Action` ra\n            WHERE ra.server = s.server_id AND ra.action = 'create' AND ra.is_free_trial = 1))\n      ) THEN 'On a free trial'\n      WHEN EXISTS (SELECT 1 FROM `tabPayment Method` pm WHERE pm.team = s.team AND pm.status = 'Active')\n        OR EXISTS (SELECT 1 FROM `tabCredit Ledger Entry` e WHERE e.team = s.team AND e.entry_type = 'Credit'\n          AND e.reference_type IN ('Top-up', 'Payment Method'))\n        OR EXISTS (SELECT 1 FROM `tabInvoice` i WHERE i.team = s.team AND i.amount_paid > 0) THEN 'Paying customers'\n      ELSE 'On free credit'\n    END AS who_pays\n  FROM latest l JOIN `tabSubscription` s ON s.name = l.subscription\n  WHERE l.rn = 1 AND l.change_type != 'Cancelled' AND s.enabled = 1\n    AND NOT EXISTS (SELECT 1 FROM `tabBilling Profile` tp WHERE tp.team = s.team AND tp.is_internal = 1)\n)\nSELECT who_pays, kind,\n  SUM(CASE WHEN currency = 'INR' THEN locked_rate ELSE 0 END) AS mrr_inr,\n  SUM(CASE WHEN currency = 'USD' THEN locked_rate ELSE 0 END) AS mrr_usd,\n  SUM((locked_rate) * CASE currency WHEN 'INR' THEN 1 WHEN 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= CURDATE() ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) ELSE 0 END) AS mrr_in_inr\nFROM subscriptions\nGROUP BY who_pays, kind\nORDER BY FIELD(who_pays, 'Paying customers', 'On free credit', 'On a free trial'), kind\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 44,
+   "title": "MRR by who pays",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-invoices-by-how-paid-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-invoices-by-how-paid-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "SELECT CAST(DATE_FORMAT(period_start, '%Y-%m-01') AS DATE) AS month, currency,\n  SUM(total) AS invoiced,\n  SUM(amount_paid) AS payment_method,\n  SUM(advance_applied + advance_tax_applied) AS bought_credit,\n  SUM(credit_applied - advance_applied) AS free_credit,\n  SUM(tds_amount) AS tds,\n  SUM(CASE WHEN status = 'Waived' THEN 0 ELSE total - tds_amount - amount_paid - credit_applied - advance_tax_applied END) AS unpaid,\n  SUM(CASE WHEN status = 'Waived' THEN total - tds_amount - amount_paid - credit_applied - advance_tax_applied ELSE 0 END) AS waived,\n  SUM((total) * CASE currency WHEN 'INR' THEN 1 WHEN 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= period_start ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) ELSE 0 END) AS invoiced_in_inr,\n  SUM((amount_paid) * CASE currency WHEN 'INR' THEN 1 WHEN 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= period_start ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) ELSE 0 END) AS payment_method_in_inr,\n  SUM((advance_applied + advance_tax_applied) * CASE currency WHEN 'INR' THEN 1 WHEN 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= period_start ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) ELSE 0 END) AS bought_credit_in_inr,\n  SUM((credit_applied - advance_applied) * CASE currency WHEN 'INR' THEN 1 WHEN 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= period_start ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) ELSE 0 END) AS free_credit_in_inr,\n  SUM((tds_amount) * CASE currency WHEN 'INR' THEN 1 WHEN 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= period_start ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) ELSE 0 END) AS tds_in_inr,\n  SUM((CASE WHEN status = 'Waived' THEN 0 ELSE total - tds_amount - amount_paid - credit_applied - advance_tax_applied END) * CASE currency WHEN 'INR' THEN 1 WHEN 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= period_start ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) ELSE 0 END) AS unpaid_in_inr,\n  SUM((CASE WHEN status = 'Waived' THEN total - tds_amount - amount_paid - credit_applied - advance_tax_applied ELSE 0 END) * CASE currency WHEN 'INR' THEN 1 WHEN 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= period_start ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) ELSE 0 END) AS waived_in_inr,\n  SUM(output_tax_amount) AS tax,\n  SUM((output_tax_amount) * CASE currency WHEN 'INR' THEN 1 WHEN 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= period_start ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0) ELSE 0 END) AS tax_in_inr\nFROM `tabInvoice`\nWHERE invoice_type = 'Billable' AND status != 'Cancelled'\n  AND NOT EXISTS (SELECT 1 FROM `tabBilling Profile` tp WHERE tp.team = `tabInvoice`.team AND tp.is_internal = 1)\n  AND period_start >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 12 MONTH)\nGROUP BY month, currency\nORDER BY month DESC, currency\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 45,
+   "title": "Invoices by how they were paid",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
   "billing-next-run-at-risk-query": {
    "folder": null,
    "is_builder_query": 0,
@@ -5169,7 +5448,7 @@
      "type": "sql"
     }
    ],
-   "sort_order": 44,
+   "sort_order": 46,
    "title": "Next run at risk",
    "use_live_connection": 1,
    "workbook": "billing"
@@ -5187,7 +5466,7 @@
      "type": "sql"
     }
    ],
-   "sort_order": 45,
+   "sort_order": 47,
    "title": "Payment method health",
    "use_live_connection": 1,
    "workbook": "billing"
@@ -5205,7 +5484,7 @@
      "type": "sql"
     }
    ],
-   "sort_order": 46,
+   "sort_order": 48,
    "title": "Trials",
    "use_live_connection": 1,
    "workbook": "billing"
@@ -5223,7 +5502,7 @@
      "type": "sql"
     }
    ],
-   "sort_order": 47,
+   "sort_order": 49,
    "title": "Trials headline",
    "use_live_connection": 1,
    "workbook": "billing"
@@ -5241,7 +5520,7 @@
      "type": "sql"
     }
    ],
-   "sort_order": 48,
+   "sort_order": 50,
    "title": "Customer lifetime value",
    "use_live_connection": 1,
    "workbook": "billing"
@@ -5259,8 +5538,26 @@
      "type": "sql"
     }
    ],
-   "sort_order": 49,
+   "sort_order": 51,
    "title": "Capacity in use by day",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-capacity-per-machine-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-capacity-per-machine-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "SELECT\n  d.metal_server AS machine,\n  COALESCE(rg.display_name, d.region) AS region,\n  100 * d.allocated_vcpus / NULLIF(d.sellable_vcpus, 0) AS cpu_sold,\n  100 * d.allocated_memory_gib / NULLIF(d.sellable_memory_gib, 0) AS memory_sold,\n  100 * d.allocated_disk_gib / NULLIF(d.sellable_disk_gib, 0) AS disk_sold,\n  IF(d.has_usage, 100 * d.used_vcpus / NULLIF(d.sellable_vcpus, 0), NULL) AS cpu_used\nFROM `tabMetal Server Day` d\nJOIN (\n  SELECT metal_server, MAX(day) AS day FROM `tabMetal Server Day` GROUP BY metal_server\n) latest ON latest.metal_server = d.metal_server AND latest.day = d.day\nJOIN `tabMetal Server` m ON m.name = d.metal_server AND m.status = 'Active'\nLEFT JOIN `tabRegion` rg ON rg.name = d.region\nORDER BY d.metal_server\n",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 52,
+   "title": "Capacity per machine",
    "use_live_connection": 1,
    "workbook": "billing"
   }
