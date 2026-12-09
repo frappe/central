@@ -16,8 +16,9 @@ function storedTeam(): string | null {
 	}
 }
 
-// A System Manager or a Support Operator opens the console as a team from Desk with
-// ?view_as=<team>. It lives for this tab only, so the operator's own stored team stays untouched.
+// A System Manager or a Support Operator opens the console as a team from Desk or a
+// Helpdesk ticket with ?view_as=<team>. It lives for this tab only, so the operator's
+// own stored team stays untouched.
 function readImpersonatedTeam(): string | null {
 	const url = new URL(window.location.href)
 	const team = url.searchParams.get('view_as')
@@ -54,6 +55,9 @@ function readLinkedTeam(): string | null {
 	return team
 }
 
+const isImpersonationLinked = new URL(window.location.href).searchParams.has(
+	'view_as',
+)
 const impersonatedTeam = readImpersonatedTeam()
 const linkedTeam = readLinkedTeam()
 const activeTeam = ref<string | null>(
@@ -103,8 +107,11 @@ const teamsCall = useCall<Team[], { view_as?: string }>({
 	// to, then a valid stored choice, otherwise fall back to the first team.
 	onSuccess: (teams: Team[]) => {
 		const names = teams.map((t) => t.name)
-		if (impersonatedTeam && !names.includes(impersonatedTeam))
+		if (impersonatedTeam && !names.includes(impersonatedTeam)) {
+			if (isImpersonationLinked)
+				return void openSupportSession(impersonatedTeam)
 			clearImpersonation()
+		}
 		if (linkedTeam && activeTeam.value === linkedTeam) {
 			if (names.includes(linkedTeam)) selectTeam(linkedTeam)
 			else activeTeam.value = storedTeam()
@@ -115,6 +122,21 @@ const teamsCall = useCall<Team[], { view_as?: string }>({
 		}
 	},
 })
+
+/** A Support Operator sees a team only in a support session. A link opens one, as
+ *  Impersonate Team Owner in Desk does, then the console loads again with the team. */
+async function openSupportSession(team: string): Promise<void> {
+	try {
+		await frappeRequest({
+			url: methodV1(API.impersonateTeamOwner),
+			method: 'POST',
+			params: { team, reason: 'Opened from a support link', notify_owner: 0 },
+		})
+	} catch {
+		clearImpersonation()
+	}
+	window.location.reload()
+}
 
 /** Leave the impersonated team and go back to it in Desk. A read-only view is a support
  *  session, which ends on the server first, so the operator's access stops now. */

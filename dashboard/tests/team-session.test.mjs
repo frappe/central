@@ -25,6 +25,7 @@ function startSession(
 		extraTeams = [],
 		teams,
 		guest = false,
+		request = async () => {},
 	} = {},
 ) {
 	const navigations = []
@@ -47,11 +48,19 @@ function startSession(
 	}
 	const dependencies = {
 		vue: require('vue'),
-		'@/api/methods': { API: { myTeams: 'my_teams' }, method: (value) => value },
+		'@/api/methods': {
+			API: {
+				myTeams: 'my_teams',
+				impersonateTeamOwner: 'impersonate_team_owner',
+			},
+			method: (value) => value,
+			methodV1: (value) => value,
+		},
 		'@/composables/useAuth': {
 			useAuth: () => ({ isGuest: { value: guest } }),
 		},
 		'frappe-ui': {
+			frappeRequest: request,
 			useCall(options) {
 				rosterParams.push(options.params())
 				options.onSuccess(roster)
@@ -184,6 +193,52 @@ test('an operator opened from Desk sees the impersonated team for this tab only'
 	assert.deepEqual(addresses, ['https://cloud.example/dashboard/servers'])
 	assert.equal(storage.get(storageKey), 'team-a')
 	assert.equal(tabStorage.get('central.console.viewAs'), 'team-c')
+})
+
+test('a support link opens a support session for a team that is not listed yet', async () => {
+	for (const isRefused of [false, true]) {
+		const requests = []
+		const tabStorage = new Map()
+		const { navigations } = startSession(
+			'/dashboard/servers',
+			new Map(),
+			false,
+			{
+				search: '?view_as=team-c',
+				tabStorage,
+				request: async (options) => {
+					requests.push(options)
+					if (isRefused) throw new Error('Not permitted')
+				},
+			},
+		)
+		await new Promise(setImmediate)
+
+		assert.equal(requests[0].url, 'impersonate_team_owner')
+		assert.deepEqual(
+			{ ...requests[0].params },
+			{
+				team: 'team-c',
+				reason: 'Opened from a support link',
+				notify_owner: 0,
+			},
+		)
+		assert.deepEqual(navigations, ['reload'])
+		assert.equal(
+			tabStorage.get('central.console.viewAs'),
+			isRefused ? undefined : 'team-c',
+		)
+	}
+
+	// After the reload the address has no view_as, so a team still missing is dropped, not retried.
+	const requests = []
+	const tabStorage = new Map([['central.console.viewAs', 'team-c']])
+	startSession('/dashboard/servers', new Map(), false, {
+		tabStorage,
+		request: async (options) => requests.push(options),
+	})
+	assert.deepEqual(requests, [])
+	assert.equal(tabStorage.get('central.console.viewAs'), undefined)
 })
 
 test('switching to another team ends the impersonation', () => {

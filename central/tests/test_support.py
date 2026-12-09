@@ -191,6 +191,7 @@ class TestSupportTickets(SupportTestCase):
 		base = frappe.utils.get_url()
 		self.assertIn(f'Open in Central: <a href="{base}/app/team/{self.team}">Team</a>', description)
 		self.assertIn(f'<a href="{base}/app/virtual-machine/{self.server}">Server</a>', description)
+		self.assertIn(f'<a href="{base}/dashboard/servers?view_as={self.team}">Console</a>', description)
 		self.assertNotIn("/app/site/", description)
 
 	def test_an_operator_raises_the_ticket_under_their_email(self):

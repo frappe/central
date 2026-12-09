@@ -382,6 +382,7 @@ def central_links(team: str, server: dict | None, site: dict | None) -> str:
 		links.append(f'<a href="{base}/app/virtual-machine/{name}">Server</a>')
 	if site:
 		links.append(f'<a href="{base}/app/site/{html.escape(site["name"], quote=True)}">Site</a>')
+	links.append(f'<a href="{base}/dashboard/servers?view_as={html.escape(team, quote=True)}">Console</a>')
 
 	return f"Open in Central: {' · '.join(links)}<br>"
 

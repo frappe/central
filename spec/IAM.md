@@ -106,7 +106,7 @@ A support session lets a `Support Operator` see one customer team in the console
 
 | Step | Where | Result |
 |---|---|---|
-| Open | **Impersonate Team Owner** on the Team form, `central.api.teams.impersonate_team_owner` | `Team.get_impersonation_url` inserts a `Support Session` for the operator. It ends the operator's open session on the same team first. The team must be `Active`. The reason, the owner email, the comment, and the `team.impersonated` Activity Event are the same as for a System Manager. |
+| Open | **Impersonate Team Owner** on the Team form, or the **Console** link on a Helpdesk ticket, `central.api.teams.impersonate_team_owner` | `Team.get_impersonation_url` inserts a `Support Session` for the operator. It ends the operator's open session on the same team first. The team must be `Active`. The reason, the owner email, the comment, and the `team.impersonated` Activity Event are the same as for a System Manager. |
 | Access | `iam.resolve_user_grants` | Each open session adds one team-wide grant with the source `support`. It holds every capability that ends in `:view` and `support:manage`. It holds no write capability. |
 | Console | `my_teams(view_as)` | It adds the team with `is_read_only` set. The banner says that the operator cannot change anything. |
 | End | **Exit** on the console banner, `central.api.teams.end_support_session`, or **End Session** on the Support Session form | It sets `ended_at`. The grant stops at once. |
@@ -116,6 +116,7 @@ A support session lets a `Support Operator` see one customer team in the console
 - The grant goes through `iam.can`, `iam.get_allowed_servers`, and the permission rules. The operator bypass checks in `permissions.py` do not know support sessions.
 - `iam.has_team_console_access` lets a session pass the membership gates: `require_team_member`, `require_support_team_member`, and the notification feed. Actions that need a real membership, such as leave team or transfer ownership, still fail.
 - `support:manage` lets the operator see and raise tickets for the team, to test the support flow.
+- The **Console** link opens `/dashboard/servers?view_as=<team>`. When `my_teams` does not return the team, the console calls `impersonate_team_owner` once with the reason `Opened from a support link` and no owner email, then loads again. When the call is refused, the console drops `view_as`. Only a link does this, so a team that is still missing after the reload is dropped and not tried again.
 - A System Manager that opens a team gets no session. It keeps the operator bypass and can change the team.
 - Only `SupportSession.start` creates a session. No role can create or change one in Desk. A System Manager reads every session. A `Support Operator` reads only their own sessions.
 
