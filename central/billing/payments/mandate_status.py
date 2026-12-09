@@ -16,19 +16,20 @@ PAUSED_TOKEN = "paused"
 LIVE_METHOD_STATUSES = ("Pending Validation", "Active", "Paused")
 
 
-def _payment_method_for_mandate(mandate_id: str) -> str | None:
-	"""The Payment Method a gateway's mandate id refers to. Stripe keeps it in
-	gateway_mandate_id; Razorpay has no separate mandate id and reuses the recurring
-	token, gateway_method_id, for the same purpose."""
+def _live_methods_for_mandate(mandate_id: str) -> list[str]:
+	"""The live Payment Methods a gateway's mandate id refers to, oldest first. Stripe keeps
+	it in gateway_mandate_id; Razorpay has no separate mandate id and reuses the recurring
+	token, gateway_method_id, for the same purpose. Several methods can share one token."""
 	method = frappe.qb.DocType("Payment Method")
-	row = (
+	rows = (
 		frappe.qb.from_(method)
 		.select(method.name)
 		.where((method.gateway_mandate_id == mandate_id) | (method.gateway_method_id == mandate_id))
-		.limit(1)
+		.where(method.status.isin(LIVE_METHOD_STATUSES))
+		.orderby(method.creation)
 		.run()
 	)
-	return row[0][0] if row else None
+	return [row[0] for row in rows]
 
 
 def read_mandate_event(payload: dict) -> tuple[str | None, str]:
@@ -46,21 +47,22 @@ def _lower(entity: dict | None) -> str:
 
 
 def apply_mandate_event(event_name: str) -> dict:
-	"""Bring the Payment Method a gateway mandate or token event names in line with it."""
+	"""Bring every live Payment Method that holds the mandate or token an event names in line
+	with it. The answer reports the oldest of them."""
 	from central.billing.payments import charges
 
 	event = frappe.get_doc("Webhook Event", event_name)
 	payload = frappe.parse_json(event.raw_payload) if event.raw_payload else {}
 	mandate_id, status = read_mandate_event(payload)
 
-	method = _payment_method_for_mandate(mandate_id) if mandate_id else None
-	if not method:
+	methods = _live_methods_for_mandate(mandate_id) if mandate_id else []
+	if not methods:
 		charges._mark_event(event, "Ignored")
 		return {"handled": False, "reason": "no_method_for_mandate"}
-	event.payment_method = method
-	result = apply_mandate_status(method, status, actor="webhook")
+	results = [apply_mandate_status(method, status, actor="webhook") for method in methods]
+	event.payment_method = methods[0]
 	charges._mark_event(event, "Processed")
-	return {"handled": True, "result": result, "payment_method": method}
+	return {"handled": True, "result": results[0], "payment_method": methods[0]}
 
 
 def apply_mandate_status(payment_method: str, status: str, actor: str) -> str:
