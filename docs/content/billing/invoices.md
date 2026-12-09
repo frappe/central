@@ -96,6 +96,8 @@ You can add credit to your wallet to avoid suspension. When the wallet covers th
 Pay an overdue invoice as soon as you can. Stopped servers make your sites unavailable.
 :::
 
+While an invoice is overdue, or your team is past due or suspended, your team cannot add spend. You cannot create a server, move a server to a larger plan, attach a public IPv4 address, take a snapshot, keep a daily snapshot, turn on AI, create an AI key, raise an AI key cap, create a bucket, or raise a bucket quota. You can still move a server to a smaller plan, detach an address, lower an AI key cap, and lower a bucket quota. Pay the invoice to add spend again.
+
 To fix a failed payment, [add another card](/billing/payment-methods#add-a-card) or move a working card up the order, then pay the invoice.
 
 ## See also
