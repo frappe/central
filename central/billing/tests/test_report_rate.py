@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import frappe
 
-from central.billing.report._economics import to_inr
 from central.billing.revenue import exchange_rates
+from central.billing.revenue.exchange_rates import to_inr
 from central.billing.tests.utils import BillingTestCase
 
 SET_RATE = "central.billing.revenue.exchange_rates.settings.reporting_usd_to_inr"
