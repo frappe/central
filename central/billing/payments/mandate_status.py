@@ -4,7 +4,7 @@
 import frappe
 
 from central.billing.gateways.base import MandateState
-from central.billing.payments.decline import TOKEN_REFUSED
+from central.billing.payments.decline import TOKEN_REFUSED, TOKEN_REFUSED_REASON
 from central.billing.states import transition
 
 # A mandate in either status cannot be charged off-session again.
@@ -105,7 +105,7 @@ def _retire(method, status: MandateState, actor: str, reason: str | None) -> str
 	was_charged = method.status in ("Active", "Paused")
 	if status == MandateState.REFUSED:
 		method.record_failure(
-			{"failure_code": TOKEN_REFUSED, "failure_reason": reason or "The bank refused the token."}
+			{"failure_code": TOKEN_REFUSED, "failure_reason": reason or TOKEN_REFUSED_REASON}
 		)
 	target = "Failed" if status == MandateState.REFUSED and method.status != "Paused" else "Cancelled"
 	transition(method, target, actor=actor, reason=f"mandate {status} at the gateway")

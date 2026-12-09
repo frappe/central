@@ -137,6 +137,8 @@ ORDER_MISMATCH = "order_mismatch"
 PAYMENT_NOT_AUTHORISED = "payment_not_authorised"
 # The bank refused to register the recurring token, so no later charge can run on it.
 TOKEN_REFUSED = "token_refused"
+# The failure reason when the gateway gives none.
+TOKEN_REFUSED_REASON = "The bank refused or cancelled the token."
 MANDATE_REFUSALS = (SIGNATURE_INVALID, ORDER_MISMATCH, PAYMENT_NOT_AUTHORISED)
 
 

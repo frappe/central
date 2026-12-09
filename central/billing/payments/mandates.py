@@ -22,6 +22,7 @@ from central.billing.payments.decline import (
 	PAYMENT_NOT_AUTHORISED,
 	SIGNATURE_INVALID,
 	TOKEN_REFUSED,
+	TOKEN_REFUSED_REASON,
 )
 from central.billing.payments.mandate_status import ENDED_MANDATE_STATUSES
 from central.billing.revenue import tax
@@ -453,7 +454,7 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	method.set_instrument_fingerprint(adapter.read_instrument_fingerprint(payment))
 	state, reason = _read_token_state(method, adapter)
 	if state in ENDED_MANDATE_STATUSES:
-		return _refuse_mandate(method, TOKEN_REFUSED, reason or f"The gateway reported the token as {state}.")
+		return _refuse_mandate(method, TOKEN_REFUSED, reason or TOKEN_REFUSED_REASON)
 	# The payer's contact is known only now. A method activated later has no payment to read it from.
 	_fill_profile_contact(method.team, payment)
 	if state != MandateState.CHARGEABLE:
