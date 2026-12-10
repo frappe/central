@@ -3,20 +3,18 @@
 
 import frappe
 from frappe.query_builder.functions import Sum
-from frappe.utils import add_days, add_months, flt, fmt_money, get_first_day, get_last_day, now_datetime
+from frappe.utils import add_days, add_months, flt, get_first_day, get_last_day, now_datetime
 
-from central.billing.report.money_update import ACT, rating
+from central.billing.report.money_update import ACT, format_figure, rating
 
-# What to do for each figure, the same text as the Status tables in the Billing dashboards.
+# The alert copies the "What to do" text of the Status tables in the Billing dashboards.
 ACTIONS = {
-	"Profit or Loss per Month": "Get unpaid teams to pay; free idle machines.",
-	"Free Credit Expiring in 30 Days (Share)": "Contact teams before their free credit ends.",
-	"Payment Success": "Check decline reasons in Failed Payments.",
-	"Failed Invoices": "Fix each reason in Billing Run Coverage.",
-	"Overdue Invoices": "Follow up on the largest in AR Collections Aging.",
+	"Profit or Loss per Month": "Get unpaid teams to pay; free idle machines",
+	"Free Credit Expiring in 30 Days (Share)": "Contact teams before their free credit ends",
+	"Payment Success": "Check decline reasons in Failed Payments",
+	"Failed Invoices": "Fix each reason in Billing Run Coverage",
+	"Overdue Invoices": "Follow up on the largest in AR Collections Aging",
 }
-PERCENT_FIGURES = {"Payment Success", "Free Credit Expiring in 30 Days (Share)"}
-MONEY_FIGURES = {"Profit or Loss per Month"}
 
 # The window the Status tables use for payment success.
 PAYMENT_SUCCESS_DAYS = 30
@@ -37,8 +35,8 @@ def figures_at_act() -> list[dict]:
 				"doctype": None,
 				"subject": level.figure,
 				"team": None,
-				"detail": f"{_format(level.figure, value)}, act level {_format(level.figure, level.act_at)}. "
-				+ ACTIONS[level.figure],
+				"detail": f"{format_figure(level.figure, value)}, act level "
+				f"{format_figure(level.figure, level.act_at)}. {ACTIONS[level.figure]}.",
 			}
 		)
 	return alerts
@@ -93,11 +91,3 @@ def _failed_invoices() -> int:
 	"""Teams the billing run of the last closed month could not invoice."""
 	last_month_end = get_last_day(add_months(get_first_day(now_datetime()), -1))
 	return frappe.db.count("Billing Run Team", {"period_end": last_month_end, "outcome": "Failed"})
-
-
-def _format(figure: str, value: float) -> str:
-	if figure in PERCENT_FIGURES:
-		return f"{flt(value, 1)}%"
-	if figure in MONEY_FIGURES:
-		return fmt_money(value, precision=0, currency="INR")
-	return str(int(value))
