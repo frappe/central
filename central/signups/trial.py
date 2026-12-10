@@ -188,6 +188,7 @@ class Trial:
 			frappe.throw(_("This plan is not available for this site. Choose a plan from the list."))
 
 		self.site.db_set({"conversion_plan": plan, "trial_error": None})
+		capture_trial_event("trial_plan_picked", self.site.team, self.site.product, plan=plan)
 		self.convert_if_paid()
 
 	def convert(self) -> None:
@@ -245,6 +246,8 @@ class Trial:
 			else:
 				convert_trial_server(self.site.server, start=server.status == "Stopped")
 				self.open_site()
+				if server.status == "Stopped":
+					capture_trial_event("trial_server_started", self.site.team, self.site.product)
 		# This worker boundary records every failure, and the daily job runs the conversion again.
 		except Exception:
 			frappe.db.rollback()
