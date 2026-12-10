@@ -495,13 +495,17 @@ class TestResizeSteps(UnitTestCase):
 		action = MagicMock(status="Uncertain")
 		action.get_resize_configuration.return_value.subscription = "SUB-1"
 		action.get_resize_configuration.return_value.shape.model_dump.return_value = SHAPE
-		for status, is_started in (("Stopped", True), ("Running", False)):
+		for status, is_sleeping, is_started in (
+			("Stopped", False, True),
+			("Stopped", True, False),
+			("Running", False, False),
+		):
 			with (
-				self.subTest(status=status),
+				self.subTest(status=status, is_sleeping=is_sleeping),
 				patch.object(
 					resource_actions,
 					"get_allowed_server",
-					return_value=MagicMock(status=status, get=SHAPE.get),
+					return_value=MagicMock(status=status, is_sleeping=is_sleeping, get=SHAPE.get),
 				),
 				patch.object(resource_actions.frappe.db, "commit"),
 				patch.object(resource_actions.servers, "observe_server"),
@@ -519,7 +523,11 @@ class TestResizeSteps(UnitTestCase):
 		action = MagicMock(status="Uncertain")
 		gone = AtlasResourceGone("gone")
 		with (
-			patch.object(resource_actions, "get_allowed_server", return_value=MagicMock(status="Terminated")),
+			patch.object(
+				resource_actions,
+				"get_allowed_server",
+				return_value=MagicMock(status="Terminated", is_sleeping=False),
+			),
 			patch.object(resource_actions.frappe.db, "commit"),
 			patch.object(resource_actions.servers, "observe_server"),
 			patch.object(resource_actions.servers, "resize_server", side_effect=gone),
