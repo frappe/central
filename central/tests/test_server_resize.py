@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, call, patch
 import frappe
 from frappe.tests import UnitTestCase
 
-from central.errors import AtlasConnectionError, AtlasRejected
+from central.errors import AtlasConnectionError, AtlasRejected, AtlasResourceGone
 from central.integrations.atlas import OFFLOAD_OFF_SETTINGS
 from central.integrations.servers import (
 	BURST_OFF_SETTINGS,
@@ -343,6 +343,47 @@ class TestServerResize(UnitTestCase):
 		self.client.resize.assert_not_called()
 		self.client.update_disk.assert_not_called()
 
+	def test_a_refused_read_is_tried_again(self):
+		"""Atlas refuses about 1 read in 200. One refusal must not end the resize."""
+		refused = AtlasConnectionError("Atlas rejected Central authentication.")
+		self.client.get_vm.side_effect = [
+			self.remote("running"),
+			refused,
+			self.remote("running"),
+			self.remote("stopped"),
+			refused,
+			refused,
+			self.remote("stopped"),
+			self.remote("running"),
+		]
+
+		resize_server(self.server, SHAPE)
+
+		self.client.resize.assert_called_once_with("vm-00001", 2000, 4096, 51200)
+		self.assertEqual(
+			self.client.vm_action.call_args_list, [call("vm-00001", "stop"), call("vm-00001", "start")]
+		)
+
+	def test_reads_refused_past_the_retries_end_the_wait(self):
+		self.client.get_vm.side_effect = [
+			self.remote("running"),
+			*[AtlasConnectionError("Atlas rejected Central authentication.")] * 4,
+		]
+
+		with self.assertRaises(AtlasConnectionError):
+			resize_server(self.server, SHAPE)
+
+		self.assertEqual(self.client.get_vm.call_count, 5)
+		self.client.vm_action.assert_not_called()
+
+	def test_a_server_that_is_gone_ends_the_wait_at_once(self):
+		self.client.get_vm.side_effect = [self.remote("running"), AtlasResourceGone("Gone.")]
+
+		with self.assertRaises(AtlasResourceGone):
+			resize_server(self.server, SHAPE)
+
+		self.assertEqual(self.client.get_vm.call_count, 2)
+
 	def test_rescue_compute_resize_fails_before_power_changes(self):
 		for selected, active in ((True, False), (True, True), (False, True)):
 			with self.subTest(selected=selected, active=active):
@@ -411,6 +452,95 @@ class TestConsoleResize(UnitTestCase):
 
 		with self.assertRaises(frappe.PermissionError):
 			resize_server(team="TEAM-1", resource_id="server-1", plan="plan-2vcpu", disk_gigabytes=20)
+
+
+class TestResizeSteps(UnitTestCase):
+	def test_a_state_report_runs_a_pending_resize_again(self):
+		"""A host move ends with a report. The resize must start the server then, not at the next sweep."""
+		server = frappe.get_doc({"doctype": "Virtual Machine"})
+		pending = MagicMock(action="resize")
+		with patch.object(type(server), "get_pending_action", return_value=pending):
+			server.settle_pending_action("Stopped")
+
+		pending.enqueue.assert_called_once_with()
+		pending.record_observed_status.assert_not_called()
+
+	def test_a_later_run_frees_the_row_locks_before_it_calls_atlas(self):
+		"""A state report saves the same server row. It must not wait for the power waits."""
+		from central.integrations import resource_actions
+
+		action = MagicMock(status="Uncertain")
+		steps = MagicMock()
+		with (
+			patch.object(resource_actions, "get_allowed_server", return_value=MagicMock()),
+			patch.object(resource_actions, "_needs_resize", return_value=True),
+			patch.object(resource_actions, "_matches_shape", return_value=True),
+			patch.object(resource_actions.frappe.db, "commit", steps.commit),
+			patch.object(resource_actions.servers, "observe_server", steps.observe_server),
+			patch.object(resource_actions.servers, "resize_server", steps.resize_server),
+			patch("central.billing.catalog.subscriptions.apply_resize_billing"),
+		):
+			resource_actions.process_resize(action)
+
+		self.assertEqual(
+			[name for name, *_ in steps.mock_calls][:4],
+			["commit", "observe_server", "commit", "resize_server"],
+		)
+		action.set_status.assert_called_with("Succeeded")
+
+	def test_a_paid_resize_calls_atlas_only_while_its_server_is_not_done(self):
+		"""A rerun starts a server an earlier run resized. A same-shape plan change and a resize
+		that only waits for billing leave the server as it is."""
+		from central.integrations import resource_actions
+
+		cases = (
+			("rerun of a resized, stopped server", "Uncertain", False, "Stopped", True),
+			("rerun of a resized, running server", "Uncertain", False, "Running", False),
+			("same-shape plan change on a stopped server", "Queued", True, "Stopped", False),
+			("rerun after a billing failure", "Sent", False, "Stopped", False),
+		)
+		for case, action_status, keeps_shape, server_status, expects_resize in cases:
+			action = MagicMock(status=action_status)
+			configuration = action.get_resize_configuration.return_value
+			configuration.subscription = "SUB-1"
+			configuration.shape.model_dump.return_value = SHAPE
+			configuration.from_shape = configuration.shape if keeps_shape else MagicMock()
+			with (
+				self.subTest(case),
+				patch.object(
+					resource_actions,
+					"get_allowed_server",
+					return_value=MagicMock(status=server_status, get=SHAPE.get),
+				),
+				patch.object(resource_actions.frappe.db, "commit"),
+				patch.object(resource_actions.servers, "observe_server"),
+				patch.object(resource_actions.servers, "resize_server") as resize,
+				patch("central.billing.catalog.subscriptions.apply_resize_billing"),
+			):
+				resource_actions.process_resize(action)
+
+				self.assertEqual(resize.called, expects_resize)
+
+	def test_a_resize_of_a_server_atlas_no_longer_has_fails(self):
+		"""Recovery must not run a resize again for a server that is gone."""
+		from central.integrations import resource_actions
+
+		action = MagicMock(status="Uncertain")
+		gone = AtlasResourceGone("gone")
+		with (
+			patch.object(
+				resource_actions,
+				"get_allowed_server",
+				return_value=MagicMock(status="Terminated"),
+			),
+			patch.object(resource_actions.frappe.db, "commit"),
+			patch.object(resource_actions.servers, "observe_server"),
+			patch.object(resource_actions.servers, "resize_server", side_effect=gone),
+		):
+			resource_actions.process_resize(action)
+
+		action.fail.assert_called_once_with(gone, "Atlas resize was rejected")
+		action.set_status.assert_not_called()
 
 
 class TestResizeJobTimeout(UnitTestCase):
