@@ -1,0 +1,172 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-12-10 00:00:00.000000",
+ "description": "A card dispute (chargeback) that a gateway reported. Billing writes it from the dispute webhooks.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "dispute_id",
+  "status",
+  "team",
+  "column_break_identity",
+  "amount",
+  "currency",
+  "reason",
+  "section_payment",
+  "invoice",
+  "payment_attempt",
+  "column_break_payment",
+  "gateway",
+  "opened_at",
+  "closed_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "dispute_id",
+   "fieldtype": "Data",
+   "label": "Dispute ID",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1,
+   "description": "The gateway's id for the dispute."
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Open\nWon\nLost\nClosed",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "description": "Open: the bank has not decided. Lost: the gateway took the money back. Closed: ended another way, such as withdrawn."
+  },
+  {
+   "fieldname": "team",
+   "fieldtype": "Link",
+   "label": "Team",
+   "options": "Team",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_identity",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "options": "currency",
+   "in_list_view": 1,
+   "read_only": 1,
+   "description": "The amount the customer disputes, in the charge's currency."
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Data",
+   "label": "Reason",
+   "read_only": 1,
+   "description": "The reason the card network gives, such as fraudulent or product_not_received."
+  },
+  {
+   "fieldname": "section_payment",
+   "fieldtype": "Section Break",
+   "label": "Payment"
+  },
+  {
+   "fieldname": "invoice",
+   "fieldtype": "Link",
+   "label": "Invoice",
+   "options": "Invoice",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_attempt",
+   "fieldtype": "Link",
+   "label": "Payment Attempt",
+   "options": "Payment Attempt",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_payment",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "gateway",
+   "fieldtype": "Link",
+   "label": "Gateway",
+   "options": "Payment Gateway",
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "opened_at",
+   "fieldtype": "Datetime",
+   "label": "Opened At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "closed_at",
+   "fieldtype": "Datetime",
+   "label": "Closed At",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-10 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Billing",
+ "name": "Payment Dispute",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 0
+  }
+ ],
+ "search_fields": "team,invoice",
+ "show_title_field_in_link": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [
+  {
+   "color": "Orange",
+   "title": "Open"
+  },
+  {
+   "color": "Green",
+   "title": "Won"
+  },
+  {
+   "color": "Red",
+   "title": "Lost"
+  },
+  {
+   "color": "Gray",
+   "title": "Closed"
+  }
+ ],
+ "title_field": "dispute_id",
+ "track_changes": 1
+}
