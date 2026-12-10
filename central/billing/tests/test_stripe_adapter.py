@@ -350,13 +350,17 @@ class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
 		intent = stripe.SetupIntent.construct_from(
 			{"id": "seti_x", "status": "succeeded", "payment_method": "pm_x", "customer": "cus_x"}, "sk_test"
 		)
-		card = stripe.PaymentMethod.construct_from({"id": "pm_x", "card": {"last4": "4242"}}, "sk_test")
+		card = stripe.PaymentMethod.construct_from(
+			{"id": "pm_x", "card": {"last4": "4242", "country": "IN"}}, "sk_test"
+		)
 		with (
 			patch.object(stripe.SetupIntent, "retrieve", return_value=intent),
 			patch.object(stripe.PaymentMethod, "retrieve", return_value=card),
 		):
 			saved = adapter.read_finished_setup("seti_x")
-		self.assertEqual((saved["payment_method"], saved["customer"]), ("pm_x", "cus_x"))
+		self.assertEqual(
+			(saved["payment_method"], saved["customer"], saved["country"]), ("pm_x", "cus_x", "IN")
+		)
 
 	def test_a_failed_setup_read_is_a_gateway_error(self):
 		from central.billing.gateways.base import GatewayTimeout
