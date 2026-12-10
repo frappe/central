@@ -338,13 +338,15 @@ def process_resize(action) -> None:
 	first_dispatch = action.status == "Queued"
 	if first_dispatch:
 		action.set_status("Dispatching")
-		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- record the dispatch before calling Atlas
+	# Free the row locks before calling Atlas, so a state report for this server does not wait.
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- record the dispatch and free the row locks
 
 	configuration = action.get_resize_configuration()
 	target = configuration.shape.model_dump()
 	try:
 		if not first_dispatch:
 			servers.observe_server(server)
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the read saved the server under its row lock
 		if _needs_resize(server, target, configuration):
 			servers.resize_server(server, target, configuration.plan)
 		if not _matches_shape(server, target):
@@ -492,11 +494,12 @@ def is_final_snapshot_ready(action, server: VirtualMachine, client: AtlasClient)
 	return False
 
 
-REFRESH_RETRY_SECONDS = 15
+SOON_RETRY_SECONDS = 15
 
 
 def recover_requests() -> None:
-	"""Recover lost queue deliveries, and settle creations the region never answered.
+	"""Recover lost queue deliveries, and settle creations the region never answered. Runs
+	every minute.
 
 	Nothing here repeats a create: an accepted machine is read, and an unanswered request
 	is looked up by its action marker."""
@@ -511,17 +514,18 @@ def recover_requests() -> None:
 		limit=100,
 		pluck="name",
 	)
-	# A failed read only observes the region, so it is retried soon instead of after the stall cutoff.
-	refresh_due = frappe.get_all(
+	# A failed read only observes the region, and a resize sets absolute values. Both are safe to
+	# run again, so they are retried soon instead of after the stall cutoff.
+	soon_due = frappe.get_all(
 		"Resource Action",
 		filters={
-			"modified": ("<", frappe.utils.add_to_date(now, seconds=-REFRESH_RETRY_SECONDS)),
+			"modified": ("<", frappe.utils.add_to_date(now, seconds=-SOON_RETRY_SECONDS)),
 			"status": ("in", PENDING_STATES),
-			"error_code": "REFRESH_FAILED",
 		},
+		or_filters={"error_code": "REFRESH_FAILED", "action": "resize"},
 		order_by="modified asc",
 		limit=100,
 		pluck="name",
 	)
-	for name in dict.fromkeys(stalled + refresh_due):
+	for name in dict.fromkeys(stalled + soon_due):
 		frappe.get_doc("Resource Action", name).enqueue()

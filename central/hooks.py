@@ -285,9 +285,9 @@ doc_events = {
 # ---------------
 
 scheduler_events = {
-	"all": ["central.integrations.resource_actions.recover_requests"],
 	"cron": {
 		"* * * * *": [
+			"central.integrations.resource_actions.recover_requests",
 			"central.infrastructure.doctype.warpgate_access.warpgate_access.revoke_ended_access",
 			"central.integrations.datum.publish_error_logs",
 			"central.integrations.metrics.publish_metrics",
