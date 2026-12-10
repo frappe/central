@@ -119,10 +119,16 @@ class TestHelpdeskCustomerSync(SupportTestCase):
 		from central.patches.v0_0.sync_helpdesk_customers import execute
 
 		self.enterContext(patch("central.support.is_helpdesk_configured", return_value=True))
+<<<<<<< HEAD
 		enqueue = self.enterContext(patch("frappe.enqueue"))
 
 		execute()
 
+=======
+		with patch("frappe.enqueue") as enqueue:
+			execute()
+
+>>>>>>> 3a7eecf (fix(support): drop the deleted helpdesk title patch from patches and tests)
 		synced = [
 			call.kwargs["team"]
 			for call in enqueue.call_args_list
