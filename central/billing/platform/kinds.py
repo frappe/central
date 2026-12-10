@@ -7,12 +7,20 @@ from frappe import _
 # The billing alert kinds, grouped as the Muted Alerts table offers them. A category
 # muted with no alert mutes every kind in it.
 CATEGORIES = {
-	"Payments": ("failed_webhook", "stale_attempt", "unsettled_capture", "refused_charge", "failed_refund"),
+	"Payments": (
+		"failed_webhook",
+		"stale_attempt",
+		"unsettled_capture",
+		"refused_charge",
+		"failed_refund",
+		"first_payment_at_risk",
+	),
 	"Invoicing": ("held_invoice", "failed_accounting_sync"),
 	"Dunning": ("suspended_server_running", "termination_due"),
 	"Money checks": ("invariant",),
 	"Readiness checks": ("readiness",),
 	"Metering": ("silent_service", "usage_mismatch"),
+	"Status figures": ("figure_at_act",),
 }
 
 # A check's option starts with its code, so a reworded check title still matches its mute.
