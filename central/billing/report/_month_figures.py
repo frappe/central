@@ -2,12 +2,12 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe.utils import add_days, add_months, flt, getdate, today
+from frappe.utils import add_days, add_months, flt, get_datetime, getdate, today
 
 from central.billing.doctype.invoice.invoice import UNSETTLED, owed_filters
 from central.billing.report._economics import BilledMonth
 from central.billing.report._inventory import FUNDING_CLASSES, PAID, Inventory
-from central.billing.report._mrr import mrr_now
+from central.billing.report._mrr import PURCHASED_CREDIT, mrr_now
 from central.billing.report._revenue import is_revenue
 from central.billing.revenue.credits import credit_lots_by_wallet
 from central.billing.revenue.exchange_rates import to_inr
@@ -54,7 +54,12 @@ def month_figures(month=None) -> dict:
 def headline(billed: BilledMonth, invoices: list, internal: set) -> dict:
 	"""Billed revenue, and how the month's invoices were paid, held or waived."""
 	figures = {"billed": sum((flt(line.revenue_inr) for line in billed.lines), 0.0)}
-	figures.update(dict.fromkeys(("cash_collected", "paid_by_free_credit", "held", "waived"), 0.0))
+	figures.update(
+		dict.fromkeys(
+			("cash_collected", "advance_applied", "paid_by_free_credit", "held", "waived", "waived_internal"),
+			0.0,
+		)
+	)
 	figures["held_invoices"] = 0
 	for invoice in invoices:
 		_add_invoice(figures, invoice, internal, billed.start)
@@ -64,12 +69,15 @@ def headline(billed: BilledMonth, invoices: list, internal: set) -> dict:
 
 def _add_invoice(figures: dict, invoice, internal: set, month) -> None:
 	if invoice.status == "Waived":
-		figures["waived"] += _inr(invoice.subtotal, invoice.currency, month)
+		waived = _inr(invoice.subtotal, invoice.currency, month)
+		figures["waived"] += waived
+		figures["waived_internal"] += waived if invoice.team in internal else 0
 		return
 	if not is_revenue(invoice.status, invoice.team, internal):
 		return
 	advance = flt(invoice.advance_applied)
 	figures["cash_collected"] += _inr(flt(invoice.amount_paid) + advance, invoice.currency, month)
+	figures["advance_applied"] += _inr(advance, invoice.currency, month)
 	figures["paid_by_free_credit"] += _inr(flt(invoice.credit_applied) - advance, invoice.currency, month)
 	if invoice.hold_reason:
 		figures["held"] += _inr(invoice.expected_collection, invoice.currency, month)
@@ -94,6 +102,49 @@ def customers(billed: BilledMonth, invoices: list, internal: set) -> dict:
 			"Billing Run Team", {"period_end": billed.end, "outcome": "Failed"}
 		),
 	}
+
+
+def money_movements(start, end, internal: set) -> dict:
+	"""Money in and out of customers' hands from `start` to `end`, in INR: advances bought into
+	wallets, refunds paid back to cards and banks, and card disputes opened and lost."""
+	window = ["between", [get_datetime(start), get_datetime(add_days(end, 1))]]
+	external = ["not in", list(internal) or [""]]
+	advances = frappe.get_all(
+		"Credit Ledger Entry",
+		filters={
+			"team": external,
+			"entry_type": "Credit",
+			"paid_in": 1,
+			"reference_type": ["in", PURCHASED_CREDIT],
+			"created_at": window,
+		},
+		fields=["amount", "currency"],
+	)
+	refunds = frappe.get_all(
+		"Refund",
+		filters={"team": external, "status": "Completed", "destination": "Source", "completed_at": window},
+		fields=["amount", "currency"],
+	)
+	opened = _disputes({"team": external, "opened_at": window})
+	lost = _disputes({"team": external, "status": "Lost", "closed_at": window})
+	return _rounded(
+		{
+			"advance_received": _sum_in_inr(advances, start),
+			"refunded": _sum_in_inr(refunds, start),
+			"disputes_opened": len(opened),
+			"disputed_amount": _sum_in_inr(opened, start),
+			"disputes_lost": len(lost),
+			"dispute_lost_amount": _sum_in_inr(lost, start),
+		}
+	)
+
+
+def _disputes(filters: dict) -> list:
+	return frappe.get_all("Payment Dispute", filters=filters, fields=["amount", "currency"])
+
+
+def _sum_in_inr(rows: list, month) -> float:
+	return sum((_inr(row.amount, row.currency, month) for row in rows), 0.0)
 
 
 def credit(internal: set) -> dict:

@@ -3,13 +3,14 @@
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import add_days, add_months, get_first_day, getdate, now_datetime
+from frappe.utils import add_days, add_months, get_first_day, get_last_day, getdate, now_datetime
 
 from central.billing.platform.jobs import each_isolated
 from central.billing.report import _month_figures as figures
+from central.billing.report._customer_growth import size_limits
 from central.billing.report._economics import BilledMonth
-from central.billing.report._inventory import Inventory
-from central.billing.report._mrr import mrr_now
+from central.billing.report._inventory import FREE_CREDITS, INTERNAL, PAID, TRIAL, Inventory
+from central.billing.report._mrr import mrr_now, run_rates_at
 from central.billing.revenue.tax import internal_teams
 
 DOCTYPE = "Billing Month Snapshot"
@@ -22,10 +23,12 @@ HEADLINE_FIELDS = {
 	for key in (
 		"billed",
 		"cash_collected",
+		"advance_applied",
 		"paid_by_free_credit",
 		"held",
 		"held_invoices",
 		"waived",
+		"waived_internal",
 		"unpriced_usd",
 	)
 }
@@ -54,6 +57,14 @@ MARGIN_FIELDS = {
 }
 
 
+FUNDING_COST_FIELDS = {
+	PAID: "cost_paying_customers",
+	FREE_CREDITS: "cost_not_paying_yet",
+	TRIAL: "cost_free_trials",
+	INTERNAL: "cost_our_own_teams",
+}
+
+
 class BillingMonthSnapshot(Document):
 	pass
 
@@ -68,12 +79,16 @@ def record_snapshots() -> None:
 def record_month_end_state(month) -> None:
 	"""Overwrite the month-end state of `month` with the state now. The last write in the month is its end."""
 	internal = internal_teams()
+	margins = figures.margins(Inventory())
 	state = {
 		**mrr_now(internal),
 		"with_payment_method": figures.teams_with_a_payment_method(internal),
 		**figures.collections(),
 		**_renamed(figures.credit(internal), CREDIT_FIELDS),
-		**_renamed(figures.margins(Inventory()), MARGIN_FIELDS),
+		**_renamed(margins, MARGIN_FIELDS),
+		**_bare_metal_users(margins["by_funding"]),
+		**_size_limits(month, internal),
+		**figures.money_movements(month, get_last_day(month), internal),
 		"has_month_end_state": 1,
 	}
 	state["free_expiring_share_percent"] = _share(
@@ -94,11 +109,25 @@ def record_month_figures(month) -> None:
 	values = {
 		**_renamed(figures.headline(billed, invoices, internal), HEADLINE_FIELDS),
 		**_renamed(figures.customers(billed, invoices, internal), CUSTOMER_FIELDS),
+		**figures.money_movements(billed.start, billed.end, internal),
 		"has_month_figures": 1,
 	}
 	if getdate() >= add_days(add_months(billed.start, 1), FREEZE_DAY - 1):
 		values["month_closed_on"] = getdate()
 	_save(snapshot, values)
+
+
+def _bare_metal_users(by_funding: dict) -> dict:
+	"""The bare metal cost each funding class holds, and our own teams' servers at list price."""
+	return {
+		**{field: by_funding[funding]["cost"] for funding, field in FUNDING_COST_FIELDS.items()},
+		"internal_list_value": by_funding[INTERNAL]["list_value"],
+	}
+
+
+def _size_limits(month, internal: set) -> dict:
+	limits = size_limits(run_rates_at(month), internal) or (0, 0)
+	return {"medium_customer_from": limits[0], "large_customer_from": limits[1]}
 
 
 def _share(part: float, whole: float) -> float | None:
