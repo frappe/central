@@ -17,7 +17,7 @@ frappe.query_reports["Customer Growth"] = {
 		},
 		{
 			fieldname: "segment",
-			label: __("Segment"),
+			label: __("Customer Size"),
 			fieldtype: "Select",
 			options: ["", "Small", "Medium", "Large"],
 		},

@@ -235,7 +235,7 @@ Customer Month keeps one row per external team per month: how its MRR and run ra
 | Churn Reason | Non-payment when we suspended the team in the month, or its servers run and its latest invoice is unpaid. Free Credit when its servers run and free credit paid its latest invoice. Paused when every subscription that billed is paused. Else Cancelled. | With the MRR, for a churned team. |
 | Billed, Cash Paid, Paid by Free Credit, Cost, Profit | The month's invoices, and what the team's servers and usage cost us. | For the last closed month, every day until the 10th of the next month. Then Month Closed On is set and they do not change. |
 | First Paid Month | The cohort: the first month whose invoice the team paid in cash. | On every write. |
-| Segment, Counted in Growth | Customer size: Small, Medium or Large by run rate, and whether the team reaches the minimum MRR for growth percentages. | With the MRR. |
+| Customer Size, Counted in Growth | Customer size: Small, Medium or Large by run rate, and whether the team reaches the minimum MRR for growth percentages. | With the MRR. |
 
 Both ends of a month turn USD into INR at the rate of that month, so a USD team's run rate moves only when its price moves. Metered usage is in Billed, not in MRR.
 

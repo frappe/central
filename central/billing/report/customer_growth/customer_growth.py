@@ -123,7 +123,7 @@ def _columns() -> list[dict]:
 		column(_("Team"), "team", "Link", 180, options="Team"),
 		column(_("Movement"), "movement", "Data"),
 		column(_("Churn Reason"), "churn_reason", "Data"),
-		column(_("Segment"), "segment", "Data", 90),
+		column(_("Customer Size"), "segment", "Data", 90),
 		column(_("Payer State"), "payer_state", "Data", 120),
 		inr(_("MRR Last Month"), "mrr_last_month"),
 		inr(_("MRR"), "mrr"),
