@@ -145,7 +145,7 @@ class Inventory:
 class Funding:
 	"""Who pays for a server: Our Own Team, then Free Trial, then Paying Customer, then Not Paying Yet. The first match wins.
 
-	A Paying Customer is a team whose latest invoice money paid in part, as `payer_states` decides."""
+	A Paying Customer is a team whose latest invoice was paid in part with money, as `payer_states` decides."""
 
 	def __init__(self, teams: list[str], servers: list[str]):
 		self.internal = set(

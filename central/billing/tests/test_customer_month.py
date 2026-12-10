@@ -123,9 +123,9 @@ class TestCustomerMonth(BillingTestCase):
 		with patch.object(
 			customer_month, "getdate", side_effect=lambda value=None: getdate(value or "2026-11-10")
 		):
-			customer_month.record_month_money(OCTOBER)
+			customer_month.record_closed_month(OCTOBER)
 		invoice(LEAVER, 500, amount_paid=500)
-		customer_month.record_month_money(OCTOBER)
+		customer_month.record_closed_month(OCTOBER)
 
 		grower = self.row(GROWER)
 		self.assertEqual((grower.billed, grower.cash_paid, grower.paid_by_free_credit), (1000, 700, 300))
@@ -143,7 +143,7 @@ class TestCustomerMonth(BillingTestCase):
 		with patch.object(
 			customer_month, "getdate", side_effect=lambda value=None: getdate(value or "2026-11-05")
 		):
-			customer_month.record_month_money(OCTOBER)
+			customer_month.record_closed_month(OCTOBER)
 
 		grower = self.row(GROWER)
 		self.assertEqual((grower.run_rate, grower.mrr, grower.payer_state), (2000, 1000, _mrr.PAYING))
