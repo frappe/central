@@ -60,7 +60,7 @@ Business and Collections start with a **Status** table. It rates some figures OK
 
 On Capacity, a burstable server is a trial server when Central Settings has a trial CPU baseline, or a server on a plan with Burst vCPUs. The region allocates its full size, but promises only its baseline, so vCPUs show twice: at full size and as promised. Central does not record a burst changed by hand on one server. The order date uses the rule of the Capacity Forecast report: growth of live servers in the last 90 days, and 45 days to buy and install.
 
-On Customers and marketing, a first payment is money the team paid: a captured card or UPI payment, or a wallet top-up. Welcome credit does not count. A trial that Converted moved its site to a plan; the team may not have paid money yet. A sign-up whose first page had no `utm_source` shows as Not tracked.
+On Customers and marketing, a first payment is money the team paid: a captured card or UPI payment, or a wallet top-up. Welcome credit does not count. A trial moves to a paid plan by itself when the team has an active payment method and the plan fits its spending limit. The team has not paid money until the first invoice is paid. A sign-up whose first page had no `utm_source` shows as Not tracked.
 
 ## Collections reports
 

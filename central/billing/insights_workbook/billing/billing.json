@@ -4893,10 +4893,10 @@
      "On trial now": {
       "decimals": 0
      },
-     "Converted": {
+     "Moved to a paid plan": {
       "decimals": 0
      },
-     "Converted, of ended trials": {
+     "Moved, of ended trials": {
       "decimals": 1,
       "suffix": "%"
      }
@@ -4931,13 +4931,13 @@
       "aggregation": "sum",
       "column_name": "converted",
       "data_type": "Decimal",
-      "measure_name": "Converted"
+      "measure_name": "Moved to a paid plan"
      },
      {
       "aggregation": "sum",
       "column_name": "conversion_percent",
       "data_type": "Decimal",
-      "measure_name": "Converted, of ended trials"
+      "measure_name": "Moved, of ended trials"
      }
     ],
     "order_by": [
@@ -4952,7 +4952,7 @@
    },
    "description": null,
    "folder": null,
-   "info": "Trial sites by the product they started from. Converted moved the site to a plan; it does not mean the team paid money yet. Put campaign spend on the products that convert best.",
+   "info": "Free trial sites by the product they started from. A trial moves to a paid plan by itself when the team has an active payment method and the plan fits its spending limit. That is not money paid yet: the first invoice comes at month end. Moved, of ended trials leaves out trials still running. Put campaign spend on the products that convert best.",
    "name": "billing-trials-by-product",
    "query": "billing-trials-by-product-query",
    "sort_order": 209,
@@ -6531,7 +6531,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-10 08:17:26.000000",
+ "modified": "2026-12-10 08:38:05.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -7525,7 +7525,7 @@
    "operations": [
     {
      "data_source": "Site DB",
-     "raw_sql": "WITH first_money AS (\n  SELECT team, MIN(paid_at) AS paid_at FROM (\n    SELECT pa.team, COALESCE(pa.completed_at, pa.creation) AS paid_at FROM `tabPayment Attempt` pa WHERE pa.status IN ('Captured', 'Refunded')\n    UNION ALL\n    SELECT e.team, e.created_at FROM `tabCredit Ledger Entry` e WHERE e.entry_type = 'Credit' AND e.paid_in = 1 AND e.reference_type IN ('Top-up', 'Payment Method')\n  ) m GROUP BY team\n)\nSELECT ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC) AS `rank`, COALESCE(pr.title, NULLIF(s.product, ''), 'No product') AS product,\n  COUNT(*) AS trials,\n  SUM(s.trial_state = 'Converted') AS converted,\n  SUM(s.trial_state = 'Active') AS on_trial,\n  100 * SUM(s.trial_state = 'Converted') / NULLIF(SUM(s.trial_state IN ('Converted', 'Ended', 'Deleted')), 0) AS conversion_percent\nFROM `tabSite` s LEFT JOIN `tabProduct` pr ON pr.name = s.product\nWHERE COALESCE(s.trial_state, '') != '' AND COALESCE(s.ready_at, s.creation) >= CURDATE() - INTERVAL 12 MONTH\n  AND NOT EXISTS (SELECT 1 FROM `tabBilling Profile` bp WHERE bp.team = s.team AND bp.is_internal = 1)\nGROUP BY product ORDER BY trials DESC\n",
+     "raw_sql": "WITH first_money AS (\n  SELECT team, MIN(paid_at) AS paid_at FROM (\n    SELECT pa.team, COALESCE(pa.completed_at, pa.creation) AS paid_at FROM `tabPayment Attempt` pa WHERE pa.status IN ('Captured', 'Refunded')\n    UNION ALL\n    SELECT e.team, e.created_at FROM `tabCredit Ledger Entry` e WHERE e.entry_type = 'Credit' AND e.paid_in = 1 AND e.reference_type IN ('Top-up', 'Payment Method')\n  ) m GROUP BY team\n)\nSELECT ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC) AS `rank`, COALESCE(pr.title, NULLIF(s.product, ''), 'No product') AS product,\n  COUNT(*) AS trials,\n  SUM(s.trial_state = 'Converted') AS converted,\n  SUM(s.trial_state = 'Active') AS on_trial,\n  100 * SUM(s.trial_state = 'Converted') / NULLIF(SUM(s.trial_state IN ('Converted', 'Ended', 'Deleted')), 0) AS conversion_percent\nFROM `tabSite` s LEFT JOIN `tabProduct` pr ON pr.name = s.product\nWHERE COALESCE(s.trial_state, '') != '' AND s.trial_ends_on IS NOT NULL\n  AND COALESCE(s.ready_at, s.creation) >= CURDATE() - INTERVAL 12 MONTH\n  AND NOT EXISTS (SELECT 1 FROM `tabBilling Profile` bp WHERE bp.team = s.team AND bp.is_internal = 1)\nGROUP BY product ORDER BY trials DESC\n",
      "type": "sql"
     }
    ],
