@@ -7,7 +7,13 @@ from frappe.utils import add_days, add_months, flt, get_first_day, getdate, now_
 
 from central.billing.doctype.billing_month_snapshot.billing_month_snapshot import FREEZE_DAY
 from central.billing.platform.jobs import each_isolated
-from central.billing.report._customer_growth import MonthMovement, first_paid_months, team_money
+from central.billing.report._customer_growth import (
+	MonthMovement,
+	customer_size,
+	first_paid_months,
+	size_limits,
+	team_money,
+)
 from central.billing.revenue.tax import internal_teams
 from central.billing.settings import growth_levels
 
@@ -19,10 +25,8 @@ class CustomerMonth(Document):
 		self.name = f"{self.team}-{getdate(self.month).strftime('%Y-%m')}"
 
 	def before_save(self):
-		levels = growth_levels()
-		self.segment = _segment(flt(self.mrr) or flt(self.mrr_last_month), levels)
 		self.is_counted_in_growth = (
-			max(flt(self.mrr), flt(self.mrr_last_month)) >= levels["growth_minimum_mrr"]
+			max(flt(self.mrr), flt(self.mrr_last_month)) >= growth_levels()["growth_minimum_mrr"]
 		)
 		self.profit = flt(self.billed) - flt(self.cost)
 
@@ -30,14 +34,6 @@ class CustomerMonth(Document):
 def on_doctype_update():
 	frappe.db.add_unique(DOCTYPE, ["team", "month"], constraint_name="unique_team_month")
 	frappe.db.add_index(DOCTYPE, ["month"])
-
-
-def _segment(mrr: float, levels: dict) -> str | None:
-	if not mrr:
-		return None
-	if mrr >= levels["segment_large_from"]:
-		return "Large"
-	return "Medium" if mrr >= levels["segment_medium_from"] else "Small"
 
 
 def record_customer_months() -> None:
@@ -50,12 +46,16 @@ def record_customer_months() -> None:
 def record_month_state(month, at=None) -> None:
 	"""Write each team's MRR movement in `month`. `at` is the end of a closed month; without it, the end is now."""
 	moved = MonthMovement(month, at)
-	teams = moved.teams(internal_teams())
+	internal = internal_teams()
+	teams = moved.teams(internal)
+	limits = size_limits(moved.after, internal)
 	# A team written earlier in the month whose MRR is gone at both ends goes back to none.
 	earlier = frappe.get_all(DOCTYPE, filters={"month": moved.start, "movement": ["is", "set"]}, pluck="team")
 	cohorts = first_paid_months(teams | set(earlier))
 	for team in teams | set(earlier):
-		_save(_row(team, moved.start), {**moved.state(team), "first_paid_month": cohorts.get(team)})
+		state = moved.state(team)
+		size = customer_size(state["run_rate"] or state["run_rate_last_month"], limits)
+		_save(_row(team, moved.start), {**state, "segment": size, "first_paid_month": cohorts.get(team)})
 
 
 def record_month_money(month) -> None:

@@ -54,7 +54,7 @@ class TestCustomerMonth(BillingTestCase):
 		)
 		self.subscription(PAUSER, "paused", ("Created", 800, "2026-09-01"), ("Paused", None, "2026-10-05"))
 
-		with billing_settings(growth_minimum_mrr=1000, segment_medium_from=1500, segment_large_from=3000):
+		with billing_settings(growth_minimum_mrr=1000):
 			customer_month.record_month_state(OCTOBER, at="2026-11-01")
 
 		grower = self.row(GROWER)
@@ -77,7 +77,7 @@ class TestCustomerMonth(BillingTestCase):
 		invoice(LEAVER, 1000, amount_paid=1000, **september)
 		invoice(PAUSER, 1000, amount_paid=1000, **september)
 
-		with billing_settings(growth_minimum_mrr=1000, segment_medium_from=1500, segment_large_from=3000):
+		with billing_settings(growth_minimum_mrr=1000):
 			customer_month.record_month_state(OCTOBER, at="2026-11-01")
 
 		grower = self.row(GROWER)
@@ -91,6 +91,19 @@ class TestCustomerMonth(BillingTestCase):
 		pauser = self.row(PAUSER)
 		self.assertEqual((pauser.churn_reason, pauser.segment), ("Paused", "Small"))
 		self.assertFalse(pauser.is_counted_in_growth)
+
+	def test_customer_size_follows_the_plan_prices_customers_buy(self):
+		from central.billing.report._customer_growth import customer_size, size_limits
+
+		rates = {"a": {"s1": 500, "s2": 500}, "b": {"s3": 2000}, "c": {"s4": 8000}, "ours": {"s5": 90000}}
+		limits = size_limits(rates, internal={"ours"})
+
+		self.assertEqual(limits, (2000, 8000))
+		self.assertEqual(
+			[customer_size(rate, limits) for rate in (1000, 2000, 8000, 0)],
+			["Small", "Medium", "Large", None],
+		)
+		self.assertEqual(customer_size(9000, size_limits({"a": {"s1": 500}}, set())), "Small")
 
 	def test_the_open_month_matches_the_mrr_figure(self):
 		self.subscription(GROWER, "running", ("Created", 1200, "2026-10-01"))

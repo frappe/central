@@ -13,6 +13,36 @@ BRIDGE_FIELDS = ("new_server_mrr", "removed_server_mrr", "upgrade_mrr", "downgra
 MONEY_FIELDS = ("billed", "cash_paid", "paid_by_free_credit", "cost")
 
 
+SMALL, MEDIUM, LARGE = "Small", "Medium", "Large"
+
+
+def size_limits(rates: dict, internal: set) -> tuple[float, float] | None:
+	"""Where Medium and Large start: the plan prices one third and two thirds up the list of
+	distinct monthly prices external teams subscribe to, in INR. A bigger plan moves them up by
+	itself. None, and every team Small, while fewer than 3 prices are live."""
+	prices = sorted(
+		{
+			round(rate)
+			for team, subscriptions in rates.items()
+			if team not in internal
+			for rate in subscriptions.values()
+			if rate > 0
+		}
+	)
+	if len(prices) < 3:
+		return None
+	return prices[len(prices) // 3], prices[2 * len(prices) // 3]
+
+
+def customer_size(run_rate: float, limits: tuple[float, float] | None) -> str | None:
+	"""Small, Medium or Large by the team's run rate against `limits`, or None with no run rate."""
+	if not run_rate:
+		return None
+	if limits and run_rate >= limits[1]:
+		return LARGE
+	return MEDIUM if limits and run_rate >= limits[0] else SMALL
+
+
 class MonthMovement:
 	"""How each team's MRR moved from the start of one month to its end, or to now for the open month.
 

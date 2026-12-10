@@ -230,7 +230,7 @@ def reporting_usd_to_inr() -> float:
 	return frappe.utils.flt(_settings().reporting_usd_to_inr)
 
 
-GROWTH_DEFAULTS = {"growth_minimum_mrr": 1000, "segment_medium_from": 5000, "segment_large_from": 25000}
+GROWTH_DEFAULTS = {"growth_minimum_mrr": 1000}
 
 
 def ensure_growth_levels() -> None:
@@ -239,7 +239,7 @@ def ensure_growth_levels() -> None:
 
 
 def growth_levels() -> dict:
-	"""The INR MRR levels of Customer Month: the minimum for growth figures, and where Medium and Large start."""
+	"""The INR MRR level of Customer Month below which a team stays out of growth figures."""
 	return {field: frappe.utils.flt(_settings().get(field)) for field in GROWTH_DEFAULTS}
 
 

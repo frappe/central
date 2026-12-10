@@ -219,8 +219,11 @@ Billing Month Snapshot keeps the month figures, one row per month, so a dashboar
 
 | Fields | When the job writes them |
 |---|---|
-| Month Figures: billed, cash collected, free credit, held, waived, customers, failed invoices, payment success | For the last closed month, every day until the 10th of the next month. On the 10th the job sets Month Figures Frozen On, and the figures do not change after that. |
-| Month End State: MRR, run rate, who pays, customers who pay, money owed, credit left, bare metal cost and margins | For the current month, every day. The last write in the month is the state at the month's end. |
+| Month Figures: billed, cash collected, paid from bought credit, free credit, held, waived and the part our own teams used, customers, failed invoices, payment success, money in and out | For the last closed month, every day until the 10th of the next month. On the 10th the job sets Month Figures Frozen On, and the figures do not change after that. |
+| Month End State: MRR, run rate, who pays, customer size limits, customers who pay, money owed, credit left, bare metal cost by who uses it, our own teams at list price, and margins | For the current month, every day. The last write in the month is the state at the month's end. |
+| Money In and Out: advance received, refunded, disputes opened and lost with their amounts | With the month figures for the last closed month, and with the month end state for the current month, to today. |
+
+Advance received is money customers paid into their wallets. It is an advance, not revenue: it becomes revenue only when an invoice uses it, as Paid From Bought Credit. Disputes come from [Payment Dispute](#payment-dispute).
 
 The first migrate writes the month figures of every closed month that has invoices. It cannot rebuild the state at the end of a past month, so those fields are empty for months before the first migrate.
 
@@ -237,19 +240,24 @@ Customer Month keeps one row per external team per month: how its MRR and run ra
 | Churn Reason | Non-payment when we suspended the team in the month, or its servers run and its latest invoice is unpaid. Free Credit when its servers run and free credit paid its latest invoice. Paused when every subscription that billed is paused. Else Cancelled. | With the MRR, for a churned team. |
 | Billed, Cash Paid, Paid by Free Credit, Cost, Profit | The month's invoices, and what the team's servers and usage cost us. | For the last closed month, every day until the 10th of the next month. Then Month Closed On is set and they do not change. |
 | First Paid Month | The cohort: the first month whose invoice the team paid in cash. | On every write. |
-| Segment, Counted in Growth | Small, Medium or Large by MRR, and whether the team reaches the minimum MRR for growth percentages. | On every write. |
+| Segment, Counted in Growth | Customer size: Small, Medium or Large by run rate, and whether the team reaches the minimum MRR for growth percentages. | With the MRR. |
 
 Both ends of a month turn USD into INR at the rate of that month, so a USD team's run rate moves only when its price moves. Metered usage is in Billed, not in MRR.
 
-The levels are in Billing Settings > Reports:
+Customer size follows the plans that customers buy, so it moves when a bigger plan sells. The job lists the distinct monthly prices, in INR, of the subscriptions external teams have at the month's end. Medium starts at the price one third up that list, and Large at the price two thirds up. With fewer than 3 prices, every customer is Small. The month snapshot records both limits.
 
-| Setting | First value |
-|---|---|
-| Minimum MRR for Growth Figures | ₹1,000 |
-| Medium Customer From | ₹5,000 |
-| Large Customer From | ₹25,000 |
+| Example: prices customers buy | Medium from | Large from |
+|---|---|---|
+| ₹500, ₹2,000, ₹8,000 | ₹2,000 | ₹8,000 |
+| ₹500, ₹2,000, ₹8,000, ₹40,000, ₹1,20,000, ₹2,00,000 | ₹8,000 | ₹1,20,000 |
+
+The minimum MRR for growth figures is in Billing Settings > Reports. Its first value is ₹1,000.
 
 The first migrate rebuilds every month from the first subscription change, because the Subscription Change history holds every price a team was on. For a closed month the job cannot tell when a subscription went live. It counts a subscription from its Created change, so a server that was ordered and provisioned later counts from the order. From the first migrate on, the current month counts only enabled subscriptions, the same as the MRR figure. A migrate that changes the MRR rule rewrites every month under the new rule, and sets the MRR, run rate and payer split of each closed month's snapshot from its Customer Month rows.
+
+## Payment dispute
+
+A Payment Dispute is a card dispute (chargeback) that a gateway reported. The dispute webhooks write it: one record per dispute, at the latest status. Open means the bank has not decided. Lost means the gateway took the money back. Closed means it ended another way, such as withdrawn. Only billing code writes it, and only a System Manager can read it. The first migrate fills it from the dispute webhooks already received.
 
 ## Next run preview
 

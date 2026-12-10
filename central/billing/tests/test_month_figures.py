@@ -56,7 +56,7 @@ class TestMonthFigures(BillingTestCase):
 		headline = figures["headline"]
 		self.assertEqual(headline["billed"], 1000)
 		self.assertEqual((headline["cash_collected"], headline["paid_by_free_credit"]), (700, 300))
-		self.assertEqual(headline["waived"], 500)
+		self.assertEqual((headline["waived"], headline["waived_internal"]), (500, 500))
 		self.assertEqual((figures["customers"]["paying"], figures["customers"]["first_payments"]), (1, 1))
 		self.assertEqual(figures["services"]["bundled"]["revenue"], 1000)
 		self.assertEqual(figures["services"]["unbundled"]["revenue"], 0)
@@ -74,6 +74,45 @@ class TestMonthFigures(BillingTestCase):
 		self.assertEqual(figures["free_expiring_in_30_days"], 300)
 		self.assertEqual(figures["free_expiring_in_60_days"], 500)
 		self.assertEqual(figures["teams_on_free_credit"], 1)
+
+	def test_advances_refunds_and_disputes_count_in_the_month_they_moved(self):
+		for team in (PAYER, OURS):
+			ensure_team(team)
+			complete_billing_profile(team)
+		credits._book_entry(PAYER, "Credit", 500, "INR", reference_type="Top-up", extra={"paid_in": 1})
+		credits._book_entry(OURS, "Credit", 900, "INR", reference_type="Top-up", extra={"paid_in": 1})
+		credits.grant_promotional_credits(PAYER, 300, "INR")
+		now = frappe.utils.now_datetime()
+		frappe.get_doc(
+			{
+				"doctype": "Refund",
+				"team": PAYER,
+				"amount": 120,
+				"currency": "INR",
+				"destination": "Source",
+				"status": "Completed",
+				"completed_at": now,
+			}
+		).insert(ignore_permissions=True)
+		for dispute_id, status in (("dp_open", "Open"), ("dp_lost", "Lost")):
+			frappe.get_doc(
+				{
+					"doctype": "Payment Dispute",
+					"dispute_id": dispute_id,
+					"status": status,
+					"team": PAYER,
+					"amount": 200,
+					"currency": "INR",
+					"opened_at": now,
+					"closed_at": now if status == "Lost" else None,
+				}
+			).insert(ignore_permissions=True)
+
+		moved = _month_figures.money_movements(frappe.utils.get_first_day(now), now.date(), {OURS})
+
+		self.assertEqual((moved["advance_received"], moved["refunded"]), (500, 120))
+		self.assertEqual((moved["disputes_opened"], moved["disputed_amount"]), (2, 400))
+		self.assertEqual((moved["disputes_lost"], moved["dispute_lost_amount"]), (1, 200))
 
 	def test_the_margin_at_list_price_and_the_actual_margin_both_carry_the_metal_bill(self):
 		seed_fleet()
