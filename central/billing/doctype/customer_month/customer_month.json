@@ -95,12 +95,12 @@
   {
    "fieldname": "segment",
    "fieldtype": "Select",
-   "label": "Segment",
+   "label": "Customer Size",
    "options": "\nSmall\nMedium\nLarge",
    "read_only": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "The size of the team by MRR, from the levels in Billing Settings. A churned team keeps the segment of its MRR last month."
+   "description": "The size of the team by run rate, from the plan prices customers buy. A churned team keeps the size of its run rate last month."
   },
   {
    "fieldname": "first_paid_month",
@@ -286,7 +286,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-10 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Customer Month",
