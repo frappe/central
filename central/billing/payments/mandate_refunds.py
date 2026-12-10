@@ -18,12 +18,19 @@ def queue_authorisation_refund(method, payment: dict) -> None:
 	One still authorized is refunded by the hourly job after the setup order captures it."""
 	if not method.authorisation_payment_id:
 		method.db_set("authorisation_payment_id", payment["id"], update_modified=False)
-	if payment.get("status") != "captured":
+	if payment.get("status") == "captured":
+		queue_owed_refund(method)
+
+
+def queue_owed_refund(method) -> None:
+	"""Queue the refund of the method's authorisation payment, unless it is refunded already.
+	The job reads the payment first, so one still authorized waits for the hourly job."""
+	if method.authorisation_refunded_at:
 		return
 	frappe.enqueue(
 		"central.billing.payments.mandate_refunds.refund_owed_authorisation",
 		payment_method=method.name,
-		job_id=f"mandate-authorisation-refund::{payment['id']}",
+		job_id=f"mandate-authorisation-refund::{method.authorisation_payment_id}",
 		deduplicate=True,
 		enqueue_after_commit=True,
 	)

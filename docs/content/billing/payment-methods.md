@@ -22,6 +22,8 @@ The **Payment methods** card on **Billing > Payments** lists your prepaid credit
 
 While your wallet has a balance, the wallet is the primary and every card is a fallback.
 
+A payment method that is not active, for example one that waits for your bank, shows after the active methods. It has no **Primary** or **Fallback** label and is not charged.
+
 ## How you pay
 
 The **How you pay** card on **Billing > Payments** shows how your invoices are paid. Your wallet always pays first. Then:
@@ -59,6 +61,12 @@ After 5 failed attempts in a row, you must wait before you try again. The messag
 When the wait starts, a card setup or card top-up that is still open in another window is closed. If you try a card in it, the dialog shows the wait. A UPI or netbanking window that is already open is not closed, but you cannot open a new one until the wait ends.
 
 Your failed attempts in all your teams count together. The count goes back to zero when you add a payment method, when a top-up you make is paid, or after 7 days with no failed attempt. To try again sooner, contact support. When support clears the wait for a team, you can try again in that team only. In your other teams, you must still wait.
+
+### When your bank must confirm a card or UPI Autopay
+
+Razorpay charges a card or UPI Autopay automatically only after your bank confirms the authorisation. Until your bank confirms it, the method shows **Waiting for your bank** in **Billing**, and Frappe Cloud does not charge it. When the bank confirms it, the method becomes active. If the bank does not approve it, the method shows **Failed**. Add another card or UPI ID, or add credit. Frappe Cloud refunds the ₹1 authorisation charge in both cases.
+
+If you pause a UPI Autopay mandate or a card authorisation in your bank or UPI app, the method shows **Paused** and Frappe Cloud does not charge it. Frappe Cloud checks each authorisation with Razorpay every day, so after you resume it the method becomes active again within a day. If you cancel it, Frappe Cloud removes the method from **Billing**. If your bank stops approving it, the method shows **Failed**. In both cases, Frappe Cloud charges your other active payment method, if you have one. If you do not, your account shows **Action Required** until you add another payment method or add credit.
 
 ## If you do not finish adding a method
 

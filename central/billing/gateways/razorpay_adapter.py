@@ -40,6 +40,11 @@ RAZORPAY_WEBHOOK_EVENTS = (
 	"payment.dispute.won",
 	"payment.dispute.lost",
 	"payment.dispute.closed",
+	# The bank's answer on a recurring token, and the customer pausing or revoking it later.
+	"token.confirmed",
+	"token.rejected",
+	"token.paused",
+	"token.cancelled",
 )
 
 

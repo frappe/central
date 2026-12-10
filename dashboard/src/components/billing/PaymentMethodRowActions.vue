@@ -36,22 +36,24 @@ interface ActionItem {
 const options = computed(() => {
 	if (!props.canManage) return []
 	const items: ActionItem[] = []
+	// Only an Active method is in the charge order. Any other method can only be removed.
+	const isOrdered = props.method.status === 'Active'
 	// Any row that is not the primary can become it — which is every method row
 	// while the wallet holds the title.
-	if (!props.isPrimary)
+	if (isOrdered && !props.isPrimary)
 		items.push({
 			label: 'Primary payment method',
 			icon: 'lucide-star',
 			disabled: props.canPromote === false,
 			onClick: () => emit('makeDefault', props.method),
 		})
-	if (!props.isFirst)
+	if (isOrdered && !props.isFirst)
 		items.push({
 			label: 'Move up',
 			icon: 'lucide-arrow-up',
 			onClick: () => emit('moveUp', props.method),
 		})
-	if (!props.isLast)
+	if (isOrdered && !props.isLast)
 		items.push({
 			label: 'Move down',
 			icon: 'lucide-arrow-down',

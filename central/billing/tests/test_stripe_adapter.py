@@ -248,6 +248,19 @@ class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
 		with patch.object(stripe.Mandate, "retrieve", return_value=frappe._dict(status="Active")):
 			self.assertEqual(adapter.get_mandate_status("mandate_x"), "Active")
 
+	def test_a_mandate_event_names_the_mandate_and_its_state(self):
+		from central.billing.gateways import base
+
+		expected = {
+			"active": base.MandateState.CHARGEABLE,
+			"pending": base.MandateState.WAITING,
+			"inactive": base.MandateState.REVOKED,
+			"canceled": base.MandateState.REVOKED,
+		}
+		for status, state in expected.items():
+			payload = {"data": {"object": {"id": "mandate_x", "status": status}}}
+			self.assertEqual(StripeAdapter.mandate_from_event(payload), ("mandate_x", state))
+
 	def test_verify_payment_signature_is_unsupported(self):
 		adapter = self.make_adapter()
 		with self.assertRaises(GatewayUnsupported):
