@@ -67,13 +67,16 @@ def _latest_month_end_state():
 	return rows[0] if rows else None
 
 
-def _profit_or_loss(latest) -> float:
-	"""MRR at the latest month end less the monthly cost of the bare metal in service."""
+def _profit_or_loss(latest) -> float | None:
+	"""MRR at the latest month end less the monthly cost of the bare metal in service.
+	None before the first month end, as the Status table shows no status then."""
+	if not latest:
+		return None
 	server = frappe.qb.DocType("Metal Server")
 	metal_cost = (
 		frappe.qb.from_(server).select(Sum(server.cost_per_month_inr)).where(server.status == "Active").run()
 	)
-	return flt(latest.mrr if latest else 0) - flt(metal_cost[0][0])
+	return flt(latest.mrr) - flt(metal_cost[0][0])
 
 
 def _payment_success() -> float | None:

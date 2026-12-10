@@ -3,7 +3,7 @@
 
 from unittest.mock import patch
 
-from frappe.utils import add_days, now_datetime
+from frappe.utils import add_days, add_months, get_first_day, get_last_day, now_datetime
 
 from central.billing.report import status_figures
 from central.billing.tests.utils import BillingTestCase, billing_settings, insert_bare_row
@@ -35,3 +35,18 @@ class TestFiguresAtAct(BillingTestCase):
 			insert_bare_row("Payment Attempt", status=status, creation=creation or now_datetime())
 
 		self.assertEqual(status_figures.get_figure_values()["Payment Success"], 50)
+
+	def test_failed_invoices_count_only_the_last_closed_month(self):
+		last_month_end = get_last_day(add_months(get_first_day(now_datetime()), -1))
+		before = status_figures.get_figure_values()["Failed Invoices"]
+		for period_end, outcome in (
+			(last_month_end, "Failed"),
+			(last_month_end, "Invoiced"),
+			(get_last_day(add_months(last_month_end, -1)), "Failed"),
+		):
+			insert_bare_row("Billing Run Team", period_end=period_end, outcome=outcome)
+
+		self.assertEqual(status_figures.get_figure_values()["Failed Invoices"], before + 1)
+
+	def test_profit_or_loss_has_no_value_before_the_first_month_end(self):
+		self.assertIsNone(status_figures._profit_or_loss(None))
