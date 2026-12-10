@@ -65,9 +65,7 @@ class CentralSettings(Document):
 		sign_in_codes_per_email: DF.Int
 		signup_image_minimum_age_minutes: DF.Int
 		support_ticket_url: DF.Data | None
-		trial_baseline_cpu_millicores: DF.Int
 		trial_coma_after_idle_minutes: DF.Int
-		trial_cpu_window_minutes: DF.Int
 		trial_days: DF.Int
 		trial_deep_sleep_after_idle_minutes: DF.Int
 		trial_deletion_days: DF.Int
@@ -79,7 +77,6 @@ class CentralSettings(Document):
 
 	def validate(self) -> None:
 		self.validate_limits()
-		self.validate_trial_cpu_window()
 		self.validate_trial_sleep_times()
 		self.validate_common_site_config()
 
@@ -106,11 +103,6 @@ class CentralSettings(Document):
 			if self.get(fieldname) < 1:
 				frappe.throw(_("{0} must be at least 1.").format(_(self.meta.get_label(fieldname))))
 
-	def validate_trial_cpu_window(self) -> None:
-		"""Atlas refuses a burstable server with a window outside 1 to 1440 minutes, which would fail every trial signup."""
-		if self.trial_baseline_cpu_millicores and not 1 <= self.trial_cpu_window_minutes <= 1440:
-			frappe.throw(_("Trial CPU Window must be from 1 to 1440 minutes."))
-
 	def validate_trial_sleep_times(self) -> None:
 		"""Each offload starts from the last request, so a shorter delay than the step before it
 		would offload a server the moment it sleeps. Atlas also refuses coma without a shorter deep sleep."""
@@ -131,19 +123,6 @@ class CentralSettings(Document):
 		return {
 			"deep_sleep_after_idle_seconds": self.trial_deep_sleep_after_idle_minutes * 60,
 			"coma_after_idle_seconds": self.trial_coma_after_idle_minutes * 60,
-		}
-
-	def get_trial_cpu_burst(self, cpu_millicores: int) -> dict[str, bool | int]:
-		"""The CPU burst of a new free trial server, so its region places it by the baseline
-		instead of its full CPU. A zero baseline gives the full CPU."""
-		if not self.trial_baseline_cpu_millicores:
-			return {}
-
-		return {
-			"is_burstable": True,
-			# Atlas refuses a baseline above the server's CPU.
-			"baseline_cpu_millicores": min(self.trial_baseline_cpu_millicores, cpu_millicores),
-			"sliding_window_minutes": self.trial_cpu_window_minutes,
 		}
 
 	def validate_common_site_config(self) -> None:

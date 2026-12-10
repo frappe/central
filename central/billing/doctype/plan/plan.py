@@ -35,6 +35,7 @@ class Plan(Document):
 		is_active: DF.Check
 		sub_category: DF.Link | None
 		title: DF.Data
+		trial_baseline_vcpus: DF.Float
 	# end: auto-generated types
 
 	def validate(self):
@@ -127,21 +128,24 @@ class Plan(Document):
 			)
 
 	def validate_cpu_burst(self) -> None:
-		"""A burst plan needs a burst above its own vCPU and a window Atlas accepts. A trial server
-		takes its burst from Central Settings, so a trial plan cannot burst."""
-		if not self.burst_vcpus:
-			return
-
-		if self.available_on_trial:
-			frappe.throw(_("A trial plan cannot burst. Set Burst vCPUs to 0."))
-		if not self.vcpus < self.burst_vcpus <= MAXIMUM_VCPUS:
+		"""A burst plan needs a burst above its own vCPU. A trial baseline needs to be below the
+		CPU a server on this plan gets. Either needs a window Atlas accepts."""
+		if self.burst_vcpus and not self.vcpus < self.burst_vcpus <= MAXIMUM_VCPUS:
 			frappe.throw(
 				_("Burst vCPUs must be more than the plan's {0} vCPU and at most {1}.").format(
 					self.vcpus, MAXIMUM_VCPUS
 				)
 			)
+		if self.trial_baseline_vcpus and self.trial_baseline_vcpus >= self.server_vcpus:
+			frappe.throw(
+				_("Trial Baseline vCPUs must be less than {0}, the vCPU a server on this plan gets.").format(
+					self.server_vcpus
+				)
+			)
+
 		minimum, maximum = BURST_WINDOW_MINUTES
-		if not minimum <= self.burst_window_minutes <= maximum:
+		is_bursting = self.burst_vcpus or self.trial_baseline_vcpus
+		if is_bursting and not minimum <= self.burst_window_minutes <= maximum:
 			frappe.throw(_("Burst Window must be from {0} to {1} minutes.").format(minimum, maximum))
 
 	@property
@@ -149,19 +153,25 @@ class Plan(Document):
 		return composition_quantities(self.includes).get(COMPUTE, 0.0)
 
 	@property
-	def server_cpu_millicores(self) -> int:
-		"""The CPU a server on this plan gets on Atlas: the burst when the plan bursts."""
-		return vcpus_to_millicores(self.burst_vcpus or self.vcpus)
+	def server_vcpus(self) -> float:
+		"""The vCPU a server on this plan gets on Atlas: the burst when the plan bursts."""
+		return self.burst_vcpus or self.vcpus
 
-	def get_cpu_burst(self) -> dict[str, bool | int]:
-		"""Atlas burst settings for a server on this plan: the plan's vCPU is the baseline it can
-		always use. Empty when the plan does not burst."""
-		if not self.burst_vcpus:
+	@property
+	def server_cpu_millicores(self) -> int:
+		return vcpus_to_millicores(self.server_vcpus)
+
+	def get_cpu_burst(self, is_free_trial: bool = False) -> dict[str, bool | int]:
+		"""Atlas burst settings for a server on this plan. A paid server can always use the plan's
+		vCPU, and a free trial server its trial baseline when the plan sets one. Empty when the
+		server can always use all of its CPU."""
+		baseline_vcpus = (is_free_trial and self.trial_baseline_vcpus) or self.vcpus
+		if baseline_vcpus >= self.server_vcpus:
 			return {}
 
 		return {
 			"is_burstable": True,
-			"baseline_cpu_millicores": vcpus_to_millicores(self.vcpus),
+			"baseline_cpu_millicores": vcpus_to_millicores(baseline_vcpus),
 			"sliding_window_minutes": self.burst_window_minutes,
 		}
 

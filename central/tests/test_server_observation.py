@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
@@ -80,14 +81,26 @@ class TestServerObservation(IntegrationTestCase):
 		self.client.get_vm.assert_called_once_with("vm-00001")
 
 	def test_a_burst_plan_server_shows_its_baseline(self):
-		"""Atlas runs the server at its burst, but the plan sells the baseline."""
-		self.client.get_vm.return_value["compute"].update(is_burstable=True, baseline_cpu_millicores=500)
+		"""Atlas runs the server at its burst, and a trial server below the plan's vCPU, but the
+		plan sells its vCPU."""
+		self.client.get_vm.return_value["compute"].update(is_burstable=True, baseline_cpu_millicores=250)
 		get_cached_value = frappe.get_cached_value
 		self.enterContext(
 			patch(
 				"central.integrations.servers.frappe.get_cached_value",
 				side_effect=lambda doctype, *args, **kwargs: (
 					1.0 if doctype == "Plan" else get_cached_value(doctype, *args, **kwargs)
+				),
+			)
+		)
+		get_cached_doc = frappe.get_cached_doc
+		self.enterContext(
+			patch(
+				"central.integrations.servers.frappe.get_cached_doc",
+				side_effect=lambda doctype, *args, **kwargs: (
+					SimpleNamespace(vcpus=0.5)
+					if doctype == "Plan"
+					else get_cached_doc(doctype, *args, **kwargs)
 				),
 			)
 		)
