@@ -202,6 +202,21 @@ class TestSetupAndConfirm(CardTestBase):
 		self.assertTrue(str(raised.exception).startswith("We couldn't add this card."))
 		self.assertNotIn("some_new_code", str(raised.exception))
 
+	def test_a_card_issued_in_india_fails_before_any_charge_unless_the_team_pays_in_inr(self):
+		for currency, status in (("USD", "Failed"), ("INR", "Active")):
+			with self.subTest(currency=currency):
+				complete_billing_profile(TEAM, currency=currency)
+				with stub_adapter(card=saved_card(country="IN")) as adapter:
+					setup = payments.initiate_payment_method_setup(TEAM, GATEWAY)
+					method = payments.confirm_payment_method(setup["payment_method"])
+
+				self.assertEqual(method.status, status)
+				self.assertEqual(adapter.validate_payment_method.called, status == "Active")
+		failed = frappe.get_doc("Payment Method", {"team": TEAM, "status": "Failed"})
+		self.assertTrue(
+			failed.get_confirmation()["message"].startswith("Cards issued in India can pay only in INR.")
+		)
+
 	def test_a_card_saved_to_another_customer_fails(self):
 		with stub_adapter(card=saved_card(customer="cus_someone_else")) as adapter:
 			setup = payments.initiate_payment_method_setup(TEAM, GATEWAY)

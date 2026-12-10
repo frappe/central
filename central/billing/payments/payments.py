@@ -22,6 +22,7 @@ from frappe.model.document import Document
 from frappe.utils import get_email_address
 
 from central.billing.doctype.billing_event import billing_event
+from central.billing.gateways import capabilities
 from central.billing.payments import decline, setup_expiry, setup_lockout
 from central.billing.states import record_event, transition
 
@@ -144,7 +145,6 @@ def mandate_ceiling(team: str, gateway: str, currency: str | None) -> float | No
 	so it is the same ceiling the charge path checks: the regulatory limit on the
 	rail, held down by the team's trust-tier cap plus its GST where that is lower.
 	"""
-	from central.billing.gateways import capabilities
 	from central.billing.payments import mandates
 	from central.billing.revenue import tax
 
@@ -190,7 +190,9 @@ def confirm_payment_method(payment_method: str) -> Document:
 
 	1. The card is read from the gateway by the setup Central stored for this method;
 	   nothing the browser sends decides the card, its label, its expiry or its mandate.
-	2. A card saved to another gateway customer fails the method.
+	2. A card saved to another gateway customer fails the method, and so does a card the
+	   gateway cannot charge in the team's currency (a card issued in India on Stripe,
+	   for a team not billed in INR). Neither is charged.
 	3. The micro-charge validation runs; the method becomes Active only on success, and
 	   the first active method for a team becomes its default.
 	4. A method already past validation is returned as it is, so a repeated confirm
@@ -216,14 +218,8 @@ def confirm_payment_method(payment_method: str) -> Document:
 		)
 	if not card:
 		frappe.throw(_("The card has not been saved yet. Finish adding it, then try again."), CardNotSaved)
-	if _is_saved_to_another_customer(card, method):
-		return _fail_method(
-			method,
-			{
-				"failure_code": "customer_mismatch",
-				"failure_reason": "The card was saved to another gateway customer.",
-			},
-		)
+	if failure := _get_card_refusal(card, method):
+		return _fail_method(method, failure)
 
 	method.update(_saved_card_fields(card, method))
 	method.set_instrument_fingerprint(card.get("fingerprint"))
@@ -239,6 +235,22 @@ def confirm_payment_method(payment_method: str) -> Document:
 	densify_priorities(method.team)
 	method.reload()  # pick up priority / is_default set by densify
 	return method
+
+
+def _get_card_refusal(card: dict, method) -> dict | None:
+	"""Why the saved card cannot be used for this method, found before any charge. None when it can."""
+	if _is_saved_to_another_customer(card, method):
+		return {
+			"failure_code": "customer_mismatch",
+			"failure_reason": "The card was saved to another gateway customer.",
+		}
+	currency = frappe.db.get_value("Billing Profile", method.team, "currency")
+	if not capabilities.is_card_country_allowed(method.gateway, card.get("country"), currency):
+		return {
+			"failure_code": decline.CARD_COUNTRY_REFUSED,
+			"failure_reason": f"{method.gateway} cannot charge a card issued in {card['country']} in {currency}.",
+		}
+	return None
 
 
 def _is_saved_to_another_customer(card: dict, method) -> bool:
