@@ -68,7 +68,9 @@ class TestPlanCpuBurst(IntegrationTestCase):
 			({"burst_vcpus": 2}, "more than the plan's"),
 			({"burst_vcpus": 64}, "at most"),
 			({"burst_vcpus": 4, "burst_window_minutes": 0}, "Burst Window"),
-			({"burst_vcpus": 4, "available_on_trial": 1}, "trial plan"),
+			({"trial_baseline_vcpus": 2}, "Trial Baseline"),
+			({"burst_vcpus": 4, "trial_baseline_vcpus": 4}, "Trial Baseline"),
+			({"trial_baseline_vcpus": 1, "burst_window_minutes": 0}, "Burst Window"),
 		]
 		for values, message in cases:
 			with self.subTest(**values):
@@ -89,6 +91,25 @@ class TestPlanCpuBurst(IntegrationTestCase):
 			plan.get_cpu_burst(),
 			{"is_burstable": True, "baseline_cpu_millicores": 2000, "sliding_window_minutes": 15},
 		)
+
+	def test_a_free_trial_server_uses_the_trial_baseline_and_a_paid_one_the_plan_vcpu(self):
+		cases = [
+			({"burst_vcpus": 4, "trial_baseline_vcpus": 0.25}, 4000, 250, 2000),
+			({"trial_baseline_vcpus": 0.25}, 2000, 250, None),
+			({"burst_vcpus": 4}, 4000, 2000, 2000),
+			({}, 2000, None, None),
+		]
+		for values, cpu_millicores, trial_baseline, paid_baseline in cases:
+			with self.subTest(**values):
+				plan = frappe.get_doc(
+					{"doctype": "Plan", "includes": DEFAULT_INCLUDES, "burst_window_minutes": 15, **values}
+				)
+				plan.validate_cpu_burst()
+				self.assertEqual(plan.server_cpu_millicores, cpu_millicores)
+				self.assertEqual(
+					plan.get_cpu_burst(is_free_trial=True).get("baseline_cpu_millicores"), trial_baseline
+				)
+				self.assertEqual(plan.get_cpu_burst().get("baseline_cpu_millicores"), paid_baseline)
 
 
 class TestPlanRequiresIncludes(IntegrationTestCase):

@@ -126,10 +126,10 @@ def observe_server(server: VirtualMachine, plan: str | None = None) -> str:
 
 
 def get_plan_cpu_millicores(compute: dict, plan: str | None) -> int | None:
-	"""The CPU the server's plan sells. A server on a burst plan runs at its burst on Atlas,
-	but Central records its baseline."""
+	"""The CPU the server's plan sells. A burstable server runs at its burst on Atlas, and a free
+	trial server's baseline is below the plan's vCPU, so Central records the plan's vCPU."""
 	if compute.get("is_burstable") and plan and frappe.get_cached_value("Plan", plan, "burst_vcpus"):
-		return compute.get("baseline_cpu_millicores")
+		return vcpus_to_millicores(frappe.get_cached_doc("Plan", plan).vcpus)
 
 	return compute.get("cpu_millicores")
 
@@ -281,11 +281,12 @@ def start_server(server: str) -> None:
 
 
 def convert_trial_server(server: str, start: bool) -> None:
-	"""Background job: turn sleep and CPU burst off on a converted trial server, and start it
-	when the trial had stopped it. Safe to repeat."""
+	"""Background job: turn sleep off on a converted trial server and give it the CPU burst of a
+	paid server on its plan, and start it when the trial had stopped it. Safe to repeat."""
 	document = frappe.get_doc("Virtual Machine", server)
+	burst = frappe.get_cached_doc("Plan", document.plan).get_cpu_burst() if document.plan else {}
 	client = get_client(document)
-	client.set_compute_settings(document.atlas_vm_id, TRIAL_END_SETTINGS)
+	client.set_compute_settings(document.atlas_vm_id, {**TRIAL_END_SETTINGS, **burst})
 	if start:
 		wait_for_power_state(client, document.atlas_vm_id, "start", "running")
 

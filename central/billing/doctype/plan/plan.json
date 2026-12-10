@@ -20,7 +20,8 @@
   "section_break_cpu_burst",
   "burst_vcpus",
   "column_break_cpu_burst",
-  "burst_window_minutes"
+  "burst_window_minutes",
+  "trial_baseline_vcpus"
  ],
  "fields": [
   {
@@ -109,11 +110,19 @@
   },
   {
    "default": "15",
-   "depends_on": "burst_vcpus",
+   "depends_on": "eval:doc.burst_vcpus || doc.trial_baseline_vcpus",
    "description": "Minutes over which the region averages the CPU use of a server against its baseline.",
    "fieldname": "burst_window_minutes",
    "fieldtype": "Int",
    "label": "Burst Window (Minutes)",
+   "non_negative": 1
+  },
+  {
+   "default": "0",
+   "description": "vCPU a free trial server on this plan can always use. It can burst to Burst vCPUs, or else to the plan's vCPU. 0 gives a trial server the same CPU as a paid server.",
+   "fieldname": "trial_baseline_vcpus",
+   "fieldtype": "Float",
+   "label": "Trial Baseline vCPUs",
    "non_negative": 1
   }
  ],
@@ -135,7 +144,7 @@
    "link_fieldname": "plan"
   }
  ],
- "modified": "2026-12-04 12:00:00.000000",
+ "modified": "2026-12-10 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Plan",

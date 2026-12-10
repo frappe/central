@@ -244,11 +244,10 @@ def _create_payload(request) -> dict:
 		payload["public_ipv4"] = "auto"
 	if configuration.has_public_ipv6:
 		payload["public_ipv6"] = "auto"
-	if request.is_free_trial:
-		payload.update(settings.get_trial_cpu_burst(configuration.cpu_millicores))
-	elif configuration.plan and frappe.get_cached_value("Plan", configuration.plan, "burst_vcpus"):
+	if configuration.plan:
 		plan = frappe.get_cached_doc("Plan", configuration.plan)
-		payload.update(cpu_millicores=plan.server_cpu_millicores, **plan.get_cpu_burst())
+		if burst := plan.get_cpu_burst(is_free_trial=bool(request.is_free_trial)):
+			payload.update(cpu_millicores=plan.server_cpu_millicores, **burst)
 	if configuration.image_tags.get("purpose") == "pilot":
 		payload["metadata"].update(get_bootstrap_metadata(request))
 
