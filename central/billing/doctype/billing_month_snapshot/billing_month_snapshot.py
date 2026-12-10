@@ -87,7 +87,7 @@ def record_month_end_state(month) -> None:
 		**_renamed(figures.credit(internal), CREDIT_FIELDS),
 		**_renamed(margins, MARGIN_FIELDS),
 		**_bare_metal_users(margins["by_funding"]),
-		**_size_limits(month, internal),
+		**size_limit_fields(month, internal),
 		**figures.money_movements(month, get_last_day(month), internal),
 		"has_month_end_state": 1,
 	}
@@ -125,8 +125,9 @@ def _bare_metal_users(by_funding: dict) -> dict:
 	}
 
 
-def _size_limits(month, internal: set) -> dict:
-	limits = size_limits(run_rates_at(month), internal) or (0, 0)
+def size_limit_fields(month, internal: set, at=None) -> dict:
+	"""Where Medium and Large customers start, from the run rates at `at`, or now."""
+	limits = size_limits(run_rates_at(month, at), internal) or (0, 0)
 	return {"medium_customer_from": limits[0], "large_customer_from": limits[1]}
 
 
