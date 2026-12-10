@@ -8,7 +8,14 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
 from central.api.identity import my_teams
-from central.api.support import answer_site_access, record_site_access_consent, request_site_access
+from central.api.models.teams import TeamSupportAccess
+from central.api.support import (
+	answer_site_access,
+	list_support_access,
+	record_site_access_consent,
+	request_site_access,
+	revoke_support_access,
+)
 from central.iam import can, clear_grants_cache
 from central.identity.doctype.support_access.support_access import (
 	SupportAccess,
@@ -19,7 +26,12 @@ from central.identity.doctype.support_session.support_session import SupportSess
 from central.integrations.helpdesk import HelpdeskClient, HelpdeskRequestFailed, HelpdeskUnavailable
 from central.tests.test_iam import ensure_user
 from central.tests.test_support_operator import ensure_support_operator
-from central.tests.utils import ensure_atlas_instance, set_helpdesk_caller
+from central.tests.utils import (
+	assert_matches_model,
+	ensure_atlas_instance,
+	ensure_server,
+	set_helpdesk_caller,
+)
 
 LOGIN_URL = "https://site.example.test/app?sid=one-time"
 
@@ -303,14 +315,14 @@ class TestSupportAccess(IntegrationTestCase):
 		self.helpdesk.add_ticket_comment.assert_called_once()
 		self.assertEqual(self.helpdesk.add_ticket_comment.call_args.args[0], self.ticket)
 
-	def test_only_support_reads_and_calls_support_access(self):
-		frappe.set_user(self.support)
+	def test_support_and_the_team_read_support_access_and_nobody_writes_it(self):
 		access = self._record_consent()["name"]
-		self.assertTrue(frappe.has_permission("Support Access", "read", access))
-		self.assertFalse(frappe.has_permission("Support Access", "write", access))
+		for user, may_read in ((self.support, True), (self.owner, True), (self.outsider, False)):
+			frappe.set_user(user)
+			self.assertEqual(frappe.has_permission("Support Access", "read", access), may_read, user)
+			self.assertFalse(frappe.has_permission("Support Access", "write", access), user)
 
 		frappe.set_user(self.owner)
-		self.assertFalse(frappe.has_permission("Support Access", "read", access))
 		for call in (
 			lambda: record_site_access_consent(self.ticket),
 			lambda: request_site_access(self.ticket, "x"),
@@ -374,6 +386,101 @@ class TestSupportAccess(IntegrationTestCase):
 				)
 		with patch.object(client, "call", return_value={}), self.assertRaises(HelpdeskRequestFailed):
 			client.has_ticket_field_changes("1", ("custom_site_name",))
+
+	def test_the_team_lists_its_open_support_access_in_the_console(self):
+		access = self._record_consent()["name"]
+		other = self._other_team_access()
+
+		frappe.set_user(self.owner)
+		rows = list_support_access(self.team.name)
+		self.assertEqual([(row["name"], row["can_revoke"]) for row in rows], [(access, True)])
+		assert_matches_model(self, rows[0], TeamSupportAccess)
+		self.assertNotIn(other, [row["name"] for row in rows])
+
+		frappe.set_user(self.viewer)
+		self.assertEqual([row["can_revoke"] for row in list_support_access(self.team.name)], [False])
+
+		frappe.set_user(self.outsider)
+		with self.assertRaises(frappe.PermissionError):
+			list_support_access(self.team.name)
+
+	def test_a_member_scoped_to_one_server_sees_only_its_access(self):
+		other_server = ensure_server(f"access-other-{self.suffix}", self.team.name)
+		scoped = ensure_user(f"access.scoped.{self.suffix}@example.test")
+		self.team.append(
+			"members",
+			{
+				"user": scoped,
+				"role": "Developer",
+				"resource_type": "Server",
+				"resource_name": self.site.server,
+				"status": "Active",
+			},
+		)
+		self.team.save()
+		clear_grants_cache()
+		mine = self._open_access(self.team.name, self.site.server)
+		theirs = self._open_access(self.team.name, other_server)
+
+		frappe.set_user(scoped)
+		self.assertEqual([row["name"] for row in list_support_access(self.team.name)], [mine])
+		self.assertTrue(frappe.get_doc("Support Access", mine).has_permission("read"))
+		self.assertFalse(frappe.get_doc("Support Access", theirs).has_permission("read"))
+
+	def test_a_closed_or_ended_access_is_not_listed(self):
+		access = frappe.get_doc("Support Access", self._record_consent()["name"])
+		access.db_set("access_allowed_till", now_datetime() - timedelta(minutes=1))
+
+		frappe.set_user(self.owner)
+		self.assertEqual(list_support_access(self.team.name), [])
+
+	def test_a_member_who_may_allow_access_revokes_it_from_the_console(self):
+		access = self._record_consent()["name"]
+
+		frappe.set_user(self.outsider)
+		with self.assertRaises(frappe.PermissionError):
+			revoke_support_access(access)
+		frappe.set_user(self.viewer)
+		with self.assertRaisesRegex(frappe.PermissionError, "cannot end access"):
+			revoke_support_access(access)
+		self.assertEqual(frappe.db.get_value("Support Access", access, "status"), "Accepted")
+
+		frappe.set_user(self.owner)
+		revoke_support_access(access)
+		self.assertEqual(frappe.db.get_value("Support Access", access, "status"), "Revoked")
+		self.assertTrue(self._activity("site.support_access_revoked"))
+		with self.assertRaises(frappe.ValidationError):
+			revoke_support_access(access)
+
+	def _other_team_access(self) -> str:
+		team = frappe.get_doc(
+			{
+				"doctype": "Team",
+				"team_name": f"Other Access {self.suffix}",
+				"owner_user": self.outsider,
+				"members": [{"user": self.outsider, "role": "Owner", "status": "Active"}],
+			}
+		).insert()
+		return self._open_access(team.name, self.site.server)
+
+	def _open_access(self, team: str, server: str) -> str:
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "Support Access",
+					"ticket": f"8{frappe.generate_hash(length=6)}",
+					"site": self.site.name,
+					"team": team,
+					"server": server,
+					"source": "Support Request",
+					"reason": "Open access",
+					"status": "Accepted",
+					"access_allowed_till": now_datetime() + timedelta(days=1),
+				}
+			)
+			.insert()
+			.name
+		)
 
 	def _record_consent(self) -> dict:
 		user = frappe.session.user

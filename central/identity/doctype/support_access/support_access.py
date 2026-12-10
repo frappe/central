@@ -172,7 +172,12 @@ class SupportAccess(Document):
 
 		may_revoke = answer == "revoke" and bool(user) and user == self.answered_by
 		if not may_revoke and not self.is_approver(user):
-			frappe.throw(_("You cannot allow access to this site."), frappe.PermissionError)
+			message = (
+				_("You cannot end access to this site.")
+				if answer == "revoke"
+				else _("You cannot allow access to this site.")
+			)
+			frappe.throw(message, frappe.PermissionError)
 
 		if answer == "revoke":
 			self.end_access(user)

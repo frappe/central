@@ -56,6 +56,12 @@ The list shows the open tickets of your team, newest first. It holds at most 50 
 
 Click a ticket that you raised to open it and reply. You can see the tickets of your teammates, but you cannot open them.
 
+## End support access
+
+When you allow support to sign in to a site, support can sign in to that site and open its server for 7 days: every site on the server, Pilot, and a root terminal. The ticket in **Your tickets** shows **Support can sign in until <date>**. The **Access** tab of the server shows the site and the same date.
+
+To end the access before that date, open the **Access** tab of the server, click **Revoke**, then click **Revoke** again to confirm. You see **Revoke** when you can allow support access to the site, or when you allowed this access yourself.
+
 ## See also
 
 - [Troubleshooting](/help/troubleshooting)

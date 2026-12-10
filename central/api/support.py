@@ -5,12 +5,14 @@ from collections.abc import Callable
 import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
+from frappe.utils import now_datetime
 
 from central import support
-from central.api.models.teams import RelatedHelp, TeamTicket, Ticket, TicketCategory
+from central.api.models.teams import RelatedHelp, TeamSupportAccess, TeamTicket, Ticket, TicketCategory
+from central.iam import can_allow_site_access
 from central.identity.doctype.support_access.support_access import Answer, SupportAccess
 from central.integrations.helpdesk import HelpdeskClient, HelpdeskUnavailable
-from central.utils.guards import require_support_team_member
+from central.utils.guards import require_support_team_member, require_team_member
 
 
 @frappe.whitelist(methods=["POST"])
@@ -101,6 +103,38 @@ def list_tickets(team: str | None = None) -> list[TeamTicket]:
 	"""The team's open tickets, newest first. Only the caller's own tickets link to the portal."""
 	tickets = HelpdeskClient.from_settings().list_open_tickets(team, support.get_ticket_owner_filter(team))
 	return support.keep_own_ticket_links(tickets)
+
+
+@frappe.whitelist(methods=["GET"])
+@require_team_member
+def list_support_access(team: str | None = None) -> list[TeamSupportAccess]:
+	"""The team's open Support Access, soonest to end first. Members without `server:view` get none."""
+	user = frappe.session.user
+	rows = frappe.get_list(
+		"Support Access",
+		filters={"team": team, "status": "Accepted", "access_allowed_till": (">", now_datetime())},
+		fields=["name", "site", "server", "ticket", "access_allowed_till", "answered_by"],
+		order_by="access_allowed_till asc",
+	)
+	return [
+		{
+			"name": row.name,
+			"site": row.site,
+			"server": row.server,
+			"ticket": row.ticket,
+			"access_allowed_till": str(row.access_allowed_till),
+			"can_revoke": row.answered_by == user or can_allow_site_access(user, team, row.server),
+		}
+		for row in rows
+	]
+
+
+@frappe.whitelist(methods=["POST"])
+def revoke_support_access(name: str) -> None:
+	"""End an open Support Access from the console. `SupportAccess.answer` decides who may."""
+	access = frappe.get_doc("Support Access", name, for_update=True)
+	access.check_permission("read")
+	access.answer(frappe.session.user, "revoke")
 
 
 @frappe.whitelist(methods=["POST"])
