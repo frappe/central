@@ -388,9 +388,10 @@ def process_resize(action) -> None:
 
 def _needs_resize(server: VirtualMachine, shape: dict, configuration) -> bool:
 	"""A converted trial's move has no subscription. Only the resize starts its server and turns
-	idle sleep off, so it runs even when the shape already matches. With a matching shape it
-	does not stop the server."""
-	return not configuration.subscription or not _matches_shape(server, shape)
+	idle sleep off, so it runs even when the shape already matches. A server that is not running
+	may be one an earlier run resized but did not start. With a matching shape it does not stop
+	the server."""
+	return not configuration.subscription or server.status != "Running" or not _matches_shape(server, shape)
 
 
 def _matches_shape(server: VirtualMachine, shape: dict) -> bool:
