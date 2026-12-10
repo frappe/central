@@ -653,6 +653,7 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		self.assertEqual(self.site().trial_state, "Converted")
 		self.assert_conversion_queued()
+		self.funnel.assert_any_call("trial_plan_picked", self.team.name, None, plan="trial-lifecycle-plan")
 
 	def test_the_daily_job_keeps_an_ended_trial_that_waits_for_its_payment(self):
 		self.price_trial(30)
@@ -711,6 +712,15 @@ class TestTrialLifecycle(TrialOnAMachine):
 			trial.finish_conversion(self.site().name)
 
 		convert_trial_server.assert_called_once_with(self.server.name, start=True)
+		self.assertEqual(self.funnel_events(), ["trial_server_started"])
+
+	def test_a_converted_server_that_was_running_sends_no_start_event(self):
+		self.site().db_set("trial_state", "Converted")
+		self.server.db_set("status", "Running")
+		with patch("central.integrations.servers.convert_trial_server"):
+			trial.finish_conversion(self.site().name)
+
+		self.assertEqual(self.funnel_events(), [])
 
 	def test_a_converted_trial_opens_the_site_that_its_end_closed(self):
 		self.site().db_set({"trial_state": "Converted", "trial_site_closed": 1})
