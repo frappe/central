@@ -835,7 +835,8 @@
         "format": "percent",
         "measure_name": "Paid"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -845,7 +846,8 @@
         "format": "percent",
         "measure_name": "Payment failures"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       }
      ],
      "stack": false
@@ -1044,7 +1046,8 @@
         "data_type": "Decimal",
         "measure_name": "Actual"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -1053,7 +1056,8 @@
         "data_type": "Decimal",
         "measure_name": "Forecast"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       }
      ],
      "stack": false
@@ -3747,7 +3751,8 @@
         "data_type": "Decimal",
         "measure_name": "Advance received"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -3756,7 +3761,8 @@
         "data_type": "Decimal",
         "measure_name": "Advance used by invoices"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -3765,7 +3771,8 @@
         "data_type": "Decimal",
         "measure_name": "Refunded"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -3774,7 +3781,8 @@
         "data_type": "Decimal",
         "measure_name": "Lost to disputes"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       }
      ],
      "stack": false
@@ -3993,7 +4001,8 @@
         "data_type": "Decimal",
         "measure_name": "Our own teams' invoices waived"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -4002,7 +4011,8 @@
         "data_type": "Decimal",
         "measure_name": "Customers' invoices waived"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -4011,7 +4021,8 @@
         "data_type": "Decimal",
         "measure_name": "Free credit used"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       }
      ],
      "stack": false
@@ -4223,7 +4234,8 @@
         "data_type": "Decimal",
         "measure_name": "Bare metal bill"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -4232,7 +4244,8 @@
         "data_type": "Decimal",
         "measure_name": "Run rate"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -4241,7 +4254,8 @@
         "data_type": "Decimal",
         "measure_name": "MRR"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       }
      ],
      "stack": false
@@ -4308,7 +4322,8 @@
         "data_type": "Decimal",
         "measure_name": "Paying customers"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -4317,7 +4332,8 @@
         "data_type": "Decimal",
         "measure_name": "Customers not paying yet"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -4326,7 +4342,8 @@
         "data_type": "Decimal",
         "measure_name": "Free trials"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -4335,7 +4352,8 @@
         "data_type": "Decimal",
         "measure_name": "Our own teams"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -4344,7 +4362,8 @@
         "data_type": "Decimal",
         "measure_name": "Unused"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       }
      ],
      "stack": false
@@ -4385,7 +4404,8 @@
         "data_type": "Decimal",
         "measure_name": "Signed up"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -4394,7 +4414,8 @@
         "data_type": "Decimal",
         "measure_name": "Started a trial"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       },
       {
        "measure": {
@@ -4403,7 +4424,8 @@
         "data_type": "Decimal",
         "measure_name": "Paid money"
        },
-       "type": "line"
+       "type": "line",
+       "show_data_points": true
       }
      ],
      "stack": false
@@ -6080,7 +6102,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-10 07:41:15.000000",
+ "modified": "2026-12-10 07:57:05.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
