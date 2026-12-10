@@ -452,6 +452,13 @@ def _clear_metered_plans(resource_type, keep=None):
 			frappe.delete_doc("Plan", plan, force=True)
 
 
+def insert_bare_row(doctype: str, **values) -> str:
+	"""A row stored as given, with no controller run, for a check that reads stored fields only."""
+	doc = frappe.get_doc({"doctype": doctype, "name": frappe.generate_hash(10), **values})
+	doc.db_insert()
+	return doc.name
+
+
 def make_user(email=None) -> str:
 	"""Create (or reuse) a plain user with no platform roles — stands in for a
 	customer or the role-less Agent key. Return the user's ID, which is not the email on frappe v17."""
