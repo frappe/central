@@ -147,10 +147,9 @@ def _has_payment_attempts(month) -> bool:
 
 
 def _attention_line(level, status: str, value: float) -> str:
-	field = FIGURE_FIELDS[level.figure]
 	limit = level.act_at if status == ACT else level.watch_at
 	return _("**{0}** {1}: {2} ({0} at {3})").format(
-		_(status), _(level.figure), _figure(field, value), _figure(field, limit)
+		_(status), _(level.figure), format_figure(level.figure, value), format_figure(level.figure, limit)
 	)
 
 
@@ -293,7 +292,9 @@ def _section(heading: str, lines: list[str]) -> str:
 	return "## {0}\n\n{1}".format(heading, "\n".join(f"- {line}" for line in lines))
 
 
-def _figure(field: str, value) -> str:
+def format_figure(figure: str, value) -> str:
+	"""A threshold figure's value, as the money update and the operator alerts show it."""
+	field = FIGURE_FIELDS[figure]
 	if field in PERCENT_FIELDS:
 		return f"{flt(value, 1)}%"
 	if field in MONEY_FIELDS:
