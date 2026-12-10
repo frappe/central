@@ -1479,34 +1479,6 @@
    "title": "Where first payments end up",
    "workbook": "billing"
   },
-  "billing-who-uses-our-servers": {
-   "chart_type": "Donut",
-   "config": {
-    "filters": {
-     "filters": [],
-     "logical_operator": "And"
-    },
-    "label_column": {
-     "column_name": "funding",
-     "data_type": "String",
-     "dimension_name": "Who pays"
-    },
-    "value_column": {
-     "aggregation": "sum",
-     "column_name": "servers",
-     "data_type": "Decimal",
-     "measure_name": "Servers"
-    }
-   },
-   "description": null,
-   "folder": null,
-   "info": "Live servers by who pays for them, as of now.",
-   "name": "billing-who-uses-our-servers",
-   "query": "billing-servers-by-who-pays-query",
-   "sort_order": 67,
-   "title": "Who uses our servers",
-   "workbook": "billing"
-  },
   "billing-why-payments-fail": {
    "chart_type": "Row",
    "config": {
@@ -4378,6 +4350,397 @@
    "title": "Who uses the bare metal, by month",
    "workbook": "billing"
   },
+  "billing-capacity-share-by-user": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {
+     "Share": {
+      "decimals": 0,
+      "suffix": "%"
+     }
+    },
+    "x_axis": {
+     "dimension": {
+      "column_name": "resource",
+      "data_type": "String",
+      "dimension_name": "Resource"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "share",
+        "data_type": "Decimal",
+        "measure_name": "Share"
+       },
+       "type": "bar"
+      }
+     ],
+     "stack": true
+    },
+    "split_by": {
+     "dimension": {
+      "column_name": "funding",
+      "data_type": "String",
+      "dimension_name": "Who uses it"
+     },
+     "max_split_values": 20
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "Live servers now. Each bar is 100%: the part of that resource each group holds. A trial server is small, so trials are most of the servers but a smaller part of the memory and disk. vCPUs are counted at full size.",
+   "name": "billing-capacity-share-by-user",
+   "query": "billing-capacity-shares-query",
+   "sort_order": 202,
+   "title": "Each group's share of servers, vCPUs, memory and disk",
+   "workbook": "billing"
+  },
+  "billing-capacity-held-by-user": {
+   "chart_type": "Table",
+   "config": {
+    "show_column_totals": true,
+    "columns": [],
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 100,
+    "number_formats": {
+     "Servers": {
+      "decimals": 0
+     },
+     "vCPUs, full size": {
+      "decimals": 0
+     },
+     "vCPUs promised": {
+      "decimals": 0
+     },
+     "Memory (GiB)": {
+      "decimals": 0
+     },
+     "Disk (GiB)": {
+      "decimals": 0
+     }
+    },
+    "rows": [
+     {
+      "column_name": "funding",
+      "data_type": "String",
+      "dimension_name": "Who uses it"
+     }
+    ],
+    "show_row_totals": false,
+    "values": [
+     {
+      "aggregation": "sum",
+      "column_name": "servers",
+      "data_type": "Decimal",
+      "measure_name": "Servers"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "full_vcpus",
+      "data_type": "Decimal",
+      "measure_name": "vCPUs, full size"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "guaranteed_vcpus",
+      "data_type": "Decimal",
+      "measure_name": "vCPUs promised"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "memory_gib",
+      "data_type": "Decimal",
+      "measure_name": "Memory (GiB)"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "disk_gib",
+      "data_type": "Decimal",
+      "measure_name": "Disk (GiB)"
+     }
+    ],
+    "order_by": [
+     {
+      "column": {
+       "column_name": "full_vcpus",
+       "type": "column"
+      },
+      "direction": "desc"
+     }
+    ]
+   },
+   "description": null,
+   "folder": null,
+   "info": "Live servers now, by who uses them. vCPUs, full size is what the region allocates. vCPUs promised counts a burstable server at its baseline, the CPU it can always use. Platform servers of the region are not in this table.",
+   "name": "billing-capacity-held-by-user",
+   "query": "billing-capacity-held-query",
+   "sort_order": 203,
+   "title": "What each group holds now",
+   "workbook": "billing"
+  },
+  "billing-cpu-kinds": {
+   "chart_type": "Table",
+   "config": {
+    "show_column_totals": true,
+    "columns": [],
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 100,
+    "number_formats": {
+     "Servers": {
+      "decimals": 0
+     },
+     "vCPUs, full size": {
+      "decimals": 0
+     },
+     "vCPUs promised": {
+      "decimals": 0
+     }
+    },
+    "rows": [
+     {
+      "column_name": "cpu_kind",
+      "data_type": "String",
+      "dimension_name": "CPU type"
+     }
+    ],
+    "show_row_totals": false,
+    "values": [
+     {
+      "aggregation": "sum",
+      "column_name": "servers",
+      "data_type": "Decimal",
+      "measure_name": "Servers"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "full_vcpus",
+      "data_type": "Decimal",
+      "measure_name": "vCPUs, full size"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "guaranteed_vcpus",
+      "data_type": "Decimal",
+      "measure_name": "vCPUs promised"
+     }
+    ]
+   },
+   "description": null,
+   "folder": null,
+   "info": "Live servers now. A dedicated server always has its full vCPUs. A burstable server can always use its baseline and can use its full size for a short time. Trial servers burst when Central Settings has a trial CPU baseline; a plan bursts when it has Burst vCPUs. Central does not record a burst changed by hand on one server.",
+   "name": "billing-cpu-kinds",
+   "query": "billing-cpu-kinds-query",
+   "sort_order": 204,
+   "title": "Dedicated and burstable vCPUs",
+   "workbook": "billing"
+  },
+  "billing-cpu-per-machine": {
+   "chart_type": "Bar",
+   "config": {
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 10000,
+    "number_formats": {},
+    "x_axis": {
+     "dimension": {
+      "column_name": "machine",
+      "data_type": "String",
+      "dimension_name": "Machine"
+     }
+    },
+    "y_axis": {
+     "series": [
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "dedicated",
+        "data_type": "Decimal",
+        "measure_name": "Dedicated"
+       },
+       "type": "bar",
+       "color": [
+        "#1e40af"
+       ]
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "burst_baseline",
+        "data_type": "Decimal",
+        "measure_name": "Burstable, promised"
+       },
+       "type": "bar",
+       "color": [
+        "#16a34a"
+       ]
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "burst_above_baseline",
+        "data_type": "Decimal",
+        "measure_name": "Burstable, above promise"
+       },
+       "type": "bar",
+       "color": [
+        "#86efac"
+       ]
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "platform",
+        "data_type": "Decimal",
+        "measure_name": "Platform servers"
+       },
+       "type": "bar",
+       "color": [
+        "#9ca3af"
+       ]
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "sellable",
+        "data_type": "Decimal",
+        "measure_name": "Sellable vCPUs"
+       },
+       "type": "line",
+       "color": [
+        "#dc2626"
+       ]
+      }
+     ],
+     "stack": true
+    }
+   },
+   "description": null,
+   "folder": null,
+   "info": "vCPUs allocated on each machine, from last night's record. The line is the sellable vCPUs. Above the line, the machine sells more CPU than it has: safe only while the burstable part stays below its promise.",
+   "name": "billing-cpu-per-machine",
+   "query": "billing-cpu-per-machine-query",
+   "sort_order": 205,
+   "title": "Each machine: dedicated and burstable vCPUs",
+   "workbook": "billing"
+  },
+  "billing-capacity-buy-by": {
+   "chart_type": "Table",
+   "config": {
+    "show_column_totals": false,
+    "columns": [],
+    "filters": {
+     "filters": [],
+     "logical_operator": "And"
+    },
+    "limit": 100,
+    "number_formats": {
+     "Sellable": {
+      "decimals": 0
+     },
+     "Allocated": {
+      "decimals": 0
+     },
+     "Free": {
+      "decimals": 0
+     },
+     "Growth a month": {
+      "decimals": 0
+     },
+     "Months left": {
+      "decimals": 1
+     }
+    },
+    "rows": [
+     {
+      "column_name": "rank",
+      "data_type": "Integer",
+      "dimension_name": "Rank"
+     },
+     {
+      "column_name": "region",
+      "data_type": "String",
+      "dimension_name": "Region"
+     },
+     {
+      "column_name": "resource",
+      "data_type": "String",
+      "dimension_name": "Resource"
+     },
+     {
+      "column_name": "action",
+      "data_type": "String",
+      "dimension_name": "What to do"
+     },
+     {
+      "column_name": "buy_by",
+      "data_type": "String",
+      "dimension_name": "Order by"
+     },
+     {
+      "column_name": "runs_out_on",
+      "data_type": "String",
+      "dimension_name": "Runs out on"
+     }
+    ],
+    "show_row_totals": false,
+    "values": [
+     {
+      "aggregation": "sum",
+      "column_name": "sellable",
+      "data_type": "Decimal",
+      "measure_name": "Sellable"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "allocated",
+      "data_type": "Decimal",
+      "measure_name": "Allocated"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "remaining",
+      "data_type": "Decimal",
+      "measure_name": "Free"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "growth_per_month",
+      "data_type": "Decimal",
+      "measure_name": "Growth a month"
+     },
+     {
+      "aggregation": "sum",
+      "column_name": "months_left",
+      "data_type": "Decimal",
+      "measure_name": "Months left"
+     }
+    ]
+   },
+   "description": null,
+   "folder": null,
+   "info": "Free capacity against how fast live servers grew in the last 90 days. Order by is the run-out date less 45 days to buy and install, the same rule as the Capacity Forecast report. vCPUs are shown twice: at full size, and with burstable servers at their baseline. Full: buy now means allocation is already above what the machines can sell.",
+   "name": "billing-capacity-buy-by",
+   "query": "billing-capacity-buy-by-query",
+   "sort_order": 206,
+   "title": "Each region: when to buy more",
+   "workbook": "billing"
+  },
   "billing-signups-by-month": {
    "chart_type": "Line",
    "config": {
@@ -4436,7 +4799,7 @@
    "info": "Teams by the month they signed up: how many started a trial, and how many have paid money since. Our own teams are left out.",
    "name": "billing-signups-by-month",
    "query": "billing-signups-by-month-query",
-   "sort_order": 202,
+   "sort_order": 207,
    "title": "Sign-ups, trials and first payments by month",
    "workbook": "billing"
   },
@@ -4509,7 +4872,7 @@
    "info": "The UTM source of the first page a team signed up from. Not tracked means the link had no utm_source: add UTM tags to every campaign link so its sign-ups show here.",
    "name": "billing-signups-by-source",
    "query": "billing-signups-by-source-query",
-   "sort_order": 203,
+   "sort_order": 208,
    "title": "Sign-ups by source, last 12 months",
    "workbook": "billing"
   },
@@ -4592,7 +4955,7 @@
    "info": "Trial sites by the product they started from. Converted moved the site to a plan; it does not mean the team paid money yet. Put campaign spend on the products that convert best.",
    "name": "billing-trials-by-product",
    "query": "billing-trials-by-product-query",
-   "sort_order": 204,
+   "sort_order": 209,
    "title": "Trials and conversion by product, last 12 months",
    "workbook": "billing"
   },
@@ -4630,7 +4993,7 @@
    "info": "Half the teams that paid money did so within this many days of signing up, over the last 12 months. Time follow-ups to land before it.",
    "name": "billing-median-days-to-pay",
    "query": "billing-median-days-to-pay-query",
-   "sort_order": 205,
+   "sort_order": 210,
    "title": "Median days from sign-up to first payment",
    "workbook": "billing"
   },
@@ -4679,7 +5042,7 @@
    "info": "Teams that signed up in the last 12 months and paid money, by how long after sign-up they first paid. First payment is a captured card or UPI payment, or a wallet top-up.",
    "name": "billing-time-to-first-payment",
    "query": "billing-time-to-first-payment-query",
-   "sort_order": 206,
+   "sort_order": 211,
    "title": "Days from sign-up to first payment",
    "workbook": "billing"
   },
@@ -4728,7 +5091,7 @@
    "info": "Teams that paid money after starting a trial, by the day of the trial they first paid. Send the upgrade nudge just before the busiest day.",
    "name": "billing-trial-day-of-payment",
    "query": "billing-trial-day-of-payment-query",
-   "sort_order": 207,
+   "sort_order": 212,
    "title": "Trial day of first payment",
    "workbook": "billing"
   },
@@ -4826,7 +5189,7 @@
    "info": "Live subscriptions of customers by plan, most sold first. Run rate is the plans' list price a month; MRR is the part customers pay in money. A metered plan, such as AI usage, has no fixed price, so its run rate is 0.",
    "name": "billing-best-selling-plans",
    "query": "billing-best-selling-plans-query",
-   "sort_order": 208,
+   "sort_order": 213,
    "title": "Best-selling plans now",
    "workbook": "billing"
   }
@@ -6053,13 +6416,24 @@
     },
     {
      "type": "chart",
-     "chart": "billing-who-uses-our-servers",
+     "chart": "billing-capacity-share-by-user",
      "layout": {
-      "i": "billing-who-uses-our-servers",
+      "i": "billing-capacity-share-by-user",
       "x": 0,
       "y": 44,
       "w": 10,
-      "h": 10
+      "h": 14
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-capacity-held-by-user",
+     "layout": {
+      "i": "billing-capacity-held-by-user",
+      "x": 10,
+      "y": 44,
+      "w": 10,
+      "h": 14
      }
     },
     {
@@ -6067,8 +6441,8 @@
      "chart": "billing-bare-metal-by-user",
      "layout": {
       "i": "billing-bare-metal-by-user",
-      "x": 10,
-      "y": 44,
+      "x": 0,
+      "y": 58,
       "w": 10,
       "h": 10
      }
@@ -6078,10 +6452,65 @@
      "chart": "billing-each-region-yield",
      "layout": {
       "i": "billing-each-region-yield",
-      "x": 0,
-      "y": 54,
-      "w": 20,
+      "x": 10,
+      "y": 58,
+      "w": 10,
       "h": 10
+     }
+    },
+    {
+     "type": "text",
+     "text": "<h3>Dedicated and burstable vCPUs</h3>",
+     "layout": {
+      "i": "heading-3",
+      "x": 0,
+      "y": 68,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-cpu-kinds",
+     "layout": {
+      "i": "billing-cpu-kinds",
+      "x": 0,
+      "y": 70,
+      "w": 10,
+      "h": 14
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-cpu-per-machine",
+     "layout": {
+      "i": "billing-cpu-per-machine",
+      "x": 10,
+      "y": 70,
+      "w": 10,
+      "h": 14
+     }
+    },
+    {
+     "type": "text",
+     "text": "<h3>When do we buy more machines?</h3>",
+     "layout": {
+      "i": "heading-4",
+      "x": 0,
+      "y": 84,
+      "w": 20,
+      "h": 2
+     }
+    },
+    {
+     "type": "chart",
+     "chart": "billing-capacity-buy-by",
+     "layout": {
+      "i": "billing-capacity-buy-by",
+      "x": 0,
+      "y": 86,
+      "w": 20,
+      "h": 13
      }
     }
    ],
@@ -6102,7 +6531,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-10 07:57:05.000000",
+ "modified": "2026-12-10 08:17:26.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -6526,24 +6955,6 @@
    ],
    "sort_order": 13,
    "title": "Run progress by hour",
-   "use_live_connection": 1,
-   "workbook": "billing"
-  },
-  "billing-servers-by-who-pays-query": {
-   "folder": null,
-   "is_builder_query": 0,
-   "is_native_query": 1,
-   "is_script_query": 0,
-   "name": "billing-servers-by-who-pays-query",
-   "operations": [
-    {
-     "data_source": "Site DB",
-     "raw_sql": "SELECT COALESCE(rg.display_name, q.region) AS region, q.funding, q.servers\nFROM (\nWITH latest AS (\n  SELECT c.subscription, c.change_type, c.locked_rate, c.currency,\n    ROW_NUMBER() OVER (PARTITION BY c.subscription ORDER BY c.effective_at DESC, c.creation DESC) AS rn\n  FROM `tabSubscription Change` c\n  WHERE c.change_type IN ('Created', 'Plan Changed', 'Cancelled')\n),\nmetal AS (\n  SELECT region, SUM(cost_per_month_inr) AS cost, SUM(vcpus) AS vcpus,\n    SUM(memory_gib) AS memory_gib, SUM(disk_gib) AS disk_gib, COUNT(*) AS machines\n  FROM `tabMetal Server` WHERE status = 'Active' GROUP BY region\n),\nrate AS (\n  SELECT s.server_id, l.locked_rate, l.currency\n  FROM `tabSubscription` s JOIN latest l ON l.subscription = s.name AND l.rn = 1\n  WHERE s.enabled = 1 AND s.server_id IS NOT NULL AND s.server_id != '' AND l.change_type != 'Cancelled'\n),\nservers AS (\n  SELECT v.name AS server, v.team, t.team_name, v.region, v.status,\n    COALESCE(v.vcpus, 0) AS vcpus, COALESCE(v.memory_megabytes, 0) / 1024 AS memory_gib,\n    COALESCE(v.disk_gigabytes, 0) AS disk_gib,\n    CASE\n      WHEN EXISTS (SELECT 1 FROM `tabBilling Profile` tp WHERE tp.team = v.team AND tp.is_internal = 1) THEN 'Internal'\n      WHEN (SELECT MAX(st.trial_state) FROM `tabSite` st WHERE st.server = v.name AND st.trial_state != '')\n        IN ('Active', 'Ended', 'Deleted') THEN 'Trial'\n      WHEN NOT EXISTS (SELECT 1 FROM `tabSite` st WHERE st.server = v.name AND st.trial_state != '')\n        AND EXISTS (SELECT 1 FROM `tabResource Action` ra\n          WHERE ra.server = v.name AND ra.action = 'create' AND ra.is_free_trial = 1) THEN 'Trial'\n      WHEN EXISTS (SELECT 1 FROM `tabCustomer Month` cm WHERE cm.team = v.team\n        AND cm.month = DATE_FORMAT(CURDATE(), '%Y-%m-01') AND cm.payer_state = 'Paying') THEN 'Paid'\n      ELSE 'Free Credits'\n    END AS funding,\n    COALESCE(v.vcpus, 0) * COALESCE(m.cost / NULLIF(m.vcpus, 0), 0) AS metal_cost_inr,\n    COALESCE(r.locked_rate, 0) AS list_rate,\n    COALESCE(r.currency, 'INR') AS currency,\n    v.atlas_host_id,\n    CASE WHEN COALESCE(r.currency, 'INR') = 'INR' THEN 1\n      WHEN r.currency = 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= CURDATE() ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0)\n      ELSE 0 END * COALESCE(r.locked_rate, 0) AS list_rate_inr\n  FROM `tabVirtual Machine` v\n  JOIN `tabTeam` t ON t.name = v.team\n  LEFT JOIN metal m ON m.region = v.region\n  LEFT JOIN rate r ON r.server_id = v.name\n  WHERE v.status NOT IN ('Terminated', 'Failed')\n)\n\nSELECT region, CASE funding WHEN 'Paid' THEN 'Paying customers' WHEN 'Free Credits' THEN 'Customers not paying yet' WHEN 'Internal' THEN 'Our own teams' ELSE 'Free trials' END AS funding, COUNT(*) AS servers\nFROM servers GROUP BY region, funding\n) q\nLEFT JOIN `tabRegion` rg ON rg.name = q.region\n",
-     "type": "sql"
-    }
-   ],
-   "sort_order": 21,
-   "title": "Servers by who pays",
    "use_live_connection": 1,
    "workbook": "billing"
   },
@@ -7138,6 +7549,96 @@
    ],
    "sort_order": 67,
    "title": "Sign-ups by month",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-capacity-held-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-capacity-held-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH latest AS (\n  SELECT c.subscription, c.change_type, c.locked_rate, c.currency,\n    ROW_NUMBER() OVER (PARTITION BY c.subscription ORDER BY c.effective_at DESC, c.creation DESC) AS rn\n  FROM `tabSubscription Change` c\n  WHERE c.change_type IN ('Created', 'Plan Changed', 'Cancelled')\n),\nmetal AS (\n  SELECT region, SUM(cost_per_month_inr) AS cost, SUM(vcpus) AS vcpus,\n    SUM(memory_gib) AS memory_gib, SUM(disk_gib) AS disk_gib, COUNT(*) AS machines\n  FROM `tabMetal Server` WHERE status = 'Active' GROUP BY region\n),\nrate AS (\n  SELECT s.server_id, l.locked_rate, l.currency\n  FROM `tabSubscription` s JOIN latest l ON l.subscription = s.name AND l.rn = 1\n  WHERE s.enabled = 1 AND s.server_id IS NOT NULL AND s.server_id != '' AND l.change_type != 'Cancelled'\n),\nservers AS (\n  SELECT v.name AS server, v.team, t.team_name, v.region, v.status,\n    COALESCE(v.vcpus, 0) AS vcpus, COALESCE(v.memory_megabytes, 0) / 1024 AS memory_gib,\n    COALESCE(v.disk_gigabytes, 0) AS disk_gib,\n    CASE\n      WHEN EXISTS (SELECT 1 FROM `tabBilling Profile` tp WHERE tp.team = v.team AND tp.is_internal = 1) THEN 'Internal'\n      WHEN (SELECT MAX(st.trial_state) FROM `tabSite` st WHERE st.server = v.name AND st.trial_state != '')\n        IN ('Active', 'Ended', 'Deleted') THEN 'Trial'\n      WHEN NOT EXISTS (SELECT 1 FROM `tabSite` st WHERE st.server = v.name AND st.trial_state != '')\n        AND EXISTS (SELECT 1 FROM `tabResource Action` ra\n          WHERE ra.server = v.name AND ra.action = 'create' AND ra.is_free_trial = 1) THEN 'Trial'\n      WHEN EXISTS (SELECT 1 FROM `tabCustomer Month` cm WHERE cm.team = v.team\n        AND cm.month = DATE_FORMAT(CURDATE(), '%Y-%m-01') AND cm.payer_state = 'Paying') THEN 'Paid'\n      ELSE 'Free Credits'\n    END AS funding,\n    COALESCE(v.vcpus, 0) * COALESCE(m.cost / NULLIF(m.vcpus, 0), 0) AS metal_cost_inr,\n    COALESCE(r.locked_rate, 0) AS list_rate,\n    COALESCE(r.currency, 'INR') AS currency,\n    v.atlas_host_id,\n    CASE WHEN COALESCE(r.currency, 'INR') = 'INR' THEN 1\n      WHEN r.currency = 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= CURDATE() ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0)\n      ELSE 0 END * COALESCE(r.locked_rate, 0) AS list_rate_inr\n  FROM `tabVirtual Machine` v\n  JOIN `tabTeam` t ON t.name = v.team\n  LEFT JOIN metal m ON m.region = v.region\n  LEFT JOIN rate r ON r.server_id = v.name\n  WHERE v.status NOT IN ('Terminated', 'Failed')\n),\nheld AS (\n  SELECT CASE s.funding WHEN 'Paid' THEN 'Paying customers' WHEN 'Free Credits' THEN 'Customers not paying yet'\n      WHEN 'Internal' THEN 'Our own teams' ELSE 'Free trials' END AS funding,\n    COUNT(*) AS servers, SUM(COALESCE(CASE WHEN COALESCE(p.burst_vcpus, 0) > v.vcpus THEN p.burst_vcpus ELSE v.vcpus END, 0)) AS full_vcpus,\n    SUM(COALESCE(CASE WHEN p.available_on_trial = 1 AND COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000 > 0 THEN LEAST(v.vcpus, COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000) ELSE v.vcpus END, 0)) AS guaranteed_vcpus,\n    SUM(s.memory_gib) AS memory_gib, SUM(s.disk_gib) AS disk_gib\n  FROM servers s JOIN `tabVirtual Machine` v ON v.name = s.server LEFT JOIN `tabPlan` p ON p.name = v.plan\n  GROUP BY 1\n),\nh AS (\n  SELECT funding, servers, full_vcpus, guaranteed_vcpus, memory_gib, disk_gib,\n    100 * servers / SUM(servers) OVER () AS server_share,\n    100 * full_vcpus / NULLIF(SUM(full_vcpus) OVER (), 0) AS vcpu_share,\n    100 * memory_gib / NULLIF(SUM(memory_gib) OVER (), 0) AS memory_share,\n    100 * disk_gib / NULLIF(SUM(disk_gib) OVER (), 0) AS disk_share\n  FROM held\n)\nSELECT * FROM h ORDER BY full_vcpus DESC",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 68,
+   "title": "What each group holds",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-capacity-shares-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-capacity-shares-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH latest AS (\n  SELECT c.subscription, c.change_type, c.locked_rate, c.currency,\n    ROW_NUMBER() OVER (PARTITION BY c.subscription ORDER BY c.effective_at DESC, c.creation DESC) AS rn\n  FROM `tabSubscription Change` c\n  WHERE c.change_type IN ('Created', 'Plan Changed', 'Cancelled')\n),\nmetal AS (\n  SELECT region, SUM(cost_per_month_inr) AS cost, SUM(vcpus) AS vcpus,\n    SUM(memory_gib) AS memory_gib, SUM(disk_gib) AS disk_gib, COUNT(*) AS machines\n  FROM `tabMetal Server` WHERE status = 'Active' GROUP BY region\n),\nrate AS (\n  SELECT s.server_id, l.locked_rate, l.currency\n  FROM `tabSubscription` s JOIN latest l ON l.subscription = s.name AND l.rn = 1\n  WHERE s.enabled = 1 AND s.server_id IS NOT NULL AND s.server_id != '' AND l.change_type != 'Cancelled'\n),\nservers AS (\n  SELECT v.name AS server, v.team, t.team_name, v.region, v.status,\n    COALESCE(v.vcpus, 0) AS vcpus, COALESCE(v.memory_megabytes, 0) / 1024 AS memory_gib,\n    COALESCE(v.disk_gigabytes, 0) AS disk_gib,\n    CASE\n      WHEN EXISTS (SELECT 1 FROM `tabBilling Profile` tp WHERE tp.team = v.team AND tp.is_internal = 1) THEN 'Internal'\n      WHEN (SELECT MAX(st.trial_state) FROM `tabSite` st WHERE st.server = v.name AND st.trial_state != '')\n        IN ('Active', 'Ended', 'Deleted') THEN 'Trial'\n      WHEN NOT EXISTS (SELECT 1 FROM `tabSite` st WHERE st.server = v.name AND st.trial_state != '')\n        AND EXISTS (SELECT 1 FROM `tabResource Action` ra\n          WHERE ra.server = v.name AND ra.action = 'create' AND ra.is_free_trial = 1) THEN 'Trial'\n      WHEN EXISTS (SELECT 1 FROM `tabCustomer Month` cm WHERE cm.team = v.team\n        AND cm.month = DATE_FORMAT(CURDATE(), '%Y-%m-01') AND cm.payer_state = 'Paying') THEN 'Paid'\n      ELSE 'Free Credits'\n    END AS funding,\n    COALESCE(v.vcpus, 0) * COALESCE(m.cost / NULLIF(m.vcpus, 0), 0) AS metal_cost_inr,\n    COALESCE(r.locked_rate, 0) AS list_rate,\n    COALESCE(r.currency, 'INR') AS currency,\n    v.atlas_host_id,\n    CASE WHEN COALESCE(r.currency, 'INR') = 'INR' THEN 1\n      WHEN r.currency = 'USD' THEN COALESCE(NULLIF((SELECT CAST(value AS DECIMAL(12, 4)) FROM `tabSingles` WHERE doctype = 'Billing Settings' AND field = 'reporting_usd_to_inr'), 0), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' AND r.month <= CURDATE() ORDER BY r.month DESC LIMIT 1), (SELECT r.rate FROM `tabMonthly Exchange Rate` r WHERE r.from_currency = 'USD' AND r.to_currency = 'INR' ORDER BY r.month LIMIT 1), 0)\n      ELSE 0 END * COALESCE(r.locked_rate, 0) AS list_rate_inr\n  FROM `tabVirtual Machine` v\n  JOIN `tabTeam` t ON t.name = v.team\n  LEFT JOIN metal m ON m.region = v.region\n  LEFT JOIN rate r ON r.server_id = v.name\n  WHERE v.status NOT IN ('Terminated', 'Failed')\n),\nheld AS (\n  SELECT CASE s.funding WHEN 'Paid' THEN 'Paying customers' WHEN 'Free Credits' THEN 'Customers not paying yet'\n      WHEN 'Internal' THEN 'Our own teams' ELSE 'Free trials' END AS funding,\n    COUNT(*) AS servers, SUM(COALESCE(CASE WHEN COALESCE(p.burst_vcpus, 0) > v.vcpus THEN p.burst_vcpus ELSE v.vcpus END, 0)) AS full_vcpus,\n    SUM(COALESCE(CASE WHEN p.available_on_trial = 1 AND COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000 > 0 THEN LEAST(v.vcpus, COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000) ELSE v.vcpus END, 0)) AS guaranteed_vcpus,\n    SUM(s.memory_gib) AS memory_gib, SUM(s.disk_gib) AS disk_gib\n  FROM servers s JOIN `tabVirtual Machine` v ON v.name = s.server LEFT JOIN `tabPlan` p ON p.name = v.plan\n  GROUP BY 1\n),\nh AS (\n  SELECT funding, servers, full_vcpus, guaranteed_vcpus, memory_gib, disk_gib,\n    100 * servers / SUM(servers) OVER () AS server_share,\n    100 * full_vcpus / NULLIF(SUM(full_vcpus) OVER (), 0) AS vcpu_share,\n    100 * memory_gib / NULLIF(SUM(memory_gib) OVER (), 0) AS memory_share,\n    100 * disk_gib / NULLIF(SUM(disk_gib) OVER (), 0) AS disk_share\n  FROM held\n)\nSELECT 'Servers' AS resource, 1 AS sort_key, funding, server_share AS share FROM h\nUNION ALL SELECT 'vCPUs', 2, funding, vcpu_share FROM h\nUNION ALL SELECT 'Memory', 3, funding, memory_share FROM h\nUNION ALL SELECT 'Disk', 4, funding, disk_share FROM h",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 69,
+   "title": "Each group's share of each resource",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-cpu-kinds-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-cpu-kinds-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH live AS (\n  SELECT v.name, v.region, v.atlas_host_id, CASE\n      WHEN p.available_on_trial = 1 AND COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000 > 0 THEN 'Burstable, trial'\n      WHEN COALESCE(p.burst_vcpus, 0) > 0 THEN 'Burstable, plan'\n      ELSE 'Dedicated' END AS cpu_kind,\n    COALESCE(CASE WHEN COALESCE(p.burst_vcpus, 0) > v.vcpus THEN p.burst_vcpus ELSE v.vcpus END, 0) AS full_vcpus, COALESCE(CASE WHEN p.available_on_trial = 1 AND COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000 > 0 THEN LEAST(v.vcpus, COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000) ELSE v.vcpus END, 0) AS guaranteed_vcpus\n  FROM `tabVirtual Machine` v LEFT JOIN `tabPlan` p ON p.name = v.plan\n  WHERE v.status NOT IN ('Terminated', 'Failed')\n)\nSELECT cpu_kind, COUNT(*) AS servers, SUM(full_vcpus) AS full_vcpus, SUM(guaranteed_vcpus) AS guaranteed_vcpus\nFROM live GROUP BY cpu_kind ORDER BY cpu_kind = 'Dedicated' DESC, cpu_kind",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 70,
+   "title": "Dedicated and burstable vCPUs",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-cpu-per-machine-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-cpu-per-machine-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH live AS (\n  SELECT v.name, v.region, v.atlas_host_id, CASE\n      WHEN p.available_on_trial = 1 AND COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000 > 0 THEN 'Burstable, trial'\n      WHEN COALESCE(p.burst_vcpus, 0) > 0 THEN 'Burstable, plan'\n      ELSE 'Dedicated' END AS cpu_kind,\n    COALESCE(CASE WHEN COALESCE(p.burst_vcpus, 0) > v.vcpus THEN p.burst_vcpus ELSE v.vcpus END, 0) AS full_vcpus, COALESCE(CASE WHEN p.available_on_trial = 1 AND COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000 > 0 THEN LEAST(v.vcpus, COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000) ELSE v.vcpus END, 0) AS guaranteed_vcpus\n  FROM `tabVirtual Machine` v LEFT JOIN `tabPlan` p ON p.name = v.plan\n  WHERE v.status NOT IN ('Terminated', 'Failed')\n),\ntoday AS (\n  SELECT d.metal_server, d.sellable_vcpus, d.allocated_vcpus\n  FROM `tabMetal Server Day` d\n  JOIN (SELECT metal_server, MAX(day) AS day FROM `tabMetal Server Day` GROUP BY metal_server) latest\n    ON latest.metal_server = d.metal_server AND latest.day = d.day\n)\nSELECT m.name AS machine,\n  SUM(CASE WHEN l.cpu_kind = 'Dedicated' THEN l.full_vcpus ELSE 0 END) AS dedicated,\n  SUM(CASE WHEN l.cpu_kind != 'Dedicated' THEN l.guaranteed_vcpus ELSE 0 END) AS burst_baseline,\n  SUM(CASE WHEN l.cpu_kind != 'Dedicated' THEN l.full_vcpus - l.guaranteed_vcpus ELSE 0 END) AS burst_above_baseline,\n  GREATEST(MAX(t.allocated_vcpus) - COALESCE(SUM(l.full_vcpus), 0), 0) AS platform,\n  MAX(t.sellable_vcpus) AS sellable\nFROM `tabMetal Server` m\nLEFT JOIN today t ON t.metal_server = m.name\nLEFT JOIN live l ON l.atlas_host_id = m.atlas_host_id AND COALESCE(m.atlas_host_id, '') != ''\nWHERE m.status = 'Active'\nGROUP BY m.name",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 71,
+   "title": "Dedicated and burstable vCPUs per machine",
+   "use_live_connection": 1,
+   "workbook": "billing"
+  },
+  "billing-capacity-buy-by-query": {
+   "folder": null,
+   "is_builder_query": 0,
+   "is_native_query": 1,
+   "is_script_query": 0,
+   "name": "billing-capacity-buy-by-query",
+   "operations": [
+    {
+     "data_source": "Site DB",
+     "raw_sql": "WITH settings AS (SELECT COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000 AS trial_baseline),\nservers AS (\n  SELECT v.region, v.creation, v.status,\n    CASE WHEN v.status IN ('Terminated', 'Failed') THEN COALESCE((\n      SELECT MAX(c.effective_at) FROM `tabSubscription Change` c JOIN `tabSubscription` s ON s.name = c.subscription\n      WHERE s.server_id = v.name AND c.change_type = 'Cancelled'), v.modified) END AS ended_at,\n    COALESCE(CASE WHEN COALESCE(p.burst_vcpus, 0) > v.vcpus THEN p.burst_vcpus ELSE v.vcpus END, 0) AS full_vcpus, COALESCE(CASE WHEN p.available_on_trial = 1 AND COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000 > 0 THEN LEAST(v.vcpus, COALESCE((SELECT CAST(value AS DECIMAL(12, 3)) FROM `tabSingles` WHERE doctype = 'Central Settings' AND field = 'trial_baseline_cpu_millicores'), 0) / 1000) ELSE v.vcpus END, 0) AS guaranteed_vcpus,\n    COALESCE(v.memory_megabytes, 0) / 1024 AS memory_gib, COALESCE(v.disk_gigabytes, 0) AS disk_gib\n  FROM `tabVirtual Machine` v LEFT JOIN `tabPlan` p ON p.name = v.plan\n),\nflagged AS (\n  SELECT *, status NOT IN ('Terminated', 'Failed') AS is_live,\n    creation <= NOW() - INTERVAL 90 DAY AND (ended_at IS NULL OR ended_at > NOW() - INTERVAL 90 DAY) AS was_live\n  FROM servers\n),\ngrowth AS (\n  SELECT region,\n    GREATEST(DATEDIFF(CURDATE(), GREATEST(DATE(MIN(creation)), CURDATE() - INTERVAL 90 DAY)), 1) / 30.4 AS months,\n    SUM(IF(is_live, full_vcpus, 0)) - SUM(IF(was_live, full_vcpus, 0)) AS full_vcpus,\n    SUM(IF(is_live, guaranteed_vcpus, 0)) - SUM(IF(was_live, guaranteed_vcpus, 0)) AS guaranteed_vcpus,\n    SUM(IF(is_live, memory_gib, 0)) - SUM(IF(was_live, memory_gib, 0)) AS memory_gib,\n    SUM(IF(is_live, disk_gib, 0)) - SUM(IF(was_live, disk_gib, 0)) AS disk_gib,\n    SUM(IF(is_live, full_vcpus - guaranteed_vcpus, 0)) AS burst_headroom\n  FROM flagged GROUP BY region\n),\ntoday AS (\n  SELECT m.region, SUM(d.sellable_vcpus) AS sellable_vcpus, SUM(d.allocated_vcpus) AS allocated_vcpus,\n    SUM(d.sellable_memory_gib) AS sellable_memory_gib, SUM(d.allocated_memory_gib) AS allocated_memory_gib,\n    SUM(d.sellable_disk_gib) AS sellable_disk_gib, SUM(d.allocated_disk_gib) AS allocated_disk_gib\n  FROM `tabMetal Server Day` d\n  JOIN (SELECT metal_server, MAX(day) AS day FROM `tabMetal Server Day` GROUP BY metal_server) latest\n    ON latest.metal_server = d.metal_server AND latest.day = d.day\n  JOIN `tabMetal Server` m ON m.name = d.metal_server AND m.status = 'Active'\n  GROUP BY m.region\n),\nrows_ AS (\n  SELECT t.region, '1 vCPUs, full size' AS resource, t.sellable_vcpus AS sellable, t.allocated_vcpus AS allocated,\n    g.full_vcpus / g.months AS per_month FROM today t LEFT JOIN growth g ON g.region = t.region\n  UNION ALL\n  SELECT t.region, '2 vCPUs, burstable at baseline', t.sellable_vcpus, t.allocated_vcpus - COALESCE(g.burst_headroom, 0),\n    g.guaranteed_vcpus / g.months FROM today t LEFT JOIN growth g ON g.region = t.region\n  UNION ALL\n  SELECT t.region, '3 Memory (GiB)', t.sellable_memory_gib, t.allocated_memory_gib, g.memory_gib / g.months\n  FROM today t LEFT JOIN growth g ON g.region = t.region\n  UNION ALL\n  SELECT t.region, '4 Disk (GiB)', t.sellable_disk_gib, t.allocated_disk_gib, g.disk_gib / g.months\n  FROM today t LEFT JOIN growth g ON g.region = t.region\n),\ndated AS (\n  SELECT *, GREATEST(sellable - allocated, 0) AS remaining,\n    CASE WHEN allocated >= sellable THEN 0 WHEN per_month > 0 THEN (sellable - allocated) / per_month END AS months_left\n  FROM rows_\n)\nSELECT ROW_NUMBER() OVER (ORDER BY d.months_left IS NULL, d.months_left, d.resource) AS `rank`,\n  COALESCE(rg.display_name, d.region) AS region, SUBSTRING(d.resource, 3) AS resource,\n  d.sellable, d.allocated, d.remaining, d.per_month AS growth_per_month, d.months_left,\n  CASE WHEN d.months_left IS NULL THEN 'Not growing' ELSE DATE_FORMAT(CURDATE() + INTERVAL ROUND(d.months_left * 30.4) DAY, '%d %b %Y') END AS runs_out_on,\n  CASE WHEN d.months_left IS NULL THEN 'Not growing'\n    ELSE DATE_FORMAT(GREATEST(CURDATE(), CURDATE() + INTERVAL ROUND(d.months_left * 30.4) - 45 DAY), '%d %b %Y') END AS buy_by,\n  CASE WHEN d.months_left IS NULL THEN 'Not growing'\n    WHEN d.months_left = 0 THEN 'Full: buy now'\n    WHEN CURDATE() + INTERVAL ROUND(d.months_left * 30.4) - 45 DAY <= CURDATE() + INTERVAL 30 DAY THEN 'Order this month'\n    ELSE 'OK' END AS action\nFROM dated d LEFT JOIN `tabRegion` rg ON rg.name = d.region",
+     "type": "sql"
+    }
+   ],
+   "sort_order": 72,
+   "title": "When each region must buy",
    "use_live_connection": 1,
    "workbook": "billing"
   }
