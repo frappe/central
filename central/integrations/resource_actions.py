@@ -338,18 +338,21 @@ def process_resize(action) -> None:
 	first_dispatch = action.status == "Queued"
 	if first_dispatch:
 		action.set_status("Dispatching")
-		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- record the dispatch before calling Atlas
+	# Free the row locks before calling Atlas, so a state report for this server does not wait.
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- record the dispatch and free the row locks
 
 	configuration = action.get_resize_configuration()
 	target = configuration.shape.model_dump()
 	try:
 		if not first_dispatch:
 			servers.observe_server(server)
-		if _needs_resize(server, target, configuration):
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the read saved the server under its row lock
+		# A Sent resize has its new shape on Atlas, so only billing is left.
+		if action.status != "Sent" and _needs_resize(server, target, configuration):
 			servers.resize_server(server, target, configuration.plan)
 		if not _matches_shape(server, target):
 			raise AtlasConnectionError(_("Atlas did not report the requested server size."))
-	except AtlasRejected as error:
+	except (AtlasRejected, AtlasResourceGone) as error:
 		action.fail(error, "Atlas resize was rejected")
 		return
 	except AtlasConnectionError:
@@ -385,10 +388,19 @@ def process_resize(action) -> None:
 
 
 def _needs_resize(server: VirtualMachine, shape: dict, configuration) -> bool:
-	"""A converted trial's move has no subscription. Only the resize starts its server and turns
-	idle sleep off, so it runs even when the shape already matches. With a matching shape it
-	does not stop the server."""
-	return not configuration.subscription or not _matches_shape(server, shape)
+	"""Rules, in order:
+	1. A converted trial's move has no subscription. Only the resize starts its server and turns
+	   idle sleep off, so it always runs.
+	2. A plan change that keeps the shape never touches the server, so a stopped server stays stopped.
+	3. Otherwise it runs until the server has the new shape and runs, because an earlier run can
+	   stop after Atlas resized the server and before the start."""
+	if not configuration.subscription:
+		return True
+
+	if configuration.from_shape == configuration.shape:
+		return False
+
+	return not _matches_shape(server, shape) or server.status != "Running"
 
 
 def _matches_shape(server: VirtualMachine, shape: dict) -> bool:
@@ -492,11 +504,12 @@ def is_final_snapshot_ready(action, server: VirtualMachine, client: AtlasClient)
 	return False
 
 
-REFRESH_RETRY_SECONDS = 15
+SOON_RETRY_SECONDS = 15
 
 
 def recover_requests() -> None:
-	"""Recover lost queue deliveries, and settle creations the region never answered.
+	"""Recover lost queue deliveries, and settle creations the region never answered. Runs
+	every minute.
 
 	Nothing here repeats a create: an accepted machine is read, and an unanswered request
 	is looked up by its action marker."""
@@ -511,17 +524,18 @@ def recover_requests() -> None:
 		limit=100,
 		pluck="name",
 	)
-	# A failed read only observes the region, so it is retried soon instead of after the stall cutoff.
-	refresh_due = frappe.get_all(
+	# A failed read only observes the region, and a resize sets absolute values. Both are safe to
+	# run again, so they are retried soon instead of after the stall cutoff.
+	soon_due = frappe.get_all(
 		"Resource Action",
 		filters={
-			"modified": ("<", frappe.utils.add_to_date(now, seconds=-REFRESH_RETRY_SECONDS)),
+			"modified": ("<", frappe.utils.add_to_date(now, seconds=-SOON_RETRY_SECONDS)),
 			"status": ("in", PENDING_STATES),
-			"error_code": "REFRESH_FAILED",
 		},
+		or_filters={"error_code": "REFRESH_FAILED", "action": "resize"},
 		order_by="modified asc",
 		limit=100,
 		pluck="name",
 	)
-	for name in dict.fromkeys(stalled + refresh_due):
+	for name in dict.fromkeys(stalled + soon_due):
 		frappe.get_doc("Resource Action", name).enqueue()

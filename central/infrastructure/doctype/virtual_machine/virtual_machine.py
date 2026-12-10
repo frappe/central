@@ -195,9 +195,17 @@ class VirtualMachine(SystemRecord):
 		return document.insert(ignore_permissions=True)
 
 	def settle_pending_action(self, observed_status: str) -> None:
-		"""Complete the action waiting on this server when the region reports its goal state."""
-		if pending := self.get_pending_action():
-			pending.record_observed_status(observed_status)
+		"""Complete the action waiting on this server when the region reports its goal state. A
+		resize stops and starts the server, so any report runs it again to take its next step."""
+		pending = self.get_pending_action()
+		if not pending:
+			return
+
+		if pending.action == "resize":
+			pending.enqueue()
+			return
+
+		pending.record_observed_status(observed_status)
 
 	def before_validate(self) -> None:
 		self.title = (self.title or "").strip() or None
