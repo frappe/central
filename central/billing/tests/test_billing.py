@@ -427,7 +427,7 @@ class TestCreditAddedAfterIssue(BillingTestBase):
 		credits.purchase(TEAM, 400, "INR")
 
 		with (
-			patch("central.billing.payments.collection_mode._has_chargeable_method", return_value=True),
+			patch("central.billing.payments.collection_mode.has_chargeable_method", return_value=True),
 			patch("central.billing.payments.collection.collect_invoice") as collect,
 		):
 			lifecycle.settle_with_new_credit(TEAM)

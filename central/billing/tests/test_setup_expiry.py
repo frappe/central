@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
-from central.billing.gateways.base import GatewayTimeout, GatewayUnsupported
+from central.billing.gateways.base import GatewayTimeout, GatewayUnsupported, MandateState
 from central.billing.payments import mandates, payments, setup_expiry
 from central.billing.tests.test_payments import card_check, saved_card, stub_adapter
 from central.billing.tests.test_paypal_adapter import make_paypal_gateway
@@ -36,6 +36,7 @@ def gateway_reads(answer=None, error=None):
 	adapter = MagicMock()
 	adapter.read_finished_setup.return_value = answer or {}
 	adapter.read_finished_setup.side_effect = error
+	adapter.get_token_state.return_value = (MandateState.CHARGEABLE, None)
 	return patch("central.billing.gateways.registry.get_adapter", return_value=adapter)
 
 
@@ -121,6 +122,16 @@ class TestExpiry(SetupExpiryTestBase):
 		listed = [row["name"] for row in methods.list_payment_methods(TEAM)]
 		self.assertEqual(listed, [card])
 		self.assertEqual(self.status(setup), "Expired")
+
+	def test_a_method_waiting_for_its_bank_is_listed_after_the_charge_order(self):
+		from central.billing.api.dashboard import methods
+
+		self.make_method(started=hours_before_now(1))
+		waiting = self.make_method(started=hours_before_now(1), gateway_method_id="token_waiting")
+		active = self.make_method(status="Active", gateway_method_id="pm_active", priority=1)
+
+		listed = [row["name"] for row in methods.list_payment_methods(TEAM)]
+		self.assertEqual(listed, [active, waiting])
 
 	def test_pilot_lists_an_expired_card_but_not_an_expired_setup(self):
 		from central.billing.api import billing_api
@@ -626,6 +637,7 @@ class RazorpaySetupBase(SetupExpiryTestBase):
 		self.adapter = MagicMock()
 		self.adapter.read_instrument_fingerprint.return_value = None
 		self.adapter.get_payment.return_value = setup_payment()
+		self.adapter.get_token_state.return_value = (MandateState.CHARGEABLE, None)
 		self.enterContext(patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter))
 		self.enterContext(patch("frappe.enqueue", side_effect=self.enqueue))
 

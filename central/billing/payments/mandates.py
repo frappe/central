@@ -15,8 +15,16 @@ import frappe
 from frappe import _
 
 from central.billing.doctype.billing_profile.billing_profile import normalize_phone, usable_phone
+from central.billing.gateways.base import GatewayError, MandateState
 from central.billing.payments import mandate_refunds, payments, setup_lockout
-from central.billing.payments.decline import ORDER_MISMATCH, PAYMENT_NOT_AUTHORISED, SIGNATURE_INVALID
+from central.billing.payments.decline import (
+	ORDER_MISMATCH,
+	PAYMENT_NOT_AUTHORISED,
+	SIGNATURE_INVALID,
+	TOKEN_REFUSED,
+	TOKEN_REFUSED_REASON,
+)
+from central.billing.payments.mandate_status import ENDED_MANDATE_STATUSES
 from central.billing.revenue import tax
 from central.billing.states import transition
 
@@ -324,6 +332,24 @@ def activate_proven_mandate(payment_method: str, payment: dict, actor: str):
 	return _activate_mandate(method, _adapter(method.gateway), payment, actor=actor)
 
 
+def activate_confirmed_mandate(method, actor: str):
+	"""Activate a setup that waited for its bank, once its token can be charged. Central
+	checked the payment and the token it stores when it captured the ₹1, so the payment is
+	not read again: the hourly refund job can have refunded it since.
+
+	The caller locks the method and checks that it is Pending Validation with its stored proof."""
+	from central.billing.payments import setup_expiry
+
+	reason = _reason_not_to_activate(method, method.gateway_method_id)
+	if reason:
+		return setup_expiry.expire_and_release(method.name, reason, actor=actor) or method
+
+	_make_active(method, actor)
+	mandate_refunds.queue_owed_refund(method)
+	method.reload()
+	return method
+
+
 def _reason_not_to_activate(method, token_id: str) -> str | None:
 	"""Why a proven setup must not become Active, or None. The browser confirm does not ask."""
 	if _has_live_method_on_token(method, token_id):
@@ -416,26 +442,49 @@ def _notes_team(payment: dict) -> str | None:
 
 
 def _activate_mandate(method, adapter, payment: dict, actor: str):
-	"""Make the mandate Active on its token and refund the authorisation payment."""
+	"""Make the mandate Active on its token and refund the authorisation payment.
+
+	Razorpay charges a token only after the bank confirms it. Until then the method stays
+	Pending Validation with its token stored, so the token webhook, the setup expiry job or
+	the daily token check can activate it. A token the bank refused fails the method."""
 	method.gateway_method_id = payment["token_id"]
 	method.authorisation_payment_id = payment["id"]
 	method.display_label = _mandate_label(method, payment)
 	method.set_instrument_fingerprint(adapter.read_instrument_fingerprint(payment))
+	state, reason = _read_token_state(method, adapter)
+	if state in ENDED_MANDATE_STATUSES:
+		return _refuse_mandate(method, TOKEN_REFUSED, reason or TOKEN_REFUSED_REASON)
+	# The payer's contact is known only now. A method activated later has no payment to read it from.
+	_fill_profile_contact(method.team, payment)
+	if state != MandateState.CHARGEABLE:
+		# Only billing code changes a method; the caller checked billing:manage or is the system.
+		method.save(ignore_permissions=True)
+		return method
+
+	_make_active(method, actor)
+	mandate_refunds.queue_authorisation_refund(method, payment)
+	method.reload()
+	return method
+
+
+def _make_active(method, actor: str) -> None:
+	"""Activate the method on its stored token and put it in the team's charge order."""
 	transition(method, "Active", actor=actor)
 	method.validated_at = frappe.utils.now_datetime()
 	method.reauth_required = 0
+	# Only billing code changes a method; the caller checked billing:manage or is the system.
 	method.save(ignore_permissions=True)
 
 	# A re-authorised UPI mandate supersedes the old one; cards coexist as backups
 	# (the fallback list, #28), so only retire siblings for UPI mandates.
 	if method.method_type == MANDATE_METHOD:
 		_retire_superseded_mandates(method)
-	_fill_profile_contact(method.team, payment)
-
 	payments.densify_priorities(method.team)  # slot the new method into the fallback order
-	mandate_refunds.queue_authorisation_refund(method, payment)
-	method.reload()
-	return method
+
+
+def has_stored_setup_proof(method) -> bool:
+	"""True when the method stores the token and the ₹1 payment Central checked at capture."""
+	return bool(method.gateway_method_id and method.authorisation_payment_id)
 
 
 def _fill_profile_contact(team: str, payment: dict) -> None:
@@ -482,6 +531,17 @@ def _mandate_label(method, payment: dict) -> str:
 	if payment.get("vpa"):
 		return f"{method.method_type} · {payment['vpa']}"
 	return method.method_type
+
+
+def _read_token_state(method, adapter) -> tuple[MandateState, str | None]:
+	"""The token's MandateState. MandateState.WAITING when it cannot be read now, so the method waits."""
+	try:
+		return adapter.get_token_state(method.gateway_customer_id, method.gateway_method_id)
+	except GatewayError as error:
+		frappe.logger("billing").warning(
+			f"mandate {method.name} waits: its token could not be read ({error})"
+		)
+		return MandateState.WAITING, None
 
 
 def _refuse_mandate(method, failure_code: str, reason: str):
@@ -589,60 +649,3 @@ def _retire_superseded_mandates(new_method):
 	)
 	for name in siblings:
 		cancel_mandate(name)
-
-
-# --- mandate lifecycle from the gateway -------------------------------------
-
-# Stripe reports a mandate that can no longer be debited as `inactive`; Razorpay
-# calls the same thing a cancelled/revoked token. Either way the customer's
-# standing permission is gone and the method cannot be charged off-session.
-_DEAD_MANDATE_STATUSES = ("inactive", "cancelled", "canceled", "revoked", "expired")
-
-
-def _payment_method_for_mandate(mandate_id: str) -> dict | None:
-	"""The Payment Method a gateway's mandate id refers to. Stripe keeps it in
-	gateway_mandate_id; Razorpay has no separate mandate id and reuses the recurring
-	token, gateway_method_id, for the same purpose."""
-	method = frappe.qb.DocType("Payment Method")
-	row = (
-		frappe.qb.from_(method)
-		.select(method.name, method.team)
-		.where((method.gateway_mandate_id == mandate_id) | (method.gateway_method_id == mandate_id))
-		.limit(1)
-		.run(as_dict=True)
-	)
-	return row[0] if row else None
-
-
-def apply_mandate_event(event_name: str) -> dict:
-	"""Mark the Payment Method a gateway mandate event refers to.
-
-	A revoked mandate is not a failed charge — nothing was attempted — but it does
-	mean the next one cannot run. So the method drops out of the charge order and
-	the team is put in front of the same choice a failed registration gives them,
-	rather than discovering it when an invoice quietly goes unpaid.
-	"""
-	from central.billing.payments import charges, collection_mode
-
-	event = frappe.get_doc("Webhook Event", event_name)
-	payload = frappe.parse_json(event.raw_payload) if event.raw_payload else {}
-	mandate = ((payload.get("data") or {}).get("object")) or {}
-	mandate_id = mandate.get("id")
-	status = (mandate.get("status") or "").lower()
-
-	method = _payment_method_for_mandate(mandate_id) if mandate_id else None
-	if not method:
-		charges._mark_event(event, "Ignored")
-		return {"handled": False, "reason": "no_method_for_mandate"}
-	event.payment_method = method.name
-	if status not in _DEAD_MANDATE_STATUSES:
-		charges._mark_event(event, "Processed")
-		return {"handled": True, "result": "mandate_still_live", "payment_method": method.name}
-
-	doc = frappe.get_doc("Payment Method", method.name)
-	transition(doc, "Cancelled", actor="webhook", reason="mandate revoked at the gateway")
-	doc.reauth_required = 1
-	doc.save(ignore_permissions=True)
-	collection_mode.trip(method.team, "mandate_failed")
-	charges._mark_event(event, "Processed")
-	return {"handled": True, "result": "mandate_revoked", "payment_method": method.name}

@@ -47,6 +47,14 @@ const canChangeMethods = computed(
 
 const ordered = computed(() => methods.data ?? [])
 const loading = computed(() => methods.loading && !methods.data)
+// Only Active methods are in the charge order. The list puts every other row after them.
+const chargeOrder = computed(() =>
+	ordered.value.filter((pm) => pm.status === 'Active'),
+)
+
+function orderIndex(pm: PaymentMethod): number {
+	return chargeOrder.value.indexOf(pm)
+}
 
 const setDefault = useCall<unknown, { payment_method: string }>({
 	url: method(API.setDefaultPaymentMethod),
@@ -103,6 +111,7 @@ const balance = computed(() => Number(credit.data?.balance ?? 0))
 const hasCredits = computed(() => balance.value > 0)
 
 function methodLabel(idx: number): string {
+	if (idx < 0) return ''
 	if (hasCredits.value) return `Fallback ${idx + 1}`
 	return idx === 0 ? 'Primary' : `Fallback ${idx}`
 }
@@ -150,7 +159,7 @@ async function confirmRemove(pm: PaymentMethod): Promise<void> {
 
 // Move a method up/down in the fallback order, then persist the whole order.
 async function move(pm: PaymentMethod, delta: number): Promise<void> {
-	const list = ordered.value.map((m) => m.name)
+	const list = chargeOrder.value.map((m) => m.name)
 	const index = list.indexOf(pm.name)
 	const target = index + delta
 	if (index < 0 || target < 0 || target >= list.length) return
@@ -216,7 +225,7 @@ const showTopup = ref(false)
 			</li>
 
 			<li
-				v-for="(pm, idx) in ordered"
+				v-for="pm in ordered"
 				:key="pm.name"
 				class="flex items-center gap-3 rounded-5 border border-outline-gray-1 p-3"
 			>
@@ -244,6 +253,11 @@ const showTopup = ref(false)
 							theme="amber"
 							label="Re-auth needed"
 						/>
+						<Badge
+							v-else-if="pm.status === 'Pending Validation'"
+							theme="amber"
+							:label="__('Waiting for your bank')"
+						/>
 						<Badge v-else-if="pm.status !== 'Active'" :label="pm.status" />
 					</div>
 					<div
@@ -254,15 +268,15 @@ const showTopup = ref(false)
 					</div>
 				</div>
 				<span class="text-sm text-ink-gray-5">
-					{{ methodLabel(idx) }}
+					{{ methodLabel(orderIndex(pm)) }}
 				</span>
 				<PaymentMethodRowActions
 					:method="pm"
 					:can-manage="canManageBilling"
-					:is-primary="isPrimaryRow(idx)"
+					:is-primary="isPrimaryRow(orderIndex(pm))"
 					:can-promote="!hasCredits"
-					:is-first="idx === 0"
-					:is-last="idx === ordered.length - 1"
+					:is-first="orderIndex(pm) === 0"
+					:is-last="orderIndex(pm) === chargeOrder.length - 1"
 					:busy="busy === pm.name"
 					@make-default="makeDefault"
 					@move-up="(m) => move(m, -1)"
