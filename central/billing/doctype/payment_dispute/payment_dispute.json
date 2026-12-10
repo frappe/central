@@ -115,7 +115,8 @@
    "fieldname": "opened_at",
    "fieldtype": "Datetime",
    "label": "Opened At",
-   "read_only": 1
+   "read_only": 1,
+   "in_list_view": 1
   },
   {
    "fieldname": "closed_at",
