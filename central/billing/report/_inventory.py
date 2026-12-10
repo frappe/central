@@ -127,6 +127,7 @@ class Inventory:
 		server.cost = server.vcpus * cost_per_vcpu(self.capacity.get(server.region))
 		server.currency = segment.currency if segment else None
 		server.list_rate = flt(segment.locked_rate) if segment else 0
+		server.list_rate_inr = self.to_inr(server.list_rate, server.currency)
 		server.revenue = server.list_rate * funding.money_share(server.team) if server.funding == PAID else 0
 		server.revenue_inr = self.to_inr(server.revenue, server.currency)
 		server.margin = None if server.revenue_inr is None else server.revenue_inr - server.cost
