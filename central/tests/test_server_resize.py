@@ -210,11 +210,19 @@ class TestServerResize(UnitTestCase):
 		self.client.resize.assert_called_once_with("vm-00001", 2000, 4096, 51200)
 		self.client.set_compute_settings.assert_called_once_with("vm-00001", BURST_OFF_SETTINGS)
 
-	def test_a_converted_trial_server_stops_sleeping_and_bursting(self):
-		with patch("central.integrations.servers.frappe.get_doc", return_value=self.server):
-			convert_trial_server("server-1", start=False)
+	def test_a_converted_trial_server_stops_sleeping_and_gets_its_paid_plan_burst(self):
+		burst = {"is_burstable": True, "baseline_cpu_millicores": 500, "sliding_window_minutes": 15}
+		self.enterContext(patch("central.integrations.servers.frappe.get_doc", return_value=self.server))
+		for plan_burst, settings in (({}, TRIAL_END_SETTINGS), (burst, {**TRIAL_END_SETTINGS, **burst})):
+			with self.subTest(burst=plan_burst):
+				plan = MagicMock(**{"get_cpu_burst.return_value": plan_burst})
+				self.client.set_compute_settings.reset_mock()
+				with patch("central.integrations.servers.frappe.get_cached_doc", return_value=plan):
+					convert_trial_server("server-1", start=False)
 
-		self.client.set_compute_settings.assert_called_once_with("vm-00001", TRIAL_END_SETTINGS)
+				self.client.set_compute_settings.assert_called_once_with("vm-00001", settings)
+				plan.get_cpu_burst.assert_called_once_with()
+
 		self.client.vm_action.assert_not_called()
 
 	def test_a_sleeping_server_wakes_before_its_disk_grows(self):

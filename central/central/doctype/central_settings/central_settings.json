@@ -85,8 +85,6 @@
   "trial_idle_shutdown_minutes",
   "trial_deep_sleep_after_idle_minutes",
   "trial_coma_after_idle_minutes",
-  "trial_baseline_cpu_millicores",
-  "trial_cpu_window_minutes",
   "affiliates_section",
   "affiliate_cookie_days",
   "github_tab",
@@ -598,23 +596,6 @@
    "non_negative": 1
   },
   {
-   "default": "250",
-   "description": "CPU a new trial server can always use. It can burst to its full CPU for a short time. 0 gives the full CPU at all times.",
-   "fieldname": "trial_baseline_cpu_millicores",
-   "fieldtype": "Int",
-   "label": "Trial Baseline CPU (Millicores)",
-   "non_negative": 1
-  },
-  {
-   "default": "15",
-   "depends_on": "trial_baseline_cpu_millicores",
-   "description": "Minutes over which the region averages the CPU use of a trial server against its baseline.",
-   "fieldname": "trial_cpu_window_minutes",
-   "fieldtype": "Int",
-   "label": "Trial CPU Window (Minutes)",
-   "non_negative": 1
-  },
-  {
    "fieldname": "affiliates_section",
    "fieldtype": "Section Break",
    "label": "Affiliates"
@@ -699,7 +680,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-10 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

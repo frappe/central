@@ -92,34 +92,27 @@ class TestCreationNetworkPayload(TestCase):
 
 		self.assertEqual({key: payload[key] for key in limits}, limits)
 
-	def test_only_a_free_trial_server_bursts(self, _idle) -> None:
+	def test_a_server_gets_its_plan_burst_for_a_free_trial_or_a_paid_server(self, _idle) -> None:
+		"""The plan decides the burst. A server without a plan never bursts."""
 		burst = {"is_burstable": True, "baseline_cpu_millicores": 250, "sliding_window_minutes": 15}
-		settings = Mock(**{"get_trial_cpu_burst.return_value": burst})
-
-		with patch("frappe.get_cached_doc", return_value=settings):
-			trial = _create_payload(creation_request(is_free_trial=True))
-			paid = _create_payload(creation_request())
-
-		self.assertEqual({key: trial[key] for key in burst}, burst)
-		self.assertNotIn("is_burstable", paid)
-		settings.get_trial_cpu_burst.assert_called_once_with(2000)
-
-	def test_a_burst_plan_server_gets_the_burst_on_atlas(self, _idle) -> None:
-		burst = {"is_burstable": True, "baseline_cpu_millicores": 500, "sliding_window_minutes": 15}
-		plan = Mock(server_cpu_millicores=1000, **{"get_cpu_burst.return_value": burst})
+		plan = Mock(
+			server_cpu_millicores=1000,
+			**{"get_cpu_burst.side_effect": lambda is_free_trial: burst if is_free_trial else {}},
+		)
 		settings = Mock()
 
-		with (
-			patch(
-				"frappe.get_cached_doc",
-				side_effect=lambda doctype, *_: plan if doctype == "Plan" else settings,
-			),
-			patch("frappe.get_cached_value", return_value=1.0),
+		with patch(
+			"frappe.get_cached_doc", side_effect=lambda doctype, *_: plan if doctype == "Plan" else settings
 		):
-			payload = _create_payload(creation_request(plan="burst-plan"))
+			trial = _create_payload(creation_request(plan="trial-plan", is_free_trial=True))
+			paid = _create_payload(creation_request(plan="trial-plan"))
+			custom = _create_payload(creation_request(is_free_trial=True))
 
-		self.assertEqual({key: payload[key] for key in burst}, burst)
-		self.assertEqual(payload["cpu_millicores"], 1000)
+		self.assertEqual({key: trial[key] for key in burst}, burst)
+		self.assertEqual(trial["cpu_millicores"], 1000)
+		self.assertNotIn("is_burstable", paid)
+		self.assertEqual(paid["cpu_millicores"], 2000)
+		self.assertNotIn("is_burstable", custom)
 
 
 def guest_input(user_data: str) -> CreateServerInput:
