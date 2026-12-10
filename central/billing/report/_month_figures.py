@@ -107,26 +107,30 @@ def customers(billed: BilledMonth, invoices: list, internal: set) -> dict:
 def money_movements(start, end, internal: set) -> dict:
 	"""Money in and out of customers' hands from `start` to `end`, in INR: advances bought into
 	wallets, refunds paid back to cards and banks, and card disputes opened and lost."""
-	window = ["between", [get_datetime(start), get_datetime(add_days(end, 1))]]
-	external = ["not in", list(internal) or [""]]
+	external = ["team", "not in", list(internal) or [""]]
 	advances = frappe.get_all(
 		"Credit Ledger Entry",
-		filters={
-			"team": external,
-			"entry_type": "Credit",
-			"paid_in": 1,
-			"reference_type": ["in", PURCHASED_CREDIT],
-			"created_at": window,
-		},
+		filters=[
+			external,
+			["entry_type", "=", "Credit"],
+			["paid_in", "=", 1],
+			["reference_type", "in", PURCHASED_CREDIT],
+			*_within("created_at", start, end),
+		],
 		fields=["amount", "currency"],
 	)
 	refunds = frappe.get_all(
 		"Refund",
-		filters={"team": external, "status": "Completed", "destination": "Source", "completed_at": window},
+		filters=[
+			external,
+			["status", "=", "Completed"],
+			["destination", "=", "Source"],
+			*_within("completed_at", start, end),
+		],
 		fields=["amount", "currency"],
 	)
-	opened = _disputes({"team": external, "opened_at": window})
-	lost = _disputes({"team": external, "status": "Lost", "closed_at": window})
+	opened = _disputes([external, *_within("opened_at", start, end)])
+	lost = _disputes([external, ["status", "=", "Lost"], *_within("closed_at", start, end)])
 	return _rounded(
 		{
 			"advance_received": _sum_in_inr(advances, start),
@@ -139,7 +143,13 @@ def money_movements(start, end, internal: set) -> dict:
 	)
 
 
-def _disputes(filters: dict) -> list:
+def _within(field: str, start, end) -> list:
+	"""From the first moment of `start` up to, not including, the first moment after `end`,
+	so a row stamped at midnight on the 1st counts in one month only."""
+	return [[field, ">=", get_datetime(start)], [field, "<", get_datetime(add_days(end, 1))]]
+
+
+def _disputes(filters: list) -> list:
 	return frappe.get_all("Payment Dispute", filters=filters, fields=["amount", "currency"])
 
 
