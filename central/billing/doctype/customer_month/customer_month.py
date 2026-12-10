@@ -42,7 +42,7 @@ def on_doctype_update():
 def record_customer_months() -> None:
 	"""Daily job: record this month's MRR movement, then last month's money and MRR until they freeze."""
 	this_month = get_first_day(getdate())
-	work = {this_month: record_month_state, add_months(this_month, -1): record_month_money}
+	work = {this_month: record_month_state, add_months(this_month, -1): record_closed_month}
 	each_isolated(DOCTYPE, DOCTYPE, list(work), lambda month: work[month](month))
 
 
@@ -61,16 +61,15 @@ def record_month_state(month, at=None) -> None:
 		_save(_row(team, moved.start), {**state, "segment": size, "first_paid_month": cohorts.get(team)})
 
 
-def record_month_money(month) -> None:
-	"""Write what each team was billed and paid for `month`, and its MRR from its own invoices.
-	Both freeze on the 10th of the next month."""
+def record_closed_month(month) -> None:
+	"""Rewrite a closed `month`: each team's MRR movement and payer state, then what it was billed and paid.
+	All of it freezes on the 10th of the next month."""
 	start = get_first_day(month)
 	if frappe.db.exists(DOCTYPE, {"month": start, "month_closed_on": ["is", "set"]}):
 		return
 
 	# The month's invoice is made after it ends and is paid later, so its payer states change until the freeze.
-	record_month_state(start, at=get_datetime(add_months(start, 1)))
-	set_mrr_from_customer_months(start)
+	record_closed_month_mrr(start)
 
 	values = {"has_month_figures": 1}
 	if getdate() >= add_days(add_months(start, 1), FREEZE_DAY - 1):
@@ -79,6 +78,12 @@ def record_month_money(month) -> None:
 	cohorts = first_paid_months(set(money))
 	for team, row in money.items():
 		_save(_row(team, start), {**row, **values, "first_paid_month": cohorts.get(team)})
+
+
+def record_closed_month_mrr(month) -> None:
+	"""Write each team's MRR movement to the end of a closed `month`, then the month's MRR from those rows."""
+	record_month_state(month, at=get_datetime(add_months(month, 1)))
+	set_mrr_from_customer_months(month)
 
 
 def _row(team: str, month) -> Document:
