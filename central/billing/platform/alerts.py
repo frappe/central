@@ -10,8 +10,9 @@ import frappe
 import requests
 
 from central.billing import settings
-from central.billing.payments import decline
+from central.billing.payments import decline, first_payment_risk
 from central.billing.platform import invariants, kinds, metrics
+from central.billing.report import status_figures
 from central.billing.revenue import usage_checks
 
 # A webhook we failed to process is a settlement we have not applied. An hour is long
@@ -306,6 +307,8 @@ SOURCES = (
 	termination_due,
 	usage_checks.silent_services,
 	usage_checks.usage_mismatches,
+	status_figures.figures_at_act,
+	first_payment_risk.first_payments_at_risk,
 )
 
 
