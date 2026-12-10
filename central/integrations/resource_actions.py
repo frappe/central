@@ -347,7 +347,8 @@ def process_resize(action) -> None:
 		if not first_dispatch:
 			servers.observe_server(server)
 			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the read saved the server under its row lock
-		if _needs_resize(server, target, configuration):
+		# A Sent resize has its new shape on Atlas, so only billing is left.
+		if action.status != "Sent" and _needs_resize(server, target, configuration):
 			servers.resize_server(server, target, configuration.plan)
 		if not _matches_shape(server, target):
 			raise AtlasConnectionError(_("Atlas did not report the requested server size."))
@@ -387,12 +388,19 @@ def process_resize(action) -> None:
 
 
 def _needs_resize(server: VirtualMachine, shape: dict, configuration) -> bool:
-	"""A converted trial's move has no subscription. Only the resize starts its server and turns
-	idle sleep off, so it runs even when the shape already matches. A server that is not running
-	may be one an earlier run resized but did not start. A sleeping server was started, and waking
-	it would undo its sleep. With a matching shape it does not stop the server."""
-	is_started = server.status == "Running" or server.is_sleeping
-	return not configuration.subscription or not is_started or not _matches_shape(server, shape)
+	"""Rules, in order:
+	1. A converted trial's move has no subscription. Only the resize starts its server and turns
+	   idle sleep off, so it always runs.
+	2. A plan change that keeps the shape never touches the server, so a stopped server stays stopped.
+	3. Otherwise it runs until the server has the new shape and runs, because an earlier run can
+	   stop after Atlas resized the server and before the start."""
+	if not configuration.subscription:
+		return True
+
+	if configuration.from_shape == configuration.shape:
+		return False
+
+	return not _matches_shape(server, shape) or server.status != "Running"
 
 
 def _matches_shape(server: VirtualMachine, shape: dict) -> bool:

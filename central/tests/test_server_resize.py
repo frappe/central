@@ -488,24 +488,29 @@ class TestResizeSteps(UnitTestCase):
 		)
 		action.set_status.assert_called_with("Succeeded")
 
-	def test_a_paid_resize_starts_a_server_an_earlier_run_resized(self):
-		"""An earlier run can stop after Atlas resized the server and before the start."""
+	def test_a_paid_resize_calls_atlas_only_while_its_server_is_not_done(self):
+		"""A rerun starts a server an earlier run resized. A same-shape plan change and a resize
+		that only waits for billing leave the server as it is."""
 		from central.integrations import resource_actions
 
-		action = MagicMock(status="Uncertain")
-		action.get_resize_configuration.return_value.subscription = "SUB-1"
-		action.get_resize_configuration.return_value.shape.model_dump.return_value = SHAPE
-		for status, is_sleeping, is_started in (
-			("Stopped", False, True),
-			("Stopped", True, False),
-			("Running", False, False),
-		):
+		cases = (
+			("rerun of a resized, stopped server", "Uncertain", False, "Stopped", True),
+			("rerun of a resized, running server", "Uncertain", False, "Running", False),
+			("same-shape plan change on a stopped server", "Queued", True, "Stopped", False),
+			("rerun after a billing failure", "Sent", False, "Stopped", False),
+		)
+		for case, action_status, keeps_shape, server_status, expects_resize in cases:
+			action = MagicMock(status=action_status)
+			configuration = action.get_resize_configuration.return_value
+			configuration.subscription = "SUB-1"
+			configuration.shape.model_dump.return_value = SHAPE
+			configuration.from_shape = configuration.shape if keeps_shape else MagicMock()
 			with (
-				self.subTest(status=status, is_sleeping=is_sleeping),
+				self.subTest(case),
 				patch.object(
 					resource_actions,
 					"get_allowed_server",
-					return_value=MagicMock(status=status, is_sleeping=is_sleeping, get=SHAPE.get),
+					return_value=MagicMock(status=server_status, get=SHAPE.get),
 				),
 				patch.object(resource_actions.frappe.db, "commit"),
 				patch.object(resource_actions.servers, "observe_server"),
@@ -514,7 +519,7 @@ class TestResizeSteps(UnitTestCase):
 			):
 				resource_actions.process_resize(action)
 
-				self.assertEqual(resize.called, is_started)
+				self.assertEqual(resize.called, expects_resize)
 
 	def test_a_resize_of_a_server_atlas_no_longer_has_fails(self):
 		"""Recovery must not run a resize again for a server that is gone."""
@@ -526,7 +531,7 @@ class TestResizeSteps(UnitTestCase):
 			patch.object(
 				resource_actions,
 				"get_allowed_server",
-				return_value=MagicMock(status="Terminated", is_sleeping=False),
+				return_value=MagicMock(status="Terminated"),
 			),
 			patch.object(resource_actions.frappe.db, "commit"),
 			patch.object(resource_actions.servers, "observe_server"),
