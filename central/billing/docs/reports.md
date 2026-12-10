@@ -215,7 +215,7 @@ Billing Month Snapshot keeps the month figures, one row per month, so a dashboar
 | Fields | When the job writes them |
 |---|---|
 | Month Figures: billed, cash collected, paid from bought credit, free credit, held, waived and the part our own teams used, customers, failed invoices, payment success, money in and out | For the last closed month, every day until the 10th of the next month. On the 10th the job sets Month Figures Frozen On, and the figures do not change after that. |
-| Month End State: MRR, run rate, who pays, customer size limits, customers who pay, money owed, credit left, bare metal cost by who uses it, our own teams at list price, and margins | For the current month, every day. The last write in the month is the state at the month's end. |
+| Month End State: MRR, run rate, who pays, customer size limits, customers who pay, money owed, credit left, bare metal cost by who uses it, our own teams at list price, and margins | For the current month, every day. The last write in the month is the state at the month's end. MRR, run rate and who pays are written again from the [Customer Month](#customer-month) rows of the last closed month until the 10th of the next month, so they use the month's own invoice. |
 | Money In and Out: advance received, refunded, disputes opened and lost with their amounts | With the month figures for the last closed month, and with the month end state for the current month, to today. |
 
 Advance received is money customers paid into their wallets. It is an advance, not revenue: it becomes revenue only when an invoice uses it, as Paid From Bought Credit. Disputes come from [Payment Dispute](#payment-dispute).
@@ -228,7 +228,7 @@ Customer Month keeps one row per external team per month: how its MRR and run ra
 
 | Fields | Meaning | When the job writes them |
 |---|---|---|
-| MRR, MRR Last Month | What the team pays a month in money, in INR, at the end of the month and at the end of the month before. See [MRR and run rate](#mrr-and-run-rate). | For the current month, every day. The last write in the month is the month's end. |
+| MRR, MRR Last Month | What the team pays a month in money, in INR, at the end of the month and at the end of the month before. See [MRR and run rate](#mrr-and-run-rate). | For the current month, every day, from the latest invoice so far. For the last closed month, every day until the 10th of the next month, from the month's own invoice. Then Month Closed On is set and they do not change. |
 | Run Rate, Run Rate Last Month, Subscriptions, Payer State | What the team's open subscriptions bill a month at list price, and how the team pays at the end of the month. | With the MRR. |
 | From New Servers, From Removed Servers, From Upgrades, From Downgrades | The change in run rate, one subscription at a time. Run Rate minus Run Rate Last Month is new servers, minus removed servers, plus upgrades, minus downgrades. A pause counts as a removed server. | With the MRR. |
 | Movement | New, Reactivated, Expansion, Contraction, Flat or Churned, by MRR. New is the first month a team pays with money. Reactivated is a team that had MRR in an earlier month. | With the MRR. |
