@@ -39,7 +39,7 @@ There are four billing dashboards in Insights. Each section asks one question, a
 | Business | Check the pulse. Status; are we growing (MRR, growth, net revenue retention, revenue this year, the MRR bridge, a 6-month forecast, run rate and MRR by who pays); are we making money (gross profit and margin, cash collected, refunds, how each month's invoices were paid); money in and out (advance received and held, refunds, card disputes); what we give away (our own teams' waived invoices and bare metal, free credit used); where the revenue comes from (customer sizes, run rate by size, new servers against upgrades). |
 | Customers and marketing | Feed marketing and find trends. Where customers come from (sign-ups, trials and first payments by month, sign-ups by UTM source, trials and conversion by product); are trials becoming customers (days from sign-up to first payment, the trial day of first payment, the trial funnel and why trials are lost); what customers buy (best-selling plans); do new customers pay; how long customers stay (churn by reason, cohorts, lifetime value). |
 | Collections | Run billing. Status; before the next run (what it will charge and what it will not collect, and why); the run (invoiced, paid, unpaid, failed); money owed (by age, and the teams that owe the most). |
-| Capacity | See whether the machines earn their cost. Yield, profit or loss, the bare metal bill against MRR and run rate by month, how full each machine is, and who uses the bare metal by month. |
+| Capacity | See whether the machines earn their cost and when to buy more. Yield, profit or loss, the bare metal bill against MRR and run rate by month, how full each machine is, the servers, vCPUs, memory and disk each group holds (paying customers, customers not paying yet, free trials, our own teams), dedicated against burstable vCPUs on each machine, who uses the bare metal by month, and the date each region must order more vCPUs, memory and disk. |
 
 | Window | Meaning |
 |---|---|
@@ -57,6 +57,8 @@ Business and Collections start with a **Status** table. It rates some figures OK
 | Failed Invoices | Last closed month | Collections | 1 or more, 3 or more | Fix each reason in Billing Run Coverage. |
 | Overdue Invoices | Now | Collections | 1 or more, 5 or more | Follow up on the largest in AR Collections Aging. |
 | Stuck Webhooks | Now | Collections | 1 or more, 5 or more | Retry the Failed events in Webhook Event. |
+
+On Capacity, a burstable server is a trial server when Central Settings has a trial CPU baseline, or a server on a plan with Burst vCPUs. The region allocates its full size, but promises only its baseline, so vCPUs show twice: at full size and as promised. Central does not record a burst changed by hand on one server. The order date uses the rule of the Capacity Forecast report: growth of live servers in the last 90 days, and 45 days to buy and install.
 
 On Customers and marketing, a first payment is money the team paid: a captured card or UPI payment, or a wallet top-up. Welcome credit does not count. A trial that Converted moved its site to a plan; the team may not have paid money yet. A sign-up whose first page had no `utm_source` shows as Not tracked.
 
