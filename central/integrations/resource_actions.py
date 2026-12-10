@@ -351,7 +351,7 @@ def process_resize(action) -> None:
 			servers.resize_server(server, target, configuration.plan)
 		if not _matches_shape(server, target):
 			raise AtlasConnectionError(_("Atlas did not report the requested server size."))
-	except AtlasRejected as error:
+	except (AtlasRejected, AtlasResourceGone) as error:
 		action.fail(error, "Atlas resize was rejected")
 		return
 	except AtlasConnectionError:

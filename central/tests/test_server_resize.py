@@ -512,6 +512,23 @@ class TestResizeSteps(UnitTestCase):
 
 				self.assertEqual(resize.called, is_started)
 
+	def test_a_resize_of_a_server_atlas_no_longer_has_fails(self):
+		"""Recovery must not run a resize again for a server that is gone."""
+		from central.integrations import resource_actions
+
+		action = MagicMock(status="Uncertain")
+		gone = AtlasResourceGone("gone")
+		with (
+			patch.object(resource_actions, "get_allowed_server", return_value=MagicMock(status="Terminated")),
+			patch.object(resource_actions.frappe.db, "commit"),
+			patch.object(resource_actions.servers, "observe_server"),
+			patch.object(resource_actions.servers, "resize_server", side_effect=gone),
+		):
+			resource_actions.process_resize(action)
+
+		action.fail.assert_called_once_with(gone, "Atlas resize was rejected")
+		action.set_status.assert_not_called()
+
 
 class TestResizeJobTimeout(UnitTestCase):
 	def test_a_resize_job_and_its_lock_outlive_a_stop_and_a_start(self):
