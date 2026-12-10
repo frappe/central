@@ -43,10 +43,17 @@ class SupportAccess(Document):
 	@classmethod
 	def record_consent(cls, ticket: str) -> Self:
 		"""Accept access from a ticket where its raiser answered Allow Site Access: Yes."""
-		details = HelpdeskClient.from_settings().get_ticket(ticket)
+		client = HelpdeskClient.from_settings()
+		details = client.get_ticket(ticket)
 		# A ticket gives access once, whatever site it names later.
 		if existing := cls.find(ticket):
 			return existing
+		# Agents can edit both fields, so only the answer the customer gave at creation counts.
+		if client.has_ticket_field_changes(ticket, ("custom_allow_database_access", "custom_site_name")):
+			frappe.throw(
+				_("The ticket's site access answer was changed after the customer raised it."),
+				frappe.PermissionError,
+			)
 
 		if details.get("custom_allow_database_access") != "Yes":
 			frappe.throw(_("The ticket does not allow site access."), frappe.PermissionError)

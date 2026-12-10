@@ -16,6 +16,7 @@ from central.identity.doctype.support_access.support_access import (
 	expire_support_access,
 )
 from central.identity.doctype.support_session.support_session import SupportSession
+from central.integrations.helpdesk import HelpdeskClient, HelpdeskRequestFailed, HelpdeskUnavailable
 from central.tests.test_iam import ensure_user
 from central.tests.test_support_operator import ensure_support_operator
 from central.tests.utils import ensure_atlas_instance, set_helpdesk_caller
@@ -32,6 +33,8 @@ class TestSupportAccess(IntegrationTestCase):
 		self.viewer = ensure_user(f"access.viewer.{self.suffix}@example.test")
 		self.outsider = ensure_user(f"access.outsider.{self.suffix}@example.test")
 		self.support = ensure_support_operator("access.support@example.test")
+		self.caller = ensure_user("access.helpdesk.caller@example.test")
+		set_helpdesk_caller(self, self.caller)
 		self.team = frappe.get_doc(
 			{
 				"doctype": "Team",
@@ -63,6 +66,7 @@ class TestSupportAccess(IntegrationTestCase):
 		self.ticket = f"9{frappe.generate_hash(length=6)}"
 		self.helpdesk = MagicMock()
 		self.helpdesk.get_ticket.side_effect = lambda ticket: self.ticket_fields
+		self.helpdesk.has_ticket_field_changes.return_value = False
 		self.ticket_fields = self._ticket(self.owner)
 		patcher = patch(
 			"central.identity.doctype.support_access.support_access.HelpdeskClient.from_settings",
@@ -77,7 +81,7 @@ class TestSupportAccess(IntegrationTestCase):
 
 	def test_a_yes_on_the_ticket_gives_seven_days_of_access_once(self):
 		frappe.set_user(self.support)
-		state = record_site_access_consent(self.ticket)
+		state = self._record_consent()
 
 		access = frappe.get_doc("Support Access", state["name"])
 		self.assertEqual(
@@ -89,7 +93,7 @@ class TestSupportAccess(IntegrationTestCase):
 			delta=60,
 		)
 		self.assertTrue(self._activity("site.support_access_allowed"))
-		self.assertEqual(record_site_access_consent(self.ticket)["name"], access.name)
+		self.assertEqual(self._record_consent()["name"], access.name)
 		self.assertEqual(frappe.db.count("Support Access", {"ticket": self.ticket}), 1)
 
 	def test_a_ticket_without_the_raisers_consent_gives_no_access(self):
@@ -103,17 +107,17 @@ class TestSupportAccess(IntegrationTestCase):
 		for fields in cases:
 			self.ticket_fields = self._ticket(self.owner) | fields
 			with self.assertRaises(frappe.PermissionError, msg=fields):
-				record_site_access_consent(self.ticket)
+				self._record_consent()
 		self.assertFalse(frappe.db.exists("Support Access", {"ticket": self.ticket}))
 
 	def test_a_closed_access_is_not_given_again_by_the_ticket(self):
 		frappe.set_user(self.support)
-		access = frappe.get_doc("Support Access", record_site_access_consent(self.ticket)["name"])
+		access = frappe.get_doc("Support Access", self._record_consent()["name"])
 		access.revoke()
 
-		self.assertEqual(record_site_access_consent(self.ticket)["status"], "Revoked")
+		self.assertEqual(self._record_consent()["status"], "Revoked")
 		self.ticket_fields["custom_site_name"] = self._other_site()
-		self.assertEqual(record_site_access_consent(self.ticket)["name"], access.name)
+		self.assertEqual(self._record_consent()["name"], access.name)
 
 	def test_a_request_is_answered_from_the_emailed_link(self):
 		self.ticket_fields = self._ticket(self.viewer)
@@ -181,7 +185,7 @@ class TestSupportAccess(IntegrationTestCase):
 		self.team.save()
 		self.ticket_fields = self._ticket(admin)
 		frappe.set_user(self.support)
-		access = frappe.get_doc("Support Access", record_site_access_consent(self.ticket)["name"])
+		access = frappe.get_doc("Support Access", self._record_consent()["name"])
 		self.assertEqual(access.answered_by, admin)
 
 		frappe.set_user("Administrator")
@@ -214,7 +218,7 @@ class TestSupportAccess(IntegrationTestCase):
 
 	def test_only_support_signs_in_and_only_while_access_is_active(self):
 		frappe.set_user(self.support)
-		access = frappe.get_doc("Support Access", record_site_access_consent(self.ticket)["name"])
+		access = frappe.get_doc("Support Access", self._record_consent()["name"])
 
 		with patch("central.infrastructure.doctype.site.site.Site.get_login_url", return_value=LOGIN_URL):
 			self.assertEqual(access.open_site(), LOGIN_URL)
@@ -249,7 +253,7 @@ class TestSupportAccess(IntegrationTestCase):
 		)
 		other_support = ensure_support_operator("access.other.support@example.test")
 		frappe.set_user(self.support)
-		access = frappe.get_doc("Support Access", record_site_access_consent(self.ticket)["name"])
+		access = frappe.get_doc("Support Access", self._record_consent()["name"])
 		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
 
 		session = SupportSession.start(self.team.name, "Investigating ticket 1", notify_owner=False)
@@ -276,7 +280,7 @@ class TestSupportAccess(IntegrationTestCase):
 
 	def test_desk_actions_use_the_stored_access_not_the_posted_one(self):
 		frappe.set_user(self.support)
-		access = frappe.get_doc("Support Access", record_site_access_consent(self.ticket)["name"])
+		access = frappe.get_doc("Support Access", self._record_consent()["name"])
 		access.db_set("status", "Rejected")
 		forged = frappe.as_json(access.as_dict() | {"status": "Accepted"})
 
@@ -293,7 +297,7 @@ class TestSupportAccess(IntegrationTestCase):
 
 	def test_the_ticket_hears_the_answer(self):
 		frappe.set_user(self.support)
-		access = record_site_access_consent(self.ticket)["name"]
+		access = self._record_consent()["name"]
 
 		add_helpdesk_note(access)
 		self.helpdesk.add_ticket_comment.assert_called_once()
@@ -301,7 +305,7 @@ class TestSupportAccess(IntegrationTestCase):
 
 	def test_only_support_reads_and_calls_support_access(self):
 		frappe.set_user(self.support)
-		access = record_site_access_consent(self.ticket)["name"]
+		access = self._record_consent()["name"]
 		self.assertTrue(frappe.has_permission("Support Access", "read", access))
 		self.assertFalse(frappe.has_permission("Support Access", "write", access))
 
@@ -333,6 +337,51 @@ class TestSupportAccess(IntegrationTestCase):
 			for action in (access.open_site, access.revoke):
 				with self.assertRaises(frappe.PermissionError, msg=action.__name__):
 					action()
+
+	def test_only_helpdesk_may_record_consent(self):
+		for user in (self.support, "Administrator"):
+			frappe.set_user(user)
+			with self.assertRaises(frappe.PermissionError, msg=user):
+				record_site_access_consent(self.ticket)
+		self.assertFalse(frappe.db.exists("Support Access", {"ticket": self.ticket}))
+
+		self.assertEqual(self._record_consent()["status"], "Accepted")
+
+	def test_an_answer_changed_after_the_ticket_was_raised_gives_no_access(self):
+		for outcome in (True, HelpdeskUnavailable("down")):
+			self.helpdesk.has_ticket_field_changes.side_effect = (
+				outcome if isinstance(outcome, Exception) else None
+			)
+			self.helpdesk.has_ticket_field_changes.return_value = outcome
+			with self.assertRaises((frappe.PermissionError, HelpdeskUnavailable), msg=outcome):
+				self._record_consent()
+		self.assertFalse(frappe.db.exists("Support Access", {"ticket": self.ticket}))
+		self.helpdesk.has_ticket_field_changes.assert_called_with(
+			self.ticket, ("custom_allow_database_access", "custom_site_name")
+		)
+
+	def test_helpdesk_reads_field_changes_from_the_ticket_versions(self):
+		client = HelpdeskClient("https://helpdesk.example.test", "key", "secret")
+		cases = (
+			([{"data": '{"changed": [["custom_site_name", null, "a.example.test"]]}'}], True),
+			([{"data": '{"changed": [["status", "Open", "Replied"]]}'}, {"data": "{}"}], False),
+			([], False),
+		)
+		for versions, expected in cases:
+			with patch.object(client, "call", return_value=versions):
+				self.assertEqual(
+					client.has_ticket_field_changes("1", ("custom_site_name",)), expected, versions
+				)
+		with patch.object(client, "call", return_value={}), self.assertRaises(HelpdeskRequestFailed):
+			client.has_ticket_field_changes("1", ("custom_site_name",))
+
+	def _record_consent(self) -> dict:
+		user = frappe.session.user
+		frappe.set_user(self.caller)
+		try:
+			return record_site_access_consent(self.ticket)
+		finally:
+			frappe.set_user(user)
 
 	def _ticket(self, raised_by: str) -> dict:
 		return {

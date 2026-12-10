@@ -346,6 +346,24 @@ class HelpdeskClient:
 
 		return result.get("results") or []
 
+	def has_ticket_field_changes(self, ticket: str, fields: tuple[str, ...]) -> bool:
+		"""Whether anyone changed one of `fields` on the ticket after it was created.
+		Helpdesk tracks HD Ticket changes, so each edit is a Version row with the changed fields."""
+		versions = self.call(
+			"frappe.client.get_list",
+			doctype="Version",
+			filters={"ref_doctype": "HD Ticket", "docname": str(ticket)},
+			fields=["data"],
+			limit_page_length=0,
+		)
+		if not isinstance(versions, list):
+			frappe.throw(_("Something went wrong with support. Try again later."), HelpdeskRequestFailed)
+		for version in versions:
+			changed = json.loads(version.get("data") or "{}").get("changed") or []
+			if any(row[0] in fields for row in changed):
+				return True
+		return False
+
 	def call(self, method: str, timeout: tuple[int, int] = SEARCH_TIMEOUT, **body) -> dict | list:
 		return self.read_request(requests.post, method, timeout, json=body)
 

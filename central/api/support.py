@@ -106,8 +106,11 @@ def list_tickets(team: str | None = None) -> list[TeamTicket]:
 @frappe.whitelist(methods=["POST"])
 def record_site_access_consent(ticket: str) -> dict:
 	"""Helpdesk calls this when a customer answers Allow Site Access: Yes on a new ticket.
-	Central reads the ticket itself before it gives access, so the caller cannot invent consent."""
-	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(frappe.session.user)
+	Central reads the ticket itself before it gives access, so the caller cannot invent consent.
+	Only Helpdesk may call it: support staff must ask the customer with `request_site_access`."""
+	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(
+		frappe.session.user, allow_support_staff=False
+	)
 	return _access_state(SupportAccess.record_consent(ticket))
 
 
