@@ -637,6 +637,7 @@ class StripeAdapter(GatewayAdapter):
 			"exp_month": card.get("exp_month"),
 			"exp_year": card.get("exp_year"),
 			"fingerprint": card.get("fingerprint"),
+			"country": card.get("country"),
 		}
 
 	def cancel_setup(self, setup_reference: str) -> str:
