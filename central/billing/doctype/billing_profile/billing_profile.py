@@ -214,8 +214,10 @@ class BillingProfile(Document):
 
 	def after_insert(self):
 		from central.billing.states import record_event
+		from central.signups.funnel import capture_team_event
 
 		record_event(self, "Billing Profile Created")
+		capture_team_event("billing_details_saved", self.team, country=self.country)
 
 	def on_update(self):
 		self.apply_internal_flag_change()
