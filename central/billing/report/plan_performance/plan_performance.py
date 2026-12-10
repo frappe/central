@@ -8,7 +8,6 @@ from frappe.utils import flt
 from central.billing.report._columns import column, inr
 from central.billing.report._inventory import PAID, Inventory
 from central.billing.report._telemetry import Telemetry
-from central.billing.revenue.exchange_rates import to_inr
 
 SCARCE = {"vcpus": "vCPU", "memory_gib": "GiB of memory", "disk_gib": "GiB of disk"}
 
@@ -62,7 +61,7 @@ def _empty(server, titles: dict) -> dict:
 
 
 def _add(row: dict, server, measured: dict | None) -> None:
-	list_inr = flt(to_inr(server.list_rate, server.currency))
+	list_inr = flt(server.list_rate_inr)
 	row["servers"] += 1
 	row["teams"].add(server.team)
 	row["list_mrr"] += list_inr
@@ -72,7 +71,7 @@ def _add(row: dict, server, measured: dict | None) -> None:
 	row["disk_gib"] += server.disk_gib
 	if server.funding == PAID:
 		row["paying_servers"] += 1
-		row["mrr"] += flt(to_inr(server.revenue, server.currency))
+		row["mrr"] += flt(server.revenue_inr)
 	if measured:
 		row["cpu_samples"].append(measured["cpu_percent"])
 

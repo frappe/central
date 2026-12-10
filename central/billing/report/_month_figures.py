@@ -276,7 +276,7 @@ def margins(inventory: Inventory) -> dict:
 		row = by_funding[server.funding]
 		row["servers"] += 1
 		row["cost"] += server.cost
-		row["list_value"] += flt(inventory.to_inr(server.list_rate, server.currency))
+		row["list_value"] += flt(server.list_rate_inr)
 	idle_cost = sum(row["cost"] for row in inventory.idle_rows())
 	metal_cost = idle_cost + sum(row["cost"] for row in by_funding.values())
 	list_value = sum(row["list_value"] for row in by_funding.values())
