@@ -3,6 +3,7 @@
 
 from unittest.mock import patch
 
+import frappe
 from frappe.utils import add_days, add_months, get_first_day, get_last_day, now_datetime
 
 from central.billing.report import status_figures
@@ -30,11 +31,18 @@ class TestFiguresAtAct(BillingTestCase):
 		self.assertIn("Failed Payments", alerts[0]["detail"])
 
 	def test_payment_success_counts_settled_attempts_of_the_last_30_days(self):
+		since = [">=", add_days(now_datetime(), -status_figures.PAYMENT_SUCCESS_DAYS)]
+		captured, failed = (
+			frappe.db.count("Payment Attempt", {"status": status, "creation": since})
+			for status in ("Captured", "Failed")
+		)
 		old = add_days(now_datetime(), -40)
 		for status, creation in (("Captured", None), ("Failed", None), ("Initiated", None), ("Failed", old)):
 			insert_bare_row("Payment Attempt", status=status, creation=creation or now_datetime())
 
-		self.assertEqual(status_figures.get_figure_values()["Payment Success"], 50)
+		# The test adds one Captured and one Failed attempt inside the window.
+		expected = 100 * (captured + 1) / (captured + failed + 2)
+		self.assertAlmostEqual(status_figures.get_figure_values()["Payment Success"], expected)
 
 	def test_failed_invoices_count_only_the_last_closed_month(self):
 		last_month_end = get_last_day(add_months(get_first_day(now_datetime()), -1))
