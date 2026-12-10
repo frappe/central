@@ -2150,6 +2150,15 @@
         "measure_name": "Paused"
        },
        "type": "bar"
+      },
+      {
+       "measure": {
+        "aggregation": "sum",
+        "column_name": "churned_on_free_credit",
+        "data_type": "Decimal",
+        "measure_name": "Free credit"
+       },
+       "type": "bar"
       }
      ],
      "stack": true
@@ -6531,7 +6540,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-10 08:38:05.000000",
+ "modified": "2026-12-10 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -7057,7 +7066,7 @@
    "operations": [
     {
      "data_source": "Site DB",
-     "raw_sql": "SELECT\n  month,\n  SUM(mrr > 0) AS paying_customers,\n  SUM(movement = 'New') AS new_customers,\n  SUM(movement = 'Reactivated') AS reactivated_customers,\n  SUM(movement = 'Churned') AS churned_customers,\n  SUM(mrr) AS mrr,\n  SUM(CASE WHEN movement IN ('New', 'Reactivated') THEN mrr ELSE 0 END) AS from_new_customers,\n  SUM(CASE WHEN movement = 'Expansion' THEN mrr - mrr_last_month ELSE 0 END) AS expansion,\n  -SUM(CASE WHEN movement = 'Contraction' THEN mrr_last_month - mrr ELSE 0 END) AS contraction,\n  -SUM(CASE WHEN movement = 'Churned' THEN mrr_last_month ELSE 0 END) AS churn,\n  SUM(new_server_mrr) AS new_servers,\n  SUM(upgrade_mrr) AS upgrades,\n  -SUM(downgrade_mrr) AS downgrades,\n  -SUM(removed_server_mrr) AS removed_servers,\n  SUM(churn_reason = 'Non-payment') AS churned_for_non_payment,\n  SUM(churn_reason = 'Cancelled') AS churned_by_cancelling,\n  SUM(churn_reason = 'Paused') AS churned_by_pausing,\n  SUM(CASE WHEN segment = 'Small' THEN mrr ELSE 0 END) AS small_mrr,\n  SUM(CASE WHEN segment = 'Medium' THEN mrr ELSE 0 END) AS medium_mrr,\n  SUM(CASE WHEN segment = 'Large' THEN mrr ELSE 0 END) AS large_mrr,\n  100 * SUM(CASE WHEN is_counted_in_growth = 1 AND mrr_last_month > 0 THEN mrr ELSE 0 END)\n    / NULLIF(SUM(CASE WHEN is_counted_in_growth = 1 THEN mrr_last_month ELSE 0 END), 0) AS net_revenue_retention\nFROM `tabCustomer Month`\nWHERE month < DATE_FORMAT(CURDATE(), '%Y-%m-01') AND month >= DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 12 MONTH\nGROUP BY month\nORDER BY month\n",
+     "raw_sql": "SELECT\n  month,\n  SUM(mrr > 0) AS paying_customers,\n  SUM(movement = 'New') AS new_customers,\n  SUM(movement = 'Reactivated') AS reactivated_customers,\n  SUM(movement = 'Churned') AS churned_customers,\n  SUM(mrr) AS mrr,\n  SUM(CASE WHEN movement IN ('New', 'Reactivated') THEN mrr ELSE 0 END) AS from_new_customers,\n  SUM(CASE WHEN movement = 'Expansion' THEN mrr - mrr_last_month ELSE 0 END) AS expansion,\n  -SUM(CASE WHEN movement = 'Contraction' THEN mrr_last_month - mrr ELSE 0 END) AS contraction,\n  -SUM(CASE WHEN movement = 'Churned' THEN mrr_last_month ELSE 0 END) AS churn,\n  SUM(new_server_mrr) AS new_servers,\n  SUM(upgrade_mrr) AS upgrades,\n  -SUM(downgrade_mrr) AS downgrades,\n  -SUM(removed_server_mrr) AS removed_servers,\n  SUM(churn_reason = 'Non-payment') AS churned_for_non_payment,\n  SUM(churn_reason = 'Cancelled') AS churned_by_cancelling,\n  SUM(churn_reason = 'Paused') AS churned_by_pausing,\n  SUM(churn_reason = 'Free Credit') AS churned_on_free_credit,\n  SUM(CASE WHEN segment = 'Small' THEN mrr ELSE 0 END) AS small_mrr,\n  SUM(CASE WHEN segment = 'Medium' THEN mrr ELSE 0 END) AS medium_mrr,\n  SUM(CASE WHEN segment = 'Large' THEN mrr ELSE 0 END) AS large_mrr,\n  100 * SUM(CASE WHEN is_counted_in_growth = 1 AND mrr_last_month > 0 THEN mrr ELSE 0 END)\n    / NULLIF(SUM(CASE WHEN is_counted_in_growth = 1 THEN mrr_last_month ELSE 0 END), 0) AS net_revenue_retention\nFROM `tabCustomer Month`\nWHERE month < DATE_FORMAT(CURDATE(), '%Y-%m-01') AND month >= DATE_FORMAT(CURDATE(), '%Y-%m-01') - INTERVAL 12 MONTH\nGROUP BY month\nORDER BY month\n",
      "type": "sql"
     }
    ],
@@ -7399,7 +7408,7 @@
    "operations": [
     {
      "data_source": "Site DB",
-     "raw_sql": "WITH latest AS (SELECT * FROM `tabBilling Month Snapshot` WHERE has_month_end_state = 1 ORDER BY month DESC LIMIT 1)\nSELECT cm.segment AS size,\n  CASE cm.segment\n    WHEN 'Small' THEN IF(l.medium_customer_from > 0, CONCAT('Under ₹', FORMAT(l.medium_customer_from, 0)), 'Every customer, until 3 plan prices are live')\n    WHEN 'Medium' THEN CONCAT('₹', FORMAT(l.medium_customer_from, 0), ' to under ₹', FORMAT(l.large_customer_from, 0))\n    ELSE CONCAT('₹', FORMAT(l.large_customer_from, 0), ' and over')\n  END AS run_rate_range,\n  COUNT(*) AS teams, SUM(cm.run_rate) AS run_rate, SUM(cm.mrr) AS mrr\nFROM `tabCustomer Month` cm JOIN latest l ON cm.month = l.month\nWHERE cm.segment IS NOT NULL AND cm.segment != ''\nGROUP BY cm.segment, run_rate_range\nORDER BY FIELD(cm.segment, 'Small', 'Medium', 'Large')\n",
+     "raw_sql": "WITH latest AS (SELECT * FROM `tabBilling Month Snapshot` WHERE has_month_end_state = 1 ORDER BY month DESC LIMIT 1)\nSELECT cm.segment AS size,\n  CASE cm.segment\n    WHEN 'Small' THEN IF(l.medium_customer_from > 0, CONCAT('Under ₹', FORMAT(l.medium_customer_from, 0)), 'Every customer, until 3 plan prices are live')\n    WHEN 'Medium' THEN CONCAT('₹', FORMAT(l.medium_customer_from, 0), ' to under ₹', FORMAT(l.large_customer_from, 0))\n    ELSE CONCAT('₹', FORMAT(l.large_customer_from, 0), ' and over')\n  END AS run_rate_range,\n  COUNT(*) AS teams, SUM(cm.run_rate) AS run_rate, SUM(cm.mrr) AS mrr\nFROM `tabCustomer Month` cm JOIN latest l ON cm.month = l.month\nWHERE cm.segment IS NOT NULL AND cm.segment != '' AND cm.run_rate > 0\nGROUP BY cm.segment, run_rate_range\nORDER BY FIELD(cm.segment, 'Small', 'Medium', 'Large')\n",
      "type": "sql"
     }
    ],
