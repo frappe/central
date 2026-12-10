@@ -133,3 +133,18 @@ class TestCustomerMonth(BillingTestCase):
 			(grower.first_paid_month, grower.month_closed_on), (getdate(OCTOBER), getdate("2026-11-10"))
 		)
 		self.assertFalse(frappe.db.exists("Customer Month", {"team": LEAVER, "month": OCTOBER}))
+
+	def test_last_month_mrr_is_recorded_again_from_its_own_invoice_until_the_freeze(self):
+		self.subscription(GROWER, "running", ("Created", 2000, "2026-09-01"))
+		invoice(GROWER, 1000, amount_paid=500, credit_applied=500)
+		# A newer invoice, not yet paid, must not change last month's MRR.
+		invoice(GROWER, 1000, status="Outstanding", period_start="2026-11-01", period_end="2026-11-30")
+
+		with patch.object(
+			customer_month, "getdate", side_effect=lambda value=None: getdate(value or "2026-11-05")
+		):
+			customer_month.record_month_money(OCTOBER)
+
+		grower = self.row(GROWER)
+		self.assertEqual((grower.run_rate, grower.mrr, grower.payer_state), (2000, 1000, _mrr.PAYING))
+		self.assertFalse(grower.month_closed_on)
