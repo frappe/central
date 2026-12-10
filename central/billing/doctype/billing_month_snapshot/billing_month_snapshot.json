@@ -271,14 +271,14 @@
    "fieldtype": "Int",
    "label": "Customers Who Pay",
    "read_only": 1,
-   "description": "Teams that own a server they pay for."
+   "description": "External teams that own a live server, not on a free trial, and whose latest invoice money paid in part. Teams: Paying also counts teams that pay only for services and no server."
   },
   {
    "fieldname": "with_payment_method",
    "fieldtype": "Int",
    "label": "With a Payment Method",
    "read_only": 1,
-   "description": "External teams with an active card or UPI mandate."
+   "description": "External teams with an active card or UPI mandate. A team can have one and still not pay, so this is not Teams: Paying, which counts teams whose latest invoice money paid in part."
   },
   {
    "fieldname": "outstanding",
@@ -619,7 +619,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-10 12:00:00.000000",
+ "modified": "2026-12-10 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Month Snapshot",
