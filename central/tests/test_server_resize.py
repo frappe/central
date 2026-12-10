@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, call, patch
 import frappe
 from frappe.tests import UnitTestCase
 
-from central.errors import AtlasConnectionError, AtlasRejected
+from central.errors import AtlasConnectionError, AtlasRejected, AtlasResourceGone
 from central.integrations.atlas import OFFLOAD_OFF_SETTINGS
 from central.integrations.servers import (
 	BURST_OFF_SETTINGS,
@@ -342,6 +342,50 @@ class TestServerResize(UnitTestCase):
 
 		self.client.resize.assert_not_called()
 		self.client.update_disk.assert_not_called()
+
+	def test_a_refused_read_is_polled_again(self):
+		"""Atlas can refuse a single read. The resize waits through it instead of stopping."""
+		refused = AtlasConnectionError("Atlas rejected Central authentication.")
+		self.client.get_vm.side_effect = [
+			self.remote("running"),
+			refused,
+			self.remote("running"),
+			refused,
+			self.remote("stopped"),
+			refused,
+			self.remote("stopped"),
+			self.remote("running"),
+		]
+
+		resize_server(self.server, SHAPE)
+
+		self.client.resize.assert_called_once_with("vm-00001", 2000, 4096, 51200)
+		self.assertEqual(
+			self.client.vm_action.call_args_list, [call("vm-00001", "stop"), call("vm-00001", "start")]
+		)
+
+	def test_reads_that_keep_failing_end_the_wait(self):
+		self.client.get_vm.side_effect = [
+			self.remote("running"),
+			*[AtlasConnectionError("Atlas rejected Central authentication.")] * 2,
+		]
+
+		with (
+			patch("central.integrations.servers.time.monotonic", side_effect=[0, 1, 302]),
+			self.assertRaises(AtlasConnectionError),
+		):
+			resize_server(self.server, SHAPE)
+
+		self.client.vm_action.assert_not_called()
+		self.client.resize.assert_not_called()
+
+	def test_a_server_that_is_gone_ends_the_wait_at_once(self):
+		self.client.get_vm.side_effect = [self.remote("running"), AtlasResourceGone("Gone.")]
+
+		with self.assertRaises(AtlasResourceGone):
+			resize_server(self.server, SHAPE)
+
+		self.assertEqual(self.client.get_vm.call_count, 2)
 
 	def test_rescue_compute_resize_fails_before_power_changes(self):
 		for selected, active in ((True, False), (True, True), (False, True)):

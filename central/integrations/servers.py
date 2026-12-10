@@ -33,6 +33,8 @@ from central.utils.units import (
 # A resize may move the VM to another host, so the wait is generous enough to cover a migration.
 POWER_WAIT_SECONDS = 15 * 60
 POWER_POLL_SECONDS = 5
+# Atlas can refuse a single read now and then, so the wait outlasts a short outage before it fails.
+POWER_READ_OUTAGE_SECONDS = 5 * 60
 # Atlas attaches or detaches a public address in seconds; a slower change shows on the next read.
 ADDRESS_WAIT_SECONDS = 30
 ADDRESS_POLL_SECONDS = 2
@@ -293,11 +295,25 @@ def convert_trial_server(server: str, start: bool) -> None:
 def wait_for_power_state(client: AtlasClient, vm_id: str, action: str, state: str) -> None:
 	"""Wait until Atlas observes the VM in `state`, sending the power action once the VM is in
 	a stable state. A `migrating` or `pending` VM is left to settle first — Atlas may be moving
-	it to another host during a resize — and is never told to change power mid-transition."""
+	it to another host during a resize — and is never told to change power mid-transition.
+	A failed read is polled again until reads have failed for `POWER_READ_OUTAGE_SECONDS`."""
 	deadline = time.monotonic() + POWER_WAIT_SECONDS
+	failing_since = None
 	acted = False
 	while True:
-		remote = client.get_vm(vm_id)
+		try:
+			remote = client.get_vm(vm_id)
+		except AtlasResourceGone:
+			raise
+		except AtlasConnectionError:
+			now = time.monotonic()
+			failing_since = now if failing_since is None else failing_since
+			if now > deadline or now - failing_since > POWER_READ_OUTAGE_SECONDS:
+				raise
+			time.sleep(POWER_POLL_SECONDS)
+			continue
+
+		failing_since = None
 		current = remote.get("current_state")
 		# A sleeping VM reports `stopped` but keeps a checkpoint and wakes on traffic. A stop
 		# ends sleep only after Metal discards the checkpoint, bringing back a coma VM's disk first.
