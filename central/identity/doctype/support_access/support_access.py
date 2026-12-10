@@ -22,9 +22,11 @@ from central.iam import (
 	is_active_team_member,
 )
 from central.integrations.helpdesk import HelpdeskClient
+from central.notification import create_notification
 
 ACCESS_LENGTH = timedelta(days=7)
 # A request nobody answers stops being answerable after this time.
+OPEN_STATUSES = ("Pending", "Accepted")
 REQUEST_LENGTH = timedelta(days=7)
 SUPPORT_ROLES = (OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE)
 ACCESS_EVENT = EventKind("support_access", "access", "server:view")
@@ -75,6 +77,18 @@ class SupportAccess(Document):
 		return access
 
 	@classmethod
+	def allow_from_console(cls, ticket: str, site: str, user: str) -> Self:
+		"""Accept access that `user` gave on the console support form when they raised `ticket`."""
+		access = cls.new_access(
+			ticket, site, "Ticket Consent", _("Allowed on the console support form."), None
+		)
+		if not access.is_approver(user):
+			frappe.throw(_("You cannot allow support to sign in to this site."), frappe.PermissionError)
+
+		access.accept(user)
+		return access
+
+	@classmethod
 	def request(cls, ticket: str, reason: str, agent: str | None) -> Self:
 		"""Ask the ticket's raiser and the team owner to allow access to the ticket's site, by email."""
 		reason = (reason or "").strip()
@@ -83,8 +97,8 @@ class SupportAccess(Document):
 
 		details = HelpdeskClient.from_settings().get_ticket(ticket)
 		site = get_ticket_site(details)
-		existing = cls.find(ticket, site)
-		if existing and existing.status in ("Pending", "Accepted") and not existing.is_expired:
+		existing = cls.find_open(site)
+		if existing:
 			return existing
 
 		access = cls.new_access(ticket, site, "Support Request", reason, agent or frappe.session.user)
@@ -101,13 +115,38 @@ class SupportAccess(Document):
 
 		access.insert_as_system()
 		access.send_request_email(approvers)
+		create_notification(
+			access.team,
+			_("Support asks to open {0}").format(site),
+			category="Server",
+			event_type="support_access_requested",
+			required_cap="server:console",
+			reference_doctype="Support Access",
+			reference_name=access.name,
+			server=access.server,
+			action_route=f"/servers/{access.server}/access",
+			template_context={"context": {"site": site, "reason": reason}, "server": access.server},
+		)
 		return access
 
 	@staticmethod
-	def find(ticket: str, site: str | None = None) -> SupportAccess | None:
-		filters = {"ticket": str(ticket)} | ({"site": site} if site else {})
-		name = frappe.db.get_value("Support Access", filters, "name", order_by="creation desc")
+	def find(ticket: str) -> SupportAccess | None:
+		name = frappe.db.get_value(
+			"Support Access", {"ticket": str(ticket)}, "name", order_by="creation desc"
+		)
 		return frappe.get_doc("Support Access", name) if name else None
+
+	@staticmethod
+	def find_open(site: str) -> SupportAccess | None:
+		"""The site's open request or access. A site has at most one, so support asks only once."""
+		name = frappe.db.get_value(
+			"Support Access",
+			{"site": site, "status": ("in", OPEN_STATUSES)},
+			"name",
+			order_by="creation desc",
+		)
+		access = frappe.get_doc("Support Access", name) if name else None
+		return access if access and not access.is_expired else None
 
 	@staticmethod
 	def new_access(ticket: str, site: str, source: str, reason: str, agent: str | None) -> SupportAccess:
@@ -199,6 +238,7 @@ class SupportAccess(Document):
 			}
 		)
 		self.insert_as_system() if self.is_new() else self.save_as_system()
+		self.end_older_access(user)
 		self.record_event("site.support_access_allowed", user)
 		self.send_confirmation_email(user)
 		self.note_on_ticket()
@@ -210,6 +250,16 @@ class SupportAccess(Document):
 		# Desk posts the whole document, so check the stored record, never the posted fields.
 		self.reload()
 		self.end_access(frappe.session.user)
+
+	def end_older_access(self, user: str) -> None:
+		"""End the site's other open access as Revoked and its open request as Expired, so the site has one."""
+		filters = {"site": self.site, "status": ("in", OPEN_STATUSES), "name": ("!=", self.name)}
+		for name in frappe.get_all("Support Access", filters=filters, pluck="name"):
+			older = frappe.get_doc("Support Access", name)
+			if older.is_active:
+				older.end_access(user)
+			else:
+				older.close("Expired", user)
 
 	def end_access(self, user: str) -> None:
 		if not self.is_active:

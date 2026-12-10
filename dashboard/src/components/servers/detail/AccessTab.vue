@@ -144,11 +144,7 @@ function changed(): void {
 		>
 			<p class="text-p-sm text-ink-red-4">{{ supportAccess.error.value }}</p>
 		</SettingsSection>
-		<SupportAccessSections
-			v-else
-			:rows="serverSupportAccess"
-			:revoke="supportAccess.revoke"
-		/>
+		<SupportAccessSections v-else :rows="serverSupportAccess" />
 
 		<WireGuardSection
 			v-if="overview.server.region_details.has_wireguard_gateway"

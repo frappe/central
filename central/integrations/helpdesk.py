@@ -83,8 +83,9 @@ class HelpdeskClient:
 		raised_by: str,
 		customer: str,
 		priority: str | None = None,
+		site: str | None = None,
 	) -> dict:
-		"""Open a ticket in the customer portal on behalf of `raised_by`.
+		"""Open a ticket in the customer portal on behalf of `raised_by`, about `site` when given.
 		→ its `name`, `subject`, `status`, `priority`, `creation` and portal `url`."""
 		doc = {
 			"doctype": "HD Ticket",
@@ -98,6 +99,8 @@ class HelpdeskClient:
 		}
 		if priority:
 			doc["priority"] = priority
+		if site:
+			doc["custom_site_name"] = site
 
 		ticket = self.call("frappe.client.insert", timeout=WRITE_TIMEOUT, doc=doc)
 

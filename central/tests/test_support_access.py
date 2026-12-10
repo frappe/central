@@ -11,10 +11,10 @@ from central.api.identity import my_teams
 from central.api.models.teams import TeamSupportAccess
 from central.api.support import (
 	answer_site_access,
+	answer_support_access,
 	list_support_access,
 	record_site_access_consent,
 	request_site_access,
-	revoke_support_access,
 )
 from central.iam import can, clear_grants_cache
 from central.identity.doctype.support_access.support_access import (
@@ -24,6 +24,7 @@ from central.identity.doctype.support_access.support_access import (
 )
 from central.identity.doctype.support_session.support_session import SupportSession
 from central.integrations.helpdesk import HelpdeskClient, HelpdeskRequestFailed, HelpdeskUnavailable
+from central.notification import list_notifications
 from central.tests.test_iam import ensure_user
 from central.tests.test_support_operator import ensure_support_operator
 from central.tests.utils import (
@@ -154,6 +155,51 @@ class TestSupportAccess(IntegrationTestCase):
 		frappe.set_user("Guest")
 		self.assertEqual(answer_site_access(access.name, email, signature, "revoke")["status"], "Revoked")
 		self.assertTrue(self._activity("site.support_access_revoked"))
+
+	def test_a_request_shows_in_the_console_for_who_may_allow_it(self):
+		self.ticket_fields = self._ticket(self.viewer)
+		frappe.set_user(self.support)
+		access = request_site_access(self.ticket, "Check the error log")["name"]
+
+		notification = frappe.get_doc("Team Notification", {"reference_name": access})
+		self.assertEqual(
+			(notification.event_type, notification.required_cap, notification.action_route),
+			("support_access_requested", "server:console", f"/servers/{self.site.server}/access"),
+		)
+		self.assertEqual(
+			[item["name"] for item in list_notifications(self.team.name, user=self.owner)["items"]],
+			[notification.name],
+		)
+		self.assertEqual(list_notifications(self.team.name, user=self.viewer)["items"], [])
+
+		frappe.set_user(self.owner)
+		rows = list_support_access(self.team.name)
+		self.assertEqual(
+			[(row["name"], row["status"], row["can_answer"]) for row in rows], [(access, "Pending", True)]
+		)
+		assert_matches_model(self, rows[0], TeamSupportAccess)
+		frappe.set_user(self.viewer)
+		with self.assertRaises(frappe.PermissionError):
+			answer_support_access(access, "accept")
+
+		frappe.set_user(self.owner)
+		answer_support_access(access, "accept")
+		self.assertEqual(frappe.db.get_value("Support Access", access, "status"), "Accepted")
+
+	def test_a_site_has_one_open_request_or_access(self):
+		self.ticket_fields = self._ticket(self.viewer)
+		frappe.set_user(self.support)
+		request = request_site_access(self.ticket, "Check the error log")["name"]
+		self.assertEqual(request_site_access("HD-OTHER", "Check the error log")["name"], request)
+		self.assertEqual(self.sendmail.call_count, 1)
+
+		frappe.set_user("Administrator")
+		first = SupportAccess.allow_from_console("HD-OTHER", self.site.name, self.owner)
+		self.assertEqual(frappe.db.get_value("Support Access", request, "status"), "Expired")
+		second = SupportAccess.allow_from_console("HD-THIRD", self.site.name, self.owner)
+		self.assertEqual(frappe.db.get_value("Support Access", first.name, "status"), "Revoked")
+		self.assertTrue(self._activity("site.support_access_revoked"))
+		self.assertEqual(SupportAccess.find_open(self.site.name).name, second.name)
 
 	def test_the_page_opens_only_from_a_signed_link(self):
 		from central.www import support_access as page
@@ -393,12 +439,12 @@ class TestSupportAccess(IntegrationTestCase):
 
 		frappe.set_user(self.owner)
 		rows = list_support_access(self.team.name)
-		self.assertEqual([(row["name"], row["can_revoke"]) for row in rows], [(access, True)])
+		self.assertEqual([(row["name"], row["can_answer"]) for row in rows], [(access, True)])
 		assert_matches_model(self, rows[0], TeamSupportAccess)
 		self.assertNotIn(other, [row["name"] for row in rows])
 
 		frappe.set_user(self.viewer)
-		self.assertEqual([row["can_revoke"] for row in list_support_access(self.team.name)], [False])
+		self.assertEqual([row["can_answer"] for row in list_support_access(self.team.name)], [False])
 
 		frappe.set_user(self.outsider)
 		with self.assertRaises(frappe.PermissionError):
@@ -439,18 +485,18 @@ class TestSupportAccess(IntegrationTestCase):
 
 		frappe.set_user(self.outsider)
 		with self.assertRaises(frappe.PermissionError):
-			revoke_support_access(access)
+			answer_support_access(access, "revoke")
 		frappe.set_user(self.viewer)
 		with self.assertRaisesRegex(frappe.PermissionError, "cannot end access"):
-			revoke_support_access(access)
+			answer_support_access(access, "revoke")
 		self.assertEqual(frappe.db.get_value("Support Access", access, "status"), "Accepted")
 
 		frappe.set_user(self.owner)
-		revoke_support_access(access)
+		answer_support_access(access, "revoke")
 		self.assertEqual(frappe.db.get_value("Support Access", access, "status"), "Revoked")
 		self.assertTrue(self._activity("site.support_access_revoked"))
 		with self.assertRaises(frappe.ValidationError):
-			revoke_support_access(access)
+			answer_support_access(access, "revoke")
 
 	def _other_team_access(self) -> str:
 		team = frappe.get_doc(
