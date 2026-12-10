@@ -3,9 +3,12 @@
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import add_days, add_months, flt, get_first_day, getdate, now_datetime
+from frappe.utils import add_days, add_months, flt, get_datetime, get_first_day, getdate, now_datetime
 
-from central.billing.doctype.billing_month_snapshot.billing_month_snapshot import FREEZE_DAY
+from central.billing.doctype.billing_month_snapshot.billing_month_snapshot import (
+	FREEZE_DAY,
+	set_mrr_from_customer_months,
+)
 from central.billing.platform.jobs import each_isolated
 from central.billing.report._customer_growth import (
 	MonthMovement,
@@ -37,7 +40,7 @@ def on_doctype_update():
 
 
 def record_customer_months() -> None:
-	"""Daily job: record this month's MRR movement, then last month's money until it freezes."""
+	"""Daily job: record this month's MRR movement, then last month's money and MRR until they freeze."""
 	this_month = get_first_day(getdate())
 	work = {this_month: record_month_state, add_months(this_month, -1): record_month_money}
 	each_isolated(DOCTYPE, DOCTYPE, list(work), lambda month: work[month](month))
@@ -59,10 +62,15 @@ def record_month_state(month, at=None) -> None:
 
 
 def record_month_money(month) -> None:
-	"""Write what each team was billed and paid for `month`. It freezes on the 10th of the next month."""
+	"""Write what each team was billed and paid for `month`, and its MRR from its own invoices.
+	Both freeze on the 10th of the next month."""
 	start = get_first_day(month)
 	if frappe.db.exists(DOCTYPE, {"month": start, "month_closed_on": ["is", "set"]}):
 		return
+
+	# The month's invoice is made after it ends and is paid later, so its payer states change until the freeze.
+	record_month_state(start, at=get_datetime(add_months(start, 1)))
+	set_mrr_from_customer_months(start)
 
 	values = {"has_month_figures": 1}
 	if getdate() >= add_days(add_months(start, 1), FREEZE_DAY - 1):

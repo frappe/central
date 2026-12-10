@@ -10,7 +10,7 @@ from central.billing.report import _month_figures as figures
 from central.billing.report._customer_growth import size_limits
 from central.billing.report._economics import BilledMonth
 from central.billing.report._inventory import FREE_CREDITS, INTERNAL, PAID, TRIAL, Inventory
-from central.billing.report._mrr import mrr_now, run_rates_at
+from central.billing.report._mrr import mrr_now, payer_split, run_rates_at
 from central.billing.revenue.tax import internal_teams
 
 DOCTYPE = "Billing Month Snapshot"
@@ -115,6 +115,19 @@ def record_month_figures(month) -> None:
 	if getdate() >= add_days(add_months(billed.start, 1), FREEZE_DAY - 1):
 		values["month_closed_on"] = getdate()
 	_save(snapshot, values)
+
+
+def set_mrr_from_customer_months(month) -> None:
+	"""A closed month's snapshot takes its MRR and payer split from its Customer Month rows."""
+	if not frappe.db.exists(DOCTYPE, {"month": month, "has_month_end_state": 1}):
+		return
+	rows = frappe.get_all(
+		"Customer Month",
+		filters={"month": month, "run_rate": [">", 0]},
+		fields=["run_rate", "mrr", "payer_state"],
+		as_list=True,
+	)
+	frappe.db.set_value(DOCTYPE, str(month), payer_split(rows), update_modified=False)
 
 
 def _bare_metal_users(by_funding: dict) -> dict:
