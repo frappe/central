@@ -7,14 +7,14 @@ This page lists every billing report and Insights dashboard, and the question ea
 ## Where to find them
 
 - Desk: the Billing sidebar has one section for each screen below. Each section starts with its dashboard, then the reports it opens. Open a report at `/desk/query-report/<Report Name>`. All reports need the System Manager role.
-- Insights: the sidebar opens the dashboards of each screen. Billing Health, Billing Day, Cloud Overview and First Payment are not in the sidebar. Billing Ops and Business Summary replace them, and they stay in Insights for now. The app ships them in `central/billing/insights_workbook/billing/billing.json`, and `bench migrate` installs them. Each dashboard has a Detail line that links the reports behind its tiles.
+- Insights: the billing workspace and sidebar open the four [dashboards](#dashboards): Business, Customers and marketing, Collections and Capacity. The app ships them in `central/billing/insights_workbook/billing/billing.json`, and `bench migrate` installs them.
 
 ## Rules every report follows
 
 - Money is shown per currency. A report never adds INR and USD in one column, total or card.
 - Bare metal cost is in INR. USD revenue counts toward a margin at the rate the rate API gave for its month, kept in Monthly Exchange Rate. The monthly billing run keeps the closed month's rate. A month with no kept rate uses the nearest earlier month, or the earliest kept month. Billing Settings > Reports > USD to INR Rate for Reports overrides it when it is above 0, and a report filter can give another rate. With no rate at all, USD revenue is left out.
 - A month filter reads one billed month. Empty reads the last closed month.
-- Business Summary and Billing Ops show money in INR. USD counts at the rate in Billing Settings > Reports > USD to INR Rate for Reports, or at the month's rate from the rate API when that is 0.
+- The dashboards show money in INR. USD counts at the rate in Billing Settings > Reports > USD to INR Rate for Reports, or at the month's rate from the rate API when that is 0.
 - Free credit is credit with `paid_in` off: welcome, beta and other promotional grants. Free credit that an invoice spent is `credit_applied` less `advance_applied`. A wallet spends credit that expires first, and only free credit expires, so the part of a balance up to the credit the team bought is bought credit and the rest is free credit.
 
 ## Data the reports need
@@ -32,49 +32,42 @@ Used CPU, memory, disk and bandwidth come from the region's telemetry. Only serv
 
 ## Dashboards
 
-There are two home dashboards, one for each reader. Customers & Growth is the leadership deep dive on customers. Each section title starts with its time window and opens the dashboard or report behind it. A click on a tile shows the rows behind its number.
-
-| Window | Meaning |
-|---|---|
-| Now | The state when you open the dashboard. A monthly figure, such as MRR or the run rate, is read from the servers and subscriptions that run now. See [MRR and run rate](#mrr-and-run-rate). |
-| Last closed month | The invoices of the last calendar month that ended. Before the billing run on the 1st completes, it shows what the run has done so far. |
-| Trend · 12 closed months | One point for each of the last 12 calendar months that ended. |
-
-Business Summary reads its tiles from [Billing Month Snapshot](#monthly-snapshot), so a tile is up to one day old. Each tile shows its change from the month before, and a line of the last months. A month without snapshot figures shows no change. Billing Ops tiles read live data.
-
-Each home starts with a **Status** table. It rates some figures OK, Watch or Act, with Act and Watch first. Set the levels in Billing Settings > Reports > Figure Status Levels. A figure with no levels, or with no value yet, shows No status.
-
-| Figure | Window | Home | First levels (Watch, Act) |
-|---|---|---|---|
-| Profit or Loss per Month | Now | Business Summary | below 0, below -2,00,000 |
-| Free Credit Expiring in 30 Days (Share) | Now | Business Summary | 50% or more, 80% or more |
-| Payment Success | Last closed month | both | below 95%, below 85% |
-| Failed Invoices | Last closed month | Billing Ops | 1 or more, 3 or more |
-| Overdue Invoices | Now | Billing Ops | 1 or more, 5 or more |
-| Stuck Webhooks | Now | Billing Ops | 1 or more, 5 or more |
+There are four billing dashboards in Insights. Each section asks one question, and each tile's info icon says what it counts, what good looks like and what to do. A table can be downloaded.
 
 | Dashboard | Use it to |
 |---|---|
-| Business Summary | Leadership home. Status, then last closed month: billed, cash collected, what free credit paid, what our own teams used, and customers who paid. Last closed month: new customers, churned customers and net revenue retention. Now: MRR, profit or loss per month, bare metal and idle bare metal per month, customers who pay, teams with a payment method, and free credit left, free credit that expires in 30 days and bought credit left. |
-| Billing Ops | Billing operations home. Status, then next run: from the dry run of 05:00 today, the teams that are ready, will fail or are held, and what the run will charge in INR and USD. See [Next run preview](#next-run-preview). Last closed month: the billing run, with invoiced, waiting and failed invoices, invoices held for billing details, and failed payments. Now: money still to collect, overdue invoices, past due subscriptions, stuck webhooks, accounting sync failures and invoices on hold. |
-| Customers & Growth | See where MRR growth comes from. Last closed month: customers who paid, new customers, churned customers and net revenue retention. Trend of the last 12 closed months: the MRR bridge (new customers, expansion, contraction, churn), new servers against upgrades, churn by reason, MRR by segment, and the share of MRR each cohort keeps. It reads [Customer Month](#customer-month). |
-| Cloud Overview | See the whole business on one page: MRR, revenue, gross profit, growth, customers who pay, servers that pay nothing, machines, capacity used and idle cost. |
-| Billing Health | See the state of billing: run rate, money still to collect, payment success, failed and stuck payments, stuck webhooks, accounting sync failures, held invoices and past due subscriptions. |
-| Billing Day | Watch the monthly run for the month that just closed. The top section explains the invoice count: teams by month end, active subscriptions, teams with a subscription, and each team counted once as Invoiced, Waiting, Needs Action, Waived (Internal), Below Minimum, Nothing to Bill or No Subscription. Below it: invoices drafted and settled, how each settled, failed invoices, stall signal, run time, time to sync, and run history. |
-| P&L | See revenue, bare metal cost, gross profit and margin by month, growth, a 6-month forecast, money against credit, and refunds and disputes. |
-| Unit Economics | See bare metal cost against what servers earn, by region, with a drill-down per machine and per team. |
-| Bare Metal Yield | See what the sellable bare metal could earn at the rate card, what it earns, and how much is not earned because of unsold capacity, servers used free and discounts, and what servers that pay nothing cost in bare metal. |
-| Bare Metal Utilisation | See, per machine, what each machine has, what is allocated and what is used, for vCPU, memory and disk, and how that changed over the last 90 days. It reads [Metal Server Day](#metal-server-day). |
-| First Payment | See how many teams try to pay for the first time, how many fail, why they fail, how many recover and how, and which teams are lost. It also shows how invoice payment retries succeed. See [How the first payment is tracked](#how-the-first-payment-is-tracked). |
+| Business | Check the pulse. Status; are we growing (MRR, growth, net revenue retention, revenue this year, the MRR bridge, a 6-month forecast, run rate and MRR by who pays); are we making money (gross profit and margin, cash collected, refunds, how each month's invoices were paid); money in and out (advance received and held, refunds, card disputes); what we give away (our own teams' waived invoices and bare metal, free credit used); where the revenue comes from (customer sizes, run rate by size, new servers against upgrades). |
+| Customers and marketing | Feed marketing and find trends. Where customers come from (sign-ups, trials and first payments by month, sign-ups by UTM source, trials and conversion by product); are trials becoming customers (days from sign-up to first payment, the trial day of first payment, the trial funnel and why trials are lost); what customers buy (best-selling plans); do new customers pay; how long customers stay (churn by reason, cohorts, lifetime value). |
+| Collections | Run billing. Status; before the next run (what it will charge and what it will not collect, and why); the run (invoiced, paid, unpaid, failed); money owed (by age, and the teams that owe the most). |
+| Capacity | See whether the machines earn their cost. Yield, profit or loss, the bare metal bill against MRR and run rate by month, how full each machine is, and who uses the bare metal by month. |
 
-## Billing Ops
+| Window | Meaning |
+|---|---|
+| Now | The state when you open the dashboard, or as of last night for a figure the daily [snapshot](#monthly-snapshot) records. |
+| Last month | The last calendar month that ended. Before the billing run on the 1st completes, it shows what the run has done so far. |
+| By month | One point for each month the snapshot or the Customer Month job recorded. |
 
-These reports open from Billing Ops.
+Business and Collections start with a **Status** table. It rates some figures OK, Watch or Act, with Act and Watch first. **Level** shows the limit the figure crossed, and **What to do** names the next step and the report to open. Set the levels in Billing Settings > Reports > Figure Status Levels. A figure with no levels, or with no value yet, shows No status.
+
+| Figure | Window | Dashboard | First levels (Watch, Act) | What to do |
+|---|---|---|---|---|
+| Profit or Loss per Month | Now | Business | below 0, below -2,00,000 | Get unpaid teams to pay, and free idle machines. |
+| Free Credit Expiring in 30 Days (Share) | Last night | Business | 50% or more, 80% or more | Contact the teams before their free credit ends. |
+| Payment Success | Last 30 days | both | below 95%, below 85% | Check the decline reasons in Failed Payments. |
+| Failed Invoices | Last closed month | Collections | 1 or more, 3 or more | Fix each reason in Billing Run Coverage. |
+| Overdue Invoices | Now | Collections | 1 or more, 5 or more | Follow up on the largest in AR Collections Aging. |
+| Stuck Webhooks | Now | Collections | 1 or more, 5 or more | Retry the Failed events in Webhook Event. |
+
+On Customers and marketing, a first payment is money the team paid: a captured card or UPI payment, or a wallet top-up. Welcome credit does not count. A trial that Converted moved its site to a plan; the team may not have paid money yet. A sign-up whose first page had no `utm_source` shows as Not tracked.
+
+## Collections reports
+
+These reports open from Collections.
 
 | Report | Question it answers |
 |---|---|
 | Next Run Preview | What will the next billing run do with the bill of each team, from the dry run of 05:00 today? See [Next run preview](#next-run-preview). |
-| Billing Run Coverage | Why does a month have fewer invoices than teams? Each team that existed by month end gets one result with its reason: Invoiced, Waiting, Needs Action, Waived (Internal), Below Minimum, Nothing to Bill or No Subscription. The results add up to the team count. With no Month filter, the report shows the month that just closed, the same month as the Billing Day dashboard. |
+| Billing Run Coverage | Why does a month have fewer invoices than teams? Each team that existed by month end gets one result with its reason: Invoiced, Waiting, Needs Action, Waived (Internal), Below Minimum, Nothing to Bill or No Subscription. The results add up to the team count. With no Month filter, the report shows the month that just closed, the same month as the run on Collections. |
 | Billing Activity | What happened to one team across profile, subscription, customer sync, invoice and payment steps, and which step failed? |
 | Invoice Register | Which invoices were raised, for whom, for how much, and in which status? |
 | Billing Lookup | Can this team pay, how, what does it owe and cost a month, which methods failed and why, and what changed last? Cards show the profile, collection mode, the method charged first, the monthly cost, the amount owed and held, and the wallet. The Show filter lists billing events (with what happened to any money), subscriptions with their monthly cost and a total, subscription changes marked as upgrade or downgrade, payment methods, or open invoices. Open it from **Billing Summary** on the Team form. Operators only. |
@@ -85,16 +78,16 @@ These reports open from Billing Ops.
 | Payment Method Mix | Which payment methods do teams use, in which state, and how many need authorisation again? |
 | Gateway Payment Success Ratio | What share of attempts succeed on each gateway, month by month? |
 | Refunds Report | Which refunds were made, to where, and for how much? |
-| Credit Book | How much credit does each wallet hold now, how much of it the team bought, how much is free, and how much free credit expires in 30 and 60 days? Internal teams are left out unless you select **Include internal teams**. The split uses the rule for free credit above, so its totals match Business Summary. |
+| Credit Book | How much credit does each wallet hold now, how much of it the team bought, how much is free, and how much free credit expires in 30 and 60 days? Internal teams are left out unless you select **Include internal teams**. The split uses the rule for free credit above, so its totals match the Business dashboard. |
 | Credit Wallet Movements | What went in and out of each wallet, and why? |
 | Monthly Usage vs Invoiced | Did every metered unit reach an invoice? |
 | Billing Projection | What is a group of teams about to be billed, from the latest projection batch? |
 | Billing Invariant Violations | Which billing rules are broken now? This covers money invariants and readiness checks. Use the Summary view for a count per check. |
 | Webhook Lag | How late do gateway webhooks reach us, how long do we take to process them, and how many failed or were sent again? |
 
-## Revenue & Margin
+## Revenue reports
 
-Revenue is the pre-tax amount of the Billable invoices of external teams. Cancelled and Waived invoices and the invoices of internal teams are not revenue. MRR and YTD Revenue, Services Revenue and Revenue by Region use this rule. Select **Include internal and waived** to add the waived and internal amounts back. The profitability reports, the P&L and Cloud Overview dashboards, and the Invoiced vs collected charts on Billing Health use the same rule. To see what internal teams used, open Internal Usage and Waivers.
+Revenue is the pre-tax amount of the Billable invoices of external teams. Cancelled and Waived invoices and the invoices of internal teams are not revenue. MRR and YTD Revenue, Services Revenue and Revenue by Region use this rule. Select **Include internal and waived** to add the waived and internal amounts back. The profitability reports and the Business and Collections dashboards use the same rule, except that the dashboards also take out what free credit paid. To see what internal teams used, open Internal Usage and Waivers.
 
 | Report | Question it answers |
 |---|---|
@@ -105,9 +98,9 @@ Revenue is the pre-tax amount of the Billable invoices of external teams. Cancel
 | Plan Performance | Which plans are best? Servers, customers, MRR, bare metal cost, margin and CPU used per plan, and revenue per unit of the resource the fleet runs out of first. |
 | Metered Add-ons | What does each metered add-on include, and what does it charge above that, per currency? |
 
-## Customers & Growth
+## Customer reports
 
-These reports open from Customers & Growth and Business Summary.
+These reports open from Customers and marketing and Business.
 
 | Report | Question it answers |
 |---|---|
@@ -120,7 +113,7 @@ These reports open from Customers & Growth and Business Summary.
 
 ### How the first payment is tracked
 
-A team tries to pay when it adds a card or mandate, orders credit, or pays an invoice. The First Payment dashboard groups each team by its first try month and puts it in one outcome:
+A team tries to pay when it adds a card or mandate, orders credit, or pays an invoice. Do new customers pay? on Customers and marketing groups each team by its first try month and puts it in one outcome:
 
 | Outcome | Rule |
 |---|---|
@@ -142,11 +135,11 @@ A failure is any of these:
 
 A payment is money the customer paid: an invoice paid by the gateway or by paid-in credit, or a credit top-up. Welcome credit does not count. An invoice payment is dated by the invoice's `paid_at`. A setup that the customer leaves is kept as a Cancelled Payment Method with the reason "setup abandoned".
 
-A month is final 30 days after it ends. Every failure keeps the gateway's failure code and, where the bank gives one, its decline code. Use **Payment methods that failed** and **Declined top-ups** in the dashboard's Detail line to open the records.
+A month is final 30 days after it ends. Every failure keeps the gateway's failure code and, where the bank gives one, its decline code. Open the Failed Payments report for the records.
 
-## Capacity & Unit Economics
+## Capacity reports
 
-These reports open from Unit Economics and Bare Metal Yield.
+These reports open from Capacity.
 
 | Report | Question it answers |
 |---|---|
@@ -229,7 +222,7 @@ The first migrate writes the month figures of every closed month that has invoic
 
 ## Customer month
 
-Customer Month keeps one row per external team per month: how its MRR and run rate moved and what it paid. Customers & Growth and the Customer Growth and Customer Lifetime reports read it. The same 23:45 IST job writes it.
+Customer Month keeps one row per external team per month: how its MRR and run rate moved and what it paid. Customers and marketing, Business and the Customer Growth and Customer Lifetime reports read it. The same 23:45 IST job writes it.
 
 | Fields | Meaning | When the job writes them |
 |---|---|---|
@@ -293,7 +286,7 @@ The text is Markdown and has these sections:
 | Credit | Free and bought credit left at the end of the month. |
 | Next run | The outcomes of the latest [next run preview](#next-run-preview), in each currency. |
 
-Money is in INR. USD counts at the rate of the month, the same as Business Summary. Before the 10th of the next month the dialog shows that the figures can change. From the 10th the month is frozen, and every section but Next run gives the same text each time.
+Money is in INR. USD counts at the rate of the month, the same as the dashboards. Before the 10th of the next month the dialog shows that the figures can change. From the 10th the month is frozen, and every section but Next run gives the same text each time.
 
 ## Metal Server Day
 
