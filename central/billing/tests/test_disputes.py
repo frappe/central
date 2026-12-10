@@ -172,6 +172,9 @@ class TestDisputeWebhook(CorrectionsTestCase):
 		self.assertEqual(frappe.db.get_value("Invoice", inv, "status"), "Paid")
 		self.assertTrue(any("dp_1 opened" in c for c in self._comments(inv)))
 
+		self._event("charge.dispute.created")  # the gateway sends it again: still open
+		self.assertIsNone(frappe.db.get_value("Payment Dispute", {"invoice": inv}, "closed_at"))
+
 	def test_a_dispute_keeps_one_record_at_its_latest_status(self):
 		inv = self._paid_invoice()
 		self._event("charge.dispute.created")

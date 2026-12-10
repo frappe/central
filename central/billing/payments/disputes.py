@@ -96,7 +96,7 @@ def record_dispute(dispute: dict, attempt, at=None) -> None:
 		return
 
 	record = frappe.get_doc(DOCTYPE, name)
-	if record.status != "Open":
+	if record.status != "Open" or status == record.status:
 		return
 	transition(
 		record, status, reason=dispute["reason"], correlation=attempt.invoice, amount=dispute["amount"]
