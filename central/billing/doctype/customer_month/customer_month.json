@@ -16,10 +16,13 @@
   "segment",
   "first_paid_month",
   "is_counted_in_growth",
+  "payer_state",
   "section_mrr",
   "mrr",
   "mrr_last_month",
   "subscriptions",
+  "run_rate",
+  "run_rate_last_month",
   "column_break_mrr",
   "new_server_mrr",
   "removed_server_mrr",
@@ -77,27 +80,27 @@
    "read_only": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "How the MRR moved in the month. Reactivated is a team that had MRR in an earlier month, then none, then MRR again."
+   "description": "How the MRR moved in the month. New is the first month a team pays with money. Reactivated is a team that paid in an earlier month, then did not, then paid again."
   },
   {
    "fieldname": "churn_reason",
    "fieldtype": "Select",
    "label": "Churn Reason",
-   "options": "\nNon-payment\nCancelled\nPaused",
+   "options": "\nNon-payment\nFree Credit\nCancelled\nPaused",
    "read_only": 1,
    "in_standard_filter": 1,
    "depends_on": "eval:doc.movement=='Churned'",
-   "description": "Non-payment when we suspended the team in the month. Paused when every server that billed is paused. Else Cancelled."
+   "description": "Non-payment when we suspended the team in the month, or its latest invoice is unpaid. Free Credit when its servers still run and free credit paid the invoice. Paused when every server that billed is paused. Else Cancelled."
   },
   {
    "fieldname": "segment",
    "fieldtype": "Select",
-   "label": "Segment",
+   "label": "Customer Size",
    "options": "\nSmall\nMedium\nLarge",
    "read_only": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "The size of the team by MRR, from the levels in Billing Settings. A churned team keeps the segment of its MRR last month."
+   "description": "The size of the team by run rate, from the plan prices customers buy. A churned team keeps the size of its run rate last month."
   },
   {
    "fieldname": "first_paid_month",
@@ -114,10 +117,20 @@
    "description": "Set when the MRR at either end of the month reaches the minimum in Billing Settings. Growth percentages count only these teams."
   },
   {
+   "fieldname": "payer_state",
+   "fieldtype": "Select",
+   "label": "Payer State",
+   "options": "\nPaying\nOwing\nNot Charged Yet\nFree Credit Only",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "How the team pays at the end of the month. Paying: money paid part of its latest invoice. Owing: that invoice is issued and unpaid. Not Charged Yet: it has a payment method or bought credit, and money has not paid an invoice. Free Credit Only: none of these."
+  },
+  {
    "fieldname": "section_mrr",
    "fieldtype": "Section Break",
    "label": "MRR",
-   "description": "What the team's subscriptions bill a month, in INR. Written every day, so the last write of the month is its end."
+   "description": "MRR is what the team pays a month in money: its run rate times the share of its latest invoice that money paid. Free credit counts as a discount. Written every day, so the last write of the month is its end."
   },
   {
    "fieldname": "mrr",
@@ -125,7 +138,7 @@
    "label": "MRR",
    "options": "currency",
    "read_only": 1,
-   "description": "At the end of the month, or now for the open month.",
+   "description": "At the end of the month, or now for the open month. 0 when free credit paid the latest invoice, or it is unpaid.",
    "in_list_view": 1
   },
   {
@@ -144,6 +157,22 @@
    "description": "Open subscriptions at the end of the month, free ones included."
   },
   {
+   "fieldname": "run_rate",
+   "fieldtype": "Currency",
+   "label": "Run Rate",
+   "options": "currency",
+   "read_only": 1,
+   "description": "What the team's open subscriptions bill a month at list price, paid or not."
+  },
+  {
+   "fieldname": "run_rate_last_month",
+   "fieldtype": "Currency",
+   "label": "Run Rate Last Month",
+   "options": "currency",
+   "read_only": 1,
+   "description": "At the end of the month before."
+  },
+  {
    "fieldname": "column_break_mrr",
    "fieldtype": "Column Break"
   },
@@ -153,7 +182,7 @@
    "label": "From New Servers",
    "options": "currency",
    "read_only": 1,
-   "description": "MRR of subscriptions that opened in the month."
+   "description": "Run rate of subscriptions that opened in the month, paid or not."
   },
   {
    "fieldname": "removed_server_mrr",
@@ -161,7 +190,7 @@
    "label": "From Removed Servers",
    "options": "currency",
    "read_only": 1,
-   "description": "MRR lost to subscriptions that closed in the month, paused ones included."
+   "description": "Run rate lost to subscriptions that closed in the month, paused ones included."
   },
   {
    "fieldname": "upgrade_mrr",
@@ -169,7 +198,7 @@
    "label": "From Upgrades",
    "options": "currency",
    "read_only": 1,
-   "description": "MRR gained by subscriptions that moved to a higher price."
+   "description": "Run rate gained by subscriptions that moved to a higher price."
   },
   {
    "fieldname": "downgrade_mrr",
@@ -177,7 +206,7 @@
    "label": "From Downgrades",
    "options": "currency",
    "read_only": 1,
-   "description": "MRR lost by subscriptions that moved to a lower price."
+   "description": "Run rate lost by subscriptions that moved to a lower price."
   },
   {
    "fieldname": "section_money",
@@ -257,7 +286,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-30 12:00:00.000000",
+ "modified": "2026-12-10 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Customer Month",

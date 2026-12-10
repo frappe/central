@@ -115,23 +115,21 @@ class TestHelpdeskCustomerSync(SupportTestCase):
 		capabilities = frappe.get_all("Role Capability", {"parent": role}, pluck="capability")
 		self.assertEqual(sorted(capabilities), ["server:view", "support:view"])
 
-	def test_the_patches_queue_one_sync_per_team(self):
-		from central.patches.v0_0 import sync_helpdesk_customer_titles, sync_helpdesk_customers
+	def test_the_patch_queues_one_sync_per_team(self):
+		from central.patches.v0_0.sync_helpdesk_customers import execute
 
 		self.enterContext(patch("central.support.is_helpdesk_configured", return_value=True))
-		for module in (sync_helpdesk_customers, sync_helpdesk_customer_titles):
-			with self.subTest(patch=module.__name__), patch("frappe.enqueue") as enqueue:
-				module.execute()
+		with patch("frappe.enqueue") as enqueue:
+			execute()
 
-				synced = [
-					call.kwargs["team"]
-					for call in enqueue.call_args_list
-					if call.args[0] == "central.support.sync_helpdesk_customer"
-				]
-				self.assertIn(self.team, synced)
-				self.assertIn(self.other_team, synced)
-				if module is sync_helpdesk_customers:
-					self.assertEqual(enqueue.call_args.args[0], "central.support.assign_marked_tickets")
+		synced = [
+			call.kwargs["team"]
+			for call in enqueue.call_args_list
+			if call.args[0] == "central.support.sync_helpdesk_customer"
+		]
+		self.assertIn(self.team, synced)
+		self.assertIn(self.other_team, synced)
+		self.assertEqual(enqueue.call_args.args[0], "central.support.assign_marked_tickets")
 
 	def test_assign_marked_tickets_keeps_going_when_one_team_fails(self):
 		self.enterContext(patch("central.support.is_helpdesk_configured", return_value=True))

@@ -123,7 +123,6 @@ central.patches.v0_0.grant_support_view_to_custom_roles
 # A Team is a Helpdesk customer now, so every team and its earlier tickets need their customer.
 central.patches.v0_0.sync_helpdesk_customers
 # A Helpdesk customer link shows the team name, so every existing customer needs its title.
-central.patches.v0_0.sync_helpdesk_customer_titles
 # Price object storage per GB-month: replace each rate of 0, keep a rate above 0, add a no-region rate where none exists.
 central.patches.v0_0.set_object_storage_rates
 # Move the accounting connection from the site config to Billing Settings, and start it Off.
@@ -168,3 +167,9 @@ central.patches.v0_0.seed_own_naming_series
 central.patches.v0_0.remove_bucket_secrets
 # Mandate setups whose ₹1 authorisation Razorpay refused to refund get its payment id back, so the hourly job refunds it.
 central.patches.v0_0.record_unrefunded_mandate_authorisations
+# MRR now counts money only: rewrite every Customer Month and the snapshots' MRR under that rule.
+central.patches.v0_0.recompute_mrr_as_money_paid
+# Card disputes get their own record: fill it from the dispute webhooks already received.
+central.patches.v0_0.record_payment_disputes
+# Month snapshots record money in and out, waived use by our own teams, and customer size limits.
+central.patches.v0_0.fill_month_snapshot_money_and_sizes

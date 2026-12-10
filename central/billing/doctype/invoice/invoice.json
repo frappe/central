@@ -420,12 +420,17 @@
    "link_fieldname": "invoice"
   },
   {
+   "group": "Payments",
+   "link_doctype": "Payment Dispute",
+   "link_fieldname": "invoice"
+  },
+  {
    "group": "Adjustments",
    "link_doctype": "Refund",
    "link_fieldname": "invoice"
   }
  ],
- "modified": "2026-11-25 15:00:00.000000",
+ "modified": "2026-12-10 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Invoice",
