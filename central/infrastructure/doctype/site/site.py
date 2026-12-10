@@ -195,7 +195,9 @@ class Site(Document):
 			self.db_set("claimed_at", frappe.utils.now_datetime())
 			# db_set writes no Version, and the activity feed reads Versions.
 			self.save_version()
-			capture_trial_event("trial_claimed", self.team, self.product, user=frappe.session.user)
+			capture_trial_event(
+				"trial_claimed", self.team, self.product, user=frappe.session.user, site=self.name
+			)
 
 		self.enqueue_subdomain_rename()
 
@@ -227,6 +229,7 @@ class Site(Document):
 			"trial_ready",
 			self.team,
 			self.product,
+			site=self.name,
 			seconds_to_ready=(self.ready_at - requested_at).total_seconds() if requested_at else None,
 		)
 

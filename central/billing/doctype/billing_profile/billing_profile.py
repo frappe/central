@@ -234,10 +234,8 @@ class BillingProfile(Document):
 
 	def after_insert(self):
 		from central.billing.states import record_event
-		from central.signups.funnel import capture_team_event
 
 		record_event(self, "Billing Profile Created")
-		capture_team_event("billing_details_saved", self.team, country=self.country)
 
 	def on_update(self):
 		self.apply_internal_flag_change()
@@ -248,6 +246,20 @@ class BillingProfile(Document):
 		self.enqueue_profile_sync()
 		self.apply_tier_change()
 		notify_payment_date_changed(self)
+		self.capture_details_saved()
+
+	def capture_details_saved(self):
+		"""Send the billing details step to the signup funnel once, when the customer first fills in
+		what signup leaves out. A staging trial gets placeholder details, so it sends nothing."""
+		from central.signups.funnel import capture_team_event
+
+		if get_missing_fields_of(self) or not get_missing_fields_of(self.get_doc_before_save()):
+			return
+		if frappe.db.get_value("Team", self.team, "is_staging_trial"):
+			return
+		capture_team_event(
+			"billing_details_saved", self.team, country=self.country, has_gstin=bool(self.gstin)
+		)
 
 	def validate_payment_day(self):
 		if not 1 <= frappe.utils.cint(self.payment_day) <= LAST_PAYMENT_DAY:

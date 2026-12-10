@@ -33,9 +33,20 @@ class PaymentMethod(Document):
 		from central.billing.payments import method_replacement
 
 		method_replacement.queue_replacement(self)
-		if self.has_value_changed("status") and self.status in FUNNEL_EVENTS:
+		if self.has_value_changed("status") and (event := self.get_funnel_event()):
 			failure = {"failure_code": self.failure_code} if self.status == "Failed" else {}
-			self.capture_funnel_event(FUNNEL_EVENTS[self.status], **failure)
+			self.capture_funnel_event(event, **failure)
+
+	def get_funnel_event(self) -> str | None:
+		"""The funnel step this status reaches. A setup that never held a card or a mandate either
+		expired unfinished or was replaced when the customer started again."""
+		if self.status in FUNNEL_EVENTS:
+			return FUNNEL_EVENTS[self.status]
+		if is_expired_setup(self):
+			return "payment_setup_expired"
+		if self.status == "Cancelled" and not self.validated_at and not self.gateway_method_id:
+			return "payment_setup_retried"
+		return None
 
 	def capture_funnel_event(self, event: str, **properties) -> None:
 		from central.signups.funnel import capture_team_event
