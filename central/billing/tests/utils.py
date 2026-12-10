@@ -74,6 +74,7 @@ class BillingTestCase(IntegrationTestCase):
 		"Top-up Order",
 		"Payment Attempt",
 		"Refund",
+		"Payment Dispute",
 		"Credit Ledger Entry",
 		"Credit Wallet",
 		"Invoice",

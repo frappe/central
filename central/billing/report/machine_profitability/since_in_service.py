@@ -10,8 +10,8 @@ from frappe.utils import date_diff, flt, getdate
 
 from central.billing.report._capacity import active_machines
 from central.billing.report._columns import column, inr
-from central.billing.report._economics import to_inr
 from central.billing.report._revenue import revenue_criterion
+from central.billing.revenue.exchange_rates import to_inr
 
 
 def execute(filters: dict | None = None):

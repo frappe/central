@@ -61,14 +61,20 @@ def seed_fleet():
 	make_metal_server()
 
 	frappe.db.set_value("Billing Profile", "team-ue-internal", {"is_internal": 1, "internal_reason": "Ours"})
+	# Money paid the paid team's September invoice in full.
 	frappe.get_doc(
 		{
-			"doctype": "Credit Ledger Entry",
+			"doctype": "Invoice",
 			"team": "team-ue-paid",
-			"entry_type": "Credit",
-			"amount": 500,
+			"invoice_type": "Billable",
+			"status": "Paid",
+			"period_start": "2026-09-01",
+			"period_end": "2026-09-30",
 			"currency": "INR",
-			"reference_type": "Top-up",
+			"subtotal": 3000,
+			"total": 3000,
+			"amount_paid": 3000,
+			"items": [{"resource_type": "bundle", "amount": 3000}],
 		}
 	).insert(ignore_permissions=True)
 

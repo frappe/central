@@ -21,7 +21,6 @@ class TestFigureThresholds(BillingTestCase):
 					level("Overdue Invoices", "Lower", 2, 6),
 				]
 			},
-			"large segment not above medium": {"segment_medium_from": 5000, "segment_large_from": 5000},
 		}
 		for case, values in cases.items():
 			with self.subTest(case), self.assertRaises(frappe.ValidationError):

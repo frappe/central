@@ -15,9 +15,11 @@ FIELDS = (
 	"churn_reason",
 	"segment",
 	"is_counted_in_growth",
+	"payer_state",
 	"first_paid_month",
 	"mrr_last_month",
 	"mrr",
+	"run_rate",
 	"new_server_mrr",
 	"removed_server_mrr",
 	"upgrade_mrr",
@@ -25,7 +27,7 @@ FIELDS = (
 	"billed",
 	"cash_paid",
 )
-# Where each part of the MRR change comes from, as the summary and chart show it.
+# Where each part of the run rate change comes from, as the chart shows it.
 BRIDGE = {
 	"new_server_mrr": 1,
 	"upgrade_mrr": 1,
@@ -35,7 +37,7 @@ BRIDGE = {
 
 
 def execute(filters: dict | None = None):
-	"""How each customer's MRR moved in one month, and why."""
+	"""How each customer's MRR moved in one month, and why. MRR counts money only; the run rate counts list price."""
 	filters = filters or {}
 	start, _end = billing_month(filters)
 	rows = _rows(start, filters)
@@ -84,6 +86,11 @@ def _summary(rows: list) -> list[dict]:
 			"datatype": "Currency",
 		},
 		{"label": _("MRR at End"), "value": sum(flt(r["mrr"]) for r in rows), "datatype": "Currency"},
+		{
+			"label": _("Run Rate at End"),
+			"value": sum(flt(r["run_rate"]) for r in rows),
+			"datatype": "Currency",
+		},
 		{"label": _("New Customers"), "value": _count(rows, "New"), "datatype": "Int"},
 		{"label": _("Churned Customers"), "value": _count(rows, "Churned"), "datatype": "Int"},
 		{
@@ -105,7 +112,7 @@ def _chart(rows: list) -> dict | None:
 	labels = [_("New Servers"), _("Upgrades"), _("Downgrades"), _("Removed Servers")]
 	values = [sign * sum(flt(row[field]) for row in rows) for field, sign in BRIDGE.items()]
 	return {
-		"data": {"labels": labels, "datasets": [{"name": _("MRR Change"), "values": values}]},
+		"data": {"labels": labels, "datasets": [{"name": _("Run Rate Change"), "values": values}]},
 		"type": "bar",
 		"fieldtype": "Currency",
 	}
@@ -116,10 +123,12 @@ def _columns() -> list[dict]:
 		column(_("Team"), "team", "Link", 180, options="Team"),
 		column(_("Movement"), "movement", "Data"),
 		column(_("Churn Reason"), "churn_reason", "Data"),
-		column(_("Segment"), "segment", "Data", 90),
+		column(_("Customer Size"), "segment", "Data", 90),
+		column(_("Payer State"), "payer_state", "Data", 120),
 		inr(_("MRR Last Month"), "mrr_last_month"),
 		inr(_("MRR"), "mrr"),
 		inr(_("Change"), "change"),
+		inr(_("Run Rate"), "run_rate"),
 		inr(_("From New Servers"), "new_server_mrr"),
 		inr(_("From Upgrades"), "upgrade_mrr"),
 		inr(_("From Downgrades"), "downgrade_mrr"),

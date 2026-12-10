@@ -6,7 +6,6 @@ from frappe import _
 from frappe.utils import flt
 
 from central.billing.report._columns import column, inr
-from central.billing.report._economics import to_inr
 from central.billing.report._inventory import PAID, Inventory
 from central.billing.report._telemetry import Telemetry
 
@@ -16,7 +15,7 @@ SCARCE = {"vcpus": "vCPU", "memory_gib": "GiB of memory", "disk_gib": "GiB of di
 def execute(filters: dict | None = None):
 	"""Which plans are best: servers, customers, MRR, bare metal cost, margin and use per plan.
 
-	MRR counts paying customers only; list MRR counts every live server at its price. Revenue
+	MRR is what paying customers pay in money; list MRR counts every live server at its price. Revenue
 	per scarce unit divides list MRR by the resource the fleet runs out of first."""
 	filters = filters or {}
 	inventory = Inventory(filters)
@@ -62,7 +61,7 @@ def _empty(server, titles: dict) -> dict:
 
 
 def _add(row: dict, server, measured: dict | None) -> None:
-	list_inr = flt(to_inr(server.list_rate, server.currency))
+	list_inr = flt(server.list_rate_inr)
 	row["servers"] += 1
 	row["teams"].add(server.team)
 	row["list_mrr"] += list_inr
@@ -72,7 +71,7 @@ def _add(row: dict, server, measured: dict | None) -> None:
 	row["disk_gib"] += server.disk_gib
 	if server.funding == PAID:
 		row["paying_servers"] += 1
-		row["mrr"] += list_inr
+		row["mrr"] += flt(server.revenue_inr)
 	if measured:
 		row["cpu_samples"].append(measured["cpu_percent"])
 
