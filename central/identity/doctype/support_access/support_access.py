@@ -43,10 +43,17 @@ class SupportAccess(Document):
 	@classmethod
 	def record_consent(cls, ticket: str) -> Self:
 		"""Accept access from a ticket where its raiser answered Allow Site Access: Yes."""
-		details = HelpdeskClient.from_settings().get_ticket(ticket)
+		client = HelpdeskClient.from_settings()
+		details = client.get_ticket(ticket)
 		# A ticket gives access once, whatever site it names later.
 		if existing := cls.find(ticket):
 			return existing
+		# Agents can edit both fields, so only the answer the customer gave at creation counts.
+		if client.has_ticket_field_changes(ticket, ("custom_allow_database_access", "custom_site_name")):
+			frappe.throw(
+				_("The ticket's site access answer was changed after the customer raised it."),
+				frappe.PermissionError,
+			)
 
 		if details.get("custom_allow_database_access") != "Yes":
 			frappe.throw(_("The ticket does not allow site access."), frappe.PermissionError)
@@ -165,7 +172,12 @@ class SupportAccess(Document):
 
 		may_revoke = answer == "revoke" and bool(user) and user == self.answered_by
 		if not may_revoke and not self.is_approver(user):
-			frappe.throw(_("You cannot allow access to this site."), frappe.PermissionError)
+			message = (
+				_("You cannot end access to this site.")
+				if answer == "revoke"
+				else _("You cannot allow access to this site.")
+			)
+			frappe.throw(message, frappe.PermissionError)
 
 		if answer == "revoke":
 			self.end_access(user)

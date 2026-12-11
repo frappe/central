@@ -4,14 +4,17 @@ import { computed, ref } from 'vue'
 import { API } from '@/api/methods'
 import CopyButton from '@/components/common/CopyButton.vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
+import SupportAccessSections from '@/components/servers/detail/SupportAccessSections.vue'
 import WireGuardSection from '@/components/servers/detail/WireGuardSection.vue'
 import EditSSHKeysDialog from '@/components/servers/EditSSHKeysDialog.vue'
 import SSHKeyDialog from '@/components/servers/SSHKeyDialog.vue'
 import { useSession } from '@/composables/useSession'
+import { useSupportAccess } from '@/composables/useSupportAccess'
 import { useTeamSSHKeys } from '@/composables/useTeamSSHKeys'
 import { ACCESS_LOCKED_REASON } from '@/lib/capabilities'
 import { successToast } from '@/lib/feedback'
 import { isBlockingWireGuard } from '@/lib/firewall'
+import { __ } from '@/lib/translate'
 import type { ServerOverview } from '@/types/servers'
 
 interface Props {
@@ -36,6 +39,12 @@ const canEditKeys = computed(
 		props.overview.server.status !== 'Terminated',
 )
 const isEditing = ref(false)
+const supportAccess = useSupportAccess()
+const serverSupportAccess = computed(() =>
+	supportAccess.rows.value.filter(
+		(access) => access.server === props.overview.server.resource_id,
+	),
+)
 const isAdding = ref(false)
 
 const { activeTeam } = useSession()
@@ -128,6 +137,18 @@ function changed(): void {
 				</li>
 			</ul>
 		</SettingsSection>
+
+		<SettingsSection
+			v-if="supportAccess.error.value"
+			:title="__('Support access')"
+		>
+			<p class="text-p-sm text-ink-red-4">{{ supportAccess.error.value }}</p>
+		</SettingsSection>
+		<SupportAccessSections
+			v-else
+			:rows="serverSupportAccess"
+			:revoke="supportAccess.revoke"
+		/>
 
 		<WireGuardSection
 			v-if="overview.server.region_details.has_wireguard_gateway"

@@ -554,7 +554,7 @@ A member needs `support:view` in an Active team to open or list tickets. Owner, 
 
 ### Helpdesk portal ticket form
 
-A customer can also open a ticket in the Helpdesk portal. The portal's Server Name and Site Name fields ask Central for their options. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints: `get_portal_resources`, `record_site_access_consent` and `request_site_access`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
+A customer can also open a ticket in the Helpdesk portal. The portal's Server Name and Site Name fields ask Central for their options. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints `get_portal_resources` and `request_site_access`. Only that user can call `record_site_access_consent`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
 
 Central finds the enabled user with that email and reads the lists as that user, so the same grants as the console apply. Only teams where the user holds `support:view` are in the lists, because the console refuses a ticket in any other team. A member scoped to one server gets only that server and its sites. A terminated server, a site on it, and a deleted trial site are not in the lists.
 
@@ -593,7 +593,7 @@ Central finds the enabled user with that email and reads the lists as that user,
 
 ## How does support get access to a customer site?
 
-Helpdesk server scripts call Central with the same **Helpdesk Caller** key that the portal ticket form uses. The key cannot give access, because Central checks the ticket, and it cannot sign in to a site, because only a `Support Operator` or a `System Manager` can. Central then reads the ticket from Helpdesk with its own key. The rules and states are in [IAM: Support Access](IAM.md#support-access).
+Helpdesk server scripts call Central with the same **Helpdesk Caller** key that the portal ticket form uses. To check a consent, Central reads the ticket's `Version` rows in Helpdesk, so the Helpdesk user of Central's own API key must read `Version`, for example as a `System Manager` on Helpdesk. When Central cannot read them, it gives no access. The key cannot give access, because Central checks the ticket, and it cannot sign in to a site, because only a `Support Operator` or a `System Manager` can. Central then reads the ticket from Helpdesk with its own key. The rules and states are in [IAM: Support Access](IAM.md#support-access).
 
 | When | Helpdesk calls | Body |
 |---|---|---|

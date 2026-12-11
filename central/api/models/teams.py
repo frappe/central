@@ -249,6 +249,17 @@ class RelatedHelp(TypedDict):
 	tickets: list[RelatedTicket]
 
 
+class TeamSupportAccess(TypedDict):
+	"""An open Support Access of the team. `can_revoke` is true for who may end it."""
+
+	name: str
+	site: str
+	server: str
+	ticket: str
+	access_allowed_till: str
+	can_revoke: bool
+
+
 class TeamTicket(TypedDict):
 	"""`url` is empty for a teammate's ticket, which the portal opens only for the person who raised it."""
 

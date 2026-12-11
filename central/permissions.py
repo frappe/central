@@ -465,25 +465,27 @@ def support_session_has_permission(doc, user: str | None = None, ptype: str | No
 
 def support_access_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager or a Support Operator sees every support access.
-	2. Any other user sees none. Customers answer through the signed email link.
+	2. A member sees the access of each team where they hold `server:view` team-wide.
+	3. A member sees the access of each server that a scoped grant names.
 	"""
 	user = user or frappe.session.user
-	if user_has_operator_bypass(user) or SUPPORT_OPERATOR_ROLE in frappe.get_roles(user):
+	if SUPPORT_OPERATOR_ROLE in frappe.get_roles(user):
 		return ""
 
-	return "1 = 0"
+	return _server_scoped_query_conditions("Support Access", "server", user)
 
 
 def support_access_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. A System Manager has every permission.
 	2. A Support Operator may read every support access.
-	3. Nobody else may read or change one. `SupportAccess` writes them.
+	3. A member may read the access with `server:view` team-wide or on the access's server.
+	4. Nobody else may change one. `SupportAccess` writes them.
 	"""
 	user = user or frappe.session.user
-	if user_has_operator_bypass(user):
+	if ptype not in MUTATING_PERMISSION_TYPES and SUPPORT_OPERATOR_ROLE in frappe.get_roles(user):
 		return True
 
-	return ptype not in MUTATING_PERMISSION_TYPES and SUPPORT_OPERATOR_ROLE in frappe.get_roles(user)
+	return _server_scoped_has_permission(doc, "server", user, ptype)
 
 
 def team_service_query_conditions(user: str | None = None) -> str:
