@@ -39,6 +39,7 @@ HTTPX_GET = "central.integrations.proxy.httpx.get"
 # not global, so the pre-authorize check refuses them.
 PUBLIC_IPV4 = "93.184.215.14"
 PUBLIC_IPV6 = "2606:2800:21f:cb07:6820:80da:af6b:8b2c"
+FRAPPE_CLOUD_IPV6 = "fdaa:1:0:2a::1"
 
 
 class TestSiteDomain(IntegrationTestCase):
@@ -95,8 +96,11 @@ class TestSiteDomain(IntegrationTestCase):
 			"169.254.169.254/latest/meta-data?.attacker.com",
 			"shop_1.com",
 			"bücher.de",
-			# Every label is valid, but the full name is longer than DNS allows.
-			f"{'a' * 63}.{'b' * 63}.{'c' * 63}.{'d' * 63}.com",
+			# An IPv4 address and its integer form are not hostnames.
+			"93.184.215.14",
+			"2130706433",
+			# Every label is valid, but the name is one character over the 140 the name column holds.
+			f"{'a' * 63}.{'b' * 63}.{'c' * 9}.com",
 		)
 
 		with patch(RESOLVE_TXT) as resolve_txt, patch(PRE_AUTHORIZED_ZONE) as pre_authorized_zone:
@@ -590,6 +594,10 @@ class TestRegionProxyClient(IntegrationTestCase):
 			("fd00:ec2::254",),
 			("::ffff:10.0.0.5",),
 			("224.0.0.1",),
+			# NAT64 form of the metadata address. A NAT64 gateway would reach 169.254.169.254.
+			("64:ff9b::a9fe:a9fe",),
+			# A private address just outside the Frappe Cloud network (fdaa::/16).
+			("fdab::1",),
 			(PUBLIC_IPV4, "10.0.0.5"),
 		):
 			with (
@@ -607,6 +615,20 @@ class TestRegionProxyClient(IntegrationTestCase):
 		):
 			self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
 			get.assert_not_called()
+
+	def test_pre_authorized_zone_reaches_the_frappe_cloud_network(self):
+		# The regional proxy also answers on the Frappe Cloud network (fdaa::/16). Central uses that
+		# network on purpose, so a domain that resolves there is checked like a public one.
+		request = httpx.Request("GET", "http://www.example.com")
+		response = httpx.Response(200, text="zone.example.test", request=request)
+
+		with (
+			patch(GETADDRINFO, return_value=_resolved(FRAPPE_CLOUD_IPV6)),
+			patch(HTTPX_GET, return_value=response) as get,
+		):
+			self.assertEqual(get_pre_authorized_zone("www.example.com"), "zone.example.test")
+
+		self.assertEqual(get.call_args.args[0], f"http://[{FRAPPE_CLOUD_IPV6}]{PRE_AUTHORIZE_PATH}")
 
 	def test_pre_authorized_zone_tries_the_next_address(self):
 		# When one address does not connect, the next one is tried. An IPv6 address goes in
@@ -627,6 +649,16 @@ class TestRegionProxyClient(IntegrationTestCase):
 			[call.args[0] for call in get.call_args_list],
 			[f"http://[{PUBLIC_IPV6}]{PRE_AUTHORIZE_PATH}", f"http://{PUBLIC_IPV4}{PRE_AUTHORIZE_PATH}"],
 		)
+
+		# A timeout ends the check, so a domain with many slow addresses cannot hold a worker
+		# for 10 seconds per address.
+		with (
+			patch(GETADDRINFO, return_value=_resolved(PUBLIC_IPV6, PUBLIC_IPV4)),
+			patch(HTTPX_GET, side_effect=httpx.ReadTimeout("slow")) as get,
+		):
+			self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
+
+		get.assert_called_once()
 
 	def test_proxy_client_raises_when_a_site_change_is_refused(self):
 		refused = Response(status_code=HTTPStatus.CONFLICT, content=b"reserved", headers={}, parsed=None)
