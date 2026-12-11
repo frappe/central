@@ -15,6 +15,10 @@
 		{{ ui.button(_("Get started") if getting_started_url else action_label, action_url) }}
 		{% endif %}
 
+		{% if secondary_action_label and secondary_action_url %}
+		{{ ui.button(secondary_action_label, secondary_action_url, primary=false) }}
+		{% endif %}
+
 		{% if getting_started_url %}
 		{{ ui.button(_("Documentation"), getting_started_url, primary=not action_url) }}
 		{% endif %}

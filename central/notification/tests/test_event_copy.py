@@ -19,6 +19,7 @@ SAMPLE_CONTEXT: dict = {
 	"address": "acme.frappe.cloud",
 	"ends_on": "20 Nov 2026",
 	"deletes_on": "4 Dec 2026",
+	"backup_deletes_on": "4 Mar 2027",
 	"days_left": 3,
 	"paid_invoice": "INV-0002",
 	"amount": "₹1,180.00",
@@ -108,6 +109,23 @@ class TestEventCopy(IntegrationTestCase):
 					)
 				else:
 					self.assertFalse(event.action_label)
+
+				route = _render_template(event.get("secondary_action_route") or "", sample_reader_context())
+				self.assertEqual(bool(route), bool(event.get("secondary_action_label")))
+				if route:
+					self.assertTrue(route.startswith(ROUTE_PREFIXES), f"{event.name} links to {route}")
+
+	def test_a_deleted_trial_links_its_backup_only_when_it_has_one(self):
+		event = next(event for event in self.events() if event.name == "trial_deleted")
+
+		_subject, with_backup = render_notification_email(event, sample_reader_context(), {})
+		_subject, without_backup = render_notification_email(
+			event, sample_reader_context(context={**SAMPLE_CONTEXT, "backup_deletes_on": ""}), {}
+		)
+
+		self.assertIn("/servers/vm-1/backups", with_backup)
+		self.assertNotIn("/backups", without_backup)
+		self.assertIn("/signup?product=press", without_backup)
 
 
 class TestSiteAlertDetail(IntegrationTestCase):
