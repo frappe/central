@@ -9,11 +9,14 @@ export interface SupportAccess {
 	site: string
 	server: string
 	ticket: string
-	access_allowed_till: string
-	can_revoke: boolean
+	status: 'Pending' | 'Accepted'
+	access_allowed_till: string | null
+	can_answer: boolean
 }
 
-// Shared so a revoke in one view (ticket list) also clears the row in another (server Access tab).
+export type SupportAccessAnswer = 'accept' | 'reject' | 'revoke'
+
+// Shared so an answer on the server Access tab also updates the ticket list.
 const rows = ref<SupportAccess[]>([])
 const loading = ref(false)
 const error = ref('')
@@ -51,10 +54,10 @@ export function useSupportAccess() {
 
 	watch(activeTeam, reload, { immediate: true })
 
-	async function revoke(name: string) {
-		await call(API.revokeSupportAccess, { name })
+	async function answer(name: string, answer: SupportAccessAnswer) {
+		await call(API.answerSupportAccess, { name, answer })
 		await reload()
 	}
 
-	return { rows, loading, error, reload, revoke }
+	return { rows, loading, error, reload, answer }
 }

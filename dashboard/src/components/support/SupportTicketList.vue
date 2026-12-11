@@ -21,8 +21,9 @@ const emit = defineEmits<{ retry: []; create: [] }>()
 const filter = ref('')
 const supportAccess = useSupportAccess()
 const accessUntil = (ticket: string) =>
-	supportAccess.rows.value.find((access) => access.ticket === ticket)
-		?.access_allowed_till
+	supportAccess.rows.value.find(
+		(access) => access.ticket === ticket && access.status === 'Accepted',
+	)?.access_allowed_till
 const tickets = computed(() => props.tickets ?? [])
 const rows = computed(() => {
 	const query = filter.value.trim().toLowerCase()

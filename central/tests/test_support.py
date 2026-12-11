@@ -175,6 +175,44 @@ class TestSupportTickets(SupportTestCase):
 			create_ticket(self.team, "server", SERVER_ISSUE, description="   ")
 		self.helpdesk.create_ticket.assert_not_called()
 
+	def test_a_member_who_may_allow_access_allows_it_on_the_console_form(self):
+		frappe.set_user(self.owner)
+		with patch("central.identity.doctype.support_access.support_access.frappe.sendmail"):
+			create_ticket(
+				self.team, "site", SITE_ISSUE, description="It broke.", site=self.site, allow_site_access=True
+			)
+
+		self.assertEqual(self.helpdesk.create_ticket.call_args.kwargs["site"], self.site)
+		access = frappe.get_doc("Support Access", {"ticket": "HD-1"})
+		self.assertEqual(
+			(access.status, access.answered_by, access.site), ("Accepted", self.owner, self.site)
+		)
+
+	def test_a_failed_allow_tells_the_customer_which_ticket_was_sent(self):
+		frappe.set_user(self.owner)
+		with (
+			patch("central.api.support.SupportAccess.allow_from_console", side_effect=frappe.ValidationError),
+			self.assertRaisesRegex(frappe.ValidationError, "ticket HD-1, but access"),
+		):
+			create_ticket(
+				self.team, "site", SITE_ISSUE, description="It broke.", site=self.site, allow_site_access=True
+			)
+
+	def test_only_a_member_who_may_allow_access_allows_it_on_the_console_form(self):
+		member = ensure_user("support.member@example.test")
+		self._add_member(member, self._custom_role("support:view"))
+		clear_grants_cache()
+
+		frappe.set_user(member)
+		with self.assertRaises(frappe.PermissionError):
+			create_ticket(
+				self.team, "site", SITE_ISSUE, description="It broke.", site=self.site, allow_site_access=True
+			)
+		frappe.set_user(self.owner)
+		with self.assertRaises(frappe.PermissionError):
+			create_ticket(self.team, "site", SITE_ISSUE, description="It broke.", allow_site_access=True)
+		self.helpdesk.create_ticket.assert_not_called()
+
 	def test_a_ticket_carries_the_team_and_server_context(self):
 		frappe.set_user(self.owner)
 
