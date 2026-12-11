@@ -99,6 +99,23 @@ class SupportTestCase(IntegrationTestCase):
 
 		return site_name
 
+	def _route(self, label: str, server: str, **values) -> str:
+		"""A site route without its hooks, which would call the regional proxy."""
+		domain = f"{label}-{self.suffix}.example.test"
+		route = {"route_type": "Site", "status": "Active"} | values
+		frappe.get_doc(
+			{
+				"doctype": "Site Domain",
+				"domain": domain,
+				"team": self.team,
+				"server": server,
+				"region": "test",
+			}
+			| route
+		).db_insert()
+
+		return domain
+
 
 class TestSupportTickets(SupportTestCase):
 	def test_a_non_member_cannot_create_or_list_tickets(self):
@@ -448,6 +465,25 @@ class TestPortalResources(SupportTestCase):
 		self.assertTrue(site["console_url"].endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
 		self.assertTrue(site["can_allow_access"])
 
+	def test_a_site_made_inside_a_server_is_listed_from_its_active_route(self):
+		inside = self._route("inside", self.server)
+		self._route("pending", self.server, status="Pending")
+		self._route("chat", self.server, site=self.site)
+		self._route("shop", self.server, route_type="Domain")
+
+		resources = self._resources_as_staff(self.owner)
+
+		sites = {site["value"]: site for site in resources["sites"]}
+		self.assertEqual(set(sites), {self.site, self.foreign_site, inside})
+		site = sites[inside]
+		team_title = f"Support {self.suffix}"
+		self.assertEqual(site["label"], f"{inside} ({team_title})")
+		self.assertEqual(
+			(site["team"], site["team_title"], site["server"]), (self.team, team_title, self.server)
+		)
+		self.assertTrue(site["console_url"].endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
+		self.assertFalse(site["can_allow_access"])
+
 	def test_only_a_member_with_console_access_can_allow_site_access(self):
 		billing = ensure_user("support.portal.billing@example.test")
 		self._add_member(billing, "Billing")
@@ -474,6 +510,7 @@ class TestPortalResources(SupportTestCase):
 		scoped = ensure_user("support.portal.scoped@example.test")
 		second_server = ensure_server(f"support-portal-second-{self.suffix}", self.team, title="web-3")
 		self._site("portal-second", self.team, second_server)
+		self._route("portal-inside", second_server)
 		self._grant_server(scoped, self.server)
 		self._add_member(scoped, self._custom_role("support:view"))
 		clear_grants_cache()

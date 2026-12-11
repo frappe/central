@@ -278,7 +278,7 @@ def get_portal_resources(email: str) -> dict:
 		dict(frappe.db.get_values("Team", {"name": ["in", teams]}, ["name", "team_name"])) if teams else {}
 	)
 	servers = get_portal_servers(user, team_titles)
-	sites = get_portal_sites(user, servers, team_titles)
+	sites = get_portal_sites(user, servers, team_titles) + get_portal_server_sites(user, servers)
 
 	return {"has_account": True, "servers": servers, "sites": sites}
 
@@ -343,6 +343,46 @@ def get_portal_sites(user: str, servers: list[dict], team_titles: dict[str, str]
 		}
 		for row in rows
 	]
+
+
+def get_portal_server_sites(user: str, servers: list[dict]) -> list[dict]:
+	"""The sites a customer made inside `servers` that `user` may view. Central keeps only their active route,
+	not a Site, so support cannot get Support Access to them and `can_allow_access` is always false."""
+	servers_by_name = {server["value"]: server for server in servers}
+	if not servers_by_name:
+		return []
+
+	routes = frappe.get_list(
+		"Site Domain",
+		filters={
+			"server": ["in", list(servers_by_name)],
+			"route_type": "Site",
+			"site": ["is", "not set"],
+			"status": "Active",
+		},
+		fields=["domain", "server"],
+		order_by="domain asc",
+		limit_page_length=0,
+		user=user,
+	)
+
+	sites = []
+	for route in routes:
+		server = servers_by_name[route.server]
+		sites.append(
+			{
+				"label": f"{route.domain} ({server['team_title']})",
+				"value": route.domain,
+				"team": server["team"],
+				"team_title": server["team_title"],
+				"server": route.server,
+				"plan": server["plan"],
+				"console_url": console_url(f"/servers/{route.server}", server["team"]),
+				"can_allow_access": False,
+			}
+		)
+
+	return sites
 
 
 def build_subject(category: str, issue_type: str, subject: str) -> str:
