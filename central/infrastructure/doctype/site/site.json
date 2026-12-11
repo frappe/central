@@ -22,6 +22,8 @@
   "trial_state",
   "trial_ends_on",
   "trial_deletes_on",
+  "trial_backup_deletes_on",
+  "trial_backup_taken_on",
   "trial_last_notice",
   "trial_site_closed",
   "column_break_trial",
@@ -170,6 +172,20 @@
    "fieldname": "trial_deletes_on",
    "fieldtype": "Date",
    "label": "Trial Deletes On",
+   "read_only": 1
+  },
+  {
+   "description": "The day Central deletes the backup it kept of a trial whose server it terminated, and frees the site's address.",
+   "fieldname": "trial_backup_deletes_on",
+   "fieldtype": "Date",
+   "label": "Backup Deletes On",
+   "read_only": 1
+  },
+  {
+   "description": "When Central copied the ended trial's backup to the server's backup bucket. The owner downloads it from the Backups tab of the terminated server.",
+   "fieldname": "trial_backup_taken_on",
+   "fieldtype": "Datetime",
+   "label": "Backup Taken On",
    "read_only": 1
   },
   {

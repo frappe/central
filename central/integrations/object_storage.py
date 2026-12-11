@@ -264,6 +264,18 @@ class BucketInteractions:
 
 		return len(targets)
 
+	def delete_bucket(self) -> None:
+		"""Delete every object, a page at a time, then the bucket, which Cargo refuses while it holds
+		objects. A bucket that is gone already counts as deleted."""
+		try:
+			while keys := [
+				item["Key"] for item in self._list(MaxKeys=self.MAXIMUM_DELETE_COUNT).get("Contents", [])
+			]:
+				self.delete_objects(keys, [])
+			self.cargo.delete_bucket(self.bucket_name)
+		except ObjectStorageNotFound:
+			pass
+
 	def _list(self, **params) -> dict:
 		page = self._request("ListObjectsV2", "get", self.get_signed_url("list_objects_v2", **params))
 		# boto3 signs every list with EncodingType=url, so S3 sends the keys percent-encoded.

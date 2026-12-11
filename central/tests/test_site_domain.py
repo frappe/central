@@ -8,13 +8,16 @@ from atlas_proxy_client.api.domains import delete_domain, patch_domain
 from atlas_proxy_client.api.sites import patch_site
 from atlas_proxy_client.types import Response
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, nowdate
 
 from central.infrastructure.doctype.region.region import Region
 from central.infrastructure.doctype.site_domain.site_domain import (
+	DELETED_SITE_ADDRESS,
 	MAXIMUM_ATTEMPTS,
 	VERIFICATION_RECORD,
 	DomainNotVerifiedError,
 	SiteDomain,
+	release_held_routes,
 	remove_server_routes,
 	retry_failed,
 )
@@ -175,6 +178,27 @@ class TestSiteDomain(IntegrationTestCase):
 		proxy.delete_site.assert_called_once_with(site.site_label)
 		proxy.delete_domain.assert_called_once_with(domain.domain)
 		self.assertFalse(frappe.db.exists("Site Domain", {"server": self.server.name}))
+
+	def test_a_held_site_label_keeps_its_name_with_the_deleted_page(self):
+		route = self._held_route(add_days(nowdate(), 30))
+		proxy = MagicMock()
+
+		with patch(GET_PROXY_CLIENT, return_value=proxy), patch.object(frappe.db, "commit"):
+			remove_server_routes(self.server.name)
+
+		proxy.set_site.assert_called_once_with(route.site_label, DELETED_SITE_ADDRESS)
+		proxy.delete_site.assert_not_called()
+		self.assertEqual(frappe.db.get_value("Site Domain", route.name, "status"), "Active")
+
+	def test_a_held_site_label_is_freed_on_its_backup_deletion_date(self):
+		route = self._held_route(nowdate())
+		proxy = MagicMock()
+
+		with patch(GET_PROXY_CLIENT, return_value=proxy), patch.object(frappe.db, "commit"):
+			release_held_routes()
+
+		proxy.delete_site.assert_called_once_with(route.site_label)
+		self.assertFalse(frappe.db.exists("Site Domain", route.name))
 
 	def test_retry_is_post_only(self):
 		self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[SiteDomain.retry], ("POST",))
@@ -426,6 +450,15 @@ class TestSiteDomain(IntegrationTestCase):
 				"server": server.name,
 			}
 		).insert(ignore_permissions=True)
+
+	def _held_route(self, backup_deletes_on: str):
+		"""The site label of a trial that Central deleted, on a terminated server."""
+		site = self._site(self.server, f"held-{self.suffix}")
+		site.db_set({"trial_state": "Deleted", "trial_backup_deletes_on": backup_deletes_on})
+		route = self._route(f"held-{self.suffix}.{self.zone}")
+		route.db_set({"site": site.name, "status": "Active"})
+		self.server.db_set("status", "Terminated")
+		return route
 
 	def _site(self, server, subdomain: str):
 		return frappe.get_doc(

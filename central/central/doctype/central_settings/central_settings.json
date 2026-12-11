@@ -77,6 +77,7 @@
   "trial_clock_section",
   "trial_days",
   "trial_deletion_days",
+  "trial_backup_retention_days",
   "column_break_trial_clock",
   "trial_notice_days",
   "trial_limits_section",
@@ -537,6 +538,13 @@
    "fieldname": "trial_deletion_days",
    "fieldtype": "Int",
    "label": "Trial Deletion Days",
+   "non_negative": 1
+  },
+  {
+   "description": "Days Central keeps the backup of a trial whose server it terminated, and keeps the site's address reserved. 0 uses 90.",
+   "fieldname": "trial_backup_retention_days",
+   "fieldtype": "Int",
+   "label": "Trial Backup Retention Days",
    "non_negative": 1
   },
   {

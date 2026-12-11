@@ -22,7 +22,9 @@
   "in_app_body",
   "section_break_action",
   "action_label",
-  "action_route"
+  "action_route",
+  "secondary_action_label",
+  "secondary_action_route"
  ],
  "fields": [
   {"fieldname": "event_type", "fieldtype": "Data", "in_global_search": 1, "in_list_view": 1, "label": "Event Type", "reqd": 1, "unique": 1},
@@ -39,7 +41,9 @@
   {"fieldname": "in_app_body", "fieldtype": "Code", "label": "In-App Body", "options": "Jinja", "reqd": 1},
   {"fieldname": "section_break_action", "fieldtype": "Section Break"},
   {"fieldname": "action_label", "fieldtype": "Data", "label": "Action Label", "description": "Button text for actionable notifications, e.g. 'Pay now'."},
-  {"fieldname": "action_route", "fieldtype": "Data", "label": "Action Route", "description": "Console route the action button navigates to. Jinja supported, e.g. '/billing/invoices'."}
+  {"fieldname": "action_route", "fieldtype": "Data", "label": "Action Route", "description": "Console route the action button navigates to. Jinja supported, e.g. '/billing/invoices'."},
+  {"fieldname": "secondary_action_label", "fieldtype": "Data", "label": "Secondary Action Label", "description": "Text of a second, plain button. Email only."},
+  {"fieldname": "secondary_action_route", "fieldtype": "Data", "label": "Secondary Action Route", "description": "Console route of the second button. Jinja supported. When it renders empty, the email has no second button."}
  ],
  "index_web_pages_for_search": 0,
  "is_submittable": 0,
