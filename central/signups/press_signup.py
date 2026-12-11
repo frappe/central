@@ -54,13 +54,20 @@ class PressSignup:
 	product: str
 	phone: str | None = None
 	aid: str | None = None
+	agreed_to_partner_consent: bool = False
 
 	def complete(self) -> dict:
 		"""Make the user and return a one-time link that signs the user in. The link makes the
 		trial team, because team creation runs as the signed-in owner."""
 		self.validate()
 		user = self.get_or_create_user()
-		login = {"user": user, "product": self.product, "country": self.country, "aid": self.aid}
+		login = {
+			"user": user,
+			"product": self.product,
+			"country": self.country,
+			"aid": self.aid,
+			"agreed_to_partner_consent": self.agreed_to_partner_consent,
+		}
 
 		return {"user": user, "login_url": get_login_url(login)}
 
@@ -103,7 +110,11 @@ def open_signup(key: str) -> str:
 		return "/dashboard/login"
 
 	frappe.local.login_manager.login_as(login["user"])
-	attribution = {"product": login["product"], "utm_source": SIGNUP_SOURCE}
+	attribution = {
+		"product": login["product"],
+		"utm_source": SIGNUP_SOURCE,
+		"agreed_to_partner_consent": login.get("agreed_to_partner_consent", False),
+	}
 	team = create_trial_team(login["user"], attribution, country=login["country"])
 	alias_pulse_visitor(login["aid"], team)
 	# A GET does not commit by default, and the new team must persist.

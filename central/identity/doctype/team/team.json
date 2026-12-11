@@ -25,7 +25,8 @@
   "column_break_attribution",
   "landing_product",
   "affiliate",
-  "referrer"
+  "referrer",
+  "agreed_to_partner_consent"
  ],
  "fields": [
   {
@@ -174,6 +175,15 @@
    "label": "Referrer",
    "permlevel": 2,
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "The owner allowed Frappe to share their details with a local partner at signup.",
+   "fieldname": "agreed_to_partner_consent",
+   "fieldtype": "Check",
+   "label": "Agreed to Partner Consent",
+   "permlevel": 2,
+   "read_only": 1
   }
  ],
  "links": [
@@ -313,7 +323,7 @@
    "link_fieldname": "team"
   }
  ],
- "modified": "2026-12-03 13:00:00.000000",
+ "modified": "2026-12-11 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Identity",
  "name": "Team",
