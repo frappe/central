@@ -161,14 +161,16 @@ class CentralSettings(Document):
 		if not self.enable_affiliates:
 			frappe.throw(_("The affiliate program is not available."), frappe.PermissionError)
 
-	def require_helpdesk_caller(self, user: str) -> None:
+	def require_helpdesk_caller(self, user: str, allow_support_staff: bool = True) -> None:
 		"""Refuse a Helpdesk endpoint call from anyone but Helpdesk or support staff.
 		1. The Helpdesk Caller user passes.
-		2. A System Manager or a Support Operator passes.
+		2. A System Manager or a Support Operator passes, unless `allow_support_staff` is False.
 		3. Everyone else is refused, so an empty Helpdesk Caller lets only rule 2 pass."""
 		if self.helpdesk_caller and user == self.helpdesk_caller:
 			return
-		if {OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE} & set(frappe.get_roles(user)):
+		if allow_support_staff and {OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE} & set(
+			frappe.get_roles(user)
+		):
 			return
 		frappe.throw(_("Only Helpdesk can call this method."), frappe.PermissionError)
 
