@@ -5,6 +5,7 @@ import frappe
 import requests
 from frappe.tests import IntegrationTestCase
 
+from central.billing.tests.utils import make_plan
 from central.integrations.atlas import MAXIMUM_METADATA_BYTES
 from central.integrations.pilot import METADATA_VALUE_BYTES
 from central.integrations.resource_actions import _create_payload
@@ -68,6 +69,8 @@ class TestPilotBootstrapMetadata(IntegrationTestCase):
 		super().setUp()
 		frappe.set_user("Administrator")
 		self.addCleanup(frappe.db.rollback)
+		make_plan("compute-only")
+		make_plan("storage-plan")
 		self.enterContext(patch(f"{PILOT}.PilotCredential.mint", return_value="token"))
 		self.enterContext(patch(f"{PILOT}.central_url", return_value="https://central.test"))
 		self.enterContext(patch(f"{PILOT}.jwks_url", return_value="https://central.test/jwks"))
