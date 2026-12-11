@@ -239,6 +239,14 @@ SENTENCES = {
 		N_("Site {resource} was opened for the first time"),
 	),
 	"site.deleted": Sentence(N_("{actor} deleted site {resource}"), N_("Site {resource} was deleted")),
+	"server.support_access_allowed": Sentence(
+		N_("{actor} allowed support to access server {resource}"),
+		N_("Support can access server {resource}"),
+	),
+	"server.support_access_revoked": Sentence(
+		N_("{actor} ended support access to server {resource}"),
+		N_("Support access to server {resource} ended"),
+	),
 	"site.support_access_allowed": Sentence(
 		N_("{actor} allowed support to sign in to site {resource}"),
 		N_("Support can sign in to site {resource}"),
