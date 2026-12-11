@@ -1,16 +1,5 @@
 <script setup lang="ts">
-<<<<<<< HEAD
-import { Alert, Button, Textarea, useCall } from 'frappe-ui'
-=======
-import {
-	Alert,
-	Button,
-	Checkbox,
-	ScrollArea,
-	Textarea,
-	useCall,
-} from 'frappe-ui'
->>>>>>> 1bddabe (feat(support): allow and answer support access from the console (#1133))
+import { Alert, Button, Checkbox, Textarea, useCall } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import SupportTargetFields from '@/components/support/SupportTargetFields.vue'
@@ -219,7 +208,14 @@ watch(
 				@selection="selection = $event"
 			/>
 
-<<<<<<< HEAD
+			<Checkbox
+				v-if="canAllowSiteAccess"
+				v-model="allowSiteAccess"
+				class="pt-1"
+				:label="__('Allow support to sign in to this site for 7 days')"
+				:description="__('Support can also open its server. End it on the server\'s Access tab.')"
+			/>
+
 			<Textarea
 				v-model="description"
 				:rows="4"
@@ -227,23 +223,6 @@ watch(
 				:placeholder="__('What were you doing, what did you expect, and what error did you see?')"
 				required
 			/>
-=======
-				<Checkbox
-					v-if="canAllowSiteAccess"
-					v-model="allowSiteAccess"
-					class="pt-1"
-					:label="__('Allow support to sign in to this site for 7 days')"
-					:description="__('Support can also open its server. End it on the server\'s Access tab.')"
-				/>
-
-				<Textarea
-					v-model="description"
-					:rows="4"
-					:label="__('Details for support')"
-					:placeholder="__('What were you doing, what did you expect, and what error did you see?')"
-					required
-				/>
->>>>>>> 1bddabe (feat(support): allow and answer support access from the console (#1133))
 
 			<Alert
 				v-if="isCriticalIssue"
