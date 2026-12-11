@@ -10,6 +10,9 @@ from frappe.types import DF
 from central.iam import user_has_operator_bypass
 from central.server_models import DNS_LABEL
 
+# The longest name DNS can carry (RFC 1035).
+MAXIMUM_DOMAIN_LENGTH = 253
+
 
 class BlockedDomain(Document):
 	"""Operator policy for customer names inside one domain scope."""
@@ -28,7 +31,7 @@ class BlockedDomain(Document):
 		):
 			# A prefix can end with a hyphen, as in proxy-.
 			candidate = value.rstrip("-") if is_prefix else value
-			if not candidate or not all(DNS_LABEL.fullmatch(label) for label in candidate.split(".")):
+			if not is_domain_name(candidate):
 				frappe.throw(_("Use a domain name without a wildcard, URL, or port."))
 
 	def matches(self, domain: str) -> bool:
@@ -115,6 +118,13 @@ class BlockedDomain(Document):
 
 def normalize_domain(domain: str | None) -> str:
 	return (domain or "").strip().rstrip(".").lower()
+
+
+def is_domain_name(domain: str) -> bool:
+	"""True when `domain` is only DNS labels joined by dots: no wildcard, URL, port, or path."""
+	if not domain or len(domain) > MAXIMUM_DOMAIN_LENGTH:
+		return False
+	return all(DNS_LABEL.fullmatch(label) for label in domain.split("."))
 
 
 def seed_for_zone(zone: str | None) -> None:
