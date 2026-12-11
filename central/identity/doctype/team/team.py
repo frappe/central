@@ -40,6 +40,7 @@ class Team(TeamLifecycle, Document):
 		from central.identity.doctype.team_onboarding_step.team_onboarding_step import TeamOnboardingStep
 
 		affiliate: DF.Link | None
+		agreed_to_partner_consent: DF.Check
 		is_staging_trial: DF.Check
 		landing_product: DF.Link | None
 		members: DF.Table[TeamMember]
