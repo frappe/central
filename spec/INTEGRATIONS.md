@@ -532,7 +532,7 @@ Central calls a Frappe Helpdesk site through `central/integrations/helpdesk.py`.
 
 A request to Helpdesk carries `Authorization: token <key>:<secret>`. Frappe reads the key, finds the service user and runs the request as that user. No customer session and no Central token reaches Helpdesk. The service user is the actor that Helpdesk records as `owner` and `modified_by`.
 
-Central sends stock `HD Ticket` fields only. It does not change the Helpdesk schema or its forms. For site access, Central also reads the existing custom fields `custom_allow_database_access` and `custom_site_name`.
+Central sends stock `HD Ticket` fields only. It does not change the Helpdesk schema or its forms. For site access, Central also reads the existing custom fields `custom_allow_database_access` and `custom_site_name`. A console ticket about a site sets `custom_site_name`.
 
 | Field | Value |
 | --- | --- |

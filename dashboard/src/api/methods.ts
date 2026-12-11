@@ -184,7 +184,7 @@ export const API = {
 	findRelated: 'central.api.support.find_related',
 	listSupportTickets: 'central.api.support.list_tickets',
 	listSupportAccess: 'central.api.support.list_support_access',
-	revokeSupportAccess: 'central.api.support.revoke_support_access',
+	answerSupportAccess: 'central.api.support.answer_support_access',
 
 	eligiblePlans: 'central.billing.api.dashboard.catalog.get_eligible_plans',
 	composedConfig: 'central.billing.api.dashboard.catalog.get_composed_config',

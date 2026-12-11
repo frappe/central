@@ -970,5 +970,23 @@
   "in_app_body": "{{ context.title }} has used {{ context.percent }}% of its ${{ context.cap }} monthly cap. Raise the cap to keep the key working this month.",
   "is_critical": 0,
   "reportable_by": "None"
+ },
+ {
+  "action_label": "Review request",
+  "action_route": "/servers/{{ server }}/access",
+  "category": "Server",
+  "create_in_app": 1,
+  "direct_recipients": "None",
+  "docstatus": 0,
+  "doctype": "Notification Event Type",
+  "event_type": "support_access_requested",
+  "in_app_body": "Reason: {{ context.reason }}",
+  "in_app_title": "Support asks to open {{ context.site }}",
+  "modified": "2026-12-10 00:00:00",
+  "name": "support_access_requested",
+  "required_cap": "server:console",
+  "severity": "Info",
+  "is_critical": 0,
+  "reportable_by": "None"
  }
 ]

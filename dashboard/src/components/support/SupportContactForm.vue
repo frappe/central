@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { Alert, Button, ScrollArea, Textarea, useCall } from 'frappe-ui'
+import {
+	Alert,
+	Button,
+	Checkbox,
+	ScrollArea,
+	Textarea,
+	useCall,
+} from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import SupportTargetFields from '@/components/support/SupportTargetFields.vue'
 import SupportTopicFields from '@/components/support/SupportTopicFields.vue'
 import { useMyProfile } from '@/composables/useMyProfile'
+import { useServerMapData } from '@/composables/useServerMapData'
 import { useSession } from '@/composables/useSession'
 import type {
 	SupportCategoryKey,
@@ -37,6 +45,7 @@ interface CreateTicketParams {
 	description: string
 	server?: string
 	site?: string
+	allow_site_access?: boolean
 }
 
 const props = defineProps<Props>()
@@ -61,11 +70,27 @@ const issueType = ref('')
 const serverId = ref('')
 const siteName = ref('')
 const description = ref('')
+const allowSiteAccess = ref(false)
 const formError = ref('')
 const creating = ref(false)
 const selection = ref<{ server: SupportServer | null; site: string }>({
 	server: null,
 	site: '',
+})
+
+const { servers } = useServerMapData()
+// Allowing access signs support in as Administrator, so it needs the server's console right.
+const canAllowSiteAccess = computed(
+	() =>
+		Boolean(siteName.value) &&
+		servers.value.some(
+			(server) =>
+				server.resource_id === serverId.value &&
+				Boolean(server.capabilities?.includes('server:console')),
+		),
+)
+watch(canAllowSiteAccess, (canAllow) => {
+	if (!canAllow) allowSiteAccess.value = false
 })
 
 const selectedCategory = computed(
@@ -100,6 +125,7 @@ function resetForm(): void {
 	issueType.value = props.preset?.issue ?? matchingIssue(props.context.Topic)
 	targets.value?.reset()
 	description.value = text
+	allowSiteAccess.value = false
 	formError.value = ''
 }
 
@@ -125,6 +151,7 @@ async function submit(): Promise<void> {
 			description: description.value.trim(),
 			server: serverId.value || undefined,
 			site: siteName.value || undefined,
+			allow_site_access: allowSiteAccess.value,
 		})
 		successToast(__('Support ticket created'))
 		resetForm()
@@ -188,6 +215,14 @@ watch(
 					:context="props.context"
 					:category="category"
 					@selection="selection = $event"
+				/>
+
+				<Checkbox
+					v-if="canAllowSiteAccess"
+					v-model="allowSiteAccess"
+					class="pt-1"
+					:label="__('Allow support to sign in to this site for 7 days')"
+					:description="__('Support can also open its server. End it on the server\'s Access tab.')"
 				/>
 
 				<Textarea
