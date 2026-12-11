@@ -179,14 +179,39 @@ class TestSupportTickets(SupportTestCase):
 		frappe.set_user(self.owner)
 		with patch("central.identity.doctype.support_access.support_access.frappe.sendmail"):
 			create_ticket(
-				self.team, "site", SITE_ISSUE, description="It broke.", site=self.site, allow_site_access=True
+				self.team,
+				"site",
+				SITE_ISSUE,
+				description="It broke.",
+				server=self.server,
+				site=self.site,
+				allow_support_access=True,
 			)
 
-		self.assertEqual(self.helpdesk.create_ticket.call_args.kwargs["site"], self.site)
+		kwargs = self.helpdesk.create_ticket.call_args.kwargs
+		self.assertEqual((kwargs["server"], kwargs["site"]), (self.server, self.site))
 		access = frappe.get_doc("Support Access", {"ticket": "HD-1"})
 		self.assertEqual(
-			(access.status, access.answered_by, access.site), ("Accepted", self.owner, self.site)
+			(access.status, access.answered_by, access.server, access.site),
+			("Accepted", self.owner, self.server, self.site),
 		)
+
+	def test_a_member_who_may_allow_access_allows_a_server_without_a_site(self):
+		frappe.set_user(self.owner)
+		with patch("central.identity.doctype.support_access.support_access.frappe.sendmail"):
+			create_ticket(
+				self.team,
+				"server",
+				SERVER_ISSUE,
+				description="It broke.",
+				server=self.server,
+				allow_support_access=True,
+			)
+
+		kwargs = self.helpdesk.create_ticket.call_args.kwargs
+		self.assertEqual((kwargs["server"], kwargs["site"]), (self.server, None))
+		access = frappe.get_doc("Support Access", {"ticket": "HD-1"})
+		self.assertEqual((access.status, access.server, access.site), ("Accepted", self.server, None))
 
 	def test_a_failed_allow_tells_the_customer_which_ticket_was_sent(self):
 		frappe.set_user(self.owner)
@@ -195,7 +220,13 @@ class TestSupportTickets(SupportTestCase):
 			self.assertRaisesRegex(frappe.ValidationError, "ticket HD-1, but access"),
 		):
 			create_ticket(
-				self.team, "site", SITE_ISSUE, description="It broke.", site=self.site, allow_site_access=True
+				self.team,
+				"site",
+				SITE_ISSUE,
+				description="It broke.",
+				server=self.server,
+				site=self.site,
+				allow_support_access=True,
 			)
 
 	def test_only_a_member_who_may_allow_access_allows_it_on_the_console_form(self):
@@ -206,11 +237,17 @@ class TestSupportTickets(SupportTestCase):
 		frappe.set_user(member)
 		with self.assertRaises(frappe.PermissionError):
 			create_ticket(
-				self.team, "site", SITE_ISSUE, description="It broke.", site=self.site, allow_site_access=True
+				self.team,
+				"site",
+				SITE_ISSUE,
+				description="It broke.",
+				server=self.server,
+				site=self.site,
+				allow_support_access=True,
 			)
 		frappe.set_user(self.owner)
 		with self.assertRaises(frappe.PermissionError):
-			create_ticket(self.team, "site", SITE_ISSUE, description="It broke.", allow_site_access=True)
+			create_ticket(self.team, "site", SITE_ISSUE, description="It broke.", allow_support_access=True)
 		self.helpdesk.create_ticket.assert_not_called()
 
 	def test_a_ticket_carries_the_team_and_server_context(self):
@@ -230,6 +267,7 @@ class TestSupportTickets(SupportTestCase):
 		self.assertEqual(kwargs["subject"], f"[Server · {SERVER_ISSUE}] Slow at noon")
 		self.assertEqual(kwargs["raised_by"], self.owner)
 		self.assertEqual(kwargs["customer"], self.team)
+		self.assertEqual((kwargs["server"], kwargs["site"]), (self.server, None))
 		self.assertEqual(self.customer_helpdesk.ensure_customer.call_args.args[0], self.team)
 		self.customer_helpdesk.sync_customer.assert_not_called()
 		self.assertIn("It lags &lt;badly&gt;<br>since today.", kwargs["description"])
@@ -270,9 +308,27 @@ class TestSupportTickets(SupportTestCase):
 
 		create_ticket(self.team, "site", SITE_ISSUE, description="The certificate expired.", site=self.site)
 
-		description = self.helpdesk.create_ticket.call_args.kwargs["description"]
+		kwargs = self.helpdesk.create_ticket.call_args.kwargs
+		self.assertEqual((kwargs["server"], kwargs["site"]), (self.server, self.site))
+		description = kwargs["description"]
 		self.assertIn(f"Site: {self.site}", description)
 		self.assertIn(f'<a href="{frappe.utils.get_url()}/app/site/{self.site}">Site</a>', description)
+
+	def test_a_site_on_another_server_is_refused_on_the_console_form(self):
+		other_server = ensure_server(f"support-other-{self.suffix}", self.team, title="web-3")
+		other_site = self._site("other", self.team, other_server)
+		frappe.set_user(self.owner)
+
+		with self.assertRaises(frappe.ValidationError):
+			create_ticket(
+				self.team,
+				"site",
+				SITE_ISSUE,
+				description="It broke.",
+				server=self.server,
+				site=other_site,
+			)
+		self.helpdesk.create_ticket.assert_not_called()
 
 	def test_a_long_subject_keeps_the_room_the_label_leaves(self):
 		frappe.set_user(self.owner)
@@ -495,6 +551,7 @@ class TestPortalResources(SupportTestCase):
 			(servers[self.server]["label"], servers[self.server]["team"], servers[self.server]["team_title"]),
 			(f"web-1 ({team_title})", self.team, team_title),
 		)
+		self.assertTrue(servers[self.server]["can_allow_access"])
 		sites = {site["value"]: site for site in resources["sites"]}
 		self.assertEqual(set(sites), {self.site, self.foreign_site})
 		site = sites[self.site]
@@ -520,9 +577,9 @@ class TestPortalResources(SupportTestCase):
 			(site["team"], site["team_title"], site["server"]), (self.team, team_title, self.server)
 		)
 		self.assertTrue(site["console_url"].endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
-		self.assertFalse(site["can_allow_access"])
+		self.assertTrue(site["can_allow_access"])
 
-	def test_only_a_member_with_console_access_can_allow_site_access(self):
+	def test_only_a_member_with_console_access_can_allow_support_access(self):
 		billing = ensure_user("support.portal.billing@example.test")
 		self._add_member(billing, "Billing")
 		clear_grants_cache()
@@ -532,6 +589,7 @@ class TestPortalResources(SupportTestCase):
 		self.assertEqual(
 			[server["label"] for server in resources["servers"]], [f"web-1 (Support {self.suffix})"]
 		)
+		self.assertFalse(resources["servers"][0]["can_allow_access"])
 		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
 		self.assertFalse(resources["sites"][0]["can_allow_access"])
 

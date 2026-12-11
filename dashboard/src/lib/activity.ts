@@ -25,6 +25,8 @@ const EVENT_ICONS: Record<string, string> = {
 	'site.created': 'lucide-globe',
 	'site.claimed': 'lucide-globe',
 	'site.deleted': 'lucide-trash-2',
+	'server.support_access_allowed': 'lucide-shield-check',
+	'server.support_access_revoked': 'lucide-shield-off',
 	'site.support_access_allowed': 'lucide-shield-check',
 	'site.support_access_revoked': 'lucide-shield-off',
 	'site.support_signed_in': 'lucide-log-in',

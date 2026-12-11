@@ -58,16 +58,16 @@ Click a ticket that you raised to open it and reply. You can see the tickets of 
 
 ## Allow support access
 
-Support can sign in to a site only when you allow it. You can allow it in two ways:
+Support can access a server only when you allow it. You can allow it in two ways:
 
-- When you contact support about a site, select **Allow support to sign in to this site for 7 days**. You see this option when you can allow support access to the site.
+- When you contact support about a server, select **Allow support to access this server for 7 days**. You see this option when you can allow support access to the server.
 - When support asks for access, you get an email and a notification. Open the **Access** tab of the server. Click **Allow**, then click **Allow** again to confirm. To refuse, click **Decline**.
 
 ## End support access
 
-When you allow support to sign in to a site, support can sign in to that site and open its server for 7 days: every site on the server, Pilot, and a root terminal. The ticket in **Your tickets** shows **Support can sign in until <date>**. The **Access** tab of the server shows the site and the same date.
+When you allow support access, support can open the server for 7 days: every site on it, Pilot, and a root terminal. If you picked a site, support can also sign in to that site as Administrator. The ticket in **Your tickets** shows **Support can access this server until <date>**. The **Access** tab of the server shows the server and the same date.
 
-To end the access before that date, open the **Access** tab of the server, click **Revoke**, then click **Revoke** again to confirm. You see **Revoke** when you can allow support access to the site, or when you allowed this access yourself.
+To end the access before that date, open the **Access** tab of the server, click **Revoke**, then click **Revoke** again to confirm. You see **Revoke** when you can allow support access to the server, or when you allowed this access yourself.
 
 ## See also
 

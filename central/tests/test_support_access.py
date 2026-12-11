@@ -105,7 +105,7 @@ class TestSupportAccess(IntegrationTestCase):
 			timedelta(days=7).total_seconds(),
 			delta=60,
 		)
-		self.assertTrue(self._activity("site.support_access_allowed"))
+		self.assertTrue(self._activity("server.support_access_allowed"))
 		self.assertEqual(self._record_consent()["name"], access.name)
 		self.assertEqual(frappe.db.count("Support Access", {"ticket": self.ticket}), 1)
 
@@ -154,7 +154,7 @@ class TestSupportAccess(IntegrationTestCase):
 
 		frappe.set_user("Guest")
 		self.assertEqual(answer_site_access(access.name, email, signature, "revoke")["status"], "Revoked")
-		self.assertTrue(self._activity("site.support_access_revoked"))
+		self.assertTrue(self._activity("server.support_access_revoked"))
 
 	def test_a_request_shows_in_the_console_for_who_may_allow_it(self):
 		self.ticket_fields = self._ticket(self.viewer)
@@ -186,7 +186,7 @@ class TestSupportAccess(IntegrationTestCase):
 		answer_support_access(access, "accept")
 		self.assertEqual(frappe.db.get_value("Support Access", access, "status"), "Accepted")
 
-	def test_a_site_has_one_open_request_or_access(self):
+	def test_a_server_has_one_open_request_or_access(self):
 		self.ticket_fields = self._ticket(self.viewer)
 		frappe.set_user(self.support)
 		request = request_site_access(self.ticket, "Check the error log")["name"]
@@ -194,12 +194,99 @@ class TestSupportAccess(IntegrationTestCase):
 		self.assertEqual(self.sendmail.call_count, 1)
 
 		frappe.set_user("Administrator")
-		first = SupportAccess.allow_from_console("HD-OTHER", self.site.name, self.owner)
+		first = SupportAccess.allow_from_console("HD-OTHER", self.site.server, self.site.name, self.owner)
 		self.assertEqual(frappe.db.get_value("Support Access", request, "status"), "Expired")
-		second = SupportAccess.allow_from_console("HD-THIRD", self.site.name, self.owner)
+		second = SupportAccess.allow_from_console("HD-THIRD", self.site.server, self.site.name, self.owner)
 		self.assertEqual(frappe.db.get_value("Support Access", first.name, "status"), "Revoked")
-		self.assertTrue(self._activity("site.support_access_revoked"))
-		self.assertEqual(SupportAccess.find_open(self.site.name).name, second.name)
+		self.assertTrue(self._activity("server.support_access_revoked"))
+		self.assertEqual(SupportAccess.find_open(self.site.server).name, second.name)
+
+	def test_a_server_without_a_site_gives_access(self):
+		self.ticket_fields = self._ticket(self.owner) | {"custom_site_name": None}
+		frappe.set_user(self.support)
+		access = frappe.get_doc("Support Access", self._record_consent()["name"])
+
+		self.assertEqual((access.status, access.site), ("Accepted", None))
+		self.assertTrue(self._activity("server.support_access_allowed"))
+		SupportSession.start(self.team.name, "Investigating ticket 1", notify_owner=False)
+		self.assertTrue(can(self.support, self.team.name, "server:console", server=self.site.server))
+		with self.assertRaises(frappe.ValidationError):
+			access.open_site()
+
+	def test_a_ticket_site_that_central_does_not_manage_is_ignored(self):
+		self.ticket_fields = self._ticket(self.owner) | {"custom_site_name": "bench.example.test"}
+		frappe.set_user(self.support)
+		access = frappe.get_doc("Support Access", self._record_consent()["name"])
+
+		self.assertEqual((access.status, access.site), ("Accepted", None))
+
+	def test_a_server_from_another_team_is_refused(self):
+		other_team = frappe.get_doc(
+			{
+				"doctype": "Team",
+				"team_name": f"Other Access {self.suffix}",
+				"owner_user": self.outsider,
+				"members": [{"user": self.outsider, "role": "Owner", "status": "Active"}],
+			}
+		).insert()
+		other_server = ensure_server(f"access-other-{self.suffix}", other_team.name)
+		self.ticket_fields = self._ticket(self.owner) | {
+			"custom_server_name": other_server,
+			"custom_site_name": None,
+		}
+		frappe.set_user(self.support)
+
+		with self.assertRaises(frappe.PermissionError):
+			self._record_consent()
+		self.assertFalse(frappe.db.exists("Support Access", {"ticket": self.ticket}))
+
+	def test_a_site_on_another_server_is_refused(self):
+		other_server = ensure_server(f"access-other-{self.suffix}", self.team.name)
+		other_site = self._other_site(other_server)
+		self.ticket_fields = self._ticket(self.owner) | {"custom_site_name": other_site}
+		frappe.set_user(self.support)
+
+		with self.assertRaises(frappe.ValidationError):
+			self._record_consent()
+		self.assertFalse(frappe.db.exists("Support Access", {"ticket": self.ticket}))
+
+	def test_an_older_ticket_finds_its_server_from_the_site(self):
+		self.ticket_fields = self._ticket(self.owner) | {"custom_server_name": None}
+		frappe.set_user(self.support)
+		access = frappe.get_doc("Support Access", self._record_consent()["name"])
+
+		self.assertEqual(
+			(access.status, access.server, access.site), ("Accepted", self.site.server, self.site.name)
+		)
+
+	def test_a_request_without_a_site_asks_for_the_server(self):
+		self.ticket_fields = self._ticket(self.viewer) | {"custom_site_name": None}
+		frappe.set_user(self.support)
+		access = frappe.get_doc(
+			"Support Access", request_site_access(self.ticket, "Check the error log")["name"]
+		)
+
+		self.assertEqual((access.status, access.server, access.site), ("Pending", self.site.server, None))
+		self.assertEqual(self.sendmail.call_count, 1)
+		self.assertEqual(self.sendmail.call_args.kwargs["recipients"], [self.owner])
+
+	def test_a_terminated_server_is_refused_even_when_an_open_access_exists(self):
+		frappe.set_user(self.support)
+		pending = request_site_access(self.ticket, "Check the error log")["name"]
+		frappe.db.set_value("Virtual Machine", self.site.server, "status", "Terminated")
+		other_ticket = f"HD-TERM-{self.suffix}"
+		consent_ticket = f"HD-CONSENT-{self.suffix}"
+
+		with self.assertRaises(frappe.ValidationError):
+			request_site_access(other_ticket, "Check the error log")
+		frappe.set_user(self.caller)
+		with self.assertRaises(frappe.ValidationError):
+			record_site_access_consent(consent_ticket)
+		frappe.set_user(self.owner)
+		with self.assertRaises(frappe.ValidationError):
+			answer_support_access(pending, "accept")
+		self.assertFalse(frappe.db.exists("Support Access", {"ticket": other_ticket}))
+		self.assertFalse(frappe.db.exists("Support Access", {"ticket": consent_ticket}))
 
 	def test_the_page_opens_only_from_a_signed_link(self):
 		from central.www import support_access as page
@@ -294,7 +381,7 @@ class TestSupportAccess(IntegrationTestCase):
 		expire_support_access()
 		self.assertEqual(frappe.db.get_value("Support Access", access.name, "status"), "Expired")
 
-	def test_open_access_gives_support_console_access_to_the_sites_server_only(self):
+	def test_open_access_gives_support_console_access_to_the_ticket_server_only(self):
 		server = self.site.server
 		other_server = (
 			frappe.get_doc(
@@ -325,9 +412,17 @@ class TestSupportAccess(IntegrationTestCase):
 
 		frappe.db.set_value("Site", self.site.name, "server", other_server)
 		clear_grants_cache()
-		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
+		self.assertTrue(can(self.support, self.team.name, "server:console", server=server))
 		self.assertFalse(can(self.support, self.team.name, "server:console", server=other_server))
+		with self.assertRaises(frappe.ValidationError):
+			access.open_site()
 		frappe.db.set_value("Site", self.site.name, "server", server)
+
+		frappe.db.set_value("Virtual Machine", server, "status", "Terminated")
+		clear_grants_cache()
+		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
+		frappe.db.set_value("Virtual Machine", server, "status", "Running")
+		clear_grants_cache()
 
 		session.end()
 		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
@@ -335,6 +430,31 @@ class TestSupportAccess(IntegrationTestCase):
 		SupportSession.start(self.team.name, "Investigating ticket 1", notify_owner=False)
 		access.revoke()
 		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
+
+	def test_moving_the_server_to_another_team_ends_the_grant(self):
+		frappe.set_user(self.support)
+		access = frappe.get_doc("Support Access", self._record_consent()["name"])
+		SupportSession.start(self.team.name, "Investigating ticket 1", notify_owner=False)
+		frappe.set_user("Administrator")
+		other_team = (
+			frappe.get_doc(
+				{
+					"doctype": "Team",
+					"team_name": f"Moved Access {self.suffix}",
+					"owner_user": self.outsider,
+					"members": [{"user": self.outsider, "role": "Owner", "status": "Active"}],
+				}
+			)
+			.insert()
+			.name
+		)
+
+		frappe.db.set_value("Virtual Machine", self.site.server, "team", other_team)
+		clear_grants_cache()
+		self.assertFalse(can(self.support, self.team.name, "server:console", server=self.site.server))
+		frappe.set_user(self.support)
+		with self.assertRaises(frappe.ValidationError):
+			access.open_site()
 
 	def test_desk_actions_use_the_stored_access_not_the_posted_one(self):
 		frappe.set_user(self.support)
@@ -415,7 +535,7 @@ class TestSupportAccess(IntegrationTestCase):
 				self._record_consent()
 		self.assertFalse(frappe.db.exists("Support Access", {"ticket": self.ticket}))
 		self.helpdesk.has_ticket_field_changes.assert_called_with(
-			self.ticket, ("custom_allow_database_access", "custom_site_name")
+			self.ticket, ("custom_allow_database_access", "custom_server_name", "custom_site_name")
 		)
 
 	def test_helpdesk_reads_field_changes_from_the_ticket_versions(self):
@@ -494,7 +614,7 @@ class TestSupportAccess(IntegrationTestCase):
 		frappe.set_user(self.owner)
 		answer_support_access(access, "revoke")
 		self.assertEqual(frappe.db.get_value("Support Access", access, "status"), "Revoked")
-		self.assertTrue(self._activity("site.support_access_revoked"))
+		self.assertTrue(self._activity("server.support_access_revoked"))
 		with self.assertRaises(frappe.ValidationError):
 			answer_support_access(access, "revoke")
 
@@ -507,7 +627,7 @@ class TestSupportAccess(IntegrationTestCase):
 				"members": [{"user": self.outsider, "role": "Owner", "status": "Active"}],
 			}
 		).insert()
-		return self._open_access(team.name, self.site.server)
+		return self._open_access(team.name, ensure_server(f"access-other-{self.suffix}", team.name))
 
 	def _open_access(self, team: str, server: str) -> str:
 		return (
@@ -515,7 +635,6 @@ class TestSupportAccess(IntegrationTestCase):
 				{
 					"doctype": "Support Access",
 					"ticket": f"8{frappe.generate_hash(length=6)}",
-					"site": self.site.name,
 					"team": team,
 					"server": server,
 					"source": "Support Request",
@@ -541,18 +660,20 @@ class TestSupportAccess(IntegrationTestCase):
 			"name": self.ticket,
 			"owner": raised_by,
 			"raised_by": raised_by,
+			"customer": self.team.name,
 			"custom_allow_database_access": "Yes",
+			"custom_server_name": self.site.server,
 			"custom_site_name": self.site.name,
 		}
 
-	def _other_site(self) -> str:
+	def _other_site(self, server: str | None = None) -> str:
 		return (
 			frappe.get_doc(
 				{
 					"doctype": "Site",
 					"site_name": f"other-{self.suffix}.example.test",
 					"team": self.team.name,
-					"server": self.site.server,
+					"server": server or self.site.server,
 				}
 			)
 			.insert(ignore_permissions=True)
