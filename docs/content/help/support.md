@@ -56,6 +56,13 @@ The list shows the open tickets of your team, newest first. It holds at most 50 
 
 Click a ticket that you raised to open it and reply. You can see the tickets of your teammates, but you cannot open them.
 
+## Allow support access
+
+Support can sign in to a site only when you allow it. You can allow it in two ways:
+
+- When you contact support about a site, select **Allow support to sign in to this site for 7 days**. You see this option when you can allow support access to the site.
+- When support asks for access, you get an email and a notification. Open the **Access** tab of the server. Click **Allow**, then click **Allow** again to confirm. To refuse, click **Decline**.
+
 ## End support access
 
 When you allow support to sign in to a site, support can sign in to that site and open its server for 7 days: every site on the server, Pilot, and a root terminal. The ticket in **Your tickets** shows **Support can sign in until <date>**. The **Access** tab of the server shows the site and the same date.

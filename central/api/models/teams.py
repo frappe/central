@@ -250,14 +250,16 @@ class RelatedHelp(TypedDict):
 
 
 class TeamSupportAccess(TypedDict):
-	"""An open Support Access of the team. `can_revoke` is true for who may end it."""
+	"""An open support request or access of the team. `can_answer` is true for who may
+	allow or decline the request, or end the access."""
 
 	name: str
 	site: str
 	server: str
 	ticket: str
-	access_allowed_till: str
-	can_revoke: bool
+	status: str
+	access_allowed_till: str | None
+	can_answer: bool
 
 
 class TeamTicket(TypedDict):
