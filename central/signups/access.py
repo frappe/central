@@ -24,10 +24,13 @@ def get_locked_servers(team: str) -> set[str]:
 
 
 def require_service_access(team: str) -> None:
-	"""Refuse LLM and buckets to a team on an open trial, because they cost money. Operators keep access."""
+	"""Refuse LLM, buckets and mail to a team on an open trial: they cost money, and a trial
+	must not send mail. Operators keep access."""
 	if find_locked_servers(frappe.get_all, {"team": team}) and not user_has_operator_bypass():
 		frappe.throw(
-			_("LLM and object storage are not part of the free trial. Upgrade your server to use them."),
+			_(
+				"LLM, object storage and mail are not part of the free trial. Upgrade your server to use them."
+			),
 			frappe.PermissionError,
 		)
 

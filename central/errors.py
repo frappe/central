@@ -49,11 +49,20 @@ class CargoConnectionError(frappe.ValidationError):
 
 
 class MailroomError(frappe.ValidationError):
-	"""A Mailroom call failed. `type` is Mailroom's own error type, when the reply names one."""
+	"""A Mailroom call failed. `type` is Mailroom's own error type and `detail` its own sentence,
+	when the reply names them."""
 
-	def __init__(self, message: str | None = None, type: str | None = None):
+	def __init__(self, message: str | None = None, type: str | None = None, detail: str | None = None):
 		super().__init__(message)
 		self.type = type
+		self.detail = detail
+
+
+class MailroomUnavailable(MailroomError):
+	"""Mailroom could not be reached, failed, or refused Central's own credentials. The same call
+	can be made again later."""
+
+	http_status_code = 503
 
 
 class PilotStarting(frappe.ValidationError):

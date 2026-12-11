@@ -47,6 +47,12 @@
     "capability": "service:manage"
    },
    {
+    "capability": "mail:view"
+   },
+   {
+    "capability": "mail:manage"
+   },
+   {
     "capability": "server:ssh-key"
    },
    {
@@ -62,7 +68,7 @@
     "capability": "support:manage"
    },
    {
-"capability": "app:deploy"
+    "capability": "app:deploy"
    },
    {
     "capability": "app:view"
@@ -71,7 +77,7 @@
   "docstatus": 0,
   "doctype": "Team Role",
   "is_system": 1,
-  "modified": "2026-11-24 15:00:00.000000",
+  "modified": "2026-12-03 14:00:00.000000",
   "name": "Owner",
   "role_name": "Owner",
   "team": null
@@ -121,6 +127,12 @@
     "capability": "service:manage"
    },
    {
+    "capability": "mail:view"
+   },
+   {
+    "capability": "mail:manage"
+   },
+   {
     "capability": "server:ssh-key"
    },
    {
@@ -136,7 +148,7 @@
     "capability": "support:manage"
    },
    {
-"capability": "app:deploy"
+    "capability": "app:deploy"
    },
    {
     "capability": "app:view"
@@ -145,7 +157,7 @@
   "docstatus": 0,
   "doctype": "Team Role",
   "is_system": 1,
-  "modified": "2026-11-24 15:00:00.000000",
+  "modified": "2026-12-03 14:00:00.000000",
   "name": "Admin",
   "role_name": "Admin",
   "team": null
@@ -183,6 +195,9 @@
     "capability": "service:manage"
    },
    {
+    "capability": "mail:view"
+   },
+   {
     "capability": "server:ssh-key"
    },
    {
@@ -198,7 +213,7 @@
     "capability": "support:manage"
    },
    {
-"capability": "app:deploy"
+    "capability": "app:deploy"
    },
    {
     "capability": "app:view"
@@ -207,7 +222,7 @@
   "docstatus": 0,
   "doctype": "Team Role",
   "is_system": 1,
-  "modified": "2026-11-24 15:00:00.000000",
+  "modified": "2026-12-03 14:00:00.000000",
   "name": "Developer",
   "role_name": "Developer",
   "team": null
@@ -224,16 +239,19 @@
     "capability": "service:view"
    },
    {
+    "capability": "mail:view"
+   },
+   {
     "capability": "support:view"
    },
    {
-"capability": "app:view"
+    "capability": "app:view"
    }
   ],
   "docstatus": 0,
   "doctype": "Team Role",
   "is_system": 1,
-  "modified": "2026-11-24 15:00:00.000000",
+  "modified": "2026-12-03 14:00:00.000000",
   "name": "Viewer",
   "role_name": "Viewer",
   "team": null
@@ -259,6 +277,9 @@
     "capability": "service:manage"
    },
    {
+    "capability": "mail:view"
+   },
+   {
     "capability": "support:view"
    },
    {
@@ -268,7 +289,7 @@
   "docstatus": 0,
   "doctype": "Team Role",
   "is_system": 1,
-  "modified": "2026-11-17 17:40:22",
+  "modified": "2026-12-03 14:00:00.000000",
   "name": "Billing",
   "role_name": "Billing",
   "team": null
