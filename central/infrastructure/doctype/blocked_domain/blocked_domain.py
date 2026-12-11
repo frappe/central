@@ -10,8 +10,8 @@ from frappe.types import DF
 from central.iam import user_has_operator_bypass
 from central.server_models import DNS_LABEL
 
-# The longest name DNS can carry (RFC 1035).
-MAXIMUM_DOMAIN_LENGTH = 253
+# Frappe's Data field and name column hold 140 characters, so a longer name cannot be stored.
+MAXIMUM_DOMAIN_LENGTH = 140
 
 
 class BlockedDomain(Document):
@@ -25,14 +25,11 @@ class BlockedDomain(Document):
 	def validate(self) -> None:
 		self.blocked_name = normalize_domain(self.blocked_name)
 		self.parent_domain = normalize_domain(self.parent_domain)
-		for value, is_prefix in (
-			(self.parent_domain, False),
-			(self.blocked_name, self.match_mode == "Prefix"),
-		):
-			# A prefix can end with a hyphen, as in proxy-.
-			candidate = value.rstrip("-") if is_prefix else value
-			if not is_domain_name(candidate):
-				frappe.throw(_("Use a domain name without a wildcard, URL, or port."))
+		# A prefix can end with a hyphen, as in proxy-.
+		blocked_name = self.blocked_name.rstrip("-") if self.match_mode == "Prefix" else self.blocked_name
+		validate_domain_name(self.parent_domain)
+		# Check the full name it reserves, so an all-digit name such as 123 stays valid.
+		validate_domain_name(f"{blocked_name}.{self.parent_domain}")
 
 	def matches(self, domain: str) -> bool:
 		"""Match a relative name only inside this parent domain."""
@@ -120,11 +117,17 @@ def normalize_domain(domain: str | None) -> str:
 	return (domain or "").strip().rstrip(".").lower()
 
 
-def is_domain_name(domain: str) -> bool:
-	"""True when `domain` is only DNS labels joined by dots: no wildcard, URL, port, or path."""
-	if not domain or len(domain) > MAXIMUM_DOMAIN_LENGTH:
-		return False
-	return all(DNS_LABEL.fullmatch(label) for label in domain.split("."))
+def validate_domain_name(domain: str) -> None:
+	"""Refuse anything but DNS labels joined by dots: no wildcard, URL, port, path, or IP address."""
+	labels = domain.split(".")
+	# A top-level label is never all digits, so this refuses an IPv4 address and its integer form.
+	if (
+		not domain
+		or len(domain) > MAXIMUM_DOMAIN_LENGTH
+		or labels[-1].isdigit()
+		or not all(DNS_LABEL.fullmatch(label) for label in labels)
+	):
+		frappe.throw(_("Use a domain name without a wildcard, URL, or port."))
 
 
 def seed_for_zone(zone: str | None) -> None:
