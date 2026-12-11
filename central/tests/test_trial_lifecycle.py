@@ -359,13 +359,18 @@ class TestTrialLifecycle(TrialOnAMachine):
 		)
 		self.assertFalse(self.site().trial_site_closed)
 
-	def test_the_daily_job_closes_an_ended_site_that_is_still_open(self):
+	def test_the_daily_job_closes_an_ended_site_then_keeps_its_backup(self):
 		self.site().db_set({"trial_state": "Ended", "trial_deletes_on": add_days(nowdate(), 7)})
 		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
 			self.run_on(0)
 		enqueue_job.assert_called_once_with(trial.close_site, "trial-close")
 
 		self.site().db_set("trial_site_closed", 1)
+		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
+			self.run_on(0)
+		enqueue_job.assert_called_once_with(trial.keep_backup, "trial-keep-backup")
+
+		self.site().db_set("trial_backup_taken_on", now_datetime())
 		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
 			self.run_on(0)
 		enqueue_job.assert_not_called()
@@ -386,6 +391,27 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(site.trial_state, "Deleted")
 		self.assertEqual(self.sent_events(), ["trial_deleted"])
 		self.assertEqual(self.funnel_events(), ["trial_deleted"])
+
+	def test_a_trial_deleted_on_its_date_keeps_its_backup_for_the_retention_days(self):
+		self.site().db_set(
+			{"trial_state": "Ended", "trial_deletes_on": nowdate(), "trial_backup_taken_on": now_datetime()}
+		)
+		frappe.db.set_value("Virtual Machine", self.server.name, "status", "Terminated")
+
+		with self.change_settings("Central Settings", trial_backup_retention_days=0):
+			site = self.run_on(0)
+
+		self.assertEqual(site.trial_state, "Deleted")
+		self.assertEqual(getdate(site.trial_backup_deletes_on), getdate(add_days(nowdate(), 90)))
+
+	def test_a_trial_without_a_kept_backup_holds_nothing(self):
+		self.site().db_set({"trial_state": "Ended", "trial_deletes_on": nowdate()})
+		self.server.db_set("status", "Terminated")
+
+		site = self.run_on(0)
+
+		self.assertEqual(site.trial_state, "Deleted")
+		self.assertIsNone(site.trial_backup_deletes_on)
 
 	def test_a_refused_termination_stays_selectable_and_is_asked_again(self):
 		self.site().db_set({"trial_state": "Ended", "trial_deletes_on": nowdate()})

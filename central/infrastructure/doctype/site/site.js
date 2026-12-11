@@ -86,6 +86,34 @@ function add_trial_actions(form) {
 				),
 			__('Trial'),
 		)
+	if (state === 'Ended' && form.doc.trial_site_closed && !form.doc.trial_backup_taken_on)
+		form.add_custom_button(
+			__('Keep Backup Now'),
+			() => form.call('keep_trial_backup').then(() => form.reload_doc()),
+			__('Trial'),
+		)
+	if (state === 'Deleted' && form.doc.trial_backup_deletes_on)
+		form.add_custom_button(
+			__('Keep Backup Longer'),
+			() =>
+				frappe.prompt(
+					{ fieldname: 'days', fieldtype: 'Int', label: __('Days to add'), reqd: 1, default: 30 },
+					({ days }) => form.call('keep_trial_backup_longer', { days }).then(() => form.reload_doc()),
+					__('Keep Backup Longer'),
+					__('Keep'),
+				),
+			__('Trial'),
+		)
+	if (state === 'Deleted' && form.doc.trial_backup_deletes_on)
+		form.add_custom_button(
+			__('Delete Backup Now'),
+			() =>
+				frappe.confirm(
+					__("Delete this trial's backup now? It cannot be restored, and the site's address is free for others."),
+					() => form.call('delete_trial_backup').then(() => form.reload_doc()),
+				),
+			__('Trial'),
+		)
 	if (form.doc.trial_error)
 		form.add_custom_button(
 			__('Retry Trial Step'),
