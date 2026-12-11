@@ -160,7 +160,6 @@ def create_user(email: str, full_name: str, phone: str | None = None):
 	An invited email skips the hourly cap, because a team admin asked for it."""
 	if not get_pending_invitations(email):
 		_enforce_signup_limit()
-	roles = {CENTRAL_USER_ROLE, frappe.get_single_value("Portal Settings", "default_role")}
 	user = frappe.get_doc(
 		{
 			"doctype": "User",
@@ -170,7 +169,7 @@ def create_user(email: str, full_name: str, phone: str | None = None):
 			"enabled": 1,
 			"new_password": random_string(10),
 			"user_type": "Website User",
-			"roles": [{"role": role} for role in roles if role],
+			"roles": [{"role": CENTRAL_USER_ROLE}],
 		}
 	)
 	user.flags.ignore_password_policy = True
