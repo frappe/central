@@ -19,6 +19,11 @@ export interface AIModel {
 	output_modalities: string[]
 	// The API surfaces this model answers on.
 	dialects: AIDialect[]
+	// Each path it answers on, under the API's base: `/openai` + `/v1/chat/completions`.
+	endpoints: { dialect: AIDialect; path: string }[]
+	// The models a request sending `"server_fallbacks": true` moves to when this one fails,
+	// nearest first, only those the team may call. The gateway tries up to 3.
+	fallbacks: string[]
 }
 
 // One rate limit: a metric over a window, on every model (blank `model_key`, each model counted

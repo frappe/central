@@ -59,6 +59,19 @@ curl <gateway URL>/openai/v1/chat/completions \
   -d '{"model": "<model key>", "messages": [{"role": "user", "content": "Hello"}]}'
 ```
 
+### Use the fallback models
+
+A model can have fallback models. To use them, send `"server_fallbacks": true` in the request:
+
+```bash
+curl <gateway URL>/openai/v1/chat/completions \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "<model key>", "server_fallbacks": true, "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
+When the model fails, the gateway sends the request to its fallback models in the order that the **Models** tab shows. It tries up to 3 of them and skips a model that your key cannot call. The `X-Grove-Fallback` response header names the model that answered. A fallback model bills at its own price.
+
 ## See the models
 
 Click the **Models** tab. Select a **Geography** to see the models that your keys can call there.
@@ -68,9 +81,9 @@ Click the **Models** tab. Select a **Geography** to see the models that your key
 | Column | Shows |
 | --- | --- |
 | **Provider** | The company that runs the model. A shield icon means that the provider keeps nothing of your requests. |
-| **Model key** | The value to send as `model` in a request. Click it to copy it. |
+| **Model key** | The value to send as `model` in a request. Click it to copy it. An arrow icon means that the model has fallback models. Hold the pointer on the icon to see them. |
 | **Input** and **Output** | The types of data that the model reads and writes, such as text, images, or audio. |
-| **API** | The SDKs that can call the model. |
+| **API** | The SDKs that can call the model. Hold the pointer on the value to see each path that the model answers on. |
 
 ## Read your usage
 
