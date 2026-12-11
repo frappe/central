@@ -1,5 +1,3 @@
-import secrets
-
 import frappe
 from frappe import _
 from frappe.utils.translations import _lt
@@ -190,10 +188,7 @@ def create_account(
 	with: a mail client uses an app password and an app uses an API key, from `create_credential`.
 	It starts with the storage limit and the daily send limit of the tenant, and it receives
 	mail. `update_account` changes them."""
-	# Mailroom asks for a password. Nobody is given this one, so nobody can sign in with it.
-	account = mail.get_client(team, tenant).create_account(
-		email, secrets.token_urlsafe(32), display_name=display_name
-	)
+	account = mail.get_client(team, tenant).create_account(email, display_name=display_name)
 	account.pop("app_password", None)
 
 	return account

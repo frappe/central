@@ -360,11 +360,10 @@ class TestMailApi(MailTestCase):
 
 		self.assertFalse(self.calls)
 
-	def test_an_account_gets_a_password_that_nobody_holds(self):
+	def test_an_account_is_created_without_a_password(self):
 		account = api.create_account(self.name, EMAIL, display_name="Jane", team=self.team)
 
 		[(_verb, _method, payload, _authorization)] = self.sent("mail.accounts.create_account")
-		self.assertGreaterEqual(len(payload.pop("password")), 32)
 		self.assertEqual(payload, {"email": EMAIL, "display_name": "Jane"})
 		self.assertEqual(account, {"email": EMAIL})
 

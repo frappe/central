@@ -217,11 +217,12 @@ class MailroomTenantClient(MailroomAPI):
 	def get_account(self, email: str) -> dict:
 		return self.call("mail.accounts.get_account", email=email)
 
-	def create_account(self, email: str, password: str, **options) -> dict:
-		return self.call("mail.accounts.create_account", email=email, password=password, **options)
+	def create_account(self, email: str, **options) -> dict:
+		"""Without a `password` in `options`, the account has none: it signs in with app passwords."""
+		return self.call("mail.accounts.create_account", email=email, **options)
 
-	def create_send_only_account(self, email: str, password: str) -> None:
-		self.create_account(email, password, display_name=email.split("@", 1)[0], disable_receiving=True)
+	def create_send_only_account(self, email: str) -> None:
+		self.create_account(email, display_name=email.split("@", 1)[0], disable_receiving=True)
 
 	def update_account(self, email: str, **changes) -> dict:
 		return self.call("mail.accounts.update_account", email=email, **changes)
