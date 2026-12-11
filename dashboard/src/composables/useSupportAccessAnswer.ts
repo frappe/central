@@ -15,14 +15,18 @@ export function useSupportAccessAnswer() {
 	const target = ref<SupportAccess | null>(null)
 	// Kept apart from `target` so the dialog copy does not change while it closes.
 	const kind = ref<ConfirmedAnswer>('revoke')
-	const site = ref('')
+	const targetLabel = ref('')
 	const confirming = ref(false)
 	const confirmError = ref('')
 	const declining = ref('')
 
-	function ask(access: SupportAccess, confirmed: ConfirmedAnswer): void {
+	function ask(
+		access: SupportAccess,
+		confirmed: ConfirmedAnswer,
+		label: string,
+	): void {
 		kind.value = confirmed
-		site.value = access.site
+		targetLabel.value = label
 		target.value = access
 	}
 
@@ -59,7 +63,7 @@ export function useSupportAccessAnswer() {
 	return {
 		target,
 		kind,
-		site,
+		targetLabel,
 		confirming,
 		confirmError,
 		declining,

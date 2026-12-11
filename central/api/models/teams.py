@@ -254,7 +254,7 @@ class TeamSupportAccess(TypedDict):
 	allow or decline the request, or end the access."""
 
 	name: str
-	site: str
+	site: str | None
 	server: str
 	ticket: str
 	status: str

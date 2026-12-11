@@ -532,7 +532,7 @@ Central calls a Frappe Helpdesk site through `central/integrations/helpdesk.py`.
 
 A request to Helpdesk carries `Authorization: token <key>:<secret>`. Frappe reads the key, finds the service user and runs the request as that user. No customer session and no Central token reaches Helpdesk. The service user is the actor that Helpdesk records as `owner` and `modified_by`.
 
-Central sends stock `HD Ticket` fields only. It does not change the Helpdesk schema or its forms. For site access, Central also reads the existing custom fields `custom_allow_database_access` and `custom_site_name`. A console ticket about a site sets `custom_site_name`.
+Central sends stock `HD Ticket` fields only. It does not change the Helpdesk schema or its forms. For support access, Central also reads the existing custom fields `custom_allow_database_access`, `custom_server_name`, and `custom_site_name`. A console ticket sets `custom_server_name`, and `custom_site_name` when the customer picked a site.
 
 | Field | Value |
 | --- | --- |
@@ -566,7 +566,7 @@ A member needs `support:view` in an Active team to open or list tickets. Owner, 
 
 ### Helpdesk portal ticket form
 
-A customer can also open a ticket in the Helpdesk portal. The portal's Server Name and Site Name fields ask Central for their options. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints `get_portal_resources` and `request_site_access`. Only that user can call `record_site_access_consent`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
+A customer can also open a ticket in the Helpdesk portal. The portal's Server and Site fields ask Central for their options. The Site field is optional. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints `get_portal_resources` and `request_site_access`. Only that user can call `record_site_access_consent`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
 
 Central finds the enabled user with that email and reads the lists as that user, so the same grants as the console apply. Only teams where the user holds `support:view` are in the lists, because the console refuses a ticket in any other team. A member scoped to one server gets only that server and its sites. A terminated server, a site on it, and a deleted trial site are not in the lists.
 
@@ -574,7 +574,7 @@ Central finds the enabled user with that email and reads the lists as that user,
 {
   "has_account": true,
   "servers": [
-    {"label": "web-1 (Acme Retail)", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB"}
+    {"label": "web-1 (Acme Retail)", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB", "can_allow_access": true}
   ],
   "sites": [
     {
@@ -599,11 +599,11 @@ Central finds the enabled user with that email and reads the lists as that user,
 | `server` | The site's server. |
 | `plan` | The title of the server's plan, which the console shows for the server and its sites. |
 | `console_url` | The console page that shows the site. The console has no page for one site, so this is the page of its server, opened on its team. |
-| `can_allow_access` | Whether the user may allow support to sign in to the site as Administrator. It uses the approver rule of [IAM: Support Access](IAM.md#support-access), through `iam.can_allow_site_access`. |
+| `can_allow_access` | Whether the user may allow support to access the server. On a site row, this is the site's server. It uses the approver rule of [IAM: Support Access](IAM.md#support-access), through `iam.is_support_access_approver`. A site that Central does not manage has no Administrator login, but its server access still uses this rule. |
 
 `has_account` is `false` when no enabled user has the email, and both lists are then empty.
 
-## How does support get access to a customer site?
+## How does support get access to a customer server?
 
 Helpdesk server scripts call Central with the same **Helpdesk Caller** key that the portal ticket form uses. To check a consent, Central reads the ticket's `Version` rows in Helpdesk, so the Helpdesk user of Central's own API key must read `Version`, for example as a `System Manager` on Helpdesk. When Central cannot read them, it gives no access. The key cannot give access, because Central checks the ticket, and it cannot sign in to a site, because only a `Support Operator` or a `System Manager` can. Central then reads the ticket from Helpdesk with its own key. The rules and states are in [IAM: Support Access](IAM.md#support-access).
 
@@ -612,7 +612,7 @@ Helpdesk server scripts call Central with the same **Helpdesk Caller** key that 
 | A customer creates a ticket in the portal with **Allow Site Access: Yes** | `POST /api/method/central.api.support.record_site_access_consent` | `{"ticket": "<HD Ticket name>"}` |
 | An agent asks for access on a ticket | `POST /api/method/central.api.support.request_site_access` | `{"ticket": "<name>", "reason": "<text>", "agent": "<agent email>"}` |
 
-Both return `{"name", "status", "site", "access_allowed_till"}`. Central reads `owner`, `raised_by`, `custom_allow_database_access` and `custom_site_name` from the ticket. `custom_site_name` holds the Central site name, which the portal form stores from `get_portal_resources`. After the customer answers, Central adds an internal comment for the agents through `HD Ticket.new_comment`. Helpdesk accepts it only from an agent, so the Central service user on Helpdesk must be an active agent.
+Both return `{"name", "status", "site", "access_allowed_till"}`. Central reads `owner`, `raised_by`, `customer`, `custom_allow_database_access`, `custom_server_name`, and `custom_site_name` from the ticket. `custom_server_name` holds the server name. `custom_site_name` holds the Central site name when the customer picked one. An older ticket without `custom_server_name` uses `custom_site_name` to find the server. After the customer answers, Central adds an internal comment for the agents through `HD Ticket.new_comment`. Helpdesk accepts it only from an agent, so the Central service user on Helpdesk must be an active agent.
 
 ## Validation
 

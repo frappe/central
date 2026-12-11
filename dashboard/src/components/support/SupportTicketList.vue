@@ -105,7 +105,7 @@ const ticketsLoadErrorTitle = __("Tickets couldn't load")
 								>
 								<template v-if="accessUntil(ticket.name)">
 									·
-									{{ __('Support can sign in until {0}', [formatDateTime(accessUntil(ticket.name))]) }}</template
+									{{ __('Support can access this server until {0}', [formatDateTime(accessUntil(ticket.name))]) }}</template
 								>
 								<template v-if="!ticket.url && ticket.raised_by">
 									{{ __('· Raised by {0}', [ticket.raised_by]) }}</template

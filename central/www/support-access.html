@@ -35,10 +35,14 @@
 			<h1>{{ _("This link is not valid") }}</h1>
 			<p>{{ _("Open the latest email from Frappe Cloud support, or reply to your ticket.") }}</p>
 			{% else %}
-			<h1>{{ _("Support access to {0}").format(access.site | e) }}</h1>
+			<h1>{{ _("Support access to {0}").format(server_title | e) }}</h1>
 			<p>
-				{% if is_answerable %}{{ _("Frappe Cloud support asks to sign in to this site as Administrator and to open its server. On that server, support can open every site, Pilot, and a root terminal. If you allow it, this access lasts 7 days, and every sign in shows in your team's activity.") }}
-				{% elif is_active %}{{ _("Support can sign in to this site as Administrator and open its server: every site on it, Pilot, and a root terminal. You can end this access now.") }}
+				{% if is_answerable %}{{ _("Frappe Cloud support asks to access your server {0}. On that server, support can open every site, Pilot, and a root terminal.").format(server_title | e) }}
+				{% if access.site %}{{ _("They can also sign in to site {0} as Administrator.").format(access.site | e) }}{% endif %}
+				{{ _("If you allow it, this access lasts 7 days, and every sign in shows in your team's activity.") }}
+				{% elif is_active %}{{ _("Support can access your server {0}: every site on it, Pilot, and a root terminal.").format(server_title | e) }}
+				{% if access.site %}{{ _("They can sign in to site {0} as Administrator.").format(access.site | e) }}{% endif %}
+				{{ _("You can end this access now.") }}
 				{% else %}{{ _("This request is closed.") }}{% endif %}
 			</p>
 			<dl>
