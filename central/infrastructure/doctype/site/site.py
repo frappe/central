@@ -5,7 +5,7 @@ import frappe
 import requests
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import get_user_display_id
+from frappe.utils import cint, get_user_display_id
 
 from central.infrastructure.doctype.blocked_domain.blocked_domain import BlockedDomain, normalize_domain
 from central.signups.funnel import capture_trial_event
@@ -49,6 +49,8 @@ class Site(Document):
 		site_name: DF.Data
 		subdomain: DF.Data | None
 		team: DF.Link
+		trial_backup_deletes_on: DF.Date | None
+		trial_backup_taken_on: DF.Datetime | None
 		trial_cost: DF.Currency
 		trial_currency: DF.Link | None
 		trial_deletes_on: DF.Date | None
@@ -408,6 +410,41 @@ class Site(Document):
 		frappe.only_for("System Manager")
 		self.db_set("trial_error", None)
 		Trial(self).advance(frappe.utils.getdate())
+
+	@frappe.whitelist(methods=["POST"])
+	def keep_trial_backup(self) -> None:
+		"""Operator action: copy the ended trial's backup to the server's bucket now."""
+		from central.signups.backup import TrialBackup
+		from central.signups.trial import Trial
+
+		frappe.only_for("System Manager")
+		trial = Trial(self)
+		if trial.state != "Ended" or not self.trial_site_closed:
+			frappe.throw(_("Only a closed trial's backup can be kept."))
+		TrialBackup(trial).keep()
+		self.add_comment("Info", _("{0} asked to keep the trial backup.").format(get_user_display_id()))
+
+	@frappe.whitelist(methods=["POST"])
+	def keep_trial_backup_longer(self, days: int) -> None:
+		"""Operator action: keep a deleted trial's backup and address more days."""
+		from central.signups.backup import TrialBackup
+		from central.signups.trial import Trial
+
+		frappe.only_for("System Manager")
+		TrialBackup(Trial(self)).keep_longer(cint(days))
+		self.add_comment(
+			"Info", _("{0} kept the trial backup {1} more days.").format(get_user_display_id(), days)
+		)
+
+	@frappe.whitelist(methods=["POST"])
+	def delete_trial_backup(self) -> None:
+		"""Operator action: delete a deleted trial's backup now and free its address."""
+		from central.signups.backup import TrialBackup
+		from central.signups.trial import Trial
+
+		frappe.only_for("System Manager")
+		TrialBackup(Trial(self)).delete_now()
+		self.add_comment("Info", _("{0} deleted the trial backup.").format(get_user_display_id()))
 
 	@frappe.whitelist(methods=["POST"])
 	def open_as_administrator(self) -> str | None:

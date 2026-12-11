@@ -139,7 +139,7 @@ def dispatch(
 
 
 # The copy a reader sees. `extractor.extract` adds it from the fixture to the translation catalog.
-TRANSLATED_FIELDS = ("in_app_title", "in_app_body", "action_label")
+TRANSLATED_FIELDS = ("in_app_title", "in_app_body", "action_label", "secondary_action_label")
 
 
 def get_event_type(event_type: str):
@@ -157,6 +157,8 @@ def get_event_type(event_type: str):
 			"in_app_body",
 			"action_label",
 			"action_route",
+			"secondary_action_label",
+			"secondary_action_route",
 			"create_in_app",
 			"is_critical",
 			"reportable_by",
@@ -484,6 +486,9 @@ def render_notification_email(event, ctx: dict, extras: dict) -> tuple[str, str]
 	text = (_render_template(event.in_app_body, ctx) or "").strip()
 	route = _render_template(event.action_route, ctx) if event.action_route else None
 	action_url = extras.get("site_url") or (console_url(route, ctx.get("team")) if route else None)
+	secondary_route = (
+		_render_template(event.secondary_action_route, ctx) if event.secondary_action_route else None
+	)
 	# nosemgrep: frappe-ssti -- a fixed template that ships with the app, filled only with values.
 	body = frappe.render_template(
 		"templates/emails/notification.html",
@@ -495,6 +500,10 @@ def render_notification_email(event, ctx: dict, extras: dict) -> tuple[str, str]
 			"brand": extras.get("brand"),
 			"action_label": event.action_label,
 			"action_url": escape_html(action_url) if action_url else None,
+			"secondary_action_label": event.secondary_action_label,
+			"secondary_action_url": escape_html(console_url(secondary_route, ctx.get("team")))
+			if secondary_route
+			else None,
 			"getting_started_url": extras.get("getting_started_url"),
 		},
 	)

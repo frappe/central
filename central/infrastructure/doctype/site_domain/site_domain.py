@@ -9,7 +9,7 @@ import frappe
 import httpx
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now_datetime
+from frappe.utils import getdate, now_datetime, nowdate
 
 from central.infrastructure.doctype.blocked_domain.blocked_domain import BlockedDomain, normalize_domain
 from central.infrastructure.doctype.region.atlas_connection import is_auto_routed_label
@@ -22,8 +22,10 @@ if TYPE_CHECKING:
 MAXIMUM_ATTEMPTS = 5
 VERIFICATION_TTL_SECONDS = 24 * 60 * 60
 VERIFICATION_RECORD = "_frappe-verification"
-# The proxy answers a site with this address itself, with its unavailable page and a link to Frappe Cloud.
-CLOSED_SITE_ADDRESS = "-"
+# The proxy answers a site label with one of these values itself, with a page that names the
+# state, so no request reaches the server.
+CLOSED_SITE_ADDRESS = "closed"
+DELETED_SITE_ADDRESS = "deleted"
 
 
 class DomainNotVerifiedError(frappe.ValidationError):
@@ -185,19 +187,22 @@ class SiteDomain(Document):
 
 	def apply(self) -> None:
 		"""Send this route to the regional proxy and record the outcome. Safe to repeat.
-		A terminated server's route is removed instead."""
+		A terminated server's route is removed instead, unless its name is held."""
 		address, status = frappe.db.get_value("Virtual Machine", self.server, ["ipv6_address", "status"])
-		if status == "Terminated":
+		is_held = self.is_held()
+		if status == "Terminated" and not is_held:
 			self.remove()
 			return
 
 		values = {"attempts": self.attempts + 1, "last_attempt_at": now_datetime()}
 		try:
-			if not address:
+			if not address and not is_held:
 				raise ProxyError(_("Server {0} has no IPv6 address yet.").format(self.server))
 			client = Region.get_proxy_client(self.region)
 			if self.route_type == "Site":
-				client.set_site(self.site_label, self.get_site_address(address))
+				client.set_site(
+					self.site_label, DELETED_SITE_ADDRESS if is_held else self.get_site_address(address)
+				)
 			else:
 				client.set_domain(self.domain, address)
 		# ProxyError and missing regional config are both ValidationErrors.
@@ -225,6 +230,16 @@ class SiteDomain(Document):
 		if self.site and frappe.db.get_value("Site", self.site, "trial_site_closed"):
 			return CLOSED_SITE_ADDRESS
 		return server_address
+
+	def is_held(self) -> bool:
+		"""Whether this site label keeps its name, with the proxy's deleted page, after its server is
+		terminated: until Central deletes the trial's kept backup, so old links never open another
+		team's site."""
+		if self.route_type != "Site" or not self.site:
+			return False
+
+		deletes_on = frappe.db.get_value("Site", self.site, "trial_backup_deletes_on")
+		return bool(deletes_on) and getdate(deletes_on) > getdate(nowdate())
 
 	@staticmethod
 	def apply_site_routes(site: str) -> None:
@@ -394,9 +409,31 @@ def retry_failed() -> None:
 
 
 def remove_server_routes(server: str) -> None:
-	"""Background job: remove every route of a terminated server."""
+	"""Background job: remove every route of a terminated server. A held site label stays, with the
+	proxy's deleted page."""
 	for name in frappe.get_all("Site Domain", filters={"server": server}, pluck="name"):
-		frappe.get_doc("Site Domain", name).remove()
+		frappe.get_doc("Site Domain", name).apply()
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each outcome if a later route crashes the job
+
+
+def release_held_routes() -> None:
+	"""Daily: remove the held site labels of deleted trials whose backup reached its deletion date,
+	so their names are free again."""
+	site = frappe.qb.DocType("Site")
+	route = frappe.qb.DocType("Site Domain")
+	names = (
+		frappe.qb.from_(route)
+		.join(site)
+		.on(site.name == route.site)
+		.select(route.name)
+		.where(
+			(route.route_type == "Site")
+			& (site.trial_state == "Deleted")
+			& (site.trial_backup_deletes_on <= nowdate())
+		)
+	).run(pluck=True)
+	for name in names:
+		frappe.get_doc("Site Domain", name).apply()
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each outcome if a later route crashes the job
 
 

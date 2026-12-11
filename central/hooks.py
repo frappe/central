@@ -339,6 +339,8 @@ scheduler_events = {
 		"central.billing.payments.mandate_status.recheck_mandate_tokens",
 		"central.identity.doctype.team_invitation.team_invitation.expire_pending_invitations",
 		"central.signups.trial.run_trials",
+		"central.signups.backup.delete_expired_backups",
+		"central.infrastructure.doctype.site_domain.site_domain.release_held_routes",
 		"central.billing.revenue.dunning.run_dunning",
 		"central.billing.payments.charges.cleanup_payment_logs",
 		"central.billing.projection.batch.prune",
