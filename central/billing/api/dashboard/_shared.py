@@ -24,12 +24,14 @@ from central.billing.doctype.billing_profile.billing_profile import (
 	get_team_currency as _team_currency,
 )
 from central.billing.doctype.billing_profile.billing_profile import (
+	has_money_activity as _has_money_activity,
+)
+from central.billing.doctype.billing_profile.billing_profile import (
 	is_complete as _profile_complete,
 )
 from central.billing.doctype.billing_profile.billing_profile import (
 	require_billing_profile,
 )
-from central.billing.doctype.payment_method.payment_method import held_method_filters
 from central.billing.gateways import capabilities
 from central.iam import can, has_team_console_access, resolve_team, user_has_operator_bypass
 
@@ -124,17 +126,6 @@ def currency_for_country(country: str | None) -> str:
 def _require_billing_setup(team: str):
 	"""Server-side backstop: refuse money movement until the profile is complete."""
 	require_billing_profile(team, "add credits or a payment method")
-
-
-def _has_money_activity(team: str) -> bool:
-	"""True once anything denominated in the team's currency exists — a credit
-	ledger entry, a payment method, or an invoice. Currency is locked thereafter,
-	so a wallet can't end up holding mixed-currency value."""
-	return bool(
-		frappe.db.exists("Credit Ledger Entry", {"team": team})
-		or frappe.get_all("Payment Method", filters={"team": team}, or_filters=held_method_filters(), limit=1)
-		or frappe.db.exists("Invoice", {"team": team})
-	)
 
 
 def _gateway_for_currency(currency: str) -> str:

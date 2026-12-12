@@ -98,6 +98,14 @@ class TestPauseAndResume(PauseBillingTestBase):
 
 		self.assertEqual(subscriptions.current_segment_rate(self.subscription), 0.0)
 
+	def test_pausing_a_server_with_a_pending_start_is_refused(self):
+		self._start_server()
+
+		with self.assertRaises(frappe.ValidationError):
+			subscriptions.pause_billing(self.subscription)
+		self.assertFalse(subscriptions.is_billing_paused(self.subscription))
+		self.assertTrue(frappe.db.get_value("Subscription", self.subscription, "enabled"))
+
 	def test_resume_over_the_spending_limit_is_refused(self):
 		subscriptions.pause_billing(self.subscription)
 		set_team_tier(TEAM, max_spend=1000)

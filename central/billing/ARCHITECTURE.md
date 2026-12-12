@@ -155,7 +155,7 @@ Money records (Invoice, Payment Attempt, Refund, Credit Ledger Entry, Credit Wal
 
 **Payment plumbing**
 ```
-Billing Profile ──team, ──currency, ──country, ──trust_tier_level, is_internal   (currency = source of truth, locks after activity)
+Billing Profile ──team, ──currency, ──country, ──trust_tier_level, is_internal   (currency = source of truth, locks after activity; `lock_currency_once_priced` in the controller also refuses a change while the team holds money, or an open segment priced above 0 in another currency, on every save path)
 Payment Method ──team, ──gateway
 Payment Gateway ──currencies─→ [C]Payment Gateway Currency
 Gateway Customer ──team, ──gateway             ((team,gateway) → customer_id)
@@ -533,7 +533,7 @@ central.api.servers.create_server | create_composed_server
 
 Resize: `central.api.servers.resize_server` → `catalog.subscriptions.begin_resize` (validates, persists a Resource Action) → `central.integrations.resource_actions` → `apply_resize_billing` → `resize_composed_subscription` → new Subscription Change (re-prices).
 
-Pause and resume: `catalog.subscriptions.pause_billing` writes a `Paused` change on the server's subscription, which closes its segment. A public IPv4 day bills only when the address was held at a moment the server's segment was open, so a day paused throughout bills no address. `resume_billing` checks the team and project headroom, then writes a `Resumed` change that carries the rate locked before the pause. A Start on a paused server reopens its billing through the same headroom checks, and does not need `billing:manage`. A `Running` report from the region never enables a paused subscription again.
+Pause and resume: `catalog.subscriptions.pause_billing` writes a `Paused` change on the server's subscription, which closes its segment. It locks the Virtual Machine row and refuses while the server has a pending action, such as a start or a resize, because that action would leave the server running with its billing paused. A public IPv4 day bills only when the address was held at a moment the server's segment was open, so a day paused throughout bills no address. `resume_billing` checks the team and project headroom, then writes a `Resumed` change that carries the rate locked before the pause. A Start on a paused server reopens its billing through the same headroom checks, and does not need `billing:manage`. A `Running` report from the region never enables a paused subscription again.
 
 ### B. Bill a period (draft → open → collect)
 ```mermaid

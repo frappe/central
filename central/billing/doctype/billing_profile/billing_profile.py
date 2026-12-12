@@ -7,9 +7,11 @@ from datetime import date
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import flt
 
 from central.billing import settings
 from central.billing.catalog.subscriptions import team_active_segments
+from central.billing.doctype.payment_method.payment_method import held_method_filters
 from central.billing.india_gst import GST_STATE_CODES, INDIA
 from central.billing.payments.payment_notices import notify_payment_date_changed
 from central.iam import user_has_operator_bypass
@@ -82,6 +84,22 @@ def get_team_currency(team: str) -> str:
 
 	segment_currency = next((row.currency for row in team_active_segments(team) if row.currency), None)
 	return segment_currency or "INR"
+
+
+def has_money_activity(team: str) -> bool:
+	"""True once anything denominated in the team's currency exists: a credit ledger entry,
+	a held payment method that has not failed, or an invoice. A failed method, such as an
+	Indian card on a USD team, must leave the team free to switch to a currency it can pay in."""
+	return bool(
+		frappe.db.exists("Credit Ledger Entry", {"team": team})
+		or frappe.get_all(
+			"Payment Method",
+			filters={"team": team, "status": ["!=", "Failed"]},
+			or_filters=held_method_filters(),
+			limit=1,
+		)
+		or frappe.db.exists("Invoice", {"team": team})
+	)
 
 
 def get_payment_date(team: str, opened_on: date | str) -> date:
@@ -205,6 +223,7 @@ class BillingProfile(Document):
 		self.validate_gstin()
 		self.validate_india_state()
 		self.lock_country_and_currency_after_invoicing()
+		self.lock_currency_once_priced()
 		self.validate_currency_matches_country()
 		self.keep_mandates_in_the_billing_currency()
 		self.pin_tier_set_by_hand()
@@ -449,6 +468,25 @@ class BillingProfile(Document):
 			),
 			frappe.ValidationError,
 		)
+
+	def lock_currency_once_priced(self):
+		"""Freeze the currency once the team holds money in it, or runs a priced server in
+		another one. A closed or unpriced segment, such as an ended free trial, does not count."""
+		before = self.get_doc_before_save()
+		if not self.currency or (before and before.currency == self.currency):
+			return
+
+		priced_elsewhere = any(
+			segment.currency and segment.currency != self.currency and flt(segment.locked_rate) > 0
+			for segment in team_active_segments(self.team)
+		)
+		if priced_elsewhere or (before and before.currency and has_money_activity(self.team)):
+			frappe.throw(
+				_(
+					"This team already holds money or runs a server priced in its billing currency, so the currency can't change."
+				),
+				frappe.ValidationError,
+			)
 
 	def validate_phone(self):
 		"""Razorpay refuses a mandate debit without a valid contact, so a phone it would

@@ -4,10 +4,20 @@
 
 import frappe
 
+from central.billing.payments.profile import create_or_update_billing_profile
+from central.billing.revenue import credits
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
-from central.billing.tests.utils import ensure_team, ensure_trust_tier_level
+from central.billing.tests.utils import (
+	add_segment,
+	ensure_team,
+	ensure_trust_tier_level,
+	make_billing_subscription,
+	make_plan,
+)
 
 TEAM = "team-billing-profile"
+CLUSTER = "ap-south-1"
+PLAN = "bundle-billing-profile"
 
 
 def _profile(**overrides):
@@ -30,6 +40,25 @@ def _profile(**overrides):
 		doc = frappe.get_doc(values)
 	doc.save(ignore_permissions=True)
 	return doc
+
+
+def _card(status: str) -> str:
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "Payment Method",
+				"team": TEAM,
+				"gateway": "Stripe",
+				"method_type": "Card",
+				"status": status,
+				"display_label": "Visa ····4242",
+				"gateway_method_id": "pm_billing_profile",
+				"gateway_customer_id": "cus_billing_profile",
+			}
+		)
+		.insert(ignore_permissions=True)
+		.name
+	)
 
 
 def _invoice(team=TEAM, currency="INR"):
@@ -154,6 +183,48 @@ class TestBillingProfile(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 		with self.assertRaises(frappe.ValidationError):
 			_profile(country="Germany", currency="USD", state="Hesse", gstin="")
+
+	def test_currency_locked_while_a_server_is_priced_in_another(self):
+		_profile(country="Germany", currency="USD", state="Hesse", gstin="")
+		subscription = make_billing_subscription(TEAM, CLUSTER, make_plan(PLAN), currency="USD")
+		add_segment(subscription, "Created", 50, "2026-06-01 00:00:00", plan=PLAN, currency="USD")
+
+		with self.assertRaises(frappe.ValidationError):
+			create_or_update_billing_profile(TEAM, country="India", currency="INR", state="Maharashtra")
+		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "currency"), "USD")
+
+	def test_currency_locked_by_credit_on_every_save_path(self):
+		_profile(country="India", currency="INR")
+		credits.purchase(TEAM, 100, "INR")
+
+		with self.assertRaises(frappe.ValidationError):
+			create_or_update_billing_profile(TEAM, country="Germany", currency="USD", state="Hesse")
+		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "currency"), "INR")
+
+	def test_a_held_card_locks_the_currency_and_a_failed_one_does_not(self):
+		_profile(country="Germany", currency="USD", state="Hesse", gstin="")
+		card = _card("Failed")
+
+		create_or_update_billing_profile(TEAM, country="India", currency="INR", state="Maharashtra")
+		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "currency"), "INR")
+
+		frappe.db.set_value("Payment Method", card, "status", "Active")
+		with self.assertRaises(frappe.ValidationError):
+			create_or_update_billing_profile(TEAM, country="Germany", currency="USD", state="Hesse")
+		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "currency"), "INR")
+
+	def test_an_ended_or_free_trial_server_leaves_the_currency_free(self):
+		_profile(country="India", currency="INR")
+		make_plan(PLAN)
+		ended = make_billing_subscription(TEAM, CLUSTER, PLAN)
+		add_segment(ended, "Created", 0, "2026-06-01 00:00:00", plan=PLAN)
+		add_segment(ended, "Cancelled", None, "2026-06-15 00:00:00")
+		running = make_billing_subscription(TEAM, CLUSTER, PLAN)
+		add_segment(running, "Created", 0, "2026-06-20 00:00:00", plan=PLAN)
+
+		create_or_update_billing_profile(TEAM, country="Germany", currency="USD", state="Hesse")
+
+		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "currency"), "USD")
 
 	def test_other_fields_still_editable_after_invoicing(self):
 		# Legal name / address / GSTIN can change post-invoice — only the two

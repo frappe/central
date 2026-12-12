@@ -343,9 +343,13 @@ def reorder_payment_methods(team: str, ordered: list | str) -> dict:
 	"""Set the fallback order from a top-first list of method names."""
 	if isinstance(ordered, str):
 		ordered = frappe.parse_json(ordered)
+	# A filter in place of a name would make set_value update every matching row.
+	if not isinstance(ordered, list) or not all(isinstance(name, str) for name in ordered):
+		frappe.throw(_("Send the payment methods as a list of names."), frappe.ValidationError)
+	owned = frappe.get_all("Payment Method", filters={"team": team, "name": ("in", ordered)}, pluck="name")
+	if set(owned) != set(ordered):
+		frappe.throw(_("Method does not belong to this team."), frappe.ValidationError)
 	for i, name in enumerate(ordered):
-		if frappe.db.get_value("Payment Method", name, "team") != team:
-			frappe.throw(_("Method does not belong to this team."), frappe.ValidationError)
 		frappe.db.set_value("Payment Method", name, "priority", i, update_modified=False)
 	densify_priorities(team)
 	return {"team": team, "ordered": ordered}
