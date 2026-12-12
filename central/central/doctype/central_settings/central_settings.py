@@ -65,6 +65,7 @@ class CentralSettings(Document):
 		sign_in_codes_per_email: DF.Int
 		signup_image_minimum_age_minutes: DF.Int
 		support_ticket_url: DF.Data | None
+		pause_trial_backups: DF.Check
 		trial_backup_retention_days: DF.Int
 		trial_coma_after_idle_minutes: DF.Int
 		trial_days: DF.Int
