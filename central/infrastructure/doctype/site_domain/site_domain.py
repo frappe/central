@@ -12,7 +12,11 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_days, cint, get_url, getdate, now_datetime, nowdate
 
-from central.infrastructure.doctype.blocked_domain.blocked_domain import BlockedDomain, normalize_domain
+from central.infrastructure.doctype.blocked_domain.blocked_domain import (
+	BlockedDomain,
+	normalize_domain,
+	validate_domain_name,
+)
 from central.infrastructure.doctype.region.atlas_connection import is_auto_routed_label
 from central.infrastructure.doctype.region.region import Region
 from central.integrations.proxy import ProxyError, get_pre_authorized_zone
@@ -108,9 +112,9 @@ class SiteDomain(Document):
 
 	def get_route_type(self) -> str:
 		"""Site for one label below the regional zone, Domain for anything outside it."""
+		# Pilot calls this before validate, so it is the first check a customer's name meets.
+		validate_domain_name(self.domain)
 		zone = Region.get_zone(self.region)
-		if self.domain.startswith("*"):
-			frappe.throw(_("A wildcard domain cannot be routed."))
 		if self.domain == zone:
 			frappe.throw(_("The regional zone {0} itself cannot be routed.").format(zone))
 		if not self.domain.endswith(f".{zone}"):

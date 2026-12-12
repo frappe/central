@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import ipaddress
+import socket
+
 import frappe
 import httpx
 from atlas_proxy_client import AuthenticatedClient
@@ -9,9 +12,14 @@ from atlas_proxy_client.models import AddressUpdate
 from atlas_proxy_client.types import Response
 from frappe import _
 
+from central.infrastructure.doctype.virtual_machine.firewall import PRIVATE_NETWORK
+
 PROXY_TIMEOUT = 30
 PRE_AUTHORIZE_PATH = "/.well-known/frappe-pre-authorize/"
 PRE_AUTHORIZE_TIMEOUT = 10
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+# The regional proxy also answers on the Frappe Cloud network, which Central uses on purpose.
+FRAPPE_CLOUD_NETWORK = ipaddress.ip_network(PRIVATE_NETWORK)
 
 
 class ProxyError(frappe.ValidationError):
@@ -19,15 +27,52 @@ class ProxyError(frappe.ValidationError):
 
 
 def get_pre_authorized_zone(domain: str) -> str:
-	"""The zone of the proxy that answers for `domain` over HTTP. Empty when no proxy answers."""
-	try:
-		response = httpx.get(f"http://{domain}{PRE_AUTHORIZE_PATH}", timeout=PRE_AUTHORIZE_TIMEOUT)
-	except httpx.HTTPError:
-		return ""
+	"""The zone of the proxy that answers for `domain` over HTTP. Empty when no proxy answers.
 
-	if response.status_code != 200:
-		return ""
-	return response.text.strip().lower()
+	The request goes to an address that Central resolved and checked, so a second DNS answer
+	cannot send it to another host."""
+	for address in _get_allowed_addresses(domain):
+		host = f"[{address}]" if address.version == 6 else str(address)
+		try:
+			response = httpx.get(
+				f"http://{host}{PRE_AUTHORIZE_PATH}", headers={"Host": domain}, timeout=PRE_AUTHORIZE_TIMEOUT
+			)
+		# A refused or unreachable address fails at once, so the next one is tried. A timeout
+		# ends the check, so many slow addresses cannot hold the worker.
+		except httpx.ConnectError:
+			continue
+		except httpx.HTTPError:
+			return ""
+
+		if response.status_code != 200:
+			return ""
+		return response.text.strip().lower()
+
+	return ""
+
+
+def _get_allowed_addresses(domain: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+	"""Every address of `domain`. Empty when the name does not resolve or any address is not allowed."""
+	try:
+		answer = socket.getaddrinfo(domain, 80, type=socket.SOCK_STREAM)
+	except (socket.gaierror, UnicodeError):
+		return []
+
+	addresses = list(dict.fromkeys(ipaddress.ip_address(entry[4][0]) for entry in answer))
+	# A customer's DNS must not bring a request from Central to its own network.
+	if not all(_is_allowed(address) for address in addresses):
+		return []
+	return addresses
+
+
+def _is_allowed(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+	"""True for a public address, or an address on the Frappe Cloud network."""
+	if address in FRAPPE_CLOUD_NETWORK:
+		return True
+	# A NAT64 gateway connects to the IPv4 address in the last 32 bits, so check that address.
+	if address in NAT64:
+		address = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+	return address.is_global and not address.is_multicast
 
 
 class ProxyClient:

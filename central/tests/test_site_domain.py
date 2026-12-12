@@ -1,3 +1,4 @@
+import socket
 from http import HTTPStatus
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -20,7 +21,13 @@ from central.infrastructure.doctype.site_domain.site_domain import (
 	remove_server_routes,
 	retry_failed,
 )
-from central.integrations.proxy import ProxyClient, ProxyError, get_pre_authorized_zone
+from central.integrations.proxy import (
+	PRE_AUTHORIZE_PATH,
+	PRE_AUTHORIZE_TIMEOUT,
+	ProxyClient,
+	ProxyError,
+	get_pre_authorized_zone,
+)
 from central.tests.test_iam import ensure_user
 from central.tests.utils import ensure_atlas_instance
 
@@ -28,6 +35,13 @@ WILDCARD = "example.test"
 GET_PROXY_CLIENT = "central.infrastructure.doctype.site_domain.site_domain.Region.get_proxy_client"
 RESOLVE_TXT = "central.infrastructure.doctype.site_domain.site_domain._resolve_txt"
 PRE_AUTHORIZED_ZONE = "central.infrastructure.doctype.site_domain.site_domain.get_pre_authorized_zone"
+GETADDRINFO = "central.integrations.proxy.socket.getaddrinfo"
+HTTPX_GET = "central.integrations.proxy.httpx.get"
+# Globally routable addresses. Documentation ranges such as 203.0.113.0/24 and 2001:db8::/32 are
+# not global, so the pre-authorize check refuses them.
+PUBLIC_IPV4 = "93.184.215.14"
+PUBLIC_IPV6 = "2606:2800:21f:cb07:6820:80da:af6b:8b2c"
+FRAPPE_CLOUD_IPV6 = "fdaa:1:0:2a::1"
 
 
 class TestSiteDomain(IntegrationTestCase):
@@ -68,6 +82,42 @@ class TestSiteDomain(IntegrationTestCase):
 		):
 			with self.subTest(domain=domain), self.assertRaises(frappe.ValidationError):
 				self._route(domain)
+
+	def test_validate_only_alphanumeric_names(self):
+		# A Site Domain name is DNS labels only: letters, digits, and hyphens, joined by dots.
+		# Regression: register ran verify_ownership before validate, so a crafted name reached the
+		# TXT lookup and the HTTP request. The desk insert and both Pilot calls must refuse it first.
+		credential = self._credential(self.server)
+		operations = {
+			"insert": self._route,
+			"domain_records": lambda domain: SiteDomain.get_dns_records(credential, domain),
+			"register": lambda domain: SiteDomain.register(credential, domain),
+		}
+		names = (
+			"10.0.0.5:8000/admin/x?.attacker.com",
+			"169.254.169.254/latest/meta-data?.attacker.com",
+			"shop_1.com",
+			"bücher.de",
+			# An IPv4 address and its integer form are not hostnames.
+			"93.184.215.14",
+			"2130706433",
+			# Every label is valid, but the name is one character over the 140 the name column holds.
+			f"{'a' * 63}.{'b' * 63}.{'c' * 9}.com",
+		)
+
+		with patch(RESOLVE_TXT) as resolve_txt, patch(PRE_AUTHORIZED_ZONE) as pre_authorized_zone:
+			for domain in names:
+				for operation, call in operations.items():
+					with (
+						self.subTest(domain=domain, operation=operation),
+						self.assertRaisesRegex(frappe.ValidationError, "without a wildcard, URL, or port"),
+					):
+						call(domain)
+
+		resolve_txt.assert_not_called()
+		pre_authorized_zone.assert_not_called()
+		for domain in names:
+			self.assertFalse(frappe.db.exists("Site Domain", domain))
 
 	def test_server_of_another_team_is_refused(self):
 		other_asset = self._server("b", self.other_team, "2001:db8::11")
@@ -519,6 +569,17 @@ def _run_route_removal(method, **kwargs):
 		remove_server_routes(kwargs["server"])
 
 
+def _resolved(*addresses: str) -> list[tuple]:
+	"""A socket.getaddrinfo answer with one TCP entry for each address."""
+	answer = []
+	for address in addresses:
+		if ":" in address:
+			answer.append((socket.AF_INET6, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (address, 80, 0, 0)))
+		else:
+			answer.append((socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (address, 80)))
+	return answer
+
+
 class TestRegionProxyClient(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -544,6 +605,8 @@ class TestRegionProxyClient(IntegrationTestCase):
 		self.assertEqual(client.base_url, f"https://proxy.{self.region}.{WILDCARD}")
 
 	def test_pre_authorized_zone_is_empty_unless_a_proxy_answers(self):
+		# The request goes to the address Central resolved, and the Host header carries the domain,
+		# so the proxy still sees the domain it routes.
 		request = httpx.Request("GET", "http://www.example.com")
 		answers = {
 			"mumbai.example.test": httpx.Response(200, text=" Mumbai.Example.Test\n", request=request),
@@ -552,12 +615,98 @@ class TestRegionProxyClient(IntegrationTestCase):
 		for zone, response in answers.items():
 			with (
 				self.subTest(zone=zone),
-				patch("central.integrations.proxy.httpx.get", return_value=response),
+				patch(GETADDRINFO, return_value=_resolved(PUBLIC_IPV4)),
+				patch(HTTPX_GET, return_value=response) as get,
 			):
 				self.assertEqual(get_pre_authorized_zone("www.example.com"), zone)
+				get.assert_called_once_with(
+					f"http://{PUBLIC_IPV4}{PRE_AUTHORIZE_PATH}",
+					headers={"Host": "www.example.com"},
+					timeout=PRE_AUTHORIZE_TIMEOUT,
+				)
 
-		with patch("central.integrations.proxy.httpx.get", side_effect=httpx.ConnectError("refused")):
+		with (
+			patch(GETADDRINFO, return_value=_resolved(PUBLIC_IPV4)),
+			patch(HTTPX_GET, side_effect=httpx.ConnectError("refused")),
+		):
 			self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
+
+	def test_pre_authorized_zone_refuses_a_domain_with_an_internal_address(self):
+		# Regression: a customer's A record could point Central at its own network or at the cloud
+		# metadata service. Any internal address, even next to a public one, means no request.
+		for addresses in (
+			("10.0.0.5",),
+			("127.0.0.1",),
+			("169.254.169.254",),
+			("100.64.0.1",),
+			("fd00:ec2::254",),
+			("::ffff:10.0.0.5",),
+			("224.0.0.1",),
+			# NAT64 form of the metadata address. A NAT64 gateway would reach 169.254.169.254.
+			("64:ff9b::a9fe:a9fe",),
+			# A private address just outside the Frappe Cloud network (fdaa::/16).
+			("fdab::1",),
+			(PUBLIC_IPV4, "10.0.0.5"),
+		):
+			with (
+				self.subTest(addresses=addresses),
+				patch(GETADDRINFO, return_value=_resolved(*addresses)),
+				patch(HTTPX_GET) as get,
+			):
+				self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
+				get.assert_not_called()
+
+		# A name that does not resolve gets no request either.
+		with (
+			patch(GETADDRINFO, side_effect=socket.gaierror("Name or service not known")),
+			patch(HTTPX_GET) as get,
+		):
+			self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
+			get.assert_not_called()
+
+	def test_pre_authorized_zone_reaches_the_frappe_cloud_network(self):
+		# The regional proxy also answers on the Frappe Cloud network (fdaa::/16). Central uses that
+		# network on purpose, so a domain that resolves there is checked like a public one.
+		request = httpx.Request("GET", "http://www.example.com")
+		response = httpx.Response(200, text="zone.example.test", request=request)
+
+		with (
+			patch(GETADDRINFO, return_value=_resolved(FRAPPE_CLOUD_IPV6)),
+			patch(HTTPX_GET, return_value=response) as get,
+		):
+			self.assertEqual(get_pre_authorized_zone("www.example.com"), "zone.example.test")
+
+		self.assertEqual(get.call_args.args[0], f"http://[{FRAPPE_CLOUD_IPV6}]{PRE_AUTHORIZE_PATH}")
+
+	def test_pre_authorized_zone_tries_the_next_address(self):
+		# When one address does not connect, the next one is tried. An IPv6 address goes in
+		# square brackets in the URL.
+		request = httpx.Request("GET", "http://www.example.com")
+		responses = [
+			httpx.ConnectError("unreachable"),
+			httpx.Response(200, text="zone.example.test", request=request),
+		]
+
+		with (
+			patch(GETADDRINFO, return_value=_resolved(PUBLIC_IPV6, PUBLIC_IPV4)),
+			patch(HTTPX_GET, side_effect=responses) as get,
+		):
+			self.assertEqual(get_pre_authorized_zone("www.example.com"), "zone.example.test")
+
+		self.assertEqual(
+			[call.args[0] for call in get.call_args_list],
+			[f"http://[{PUBLIC_IPV6}]{PRE_AUTHORIZE_PATH}", f"http://{PUBLIC_IPV4}{PRE_AUTHORIZE_PATH}"],
+		)
+
+		# A timeout ends the check, so a domain with many slow addresses cannot hold a worker
+		# for 10 seconds per address.
+		with (
+			patch(GETADDRINFO, return_value=_resolved(PUBLIC_IPV6, PUBLIC_IPV4)),
+			patch(HTTPX_GET, side_effect=httpx.ReadTimeout("slow")) as get,
+		):
+			self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
+
+		get.assert_called_once()
 
 	def test_proxy_client_raises_when_a_site_change_is_refused(self):
 		refused = Response(status_code=HTTPStatus.CONFLICT, content=b"reserved", headers={}, parsed=None)
