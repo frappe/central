@@ -17,6 +17,7 @@ from central.services.doctype.ai_trial_key.ai_trial_key import (
 )
 
 MODULE = "central.services.doctype.ai_trial_key.ai_trial_key"
+HELD_PLAN = "central.services.ai_plan.get_held_plan"
 GATEWAY = "https://eu.llm.frappe.cloud"
 
 
@@ -358,47 +359,65 @@ class TestAITrialKey(IntegrationTestCase):
 		frappe.db.set_value("AI Trial Key", key.name, "assigned_at", expired)
 
 	def converting(self) -> tuple[AITrialKey, str]:
-		"""An assigned key whose trial converted, its hand-over queued: the record and the job's name."""
+		"""An assigned key whose trial converted in a team with an AI plan, its hand-over queued:
+		the record and the job's name."""
 		key = self.available()
 		AITrialKey.assign(self.action())
 		AITrialKey.link_server("action-1", "server-1")
-		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
+		with (
+			patch(HELD_PLAN, return_value=frappe._dict(plan="ai-20")),
+			patch(f"{MODULE}.frappe.enqueue") as enqueue,
+		):
 			self.assertTrue(AITrialKey.queue_convert("server-1"))
 		return key, enqueue.call_args.kwargs["name"]
 
 	def handing_over(self):
-		"""The converted site the hand-over reads, and AI's enable, both out of this test's reach."""
+		"""The converted site the hand-over reads, out of this test's reach."""
 		site = frappe._dict(name="trial.example.test", team="TEAM-00001")
-		converted = patch.object(AITrialKey, "converted_site", return_value=site)
-		return converted, patch("central.services.ai.enable")
+		return patch.object(AITrialKey, "converted_site", return_value=site)
 
-	def test_a_converted_trial_hands_its_key_to_the_team_titled_by_the_site(self):
+	def test_a_converted_trial_hands_its_key_to_the_teams_plan_titled_by_the_site(self):
 		key, name = self.converting()
 		self.assertEqual(key.reload().status, "Converting")
 		self.assertFalse(AITrialKey.queue_convert("server-1"))
 
-		site, enable = self.handing_over()
-		with site, enable as enable:
+		with self.handing_over():
 			ai_trial_key.convert_trial_key(name)
 
-		enable.assert_called_once_with("TEAM-00001")
+		# Grove keeps the server, so its termination revokes the key under its new name.
 		self.grove.transfer_key.assert_called_once_with(
-			TRIAL_TEAM, key.grove_key, "TEAM-00001", "trial.example.test"
+			TRIAL_TEAM, key.grove_key, "TEAM-00001", "trial.example.test", "server-1"
 		)
 		self.assertEqual((key.reload().status, key.team), ("Converted", "TEAM-00001"))
 		self.assertIsNone(key.get_password("api_key", raise_exception=False))
-		# The team's now: its server's termination takes nothing.
+		# The plan's now: this record takes nothing at its server's termination.
 		with patch(f"{MODULE}.frappe.enqueue"):
 			AITrialKey.queue_revoke(server="server-1")
 		self.assertEqual(key.reload().status, "Converted")
 
+	def test_a_converted_trials_key_waits_until_its_team_picks_a_plan(self):
+		key = self.available()
+		AITrialKey.assign(self.action())
+		AITrialKey.link_server("action-1", "server-1")
+
+		with patch(HELD_PLAN, return_value=None), patch(f"{MODULE}.frappe.enqueue") as enqueue:
+			self.assertTrue(AITrialKey.queue_convert("server-1"))
+		self.assertEqual(key.reload().status, "Assigned")
+		enqueue.assert_not_called()
+
+		# The first plan starts the hand-over of the keys of the team's converted sites only.
+		with (
+			patch(f"{MODULE}.frappe.get_all", side_effect=[["server-1"], [key.name]]),
+			patch(f"{MODULE}.frappe.enqueue"),
+		):
+			AITrialKey.queue_waiting_handovers("TEAM-00001")
+		self.assertEqual(key.reload().status, "Converting")
+
 	def test_a_refused_hand_over_is_tried_hourly_and_given_up_after_three_then_the_key_is_revoked(self):
 		key, name = self.converting()
 		self.grove.transfer_key.side_effect = Exception("Grove is down")
-		site, enable = self.handing_over()
 		with (
-			site,
-			enable,
+			self.handing_over(),
 			patch(f"{MODULE}.frappe.log_error") as log_error,
 			patch(f"{MODULE}.queue_event") as queue_event,
 		):
@@ -468,19 +487,14 @@ class TestAITrialKey(IntegrationTestCase):
 		key.reload().raise_cap(6)
 		self.assertEqual(AITrialKey.get_server_credits("vm-credits")["cap"], 6)
 
-	def test_a_converted_key_reads_its_month_from_the_teams_figures(self):
-		key = self.held("Converted", team="TEAM-00002")
-		self.grove.get_figures.return_value = {
-			"keys": [
-				{"name": "other", "cap": 1, "month_spent": 1},
-				{"name": key.grove_key, "cap": 10, "month_spent": 4},
-			]
-		}
+	def test_a_converted_key_reads_the_month_of_its_teams_plan(self):
+		self.held("Converted", team="TEAM-00002")
+		self.grove.get_figures.return_value = {"subscription": {"allowance": 20, "month_spent": 4}}
 
 		credits = AITrialKey.get_server_credits("vm-credits")
 
 		self.grove.get_figures.assert_called_once_with("TEAM-00002", timeout=(3, 5))
-		self.assertEqual(credits, {"state": "Active", "window": "Monthly", "cap": 10, "spent": 4})
+		self.assertEqual(credits, {"state": "Active", "window": "Monthly", "cap": 20, "spent": 4})
 
 	def test_a_revoked_key_reads_ended_without_a_call(self):
 		self.held("Revoked")

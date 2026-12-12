@@ -89,6 +89,16 @@ AI_PLAN = "ai-usage"
 AI_CATEGORY = "AI Tokens"
 AI_RESOURCE_TYPE = "AI Usage"
 
+AI_SUBSCRIPTION_CATEGORY = "AI Subscription"
+AI_ALLOWANCE_RESOURCE_TYPE = "AI Allowance"
+# (slug, title, monthly allowance in USD, {currency: monthly rate}). Starter numbers, as the
+# VM ladder's are: an operator prices the ladder before the first plan is sold.
+AI_SUBSCRIPTION_PLANS = [
+	("ai-20", "AI 20", 20, {"INR": 1700, "USD": 20}),
+	("ai-40", "AI 40", 40, {"INR": 3400, "USD": 40}),
+	("ai-100", "AI 100", 100, {"INR": 8500, "USD": 100}),
+]
+
 PUBLIC_IPV4_PLAN = "public-ipv4"
 PUBLIC_IPV4_CATEGORY = "Live Metered Resources"
 IP_RESOURCE_TYPE = "IP"
@@ -101,8 +111,22 @@ def ensure_ai_plan() -> None:
 	# AI is billed at Grove's cost, converted at the month's rate, so the catalog rate stays 0.
 	if frappe.db.exists("Plan", AI_PLAN) or not frappe.db.exists("Plan Category", AI_CATEGORY):
 		return
-	_insert_metered_plan(AI_PLAN, "AI Usage", AI_CATEGORY, AI_RESOURCE_TYPE)
+	_insert_single_resource_plan(AI_PLAN, "AI Usage", AI_CATEGORY, AI_RESOURCE_TYPE)
 	_ensure_rates(AI_PLAN, {"INR": 0, "USD": 0})
+
+
+def ensure_ai_subscription_plans() -> None:
+	"""Seed the AI plan ladder a team picks from. Safe to call repeatedly."""
+	if not frappe.db.exists("Plan Category", AI_SUBSCRIPTION_CATEGORY):
+		return
+	for slug, title, allowance, rates in AI_SUBSCRIPTION_PLANS:
+		# An operator may deactivate or reprice a plan; migrate then leaves it as it is.
+		if frappe.db.exists("Plan", slug):
+			continue
+		_insert_single_resource_plan(
+			slug, title, AI_SUBSCRIPTION_CATEGORY, AI_ALLOWANCE_RESOURCE_TYPE, quantity=allowance
+		)
+		_ensure_rates(slug, rates)
 
 
 def ensure_public_ipv4_plan() -> None:
@@ -116,11 +140,13 @@ def ensure_public_ipv4_plan() -> None:
 		return
 	if metered_plan_for(IP_RESOURCE_TYPE):
 		return
-	_insert_metered_plan(PUBLIC_IPV4_PLAN, "Public IPv4", PUBLIC_IPV4_CATEGORY, IP_RESOURCE_TYPE)
+	_insert_single_resource_plan(PUBLIC_IPV4_PLAN, "Public IPv4", PUBLIC_IPV4_CATEGORY, IP_RESOURCE_TYPE)
 	_ensure_rates(PUBLIC_IPV4_PLAN, STARTER_PUBLIC_IPV4_RATES)
 
 
-def _insert_metered_plan(name: str, title: str, category: str, resource_type: str) -> None:
+def _insert_single_resource_plan(
+	name: str, title: str, category: str, resource_type: str, quantity: float = 0
+) -> None:
 	doc = frappe.get_doc(
 		{
 			"doctype": "Plan",
@@ -128,7 +154,7 @@ def _insert_metered_plan(name: str, title: str, category: str, resource_type: st
 			"category": category,
 			"billing_cycle": "Monthly",
 			"is_active": 1,
-			"includes": [{"resource_type": resource_type, "quantity": 0, "unit": "Nos"}],
+			"includes": [{"resource_type": resource_type, "quantity": quantity, "unit": "Nos"}],
 		}
 	)
 	# A readable name keeps the seed idempotent and its Catalog Rates legible.

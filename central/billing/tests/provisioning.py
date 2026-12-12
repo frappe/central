@@ -31,6 +31,8 @@ def create_billed_server(team, region, plan, **overrides):
 	}
 	with (
 		patch("central.resource_actions.selected_image", return_value=IMAGE),
+		# A first paid Pilot server names an AI plan: central.services.tests.test_ai_plan covers it.
+		patch("central.resource_actions.start_first_ai_plan", return_value=None),
 		patch("central.integrations.resource_actions._client", return_value=client),
 		patch(
 			"central.integrations.pilot.central_url",

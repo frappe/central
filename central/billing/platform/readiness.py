@@ -254,6 +254,24 @@ def check_servers_within_tier() -> list[Violation]:
 	]
 
 
+def check_tiers_list_an_ai_plan() -> list[Violation]:
+	"""A trust tier that lists plans lists an AI plan too. A tier with no list allows every plan."""
+	from central.billing.catalog.server_plans import _allowlist
+	from central.services.ai_plan import get_plan_names
+
+	ai_plans = get_plan_names()
+	return [
+		Violation(
+			check="T4",
+			subject_doctype="Trust Tier Level",
+			subject=level.name,
+			detail="Its Allowed Plans name no AI plan, so a team on it cannot pick one, and cannot create its first server.",
+		)
+		for level in get_ladder()
+		if ai_plans and (listed := _allowlist(level.allowed_plans)) and not listed & ai_plans
+	]
+
+
 def check_tier_changes_are_recorded() -> list[Violation]:
 	"""A tier above the entry rung was reached by the tier review or pinned with a reason."""
 	entry = next((level.name for level in get_ladder() if level.is_default), None)
@@ -723,6 +741,7 @@ CHECKS = {
 	"T1": ("Spend fits the trust tier", check_spend_within_tier),
 	"T2": ("Servers fit the trust tier", check_servers_within_tier),
 	"T3": ("Tier changes are recorded", check_tier_changes_are_recorded),
+	"T4": ("Trust tiers list an AI plan", check_tiers_list_an_ai_plan),
 	"B6": ("The run invoiced every team it could", check_teams_were_invoiced),
 	"B7": ("Operator alerts have a destination", check_operator_alerts_have_a_destination),
 	"B8": ("Billed Indian teams have a Tax Profile", check_billed_teams_have_a_tax_profile),

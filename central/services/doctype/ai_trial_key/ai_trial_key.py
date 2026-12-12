@@ -44,8 +44,9 @@ class AITrialKey(Document):
 	that found the pool empty, and held here with its secret, until a free-trial server takes it in
 	its boot config. The key carries no expiry at Grove. Central revokes it when that creation
 	fails, when the server is terminated or once AI Settings' Revokes Automatically After days have
-	passed since its assignment, and hands it to the team when the trial converts, so the secret in
-	the server's config keeps working; a hand-over that fails for good ends in a revoke too."""
+	passed since its assignment, and hands it to the team's AI plan when the trial converts, so the
+	secret in the server's config keeps working; a hand-over that fails for good ends in a revoke
+	too. A converted trial whose team holds no plan keeps its key as it is, until the team picks one."""
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -200,18 +201,17 @@ class AITrialKey(Document):
 	@staticmethod
 	def read_credits(key: frappe._dict) -> dict:
 		"""During the trial, the gateway's live count under the key's own secret. Once converted,
-		Central holds no secret, so Grove's figures for the team. {} on any failure: billing must
-		still load."""
+		the key draws on the team's AI plan and Central holds no secret, so Grove's figures for the
+		plan: the month's allowance and what the team's Subscription keys spent of it. {} on any
+		failure: billing must still load."""
 		try:
 			if key.status == "Converted":
-				figures = GroveClient.from_settings().get_figures(key.team, timeout=(3, 5))
-				row = next(row for row in figures["keys"] if row["name"] == key.grove_key)
-				# Grove refuses a hand-over between teams of one cap window, and the trial team's is Total.
+				plan = GroveClient.from_settings().get_figures(key.team, timeout=(3, 5))["subscription"]
 				return {
 					"state": "Active",
 					"window": "Monthly",
-					"cap": flt(row["cap"]),
-					"spent": flt(row["month_spent"]),
+					"cap": flt(plan["allowance"]),
+					"spent": flt(plan["month_spent"]),
 				}
 
 			balance = get_key_balance(
@@ -232,19 +232,42 @@ class AITrialKey(Document):
 
 	@classmethod
 	def queue_convert(cls, server: str) -> bool:
-		"""Hand the live key of `server` to its team in the background: the trial converted. False
-		when it has none: a paid creation, a mint Grove refused, or a key revoked when the trial
-		ended."""
-		name = frappe.db.get_value("AI Trial Key", {"server": server, "status": "Assigned"})
-		if not name:
+		"""Hand the live key of `server` to its team's AI plan in the background: the trial
+		converted. False when it has none: a paid creation, a mint Grove refused, or a key revoked
+		when the trial ended. While the team holds no plan the key waits as it is, still Assigned,
+		so the revoke timer takes the key of a team that never picks one."""
+		from central.services.ai_plan import get_held_plan
+
+		key = frappe.db.get_value(
+			"AI Trial Key", {"server": server, "status": "Assigned"}, ["name", "team"], as_dict=True
+		)
+		if not key:
 			return False
+
+		if get_held_plan(key.team):
+			cls.start_handover(key.name)
+		return True
+
+	@classmethod
+	def queue_waiting_handovers(cls, team: str) -> None:
+		"""The team picked its first AI plan: start the hand-over of the keys its converted trials
+		kept."""
+		servers = frappe.get_all("Site", {"team": team, "trial_state": "Converted"}, pluck="server")
+		if not servers:
+			return
+		for name in frappe.get_all(
+			"AI Trial Key", {"server": ("in", servers), "status": "Assigned"}, pluck="name"
+		):
+			cls.start_handover(name)
+
+	@staticmethod
+	def start_handover(name: str) -> None:
 		frappe.db.set_value("AI Trial Key", name, "status", "Converting")
 		frappe.enqueue(
 			"central.services.doctype.ai_trial_key.ai_trial_key.convert_trial_key",
 			name=name,
 			enqueue_after_commit=True,
 		)
-		return True
 
 	@classmethod
 	def is_handover_pending(cls, team: str) -> bool:
@@ -253,14 +276,14 @@ class AITrialKey(Document):
 		return bool(frappe.db.exists("AI Trial Key", {"team": team, "status": "Converting"}))
 
 	def convert_at_grove(self) -> None:
-		"""Hand the key to the team whose trial converted: AI on for the team, which registers it at
-		Grove, then Grove moves the key, titled by the site. Safe to repeat: Grove answers a key the
-		team already holds as it is."""
-		from central.services.ai import enable
-
+		"""Hand the key to the AI plan of the team whose trial converted: Grove moves the key into
+		the plan, titled by the site, under a new name, and keeps the server it is for, so that
+		terminating the server revokes it. This record keeps the old name. Safe to repeat: Grove
+		answers a key it moved already as it is."""
 		site = self.converted_site()
-		enable(site.team)
-		GroveClient.from_settings().transfer_key(TRIAL_TEAM, self.grove_key, site.team, site.name)
+		GroveClient.from_settings().transfer_key(
+			TRIAL_TEAM, self.grove_key, site.team, site.name, self.server
+		)
 		# The team's key now: Central keeps no customer secret.
 		remove_encrypted_password("AI Trial Key", self.name, "api_key")
 		self.db_set(

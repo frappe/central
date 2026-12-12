@@ -368,6 +368,7 @@ scheduler_events = {
 		"central.billing.revenue.storage_bridge.read_storage_usage",
 		"central.billing.revenue.grove_bridge.read_ai_usage",
 		"central.services.ai.alert_keys_near_cap",
+		"central.services.ai_plan.apply_booked_plans",
 		"central.billing.revenue.usage_recount.recount_changed",
 		"central.billing.payments.collection.collect_on_payment_date",
 		"central.billing.ingester.erpnext_sync.retry_failed_syncs",

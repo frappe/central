@@ -28,6 +28,8 @@ class TeamService(Document):
 
 		access_key: DF.Data | None
 		add_on_service: DF.Literal["storage", "ai"]
+		booked_from: DF.Date | None
+		booked_plan: DF.Link | None
 		bucket_name: DF.Data | None
 		endpoint_url: DF.Data | None
 		external_id: DF.Data | None

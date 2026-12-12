@@ -854,8 +854,10 @@ def create_server(
 	user_data: str = "",
 	app_inputs: dict[str, str] | None = None,
 	snapshot: str | None = None,
+	ai_plan: str | None = None,
 ) -> ActionStatus:
-	"""Create a server from an image, or restore one from a `snapshot`."""
+	"""Create a server from an image, or restore one from a `snapshot`. A team's first paid Pilot
+	server names the `ai_plan` it starts, because such a server needs one."""
 	from central.resource_actions import submit_request
 
 	return submit_request(
@@ -875,6 +877,7 @@ def create_server(
 		user_data=user_data,
 		app_inputs=app_inputs,
 		snapshot=snapshot,
+		ai_plan=ai_plan,
 	)
 
 
@@ -898,8 +901,10 @@ def create_composed_server(
 	user_data: str = "",
 	app_inputs: dict[str, str] | None = None,
 	snapshot: str | None = None,
+	ai_plan: str | None = None,
 ) -> ActionStatus:
-	"""Create a custom-sized server from an image, or restore one from a `snapshot`."""
+	"""Create a custom-sized server from an image, or restore one from a `snapshot`. A team's first
+	paid Pilot server names the `ai_plan` it starts, because such a server needs one."""
 	from central.resource_actions import submit_request
 
 	return submit_request(
@@ -920,6 +925,7 @@ def create_composed_server(
 		user_data=user_data,
 		app_inputs=app_inputs,
 		snapshot=snapshot,
+		ai_plan=ai_plan,
 	)
 
 

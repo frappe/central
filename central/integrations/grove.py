@@ -86,6 +86,12 @@ class GroveClient:
 			log_payloads=log_payloads,
 		)
 
+	def set_allowance(self, team: str, allowance: float) -> dict:
+		"""The team's AI plan at Grove: what its Subscription keys may spend a month in USD, shared,
+		a quarter of it in each week of the UTC month; 0 for no plan. Grove checks nothing about
+		usage. → `team`, `allowance`."""
+		return self.call("grove.api.teams.set_allowance", team=team, allowance=allowance)
+
 	def rename_tier(self, old: str, new: str) -> None:
 		"""A trust tier label changed: Grove renames its Tier, and every team on it follows."""
 		self.call("grove.api.teams.rename_tier", old=old, new=new)
@@ -98,6 +104,8 @@ class GroveClient:
 		cap: int | None = None,
 		expiry: str | None = None,
 		model_groups: list[str] | None = None,
+		profile: str | None = None,
+		server: str | None = None,
 		timeout: tuple[int, int] = TIMEOUT,
 	) -> dict:
 		"""Mint a key in `geography` (Grove's default when None) with `cap` whole USD to spend a
@@ -105,12 +113,20 @@ class GroveClient:
 		`expiry` (one of Grove's rules: Never, 1 Day, 7 Days, 14 Days, 30 Days; Never when None)
 		counted from the mint; what it may call is the team's, set at Grove, plus `model_groups`,
 		Grove Model Groups of its geography it is in on top: its `name`, `geography`, `gateway_url`
-		and `api_key`. The secret is never sent again."""
+		and `api_key`. The secret is never sent again. With `profile` Subscription the key draws on
+		the team's AI plan in Grove's default geography, and takes no cap, geography or model
+		groups; an API key (the profile when None) needs the API platform on for the team at Grove.
+		A Subscription key can name the `server` it is for: Grove keeps it, and `revoke_keys`
+		revokes by it."""
 		body = {"team": team, "title": title, "geography": geography, "cap": cap}
 		if expiry:
 			body["expiry"] = expiry
 		if model_groups:
 			body["model_groups"] = model_groups
+		if profile:
+			body["profile"] = profile
+		if server:
+			body["server"] = server
 		return self.call("grove.api.keys.provision_key", timeout=timeout, **body)
 
 	def update_caps(self, team: str, caps: dict[str, int]) -> list[dict]:
@@ -121,17 +137,31 @@ class GroveClient:
 	def revoke_key(self, team: str, key: str) -> None:
 		self.call("grove.api.keys.revoke_key", team=team, key=key)
 
+	def revoke_keys(self, team: str, keys: list[str] | None = None, server: str | None = None) -> list[str]:
+		"""Revoke several of the team's keys, of either profile, or with `server` the live
+		Subscription keys that Grove holds for that server. → the names revoked."""
+		return self.call("grove.api.keys.revoke_keys", team=team, keys=keys, server=server) or []
+
 	def archive_team(self, team: str) -> list[str]:
 		"""Tell Grove that `team` is closing: Grove revokes every live key, suspended or not. → the
 		names revoked."""
 		return self.call("grove.api.teams.archive_team", team=team) or []
 
-	def transfer_key(self, team: str, key: str, to_team: str, title: str) -> dict:
-		"""Hand a key of `team` to `to_team`, titled `title`: the same credential, the trial's rules
-		gone (no expiry; what it may call is `to_team`'s, and so are its rate limits); cap and geography as minted.
-		Grove counts it against `to_team` like a mint and answers a key `to_team` already holds as
-		it is. → the key as `get_figures` lists it."""
-		return self.call("grove.api.keys.transfer_key", team=team, key=key, to_team=to_team, title=title)
+	def transfer_key(self, team: str, key: str, to_team: str, title: str, server: str) -> dict:
+		"""Hand a key of `team` to `to_team`'s AI plan, titled `title`: the same credential, now a
+		Subscription key under a new name at Grove, with no cap and no expiry, drawing on
+		`to_team`'s plan; what it may call is `to_team`'s, and so are its rate limits. Grove keeps
+		the `server` that holds the secret. Grove refuses while `to_team` holds no plan, and answers
+		a key it moved already as it is. → the key as `get_figures` lists it, under its new `name`."""
+		return self.call(
+			"grove.api.keys.transfer_key",
+			team=team,
+			key=key,
+			to_team=to_team,
+			title=title,
+			profile="Subscription",
+			server=server,
+		)
 
 	def list_models(self, team: str, geography: str | None = None) -> list[dict]:
 		"""The published models the team's keys may call in `geography` (Grove's default when
@@ -149,8 +179,13 @@ class GroveClient:
 		page shows one moment. `spend` in USD: `month_spent`, `capped` (Σ live caps) and
 		`committed` (each live key's cap or its month's spend, whichever is more, plus revoked keys'
 		spend: what a raise is checked against) against `spend_limit`; `limits`, the rate limit rows the team runs under, and `limit_scope`, `Model` or `Key`, how they are counted; `suspended`.
-		`keys`: the team's keys, newest first, masked, each with its cap and this month's spend. `usage`: this month across every key, as `get_usage` answers it. `awaiting_first_request`: true
-		until the team's first usage lands at Grove, then never again."""
+		`keys`: the team's API keys, newest first, masked, each with its cap and this month's spend. `usage`: this month across every API key, as `get_usage` answers it. `awaiting_first_request`: true
+		until the team's first usage lands at Grove, then never again. `can_use_api_platform`: whether
+		Grove mints API keys for the team, which an operator switches on at Grove, once.
+		`subscription`: the team's AI plan in USD, off Grove's records and so up to an hour behind
+		the gateways: `allowance` (0 for no plan), `week_limit`, `week_spent`, `week_resets_at`,
+		`month_spent`, `month_resets_at`, and `keys`, its Subscription keys, which carry no cap and
+		name the `server` they are for, when they are for one."""
 		return self.call("grove.api.usage.figures", timeout=timeout, team=team)
 
 	def pull_usage(self, team: str) -> dict:

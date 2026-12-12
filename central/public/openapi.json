@@ -298,6 +298,12 @@
    },
    "CreateServerRequest": {
     "properties": {
+     "ai_plan": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "app_inputs": {
       "additionalProperties": {
        "type": "string"
@@ -2827,7 +2833,7 @@
   "/api/method/central.api.servers.create_server": {
    "post": {
     "deprecated": false,
-    "description": "Create a server from an image, or restore one from a `snapshot`.\n\nChanges data.",
+    "description": "Create a server from an image, or restore one from a `snapshot`. A team's first paid Pilot\nserver names the `ai_plan` it starts, because such a server needs one.\n\nChanges data.",
     "operationId": "servers.create_server",
     "requestBody": {
      "content": {

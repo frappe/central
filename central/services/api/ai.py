@@ -5,8 +5,9 @@ from frappe.utils.translations import _lt
 
 from central.billing.payments.settlement import is_behind_on_payment, require_good_standing
 from central.errors import throw_action_error
+from central.iam import can
 from central.integrations.grove import GroveClient, GroveUnavailable
-from central.services import ai
+from central.services import ai, ai_plan
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
 from central.signups.access import require_service_access
 from central.utils.guards import require_capability
@@ -23,7 +24,10 @@ KEY_FIELDS = (
 	"gateway_url",
 	"cap",
 	"month_spent",
+	"profile",
+	"expires_at",
 )
+PROFILES = ("API", "Subscription")
 
 # Grove owns the keys. Central keeps none: a secret is shown once, in the answer that mints it.
 
@@ -32,19 +36,22 @@ KEY_FIELDS = (
 @require_capability("service:view", VIEW_DENIED)
 def get_ai(team: str | None = None) -> dict:
 	"""Whether AI is on for the team and, when it is, its spend and limits, this month's usage
-	and the geographies a key may be minted in. `key_handover_pending` while a converted trial's
-	key is on its way to the team: no key is created until it lands. `unavailable` while Grove is
-	down or in maintenance: the page says so, and the keys keep working at the gateways."""
+	and the geographies a key may be minted in. `can_use_api_platform`: whether Grove mints API
+	keys for the team, which is when the console shows the LLM page. `key_handover_pending` while
+	a converted trial's key is on its way to the team: no key is created until it lands.
+	`unavailable` while Grove is down or in maintenance: the page says so, and the keys keep
+	working at the gateways."""
 	service = ai.get_ai_service(team)
 	if not service:
-		return {"enabled": False}
+		return {"enabled": False, "can_use_api_platform": False}
 
 	alert = {"key_cap_alert_percent": frappe.db.get_value("Team Service", service, "key_cap_alert_percent")}
 	try:
 		pending = AITrialKey.is_handover_pending(team)
 		return {"enabled": True, "key_handover_pending": pending, **alert, **ai.get_overview(team)}
 	except GroveUnavailable:
-		return {"enabled": True, "unavailable": True, **alert}
+		platform = {"can_use_api_platform": ai.has_api_platform(team)}
+		return {"enabled": True, "unavailable": True, **platform, **alert}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -59,22 +66,64 @@ def enable_ai(team: str | None = None) -> dict:
 
 @frappe.whitelist(methods=["GET"])
 @require_capability("service:view", VIEW_DENIED)
-def list_api_keys(team: str | None = None) -> list[dict]:
-	"""The team's keys, newest first, masked, each with its geography and the gateway it
-	calls, its monthly cap and its spend this month. Rate limits are the team's: the overview's
-	`spend.limits`."""
-	require_ai(team)
-	keys = GroveClient.from_settings().get_figures(team)["keys"]
-	return [{field: row.get(field) for field in KEY_FIELDS} for row in keys]
+def get_ai_plan(team: str | None = None) -> dict:
+	"""The team's AI plan: the plan it holds, what is booked for a later month, the plans it can
+	pick and which of them its trust tier unlocks, whether a paid server holds the plan, and what
+	its Subscription keys used this week and this month. `unavailable` while Grove is down: the
+	plan is still shown, without its usage."""
+	return ai_plan.get_overview(team)
 
 
 @frappe.whitelist(methods=["POST"])
 @require_capability("service:manage", MANAGE_DENIED)
-def create_api_key(label: str, geography: str, cap: int, team: str | None = None) -> dict:
-	"""Mint a key for the team in `geography` with `cap` whole USD to spend a month, and return
-	its secret. This is the only time it is shown. `models` is what it may call, for the quickstart.
-	Refused while a converted trial's key is on its way to the team, and while the team is behind
-	on payment."""
+def set_ai_plan(plan: str | None = None, team: str | None = None) -> dict:
+	"""Put the team on an AI plan. A first plan and a bigger one start at once. A smaller plan,
+	and no plan (a cancel), start on the 1st of the next UTC month: the month is billed on the plan
+	held when it ends. The plan the team holds clears what was booked. Not on a free trial."""
+	require_service_access(team)
+	ai_plan.set_plan(team, plan or None)
+	return ai_plan.get_overview(team)
+
+
+@frappe.whitelist(methods=["GET"])
+@require_capability("service:view", VIEW_DENIED)
+def list_api_keys(team: str | None = None, profile: str = "API") -> list[dict]:
+	"""The team's keys of `profile`, newest first, masked, each with its geography and the gateway
+	it calls, its spend this month and when it expires. An API key has a monthly cap. A
+	Subscription key has none, and names the `server` it belongs to when it has one. Rate limits
+	are the team's: the overview's `spend.limits`."""
+	require_ai(team)
+	figures = GroveClient.from_settings().get_figures(team)
+	if require_profile(profile) == "API":
+		return [{field: row.get(field) for field in KEY_FIELDS} for row in figures["keys"]]
+
+	return [
+		{field: row.get(field) for field in (*KEY_FIELDS, "server")}
+		for row in figures["subscription"]["keys"]
+	]
+
+
+@frappe.whitelist(methods=["POST"])
+@require_capability("service:manage", MANAGE_DENIED)
+def create_api_key(
+	label: str,
+	geography: str | None = None,
+	cap: int | None = None,
+	team: str | None = None,
+	profile: str = "API",
+	server: str | None = None,
+	expiry: str | None = None,
+) -> dict:
+	"""Mint a key for the team and return its secret. This is the only time it is shown. `models`
+	is what it may call, for the quickstart. Refused while a converted trial's key is on its way to
+	the team, and while the team is behind on payment.
+
+	1. An API key is minted in `geography` with `cap` whole USD to spend a month.
+	2. A Subscription key draws on the team's AI plan and takes neither. With a `server` of the
+	   team it is written into the server's sites (`written`), which asks for `server:console` on
+	   that server.
+	3. `expiry` retires the key: one of Grove's rules (1 Day, 7 Days, 14 Days, 30 Days), never
+	   when left out. A key for a server does not expire."""
 	require_ai(team)
 	require_good_standing(team)
 	if AITrialKey.is_handover_pending(team):
@@ -82,17 +131,41 @@ def create_api_key(label: str, geography: str, cap: int, team: str | None = None
 	label = label.strip()
 	if not label:
 		frappe.throw(_("Enter a name for the API key so you can identify it later."))
-	if not geography:
-		frappe.throw(_("Pick a geography for the API key."))
-	key = ai.create_key(team, label, geography, whole_dollars(cap))
+
+	if require_profile(profile) == "API":
+		if not geography:
+			frappe.throw(_("Pick a geography for the API key."))
+		key = ai.create_key(team, label, geography, whole_dollars(cap), expiry or None)
+	else:
+		key = create_subscription_key(team, label, geography, cap, server or None, expiry or None)
 	return {
 		"name": key["name"],
 		"label": label,
 		"geography": key["geography"],
 		"gateway_url": key["gateway_url"],
 		"api_key": key["api_key"],
+		"written": key.get("written"),
 		"models": _get_models(team, key["geography"]),
 	}
+
+
+def create_subscription_key(
+	team: str, label: str, geography: str | None, cap: int | None, server: str | None, expiry: str | None
+) -> dict:
+	if geography or cap:
+		frappe.throw(_("A key on the AI plan takes no geography and no cap."))
+	if server and not can(frappe.session.user, team, "server:console", server=server):
+		frappe.throw(
+			_("You can't change this server's sites. Ask a team admin to review your access."),
+			frappe.PermissionError,
+		)
+	return ai_plan.create_key(team, label, server, expiry)
+
+
+def require_profile(profile: str) -> str:
+	if profile not in PROFILES:
+		frappe.throw(_("Unknown key profile {0}.").format(profile))
+	return profile
 
 
 def _get_models(team: str, geography: str) -> list[dict]:
@@ -198,7 +271,11 @@ def get_usage(team: str | None = None, period: str = "Last 7 Days", key: str | N
 
 def require_ai(team: str) -> None:
 	if not ai.get_ai_service(team):
-		frappe.throw(_("AI is not enabled for this team. Ask a team admin to enable it on the LLM page."))
+		frappe.throw(
+			_(
+				"AI is not enabled for this team. Ask a team admin to choose an AI plan, or to enable the LLM page."
+			)
+		)
 
 
 def get_key_hash(team: str, key: str) -> str:

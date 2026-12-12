@@ -94,11 +94,13 @@ def submit_request(
 	subdomain: str | None = None,
 	snapshot: str | None = None,
 	site: SiteCreation | None = None,
+	ai_plan: str | None = None,
 ) -> dict:
 	"""Authorize and persist intent before any remote mutation.
 
 	Server and site requests use the same queued action. A restore passes `snapshot`;
-	its offering and image come from the snapshot. A trial site passes `site`."""
+	its offering and image come from the snapshot. A trial site passes `site`. A team's first
+	paid Pilot server passes `ai_plan`, the AI plan it starts."""
 	if snapshot:
 		offering, image_id = snapshot_source(team, snapshot)
 
@@ -120,6 +122,7 @@ def submit_request(
 		is_firewall_enabled=is_firewall_enabled,
 		user_data=user_data,
 		app_inputs=app_inputs,
+		ai_plan=ai_plan or None,
 	)
 	if not can(frappe.session.user, server_input.team, "server:create"):
 		frappe.throw(
@@ -146,6 +149,8 @@ def submit_request(
 		frappe.throw(_("Choose either a site or an app site name, not both."))
 	subdomain = subdomain or app_subdomain
 	configuration.site = site
+	if resource_type == "Server" and not is_free_trial:
+		configuration.ai_plan = start_first_ai_plan(server_input, configuration)
 
 	action = frappe.get_doc(
 		{
@@ -522,6 +527,43 @@ def validate_purchase(
 	require_server_slot(team)
 
 	return composition, float(rate)
+
+
+def start_first_ai_plan(server_input: CreateServerInput, configuration: ServerCreation) -> str | None:
+	"""Start the AI plan that a team's first paid Pilot server names, and return it, so that a
+	failed creation can end it.
+
+	1. A paid Pilot server needs an AI plan. A team that holds one, or already runs a paid Pilot
+	   server, is not asked, and a plan it names is not used. The server keeps a plan the team
+	   had cancelled for next month.
+	2. An internal team and a staging trial are not asked.
+	3. Any other team must name a plan that its trust tier unlocks and that it can pay for.
+	4. With Grove down the server is still created, with no plan. The team picks one later."""
+	from central.integrations.grove import GroveUnavailable
+	from central.services import ai_plan
+
+	team = server_input.team
+	# The image's own tag, which a restore from a snapshot carries too.
+	if configuration.image_tags.get("purpose") != "pilot" or is_internal_team(team):
+		return None
+	if frappe.db.get_value("Team", team, "is_staging_trial"):
+		return None
+	if ai_plan.get_held_plan(team, for_update=True):
+		ai_plan.drop_booked_cancel(team)
+		return None
+	if ai_plan.has_live_paid_pilot_server(team):
+		return None
+	if not server_input.ai_plan:
+		frappe.throw(_("A server needs an AI plan. Choose an AI plan to create your first server."))
+
+	frappe.db.savepoint("first_ai_plan")
+	try:
+		ai_plan.set_plan(team, server_input.ai_plan)
+	except GroveUnavailable:
+		frappe.db.rollback(save_point="first_ai_plan")
+		return None
+
+	return server_input.ai_plan
 
 
 def require_server_slot(team: str) -> None:

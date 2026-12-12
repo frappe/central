@@ -41,6 +41,8 @@ class TestResourceActions(IntegrationTestCase):
 		self.enterContext(patch("frappe.enqueue"))
 		self.enterContext(patch("frappe.db.commit"))
 		self.enterContext(patch.object(VirtualMachine, "ensure_subscription_enabled"))
+		# A first paid Pilot server names an AI plan: central.services.tests.test_ai_plan covers it.
+		self.enterContext(patch("central.resource_actions.start_first_ai_plan", return_value=None))
 		self.subscribe = self.enterContext(
 			patch("central.billing.catalog.subscriptions.create_server_subscription")
 		)

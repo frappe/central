@@ -1391,14 +1391,18 @@ def suspend_for_nonpayment(team: str) -> list[str]:
 
 	A service subscription has no server, so only its standing changes. A paused
 	subscription is included: its server is stopped, but the customer could start it.
-	Returns the subscriptions newly suspended. A server that will not stop is logged and
-	left Running; the operator alert for suspended servers that still run picks it up."""
+	The team's AI keys pause with them. Returns the subscriptions newly suspended. A server
+	that will not stop is logged and left Running; the operator alert for suspended servers
+	that still run picks it up."""
+	from central.services.ai import follow_account_standing
+
 	rows = frappe.get_all(
 		"Subscription",
 		filters={"team": team, "account_standing": ["!=", "Suspended"]},
 		fields=["name", "server_id", "account_standing"],
 	)
 	suspended = [_suspend_one(sub) for sub in rows]
+	follow_account_standing(team)
 	return [name for name in suspended if name]
 
 
@@ -1432,7 +1436,9 @@ def restore_after_payment(team: str) -> list[str]:
 
 	A server the customer stopped or paused themselves stays stopped. A server that will
 	not start does not undo the payment that triggered this; it is logged and the customer
-	can start it themselves."""
+	can start it themselves. The team's AI keys resume, unless an operator holds the team."""
+	from central.services.ai import follow_account_standing
+
 	restored = []
 	for sub in frappe.get_all(
 		"Subscription",
@@ -1447,6 +1453,7 @@ def restore_after_payment(team: str) -> list[str]:
 		# A server the customer paused stays stopped until they resume it.
 		if not is_billing_paused(sub.name):
 			_queue_power_for_billing(sub, "start", f"Could not start server {sub.server_id} after payment")
+	follow_account_standing(team)
 	return restored
 
 

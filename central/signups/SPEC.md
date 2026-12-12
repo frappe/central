@@ -218,7 +218,7 @@ The backup offers the database, the public files, the private files and the conf
 
 ### Desk
 
-On a Site with an open trial, a System Manager has a **Trial** menu: **Extend Trial** adds days and opens an Ended trial's site again, with the AI key it still holds, **End Trial Now** ends an Active trial today and closes its site (its AI key stays until its days pass or the server is terminated), and **Retry Trial Step** runs today's step again after a Trial Error. On a Converted site, it sends the conversion job again. Each action leaves a comment on the Site. A trial that converts hands its AI key to the team at Grove in the background, best effort: three attempts, then the AI Trial Key record and the Site say it failed, the key is revoked and the team creates its own. The **Trial Sites** report counts trial sites and their cost by product, month and state.
+On a Site with an open trial, a System Manager has a **Trial** menu: **Extend Trial** adds days and opens an Ended trial's site again, with the AI key it still holds, **End Trial Now** ends an Active trial today and closes its site (its AI key stays until its days pass or the server is terminated), and **Retry Trial Step** runs today's step again after a Trial Error. On a Converted site, it sends the conversion job again. Each action leaves a comment on the Site. A trial that converts hands its AI key to the team's AI plan at Grove in the background, best effort: three attempts, then the AI Trial Key record and the Site say it failed, the key is revoked and the team creates its own. While the team holds no AI plan, the key stays the trial's key until the team picks a plan. The **Trial Sites** report counts trial sites and their cost by product, month and state.
 
 ### Failure
 
