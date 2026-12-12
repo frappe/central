@@ -72,12 +72,4 @@ When rows are selected, the `#selection-actions` slot replaces the search and fi
 
 Set `:show-page-size="false"` to hide the 10/20/50 choice when the page owns the page size. Set the size with `createListViewQuery({ pageSize })`.
 
-For DocTypes, pair `server-side` with `useFrappeList`. It translates the same
-query object into Desk's permission-aware `frappe.desk.reportview.get_list` and
-`get_count` calls. Without `server-side`, `ListView` applies the query to the
-provided rows in the browser.
-
-Call `list.listenForUpdates()` from component setup to subscribe to Frappe's
-DocType room. It coalesces committed `list_update` events and reloads both rows
-and count, matching Desk list-view invalidation without coupling the visual
-component to Frappe.
+With `server-side`, the page applies the query itself and passes the rows and `total-rows`. Without `server-side`, `ListView` applies the query to the provided rows in the browser.

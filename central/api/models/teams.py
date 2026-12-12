@@ -69,6 +69,29 @@ class TeamRole(TypedDict):
 	capabilities: list[str]
 
 
+class InvitationRow(TypedDict):
+	"""An invitation of a team, as its member managers see it."""
+
+	name: str
+	email: str
+	role: str
+	resource_type: str
+	resource_name: str | None
+	status: str
+	invited_by: str | None
+	expires_on: str | None
+	accepted_by: str | None
+	accepted_at: str | None
+	creation: str
+
+
+class CapabilityInfo(TypedDict):
+	name: str
+	plane: str
+	resource: str | None
+	description: str | None
+
+
 class TeamName(TypedDict):
 	name: str
 	team_name: str

@@ -575,8 +575,12 @@ has_permission = {
 
 # --------------------------------
 
-# Narrows a request signed with an API Key to its team, scopes and methods.
-auth_hooks = ["central.identity.doctype.api_key.api_key.authenticate"]
+# Narrows a request signed with an API Key to its team, scopes and methods, then keeps
+# customers and guests on Central's own API methods.
+auth_hooks = [
+	"central.identity.doctype.api_key.api_key.authenticate",
+	"central.identity.api_access.validate_request",
+]
 
 # Automatically update python controller files with type annotations for this app.
 export_python_type_annotations = True

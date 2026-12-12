@@ -69,7 +69,7 @@ export interface TeamRoleRow {
 	capabilities: string[]
 }
 
-/** Capability document used by the role builder. */
+/** central.api.teams.list_capabilities item, used by the role builder. */
 export interface CapabilityInfo {
 	name: string
 	plane: CapabilityPlane
@@ -94,7 +94,7 @@ export interface TeamRegistry {
 	}[]
 }
 
-/** Team Invitation document shown in the manager view. */
+/** central.api.teams.list_team_invitations item, shown in the manager view. */
 export interface InvitationRow {
 	name: string
 	email: string
