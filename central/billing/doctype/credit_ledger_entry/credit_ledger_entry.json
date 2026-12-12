@@ -124,7 +124,8 @@
    "label": "Instrument Fingerprint",
    "read_only": 1,
    "unique": 1,
-   "description": "The card, UPI ID or PayPal account a welcome credit was granted for; unique, so one instrument earns one welcome credit."
+   "description": "The card, UPI ID or PayPal account a welcome credit was granted for; unique, so one instrument earns one welcome credit.",
+   "permlevel": 1
   },
   {
    "description": "The advance booked for this top-up in the accounting system.",
@@ -139,7 +140,8 @@
    "fieldtype": "Data",
    "label": "Receipt PDF",
    "read_only": 1,
-   "description": "Central's copy of the receipt voucher PDF, kept at the first download."
+   "description": "Central's copy of the receipt voucher PDF, kept at the first download.",
+   "permlevel": 1
   },
   {
    "fieldname": "column_break_ref",
@@ -175,6 +177,16 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
+   "write": 0
+  },
+  {
+   "read": 1,
+   "role": "Staff Viewer"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
    "write": 0
   }
  ],
