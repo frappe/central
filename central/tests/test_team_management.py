@@ -5,7 +5,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, add_to_date, today
 
 from central.api.identity import my_invitations, my_teams
-from central.api.models.teams import ReceivedInvitation
+from central.api.models.teams import CapabilityInfo, InvitationRow, ReceivedInvitation
 from central.api.teams import (
 	create_custom_role,
 	create_team,
@@ -13,6 +13,8 @@ from central.api.teams import (
 	delete_custom_role,
 	invite_team_member,
 	leave_team,
+	list_capabilities,
+	list_team_invitations,
 	rename_team,
 	resend_invitation,
 	revoke_invitation,
@@ -528,6 +530,34 @@ class TestTeamManagement(IntegrationTestCase):
 			[],
 		)
 		self.assertFalse(frappe.has_permission("Team Invitation", "read", invitation))
+
+	def test_list_team_invitations_needs_manage_members_and_hides_the_token(self):
+		frappe.set_user(self.owner)
+		invitation = invite_team_member(self.team.name, self.invitee, "Developer")
+
+		[row] = list_team_invitations(self.team.name)
+
+		self.assertEqual(row["name"], invitation)
+		self.assertEqual(row["status"], "Pending")
+		self.assertNotIn("token", row)
+		assert_matches_model(self, row, InvitationRow)
+
+		frappe.set_user(self.invitee)
+		other_team = create_team("Other Managed Team")["name"]
+		for user, team in ((self.viewer, self.team.name), (self.owner, other_team), (self.admin, other_team)):
+			frappe.set_user(user)
+			with self.subTest(user=user, team=team), self.assertRaises(frappe.PermissionError):
+				list_team_invitations(team)
+
+	def test_list_capabilities_returns_every_capability(self):
+		frappe.set_user(self.viewer)
+
+		capabilities = list_capabilities()
+
+		self.assertEqual(
+			[row["name"] for row in capabilities], frappe.get_all("Capability", pluck="name", order_by="name")
+		)
+		assert_matches_model(self, capabilities[0], CapabilityInfo)
 
 	def test_invite_can_scope_role_to_a_resource(self):
 		frappe.set_user(self.owner)
