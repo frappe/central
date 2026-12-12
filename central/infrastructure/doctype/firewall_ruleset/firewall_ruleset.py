@@ -71,6 +71,8 @@ class FirewallRuleset(Document):
 	@frappe.whitelist(methods=["POST"])
 	def retry_sync(self) -> None:
 		"""Operator action: send the rules to every server of this ruleset again."""
+		# Desk posts the whole document, so check the stored record.
+		self.reload()
 		self.check_permission("write")
 		self.queue_sync()
 

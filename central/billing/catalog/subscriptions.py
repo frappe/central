@@ -1302,6 +1302,10 @@ def pause_billing(subscription: str, changed_by: str | None = None):
 		return doc
 	if not state or state.change_type not in RATED_CHANGE_TYPES:
 		frappe.throw(frappe._("Only a running server's billing can be paused."))
+	# Lock the server so a start queued at the same time cannot slip past this check.
+	server = frappe.get_doc("Virtual Machine", doc.server_id, for_update=True)
+	if server.get_pending_action():
+		frappe.throw(frappe._("Wait for the server's current action to finish, then pause its billing."))
 	doc.enabled = 0
 	doc.save(ignore_permissions=True)
 	_record_change(subscription, "Paused", changed_by=changed_by)

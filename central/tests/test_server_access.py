@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import frappe
+from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
 from central.api.activity import server_activity
@@ -27,6 +28,7 @@ from central.api.ssh_keys import (
 )
 from central.billing.api import billing_api
 from central.errors import AtlasConnectionError, AtlasRejected
+from central.infrastructure.doctype.team_ssh_key.team_ssh_key import TeamSSHKey
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
 from central.resource_actions import submit_command
 from central.tests.test_iam import ensure_user
@@ -123,6 +125,20 @@ class TestServerAccess(IntegrationTestCase):
 			delete_team_ssh_key(self.team, admin_key.name)
 
 		rotate_team_ssh_key(self.team, self.first_key.name, make_public_key())
+
+	def test_desk_retry_checks_the_stored_key_not_the_posted_one(self):
+		posted = frappe.as_json(self.foreign_key.as_dict() | {"team": self.team, "owner": self.developer})
+
+		frappe.set_user(self.developer)
+		# A test has no HTTP request, and the method check reads it.
+		with (
+			patch("frappe.handler.is_valid_http_method"),
+			patch.object(TeamSSHKey, "queue_sync") as queue_sync,
+			self.assertRaises(frappe.PermissionError),
+		):
+			run_doc_method(method="retry_sync", docs=posted)
+
+		queue_sync.assert_not_called()
 
 	def test_the_key_list_says_which_keys_the_caller_can_change(self):
 		admin_key = self._key(self.team, "Admin laptop")

@@ -6,6 +6,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 import frappe
+from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
 from central.api.jwks import jwks_document
@@ -22,6 +23,7 @@ from central.integrations.pilot import delete_bundled_bucket
 from central.integrations.resource_actions import SERVER_PAGE_SIZE, _process_locked
 from central.resource_actions import get_status, server_count, submit_request, validate_trial
 from central.server_models import SiteCreation
+from central.tests.test_iam import ensure_user
 from central.tests.test_sso_keys import reset_signing_key
 from central.tests.utils import central_limit
 
@@ -543,6 +545,70 @@ class TestResourceActions(IntegrationTestCase):
 			frappe.get_doc("Resource Action", name).retry()
 
 		self.assertTrue(self.purchase.call_args.kwargs["is_free_trial"])
+
+	def customer_team(self) -> tuple[str, str]:
+		"""A signed-up customer and the team they own."""
+		user = ensure_user("actions-customer@example.com")
+		team = frappe.get_doc(
+			{
+				"doctype": "Team",
+				"team_name": "Customer actions",
+				"owner_user": user,
+				"members": [{"user": user, "role": "Owner", "status": "Active"}],
+			}
+		).insert()
+		return user, team.name
+
+	def test_a_posted_new_action_cannot_be_retried_into_a_record(self):
+		user, team = self.customer_team()
+		payload = frappe.db.get_value("Resource Action", self.submit()["action"], "request_payload")
+		posted = {
+			"doctype": "Resource Action",
+			"__islocal": 1,
+			"action": "create",
+			"status": "Failed",
+			"team": team,
+			"region": self.region.name,
+			"resource_type": "Server",
+			"request_key": "posted-request-key",
+			"request_payload": payload,
+			"is_free_trial": 1,
+		}
+		frappe.enqueue.reset_mock()
+
+		frappe.set_user(user)
+		# A test has no HTTP request, and the method check reads it.
+		with patch("frappe.handler.is_valid_http_method"), self.assertRaises(frappe.PermissionError):
+			run_doc_method(method="retry", docs=frappe.as_json(posted))
+		frappe.set_user("Administrator")
+
+		self.assertFalse(frappe.db.exists("Resource Action", {"request_key": "posted-request-key"}))
+		frappe.enqueue.assert_not_called()
+
+	def test_retry_uses_the_stored_purchase_not_the_posted_one(self):
+		user, team = self.customer_team()
+		name = self.submit(team=team)["action"]
+		frappe.db.set_value("Resource Action", name, "status", "Failed")
+		action = frappe.get_doc("Resource Action", name)
+		posted = action.as_dict() | {"is_free_trial": 1, "reserved_monthly_rate": 0}
+
+		frappe.set_user(user)
+		with patch("frappe.handler.is_valid_http_method"):
+			run_doc_method(method="retry", docs=frappe.as_json(posted))
+		frappe.set_user("Administrator")
+
+		stored = frappe.db.get_value(
+			"Resource Action", name, ["status", "is_free_trial", "reserved_monthly_rate"], as_dict=True
+		)
+		self.assertEqual(
+			(stored.status, stored.is_free_trial, stored.reserved_monthly_rate), ("Queued", 0, 100)
+		)
+		self.assertFalse(self.purchase.call_args.kwargs["is_free_trial"])
+
+	def test_a_new_record_cannot_be_saved_as_the_system(self):
+		action = frappe.get_doc({"doctype": "Resource Action", "action": "create", "team": self.team.name})
+		with self.assertRaises(frappe.PermissionError):
+			action.save_as_system()
 
 	def test_a_free_trial_site_gets_no_subscription_but_a_paid_server_does(self):
 		_process_locked(
