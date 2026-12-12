@@ -142,7 +142,8 @@
    "fieldtype": "Data",
    "label": "Instrument Fingerprint",
    "read_only": 1,
-   "description": "The card, UPI ID or PayPal account behind this method, as the gateway identifies it. The same card on another team has the same value."
+   "description": "The card, UPI ID or PayPal account behind this method, as the gateway identifies it. The same card on another team has the same value.",
+   "permlevel": 1
   },
   {
    "fieldname": "setup_reference",
@@ -197,7 +198,8 @@
    "fieldname": "display_label",
    "fieldtype": "Data",
    "label": "Display Label",
-   "description": "e.g. Visa ····4242"
+   "description": "e.g. Visa ····4242",
+   "permlevel": 1
   },
   {
    "fieldname": "section_break_card",
@@ -213,12 +215,14 @@
   {
    "fieldname": "expiry_month",
    "fieldtype": "Int",
-   "label": "Expiry Month"
+   "label": "Expiry Month",
+   "permlevel": 1
   },
   {
    "fieldname": "expiry_year",
    "fieldtype": "Int",
-   "label": "Expiry Year"
+   "label": "Expiry Year",
+   "permlevel": 1
   },
   {
    "fieldname": "column_break_mandate",
@@ -323,6 +327,16 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Staff Viewer"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
    "write": 1
   }
  ],

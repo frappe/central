@@ -1,9 +1,18 @@
 from unittest.mock import patch
 
 import frappe
+from frappe.model import get_permitted_fields
 from frappe.tests import IntegrationTestCase
 
 from central.iam import can
+from central.permissions import (
+	resource_action_has_permission,
+	resource_action_query_conditions,
+	site_domain_has_permission,
+	site_domain_query_conditions,
+	vm_snapshot_has_permission,
+	vm_snapshot_query_conditions,
+)
 from central.tests.test_iam import ensure_user
 from central.tests.utils import ensure_atlas_instance
 from central.users import ensure_staff_role_profile
@@ -105,8 +114,75 @@ class TestStaffViewer(IntegrationTestCase):
 	def test_staff_read_no_operator_doctype(self):
 		frappe.set_user(self.staff)
 
-		for doctype in ("Invoice", "Payment Method", "Activity Event"):
+		for doctype in ("Refund", "Gateway Customer", "Team Service", "Activity Event"):
 			self.assertFalse(frappe.has_permission(doctype, "read"), doctype)
+
+	def test_a_staff_viewer_reads_billing_records_of_every_team(self):
+		profile = self._billing_profile()
+		frappe.set_user(self.staff)
+
+		self.assertEqual(
+			frappe.get_list("Billing Profile", filters={"team": self.team.name}, pluck="name"), [profile.name]
+		)
+		self.assertTrue(frappe.has_permission("Billing Profile", "read", profile.name))
+		self.assertFalse(frappe.has_permission("Billing Profile", "write", profile.name))
+
+	def test_a_staff_viewer_never_reads_customer_identity_fields(self):
+		held_back = {
+			"Billing Profile": (
+				"legal_name",
+				"email",
+				"phone",
+				"address_line1",
+				"address_line2",
+				"city",
+				"pincode",
+				"gstin",
+			),
+			"Invoice": ("customer_gstin", "pdf_url"),
+			"Payment Method": ("display_label", "expiry_month", "expiry_year", "instrument_fingerprint"),
+			"Credit Ledger Entry": ("instrument_fingerprint", "receipt_url"),
+			"Resource Action": ("request_payload",),
+		}
+		for doctype, fields in held_back.items():
+			readable = set(get_permitted_fields(doctype, user=self.staff))
+			self.assertTrue(readable, doctype)
+			self.assertFalse(readable & set(fields), doctype)
+
+		profile = self._billing_profile()
+		frappe.set_user(self.staff)
+		profile = frappe.get_doc("Billing Profile", profile.name)
+		profile.apply_fieldlevel_read_permissions()
+		self.assertIsNone(profile.get("legal_name"))
+		self.assertEqual(profile.country, "India")
+
+	def test_a_support_operator_reads_no_billing_record(self):
+		operator = ensure_user("staff.viewer.support@example.test")
+		frappe.get_doc("User", operator).add_roles("Central User", "Support Operator")
+		frappe.set_user(operator)
+
+		for doctype in ("Billing Profile", "Invoice", "Payment Method", "Subscription"):
+			self.assertFalse(frappe.has_permission(doctype, "read"), doctype)
+
+	def test_a_staff_viewer_reads_server_records_of_every_team(self):
+		record = frappe._dict(team=self.team.name, server=self.server.name)
+		outsider = ensure_user("staff.viewer.outsider@example.test")
+		for has_permission in (
+			resource_action_has_permission,
+			site_domain_has_permission,
+			vm_snapshot_has_permission,
+		):
+			self.assertTrue(has_permission(record, self.staff, "read"), has_permission.__name__)
+			self.assertFalse(has_permission(record, self.staff, "write"), has_permission.__name__)
+			self.assertFalse(has_permission(record, outsider, "read"), has_permission.__name__)
+
+		for query_conditions in (
+			resource_action_query_conditions,
+			site_domain_query_conditions,
+			vm_snapshot_query_conditions,
+		):
+			self.assertEqual(query_conditions(self.staff), "", query_conditions.__name__)
+			self.assertEqual(query_conditions(outsider), "1 = 0", query_conditions.__name__)
 
 	def test_a_staff_viewer_gets_no_capability(self):
 		self.assertFalse(can(self.staff, self.team.name, "server:view"))
@@ -168,6 +244,17 @@ class TestStaffViewer(IntegrationTestCase):
 				"region": ensure_atlas_instance(f"staff-{self.suffix}"),
 				"status": "Running",
 				"firewall_rules": '[{"port": 22}]',
+			}
+		).insert(ignore_permissions=True)
+
+	def _billing_profile(self):
+		return frappe.get_doc(
+			{
+				"doctype": "Billing Profile",
+				"team": self.team.name,
+				"currency": "INR",
+				"legal_name": "Staff Viewer Ltd",
+				"country": "India",
 			}
 		).insert(ignore_permissions=True)
 
