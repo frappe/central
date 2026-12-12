@@ -23,7 +23,10 @@ from central.api.teams import (
 	transfer_team_ownership,
 )
 from central.iam import can, get_user_team_names, resolve_user_grants
-from central.identity.doctype.team_invitation.team_invitation import expire_pending_invitations
+from central.identity.doctype.team_invitation.team_invitation import (
+	expire_pending_invitations,
+	get_invitation_by_token,
+)
 from central.sso import central_url
 from central.tests.utils import assert_matches_model, central_limit, ensure_server, upload_test_image
 
@@ -184,13 +187,14 @@ class TestTeamManagement(IntegrationTestCase):
 		with patch("central.identity.doctype.team_invitation.team_invitation.frappe.sendmail") as sendmail:
 			invitation_name = frappe.get_doc("Team", self.team.name).invite_member(self.invitee, "Developer")
 
-		token = frappe.db.get_value("Team Invitation", invitation_name, "token")
 		email = sendmail.call_args.kwargs
 		self.assertEqual(email["recipients"], [self.invitee])
 		self.assertEqual(email["template"], "team_invitation")
 		self.assertIn("Managed Team", email["subject"])
 		self.assertEqual(email["args"]["role"], "Developer")
-		self.assertTrue(email["args"]["invitation_url"].endswith(f"/dashboard/join/{token}"))
+		path, token = email["args"]["invitation_url"].rsplit("/", 1)
+		self.assertTrue(path.endswith("/dashboard/join"))
+		self.assertEqual(get_invitation_by_token(token).name, invitation_name)
 
 	def test_admin_can_invite_but_viewer_cannot(self):
 		frappe.set_user(self.admin)
@@ -302,12 +306,12 @@ class TestTeamManagement(IntegrationTestCase):
 		frappe.set_user(self.owner)
 		name = invite_team_member(self.team.name, self.invitee, "Developer")
 		# An invitation from before tokens existed has none.
-		frappe.db.set_value("Team Invitation", name, "token", None)
+		frappe.db.set_value("Team Invitation", name, "token_hash", None)
 		_age_invitation(name)
 
 		resend_invitation(name)
 
-		self.assertTrue(frappe.db.get_value("Team Invitation", name, "token"))
+		self.assertTrue(frappe.db.get_value("Team Invitation", name, "token_hash"))
 
 	def test_team_logo_needs_team_edit_and_a_file_uploaded_to_the_team(self):
 		frappe.set_user(self.owner)
@@ -738,6 +742,77 @@ class TestTeamManagement(IntegrationTestCase):
 		frappe.delete_doc("Team", team)
 		self.assertFalse(frappe.db.exists("Team", team))
 		self.assertFalse(frappe.db.exists("Team Invitation", invite))
+
+	def test_a_manager_cannot_add_a_member_without_an_invitation(self):
+		for manager in (self.owner, self.admin):
+			frappe.set_user(manager)
+			team = frappe.get_doc("Team", self.team.name).as_dict()
+			team["members"].append(
+				{"user": self.invitee, "role": "Admin", "resource_type": "*", "status": "Active"}
+			)
+			with self.subTest(manager=manager), self.assertRaises(frappe.PermissionError):
+				frappe.client.save(team)
+
+		self.assertNotIn(self.team.name, get_user_team_names(self.invitee))
+		frappe.set_user(self.owner)
+		with self.assertRaises(frappe.ValidationError):
+			transfer_team_ownership(self.team.name, self.invitee)
+		self.assertEqual(frappe.db.get_value("Team", self.team.name, "owner_user"), self.owner)
+
+	def test_an_operator_can_still_add_a_member_directly(self):
+		team = frappe.get_doc("Team", self.team.name)
+		team.append("members", {"user": self.invitee, "role": "Viewer", "status": "Active"})
+		team.save()
+
+		self.assertIn(self.team.name, get_user_team_names(self.invitee))
+
+	def test_a_manager_cannot_assign_a_role_with_capabilities_they_lack(self):
+		manager = self._member_manager()
+		frappe.set_user(manager)
+
+		with self.assertRaises(frappe.PermissionError):
+			set_team_member_roles(self.team.name, self.viewer, [{"role": "Admin"}])
+		with self.assertRaises(frappe.PermissionError):
+			invite_team_member(self.team.name, "admin.by.manager@example.test", "Admin")
+		team = frappe.get_doc("Team", self.team.name).as_dict()
+		next(row for row in team["members"] if row["user"] == self.viewer)["role"] = "Admin"
+		with self.assertRaises(frappe.PermissionError):
+			frappe.client.save(team)
+
+		self.assertFalse(can(self.viewer, self.team.name, "billing:manage"))
+		self.assertFalse(can(self.viewer, self.team.name, "server:terminate"))
+
+	def test_a_manager_can_assign_a_role_within_their_own_capabilities(self):
+		manager = self._member_manager()
+		frappe.set_user(manager)
+
+		set_team_member_roles(self.team.name, self.viewer, [{"role": self.manager_role}])
+
+		self.assertTrue(can(self.viewer, self.team.name, "team:manage_members"))
+
+	def test_an_invitation_is_accepted_after_its_inviter_loses_the_role(self):
+		frappe.set_user(self.admin)
+		name = invite_team_member(self.team.name, self.invitee, "Admin")
+		frappe.set_user(self.owner)
+		set_team_member_roles(self.team.name, self.admin, [{"role": "Viewer"}])
+
+		frappe.set_user(self.invitee)
+		frappe.get_doc("Team Invitation", name).accept()
+
+		self.assertTrue(can(self.invitee, self.team.name, "billing:manage"))
+
+	def _member_manager(self) -> str:
+		"""A member whose only capability is team:manage_members."""
+		frappe.set_user("Administrator")
+		self.manager_role = create_custom_role(self.team.name, "Member Manager", ["team:manage_members"])[
+			"role"
+		]
+		manager = create_user("team.member.manager@example.test")
+		team = frappe.get_doc("Team", self.team.name)
+		team.append("members", {"user": manager, "role": self.manager_role, "status": "Active"})
+		team.save()
+
+		return manager
 
 
 class TestTeamsSurfaceStaysSingleDoor(IntegrationTestCase):

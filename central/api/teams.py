@@ -29,7 +29,7 @@ from central.api.models.teams import (
 	TeamRole,
 	TransferTeamOwnershipResponse,
 )
-from central.iam import can, expand_capabilities, get_all_capabilities
+from central.iam import check_can_grant, expand_capabilities, get_all_capabilities
 from central.identity.doctype.support_session.support_session import SupportSession
 from central.identity.doctype.team.archive import get_archive_checks, get_credit_balances
 from central.identity.doctype.team.team import Team
@@ -341,14 +341,7 @@ def create_custom_role(team: str, role_name: str, capabilities: list | str) -> C
 	# cluster:view), so the saved role is usable and matches what enforcement grants.
 	granted = [c for c in expand_capabilities(picked) if c in valid]
 	# A role cannot carry more than its creator holds, or it would hand out what they lack.
-	missing = [c for c in granted if not can(frappe.session.user, team, c)]
-	if missing:
-		frappe.throw(
-			_(
-				"You can't grant {0}, because you don't hold it. Ask a team admin to review your access."
-			).format(", ".join(missing)),
-			frappe.PermissionError,
-		)
+	check_can_grant(frappe.session.user, team, granted)
 
 	rows = [{"capability": c} for c in granted]
 	# Authorized by the decorator; Team Role grants create only to System Manager, so bypass doc perms.
