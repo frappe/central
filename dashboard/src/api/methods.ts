@@ -29,6 +29,8 @@ export const API = {
 
 	listTeamMembers: 'central.api.teams.list_team_members',
 	listTeamRoles: 'central.api.teams.list_team_roles',
+	listTeamInvitations: 'central.api.teams.list_team_invitations',
+	listCapabilities: 'central.api.teams.list_capabilities',
 	createTeam: 'central.api.teams.create_team',
 	setOnboardingStep: 'central.api.teams.set_onboarding_step',
 	renameTeam: 'central.api.teams.rename_team',
