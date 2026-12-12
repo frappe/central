@@ -188,6 +188,18 @@ Zero turns a setting off. Atlas refuses deep sleep and coma on a VM with more th
 
 A resize keeps the sleep settings, because Atlas keeps every field that a resize leaves out. When the new size is past the offload limit, Central first turns deep sleep and coma off, because Atlas refuses that size while they are set. A resize off a trial plan turns all three sleep settings off.
 
+### Usage alerts
+
+Pilot owns the usage alert limits of a server and Central stores no copy. The **Settings** tab of the server reads them from `GET /api/v1/settings` and sends only the changed values to `PATCH /api/v1/settings`, in the `resource_limits` object. Each value is a whole percentage from 1 to 95, or 0 to turn that alert off. Central refuses a higher value, because an alert above 95 percent leaves no time to act. Pilot turns each alert on at 90 percent by default, also on older hosts. A value outside that range, a value that is not a whole number, or an unknown key is refused before Central calls Pilot.
+
+| Field | Pilot key | Alert |
+|---|---|---|
+| CPU % | `cpu_usage_limit` | CPU use stays above this percentage. |
+| Memory % | `memory_usage_limit` | Memory use stays above this percentage. |
+| Disk % | `disk_space_limit` | Disk use stays above this percentage. |
+
+`central.api.servers.get_usage_alert_limits` needs `server:view`. `central.api.servers.set_usage_alert_limits` needs `server:resize`. Both routes resolve the server from the team and the resource id.
+
 ## Termination protection
 
 A member with `server:terminate` can turn termination protection on or off with the lock button in the server header, or in Desk with **Server > Turn On Termination Protection** on the Virtual Machine form. Central sends `PATCH /virtual-machines/{id}/termination-protection` and stores the `is_termination_protected` value that Atlas returns on the Virtual Machine. Atlas does not report this value in a VM read, so the stored value changes only through this request. Central refuses a terminate request for a protected server before it queues a Resource Action, and Atlas also refuses to delete a protected VM.
