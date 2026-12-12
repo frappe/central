@@ -413,15 +413,16 @@ class Site(Document):
 
 	@frappe.whitelist(methods=["POST"])
 	def keep_trial_backup(self) -> None:
-		"""Operator action: copy the ended trial's backup to the server's bucket now."""
-		from central.signups.backup import TrialBackup
+		"""Operator action: queue the job that keeps the trial's backup now. The job waits for a sleeping
+		server to wake, which takes longer than a request may."""
+		from central.signups.backup import keep_backup
 		from central.signups.trial import Trial
 
 		frappe.only_for("System Manager")
 		trial = Trial(self)
 		if trial.state != "Ended" or not self.trial_site_closed:
 			frappe.throw(_("Only a closed trial's backup can be kept."))
-		TrialBackup(trial).keep()
+		trial.enqueue_job(keep_backup, "trial-keep-backup")
 		self.add_comment("Info", _("{0} asked to keep the trial backup.").format(get_user_display_id()))
 
 	@frappe.whitelist(methods=["POST"])

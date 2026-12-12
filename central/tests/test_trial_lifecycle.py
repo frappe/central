@@ -12,7 +12,7 @@ from central.integrations.proxy import ProxyError
 from central.integrations.resource_actions import process_resize
 from central.integrations.servers import observe_server
 from central.resource_actions import submit_command, validate_trial_site
-from central.signups import credit, eligibility, trial
+from central.signups import backup, credit, eligibility, trial
 from central.tests.test_sites import SiteOnAMachine
 
 
@@ -371,7 +371,13 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertFalse(self.site().trial_site_closed)
 
 	def test_the_daily_job_closes_an_ended_site_then_keeps_its_backup(self):
-		self.site().db_set({"trial_state": "Ended", "trial_deletes_on": add_days(nowdate(), 7)})
+		self.site().db_set(
+			{
+				"trial_state": "Ended",
+				"trial_ends_on": "2026-12-13",
+				"trial_deletes_on": add_days(nowdate(), 7),
+			}
+		)
 		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
 			self.run_on(0)
 		enqueue_job.assert_called_once_with(trial.close_site, "trial-close")
@@ -382,6 +388,19 @@ class TestTrialLifecycle(TrialOnAMachine):
 		enqueue_job.assert_called_once_with(trial.keep_backup, "trial-keep-backup")
 
 		self.site().db_set("trial_backup_taken_on", now_datetime())
+		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
+			self.run_on(0)
+		enqueue_job.assert_not_called()
+
+	def test_the_daily_job_keeps_no_backup_of_a_trial_that_ended_before_kept_backups(self):
+		self.site().db_set(
+			{
+				"trial_state": "Ended",
+				"trial_ends_on": "2026-12-12",
+				"trial_deletes_on": add_days(nowdate(), 7),
+				"trial_site_closed": 1,
+			}
+		)
 		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
 			self.run_on(0)
 		enqueue_job.assert_not_called()
@@ -409,11 +428,30 @@ class TestTrialLifecycle(TrialOnAMachine):
 		)
 		frappe.db.set_value("Virtual Machine", self.server.name, "status", "Terminated")
 
-		with self.change_settings("Central Settings", trial_backup_retention_days=0):
+		with (
+			self.change_settings("Central Settings", trial_backup_retention_days=0),
+			patch.object(backup.TrialBackup, "has_backup", return_value=True),
+		):
 			site = self.run_on(0)
 
 		self.assertEqual(site.trial_state, "Deleted")
 		self.assertEqual(getdate(site.trial_backup_deletes_on), getdate(add_days(nowdate(), 90)))
+
+	def test_a_bucket_that_pilot_uploaded_nothing_to_is_deleted_at_once(self):
+		self.site().db_set(
+			{"trial_state": "Ended", "trial_deletes_on": nowdate(), "trial_backup_taken_on": now_datetime()}
+		)
+		frappe.db.set_value("Virtual Machine", self.server.name, "status", "Terminated")
+
+		with (
+			patch.object(backup.TrialBackup, "has_backup", return_value=False),
+			patch.object(frappe, "log_error") as log_error,
+		):
+			site = self.run_on(0)
+
+		self.assertEqual(getdate(site.trial_backup_deletes_on), getdate(nowdate()))
+		self.assertEqual(log_error.call_args.kwargs["title"], "Trial backup missing")
+		self.assertEqual(log_error.call_args.kwargs["reference_name"], site.name)
 
 	def test_a_trial_without_a_kept_backup_holds_nothing(self):
 		self.site().db_set({"trial_state": "Ended", "trial_deletes_on": nowdate()})
