@@ -1,3 +1,5 @@
+import hmac
+from hashlib import sha256
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
@@ -491,9 +493,10 @@ class Site(Document):
 		if is_chosen_name_ready and not self.renamed_at:
 			self.db_set("renamed_at", frappe.utils.now_datetime())
 		host = self.rename_target if is_chosen_name_ready else self.name
+		return_to = sign_connector_return(return_to, host) if return_to else None
 		if return_to and not login_user:
 			# A connector acts as the user who signs in, so it never gets an Administrator session.
-			return add_query_params(return_to, site=host)
+			return return_to
 
 		gateway, audience = self.get_pilot_access()
 		if not gateway or not audience:
@@ -666,3 +669,14 @@ def on_doctype_update():
 	frappe.db.add_index("Site", ["rename_status", "modified"])
 	# The daily trial job reads trials by state and the day they end.
 	frappe.db.add_index("Site", ["trial_state", "trial_ends_on"])
+
+
+def sign_connector_return(return_to: str, host: str) -> str:
+	"""`return_to` with the chosen site and, when `connector_secret` is in site config, an HMAC of
+	both, so the connector can tell the site came from Frappe Cloud and was not edited on the way."""
+	from central.api.email_oauth import add_query_params
+
+	secret = frappe.conf.get("connector_secret")
+	message = f"{return_to}\n{host}".encode()
+	signature = hmac.new(secret.encode(), message, sha256).hexdigest() if secret else None
+	return add_query_params(return_to, site=host, site_signature=signature)

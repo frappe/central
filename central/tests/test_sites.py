@@ -1,4 +1,6 @@
+import hmac
 from datetime import datetime
+from hashlib import sha256
 from unittest.mock import Mock, patch
 
 import frappe
@@ -372,7 +374,8 @@ class TestSiteRoutes(SiteOnAMachine):
 		self.assertEqual(
 			state["login_url"],
 			"https://site-1z141z4.par-2.example.test/api/method/crm.api.connector.return_to_connector"
-			"?sid=abc&return_to=https%3A%2F%2Fconnect.example.test%2Fconnect%2Freturn",
+			"?sid=abc&return_to=https%3A%2F%2Fconnect.example.test%2Fconnect%2Freturn"
+			"%3Fsite%3Dsite-1z141z4.par-2.example.test",
 		)
 
 	def test_a_connector_never_gets_an_administrator_session(self):
@@ -388,6 +391,19 @@ class TestSiteRoutes(SiteOnAMachine):
 			state["login_url"],
 			"https://connect.example.test/connect/return?site=site-1z141z4.par-2.example.test",
 		)
+
+	def test_a_connector_return_is_signed_with_the_shared_secret(self):
+		self.connector_product()
+		return_to = "https://connect.example.test/connect/return?flow=abc"
+		host = "site-1z141z4.par-2.example.test"
+		with (
+			patch.dict(frappe.conf, {"connector_secret": "shh"}),
+			patch("central.api.sites.is_site_reachable", return_value=True),
+		):
+			state = login_site(self.site().name, return_to=return_to)
+
+		signature = hmac.new(b"shh", f"{return_to}\n{host}".encode(), sha256).hexdigest()
+		self.assertEqual(state["login_url"], f"{return_to}&site={host}&site_signature={signature}")
 
 	def test_a_connector_sign_in_to_an_unlisted_host_is_refused(self):
 		self.connector_product()
