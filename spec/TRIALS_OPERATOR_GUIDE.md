@@ -5,7 +5,7 @@ This guide is for the person who runs free trials and welcome credit from Desk. 
 ## How a trial works
 
 1. A customer signs up and gets a trial site. The site is free. It sleeps when nobody uses it.
-2. The trial ends after **Trial Days**. Central closes the site: the site refuses every request, and its address shows the proxy's page with a link to Frappe Cloud. The server is not stopped. It sleeps when idle.
+2. The trial ends after **Trial Days**. Central closes the site: the site refuses every request, and its address redirects to Central's page with a link to Frappe Cloud. The server is not stopped. It sleeps when idle.
 3. **Trial Deletion Days** later, Central deletes the server and its data.
 4. Central emails the team before the end, at the end, before deletion and at deletion.
 5. If the team adds a payment method before the end, the trial becomes a paid site. After the end, the team chooses a plan and adds a payment method in the console, and the site opens again. Billing starts.
@@ -51,7 +51,7 @@ Only a product signup gets a free trial. A direct Central signup adds a card and
 | Give a product's trials their own AI models | Make a Model Group at Grove in the trial geography. Open **AI Settings > Trials** and name it in the product's **Trial Products** row. Keys minted after that are in it on top of the team's catalog; the keys already in the pool are not. A product with no row, or a pool size of 0, boots its trials without an AI key. |
 | End a trial now | Open the Site. Click **Trial > End Trial Now**. The site closes today and its AI key is revoked. |
 | Keep the backup of a closed trial now | Open the Site. Click **Trial > Keep Backup Now**. Central copies the newest backup to the server's bucket, or asks Pilot for one when there is none. Backup Taken On shows the result. |
-| Keep a deleted trial's backup longer | Open the Site. Click **Trial > Keep Backup Longer** and enter the days. The address stays held for the same days. |
+| Keep a deleted trial's backup longer | Open the Site. Click **Trial > Keep Backup Longer** and enter the days. |
 | Delete a deleted trial's backup now | Open the Site. Click **Trial > Delete Backup Now** and confirm. Central deletes the bucket and frees the address. |
 | Convert a trial without a payment method | Open the Site. Click **Trial > Convert Trial**. Billing starts on the paid plan, and a closed site opens again. The plan must fit the team's spending limit. If it does not, Desk shows why and the trial stays open. |
 | A customer converted; where is their AI key | Open the **AI Trial Key** record of their server. **Converted**: the team holds the same key at Grove, titled by the site, and sees it in the dashboard. **Conversion Failed**: Grove refused or could not be reached three times; the key is revoked (the **Revoked** box ticks once Grove has it, retried hourly until then) and the team creates its own key in the dashboard. The record's **Last Error** is what Grove answered; the Error Log named "Trial key converting failed" has the traceback. |
@@ -72,5 +72,5 @@ Only a product signup gets a free trial. A direct Central signup adds a card and
 | Console resize dialog on a trial server | The same plan list, then an **Add payment method** button. |
 | Console resize dialog on an ended trial | The deletion date, the plan list and **Add payment method**. When the team already has a card, a member with `billing:manage` sees **Keep this site** instead. The plan chosen here keeps the site: once the payment method is active, the site moves to that plan and opens again, also when the customer closed the dialog. A card added somewhere else does not open an ended trial that has no plan chosen. |
 | Servers page or Billing page with an ended trial | A red notice with the deletion date, **Keep this site**, which opens the resize dialog, and **Download my data**, which takes a backup and shows a download button for each file. |
-| The site address of an ended trial | The proxy's "This free trial has ended" page. It says the admin can keep the site or download its data in Frappe Cloud. It links to Frappe Cloud and to support. |
-| The site address after Central deleted the trial | The proxy's "This site was deleted" page, until the trial's Backup Deletes On. No other team can take the name until then. |
+| The site address of an ended trial | Central's "This free trial has ended" page, through a redirect. It says the admin can keep the site or download its data in Frappe Cloud. It links to Frappe Cloud and to support. |
+| The site address after Central deleted the trial | Central's "This site was deleted" page, through a redirect, for Trial Deleted Page Days (0 uses 7). No other team can take the name until then. Then the name is free. |

@@ -78,6 +78,7 @@
   "trial_days",
   "trial_deletion_days",
   "trial_backup_retention_days",
+  "trial_deleted_page_days",
   "column_break_trial_clock",
   "trial_notice_days",
   "trial_limits_section",
@@ -541,10 +542,17 @@
    "non_negative": 1
   },
   {
-   "description": "Days Central keeps the backup of a trial whose server it terminated, and keeps the site's address reserved. 0 uses 90.",
+   "description": "Days Central keeps the backup of a trial whose server it terminated. 0 uses 90.",
    "fieldname": "trial_backup_retention_days",
    "fieldtype": "Int",
    "label": "Trial Backup Retention Days",
+   "non_negative": 1
+  },
+  {
+   "description": "Days the address of a deleted trial shows the deleted page and stays reserved. Then the name is free. 0 uses 7.",
+   "fieldname": "trial_deleted_page_days",
+   "fieldtype": "Int",
+   "label": "Trial Deleted Page Days",
    "non_negative": 1
   },
   {
@@ -688,7 +696,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-10 12:00:00.000000",
+ "modified": "2026-12-12 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

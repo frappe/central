@@ -365,9 +365,9 @@ class Trial:
 
 	def close_site(self) -> None:
 		"""Close the ended trial's site, unless the team paid in the meantime: maintenance mode in the
-		site, and the proxy's own page at its address. The server is not stopped. It sleeps when idle,
+		site, and Central's closed page at its address. The server is not stopped. It sleeps when idle,
 		so operators and Central still reach it. A stopped server serves nothing and traffic does not
-		wake it, so its site gets only the proxy page. The team hears that the trial ended only once
+		wake it, so its site gets only the closed page. The team hears that the trial ended only once
 		the site is closed."""
 		from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
 		from central.integrations.pilot import update_site_configuration
