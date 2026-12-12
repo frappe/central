@@ -217,7 +217,8 @@
    "fieldname": "customer_gstin",
    "fieldtype": "Data",
    "label": "Customer GSTIN",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "description": "The team's billing state when this invoice was issued. Its GST is filed and labelled with this state, so a later change to the team's state does not change it.",
@@ -388,7 +389,8 @@
    "fieldtype": "Data",
    "label": "PDF",
    "read_only": 1,
-   "description": "Central's copy of the Sales Invoice PDF, kept at the first download. Fetch PDF Again drops it."
+   "description": "Central's copy of the Sales Invoice PDF, kept at the first download. Fetch PDF Again drops it.",
+   "permlevel": 1
   },
   {
    "fieldname": "predebit_notified_at",
@@ -447,6 +449,16 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
+   "write": 0
+  },
+  {
+   "read": 1,
+   "role": "Staff Viewer"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
    "write": 0
   }
  ],
