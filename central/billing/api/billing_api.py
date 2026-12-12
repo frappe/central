@@ -278,6 +278,7 @@ def _payment_method_rows(team: str) -> list[dict]:
 # ── Payment methods ──────────────────────────────────────────────────────────
 
 
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
 @require_in_app_billing
@@ -469,6 +470,7 @@ def confirm_payment_method_checkout(reference: str) -> dict:
 	return result
 
 
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
 @require_in_app_billing
@@ -769,6 +771,7 @@ def get_billing_profile() -> dict:
 		return {**_get(team), **get_billing_geo()}
 
 
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
 @require_in_app_billing
@@ -1005,6 +1008,7 @@ def _trial_plan_options(trial) -> dict:
 	}
 
 
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
 @require_in_app_billing
