@@ -107,8 +107,8 @@ class TrialBackup:
 			self.site.log_error(title="Trial backup delete failed")
 
 	def keep_longer(self, days: int) -> None:
-		"""Operator action: keep the backup, and the held address, `days` more from today or from
-		Backup Deletes On, whichever is later."""
+		"""Operator action: keep the backup `days` more from today or from Backup Deletes On,
+		whichever is later."""
 		if days <= 0:
 			frappe.throw(_("Enter a positive number of days."))
 		if not self.site.trial_backup_deletes_on:

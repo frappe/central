@@ -6,7 +6,7 @@ from frappe.utils import add_days, getdate, now_datetime, nowdate
 
 from central.billing.catalog.trials import is_trial_plan
 from central.infrastructure.doctype.site.site import Site
-from central.infrastructure.doctype.site_domain.site_domain import CLOSED_SITE_ADDRESS, SiteDomain
+from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
 from central.integrations.proxy import ProxyError
 from central.integrations.resource_actions import process_resize
@@ -327,12 +327,23 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertTrue(self.site().trial_site_closed)
 		self.assertEqual(self.sent_events(), ["trial_ended"])
 
-	def test_a_closed_trial_site_address_stops_at_the_proxy(self):
-		route = frappe.get_doc({"doctype": "Site Domain", "site": self.site().name, "route_type": "Site"})
+	def test_a_closed_trial_site_address_redirects_to_the_closed_page(self):
+		route = frappe.get_doc(
+			{
+				"doctype": "Site Domain",
+				"site": self.site().name,
+				"route_type": "Site",
+				"domain": "acme.frappe.cloud",
+			}
+		)
 		self.assertEqual(route.get_site_address("fd00::1"), "fd00::1")
 
 		self.site().db_set("trial_site_closed", 1)
-		self.assertEqual(route.get_site_address("fd00::1"), CLOSED_SITE_ADDRESS)
+		self.assertTrue(
+			route.get_site_address("fd00::1").endswith(
+				"/site-unavailable?state=closed&site=acme.frappe.cloud"
+			)
+		)
 
 	def test_a_stopped_servers_site_closes_at_the_proxy_and_starts_only_to_open(self):
 		self.site().db_set("trial_state", "Ended")
