@@ -35,7 +35,7 @@ A Team has paid when it has a Subscription, or an Invoice that is not Draft or C
 | Trial Days | Central Settings (Trials tab), and Product | Days a trial site runs from when Central records it. A Product with 0 uses Central Settings. |
 | Trial Deletion Days | Central Settings (Trials tab), and Product | Days an ended trial site stays closed before its server is terminated. A Product with 0 uses Central Settings. |
 | Trial Notice Days | Central Settings (Trials tab) | Days before the end date, and before the deletion date, that the warning email goes out. |
-| Trial Backup Retention Days | Central Settings (Trials tab) | Days Central keeps the data of a trial that it deleted on its deletion date, and keeps the site's address reserved. 0 uses 90. See [Data after deletion](#data-after-deletion). |
+| Trial Backup Retention Days | Central Settings (Trials tab) | Days Central keeps the data of a trial that it deleted on its deletion date. 0 uses 90. See [Data after deletion](#data-after-deletion). |
 
 Example: Central Settings has Trial Days 7 and Trial Deletion Days 7. Product `raven` has Trial Days 14. A Raven trial runs 14 days, closes, and is terminated 7 days later.
 
@@ -80,7 +80,7 @@ When a trial ends, Central closes its site and keeps the server. Central does tw
 {"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
 ```
 
-2. It routes each site label of the Site (`Site Domain`, Route Type Site) to `closed` on the regional proxy (`SiteDomain.get_site_address`). The proxy then answers the site address itself, at once, with its "This site is closed" page. The page tells a person who uses the site to ask the site's administrator, and the owner to sign in to Frappe Cloud. It links to Frappe Cloud and to support. No request reaches the server, so it stays asleep.
+2. It routes each site label of the Site (`Site Domain`, Route Type Site) to the URL of Central's page `/site-unavailable?state=closed&site=<address>` (`SiteDomain.get_site_address`). The regional proxy then redirects every request of the site address to that page with `302`. The page says that the admin can keep the site or download its data, and links to Frappe Cloud and to support. No request reaches the server, so it stays asleep.
 
 Frappe refuses every web request to the site, including login, and stops its scheduler. This also covers the `site-` address that the region routes from its label, and a custom domain. Frappe v16 serves reads in maintenance mode by default, and a read-only site still refuses every login, so Central turns reads off too. The customer cannot change these keys, because Pilot refuses a site config change from a site token while the trial is open.
 
@@ -88,7 +88,7 @@ The server is not stopped. It sleeps when idle, as every trial server does, so i
 
 | Step | What Central does |
 |---|---|
-| Trial ends | Queues the close job. It sets the keys, sets Trial Site Closed, routes the site labels to `closed` and sends `trial_ended`. On failure it sets Trial Error, and the daily job closes the site again. A failed route stays on its Site Domain, and `retry_failed` sends it again. |
+| Trial ends | Queues the close job. It sets the keys, sets Trial Site Closed, routes the site labels to the closed page and sends `trial_ended`. On failure it sets Trial Error, and the daily job closes the site again. A failed route stays on its Site Domain, and `retry_failed` sends it again. |
 | Trial converts | The conversion job removes both keys, clears Trial Site Closed and routes the site labels to the server again, before the server moves to its paid plan. On failure it sets Trial Error, and the daily job tries again. |
 | Operator extends an ended trial | Queues a job that removes both keys, clears Trial Site Closed and routes the site labels to the server again. The daily job tries again while the field is set. |
 | Trial Deletes On | Terminates the server, as for every trial. |
@@ -106,10 +106,10 @@ When Central closes an ended trial's site, the job `keep_backup` copies the newe
 When Central terminates an ended trial's server on Trial Deletes On and the trial has a kept backup, Central sets Backup Deletes On on the Site to today plus Trial Backup Retention Days (90 when the value is 0). Until that day:
 
 - A team member with `server:snapshot` downloads the backup in the console: **Servers**, the **Terminated** tab, the server, then its **Backups** tab.
-- The site labels stay on the regional proxy with the address `deleted`, so the address shows the proxy's "This site was deleted" page. See [Site Domain](../infrastructure/doctype/site_domain/SPEC.md#operation).
+- For **Trial Deleted Page Days** (Central Settings, 0 uses 7), the site labels stay on the regional proxy and redirect to Central's page `/site-unavailable?state=deleted&site=<address>`. No other team can take the name in that time. Then `release_held_routes` removes the labels, so the proxy keeps no entry for old sites. See [Site Domain](../infrastructure/doctype/site_domain/SPEC.md#operation).
 - No other team can take the name, so an old link never opens another team's site.
 
-On Backup Deletes On, the daily job `delete_expired_backups` empties and deletes the bucket and clears Backup Taken On, and `release_held_routes` removes the site labels. When the customer deletes the site before Trial Deletes On, Backup Deletes On is today: the address is free at once, and the next daily run deletes the backup. A trial without a kept backup holds nothing, and its address is free at once. When the trial converts, Central deletes the trial backup before the paid plan attaches its own bucket.
+On Backup Deletes On, the daily job `delete_expired_backups` empties and deletes the bucket and clears Backup Taken On. When the customer deletes the site before Trial Deletes On, Backup Deletes On is today: the address is free at once, and the next daily run deletes the backup. A trial without a kept backup holds nothing, and its address is free at once. When the trial converts, Central deletes the trial backup before the paid plan attaches its own bucket.
 
 ### Limits
 

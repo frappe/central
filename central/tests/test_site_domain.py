@@ -12,7 +12,6 @@ from frappe.utils import add_days, nowdate
 
 from central.infrastructure.doctype.region.region import Region
 from central.infrastructure.doctype.site_domain.site_domain import (
-	DELETED_SITE_ADDRESS,
 	MAXIMUM_ATTEMPTS,
 	VERIFICATION_RECORD,
 	DomainNotVerifiedError,
@@ -179,19 +178,19 @@ class TestSiteDomain(IntegrationTestCase):
 		proxy.delete_domain.assert_called_once_with(domain.domain)
 		self.assertFalse(frappe.db.exists("Site Domain", {"server": self.server.name}))
 
-	def test_a_held_site_label_keeps_its_name_with_the_deleted_page(self):
-		route = self._held_route(add_days(nowdate(), 30))
+	def test_a_held_site_label_keeps_its_name_and_redirects_to_the_deleted_page(self):
+		route = self._held_route(trial_deletes_on=nowdate())
 		proxy = MagicMock()
 
 		with patch(GET_PROXY_CLIENT, return_value=proxy), patch.object(frappe.db, "commit"):
 			remove_server_routes(self.server.name)
 
-		proxy.set_site.assert_called_once_with(route.site_label, DELETED_SITE_ADDRESS)
+		proxy.set_site.assert_called_once_with(route.site_label, route.get_page_url("deleted"))
 		proxy.delete_site.assert_not_called()
 		self.assertEqual(frappe.db.get_value("Site Domain", route.name, "status"), "Active")
 
-	def test_a_held_site_label_is_freed_on_its_backup_deletion_date(self):
-		route = self._held_route(nowdate())
+	def test_a_held_site_label_is_freed_after_the_deleted_page_days(self):
+		route = self._held_route(trial_deletes_on=add_days(nowdate(), -7))
 		proxy = MagicMock()
 
 		with patch(GET_PROXY_CLIENT, return_value=proxy), patch.object(frappe.db, "commit"):
@@ -199,6 +198,15 @@ class TestSiteDomain(IntegrationTestCase):
 
 		proxy.delete_site.assert_called_once_with(route.site_label)
 		self.assertFalse(frappe.db.exists("Site Domain", route.name))
+
+	def test_the_unavailable_page_shows_only_a_valid_site_address(self):
+		from central.www import site_unavailable
+
+		for site, shown in (("acme.frappe.cloud", "acme.frappe.cloud"), ("<b>x</b>", "this domain")):
+			frappe.local.form_dict = frappe._dict(state="deleted", site=site)
+			context = frappe._dict()
+			site_unavailable.get_context(context)
+			self.assertEqual((context.state, context.site), ("deleted", shown))
 
 	def test_retry_is_post_only(self):
 		self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[SiteDomain.retry], ("POST",))
@@ -451,10 +459,17 @@ class TestSiteDomain(IntegrationTestCase):
 			}
 		).insert(ignore_permissions=True)
 
-	def _held_route(self, backup_deletes_on: str):
-		"""The site label of a trial that Central deleted, on a terminated server."""
+	def _held_route(self, trial_deletes_on: str):
+		"""The site label of a trial that Central deleted on `trial_deletes_on` with a kept backup, on a
+		terminated server."""
 		site = self._site(self.server, f"held-{self.suffix}")
-		site.db_set({"trial_state": "Deleted", "trial_backup_deletes_on": backup_deletes_on})
+		site.db_set(
+			{
+				"trial_state": "Deleted",
+				"trial_deletes_on": trial_deletes_on,
+				"trial_backup_deletes_on": add_days(nowdate(), 30),
+			}
+		)
 		route = self._route(f"held-{self.suffix}.{self.zone}")
 		route.db_set({"site": site.name, "status": "Active"})
 		self.server.db_set("status", "Terminated")
