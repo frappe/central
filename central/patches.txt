@@ -172,3 +172,5 @@ central.patches.v0_0.recompute_mrr_as_money_paid
 central.patches.v0_0.record_payment_disputes
 # Month snapshots record money in and out, waived use by our own teams, and customer size limits.
 central.patches.v0_0.fill_month_snapshot_money_and_sizes
+# Team Invitation keeps only a hash of its join token, and its version history keeps no raw token.
+central.patches.v0_0.hash_team_invitation_tokens

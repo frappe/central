@@ -14,11 +14,12 @@ from frappe.utils import (
 	get_user_by_email,
 	getdate,
 	now,
+	sha256_hash,
 	today,
 	validate_email_address,
 )
 
-from central.iam import can, user_has_operator_bypass
+from central.iam import can, check_can_grant, get_role_capabilities, user_has_operator_bypass
 from central.identity.doctype.team_member.team_member import validate_resource_scope
 from central.sso import central_url
 
@@ -44,14 +45,14 @@ class TeamInvitation(Document):
 		role: DF.Link
 		status: DF.Literal["Pending", "Accepted", "Expired", "Revoked", "Declined"]
 		team: DF.Link
-		token: DF.Data | None
+		token_hash: DF.Data | None
 	# end: auto-generated types
 
 	def before_insert(self) -> None:
 		self.email = self.email.strip().lower()
 		self.status = "Pending"
 		self.invited_by = frappe.session.user
-		self.token = frappe.generate_hash(length=32)
+		self.flags.join_token = self.issue_token()
 		self.resource_type = self.resource_type or "*"
 		if self.resource_type == "*":
 			self.resource_name = None
@@ -71,14 +72,21 @@ class TeamInvitation(Document):
 		self._validate_update()
 
 	def after_insert(self) -> None:
-		self.send_email()
+		self.send_email(self.flags.join_token)
 
 	def on_update(self) -> None:
 		# The invitee is not in the team room yet, so their own room carries the change.
 		if user := get_user_by_email(self.email):
 			frappe.publish_realtime("my_invitations_changed", {}, user=user, after_commit=True)
 
-	def send_email(self) -> None:
+	def issue_token(self) -> str:
+		"""Set a new join token and return it. Only its hash is stored, so the email is the only copy."""
+		token = frappe.generate_hash(length=32)
+		self.token_hash = sha256_hash(token)
+
+		return token
+
+	def send_email(self, token: str) -> None:
 		# Not a notification: the invitee is not a team member yet.
 		team_name = frappe.db.get_value("Team", self.team, "team_name")
 		invited_by = get_fullname(self.invited_by)
@@ -91,7 +99,7 @@ class TeamInvitation(Document):
 				"invited_by": invited_by,
 				"role": self.role_name,
 				"expires_on": frappe.format(self.expires_on, "Date"),
-				"invitation_url": f"{central_url()}/dashboard/join/{self.token}",
+				"invitation_url": f"{central_url()}/dashboard/join/{token}",
 			},
 			reference_doctype=self.doctype,
 			reference_name=self.name,
@@ -178,11 +186,11 @@ class TeamInvitation(Document):
 			)
 
 		# A new token also cancels the link in the earlier email.
-		self.token = frappe.generate_hash(length=32)
+		token = self.issue_token()
 		self.expires_on = get_expiry_date()
 		self.flags.from_invitation_action = True
 		self.save()
-		self.send_email()
+		self.send_email(token)
 
 		return {"name": self.name, "expires_on": self.expires_on}
 
@@ -225,6 +233,9 @@ class TeamInvitation(Document):
 		role_team, is_system = frappe.db.get_value("Team Role", self.role, ["team", "is_system"]) or (None, 0)
 		if not is_system and role_team != self.team:
 			frappe.throw(_("Team Role {0} does not belong to this team.").format(self.role))
+		# Accept and resend save an invitation its inviter already had the right to send.
+		if self.is_new():
+			check_can_grant(frappe.session.user, self.team, get_role_capabilities({self.role}))
 
 	def _validate_resource(self) -> None:
 		validate_resource_scope(self, self.team)
@@ -275,7 +286,7 @@ class TeamInvitation(Document):
 			"expires_on",
 			"accepted_by",
 			"accepted_at",
-			"token",
+			"token_hash",
 		)
 		if any(self.get(field) != previous.get(field) for field in fields):
 			frappe.throw(_("Use the invitation actions to change its status."), frappe.PermissionError)
@@ -308,7 +319,7 @@ def get_expiry_days() -> int:
 
 
 def get_invitation_by_token(token: str) -> TeamInvitation:
-	name = frappe.db.get_value("Team Invitation", {"token": token}) if token else None
+	name = frappe.db.get_value("Team Invitation", {"token_hash": sha256_hash(token)}) if token else None
 	if not name:
 		frappe.throw(
 			_(
@@ -321,7 +332,7 @@ def get_invitation_by_token(token: str) -> TeamInvitation:
 
 
 def on_doctype_update() -> None:
-	frappe.db.add_unique("Team Invitation", ["token"])
+	frappe.db.add_unique("Team Invitation", ["token_hash"])
 
 
 def expire_pending_invitations() -> None:
