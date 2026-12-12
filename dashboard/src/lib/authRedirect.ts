@@ -14,9 +14,10 @@ export function signInDestination(query: LocationQuery): string {
 	if (requested) return requested
 	const product = queryString(query.product)
 	if (!product) return DEFAULT_DASHBOARD
-	const returnTo = queryString(query.return_to)
-	const onboarding = new URLSearchParams({ product })
-	if (returnTo) onboarding.set('return_to', returnTo)
+	const onboarding = new URLSearchParams(
+		carriedQuery(query) as Record<string, string>,
+	)
+	onboarding.delete('redirect-to')
 	return `${PRODUCT_ONBOARDING}?${onboarding}`
 }
 
@@ -30,10 +31,11 @@ export function productOnboarding(
 }
 
 /** The intent that must survive every step between the auth pages. `return_to` is the AI app
- * a connector sign in goes back to, which Central checks against the product's hosts. */
+ * a connector sign in goes back to, which Central checks against the product's hosts, and
+ * `utm_source` names that app. */
 export function carriedQuery(query: LocationQuery): LocationQueryRaw {
 	const carried: LocationQueryRaw = {}
-	for (const key of ['product', 'redirect-to', 'return_to']) {
+	for (const key of ['product', 'redirect-to', 'return_to', 'utm_source']) {
 		const value = queryString(query[key])
 		if (value) carried[key] = value
 	}

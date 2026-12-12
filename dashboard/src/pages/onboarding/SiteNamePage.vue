@@ -7,6 +7,7 @@ import AuthErrorMessage from '@/components/auth/AuthErrorMessage.vue'
 import AuthShell from '@/components/auth/AuthShell.vue'
 import ProductLogo from '@/components/auth/ProductLogo.vue'
 import SignedInAs from '@/components/auth/SignedInAs.vue'
+import ConnectorSitePicker from '@/components/onboarding/ConnectorSitePicker.vue'
 import OpenTrialCard from '@/components/onboarding/OpenTrialCard.vue'
 import { useOpenTrial } from '@/composables/useOpenTrial'
 import { useProduct } from '@/composables/useProduct'
@@ -18,6 +19,7 @@ import {
 	getFrappe,
 	methodUrl,
 	postFrappe,
+	queryString,
 } from '@/lib/auth'
 import { carriedQuery } from '@/lib/authRedirect'
 
@@ -47,6 +49,9 @@ const { activeTeamLabel } = useSession()
 const isFreeTrial = ref(true)
 // The page could not start: there is nothing to retry here, so it offers the console.
 const loadError = ref('')
+// An AI app's connector picks one of the team's sites; a team without one gets a new site instead.
+const returnTo = queryString(route.query.return_to)
+const hasNoConnectorSite = ref(false)
 const provisioning = {
 	path: '/onboarding/provisioning',
 	query: carriedQuery(route.query),
@@ -72,6 +77,18 @@ onMounted(async () => {
 		return
 	}
 	void loadDomain()
+	// The picker comes first; only a person with nothing to pick goes on to a trial.
+	if (returnTo) isCheckingTrial.value = false
+	else await checkTrial()
+})
+
+async function startTrialInstead() {
+	hasNoConnectorSite.value = true
+	isCheckingTrial.value = true
+	await checkTrial()
+}
+
+async function checkTrial() {
 	try {
 		const open = await loadOpenTrial()
 		if (
@@ -110,7 +127,7 @@ onMounted(async () => {
 	} finally {
 		isCheckingTrial.value = false
 	}
-})
+}
 
 async function loadDomain() {
 	try {
@@ -212,6 +229,12 @@ async function createSite() {
 		>
 			<LoadingIndicator class="size-5 text-ink-gray-5" />
 		</div>
+		<ConnectorSitePicker
+			v-else-if="returnTo && !hasNoConnectorSite && !loadError"
+			:product="productKey"
+			:return-to="returnTo"
+			@empty="startTrialInstead"
+		/>
 		<OpenTrialCard
 			v-else-if="offerOpenTrial && openTrial"
 			:trial="openTrial"
