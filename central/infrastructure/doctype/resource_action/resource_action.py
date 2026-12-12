@@ -456,6 +456,8 @@ class ResourceAction(SystemRecord):
 
 	@frappe.whitelist(methods=["POST"])
 	def check_status(self) -> None:
+		# Desk posts the whole document, so check and act on the stored record.
+		self.reload()
 		self.check_permission("read")
 		if self.status in TERMINAL_STATES:
 			return
@@ -485,6 +487,7 @@ class ResourceAction(SystemRecord):
 	def get_setup_timeline(self) -> list[dict]:
 		"""Each step a new site takes, with when it happened, so an operator sees where a signup
 		stopped. The page a customer waits on reads the same records."""
+		self.reload()
 		self.check_permission("read")
 		site = frappe._dict()
 		if self.server:
@@ -511,6 +514,10 @@ class ResourceAction(SystemRecord):
 		"""Send this creation again on the same record, with the same request key, configuration
 		and quote. Refused once the region answered with a machine, because a second dispatch would
 		build a second server."""
+		if self.is_new() or not self.name:
+			frappe.throw(_("Only a saved creation can be retried."), frappe.PermissionError)
+		# Desk posts the whole document, so the purchase must come from the stored record.
+		self.reload_for_update()
 		self.check_permission("read")
 		if self.action != "create":
 			frappe.throw(_("Only a server creation can be retried. Run this action again from the server."))

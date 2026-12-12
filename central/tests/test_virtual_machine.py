@@ -7,6 +7,7 @@ from central.billing.tests.utils import make_plan
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.user_mail_account.user_mail_account import UserMailAccount
 from central.tests.test_iam import ensure_user
+from central.tests.test_server_overview import make_public_key
 from central.tests.utils import ensure_atlas_instance
 
 
@@ -105,7 +106,14 @@ class TestVirtualMachine(IntegrationTestCase):
 		claim.assert_called_once()
 
 	def test_an_operator_retries_a_failed_ssh_key_sync(self):
-		key = frappe.get_doc({"doctype": "Team SSH Key", "team": self.team.name, "title": "Ops"})
+		key = frappe.get_doc(
+			{
+				"doctype": "Team SSH Key",
+				"team": self.team.name,
+				"title": "Ops",
+				"public_key": make_public_key(),
+			}
+		).insert()
 		with patch.object(type(key), "queue_sync") as queue_sync:
 			key.retry_sync()
 		queue_sync.assert_called_once()

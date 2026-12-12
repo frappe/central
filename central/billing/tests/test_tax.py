@@ -49,6 +49,10 @@ class TaxTestBase(IntegrationTestCase):
 			frappe.db.delete("Subscription", {"name": sub})
 		frappe.db.commit()
 
+	def _price_in_usd(self):
+		"""A team outside India runs its server in USD, because a priced server locks the currency."""
+		frappe.db.set_value("Subscription Change", {"subscription": self.sub}, "currency", "USD")
+
 	def _invoice(self):
 		name = invoicing.generate_draft_invoice(self.sub, "2026-06-01", "2026-06-30")
 		return frappe.get_doc("Invoice", name)
@@ -64,6 +68,7 @@ class TestOutputTax(TaxTestBase):
 		self.assertEqual(inv.total, 1180.0)
 
 	def test_a_team_outside_india_with_no_profile_is_untaxed(self):
+		self._price_in_usd()
 		complete_billing_profile(TEAM, currency="USD")
 		frappe.db.delete("Tax Profile", {"team": TEAM})
 		block = tax.resolve_tax(TEAM, 1000)
@@ -176,6 +181,7 @@ class TestTaxLabel(TaxTestBase):
 		self.assertEqual(tax.get_tax_names(TEAM)["tax_label"], "CGST 9% + SGST 9%")
 
 	def test_outside_india_has_no_label(self):
+		self._price_in_usd()
 		complete_billing_profile(TEAM, currency="USD")
 		frappe.db.delete("Tax Profile", {"team": TEAM})
 		self.assertIsNone(tax.get_tax_names(TEAM)["tax_label"])
