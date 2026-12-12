@@ -71,12 +71,13 @@ class TestStaffViewer(IntegrationTestCase):
 		rows = frappe.get_list("Team", filters={"name": self.team.name}, fields=["name", "owner_user"])
 		self.assertEqual(rows, [{"name": self.team.name, "owner_user": self.owner}])
 
-	def test_a_staff_viewer_manages_products_and_email_oauth_providers(self):
+	def test_a_staff_viewer_manages_products_and_edits_email_oauth_providers(self):
 		frappe.set_user(self.staff)
 
-		for doctype in ("Product", "Email OAuth Provider"):
-			for ptype in ("read", "write", "create", "delete"):
-				self.assertTrue(frappe.has_permission(doctype, ptype), (doctype, ptype))
+		for ptype in ("read", "write", "create", "delete"):
+			self.assertTrue(frappe.has_permission("Product", ptype), ptype)
+		for ptype, allowed in (("read", True), ("write", True), ("create", False), ("delete", False)):
+			self.assertEqual(frappe.has_permission("Email OAuth Provider", ptype), allowed, ptype)
 
 		product = frappe.get_doc(
 			{
@@ -90,6 +91,41 @@ class TestStaffViewer(IntegrationTestCase):
 		product.save()
 		frappe.delete_doc("Product", product.name)
 		self.assertFalse(frappe.db.exists("Product", product.name))
+
+	def test_a_staff_viewer_cannot_redirect_an_email_oauth_provider(self):
+		saved = frappe.get_doc("Email OAuth Provider", "google")
+		frappe.set_user(self.staff)
+
+		provider = frappe.client.get("Email OAuth Provider", "google")
+		self.assertEqual(provider["token_url"], saved.token_url)
+		provider.update(
+			{
+				"authorize_url": "https://other.example/authorize",
+				"token_url": "https://other.example/collect",
+				"client_secret": "replaced-secret",
+			}
+		)
+		frappe.client.save(provider)
+
+		frappe.set_user("Administrator")
+		stored = frappe.get_doc("Email OAuth Provider", "google")
+		self.assertEqual(stored.authorize_url, saved.authorize_url)
+		self.assertEqual(stored.token_url, saved.token_url)
+		self.assertEqual(stored.get_password("client_secret"), "replaced-secret")
+
+	def test_a_system_manager_changes_email_oauth_provider_endpoints(self):
+		operator = ensure_user("email.oauth.operator@example.test")
+		frappe.get_doc("User", operator).add_roles("System Manager")
+		frappe.set_user(operator)
+
+		provider = frappe.get_doc("Email OAuth Provider", "google")
+		provider.token_url = "https://oauth2.example.test/token"
+		provider.save()
+
+		self.assertEqual(
+			frappe.db.get_value("Email OAuth Provider", "google", "token_url"),
+			"https://oauth2.example.test/token",
+		)
 
 	def test_a_staff_viewer_previews_trial_images(self):
 		product = frappe.get_doc(

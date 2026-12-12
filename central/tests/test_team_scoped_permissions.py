@@ -145,6 +145,34 @@ class TestTeamScopedPermissions(IntegrationTestCase):
 				}
 			).insert()
 
+	def test_a_member_cannot_move_another_members_notification_settings(self):
+		mover = ensure_user("team.scope.mover@example.test")
+		victim = ensure_user("team.scope.victim@example.test")
+		team = self._team("Shared Settings", mover, "Viewer")
+		team.append("members", {"user": victim, "role": "Viewer", "status": "Active"})
+		team.save()
+		victim_rows = {
+			"User Notification Preference": {"category": "Billing", "email_enabled": 0},
+			"Notification Digest Setting": {"digest_hour": 5},
+		}
+		for doctype, values in victim_rows.items():
+			frappe.get_doc({"doctype": doctype, "user": victim, "team": team.name, **values}).insert(
+				ignore_permissions=True
+			)
+
+		frappe.set_user(mover)
+		for doctype in victim_rows:
+			filters = {"user": victim, "team": team.name}
+			if doctype == "User Notification Preference":
+				filters["category"] = "Billing"
+			result = frappe.client.bulk_update(
+				[{"doctype": doctype, "docname": filters, "user": mover, "team": team.name}]
+			)
+
+			with self.subTest(doctype=doctype):
+				self.assertTrue(result["failed_docs"])
+				self.assertTrue(frappe.db.exists(doctype, filters))
+
 	def test_internal_team_records_remain_operator_only(self):
 		frappe.set_user(self.viewer)
 		for query_conditions, has_permission in (

@@ -456,6 +456,33 @@ def can(user: str, team: str, capability: str, server: str | None = None) -> boo
 	return False
 
 
+def get_role_capabilities(roles: set[str]) -> list[str]:
+	"""Every capability the given Team Roles carry."""
+	if not roles:
+		return []
+
+	return frappe.get_all(
+		"Role Capability",
+		filters={"parenttype": "Team Role", "parent": ("in", list(roles))},
+		pluck="capability",
+		distinct=True,
+	)
+
+
+def check_can_grant(user: str, team: str, capabilities: list[str]) -> None:
+	"""Refuse a grant that carries a capability `user` does not hold team-wide in `team`."""
+	missing = [
+		capability for capability in expand_capabilities(capabilities) if not can(user, team, capability)
+	]
+	if missing:
+		frappe.throw(
+			_(
+				"You can't grant {0}, because you don't hold it. Ask a team admin to review your access."
+			).format(", ".join(missing)),
+			frappe.PermissionError,
+		)
+
+
 def can_on_any_server(user: str, team: str, capability: str) -> bool:
 	"""Whether `user` holds `capability` team-wide or on at least one server of `team`.
 	It gates a list, which the permission rules then narrow to the allowed servers. For a

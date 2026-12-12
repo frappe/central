@@ -1,14 +1,17 @@
 from unittest.mock import patch
 
 import frappe
+from frappe.desk.form.load import get_docinfo
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, get_user_by_email, today
 
 from central.api.auth import send_code, sign_up_with_invitation, verify_code
-from central.api.teams import get_invitation
+from central.api.teams import get_invitation, invite_team_member, resend_invitation
 from central.iam import can, get_user_team_names
 from central.identity.email_code import EmailCode
-from central.tests.test_team_management import create_user
+from central.tests.test_team_management import _age_invitation, create_user
+
+SENDMAIL = "central.identity.doctype.team_invitation.team_invitation.frappe.sendmail"
 
 
 class TestInvitationJoin(IntegrationTestCase):
@@ -128,9 +131,74 @@ class TestInvitationJoin(IntegrationTestCase):
 		self.assertEqual(len(calls), 2)
 		self.assertTrue(all(call.kwargs["user"] == get_user_by_email(email) for call in calls))
 
+	def test_nothing_a_team_manager_reads_opens_the_join_page(self):
+		name, token = self._invite_with_emailed_token()
+
+		frappe.set_user(self.owner)
+		read = frappe.client.get("Team Invitation", name)
+		listed = frappe.get_list("Team Invitation", filters={"name": name}, fields=["*"])
+
+		self.assertNotIn(token, frappe.as_json(read))
+		self.assertNotIn(token, frappe.as_json(listed))
+		frappe.set_user("Guest")
+		for value in read.values():
+			if isinstance(value, str) and value:
+				with self.assertRaises(frappe.DoesNotExistError):
+					get_invitation(value)
+
+	def test_the_emailed_token_opens_the_join_page(self):
+		name, token = self._invite_with_emailed_token()
+
+		frappe.set_user("Guest")
+		self.assertEqual(get_invitation(token)["name"], name)
+
+	def test_a_resend_leaves_no_join_token_in_the_version_log(self):
+		name, first = self._invite_with_emailed_token()
+		_age_invitation(name)
+
+		frappe.set_user(self.owner)
+		# Frappe writes no Version row in tests unless the test says otherwise.
+		with patch(SENDMAIL) as sendmail, patch.object(frappe, "in_test", False):
+			resend_invitation(name)
+		second = sendmail.call_args.kwargs["args"]["invitation_url"].rsplit("/", 1)[1]
+
+		get_docinfo(doctype="Team Invitation", name=name)
+		versions = frappe.as_json(frappe.response.pop("docinfo")["versions"])
+		self.assertIn("changed", versions)
+		for token in (first, second):
+			self.assertNotIn(token, versions)
+		frappe.set_user("Guest")
+		self.assertEqual(get_invitation(second)["name"], name)
+		with self.assertRaises(frappe.DoesNotExistError):
+			get_invitation(first)
+
+	def test_a_link_sent_before_hashing_still_opens_after_the_patch(self):
+		from central.patches.v0_0.hash_team_invitation_tokens import execute
+
+		plain = frappe.generate_hash(length=32)
+		frappe.db.set_value("Team Invitation", self.invitation.name, "token_hash", plain)
+
+		execute()
+		execute()
+
+		frappe.set_user("Guest")
+		self.assertEqual(get_invitation(plain)["name"], self.invitation.name)
+
+	def _invite_with_emailed_token(self) -> tuple[str, str]:
+		frappe.set_user(self.owner)
+		email = f"join.token.{frappe.generate_hash(length=8)}@example.test"
+		with patch(SENDMAIL) as sendmail:
+			name = invite_team_member(self.team.name, email, "Developer")
+		frappe.set_user("Administrator")
+
+		return name, sendmail.call_args.kwargs["args"]["invitation_url"].rsplit("/", 1)[1]
+
 	def _invite(self, email: str):
 		frappe.set_user(self.owner)
-		with patch("central.identity.doctype.team_invitation.team_invitation.frappe.sendmail"):
+		with patch(SENDMAIL) as sendmail:
 			name = frappe.get_doc("Team", self.team.name).invite_member(email, "Developer")
 		frappe.set_user("Administrator")
-		return frappe.get_doc("Team Invitation", name)
+		invitation = frappe.get_doc("Team Invitation", name)
+		# Only the email carries the token.
+		invitation.token = sendmail.call_args.kwargs["args"]["invitation_url"].rsplit("/", 1)[1]
+		return invitation

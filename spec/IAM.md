@@ -53,6 +53,8 @@ There are no per-user capability overrides. A Team owner is an active
 
 A member can hold several role grants in a Team. Each grant is team-wide or scoped to one server or site. Create a custom Team role when a member needs a combination such as administration and billing.
 
+A member gives only what they hold. A custom role, a new role grant on a member, a reactivated grant, and a new invitation are refused when the role carries a capability that the member who saves it does not hold team-wide. `iam.check_can_grant` makes this check. Operators are not limited.
+
 Server is the atomic unit (capability model v6). Role capabilities live at the team and server level only. Server capabilities are `server:view`, `server:create`, `server:power`, `server:network`, `server:resize`, `server:snapshot`, `server:terminate`, `server:ssh-key`, and `server:console`, plus `cluster:view` for placement. `server:console` also permits signing in to a server's bench or site, because that session is Administrator. There are no site-level (bench-plane) capabilities. See [`CAPABILITIES.md`](../CAPABILITIES.md) for the full taxonomy.
 
 ## Resource Scope
@@ -82,7 +84,7 @@ Desk is for Frappe staff. Customers use the console. Desk access uses Frappe rol
 | Who | Setup | Desk access |
 |---|---|---|
 | Frappe Cloud staff | Role `System Manager` | Every DocType. Full operator bypass in Central IAM. |
-| Other Frappe employees | Role profile `Frappe Employee`, which holds `Central User` and `Staff Viewer` | Read only: Team, Site, Virtual Machine, and the billing and server records the product dashboards read, of every team. Full access: Product and Email OAuth Provider. Preview Trial Images on a Product. Console access to their own teams. |
+| Other Frappe employees | Role profile `Frappe Employee`, which holds `Central User` and `Staff Viewer` | Read only: Team, Site, Virtual Machine, and the billing and server records the product dashboards read, of every team. Full access: Product. Email OAuth Provider: edit the client ID and secret, and read the rest. Preview Trial Images on a Product. Console access to their own teams. |
 | Support staff | Role `Support Operator` | Read only: Team, Site, and Virtual Machine of every team, with Team members. Activity Event and Billing Lookup of a team with an open support session. Read-only console access to that team. See [Support Sessions](#support-sessions). |
 | Product owners | Role `Product Operator` | Read, write, and create on Product. |
 | Customers | Role `Central User`, without desk access | None. They use the console. |
@@ -90,7 +92,8 @@ Desk is for Frappe staff. Customers use the console. Desk access uses Frappe rol
 - `Staff Viewer` has read permission at permission level 0 on Team, Site, and Virtual Machine. On Team it also reads permission level 1, which holds `affiliate`, `utm_content`, and `is_staging_trial`. It has no write, create, delete, report, export, print, or share permission on them.
 - `Staff Viewer` has read permission at permission level 0 on Billing Profile, Payment Method, Subscription, Subscription Change, Invoice, Customer Month, Credit Ledger Entry, Credit Wallet, AI Trial Key, Monthly Exchange Rate, Resource Action, Site Domain, and VM Snapshot. The Insights product dashboards read these DocTypes. Other billing DocTypes stay for `System Manager` only.
 - Customer identity fields of these DocTypes are at permission level 1, and only `System Manager` reads them: Billing Profile `legal_name`, `email`, `phone`, `address_line1`, `address_line2`, `city`, `pincode`, and `gstin`, Invoice `customer_gstin` and `pdf_url`, Payment Method `display_label`, `expiry_month`, `expiry_year`, and `instrument_fingerprint`, Credit Ledger Entry `instrument_fingerprint` and `receipt_url`, and Resource Action `request_payload`.
-- `Staff Viewer` has read, write, create, and delete permission on Product and Email OAuth Provider. These DocTypes hold no customer data. The Email OAuth Provider client secret is a Password field, so a `Staff Viewer` can replace it but cannot read it.
+- `Staff Viewer` has read, write, create, and delete permission on Product. This DocType holds no customer data.
+- `Staff Viewer` has read and write permission on Email OAuth Provider, but no create or delete permission. The client secret is a Password field, so a `Staff Viewer` can replace it but cannot read it. `authorize_url`, `token_url`, `scopes`, and `query_parameters` are at permission level 1. `Staff Viewer` reads them, and only `System Manager` changes them, because they decide where a mailbox sign-in sends its code.
 - `Staff Viewer` can use Preview Trial Images on a Product. It has select permission on Region, so it can pick a region in a Link field. It cannot open a Region record.
 - Customer data fields are at permission level 2: Team `owner_user`, `members`, `utm_source`, `utm_medium`, `utm_campaign`, and `referrer`, and Virtual Machine `firewall_rules` and `ssh_keys`. `System Manager` and `Central User` read them. `Staff Viewer` alone does not.
 - The `has_permission` and `permission_query_conditions` rules of Team, Site, Virtual Machine, Resource Action, Site Domain, VM Snapshot, and the billing records let a `Staff Viewer` read every record. All other permission types follow the normal rules, so a `Staff Viewer` cannot change these records.
@@ -176,6 +179,7 @@ flowchart TD
 - The email code signup accepts every pending invitation for the email. The invitation link signup accepts only the invitation in the link. The others stay pending until the user answers them.
 - A user who is a member of no Team creates one in console onboarding. The trial-site funnel creates the Team itself, named after the user, before it asks for a site name.
 - Existing users must explicitly accept invitations.
+- A person joins a Team only by accepting an invitation. A direct edit of Team `members` cannot add a new user. An ownership transfer and role changes on existing members still work, and operators are not limited.
 - Invitations cannot grant the `Owner` role.
 - `invite_team_member` invites one person, or up to 10 people in one request with `invitations`, because each invitation sends an email. It invites each row on its own: a refused row returns its error, and the other rows are still invited.
 - An invitation stays open for the days set in Central Settings, Invitation Expiry (Days). The default is 14. Resending an invitation starts the count again and issues a new link, so the link in the earlier email stops working.
@@ -202,7 +206,7 @@ The owner answers each step with `set_onboarding_step` (`Done` or `Skipped`). Th
 
 ### Invitation email and join link
 
-Central sends the invitation email directly, not through notification preferences, because the invitee is not a member yet. The email names the inviter, the Team, and the role. It links to `/dashboard/join/<token>`. The token is a random value on the Team Invitation, and it is the only key the join page reads.
+Central sends the invitation email directly, not through notification preferences, because the invitee is not a member yet. The email names the inviter, the Team, and the role. It links to `/dashboard/join/<token>`. The token is a random value, and it is the only key the join page reads. The Team Invitation keeps only its SHA-256 hash in `token_hash`, so a person who can read the invitation cannot read the link. The email is the only copy of the token.
 
 | Visitor | Join page action |
 |---|---|
