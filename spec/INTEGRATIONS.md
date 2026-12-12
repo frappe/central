@@ -251,6 +251,14 @@ An app on a site, such as Raven, asks Central for a token through Pilot's Centra
 
 The service gets Central's public keys from `central.api.jwks.get_jwks` and verifies the signature, `iss`, `aud`, `exp` and `scope`. Then the service decides what access the team gets, for example a team account and its API keys. The Pilot credential names the team and its server, so a site cannot get a token for another team or for a hostname that the team does not serve. A service uses `hosts` to accept a site's hostname as the team's. A Pilot refuses a `team-identity` token as a login token.
 
+## Who may change billing from in-app cloud?
+
+A site's Cloud Settings shows a Billing panel. It calls `central.billing.api.billing_api` through Pilot's Central proxy, and the Pilot credential fixes the team and the server. Frappe shows Cloud Settings only to site users with the System Manager role, so every System Manager on the server's sites can change the plan, the payment methods and the billing profile. Give System Manager on a site only to people who may manage its billing.
+
+The **In-App Cloud Billing** checkbox on a Virtual Machine controls this. It is on by default. Turn it off when someone else, such as a partner, pays for the server. Then `get_billing_summary` returns only `managed_by`, the paying team's name, and the panel shows who manages billing. Every other in-app billing call refuses. The metered-service calls, such as `report_usage` and `check_service_allowance`, do not depend on this checkbox.
+
+An operator changes it with the **Enable In-App Cloud Billing** or **Disable In-App Cloud Billing** action on the Virtual Machine form. The action calls `central.api.servers.set_in_app_billing`, which needs `billing:manage` on the team.
+
 ## How does a Pilot read private GitHub repositories?
 
 Central owns one GitHub App, set on the GitHub tab of Central Settings. Pilot grants and push-to-deploy use the same App. The App private key and secrets stay in Central. A Pilot gets only a token for one repository, with `contents: read`, that expires in about an hour. Only a deploy asks GitHub for `statuses: write`, to show its status on a commit, and for `deployments: write`, to record a live deploy in the `production` environment. GitHub then shows the app's domain in the repository's Deployments section.
