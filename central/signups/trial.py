@@ -326,7 +326,8 @@ class Trial:
 			self.delete()
 		elif not self.site.trial_site_closed:
 			self.enqueue_job(close_site, "trial-close")
-		elif not TrialBackup(self).is_kept:
+		# A trial that ended before Central kept backups gets none, so their servers do not all wake at once.
+		elif not TrialBackup(self).is_kept and getdate(self.site.trial_ends_on) >= getdate("2026-12-13"):
 			self.enqueue_job(keep_backup, "trial-keep-backup")
 
 		if 0 < days_left <= self.settings.notice_days:
@@ -573,9 +574,22 @@ class Trial:
 		# A trial that the customer terminated early costs only the days it ran.
 		until = min(get_datetime(self.site.trial_ends_on), now_datetime())
 		values = {"trial_error": None, **self.get_cost(until)}
-		if TrialBackup(self).is_kept:
+		backup = TrialBackup(self)
+		if backup.is_kept:
 			# A customer who deleted the site chose to lose its data, so the next daily run deletes it.
-			days = self.settings.backup_retention_days if self.is_deleted_on_schedule() else 0
+			# A bucket that Pilot uploaded nothing to holds no data either.
+			on_schedule = self.is_deleted_on_schedule()
+			keeps_data = on_schedule and backup.has_backup()
+			if on_schedule and not keeps_data:
+				frappe.log_error(
+					title="Trial backup missing",
+					message=_(
+						"Pilot uploaded no backup to the server's bucket, so the trial's data is deleted."
+					),
+					reference_doctype="Site",
+					reference_name=self.site.name,
+				)
+			days = self.settings.backup_retention_days if keeps_data else 0
 			values["trial_backup_deletes_on"] = add_days(nowdate(), days)
 		self.move_to("Deleted", **values)
 		capture_trial_event("trial_deleted", self.site.team, self.site.product)
@@ -780,9 +794,9 @@ class Trial:
 			deduplicate=True,
 		)
 
-	def record_error(self, reason: str) -> None:
+	def record_error(self, reason: str, title: str = "Trial step failed") -> None:
 		"""Leave the reason on the Site, where the operator looks, and the traceback in an Error Log."""
-		frappe.log_error(title="Trial step failed", reference_doctype="Site", reference_name=self.site.name)
+		frappe.log_error(title=title, reference_doctype="Site", reference_name=self.site.name)
 		frappe.db.set_value("Site", self.site.name, "trial_error", reason)
 
 

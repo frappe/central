@@ -1,5 +1,5 @@
 from unittest import TestCase
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import frappe
 from frappe.utils import add_days, getdate, now_datetime, nowdate
@@ -30,46 +30,53 @@ class TestTrialBackup(TrialOnAMachine):
 			}
 		)
 
-	def test_keep_copies_the_newest_backup_and_only_the_keys_of_the_site_config(self):
-		latest = {
-			"timestamp": "20261212_010000",
-			"created_at": now_datetime().isoformat(),
-			"files": [
-				{"file_id": "database.sql.gz", "kind": "database"},
-				{"file_id": "site_config.json", "kind": "site_config"},
-			],
-		}
-		database = MagicMock(iter_content=Mock(return_value=[b"rows"]))
-		config = MagicMock(json=Mock(return_value={"encryption_key": "key", "db_password": "secret"}))
-		uploaded = {}
-
-		def put(url, data, **kwargs):
-			uploaded[url] = data.read()
-			return Mock()
-
-		self.bucket.get_upload_url.side_effect = lambda key, content_type: key
+	def test_keep_gives_the_server_its_bucket_and_asks_pilot_for_a_backup(self):
+		bucket = {"bucket": "name", "access_key": "key"}
 		with (
-			patch.object(trial.Trial, "get_latest_backup", return_value=latest),
-			patch.object(trial.Trial, "open_backup_file", side_effect=[({}, database), ({}, config)]),
-			patch("central.signups.backup.requests.put", side_effect=put),
-		):
-			self.ended().keep()
-
-		folder = f"sites/{trial.Trial(self.site()).address}/backups/20261212_010000"
-		self.assertEqual(uploaded[f"{folder}/database.sql.gz"], b"rows")
-		self.assertNotIn(b"secret", uploaded[f"{folder}/site_config.json"])
-		self.assertIn(b"encryption_key", uploaded[f"{folder}/site_config.json"])
-		self.assertIsNotNone(self.site().trial_backup_taken_on)
-
-	def test_keep_asks_pilot_for_a_backup_when_none_is_newer_than_the_trial_end(self):
-		old = {"timestamp": "old", "created_at": add_days(nowdate(), -3), "files": []}
-		with (
-			patch.object(trial.Trial, "get_latest_backup", return_value=old),
+			patch("central.integrations.pilot.create_bundled_bucket", return_value=bucket) as create,
+			patch("central.integrations.pilot.write_pilot_when_awake") as write,
 			patch.object(trial.Trial, "take_backup") as take_backup,
 		):
 			self.ended().keep()
+			self.ended().keep()
 
+		create.assert_called_once_with(self.server.team, self.server.region, self.server.name)
+		write.assert_called_once_with(self.server.name, "PATCH", "/api/v1/settings", {"s3": bucket})
 		take_backup.assert_called_once()
+		self.assertIsNotNone(self.site().trial_backup_taken_on)
+
+	def test_a_failed_keep_leaves_the_reason_on_the_site_and_an_error_log(self):
+		self.ended()
+		with (
+			patch("central.integrations.pilot.create_bundled_bucket", side_effect=RuntimeError("cargo down")),
+			patch.object(frappe.db, "rollback"),
+			patch.object(frappe, "log_error") as log_error,
+		):
+			backup.keep_backup(self.site().name)
+
+		self.assertIn("could not keep", self.site().trial_error)
+		self.assertIsNone(self.site().trial_backup_taken_on)
+		log_error.assert_called_once_with(
+			title="Trial backup keep failed", reference_doctype="Site", reference_name=self.site().name
+		)
+
+	def test_keep_backup_now_queues_the_job(self):
+		self.ended()
+		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
+			self.site().keep_trial_backup()
+
+		enqueue_job.assert_called_once_with(backup.keep_backup, "trial-keep-backup")
+
+	def test_conversion_deletes_the_bucket_and_takes_it_out_of_pilot_once(self):
+		kept = self.ended(trial_backup_taken_on=now_datetime())
+		with patch("central.integrations.pilot.write_pilot_when_awake") as write:
+			kept.discard_on_conversion()
+			backup.TrialBackup(trial.Trial(self.site())).discard_on_conversion()
+
+		self.bucket.delete_bucket.assert_called_once()
+		write.assert_called_once_with(
+			self.server.name, "PATCH", "/api/v1/settings", {"s3": {"disconnect": True}}
+		)
 		self.assertIsNone(self.site().trial_backup_taken_on)
 
 	def test_a_trial_the_customer_deleted_frees_its_backup_today(self):
