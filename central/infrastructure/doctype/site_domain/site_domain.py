@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 from typing import TYPE_CHECKING
+from urllib.parse import urlencode
 
 import dns.exception
 import dns.resolver
@@ -9,7 +10,7 @@ import frappe
 import httpx
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import getdate, now_datetime, nowdate
+from frappe.utils import add_days, cint, get_url, getdate, now_datetime, nowdate
 
 from central.infrastructure.doctype.blocked_domain.blocked_domain import BlockedDomain, normalize_domain
 from central.infrastructure.doctype.region.atlas_connection import is_auto_routed_label
@@ -22,10 +23,6 @@ if TYPE_CHECKING:
 MAXIMUM_ATTEMPTS = 5
 VERIFICATION_TTL_SECONDS = 24 * 60 * 60
 VERIFICATION_RECORD = "_frappe-verification"
-# The proxy answers a site label with one of these values itself, with a page that names the
-# state, so no request reaches the server.
-CLOSED_SITE_ADDRESS = "closed"
-DELETED_SITE_ADDRESS = "deleted"
 
 
 class DomainNotVerifiedError(frappe.ValidationError):
@@ -201,7 +198,8 @@ class SiteDomain(Document):
 			client = Region.get_proxy_client(self.region)
 			if self.route_type == "Site":
 				client.set_site(
-					self.site_label, DELETED_SITE_ADDRESS if is_held else self.get_site_address(address)
+					self.site_label,
+					self.get_page_url("deleted") if is_held else self.get_site_address(address),
 				)
 			else:
 				client.set_domain(self.domain, address)
@@ -225,21 +223,33 @@ class SiteDomain(Document):
 		self.db_set(values)
 
 	def get_site_address(self, server_address: str) -> str:
-		"""The address the proxy routes this site label to. A closed trial's site does not reach its
-		server, so a visitor gets the proxy's page at once and the sleeping server stays asleep."""
+		"""The address the proxy routes this site label to. A closed trial's site redirects to Central's
+		page, so no request reaches its server and the sleeping server stays asleep."""
 		if self.site and frappe.db.get_value("Site", self.site, "trial_site_closed"):
-			return CLOSED_SITE_ADDRESS
+			return self.get_page_url("closed")
 		return server_address
 
+	def get_page_url(self, state: str) -> str:
+		"""Central's page for a closed or deleted trial site. The proxy redirects every request of the
+		site label to this URL."""
+		return get_url("/site-unavailable?" + urlencode({"state": state, "site": self.domain}))
+
 	def is_held(self) -> bool:
-		"""Whether this site label keeps its name, with the proxy's deleted page, after its server is
-		terminated: until Central deletes the trial's kept backup, so old links never open another
-		team's site."""
+		"""Whether this site label keeps its name, and redirects to Central's deleted page, after its
+		server is terminated. It does for a few days after Central deleted the trial on schedule, and
+		only while the trial's backup is kept. Then the proxy forgets the label, so its map stays small."""
 		if self.route_type != "Site" or not self.site:
 			return False
 
-		deletes_on = frappe.db.get_value("Site", self.site, "trial_backup_deletes_on")
-		return bool(deletes_on) and getdate(deletes_on) > getdate(nowdate())
+		backup_deletes_on, trial_deletes_on = frappe.db.get_value(
+			"Site", self.site, ["trial_backup_deletes_on", "trial_deletes_on"]
+		)
+		if not (backup_deletes_on and trial_deletes_on):
+			return False
+
+		days = cint(frappe.db.get_single_value("Central Settings", "trial_deleted_page_days")) or 7
+		held_until = min(getdate(backup_deletes_on), getdate(add_days(trial_deletes_on, days)))
+		return held_until > getdate(nowdate())
 
 	@staticmethod
 	def apply_site_routes(site: str) -> None:
@@ -417,8 +427,8 @@ def remove_server_routes(server: str) -> None:
 
 
 def release_held_routes() -> None:
-	"""Daily: remove the held site labels of deleted trials whose backup reached its deletion date,
-	so their names are free again."""
+	"""Daily: remove the site labels of deleted trials that are no longer held, so their names are
+	free again. `apply` keeps a label that is still held."""
 	site = frappe.qb.DocType("Site")
 	route = frappe.qb.DocType("Site Domain")
 	names = (
@@ -426,11 +436,7 @@ def release_held_routes() -> None:
 		.join(site)
 		.on(site.name == route.site)
 		.select(route.name)
-		.where(
-			(route.route_type == "Site")
-			& (site.trial_state == "Deleted")
-			& (site.trial_backup_deletes_on <= nowdate())
-		)
+		.where((route.route_type == "Site") & (site.trial_state == "Deleted"))
 	).run(pluck=True)
 	for name in names:
 		frappe.get_doc("Site Domain", name).apply()
