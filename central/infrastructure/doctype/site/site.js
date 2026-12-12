@@ -89,7 +89,14 @@ function add_trial_actions(form) {
 	if (state === 'Ended' && form.doc.trial_site_closed && !form.doc.trial_backup_taken_on)
 		form.add_custom_button(
 			__('Keep Backup Now'),
-			() => form.call('keep_trial_backup').then(() => form.reload_doc()),
+			() =>
+				form.call('keep_trial_backup').then(() => {
+					frappe.show_alert({
+						message: __('Backup queued. Backup Taken On shows when Central asked Pilot for it.'),
+						indicator: 'blue',
+					})
+					form.reload_doc()
+				}),
 			__('Trial'),
 		)
 	if (state === 'Deleted' && form.doc.trial_backup_deletes_on)
