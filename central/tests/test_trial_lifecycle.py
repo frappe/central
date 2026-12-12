@@ -392,6 +392,28 @@ class TestTrialLifecycle(TrialOnAMachine):
 			self.run_on(0)
 		enqueue_job.assert_not_called()
 
+	def test_paused_backups_skip_the_close_and_resume_on_the_next_daily_run(self):
+		self.site().db_set(
+			{
+				"trial_state": "Ended",
+				"trial_ends_on": "2026-12-13",
+				"trial_deletes_on": add_days(nowdate(), 7),
+			}
+		)
+		with (
+			self.change_settings("Central Settings", pause_trial_backups=1),
+			patch("central.integrations.pilot.update_site_configuration"),
+			patch.object(SiteDomain, "apply_site_routes"),
+			patch.object(trial.Trial, "enqueue_job") as enqueue_job,
+		):
+			trial.close_site(self.site().name)
+			self.run_on(0)
+		enqueue_job.assert_not_called()
+
+		with patch.object(trial.Trial, "enqueue_job") as enqueue_job:
+			self.run_on(0)
+		enqueue_job.assert_called_once_with(trial.keep_backup, "trial-keep-backup")
+
 	def test_the_daily_job_keeps_no_backup_of_a_trial_that_ended_before_kept_backups(self):
 		self.site().db_set(
 			{
