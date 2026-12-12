@@ -193,6 +193,7 @@ frappe.ui.form.on("Virtual Machine", {
 					.then((r) => !r.exc && frm.reload_doc()),
 			__("Server"),
 		);
+		add_in_app_billing_button(frm);
 		if (frappe.user.has_role("System Manager") && frm.doc.atlas_vm_id) {
 			frm.add_custom_button(__("Compute Settings"), () => open_compute_settings(frm), __("Server"));
 			add_plan_cpu_burst_button(frm);
@@ -313,4 +314,45 @@ async function open_compute_settings(frm) {
 	});
 	dialog.set_values({ ...settings, is_burstable: settings.is_burstable ? 1 : 0 });
 	dialog.show();
+}
+
+// Off when someone else, such as a partner, pays for the server: in-app Cloud Settings then shows who manages billing.
+function add_in_app_billing_button(frm) {
+	const server = frappe.utils.escape_html(frm.doc.title || frm.doc.resource_id);
+	if (frm.doc.allow_in_app_billing) frm.dashboard.clear_headline();
+	else
+		frm.dashboard.set_headline_alert(
+			__("In-app cloud billing is off. Users on the sites of this server see that the team manages billing and cannot change it in the app."),
+			"orange",
+		);
+
+	const set_in_app_billing = (enabled) =>
+		frappe
+			.call({
+				method: "central.api.servers.set_in_app_billing",
+				args: { team: frm.doc.team, resource_id: frm.doc.resource_id, enabled },
+				freeze: true,
+			})
+			.then((r) => !r.exc && frm.reload_doc());
+
+	if (frm.doc.allow_in_app_billing)
+		frm.add_custom_button(
+			__("Disable In-App Cloud Billing"),
+			() =>
+				frappe.confirm(
+					__("Disable in-app cloud billing for {0}? Users on its sites will see that the team manages billing, and cannot change the plan, payment methods or billing details in the app.", [server]),
+					() => set_in_app_billing(0),
+				),
+			__("Server"),
+		);
+	else
+		frm.add_custom_button(
+			__("Enable In-App Cloud Billing"),
+			() =>
+				frappe.confirm(
+					__("Enable in-app cloud billing for {0}? Every System Manager on its sites can then change the plan, payment methods and billing details in the app.", [server]),
+					() => set_in_app_billing(1),
+				),
+			__("Server"),
+		);
 }
