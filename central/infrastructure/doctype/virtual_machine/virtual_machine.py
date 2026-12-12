@@ -73,6 +73,7 @@ class VirtualMachine(SystemRecord):
 		admin_domain_diagnostic: DF.Code | None
 		admin_domain_error: DF.SmallText | None
 		admin_domain_task: DF.Data | None
+		allow_in_app_billing: DF.Check
 		application: DF.Data | None
 		atlas_image_id: DF.Data | None
 		atlas_host_id: DF.Data | None
@@ -779,6 +780,11 @@ class VirtualMachine(SystemRecord):
 		from central.integrations.servers import set_termination_protection
 
 		self.is_termination_protected = set_termination_protection(self, enabled)
+		self.save_as_system()
+
+	def set_in_app_billing(self, enabled: bool) -> None:
+		"""Turn in-app cloud billing on or off for this server's sites."""
+		self.allow_in_app_billing = enabled
 		self.save_as_system()
 
 	@requires_live
