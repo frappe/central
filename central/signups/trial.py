@@ -79,6 +79,7 @@ class TrialSettings:
 		self.deletion_days = cint(product_days.trial_deletion_days) or cint(settings.trial_deletion_days)
 		self.notice_days = cint(settings.trial_notice_days)
 		self.backup_retention_days = cint(settings.trial_backup_retention_days) or 90
+		self.backups_paused = bool(settings.pause_trial_backups)
 		self.one_warning = bool(product_days.one_trial_warning)
 
 
@@ -327,7 +328,7 @@ class Trial:
 		elif not self.site.trial_site_closed:
 			self.enqueue_job(close_site, "trial-close")
 		# A trial that ended before Central kept backups gets none, so their servers do not all wake at once.
-		elif not TrialBackup(self).is_kept and getdate(self.site.trial_ends_on) >= getdate("2026-12-13"):
+		elif self.is_backup_due():
 			self.enqueue_job(keep_backup, "trial-keep-backup")
 
 		if 0 < days_left <= self.settings.notice_days:
@@ -396,7 +397,8 @@ class Trial:
 			return
 
 		self.notify("trial_ended", "ended")
-		self.enqueue_job(keep_backup, "trial-keep-backup")
+		if not self.settings.backups_paused:
+			self.enqueue_job(keep_backup, "trial-keep-backup")
 
 	def open_site(self) -> None:
 		"""Take the site that the ended trial closed out of maintenance mode, then route its address
@@ -783,6 +785,14 @@ class Trial:
 		"""Run a start or terminate on the trial's server through the normal action, as the system."""
 		server = frappe.get_doc("Virtual Machine", self.site.server)
 		server.queue_action(action, requested_by="Administrator")
+
+	def is_backup_due(self) -> bool:
+		"""The daily job keeps the backup of a closed trial that has none, unless an operator paused backups."""
+		if self.settings.backups_paused or TrialBackup(self).is_kept:
+			return False
+
+		# A trial that ended before Central kept backups gets none, so their servers do not all wake at once.
+		return getdate(self.site.trial_ends_on) >= getdate("2026-12-13")
 
 	def enqueue_job(self, job, prefix: str) -> None:
 		frappe.enqueue(
