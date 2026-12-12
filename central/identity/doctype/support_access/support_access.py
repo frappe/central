@@ -17,9 +17,9 @@ from central.central.doctype.activity_event.tracked import EventKind
 from central.iam import (
 	OPERATOR_BYPASS_ROLE,
 	SUPPORT_OPERATOR_ROLE,
-	can_allow_site_access,
 	clear_grants_cache,
 	is_active_team_member,
+	is_support_access_approver,
 )
 from central.integrations.helpdesk import HelpdeskClient
 from central.notification import create_notification
@@ -34,10 +34,11 @@ Answer = Literal["accept", "reject", "revoke"]
 
 
 class SupportAccess(Document):
-	"""A customer's permission for support to sign in to one site as Administrator.
+	"""A customer's permission for support to access one server.
 	It comes from a Helpdesk ticket: the customer allows access on the ticket, or answers a
 	support request by email. Central reads the ticket itself, so a caller cannot invent consent.
-	While it is open, a Support Operator holds `server:console` on the site's server."""
+	While it is open, a Support Operator holds `server:console` on that server.
+	The optional site only gives the one-click Administrator login."""
 
 	def on_update(self) -> None:
 		clear_grants_cache()
@@ -47,29 +48,31 @@ class SupportAccess(Document):
 		"""Accept access from a ticket where its raiser answered Allow Site Access: Yes."""
 		client = HelpdeskClient.from_settings()
 		details = client.get_ticket(ticket)
-		# A ticket gives access once, whatever site it names later.
+		# A ticket gives access once, whatever server it names later.
 		if existing := cls.find(ticket):
 			return existing
-		# Agents can edit both fields, so only the answer the customer gave at creation counts.
-		if client.has_ticket_field_changes(ticket, ("custom_allow_database_access", "custom_site_name")):
+		# Agents can edit the fields, so only the answer the customer gave at creation counts.
+		if client.has_ticket_field_changes(
+			ticket, ("custom_allow_database_access", "custom_server_name", "custom_site_name")
+		):
 			frappe.throw(
-				_("The ticket's site access answer was changed after the customer raised it."),
+				_("The ticket's support access answer was changed after the customer raised it."),
 				frappe.PermissionError,
 			)
 
 		if details.get("custom_allow_database_access") != "Yes":
-			frappe.throw(_("The ticket does not allow site access."), frappe.PermissionError)
+			frappe.throw(_("The ticket does not allow support access."), frappe.PermissionError)
 		# Only the portal form sets the answer when the raiser creates the ticket.
 		if details.get("owner") != details.get("raised_by"):
 			frappe.throw(_("The ticket was not raised in the support portal."), frappe.PermissionError)
 
-		access = cls.new_access(
-			ticket, get_ticket_site(details), "Ticket Consent", _("Allowed on the ticket."), None
-		)
+		server, site = get_ticket_target(details)
+		access = cls.new_access(ticket, server, site, "Ticket Consent", _("Allowed on the ticket."), None)
+		validate_ticket_team(details, access.team)
 		raiser = get_enabled_user(details.get("raised_by"))
 		if not access.is_approver(raiser):
 			frappe.throw(
-				_("The person who raised the ticket cannot allow access to this site."),
+				_("The person who raised the ticket cannot allow access to this server."),
 				frappe.PermissionError,
 			)
 
@@ -77,47 +80,52 @@ class SupportAccess(Document):
 		return access
 
 	@classmethod
-	def allow_from_console(cls, ticket: str, site: str, user: str) -> Self:
+	def require_approver(cls, team: str, server: str | None, user: str) -> None:
+		if not server or not is_support_access_approver(user, team, server):
+			frappe.throw(_("You cannot allow support to access this server."), frappe.PermissionError)
+
+	@classmethod
+	def allow_from_console(cls, ticket: str, server: str, site: str | None, user: str) -> Self:
 		"""Accept access that `user` gave on the console support form when they raised `ticket`."""
 		access = cls.new_access(
-			ticket, site, "Ticket Consent", _("Allowed on the console support form."), None
+			ticket, server, site, "Ticket Consent", _("Allowed on the console support form."), None
 		)
-		if not access.is_approver(user):
-			frappe.throw(_("You cannot allow support to sign in to this site."), frappe.PermissionError)
+		cls.require_approver(access.team, access.server, user)
 
 		access.accept(user)
 		return access
 
 	@classmethod
 	def request(cls, ticket: str, reason: str, agent: str | None) -> Self:
-		"""Ask the ticket's raiser and the team owner to allow access to the ticket's site, by email."""
+		"""Ask the ticket's raiser and the team owner to allow access to the ticket's server, by email."""
 		reason = (reason or "").strip()
 		if not reason:
 			frappe.throw(_("Enter why support needs access."))
 
 		details = HelpdeskClient.from_settings().get_ticket(ticket)
-		site = get_ticket_site(details)
-		existing = cls.find_open(site)
-		if existing:
-			return existing
-
-		access = cls.new_access(ticket, site, "Support Request", reason, agent or frappe.session.user)
-		# The ticket names the site, so only a member of its team may make support email that team.
+		server, site = get_ticket_target(details)
+		access = cls.new_access(ticket, server, site, "Support Request", reason, agent or frappe.session.user)
+		validate_ticket_team(details, access.team)
+		# The ticket names the server, so only a member of its team may make support email that team.
 		raiser = get_enabled_user(details.get("raised_by"))
 		if not raiser or not is_active_team_member(raiser, access.team):
 			frappe.throw(
-				_("The person who raised the ticket is not on the site's team."), frappe.PermissionError
+				_("The person who raised the ticket is not on the server's team."), frappe.PermissionError
 			)
+
+		if existing := cls.find_open(server):
+			return existing
 
 		approvers = access.get_approvers(raiser)
 		if not approvers:
-			frappe.throw(_("Nobody on the team can allow access to this site."))
+			frappe.throw(_("Nobody on the team can allow access to this server."))
 
+		server_title = access.get_server_title()
 		access.insert_as_system()
 		access.send_request_email(approvers)
 		create_notification(
 			access.team,
-			_("Support asks to open {0}").format(site),
+			_("Support asks to access {0}").format(server_title),
 			category="Server",
 			event_type="support_access_requested",
 			required_cap="server:console",
@@ -125,7 +133,10 @@ class SupportAccess(Document):
 			reference_name=access.name,
 			server=access.server,
 			action_route=f"/servers/{access.server}/access",
-			template_context={"context": {"site": site, "reason": reason}, "server": access.server},
+			template_context={
+				"context": {"server": server_title, "site": access.site, "reason": reason},
+				"server": access.server,
+			},
 		)
 		return access
 
@@ -137,11 +148,11 @@ class SupportAccess(Document):
 		return frappe.get_doc("Support Access", name) if name else None
 
 	@staticmethod
-	def find_open(site: str) -> SupportAccess | None:
-		"""The site's open request or access. A site has at most one, so support asks only once."""
+	def find_open(server: str) -> SupportAccess | None:
+		"""The server's open request or access. A server has at most one, so support asks only once."""
 		name = frappe.db.get_value(
 			"Support Access",
-			{"site": site, "status": ("in", OPEN_STATUSES)},
+			{"server": server, "status": ("in", OPEN_STATUSES)},
 			"name",
 			order_by="creation desc",
 		)
@@ -149,15 +160,23 @@ class SupportAccess(Document):
 		return access if access and not access.is_expired else None
 
 	@staticmethod
-	def new_access(ticket: str, site: str, source: str, reason: str, agent: str | None) -> SupportAccess:
-		team, server = frappe.db.get_value("Site", site, ["team", "server"])
+	def new_access(
+		ticket: str,
+		server: str,
+		site: str | None,
+		source: str,
+		reason: str,
+		agent: str | None,
+	) -> SupportAccess:
+		server_details = _require_live_server(server)
+
 		return frappe.get_doc(
 			{
 				"doctype": "Support Access",
 				"ticket": str(ticket),
-				"site": site,
-				"team": team,
 				"server": server,
+				"site": _resolve_site(site, server_details["team"], server),
+				"team": server_details["team"],
 				"source": source,
 				"reason": reason,
 				"requested_by": agent,
@@ -190,7 +209,10 @@ class SupportAccess(Document):
 		return self.status == "Accepted" and not self.is_expired
 
 	def is_approver(self, user: str | None) -> bool:
-		return can_allow_site_access(user, self.team, self.server)
+		return is_support_access_approver(user, self.team, self.server)
+
+	def get_server_title(self) -> str:
+		return get_server_title(self.server)
 
 	@staticmethod
 	def is_link_user_signed_in(email: str) -> bool:
@@ -212,9 +234,9 @@ class SupportAccess(Document):
 		may_revoke = answer == "revoke" and bool(user) and user == self.answered_by
 		if not may_revoke and not self.is_approver(user):
 			message = (
-				_("You cannot end access to this site.")
+				_("You cannot end access to this server.")
 				if answer == "revoke"
-				else _("You cannot allow access to this site.")
+				else _("You cannot allow access to this server.")
 			)
 			frappe.throw(message, frappe.PermissionError)
 
@@ -228,6 +250,8 @@ class SupportAccess(Document):
 			self.close("Rejected", user)
 
 	def accept(self, user: str) -> None:
+		if not self.is_new():
+			_require_live_server(self.server, expected_team=self.team)
 		now = now_datetime()
 		self.update(
 			{
@@ -239,7 +263,7 @@ class SupportAccess(Document):
 		)
 		self.insert_as_system() if self.is_new() else self.save_as_system()
 		self.end_older_access(user)
-		self.record_event("site.support_access_allowed", user)
+		self.record_event("server.support_access_allowed", user)
 		self.send_confirmation_email(user)
 		self.note_on_ticket()
 
@@ -252,8 +276,8 @@ class SupportAccess(Document):
 		self.end_access(frappe.session.user)
 
 	def end_older_access(self, user: str) -> None:
-		"""End the site's other open access as Revoked and its open request as Expired, so the site has one."""
-		filters = {"site": self.site, "status": ("in", OPEN_STATUSES), "name": ("!=", self.name)}
+		"""End the server's other open access as Revoked and its open request as Expired, so the server has one."""
+		filters = {"server": self.server, "status": ("in", OPEN_STATUSES), "name": ("!=", self.name)}
 		for name in frappe.get_all("Support Access", filters=filters, pluck="name"):
 			older = frappe.get_doc("Support Access", name)
 			if older.is_active:
@@ -266,7 +290,7 @@ class SupportAccess(Document):
 			frappe.throw(_("This access is not active."))
 
 		self.close("Revoked", user)
-		self.record_event("site.support_access_revoked", user)
+		self.record_event("server.support_access_revoked", user)
 
 	def close(self, status: str, user: str) -> None:
 		self.update({"status": status, "answered_by": user, "answered_at": now_datetime()})
@@ -283,6 +307,9 @@ class SupportAccess(Document):
 		self.reload()
 		if not self.is_active:
 			frappe.throw(_("This access is not active."), frappe.PermissionError)
+		_require_live_server(self.server, expected_team=self.team)
+		if not self.site:
+			frappe.throw(_("This access has no site for an Administrator login."))
 		site = frappe.get_doc("Site", self.site)
 		if (site.team, site.server) != (self.team, self.server):
 			frappe.throw(_("The site moved to another team or server, so this access no longer applies."))
@@ -295,12 +322,18 @@ class SupportAccess(Document):
 			frappe.throw(_("The site could not create a login yet. Try again in a minute."))
 
 		self.add_comment("Info", _("{0} signed in to the site as Administrator.").format(frappe.session.user))
-		self.record_event("site.support_signed_in", frappe.session.user)
+		self.record_event("site.support_signed_in", frappe.session.user, resource="site")
 		return url
 
-	def record_event(self, event: str, actor: str | None) -> None:
+	def record_event(
+		self, event: str, actor: str | None, resource: Literal["server", "site"] = "server"
+	) -> None:
+		if resource == "site":
+			doc = frappe.get_doc("Site", self.site)
+		else:
+			doc = frappe.get_doc("Virtual Machine", self.server)
 		ActivityEvent.record(
-			frappe.get_doc("Site", self.site),
+			doc,
 			event,
 			ACCESS_EVENT,
 			actor=actor,
@@ -315,36 +348,38 @@ class SupportAccess(Document):
 		# Helpdesk and the customer's email link act for the customer, who holds no Desk role.
 		self.save(ignore_permissions=True)
 
+	def _email_paragraphs(self, intro: str, *trailing: str) -> list[str]:
+		paragraphs = [intro, _("On that server, support can open every site, Pilot, and a root terminal.")]
+		if self.site:
+			paragraphs.append(_("They can also sign in to site {0} as Administrator.").format(self.site))
+		return [*paragraphs, *trailing]
+
 	def send_request_email(self, approvers: list[str]) -> None:
+		server_title = self.get_server_title()
+		paragraphs = self._email_paragraphs(
+			_("Frappe Cloud support asks to access server {0} for ticket #{1}.").format(
+				server_title, self.ticket
+			),
+			_("Reason: {0}").format(self.reason),
+			_("If you allow it, this access lasts 7 days. You can revoke it from the same link."),
+		)
 		for user in approvers:
 			self.send_email(
-				user,
-				_("Support asks to open {0} and its server").format(self.site),
-				[
-					_(
-						"Frappe Cloud support asks to sign in to site {0} as Administrator and to open its server, for ticket #{1}."
-					).format(self.site, self.ticket),
-					_("On that server, support can open every site, Pilot, and a root terminal."),
-					_("Reason: {0}").format(self.reason),
-					_("If you allow it, this access lasts 7 days. You can revoke it from the same link."),
-				],
-				N_("Review request"),
+				user, _("Support asks to access {0}").format(server_title), paragraphs, N_("Review request")
 			)
 
 	def send_confirmation_email(self, user: str) -> None:
+		server_title = self.get_server_title()
+		paragraphs = self._email_paragraphs(
+			_("You allowed Frappe Cloud support to access server {0} for ticket #{1}.").format(
+				server_title, self.ticket
+			),
+			_("Access ends on {0}. Every sign in shows in your team's activity.").format(
+				frappe.format(self.access_allowed_till, {"fieldtype": "Datetime"})
+			),
+		)
 		self.send_email(
-			user,
-			_("Support can open {0} and its server").format(self.site),
-			[
-				_(
-					"You allowed Frappe Cloud support to sign in to site {0} as Administrator and to open its server, for ticket #{1}."
-				).format(self.site, self.ticket),
-				_("On that server, support can open every site, Pilot, and a root terminal."),
-				_("Access ends on {0}. Every sign in shows in your team's activity.").format(
-					frappe.format(self.access_allowed_till, {"fieldtype": "Datetime"})
-				),
-			],
-			N_("Revoke access"),
+			user, _("Support can access {0}").format(server_title), paragraphs, N_("Revoke access")
 		)
 
 	def send_email(self, user: str, subject: str, paragraphs: list[str], action_label: str) -> None:
@@ -371,11 +406,48 @@ class SupportAccess(Document):
 		)
 
 
-def get_ticket_site(details: dict) -> str:
-	site = details.get("custom_site_name")
-	if not site or not frappe.db.exists("Site", site):
-		frappe.throw(_("The ticket does not name a site on Frappe Cloud."))
+def get_ticket_target(details: dict) -> tuple[str, str | None]:
+	"""The server and optional site a ticket names. An older ticket names only a site."""
+	site = details.get("custom_site_name") or None
+	server = details.get("custom_server_name") or None
+	if not server:
+		server = frappe.db.get_value("Site", site, "server") if site else None
+		if not server:
+			frappe.throw(_("The ticket does not name a server on Frappe Cloud."))
+	return server, site
+
+
+def validate_ticket_team(details: dict, team: str) -> None:
+	customer = details.get("customer")
+	if customer and customer != team:
+		frappe.throw(_("The ticket is not for this server's team."), frappe.PermissionError)
+
+
+def _require_live_server(server: str, expected_team: str | None = None) -> dict:
+	server_details = frappe.db.get_value("Virtual Machine", server, ["team", "status"], as_dict=True)
+	if not server_details:
+		frappe.throw(_("The server on the ticket was not found."))
+	if server_details["status"] == "Terminated":
+		frappe.throw(_("The server on the ticket is terminated."))
+	if expected_team and server_details["team"] != expected_team:
+		frappe.throw(_("The server moved to another team, so this access no longer applies."))
+	return server_details
+
+
+def _resolve_site(site: str | None, team: str, server: str) -> str | None:
+	if not site:
+		return None
+	site_details = frappe.db.get_value("Site", site, ["team", "server"], as_dict=True)
+	if not site_details:
+		# A ticket may name a site Central does not manage. The server is still the target.
+		return None
+	if (site_details["team"], site_details["server"]) != (team, server):
+		frappe.throw(_("The site on the ticket is not on its server."))
 	return site
+
+
+def get_server_title(server: str) -> str:
+	return frappe.db.get_value("Virtual Machine", server, "title") or server
 
 
 def get_enabled_user(email: str | None) -> str | None:
@@ -386,7 +458,11 @@ def add_helpdesk_note(access: str) -> None:
 	"""Tell the agents on the ticket the customer's answer. Central never writes the ticket's Allow
 	Site Access field, so its value stays the customer's. A failure stays on the access."""
 	doc = frappe.get_doc("Support Access", access)
-	note = _("Site access for {0}: {1} by {2}.").format(doc.site, doc.status, doc.answered_by or "-")
+	note = _("Support access for server {0}: {1} by {2}.").format(
+		get_server_title(doc.server), doc.status, doc.answered_by or "-"
+	)
+	if doc.site:
+		note = f"{note} {_('Site: {0}.').format(doc.site)}"
 	try:
 		HelpdeskClient.from_settings().add_ticket_comment(doc.ticket, note)
 	except frappe.ValidationError as error:
@@ -405,7 +481,7 @@ def expire_support_access() -> None:
 
 
 def on_doctype_update() -> None:
-	frappe.db.add_index("Support Access", ["ticket", "site"])
+	frappe.db.add_index("Support Access", ["ticket", "server"])
 	frappe.db.add_index("Support Access", ["status", "access_allowed_till"])
 	frappe.db.add_index("Support Access", ["team"])
-	frappe.db.add_index("Support Access", ["site"])
+	frappe.db.add_index("Support Access", ["server"])

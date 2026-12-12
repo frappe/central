@@ -51,6 +51,7 @@ SAMPLE_CONTEXT: dict = {
 	"percent": 90,
 	"cap": "20.00",
 	"app": "octo/app",
+	"server": "web-prod-01",
 	"site": "acme.frappe.cloud",
 	"reason": "Check the error log",
 	"sites": [

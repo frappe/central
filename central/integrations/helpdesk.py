@@ -83,10 +83,11 @@ class HelpdeskClient:
 		raised_by: str,
 		customer: str,
 		priority: str | None = None,
+		server: str | None = None,
 		site: str | None = None,
 	) -> dict:
-		"""Open a ticket in the customer portal on behalf of `raised_by`, about `site` when given.
-		→ its `name`, `subject`, `status`, `priority`, `creation` and portal `url`."""
+		"""Open a ticket in the customer portal on behalf of `raised_by`, about `server` and its
+		optional `site`. → its `name`, `subject`, `status`, `priority`, `creation` and portal `url`."""
 		doc = {
 			"doctype": "HD Ticket",
 			"subject": subject,
@@ -99,6 +100,8 @@ class HelpdeskClient:
 		}
 		if priority:
 			doc["priority"] = priority
+		if server:
+			doc["custom_server_name"] = server
 		if site:
 			doc["custom_site_name"] = site
 
@@ -295,13 +298,21 @@ class HelpdeskClient:
 			)
 
 	def get_ticket(self, ticket: str) -> dict:
-		"""The ticket fields that decide site access: who raised it, who created it, its answer
-		to Allow Site Access, and the site the customer picked."""
+		"""The ticket fields that decide support access: who raised it, who created it, its answer
+		to Allow Site Access, and the server and optional site the customer picked."""
 		row = self.call(
 			"frappe.client.get_value",
 			doctype="HD Ticket",
 			filters={"name": ticket},
-			fieldname=["name", "owner", "raised_by", "custom_allow_database_access", "custom_site_name"],
+			fieldname=[
+				"name",
+				"owner",
+				"raised_by",
+				"customer",
+				"custom_allow_database_access",
+				"custom_server_name",
+				"custom_site_name",
+			],
 		)
 		if not row:
 			frappe.throw(_("Helpdesk ticket {0} was not found.").format(ticket), frappe.DoesNotExistError)
