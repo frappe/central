@@ -289,6 +289,9 @@ def shape_models(rows: list[dict]) -> list[dict]:
 			"input_modalities": row.get("input_modalities", []),
 			"output_modalities": row.get("output_modalities", []),
 			"dialects": row["dialects"],
+			# A Grove from before these answers neither.
+			"endpoints": row.get("endpoints", []),
+			"fallbacks": row.get("fallbacks", []),
 		}
 		for row in rows
 	]

@@ -41,6 +41,8 @@ const model = (provider, providerName, id, title, input, output, dialects, reten
 	input_modalities: input,
 	output_modalities: output,
 	dialects,
+	endpoints: [],
+	fallbacks: [],
 })
 
 const MODELS = [

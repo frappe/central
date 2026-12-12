@@ -47,6 +47,8 @@ MODELS = [
 		"display_name": "M",
 		"zero_data_retention": True,
 		"dialects": ["openai"],
+		"endpoints": [{"dialect": "openai", "path": "/v1/chat/completions"}],
+		"fallbacks": ["acme/n"],
 	}
 ]
 GEOGRAPHIES = [
@@ -594,6 +596,16 @@ class TestAI(IntegrationTestCase):
 		with patch.object(GroveClient, "pull_usage", return_value={"sync": "PS-1"}) as pull_usage:
 			self.assertEqual(api.pull_usage(self.team), {"sync": "PS-1"})
 		pull_usage.assert_called_once_with(self.team)
+
+	def test_a_models_endpoints_and_stand_ins_come_from_grove_and_an_older_grove_has_none(self):
+		self.enabled()
+		older = [{key: value for key, value in MODELS[0].items() if key not in ("endpoints", "fallbacks")}]
+		with patch.object(GroveClient, "list_models", side_effect=[MODELS, older]):
+			[model] = api.get_models(self.team, "eu")
+			[bare] = api.get_models(self.team, "eu")
+		self.assertEqual(model["endpoints"], [{"dialect": "openai", "path": "/v1/chat/completions"}])
+		self.assertEqual(model["fallbacks"], ["acme/n"])
+		self.assertEqual((bare["endpoints"], bare["fallbacks"]), ([], []))
 
 	def test_the_teams_models_in_a_geography_are_read_from_grove(self):
 		self.enabled()
