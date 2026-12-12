@@ -12,14 +12,14 @@
   "digest_hour"
  ],
  "fields": [
-  {"fieldname": "user", "fieldtype": "Link", "in_list_view": 1, "in_standard_filter": 1, "label": "User", "options": "User", "reqd": 1},
-  {"fieldname": "team", "fieldtype": "Link", "in_list_view": 1, "in_standard_filter": 1, "label": "Team", "options": "Team", "reqd": 1},
+  {"fieldname": "user", "fieldtype": "Link", "in_list_view": 1, "in_standard_filter": 1, "label": "User", "options": "User", "reqd": 1, "set_only_once": 1},
+  {"fieldname": "team", "fieldtype": "Link", "in_list_view": 1, "in_standard_filter": 1, "label": "Team", "options": "Team", "reqd": 1, "set_only_once": 1},
   {"default": "8", "description": "Local hour from 0 to 23 for a daily or weekly digest.", "fieldname": "digest_hour", "fieldtype": "Int", "in_list_view": 1, "label": "Digest Hour", "max_value": 23, "min_value": 0, "non_negative": 1}
  ],
  "index_web_pages_for_search": 0,
  "is_submittable": 0,
  "links": [],
- "modified": "2026-10-30 00:00:00.000000",
+ "modified": "2026-12-11 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Notification",
  "name": "Notification Digest Setting",
