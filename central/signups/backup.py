@@ -32,6 +32,12 @@ class TrialBackup:
 		if self.is_kept:
 			return
 
+		# An earlier attempt can fail after Pilot uploaded the backup, and Cargo refuses to replace a
+		# bucket that holds objects, so that backup counts as kept.
+		if self.has_backup():
+			self.site.db_set({"trial_backup_taken_on": now_datetime(), "trial_error": None})
+			return
+
 		# A stopped server does not wake for a request, so it starts first.
 		if self.trial.is_server_held_stopped():
 			start_server(self.site.server)

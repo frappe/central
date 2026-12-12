@@ -33,6 +33,7 @@ class TestTrialBackup(TrialOnAMachine):
 	def test_keep_gives_the_server_its_bucket_and_asks_pilot_for_a_backup(self):
 		bucket = {"bucket": "name", "access_key": "key"}
 		with (
+			patch.object(backup.TrialBackup, "has_backup", return_value=False),
 			patch("central.integrations.pilot.create_bundled_bucket", return_value=bucket) as create,
 			patch("central.integrations.pilot.write_pilot_when_awake") as write,
 			patch.object(trial.Trial, "take_backup") as take_backup,
@@ -45,9 +46,22 @@ class TestTrialBackup(TrialOnAMachine):
 		take_backup.assert_called_once()
 		self.assertIsNotNone(self.site().trial_backup_taken_on)
 
+	def test_a_retry_counts_a_backup_that_pilot_uploaded_after_an_earlier_failure(self):
+		with (
+			patch.object(backup.TrialBackup, "has_backup", return_value=True),
+			patch("central.integrations.pilot.create_bundled_bucket") as create,
+			patch.object(trial.Trial, "take_backup") as take_backup,
+		):
+			self.ended().keep()
+
+		create.assert_not_called()
+		take_backup.assert_not_called()
+		self.assertIsNotNone(self.site().trial_backup_taken_on)
+
 	def test_a_failed_keep_leaves_the_reason_on_the_site_and_an_error_log(self):
 		self.ended()
 		with (
+			patch.object(backup.TrialBackup, "has_backup", return_value=False),
 			patch("central.integrations.pilot.create_bundled_bucket", side_effect=RuntimeError("cargo down")),
 			patch.object(frappe.db, "rollback"),
 			patch.object(frappe, "log_error") as log_error,
