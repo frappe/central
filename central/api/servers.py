@@ -681,6 +681,19 @@ def set_termination_protection(
 	server.set_termination_protection(bool(frappe.utils.cint(enabled)))
 
 
+@frappe.whitelist(methods=["POST"])
+@handle_resource_operation
+@require_capability(
+	"billing:manage",
+	_lt("You can't change billing for this team. Ask a team admin to review your access."),
+)
+def set_in_app_billing(
+	team: str | None = None, resource_id: str | None = None, enabled: bool | int | str = False
+) -> None:
+	"""Turn in-app cloud billing on or off for the server's sites. Gated on `billing:manage`."""
+	get_team_server(team, resource_id).set_in_app_billing(bool(frappe.utils.cint(enabled)))
+
+
 @frappe.whitelist(methods=["GET"])
 @require_capability(
 	"server:view", _lt("You can't view this team's servers. Ask a team admin to review your access.")
