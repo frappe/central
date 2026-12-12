@@ -153,7 +153,7 @@ class TestStaffViewer(IntegrationTestCase):
 		frappe.set_user(self.staff)
 		profile = frappe.get_doc("Billing Profile", profile.name)
 		profile.apply_fieldlevel_read_permissions()
-		self.assertIsNone(profile.legal_name)
+		self.assertIsNone(profile.get("legal_name"))
 		self.assertEqual(profile.country, "India")
 
 	def test_a_support_operator_reads_no_billing_record(self):
