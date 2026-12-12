@@ -10,9 +10,11 @@ from central.api.models.teams import (
 	AcceptInvitationResponse,
 	ArchiveChecks,
 	ArchiveTeamResponse,
+	CapabilityInfo,
 	CustomRole,
 	DeclineInvitationResponse,
 	DeleteCustomRoleResponse,
+	InvitationRow,
 	LeaveTeamResponse,
 	RemoveTeamMemberResponse,
 	ResendInvitationResponse,
@@ -112,6 +114,42 @@ def list_team_roles(team: str) -> list[TeamRole]:
 			entry["capabilities"].append(row.capability)
 
 	return list(roles.values())
+
+
+@frappe.whitelist(methods=["GET"])
+@require_capability(
+	"team:manage_members",
+	_lt("You can't see this team's invitations. Ask a team admin to review your access."),
+)
+def list_team_invitations(team: str) -> list[InvitationRow]:
+	"""The team's invitations, newest first. The join token stays on the server."""
+	return frappe.get_list(
+		"Team Invitation",
+		filters={"team": team},
+		fields=[
+			"name",
+			"email",
+			"role",
+			"resource_type",
+			"resource_name",
+			"status",
+			"invited_by",
+			"expires_on",
+			"accepted_by",
+			"accepted_at",
+			"creation",
+		],
+		order_by="creation desc",
+		limit=1000,
+	)
+
+
+@frappe.whitelist(methods=["GET"])
+def list_capabilities() -> list[CapabilityInfo]:
+	"""Every capability, for the role builder."""
+	return frappe.get_list(
+		"Capability", fields=["name", "plane", "resource", "description"], order_by="name asc"
+	)
 
 
 @frappe.whitelist(methods=["POST"])

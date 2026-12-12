@@ -297,6 +297,50 @@ A key stops existing when its user stops being an Active member of its team. `Te
 
 In maintenance mode Central serves reads from a read-only transaction. A key still works there, but `last_used_at` is not updated.
 
+## Customer API Access
+
+### Purpose
+
+Customers and guests call only Central's own API methods. Team access is decided in `central.*` methods, so the generic Frappe API is not open to them. A Website User or a Guest cannot use `/api/resource`, `/api/v2/document`, `run_doc_method`, `frappe.client.*` or `frappe.desk.*`.
+
+### Operation
+
+`central.identity.api_access.validate_request` runs in `auth_hooks`, after `api_key.authenticate`. It applies these steps in order:
+
+1. A System User passes. Desk users, staff and integration users are System Users.
+2. A CORS preflight (`OPTIONS`) passes.
+3. A Website User or a Guest cannot open the Frappe print pages `/printview` and `/printpreview`. These pages show any document that the user can read, and the console does not use them.
+4. A request whose path is not under `/api/` passes. Pages, assets and files are not under `/api/`.
+5. A Website User or a Guest can call a method under `central.` through `/api/method/<name>`, `/api/v1/method/<name>` or `/api/v2/method/<name>`.
+6. A Website User or a Guest can call a Frappe method in `CUSTOMER_FRAPPE_METHODS`, or a method under `frappe.integrations.oauth2.`.
+7. Central refuses the print pages and every other `/api/` request with `PermissionError` (HTTP 403). It writes a warning with the HTTP method, path, user and user type to the `central.api_access` log, in `logs/central.api_access.log`.
+
+The Frappe methods that customers and guests can call:
+
+| Method | Caller |
+| --- | --- |
+| `login`, `logout`, `ping` | Sign-in pages, the console, uptime checks. |
+| `upload_file` | The console file uploader, for a team logo or a profile photo. |
+| `frappe.translate.get_boot_translations` | The console and Central pages, for translations. |
+| `frappe.realtime.get_user_info`, `frappe.realtime.has_permission` | The Socket.IO server. Central overrides `has_permission`. |
+| `frappe.www.login.send_login_link`, `frappe.www.login.login_via_key` | Sign in with an email link. |
+| `frappe.core.doctype.user.user.reset_password`, `update_password`, `test_password_strength` | Password reset. |
+| `frappe.email.queue.unsubscribe` | The unsubscribe link in Central's emails. |
+| `frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.confirm_deletion` | The link in the account deletion email. |
+| `frappe.integrations.oauth2.*` | OAuth clients, for example Warpgate and command-line tools. |
+
+### Adding a method
+
+Put a new endpoint for customers under `central.api`. Website Users can then call it without a change here, and the endpoint's own checks still apply. Add a Frappe method to `CUSTOMER_FRAPPE_METHODS` only when a customer page or an email link calls it and Central has no method of its own for it. Add a test for it in `central/tests/test_api_access.py`.
+
+### Configuration
+
+Set `api_allowlist_report_only` to a true value in the site config to log refused requests and let them through. Use it for a first deploy, read the `central.api_access` log, then remove the key.
+
+```bash
+pilot frappe --site central.localhost set-config api_allowlist_report_only 1 --parse
+```
+
 ## Console Login
 
 Console login sends a six-digit code to an enabled user's email. The request response does not disclose whether the account exists. Central limits sends to 20 per IP in ten minutes, and per email to Codes per Email on the Limits tab of Central Settings (default 5). A pending code expires after System Settings, Login with email link expiry (default 10 minutes), counted from the last send or incorrect attempt. It permits Code Attempts incorrect attempts (default 5). Verification consumes the code before it creates a session. The console login form uses only this email code flow.

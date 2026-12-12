@@ -1,4 +1,4 @@
-import { useCall, useList } from 'frappe-ui'
+import { useCall } from 'frappe-ui'
 import { computed, onScopeDispose, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import { useBusyRunner } from '@/composables/useBusyRunner'
@@ -14,31 +14,16 @@ import type { InvitationRow } from '@/types/api'
 // team:manage_members). Resend extends the expiry and re-emails; revoke kills a
 // pending invite. One invitation mutates at a time; `busy` holds its name.
 
-const invitationsCall = useList<InvitationRow>({
-	doctype: 'Team Invitation',
-	fields: [
-		'name',
-		'email',
-		'role',
-		'resource_type',
-		'resource_name',
-		'status',
-		'invited_by',
-		'expires_on',
-		'accepted_by',
-		'accepted_at',
-		'creation',
-	],
-	filters: teamParams,
-	orderBy: 'creation desc',
-	limit: 1000,
+const invitationsCall = useCall<InvitationRow[], { team: string }>({
+	url: method(API.listTeamInvitations),
+	params: teamParams,
 	refetch: true,
 	immediate: false,
 })
 
 // The roster shows pending invites inline, so this module now loads on the Teams
 // page for everyone. Wait for the capability rather than issuing a read that the
-// Team Invitation permission hooks will correctly deny.
+// endpoint will correctly deny.
 const { canManageMembers } = useCapabilities()
 whenTeamReady(() => {
 	if (canManageMembers.value) invitationsCall.reload()
