@@ -44,7 +44,7 @@ insert --> after_insert job --> apply() --> PATCH route --> Active
 Failed or lost Pending --> retry_failed (every 5 minutes, while attempts < 5) --> apply()
 delete --> on_trash --> DELETE route --> record deleted
                            '--> error --> delete refused
-server Terminated --> remove_server_routes job --> apply() each route --> held: "deleted" page
+server Terminated --> remove_server_routes job --> apply() each route --> held: deleted page URL
                                                         '--> not held: remove() --> record deleted
                                                                 '--> error --> Failed + failure_reason
 ```
@@ -56,7 +56,7 @@ server Terminated --> remove_server_routes job --> apply() each route --> held: 
 - A delete fails when the proxy call fails. The record stays, so the route and the record cannot drift apart. Fix the cause and delete again.
 - When a server becomes Terminated, `Virtual Machine.on_update` queues `remove_server_routes`. It sends `apply()` for every route of that server. A removal that fails stays on the record as Failed with its reason.
 - `apply()` on a route of a Terminated server removes the route instead of sending it, unless the route is held. So `retry_failed` and the **Retry** button also finish a failed removal.
-- A site label is held while its Site has a Backup Deletes On date after today (`is_held`). Central sets that date when it deletes an ended trial on its deletion date. See [Data after deletion](../../../signups/SPEC.md#data-after-deletion). The held route stays Active with the address `deleted`, so the proxy shows its "This site was deleted" page, and the name stays taken for every team. The daily job `release_held_routes` removes it on Backup Deletes On.
+- A site label is held for **Trial Deleted Page Days** (Central Settings, 0 uses 7) after its Site's Trial Deletes On, and only while the trial's backup is kept (`is_held`). See [Data after deletion](../../../signups/SPEC.md#data-after-deletion). The held route stays Active. Its address is the URL of Central's page `/site-unavailable?state=deleted&site=<address>`, so the proxy redirects to that page, and the name stays taken for every team. The daily job `release_held_routes` removes it when the hold ends, so the proxy map does not grow with old sites.
 - A route of a Terminated server that is still Active, and is not held, means the removal job did not run. The **Remove routes** button on the Virtual Machine form queues it again. It needs write permission on the Virtual Machine, so only a System Manager can run it.
 
 ## Pilot registration

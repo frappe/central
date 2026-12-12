@@ -69,6 +69,7 @@ class CentralSettings(Document):
 		trial_coma_after_idle_minutes: DF.Int
 		trial_days: DF.Int
 		trial_deep_sleep_after_idle_minutes: DF.Int
+		trial_deleted_page_days: DF.Int
 		trial_deletion_days: DF.Int
 		trial_idle_shutdown_minutes: DF.Int
 		trial_notice_days: DF.Int
