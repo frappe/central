@@ -2,6 +2,7 @@
 -- description: Requests to the Central dashboard and API succeed.
 -- scope: Global
 -- slo_target: 99.9
+-- sla_target: 99.5
 -- show_on_status_page: 1
 -- sort_order: 5
 -- Set Query Region in Beacon to the Central Telemetry Region of Central. Central is in no resource list, so the reporter is the region resource.
