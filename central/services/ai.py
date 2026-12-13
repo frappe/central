@@ -80,12 +80,10 @@ def create_bundled_key(action) -> dict | None:
 	if action.is_free_trial or not credits or not frappe.get_cached_doc("AI Settings").is_enrolled:
 		return None
 
-	# Grove uses a title once per team, revoked keys included, so a retried creation needs its own.
-	title = f"{action.title[:130]} ({frappe.generate_hash(length=6)})"
 	try:
 		enable(action.team)
 		key = GroveClient.from_settings().provision_key(
-			action.team, title, cap=credits, timeout=BUNDLED_MINT_TIMEOUT_SECONDS
+			action.team, get_server_key_title(action.title), cap=credits, timeout=BUNDLED_MINT_TIMEOUT_SECONDS
 		)
 	except Exception:
 		frappe.log_error(
@@ -103,6 +101,48 @@ def revoke_bundled_key(team: str, key: str) -> None:
 	"""The queued revoke of the key a failed creation minted: no server holds its secret."""
 	# ponytail: one try, a failure is the job's error; retry like a trial key's revoke if keys are left live.
 	GroveClient.from_settings().revoke_key(team, key)
+
+
+def get_server_key_title(title: str) -> str:
+	"""A server's title with a suffix: Grove uses a title once per team, revoked keys included, so
+	a retried creation and a key that replaces a revoked one each need their own."""
+	return f"{title[:130]} ({frappe.generate_hash(length=6)})"
+
+
+def can_add_server_key(team: str, server: str) -> bool:
+	"""Whether a site may create an AI key for its server: the server is billed, Central is
+	enrolled at Grove, no converted trial's key is on its way to the team, and the server has no
+	live key of its team. A key the team revoked counts as none."""
+	from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
+
+	if not frappe.get_cached_doc("AI Settings").is_enrolled or AITrialKey.is_handover_pending(team):
+		return False
+	if not frappe.db.exists("Subscription", {"team": team, "server_id": server}):
+		return False
+	if not AITrialKey.get_team_key(server):
+		return True
+
+	return (AITrialKey.get_server_credits(server) or {}).get("state") == "Ended"
+
+
+def lock_server_key(server: str) -> None:
+	"""Hold the server's row until the request ends, so two calls that give the server a key run
+	one after the other, and refuse the second. A locking read sees the key that the first call
+	wrote. A plain read of a transaction that began before it may not."""
+	locked = frappe.db.get_value("Virtual Machine", server, "ai_key", for_update=True)
+	if locked != frappe.db.get_value("Virtual Machine", server, "ai_key"):
+		frappe.throw(_("This server just got an AI key. Refresh the page."))
+
+
+def create_server_key(server: str, cap: int) -> dict:
+	"""Mint a key of the server's team in Grove's default geography, with `cap` whole USD a month,
+	titled by the server, and make it the server's AI key, with AI turned on for the team first.
+	→ the key as Grove answers the mint, secret included."""
+	team, title = frappe.db.get_value("Virtual Machine", server, ["team", "title"])
+	enable(team)
+	key = create_key(team, get_server_key_title(title or server), None, cap)
+	frappe.db.set_value("Virtual Machine", server, "ai_key", key["name"])
+	return key
 
 
 def get_key_site_config(gateway_url: str, api_key: str) -> dict:

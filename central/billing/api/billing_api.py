@@ -800,11 +800,13 @@ def get_billing_summary(site: str | None = None) -> dict:
 	(+ spec labels for the usage meters), the cycle estimate, the credit balance (with
 	an insufficient-balance flag), this server's next bill with its breakdown and what
 	would stop the charge, whether a payment method / profile exist, and the site's open
-	trial and AI credit. `site` names the site on a server with several. Usage percentages are filled
-	in by the bench (host-local)."""
+	trial and AI credit, and whether the panel may create an AI key for the server
+	(`can_add_ai_key`: the server has no live key of its team). `site` names the site on a server
+	with several. Usage percentages are filled in by the bench (host-local)."""
 	from central.billing.api.dashboard._shared import _profile_complete
 	from central.billing.api.dashboard.invoices import get_forecast
 	from central.billing.revenue import credits
+	from central.services import ai
 	from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
 	from central.signups.doctype.product.product import get_server_product
 	from central.signups.trial import get_trial_status
@@ -853,6 +855,7 @@ def get_billing_summary(site: str | None = None) -> dict:
 		"profile_complete": _profile_complete(team),
 		"trial": get_trial_status(server, site),
 		"ai_credits": ai_credits,
+		"can_add_ai_key": ai.can_add_server_key(team, server),
 		"plan_change": _pending_plan_change(server),
 	}
 
@@ -879,6 +882,66 @@ def _estimate_note(forecast: dict) -> str | None:
 		return None
 	days_left = frappe.utils.date_diff(end, frappe.utils.nowdate())
 	return frappe._("Due {0} · {1}d left").format(frappe.utils.formatdate(end), max(0, days_left))
+
+
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=60 * 60)
+@pilot_credential_auth
+@require_in_app_billing
+def set_ai_credit_cap(cap: int) -> dict:
+	"""Set the monthly cap, in whole US dollars, of the AI key of this bench's server: the
+	summary's `ai_credits`. The key is resolved from the credential, so a pilot changes only its
+	own server's, and only a key that is the team's own: a converted trial's, a paid creation's, or
+	one created from the site. Grove refuses a cap past the spend limit of the team's
+	tier, and a team that is behind on payment may only lower it. Returns `{cap}`."""
+	from central.services.api.ai import set_api_key_caps
+	from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey, credits_cache_key
+
+	key = AITrialKey.get_team_key(_server())
+	if not key:
+		frappe.throw(
+			_(
+				"This server has no AI key of its own to change. Manage AI keys on the LLM page of Frappe Cloud."
+			),
+			frappe.ValidationError,
+		)
+	# The key is fixed by the credential's server; the pilot is a Guest and holds no team capability.
+	with _as_operator():
+		set_api_key_caps(team=_team(), caps={key: cap})
+	# The summary keeps the credit a minute.
+	frappe.cache.delete_value(credits_cache_key(key))
+
+	return {"cap": frappe.utils.cint(cap)}
+
+
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=60 * 60)
+@pilot_credential_auth
+@require_in_app_billing
+def create_ai_key(cap: int | None = None) -> dict:
+	"""Mint a key of the team for this bench's server and make it the server's AI key. `cap` is
+	its monthly cap in whole US dollars; without one, the AI credits of the server's plan. Returns
+	`gateway_url` and `api_key`, the entry a site's `ai_keys` config takes, and `cap`. This is the
+	only time the secret is shown. Refused while the server has a live key, and while the team is
+	behind on payment. Two calls at once mint one key: the second is refused."""
+	from central.billing.payments.settlement import require_good_standing
+	from central.services import ai
+	from central.services.api.ai import whole_dollars
+
+	team, server = _team(), _server()
+	ai.lock_server_key(server)
+	if not ai.can_add_server_key(team, server):
+		frappe.throw(_("This server can't take an AI key now. It has one, or AI is not available for it."))
+	require_good_standing(team)
+	plan = frappe.db.get_value("Virtual Machine", server, "plan")
+	cap = whole_dollars(cap or ai.get_bundled_credits(plan))
+	# The server is fixed by the credential; the mint records its event as the system.
+	with _as_operator():
+		key = ai.create_server_key(server, cap)
+
+	return {"gateway_url": key["gateway_url"], "api_key": key["api_key"], "cap": cap}
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.

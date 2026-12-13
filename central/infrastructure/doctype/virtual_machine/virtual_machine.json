@@ -31,6 +31,7 @@
   "skip_automatic_snapshot",
   "is_termination_protected",
   "allow_in_app_billing",
+  "ai_key",
   "access_tab",
   "network_section",
   "ipv6_address",
@@ -229,6 +230,13 @@
    "fieldname": "allow_in_app_billing",
    "fieldtype": "Check",
    "label": "In-App Cloud Billing",
+   "read_only": 1
+  },
+  {
+   "description": "The Grove key of the team that this server uses. In-app billing shows its cap and spend and sets its cap. Central writes it when the creation mints the key, and when a site creates one.",
+   "fieldname": "ai_key",
+   "fieldtype": "Data",
+   "label": "AI Key",
    "read_only": 1
   },
   {
@@ -441,7 +449,7 @@
    "link_fieldname": "server"
   }
  ],
- "modified": "2026-12-12 12:00:00.000000",
+ "modified": "2026-12-13 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Virtual Machine",

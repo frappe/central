@@ -173,16 +173,16 @@ class AITrialKey(Document):
 
 	@classmethod
 	def get_server_credits(cls, server: str) -> dict | None:
-		"""The AI credit of the server's trial key, or of the key its paid creation minted; None
+		"""The AI credit of the key of its team that the server uses, else of its trial key; None
 		without a key or an answer. Kept a minute, so a busy Billing panel or an outage costs one
 		call a minute."""
-		key = frappe.db.get_value(
+		key = cls.get_server_key(server) or frappe.db.get_value(
 			"AI Trial Key",
 			{"server": server},
 			["name", "status", "cap", "grove_key", "gateway_url", "team"],
 			as_dict=True,
 			order_by="creation desc",
-		) or cls.get_bundled_key(server)
+		)
 		if not key:
 			return None
 		if key.status in ("Revoking", "Revoked", "Conversion Failed"):
@@ -193,19 +193,22 @@ class AITrialKey(Document):
 			frappe.cache.set_value(credits_cache_key(key.grove_key), credits, expires_in_sec=60)
 		return credits or None
 
+	@classmethod
+	def get_team_key(cls, server: str) -> str | None:
+		"""The name at Grove of the key of its team that `server` uses: the one on its record, else
+		its converted trial key. None for a running trial, whose cap is the operator's to raise."""
+		if key := cls.get_server_key(server):
+			return key.grove_key
+		return frappe.db.get_value("AI Trial Key", {"server": server, "status": "Converted"}, "grove_key")
+
 	@staticmethod
-	def get_bundled_key(server: str) -> frappe._dict | None:
-		"""The key the server's paid creation minted, read as a converted one is: it is the team's
-		own and Central holds no secret of it."""
-		action = frappe.db.get_value(
-			"Resource Action",
-			{"server": server, "action": "create", "ai_key": ["is", "set"]},
-			["name", "team", "ai_key"],
-			as_dict=True,
-		)
-		if not action:
+	def get_server_key(server: str) -> frappe._dict | None:
+		"""The key on the server's record (AI Key): minted by its paid creation, or created from its
+		site. Read as a converted key is: the team's own, with no secret held here."""
+		row = frappe.db.get_value("Virtual Machine", server, ["team", "ai_key"], as_dict=True)
+		if not row or not row.ai_key:
 			return None
-		return frappe._dict(name=action.name, status="Converted", grove_key=action.ai_key, team=action.team)
+		return frappe._dict(name=server, status="Converted", grove_key=row.ai_key, team=row.team)
 
 	@staticmethod
 	def read_credits(key: frappe._dict) -> dict:
@@ -218,7 +221,7 @@ class AITrialKey(Document):
 				row = next(row for row in figures["keys"] if row["name"] == key.grove_key)
 				# Grove refuses a hand-over between teams of one cap window, and the trial team's is Total.
 				return {
-					"state": "Active",
+					"state": "Ended" if row.get("status") == "revoked" else "Active",
 					"window": "Monthly",
 					"cap": flt(row["cap"]),
 					"spent": flt(row["month_spent"]),

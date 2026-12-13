@@ -534,5 +534,23 @@ class TestAITrialKey(IntegrationTestCase):
 
 		log_error.assert_called_once()
 
+	def test_a_key_the_team_revoked_reads_ended(self):
+		key = self.held("Converted", team="TEAM-00002")
+		self.grove.get_figures.return_value = {
+			"keys": [{"name": key.grove_key, "status": "revoked", "cap": 10, "month_spent": 4}]
+		}
+
+		credits = AITrialKey.get_server_credits("vm-credits")
+
+		self.assertEqual(credits, {"state": "Ended", "window": "Monthly", "cap": 10, "spent": 4})
+
+	def test_a_trial_key_is_the_teams_to_cap_only_once_converted(self):
+		key = self.held()
+		self.assertIsNone(AITrialKey.get_team_key("vm-credits"))
+
+		key.db_set("status", "Converted")
+
+		self.assertEqual(AITrialKey.get_team_key("vm-credits"), key.grove_key)
+
 	def test_a_server_without_a_key_has_no_credit(self):
 		self.assertIsNone(AITrialKey.get_server_credits("vm-without-key"))

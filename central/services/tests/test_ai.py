@@ -412,6 +412,40 @@ class TestAI(IntegrationTestCase):
 
 		active.assert_called_once_with({"team": self.team, "server_id": ["is", "set"]})
 
+	def test_a_site_adds_a_key_only_to_a_billed_server_without_a_live_one(self):
+		keys = "central.services.doctype.ai_trial_key.ai_trial_key.AITrialKey"
+		frappe.get_cached_doc("AI Settings")
+		cases = (
+			# billed, the server's key, its credit, a trial key on its way -> may add
+			(True, None, None, False, True),
+			(True, "k1", {"state": "Active"}, False, False),
+			(True, "k1", {"state": "Ended"}, False, True),
+			# Grove gave no answer: the key is taken as live.
+			(True, "k1", None, False, False),
+			(False, None, None, False, False),
+			(True, None, None, True, False),
+		)
+		for billed, key, credits, pending, expected in cases:
+			with (
+				self.subTest(billed=billed, key=key, credits=credits, pending=pending),
+				patch(f"{keys}.is_handover_pending", return_value=pending),
+				patch(f"{keys}.get_team_key", return_value=key),
+				patch(f"{keys}.get_server_credits", return_value=credits),
+				patch.object(frappe.db, "exists", return_value=billed),
+			):
+				self.assertEqual(ai.can_add_server_key(self.team, "vm-1"), expected)
+
+	def test_a_call_that_raced_another_for_the_servers_key_is_refused(self):
+		def read(*args, for_update=False, **kwargs):
+			# The locking read sees the key that the first call wrote. This transaction's own read does not.
+			return "k1" if for_update else None
+
+		with (
+			patch.object(frappe.db, "get_value", side_effect=read),
+			self.assertRaisesRegex(frappe.ValidationError, "just got an AI key"),
+		):
+			ai.lock_server_key("vm-1")
+
 	def test_a_failed_models_read_does_not_cost_the_minted_secret(self):
 		self.enabled()
 		with (

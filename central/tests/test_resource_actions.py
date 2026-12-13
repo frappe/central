@@ -530,6 +530,7 @@ class TestResourceActions(IntegrationTestCase):
 
 		grove.get_figures.assert_called_once_with(self.team.name, timeout=(3, 5))
 		self.assertEqual(credits, {"state": "Active", "window": "Monthly", "cap": 25, "spent": 4})
+		self.assertEqual(AITrialKey.get_team_key(server), "k1")
 
 	def test_a_bucket_cargo_refuses_fails_the_creation_before_dispatch(self):
 		cargo = self.bundle_bucket()

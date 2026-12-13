@@ -266,3 +266,65 @@ class TestPilotPlanChange(PlanChangeCase):
 
 	def test_the_ai_credit_has_no_note_without_a_product(self):
 		self.assertIsNone(self.get_summary_ai_credits()["note"])
+
+	def test_the_site_sets_the_cap_of_its_servers_own_ai_key(self):
+		with (
+			patch(
+				"central.services.doctype.ai_trial_key.ai_trial_key.AITrialKey.get_team_key",
+				return_value="k1",
+			) as get_team_key,
+			patch("central.services.api.ai.set_api_key_caps") as set_caps,
+		):
+			result = billing_api.set_ai_credit_cap(cap=40)
+
+		get_team_key.assert_called_once_with(self.server.name)
+		set_caps.assert_called_once_with(team=self.team.name, caps={"k1": 40})
+		self.assertEqual(result, {"cap": 40})
+
+	def test_a_key_created_from_the_site_becomes_the_servers_ai_key(self):
+		minted = {"name": "k1", "gateway_url": "https://eu.llm.frappe.cloud", "api_key": "gr_secret"}
+		with (
+			patch("central.services.ai.can_add_server_key", return_value=True),
+			patch("central.services.ai.get_bundled_credits", return_value=25),
+			patch("central.billing.payments.settlement.require_good_standing"),
+			patch("central.services.ai.enable") as enable,
+			patch("central.services.ai.create_key", return_value=minted) as create_key,
+		):
+			result = billing_api.create_ai_key()
+
+		enable.assert_called_once_with(self.team.name)
+		team, title, geography, cap = create_key.call_args.args
+		# Grove's default geography, and the cap of the plan's AI credits when the site names none.
+		self.assertEqual((team, geography, cap), (self.team.name, None, 25))
+		self.assertRegex(title, r" \(\w{6}\)$")
+		self.assertEqual(
+			result, {"gateway_url": "https://eu.llm.frappe.cloud", "api_key": "gr_secret", "cap": 25}
+		)
+		self.assertEqual(frappe.db.get_value("Virtual Machine", self.server.name, "ai_key"), "k1")
+
+	def test_a_server_with_a_live_ai_key_takes_no_other(self):
+		with (
+			patch("central.services.ai.can_add_server_key", return_value=False),
+			patch("central.services.ai.create_key") as create_key,
+			self.assertRaisesRegex(frappe.ValidationError, "can't take an AI key"),
+		):
+			billing_api.create_ai_key()
+
+		create_key.assert_not_called()
+		self.assertIsNone(frappe.db.get_value("Virtual Machine", self.server.name, "ai_key"))
+
+	def test_the_summary_says_whether_the_site_may_add_an_ai_key(self):
+		with patch("central.services.ai.can_add_server_key", return_value=True) as can_add:
+			summary = billing_api.get_billing_summary()
+
+		can_add.assert_called_once_with(self.team.name, self.server.name)
+		self.assertTrue(summary["can_add_ai_key"])
+
+	def test_a_server_without_a_key_of_its_team_sets_no_cap(self):
+		with (
+			patch("central.services.api.ai.set_api_key_caps") as set_caps,
+			self.assertRaisesRegex(frappe.ValidationError, "no AI key of its own"),
+		):
+			billing_api.set_ai_credit_cap(cap=40)
+
+		set_caps.assert_not_called()
