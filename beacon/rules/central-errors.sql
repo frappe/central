@@ -5,6 +5,7 @@
 -- interval: 60
 -- pending_for: 60
 -- resolve_after: 900
+-- depends_on: central-api-errors, central-api-unreachable
 -- Central sends its Error Logs to the Datum of one region. One alert for each unhandled error fingerprint that repeats 5 times in 15 min. Errors that Central logs on purpose are handled, and the Central gauges cover their work. A PermissionError is a caller without access, and an InReadOnlyMode is work refused during maintenance, not a Central failure.
 SELECT {region:String} AS resource_id, fingerprint AS alert_key, toFloat64(errors) AS value,
        concat(toString(errors), ' unhandled errors in 15 min (limit 5): ', first_message) AS detail
