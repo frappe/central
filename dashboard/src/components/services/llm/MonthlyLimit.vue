@@ -9,6 +9,9 @@ const { ai } = useAI()
 const limitHelp = __(
 	"Your keys' caps and this month's spend, out of what your plan allows a month. Usage is billed at the end of the month.",
 )
+const bundledHelp = __(
+	"The AI credits a month that come with your servers' plans.",
+)
 const spend = computed(() => ai.value?.spend)
 
 const limitPercent = computed(() => {
@@ -61,6 +64,26 @@ const limitBarClass = computed(() =>
 				:class="limitBarClass"
 				:style="{ width: `${limitPercent}%` }"
 			/>
+		</div>
+		<div
+			v-if="ai?.bundled_credits"
+			class="flex items-center justify-between gap-3"
+		>
+			<dt class="flex items-center gap-1.5 text-ink-gray-7">
+				{{ __('Bundled credits') }}
+				<Tooltip :text="bundledHelp">
+					<span
+						class="lucide-info size-3.5 text-ink-gray-4"
+						:aria-label="__('What bundled credits are')"
+					/>
+				</Tooltip>
+			</dt>
+			<dd class="tabular-nums text-ink-gray-5">
+				<span class="text-base-medium text-ink-gray-9">
+					{{ usd(ai.bundled_credits) }}
+				</span>
+				{{ __('a month') }}
+			</dd>
 		</div>
 	</dl>
 </template>

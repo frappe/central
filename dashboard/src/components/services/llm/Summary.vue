@@ -45,6 +45,13 @@ const rateLabel = computed(() => {
 })
 
 const hasTraffic = computed(() => ai.value?.awaiting_first_request === false)
+const bundledNote = computed(() =>
+	ai.value?.bundled_credits
+		? __("Your servers' plans come with {0} of AI credits a month.", [
+				usd(ai.value.bundled_credits),
+			])
+		: '',
+)
 const activeKeyCount = computed(
 	() => apiKeys.value.filter((key) => key.status === 'active').length,
 )
@@ -279,6 +286,9 @@ const refresh = async (): Promise<void> => {
 				<p class="mt-1 text-p-base text-ink-gray-6">
 					Any OpenAI or Anthropic SDK works. Point it at your base URL and pass
 					a key.
+				</p>
+				<p v-if="bundledNote" class="mt-1 text-p-base text-ink-gray-6">
+					{{ bundledNote }}
 				</p>
 			</div>
 

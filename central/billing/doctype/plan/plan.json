@@ -17,6 +17,7 @@
   "annual_discount_pct",
   "section_break_includes",
   "includes",
+  "ai_credits",
   "section_break_cpu_burst",
   "burst_vcpus",
   "column_break_cpu_burst",
@@ -92,6 +93,14 @@
    "description": "Optional sub-category within the Plan Category; only categories with a sub-category axis use it."
   },
   {
+   "default": "0",
+   "description": "Whole US dollars of AI usage a month that come with a server on this plan. The AI key of the server gets this amount as its monthly cap. 0 bundles none.",
+   "fieldname": "ai_credits",
+   "fieldtype": "Int",
+   "label": "AI Credits (USD)",
+   "non_negative": 1
+  },
+  {
    "fieldname": "section_break_cpu_burst",
    "fieldtype": "Section Break",
    "label": "CPU Burst"
@@ -144,7 +153,7 @@
    "link_fieldname": "plan"
   }
  ],
- "modified": "2026-12-10 12:00:00.000000",
+ "modified": "2026-12-13 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Plan",

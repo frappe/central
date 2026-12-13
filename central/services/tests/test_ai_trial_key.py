@@ -366,9 +366,10 @@ class TestAITrialKey(IntegrationTestCase):
 			self.assertTrue(AITrialKey.queue_convert("server-1"))
 		return key, enqueue.call_args.kwargs["name"]
 
-	def handing_over(self):
-		"""The converted site the hand-over reads, and AI's enable, both out of this test's reach."""
-		site = frappe._dict(name="trial.example.test", team="TEAM-00001")
+	def handing_over(self, plan: str | None = None):
+		"""The converted site the hand-over reads, on the paid `plan` it converted to, and AI's
+		enable, both out of this test's reach."""
+		site = frappe._dict(name="trial.example.test", team="TEAM-00001", conversion_plan=plan)
 		converted = patch.object(AITrialKey, "converted_site", return_value=site)
 		return converted, patch("central.services.ai.enable")
 
@@ -387,10 +388,34 @@ class TestAITrialKey(IntegrationTestCase):
 		)
 		self.assertEqual((key.reload().status, key.team), ("Converted", "TEAM-00001"))
 		self.assertIsNone(key.get_password("api_key", raise_exception=False))
+		# A plan that bundles no AI credits leaves the trial's cap.
+		self.grove.update_caps.assert_not_called()
 		# The team's now: its server's termination takes nothing.
 		with patch(f"{MODULE}.frappe.enqueue"):
 			AITrialKey.queue_revoke(server="server-1")
 		self.assertEqual(key.reload().status, "Converted")
+
+	def test_a_converted_key_is_capped_at_the_ai_credits_of_its_paid_plan(self):
+		key, name = self.converting()
+		site, enable = self.handing_over(plan="paid-plan")
+		with site, enable, patch("central.services.ai.get_bundled_credits", return_value=25) as credits:
+			ai_trial_key.convert_trial_key(name)
+
+		credits.assert_called_once_with("paid-plan")
+		self.grove.update_caps.assert_called_once_with("TEAM-00001", {key.grove_key: 25})
+		self.assertEqual((key.reload().status, key.cap), ("Converted", 25))
+
+	def test_a_cap_that_grove_refuses_leaves_the_key_handed_over(self):
+		key, name = self.converting()
+		self.grove.update_caps.side_effect = frappe.ValidationError("past the spend limit")
+		site, enable = self.handing_over(plan="paid-plan")
+		with site, enable, patch("central.services.ai.get_bundled_credits", return_value=25):
+			ai_trial_key.convert_trial_key(name)
+
+		self.assertEqual(
+			(key.reload().status, key.cap, key.last_error), ("Converted", 2, "past the spend limit")
+		)
+		self.grove.revoke_key.assert_not_called()
 
 	def test_a_refused_hand_over_is_tried_hourly_and_given_up_after_three_then_the_key_is_revoked(self):
 		key, name = self.converting()

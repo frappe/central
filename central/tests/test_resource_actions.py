@@ -23,6 +23,7 @@ from central.integrations.pilot import delete_bundled_bucket
 from central.integrations.resource_actions import SERVER_PAGE_SIZE, _process_locked
 from central.resource_actions import get_status, server_count, submit_request, validate_trial
 from central.server_models import SiteCreation
+from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey, credits_cache_key
 from central.tests.test_iam import ensure_user
 from central.tests.test_sso_keys import reset_signing_key
 from central.tests.utils import central_limit
@@ -454,6 +455,81 @@ class TestResourceActions(IntegrationTestCase):
 			)
 		)
 		return cargo
+
+	def bundle_ai_credits(self):
+		"""Make the selected plan bundle AI credits, with Central enrolled at Grove, and return Grove's client."""
+		frappe.db.set_value("Plan", self.plan, "ai_credits", 25)
+		frappe.db.set_single_value("AI Settings", "base_url", "https://grove.example.test")
+		frappe.db.set_single_value("AI Settings", "control_api_key", "control")
+		frappe.clear_document_cache("AI Settings", "AI Settings")
+		self.addCleanup(frappe.clear_document_cache, "AI Settings", "AI Settings")
+		self.enterContext(patch("central.services.ai.enable"))
+		grove = self.enterContext(patch("central.services.ai.GroveClient")).from_settings.return_value
+		grove.provision_key.return_value = {
+			"name": "k1",
+			"gateway_url": "https://eu.llm.frappe.cloud",
+			"api_key": "gr_secret",
+		}
+		return grove
+
+	def sent_site_config(self) -> dict:
+		metadata = self.client.return_value.create_vm.call_args.args[0]["metadata"]
+		return json.loads(metadata["pilot-common-site-config"])
+
+	def test_a_paid_creation_boots_with_the_teams_key_capped_at_its_plans_ai_credits(self):
+		grove = self.bundle_ai_credits()
+		name = self.submit()["action"]
+		_process_locked(name)
+
+		team, title = grove.provision_key.call_args.args
+		self.assertEqual(team, self.team.name)
+		# A title is used once per team at Grove, so each mint carries its own suffix.
+		self.assertRegex(title, r"^My server \(\w{6}\)$")
+		self.assertEqual(grove.provision_key.call_args.kwargs["cap"], 25)
+		self.assertEqual(
+			self.sent_site_config()["ai_keys"],
+			[{"gateway_url": "https://eu.llm.frappe.cloud", "api_key": "gr_secret"}],
+		)
+		self.assertEqual(frappe.db.get_value("Resource Action", name, "ai_key"), "k1")
+
+	def test_a_bundled_key_that_grove_refuses_does_not_stop_the_creation(self):
+		grove = self.bundle_ai_credits()
+		grove.provision_key.side_effect = frappe.ValidationError("past the spend limit")
+		name = self.submit()["action"]
+		_process_locked(name)
+
+		self.assertNotIn("ai_keys", self.sent_site_config())
+		self.assertIsNone(frappe.db.get_value("Resource Action", name, "ai_key"))
+
+	def test_a_failed_creation_revokes_its_bundled_key(self):
+		self.bundle_ai_credits()
+		name = self.submit()["action"]
+		self.client.return_value.create_vm.side_effect = AtlasConnectionError("region refused")
+		_process_locked(name)
+
+		frappe.enqueue.assert_any_call(
+			"central.services.ai.revoke_bundled_key",
+			team=self.team.name,
+			key="k1",
+			enqueue_after_commit=True,
+		)
+
+	def test_the_in_app_billing_reads_a_bundled_keys_credit_from_the_teams_figures(self):
+		self.bundle_ai_credits()
+		name = self.submit()["action"]
+		_process_locked(name)
+		server = frappe.db.get_value("Resource Action", name, "server")
+		# The credit is kept a minute by the key's name, which every run here shares.
+		frappe.cache.delete_value(credits_cache_key("k1"))
+		grove = self.enterContext(
+			patch("central.services.doctype.ai_trial_key.ai_trial_key.GroveClient")
+		).from_settings.return_value
+		grove.get_figures.return_value = {"keys": [{"name": "k1", "cap": 25, "month_spent": 4}]}
+
+		credits = AITrialKey.get_server_credits(server)
+
+		grove.get_figures.assert_called_once_with(self.team.name, timeout=(3, 5))
+		self.assertEqual(credits, {"state": "Active", "window": "Monthly", "cap": 25, "spent": 4})
 
 	def test_a_bucket_cargo_refuses_fails_the_creation_before_dispatch(self):
 		cargo = self.bundle_bucket()

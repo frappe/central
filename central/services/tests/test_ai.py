@@ -11,7 +11,7 @@ from frappe.tests import IntegrationTestCase
 
 from central.api.activity import team_activity
 from central.billing.catalog.plan_setup import AI_PLAN
-from central.billing.tests.utils import complete_billing_profile, ensure_trust_tier_level
+from central.billing.tests.utils import complete_billing_profile, ensure_trust_tier_level, make_plan
 from central.integrations.grove import GroveClient, GroveUnavailable
 from central.services import ai
 from central.services.api import ai as api
@@ -397,8 +397,20 @@ class TestAI(IntegrationTestCase):
 			],
 		)
 		self.assertEqual(first["geographies"], GEOGRAPHIES)
+		self.assertEqual(first["bundled_credits"], 0)
 		# One Grove read for spend and this month's usage: they are of one moment.
 		get_figures.assert_called_once_with(self.team)
+
+	def test_bundled_credits_add_up_over_the_plans_of_the_teams_billed_servers(self):
+		small, large = make_plan("ai-credits-small"), make_plan("ai-credits-large")
+		frappe.db.set_value("Plan", small, "ai_credits", 10)
+		frappe.db.set_value("Plan", large, "ai_credits", 25)
+		# Two servers on one plan each bring its credits; a composed server names no plan.
+		segments = [frappe._dict(plan=plan) for plan in (small, small, large, None)]
+		with patch("central.billing.catalog.subscriptions.active_segments", return_value=segments) as active:
+			self.assertEqual(ai.get_team_bundled_credits(self.team), 45)
+
+		active.assert_called_once_with({"team": self.team, "server_id": ["is", "set"]})
 
 	def test_a_failed_models_read_does_not_cost_the_minted_secret(self):
 		self.enabled()
