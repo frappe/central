@@ -247,6 +247,7 @@ export interface ConnectorSite {
 	title: string | null
 	url: string
 	region: string | null
+	claimed: boolean
 }
 
 /** The files of a trial site's backup that Central offers, as in `DOWNLOADABLE_BACKUP_KINDS`. */
