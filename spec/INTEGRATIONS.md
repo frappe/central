@@ -466,6 +466,7 @@ Each minute, `central.integrations.metrics.publish_metrics` sends gauges to the 
 | `central_jobs_failed_last_hour{queue,method}`, `central_scheduled_job_runs_last_hour{job,status}` | Background jobs that failed in the last hour, read from the newest 100 entries of each queue's failed registry. A job that ran again under the same id and did not fail, or that Frappe refused in maintenance mode, does not count. Scheduler runs are counted by Scheduled Job Log status. |
 | `central_resource_actions_finished_within_last_hour{region,resource_type,action,le}`, `central_signup_ready_within_last_hour{region,le}` | Succeeded actions, and trial sites that became ready, within each latency bucket of 30, 60, 120, 300 and 600 seconds. The counts are cumulative: an action of 40 seconds counts in the 60, 120, 300 and 600 buckets. |
 | `frappe_webhook_requests_last_day{webhook,status}` | Webhook Request Logs of the last day. `Exhausted` means Frappe gave up after its retries. |
+| `*_failed_last_5_minutes`, `frappe_webhook_requests_exhausted_last_5_minutes` | The failures of the last 5 minutes for each failure count of the last hour or day, with the label that the rule groups by. `CentralMetrics.add_recent` counts them. A rule alerts on a count of the last hour or day only while this gauge is sent, so the alert resolves about 5 minutes after the last failure. |
 
 The rules in `beacon/rules/` read these gauges, and the runbooks in `beacon/runbooks/` tell the responder what to do.
 

@@ -37,7 +37,7 @@ def add_signup_metrics(metrics: CentralMetrics) -> None:
 			"status": ("in", FAILED_ACTION_STATUSES),
 			"completed_at": (">", hour_ago),
 		},
-		fields=["product", "title", "subdomain", "error_code", "status"],
+		fields=["product", "title", "subdomain", "error_code", "status", "completed_at"],
 		order_by="completed_at desc",
 	)
 	ready = get_ready_signups(hour_ago)
@@ -49,6 +49,10 @@ def add_signup_metrics(metrics: CentralMetrics) -> None:
 		for product, count in Counter(product or "none" for product in products).items():
 			metrics.add("central_signup_steps_last_hour", count, step=step, product=product)
 
+	metrics.add_recent(
+		"central_signups_failed_last_5_minutes",
+		((row.completed_at, {"product": row.product or "none"}) for row in failed),
+	)
 	for row in failed[:FAILURES_NAMED]:
 		site = row.title or row.subdomain or "none"
 		metrics.add(
@@ -136,6 +140,7 @@ def add_card_setup_metrics(metrics: CentralMetrics) -> None:
 			"validated_at",
 			"failure_code",
 			"decline_code",
+			"modified",
 		],
 		order_by="modified desc",
 	)
@@ -149,6 +154,10 @@ def add_card_setup_metrics(metrics: CentralMetrics) -> None:
 		)
 
 	failed = [row for row in setups if "failed" in get_card_setup_outcomes(row, hour_ago)]
+	metrics.add_recent(
+		"central_card_setups_failed_last_5_minutes",
+		((row.modified, {"gateway": row.gateway or "none"}) for row in failed),
+	)
 	for row in failed[:FAILURES_NAMED]:
 		code = row.decline_code or row.failure_code or "none"
 		metrics.add("central_card_setup_failed", 1, gateway=row.gateway or "none", team=row.team, code=code)

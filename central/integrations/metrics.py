@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,9 @@ LATENCY_BUCKETS_SECONDS = (30, 60, 120, 300, 600)
 # Only these groups of /api/method/central.api.<group> get their own label, so the label set stays small.
 FAILURES_NAMED = 20
 API_GROUPS = {"auth", "identity", "jwks", "oidc", "pilot", "servers", "signups", "sites", "sso", "teams"}
+# Beacon alerts on a failure count of the last hour or day only while failures still come in this window, so an
+# alert resolves soon after the last failure.
+RECENT = timedelta(minutes=5)
 
 
 class CentralMetrics:
@@ -57,6 +61,15 @@ class CentralMetrics:
 
 	def add(self, metric: str, value: float, **labels: str) -> None:
 		self.samples.append({"metric": metric, "value": float(value), "ts": self.timestamp, "labels": labels})
+
+	def add_recent(
+		self, metric: str, failures: Iterable[tuple[datetime | str | None, dict[str, str]]]
+	) -> None:
+		"""Count the failures of the last 5 minutes by their labels. Each failure is its time and its labels."""
+		since = self.now - RECENT
+		counts = Counter(tuple(labels.items()) for at, labels in failures if at and get_datetime(at) > since)
+		for labels, count in counts.items():
+			self.add(metric, count, **dict(labels))
 
 	def get_age(self, value: datetime | str | None) -> float:
 		return max((self.now - get_datetime(value)).total_seconds(), 0) if value else 0
@@ -136,6 +149,21 @@ class CentralMetrics:
 				resource=row.title or row.subdomain or row.resource_id or "none",
 				error=row.error_code or row.status,
 			)
+		self.add_recent(
+			"central_resource_actions_failed_last_5_minutes",
+			(
+				(
+					row.completed_at,
+					{
+						"region": row.region or "none",
+						"resource_type": row.resource_type,
+						"action": row.action,
+					},
+				)
+				for row in finished
+				if row.status != "Succeeded"
+			),
+		)
 		for (region, resource_type, action, status), count in Counter(
 			(row.region or "none", row.resource_type, row.action, row.status) for row in finished
 		).items():
@@ -165,10 +193,18 @@ class CentralMetrics:
 		attempts = frappe.get_all(
 			"Payment Attempt",
 			filters={"initiated_at": (">", self.now - timedelta(hours=1))},
-			fields=["gateway", "status"],
+			fields=["gateway", "status", "modified"],
 		)
 		for (gateway, status), count in Counter((row.gateway, row.status) for row in attempts).items():
 			self.add("central_payment_attempts_last_hour", count, gateway=gateway or "none", status=status)
+		self.add_recent(
+			"central_payments_failed_last_5_minutes",
+			(
+				(row.modified, {"gateway": row.gateway or "none"})
+				for row in attempts
+				if row.status == "Failed"
+			),
+		)
 
 		for gateway in frappe.get_all("Payment Gateway", filters={"is_enabled": 1}, pluck="name"):
 			filters = {"gateway": gateway, "status": "Captured", "completed_at": ("is", "set")}
@@ -193,10 +229,14 @@ class CentralMetrics:
 		failed = frappe.get_all(
 			"Webhook Event",
 			filters={"status": "Failed", "modified": (">", self.now - timedelta(hours=1))},
-			pluck="gateway",
+			fields=["gateway", "modified"],
 		)
-		for gateway, count in Counter(failed).items():
-			self.add("central_gateway_webhooks_failed_last_hour", count, gateway=gateway or "none")
+		for gateway, count in Counter(row.gateway or "none" for row in failed).items():
+			self.add("central_gateway_webhooks_failed_last_hour", count, gateway=gateway)
+		self.add_recent(
+			"central_gateway_webhooks_failed_last_5_minutes",
+			((row.modified, {"gateway": row.gateway or "none"}) for row in failed),
+		)
 
 	def add_billing(self) -> None:
 		"""The age of the oldest billing run that Central still owes work, and invoices that failed to sync to accounting."""
@@ -222,16 +262,21 @@ class CentralMetrics:
 	def add_site_domains(self) -> None:
 		"""Proxy routes that failed in the last hour, and the oldest route that is still pending."""
 		for route_type in ("Site", "Domain"):
-			failed = frappe.db.count(
+			failed = frappe.get_all(
 				"Site Domain",
-				{
+				filters={
 					"route_type": route_type,
 					"status": "Failed",
 					"modified": (">", self.now - timedelta(hours=1)),
 				},
+				pluck="modified",
 			)
 			oldest = self.get_oldest_age("Site Domain", {"route_type": route_type, "status": "Pending"})
-			self.add("central_site_domains_failed_last_hour", failed, route_type=route_type)
+			self.add("central_site_domains_failed_last_hour", len(failed), route_type=route_type)
+			self.add_recent(
+				"central_site_domains_failed_last_5_minutes",
+				((at, {"route_type": route_type}) for at in failed),
+			)
 			self.add("central_site_domain_oldest_pending_seconds", oldest, route_type=route_type)
 
 	def add_snapshots(self) -> None:
@@ -239,14 +284,17 @@ class CentralMetrics:
 		failed = frappe.get_all(
 			"VM Snapshot",
 			filters={"status": "Failed", "modified": (">", self.now - timedelta(days=1))},
-			pluck="snapshot_type",
+			fields=["snapshot_type", "modified"],
 		)
+		types = Counter(row.snapshot_type for row in failed)
 		for snapshot_type in ("Automatic", "Manual", "Terminate"):
 			self.add(
-				"central_vm_snapshots_failed_last_day",
-				failed.count(snapshot_type),
-				snapshot_type=snapshot_type,
+				"central_vm_snapshots_failed_last_day", types[snapshot_type], snapshot_type=snapshot_type
 			)
+		self.add_recent(
+			"central_vm_snapshots_failed_last_5_minutes",
+			((row.modified, {"snapshot_type": row.snapshot_type}) for row in failed),
+		)
 		self.add(
 			"central_vm_snapshot_oldest_pending_seconds",
 			self.get_oldest_age("VM Snapshot", {"status": "Pending"}),
@@ -254,10 +302,13 @@ class CentralMetrics:
 
 	def add_emails(self) -> None:
 		"""Emails that failed in the last hour, and the oldest email still waiting to be sent."""
-		errors = frappe.db.count(
-			"Email Queue", {"status": "Error", "modified": (">", self.now - timedelta(hours=1))}
+		errors = frappe.get_all(
+			"Email Queue",
+			filters={"status": "Error", "modified": (">", self.now - timedelta(hours=1))},
+			pluck="modified",
 		)
-		self.add("central_emails_failed_last_hour", errors)
+		self.add("central_emails_failed_last_hour", len(errors))
+		self.add_recent("central_emails_failed_last_5_minutes", ((at, {}) for at in errors))
 		# An email can wait for its send_after on purpose, so it waits from the later of the two times.
 		waiting = frappe.get_all(
 			"Email Queue",
@@ -299,16 +350,24 @@ class CentralMetrics:
 		for queue_name in get_queue_list():
 			queue = get_queue(queue_name)
 			self.add("central_job_queue_length", queue.count, queue=queue_name)
-			for method, count in get_failed_jobs(queue, hour_ago).items():
+			failed = get_failed_jobs(queue, hour_ago)
+			for method, count in Counter(method for method, _ in failed).items():
 				self.add("central_jobs_failed_last_hour", count, queue=queue_name, method=method)
+			self.add_recent(
+				"central_jobs_failed_last_5_minutes", ((at, {"queue": queue_name}) for _, at in failed)
+			)
 
 		runs = frappe.get_all(
 			"Scheduled Job Log",
 			filters={"creation": (">", hour_ago)},
-			fields=["scheduled_job_type", "status"],
+			fields=["scheduled_job_type", "status", "modified"],
 		)
 		for (job, status), count in Counter((row.scheduled_job_type, row.status) for row in runs).items():
 			self.add("central_scheduled_job_runs_last_hour", count, job=job, status=status)
+		self.add_recent(
+			"central_scheduled_job_runs_failed_last_5_minutes",
+			((row.modified, {"job": row.scheduled_job_type}) for row in runs if row.status == "Failed"),
+		)
 
 		for name in frappe.get_all(
 			"Scheduled Job Type", filters={"stopped": 0, "method": ("like", "central.%")}, pluck="name"
@@ -323,12 +382,13 @@ def get_buckets_within(seconds: float) -> list[int]:
 	return [bucket for bucket in LATENCY_BUCKETS_SECONDS if seconds <= bucket]
 
 
-def get_failed_jobs(queue: Queue, since: datetime) -> Counter:
-	"""Background jobs of the queue that failed since the given time, by job name. The failed registry keeps
-	failures for days, so only its newest 100 are read."""
-	since_utc = since.replace(tzinfo=ZoneInfo(get_system_timezone())).astimezone(UTC)
+def get_failed_jobs(queue: Queue, since: datetime) -> list[tuple[str, datetime]]:
+	"""Background jobs of the queue that failed since the given time, as job name and end time in the system
+	time zone. The failed registry keeps failures for days, so only its newest 100 are read."""
+	system_zone = ZoneInfo(get_system_timezone())
+	since_utc = since.replace(tzinfo=system_zone).astimezone(UTC)
 	job_ids = queue.failed_job_registry.get_job_ids(-100, -1)
-	failed = Counter()
+	failed = []
 	for job in Job.fetch_many(job_ids, connection=queue.connection):
 		# A scheduled job reuses its id, so a failed id can hold a later run that succeeded.
 		if not job or job.get_status(refresh=False) != JobStatus.FAILED:
@@ -336,7 +396,9 @@ def get_failed_jobs(queue: Queue, since: datetime) -> Counter:
 		# RQ stores times in UTC, without a time zone in older versions.
 		ended_at = job.ended_at and job.ended_at.replace(tzinfo=job.ended_at.tzinfo or UTC)
 		if ended_at and ended_at > since_utc and not is_refused_in_maintenance(job):
-			failed[serialize_job(job).job_name] += 1
+			failed.append(
+				(serialize_job(job).job_name, ended_at.astimezone(system_zone).replace(tzinfo=None))
+			)
 	return failed
 
 
@@ -364,13 +426,17 @@ def add_webhook_requests(metrics: CentralMetrics, now: datetime) -> None:
 	rows = frappe.get_all(
 		"Webhook Request Log",
 		filters={"creation": (">", now - timedelta(days=1))},
-		fields=["webhook", "status", "reference_doctype", "reference_document", "error"],
+		fields=["webhook", "status", "reference_doctype", "reference_document", "error", "modified"],
 		order_by="creation desc",
 	)
 	for (webhook, status), count in Counter(
 		(row.webhook or "none", row.status or "none") for row in rows
 	).items():
 		metrics.add("frappe_webhook_requests_last_day", count, webhook=webhook, status=status)
+	metrics.add_recent(
+		"frappe_webhook_requests_exhausted_last_5_minutes",
+		((row.modified, {"webhook": row.webhook or "none"}) for row in rows if row.status == "Exhausted"),
+	)
 
 	named = Counter()
 	for row in rows:
