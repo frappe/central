@@ -302,6 +302,13 @@ class TestPilotPlanChange(PlanChangeCase):
 		)
 		self.assertEqual(frappe.db.get_value("Virtual Machine", self.server.name, "ai_key"), "k1")
 
+	def test_the_site_reads_the_ai_credits_of_its_servers_plan(self):
+		with patch("central.services.ai.get_bundled_credits", return_value=25) as credits:
+			result = billing_api.get_bundled_ai_credits()
+
+		credits.assert_called_once_with(frappe.db.get_value("Virtual Machine", self.server.name, "plan"))
+		self.assertEqual(result, {"credits": 25})
+
 	def test_a_server_with_a_live_ai_key_takes_no_other(self):
 		with (
 			patch("central.services.ai.can_add_server_key", return_value=False),

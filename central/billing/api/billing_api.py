@@ -916,6 +916,20 @@ def set_ai_credit_cap(cap: int) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@pilot_credential_auth
+@require_in_app_billing
+def get_bundled_ai_credits() -> dict:
+	"""The AI credits that come with this bench's server: `credits`, the whole US dollars of AI
+	usage a month of its plan, 0 when the plan bundles none or the server has no plan. Pilot reads
+	it and passes it to `create_ai_key` as the cap."""
+	from central.services import ai
+
+	plan = frappe.db.get_value("Virtual Machine", _server(), "plan")
+	return {"credits": ai.get_bundled_credits(plan)}
+
+
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=30, seconds=60 * 60)
 @pilot_credential_auth
