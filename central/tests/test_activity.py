@@ -54,7 +54,9 @@ class TestActivity(IntegrationTestCase):
 
 	def _team_events(self, user: str, **filters) -> list[str]:
 		frappe.set_user(user)
-		events = [event["event"] for event in team_activity(team=self.team.name, **filters)["events"]]
+		events = [
+			event["event"] for event in team_activity(team=self.team.name, **filters).model_dump()["events"]
+		]
 		frappe.set_user("Administrator")
 		return events
 
@@ -91,11 +93,15 @@ class TestActivity(IntegrationTestCase):
 		self.server.save(ignore_version=False)
 
 		frappe.set_user(self.viewer)
-		events = server_activity(team=self.team.name, resource_id=self.server.resource_id)["events"]
+		events = server_activity(team=self.team.name, resource_id=self.server.resource_id).model_dump()[
+			"events"
+		]
 		self.assertEqual([event["event"] for event in events], ["server.renamed"])
 
 		frappe.set_user(self.admin)
-		events = server_activity(team=self.team.name, resource_id=self.server.resource_id, category="access")
+		events = server_activity(
+			team=self.team.name, resource_id=self.server.resource_id, category="access"
+		).model_dump()
 		self.assertEqual(
 			events["events"][0]["details"], [{"label": "SSH keys", "from": None, "to": "Laptop"}]
 		)
@@ -106,14 +112,18 @@ class TestActivity(IntegrationTestCase):
 		with patch.object(frappe, "in_test", False):
 			set_automatic_snapshots(team=self.team.name, resource_id=self.server.resource_id, enabled=0)
 
-		events = server_activity(team=self.team.name, resource_id=self.server.resource_id)["events"]
+		events = server_activity(team=self.team.name, resource_id=self.server.resource_id).model_dump()[
+			"events"
+		]
 		self.assertEqual(events[0]["details"], [{"label": "Automatic snapshots", "from": "on", "to": "off"}])
 
 	def test_a_job_reads_without_a_person(self):
 		self._rename_server("Renamed by a job")
 
 		frappe.set_user(self.admin)
-		event = server_activity(team=self.team.name, resource_id=self.server.resource_id)["events"][0]
+		event = server_activity(team=self.team.name, resource_id=self.server.resource_id).model_dump()[
+			"events"
+		][0]
 		self.assertEqual((event["actor"]["label"], event["sentence"]), ("", "{resource} was renamed"))
 
 	def test_a_region_report_names_who_initiated_it(self):
@@ -131,7 +141,9 @@ class TestActivity(IntegrationTestCase):
 		snapshot.save(ignore_version=False)
 
 		frappe.set_user(self.viewer)
-		event = server_activity(team=self.team.name, resource_id=self.server.resource_id)["events"][0]
+		event = server_activity(team=self.team.name, resource_id=self.server.resource_id).model_dump()[
+			"events"
+		][0]
 		self.assertEqual(event["event"], "snapshot.available")
 		self.assertEqual(event["initiator"]["label"], "activity.admin")
 
@@ -142,12 +154,16 @@ class TestActivity(IntegrationTestCase):
 		self._rename_server("Renamed by support")
 
 		frappe.set_user(self.admin)
-		event = server_activity(team=self.team.name, resource_id=self.server.resource_id)["events"][0]
+		event = server_activity(team=self.team.name, resource_id=self.server.resource_id).model_dump()[
+			"events"
+		][0]
 		self.assertEqual(event["actor"]["label"], "Frappe Cloud")
 		self.assertIsNone(event["initiator"])
 
 		frappe.set_user(operator)
-		event = server_activity(team=self.team.name, resource_id=self.server.resource_id)["events"][0]
+		event = server_activity(team=self.team.name, resource_id=self.server.resource_id).model_dump()[
+			"events"
+		][0]
 		self.assertEqual(event["actor"]["label"], "activity.operator")
 
 	def test_a_guest_session_names_the_person_on_the_record(self):
@@ -173,7 +189,7 @@ class TestActivity(IntegrationTestCase):
 	def test_a_member_of_another_team_cannot_read_the_feed(self):
 		frappe.set_user(self.outsider)
 		with self.assertRaises(frappe.PermissionError):
-			team_activity(team=self.team.name)
+			team_activity(team=self.team.name).model_dump()
 
 	def test_a_deleted_resource_keeps_its_history(self):
 		key = frappe.get_doc(
@@ -187,7 +203,7 @@ class TestActivity(IntegrationTestCase):
 		key.delete()
 
 		frappe.set_user(self.admin)
-		events = team_activity(team=self.team.name, category="access")["events"]
+		events = team_activity(team=self.team.name, category="access").model_dump()["events"]
 		self.assertEqual([event["event"] for event in events], ["ssh_key.deleted", "ssh_key.created"])
 		self.assertEqual({event["resource"]["label"] for event in events}, {"Old laptop"})
 
@@ -215,7 +231,7 @@ class TestActivity(IntegrationTestCase):
 		frappe.get_last_doc("Resource Action", filters={"server": self.server.name}).set_status("Failed")
 
 		frappe.set_user(self.admin)
-		event = team_activity(team=self.team.name, category="action")["events"][0]
+		event = team_activity(team=self.team.name, category="action").model_dump()["events"][0]
 		self.assertEqual(
 			(event["event"], event["sentence"]),
 			("server.restart_failed", "{actor} tried to restart {resource}"),
@@ -270,10 +286,12 @@ class TestActivity(IntegrationTestCase):
 			self._rename_server(title)
 
 		frappe.set_user(self.admin)
-		first = server_activity(team=self.team.name, resource_id=self.server.resource_id, limit=2)
+		first = server_activity(
+			team=self.team.name, resource_id=self.server.resource_id, limit=2
+		).model_dump()
 		second = server_activity(
 			team=self.team.name, resource_id=self.server.resource_id, limit=2, cursor=first["next_cursor"]
-		)
+		).model_dump()
 
 		labels = [event["details"][0]["to"] for event in first["events"] + second["events"]]
 		self.assertEqual(labels, ["Three", "Two", "One"])

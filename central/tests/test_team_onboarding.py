@@ -44,7 +44,7 @@ class TestTeamCreation(IntegrationTestCase):
 
 	def test_first_team_gets_billing_from_the_request_country(self):
 		with patch("central.geo.get_country_from_ip", return_value="India"):
-			team = create_team("First Team")["name"]
+			team = create_team("First Team").name
 
 		self.assertEqual(frappe.db.get_value("Billing Profile", team, "country"), "India")
 		self.assertEqual(frappe.db.get_value("Billing Profile", team, "currency"), "INR")
@@ -55,19 +55,19 @@ class TestTeamCreation(IntegrationTestCase):
 
 	def test_first_team_falls_back_to_india_when_the_country_is_unknown(self):
 		with patch("central.geo.get_country_from_ip", return_value=None):
-			team = create_team("First Team")["name"]
+			team = create_team("First Team").name
 
 		self.assertEqual(frappe.db.get_value("Billing Profile", team, "country"), "India")
 		self.assertEqual(frappe.db.get_value("Billing Profile", team, "currency"), "INR")
 
 	def test_later_team_gets_no_billing_until_its_profile_is_completed(self):
 		create_team("First Team")
-		later = create_team("Second Team")["name"]
+		later = create_team("Second Team").name
 
 		self.assertFalse(frappe.db.exists("Billing Profile", later))
 
 	def test_new_team_starts_with_every_onboarding_step_pending(self):
-		team = create_team("First Team")["name"]
+		team = create_team("First Team").name
 
 		self.assertEqual(
 			onboarding_steps(team), {"invite": "Pending", "billing": "Pending", "start": "Pending"}
@@ -81,7 +81,7 @@ class TestTeamCreation(IntegrationTestCase):
 
 	@IntegrationTestCase.change_settings("Billing Settings", provision_teams_as_trial=0)
 	def test_team_editor_cannot_turn_on_a_staging_trial(self):
-		team = frappe.get_doc("Team", create_team("First Team")["name"])
+		team = frappe.get_doc("Team", create_team("First Team").name)
 		team.is_staging_trial = 1
 		team.save()
 
@@ -89,7 +89,7 @@ class TestTeamCreation(IntegrationTestCase):
 
 	@IntegrationTestCase.change_settings("Billing Settings", provision_teams_as_trial=1)
 	def test_staging_trial_team_has_no_billing_step(self):
-		team = create_team("Trial Team")["name"]
+		team = create_team("Trial Team").name
 
 		self.assertTrue(frappe.db.get_value("Team", team, "is_staging_trial"))
 		self.assertEqual(onboarding_steps(team), {"invite": "Pending", "start": "Pending"})
@@ -109,17 +109,17 @@ class TestTeamCreation(IntegrationTestCase):
 		self.assertEqual(frappe.db.count("Team", {"owner_user": self.owner}), 1)
 
 	def test_trial_funnel_keeps_the_current_team_only_where_the_user_can_create(self):
-		first = create_team("First Team")["name"]
-		second = create_team("Second Team")["name"]
+		first = create_team("First Team").name
+		second = create_team("Second Team").name
 
 		self.assertEqual(create_trial_team(self.owner, team=second), second)
 		with set_user("Administrator"):
-			outsider_team = create_team("Outsider Team")["name"]
+			outsider_team = create_team("Outsider Team").name
 		self.assertIn(create_trial_team(self.owner, team=outsider_team), (first, second))
 
 	@patch("frappe.sendmail")
 	def test_a_viewer_with_no_team_of_their_own_gets_one(self, _sendmail):
-		team = create_team("Inviting Team")["name"]
+		team = create_team("Inviting Team").name
 		with set_user("Administrator"):
 			viewer = create_user("viewer")
 		invitation = invite_team_member(team, viewer, "Viewer")
@@ -133,14 +133,14 @@ class TestTeamCreation(IntegrationTestCase):
 
 	@patch("frappe.sendmail")
 	def test_invited_member_reuses_the_team_without_another_welcome_grant(self, _sendmail):
-		team = create_team("Inviting Team")["name"]
+		team = create_team("Inviting Team").name
 		with set_user("Administrator"):
 			member = create_user("invitee")
 		invitation = invite_team_member(team, member, "Admin")
 		credits_before = frappe.get_all("Credit Ledger Entry", filters={"team": team}, pluck="name")
 
 		with set_user(member):
-			self.assertEqual(accept_invitation(invitation)["team"], team)
+			self.assertEqual(accept_invitation(invitation).team, team)
 			self.assertEqual(create_trial_team(member), team)
 
 		self.assertFalse(frappe.db.exists("Team", {"owner_user": member}))
@@ -150,14 +150,14 @@ class TestTeamCreation(IntegrationTestCase):
 
 	@patch("frappe.sendmail")
 	def test_invited_member_can_get_welcome_credits_for_their_own_first_team(self, _sendmail):
-		team = create_team("Inviting Team")["name"]
+		team = create_team("Inviting Team").name
 		with set_user("Administrator"):
 			member = create_user("invitee")
 		invitation = invite_team_member(team, member, "Admin")
 
 		with set_user(member):
 			accept_invitation(invitation)
-			personal_team = create_team("Personal Team")["name"]
+			personal_team = create_team("Personal Team").name
 		with billing_settings(grant_welcome_credits=1):
 			grant_welcome_credits(personal_team)
 
@@ -201,7 +201,7 @@ class TestOnboardingSteps(IntegrationTestCase):
 		self.owner = create_user("owner")
 		self.admin = create_user("admin")
 		frappe.set_user(self.owner)
-		self.team = create_team("Onboarding Team")["name"]
+		self.team = create_team("Onboarding Team").name
 
 		frappe.set_user("Administrator")
 		team = frappe.get_doc("Team", self.team)
@@ -251,10 +251,10 @@ class TestOnboardingSteps(IntegrationTestCase):
 	def test_my_teams_lists_pending_steps_for_the_owner_only(self):
 		frappe.set_user(self.owner)
 		set_onboarding_step(self.team, "invite", "Done")
-		owned = next(team for team in my_teams() if team["name"] == self.team)
+		owned = next(team for team in my_teams() if team.name == self.team)
 
 		frappe.set_user(self.admin)
-		joined = next(team for team in my_teams() if team["name"] == self.team)
+		joined = next(team for team in my_teams() if team.name == self.team)
 
-		self.assertEqual(owned["onboarding"], ["billing", "start"])
-		self.assertEqual(joined["onboarding"], [])
+		self.assertEqual(owned.onboarding, ["billing", "start"])
+		self.assertEqual(joined.onboarding, [])

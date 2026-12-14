@@ -10,13 +10,16 @@ from werkzeug.wrappers import Response
 
 from central.api.models.sites import (
 	AppInstallProgress,
+	BackupTrialSiteResponse,
 	CreateTrialTeamResponse,
 	InstallTrialAppResponse,
 	OnboardingStatus,
 	OpenTrial,
+	PlanChangeProgress,
 	SiteDomain,
 	SiteState,
 	SubdomainAvailability,
+	TrialBackupStatus,
 )
 from central.errors import handle_resource_operation
 from central.iam import can
@@ -49,7 +52,7 @@ def site_domain(team: str | None = None, product: str | None = None) -> SiteDoma
 	from central.site_provisioning import trial_zone
 
 	signup_product = get_signup_product(product) if product else None
-	return {"domain": trial_zone(team, signup_product)}
+	return SiteDomain(domain=trial_zone(team, signup_product))
 
 
 @frappe.whitelist(methods=["GET"])
@@ -60,7 +63,8 @@ def get_open_trial(team: str | None = None) -> OpenTrial | None:
 	"""The owner's open free trial, so the signup page offers that site before it asks for a new one."""
 	from central.signups.eligibility import get_open_trial_summary
 
-	return get_open_trial_summary(team)
+	summary = get_open_trial_summary(team)
+	return OpenTrial(**summary) if summary else None
 
 
 @frappe.whitelist(methods=["POST"])
@@ -72,7 +76,7 @@ def install_trial_app(product: str, team: str | None = None) -> InstallTrialAppR
 	Returns `site`, the bench's name for it, and `task_id` for `get_trial_app_install`."""
 	from central.signups.app_install import TrialAppInstall
 
-	return TrialAppInstall(authorized_open_trial(team), product).start()
+	return InstallTrialAppResponse(**TrialAppInstall(authorized_open_trial(team), product).start())
 
 
 # A POST, because a failed install leaves its reason on the Site and Frappe rolls back a GET.
@@ -86,7 +90,9 @@ def get_trial_app_install(
 	"""The progress of an app install on the owner's open trial site. See `TrialAppInstall.get_progress`."""
 	from central.signups.app_install import TrialAppInstall
 
-	return TrialAppInstall(authorized_open_trial(team), product).get_progress(site, task_id)
+	return AppInstallProgress(
+		**TrialAppInstall(authorized_open_trial(team), product).get_progress(site, task_id)
+	)
 
 
 def authorized_open_trial(team: str):
@@ -109,7 +115,7 @@ def check_subdomain(subdomain: str, team: str | None = None) -> SubdomainAvailab
 	"""Whether a name is free, while the customer is still typing it."""
 	from central.site_provisioning import subdomain_availability
 
-	return subdomain_availability(subdomain)
+	return SubdomainAvailability(**subdomain_availability(subdomain))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -134,7 +140,7 @@ def create_trial_team(
 		"product": product,
 	}
 
-	return {"team": create(frappe.session.user, attribution, team)}
+	return CreateTrialTeamResponse(team=create(frappe.session.user, attribution, team))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -162,7 +168,7 @@ def claim_site(name: str, return_to: str | None = None) -> SiteState:
 	state = site_state(site, return_to=return_to)
 	# A connector without a site user only gets the site's address back, which is no sign in.
 	signs_in = not return_to or site.get_login_user(frappe.session.user)[0]
-	if state["login_url"] and signs_in:
+	if state.login_url and signs_in:
 		site.mark_claimed()
 
 	return state
@@ -173,11 +179,11 @@ def claim_site(name: str, return_to: str | None = None) -> SiteState:
 # Counted per link, not per address: one open page polls about 20 times a minute, and many
 # people behind one office address can each follow their own change.
 @rate_limit(key="action", limit=60, seconds=60, ip_based=False)
-def plan_change_progress(action: str, site: str, signature: str) -> dict:
+def plan_change_progress(action: str, site: str, signature: str) -> PlanChangeProgress:
 	"""Progress of a site's plan change, for the public waiting page."""
 	from central.infrastructure.doctype.site.plan_change import PlanChange
 
-	return PlanChange.from_signed_link(action, site, signature).get_progress()
+	return PlanChangeProgress(**PlanChange.from_signed_link(action, site, signature).get_progress())
 
 
 @frappe.whitelist(methods=["GET"])
@@ -218,10 +224,12 @@ def onboarding_status(team: str | None = None, product: str | None = None) -> On
 		# A new site needs a product that still takes signups. A started one resumes regardless.
 		if product:
 			get_signup_product(product)
-		return {"site": None, "creation": None, "journey": None, "is_free_trial": is_free_trial}
+		return OnboardingStatus(site=None, creation=None, journey=None, is_free_trial=is_free_trial)
 
-	journey = SetupJourney(action, site, state)
-	return {"site": state, "creation": creation, "journey": journey.as_dict(), "is_free_trial": is_free_trial}
+	journey = SetupJourney(action, site, state.model_dump() if state else None)
+	return OnboardingStatus(
+		site=state, creation=creation, journey=journey.as_dict(), is_free_trial=is_free_trial
+	)
 
 
 def find_onboarding(team: str | None, product: str | None) -> tuple[Site | None, frappe._dict | None]:
@@ -280,22 +288,22 @@ def terminate_site(name: str) -> ActionStatus:
 @frappe.whitelist(methods=["POST"])
 # Each backup wakes the server and copies the whole site.
 @rate_limit(key="name", limit=6, seconds=60 * 60, ip_based=False)
-def backup_trial_site(name: str) -> dict:
+def backup_trial_site(name: str) -> BackupTrialSiteResponse:
 	"""Take a backup of an ended trial's site, for its team to download. Gated on
 	`server:snapshot`. `get_trial_site_backup` shows it once it is taken, or that it failed."""
 	from central.signups.trial import Trial
 
 	Trial(authorized_site(name, "server:snapshot")).queue_backup()
-	return {"queued": True}
+	return BackupTrialSiteResponse(queued=True)
 
 
 @frappe.whitelist(methods=["GET"])
-def get_trial_site_backup(name: str) -> dict:
+def get_trial_site_backup(name: str) -> TrialBackupStatus:
 	"""The newest backup of an ended trial's site, and whether the backup last asked for failed.
 	Gated on `server:snapshot`."""
 	from central.signups.trial import Trial
 
-	return Trial(authorized_site(name, "server:snapshot")).get_backup_status()
+	return TrialBackupStatus(**Trial(authorized_site(name, "server:snapshot")).get_backup_status())
 
 
 @frappe.whitelist(methods=["GET"])
@@ -339,7 +347,7 @@ def download_trial_site_backup(name: str, timestamp: str, file_id: str) -> Respo
 
 def site_state(
 	site: Site, with_login: bool = True, product: str | None = None, return_to: str | None = None
-) -> dict:
+) -> SiteState:
 	"""The site's readiness: its machine is awake and the site answers.
 	A login is minted only when asked, because each one starts a real Administrator session.
 	Only the POST calls that ask for a login record readiness, because Frappe rolls back a GET."""
@@ -356,15 +364,15 @@ def site_state(
 		except PilotLoginPending:
 			login_pending = True
 
-	return {
-		"name": site.name,
-		"status": status,
-		"url": site.primary_url,
-		"ready": ready,
-		"login_url": login_url,
-		"login_pending": login_pending,
-		"claimed": bool(site.claimed_at),
-	}
+	return SiteState(
+		name=site.name,
+		status=status,
+		url=site.primary_url,
+		ready=ready,
+		login_url=login_url,
+		login_pending=login_pending,
+		claimed=bool(site.claimed_at),
+	)
 
 
 def authorized_site(name: str, capability: str) -> Site:

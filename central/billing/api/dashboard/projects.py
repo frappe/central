@@ -20,13 +20,20 @@ untagged (still billed, just without a project label) on future invoices.
 import frappe
 from frappe import _
 
+from central.api.models.billing import (
+	ProjectCreated,
+	ProjectEnabled,
+	ProjectRow,
+	ProjectSpendingLimit,
+	ProjectTitle,
+)
 from central.billing import authz
 from central.billing.api.dashboard._shared import _require_manage, _resolve_team
 from central.billing.catalog.subscriptions import anchor_subscription, project_run_rate
 
 
 @frappe.whitelist()
-def list_projects(team: str | None = None) -> list[dict]:
+def list_projects(team: str | None = None) -> list[ProjectRow]:
 	"""The team's Projects, enriched with what the dashboard needs to show a
 	project row: how many active resources it holds, the account standing of the
 	subscription its resources anchor on, and its committed run-rate against its
@@ -40,12 +47,12 @@ def list_projects(team: str | None = None) -> list[dict]:
 	)
 	counts = _resource_counts(team)
 	return [
-		{
+		ProjectRow(
 			**p,
-			"resource_count": counts.get(p.name, 0),
-			"standing": _project_standing(team, p.name),
-			"committed_run_rate": project_run_rate(team, p.name),
-		}
+			resource_count=counts.get(p.name, 0),
+			standing=_project_standing(team, p.name),
+			committed_run_rate=project_run_rate(team, p.name),
+		)
 		for p in projects
 	]
 
@@ -71,7 +78,7 @@ def _project_standing(team: str, project: str) -> str | None:
 
 
 @frappe.whitelist(methods=["POST"])
-def create_project(title: str, team: str | None = None, spending_limit: float = 0) -> dict:
+def create_project(title: str, team: str | None = None, spending_limit: float = 0) -> ProjectCreated:
 	"""Create a new Project for the team, enabled by default."""
 	team = _resolve_team(team, authz.MANAGE)
 	title = (title or "").strip()
@@ -85,16 +92,13 @@ def create_project(title: str, team: str | None = None, spending_limit: float = 
 			"spending_limit": frappe.utils.flt(spending_limit),
 		}
 	).insert(ignore_permissions=True)
-	return {
-		"name": doc.name,
-		"title": doc.title,
-		"enabled": doc.enabled,
-		"spending_limit": doc.spending_limit,
-	}
+	return ProjectCreated(
+		name=doc.name, title=doc.title, enabled=doc.enabled, spending_limit=doc.spending_limit
+	)
 
 
 @frappe.whitelist(methods=["POST"])
-def rename_project(name: str, title: str) -> dict:
+def rename_project(name: str, title: str) -> ProjectTitle:
 	"""Rename a Project. Purely cosmetic — renaming never changes what it bills."""
 	team = frappe.db.get_value("Project", name, "team")
 	_require_manage(team)
@@ -104,11 +108,11 @@ def rename_project(name: str, title: str) -> dict:
 	doc = frappe.get_doc("Project", name)
 	doc.title = title
 	doc.save(ignore_permissions=True)
-	return {"name": doc.name, "title": doc.title}
+	return ProjectTitle(name=doc.name, title=doc.title)
 
 
 @frappe.whitelist(methods=["POST"])
-def set_project_enabled(name: str, enabled: bool | int) -> dict:
+def set_project_enabled(name: str, enabled: bool | int) -> ProjectEnabled:
 	"""Enable/disable a Project. Disabling stops new servers from being tagged into
 	it (`Subscription.validate_project`); it does not untag existing ones, so
 	re-enabling resumes tracking without retagging anything."""
@@ -117,11 +121,11 @@ def set_project_enabled(name: str, enabled: bool | int) -> dict:
 	doc = frappe.get_doc("Project", name)
 	doc.enabled = frappe.utils.cint(enabled)
 	doc.save(ignore_permissions=True)
-	return {"name": doc.name, "enabled": doc.enabled}
+	return ProjectEnabled(name=doc.name, enabled=doc.enabled)
 
 
 @frappe.whitelist(methods=["POST"])
-def set_project_spending_limit(name: str, spending_limit: float) -> dict:
+def set_project_spending_limit(name: str, spending_limit: float) -> ProjectSpendingLimit:
 	"""Set a Project's monthly committed-run-rate spending limit (0 = unlimited).
 
 	Lowering it below what is already committed does not touch running servers —
@@ -132,4 +136,4 @@ def set_project_spending_limit(name: str, spending_limit: float) -> dict:
 	doc = frappe.get_doc("Project", name)
 	doc.spending_limit = frappe.utils.flt(spending_limit)
 	doc.save(ignore_permissions=True)
-	return {"name": doc.name, "spending_limit": doc.spending_limit}
+	return ProjectSpendingLimit(name=doc.name, spending_limit=doc.spending_limit)

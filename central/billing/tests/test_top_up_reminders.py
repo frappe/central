@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
+from central.api.models.billing import Forecast
 from central.billing.payments import top_up_reminders
 from central.billing.revenue import credits, invoicing
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
@@ -43,9 +44,11 @@ def _add_upi(team=TEAM) -> None:
 	).insert(ignore_permissions=True)
 
 
-def _forecast_of(total) -> dict:
+def _forecast_of(total) -> Forecast:
 	"""A forecast of `total` that the wallet does not pay."""
-	return {"projected_total": total, "shortfall": total, "tax_note": None, "limit_tax_note": None}
+	return Forecast.model_construct(
+		projected_total=total, shortfall=total, tax_note=None, limit_tax_note=None
+	)
 
 
 def _set_mode(mode, team=TEAM) -> None:
@@ -245,17 +248,17 @@ class TestBanner(TopUpTestCase):
 		):
 			status = account.get_collection_status(TEAM)
 
-		due = {key: status["top_up_due"][key] for key in ("amount", "date", "limit", "has_method")}
+		due = {key: getattr(status.top_up_due, key) for key in ("amount", "date", "limit", "has_method")}
 		self.assertEqual(due, {"amount": 40000, "date": "2026-12-01", "limit": 15000.0, "has_method": True})
 
 	def test_the_banner_shows_the_amounts_as_the_email_does(self):
 		from central.billing.api.dashboard import account
 
 		with self._forecast(40000):
-			labels = account.get_collection_status(TEAM)["top_up_due"]["labels"]
+			labels = account.get_collection_status(TEAM).top_up_due.labels
 
 		self.assertEqual(
-			labels,
+			labels.model_dump(exclude_unset=True),
 			{
 				"amount": "₹ 40,000.00",
 				"amount_with_gst": None,
@@ -272,7 +275,7 @@ class TestBanner(TopUpTestCase):
 
 		credits.purchase(TEAM, 30000, "INR")
 		with self._forecast(40000):
-			self.assertIsNone(account.get_collection_status(TEAM)["top_up_due"])
+			self.assertIsNone(account.get_collection_status(TEAM).top_up_due)
 
 	def test_no_banner_once_the_wallet_covers_the_bill(self):
 		from central.billing.api.dashboard import account
@@ -280,7 +283,7 @@ class TestBanner(TopUpTestCase):
 		frappe.db.delete("Payment Method", {"team": TEAM})
 		credits.purchase(TEAM, 40000, "INR")
 		with self._forecast(40000):
-			self.assertIsNone(account.get_collection_status(TEAM)["top_up_due"])
+			self.assertIsNone(account.get_collection_status(TEAM).top_up_due)
 
 	def test_auto_charge_over_the_limit_after_the_wallet_sees_the_top_up(self):
 		"""A forecast only informs: the read never moves the team to Action Required."""
@@ -290,9 +293,9 @@ class TestBanner(TopUpTestCase):
 		with self._forecast(40000):
 			status = account.get_collection_status(TEAM)
 
-		self.assertFalse(status["action_required"])
-		self.assertEqual(status["collection_mode"], "Auto Charge")
-		self.assertEqual(status["top_up_due"]["amount"], 40000)
+		self.assertFalse(status.action_required)
+		self.assertEqual(status.collection_mode, "Auto Charge")
+		self.assertEqual(status.top_up_due.amount, 40000)
 		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "collection_mode"), "Auto Charge")
 		self.assertFalse(
 			frappe.db.exists("Billing Notification Log", {"team": TEAM, "event_type": "Action Required"})
@@ -306,8 +309,8 @@ class TestBanner(TopUpTestCase):
 		with self._forecast(40000):
 			status = account.get_collection_status(TEAM)
 
-		self.assertFalse(status["action_required"])
-		self.assertIsNone(status["top_up_due"])
+		self.assertFalse(status.action_required)
+		self.assertIsNone(status.top_up_due)
 
 	def test_a_team_in_action_required_sees_that_banner_not_the_top_up(self):
 		from central.billing.api.dashboard import account
@@ -316,8 +319,8 @@ class TestBanner(TopUpTestCase):
 		with self._forecast(40000):
 			status = account.get_collection_status(TEAM)
 
-		self.assertTrue(status["action_required"])
-		self.assertIsNone(status["top_up_due"])
+		self.assertTrue(status.action_required)
+		self.assertIsNone(status.top_up_due)
 
 	@contextmanager
 	def _forecast(self, total):

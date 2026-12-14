@@ -15,6 +15,7 @@ from frappe.utils import (
 	now_datetime,
 )
 
+from central.api.models.infrastructure import WarpgateHost
 from central.errors import AtlasConnectionError
 from central.integrations.atlas import AtlasClient
 
@@ -178,10 +179,10 @@ class WarpgateAccess(Document):
 
 
 @frappe.whitelist(methods=["GET"])
-def get_hosts(region: str) -> list[dict]:
+def get_hosts(region: str) -> list[WarpgateHost]:
 	"""The hosts of one region, for the host field."""
 	hosts = AtlasClient.for_operator(frappe.get_doc("Region", region)).list_hosts()
-	return [{"id": host["id"], "title": host["title"], "status": host["status"]} for host in hosts]
+	return [WarpgateHost(id=host["id"], title=host["title"], status=host["status"]) for host in hosts]
 
 
 def get_warpgate_regions() -> list:

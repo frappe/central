@@ -42,10 +42,10 @@ class TestEnrollment(IntegrationTestCase):
 		result = enroll(self._token())
 
 		# The audience id is the pilot_credential_id — Central controls it up front.
-		self.assertEqual(result["audience_id"], self.pcid)
-		self.assertEqual(result["jwks_url"], jwks_url())
+		self.assertEqual(result.audience_id, self.pcid)
+		self.assertEqual(result.jwks_url, jwks_url())
 		# The returned token authenticates as this pilot, bound to the team + audience.
-		credential = PilotCredential.verify(result["auth_token"])
+		credential = PilotCredential.verify(result.auth_token)
 		self.assertIsNotNone(credential)
 		self.assertEqual(credential.team, self.team)
 		self.assertEqual(credential.audience_id, self.pcid)
@@ -63,7 +63,7 @@ class TestEnrollment(IntegrationTestCase):
 				enroll(token)
 
 		result = enroll(token)
-		self.assertEqual(result["audience_id"], self.pcid)
+		self.assertEqual(result.audience_id, self.pcid)
 
 	def test_a_non_enrollment_token_is_rejected(self):
 		from central.sso import mint_bench_login
@@ -76,10 +76,10 @@ class TestEnrollment(IntegrationTestCase):
 			enroll("not-a-jwt")
 
 	def test_config_reports_this_pilots_audience(self):
-		token = enroll(self._token())["auth_token"]
+		token = enroll(self._token()).auth_token
 		set_request(
 			method="GET", path="/api/method/central.api.pilot.config", headers={"X-Pilot-Token": token}
 		)
 		result = config()
-		self.assertEqual(result["audience_id"], self.pcid)
-		self.assertEqual(result["jwks_url"], jwks_url())
+		self.assertEqual(result.audience_id, self.pcid)
+		self.assertEqual(result.jwks_url, jwks_url())

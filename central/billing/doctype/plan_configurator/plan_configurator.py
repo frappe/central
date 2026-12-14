@@ -6,6 +6,14 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt
 
+from central.api.models.billing_admin import (
+	ComponentCardApplied,
+	ComponentRowsSeeded,
+	ConfiguratorPreview,
+	GenerationQueued,
+	PricingWarnings,
+	RungCountResponse,
+)
 from central.billing.catalog import configurator
 
 _RUNG_FIELDS = ("plan_name", "label", "vcpu", "memory_gb", "disk_gb", "transfer_gb", "multiplier")
@@ -101,16 +109,16 @@ class PlanConfigurator(Document):
 		return rows
 
 	@frappe.whitelist(methods=["POST"])
-	def populate_rungs(self) -> dict:
+	def populate_rungs(self) -> RungCountResponse:
 		"""Fill the editable rungs table from the formula (overwrites the table)."""
 		self.set("rungs", [])
 		for r in self._formula_rungs():
 			self.append("rungs", {f: r[f] for f in _RUNG_FIELDS})
 		self.save(ignore_permissions=True)
-		return {"count": len(self.rungs)}
+		return RungCountResponse(count=len(self.rungs))
 
 	@frappe.whitelist()
-	def preview(self) -> dict:
+	def preview(self) -> ConfiguratorPreview:
 		"""The current rungs with a price per currency. Currency-aware, no writes."""
 		rates = self._base_rates()
 		rungs = [
@@ -123,7 +131,7 @@ class PlanConfigurator(Document):
 			}
 			for r in self._rung_rows()
 		]
-		return {"rungs": rungs, "currencies": [br["currency"] for br in rates]}
+		return ConfiguratorPreview(rungs=rungs, currencies=[br["currency"] for br in rates])
 
 	def _builder(self) -> str:
 		"""The authoring builder for this configurator's family (ADR 0007)."""
@@ -140,7 +148,7 @@ class PlanConfigurator(Document):
 		cluster: str | None = None,
 		currencies: str | list | None = None,
 		plans: str | list | None = None,
-	) -> dict:
+	) -> GenerationQueued:
 		"""Queue the (background) generation for a chosen cluster, currencies, and
 		subset of plans. This picks where/what to ship; the specs are edited above."""
 		if self._builder() == "Simple":
@@ -157,7 +165,7 @@ class PlanConfigurator(Document):
 			plans=plans,
 			user=frappe.session.user,
 		)
-		return {"enqueued": True, "cluster": cluster or None}
+		return GenerationQueued(enqueued=True, cluster=cluster or None)
 
 	def generate_and_price(
 		self,
@@ -235,7 +243,7 @@ class PlanConfigurator(Document):
 	# and simple builders — no separate seed + endpoint that could drift half-filled.
 
 	@frappe.whitelist(methods=["POST"])
-	def seed_component_rows(self) -> dict:
+	def seed_component_rows(self) -> ComponentRowsSeeded:
 		"""Fill the component-rate table with every (primitive × shipped currency) pair
 		not already present, so authoring captures all currencies in one place — an
 		incomplete card is what silently produced a `$0` estimate (ADR 0011)."""
@@ -250,10 +258,10 @@ class PlanConfigurator(Document):
 					self.append("component_rates", {"resource_type": resource_type, "currency": currency})
 					added += 1
 		self.save(ignore_permissions=True)
-		return {"added": added, "rows": len(self.component_rates)}
+		return ComponentRowsSeeded(added=added, rows=len(self.component_rates))
 
 	@frappe.whitelist(methods=["POST"])
-	def apply_component_card(self, cluster: str | None = None) -> dict:
+	def apply_component_card(self, cluster: str | None = None) -> ComponentCardApplied:
 		"""Write the component-rate table onto the `Catalog Rate` spine for `cluster`
 		(blank = global) through the Configurator's single internal write, then report
 		any currency whose card is still incomplete — that region can't offer composed
@@ -271,10 +279,10 @@ class PlanConfigurator(Document):
 			applied.append({"resource_type": r.resource_type, "currency": r.currency})
 		currencies = sorted({r.currency for r in self.component_rates})
 		incomplete = {c: gaps for c in currencies if (gaps := component_card_gaps(c, cluster))}
-		return {"applied": applied, "cluster": cluster, "incomplete": incomplete}
+		return ComponentCardApplied(applied=applied, cluster=cluster, incomplete=incomplete)
 
 	@frappe.whitelist()
-	def component_card_status(self, cluster: str | None = None) -> dict:
+	def component_card_status(self, cluster: str | None = None) -> dict[str, list[str]]:
 		"""Per-currency gaps in the *live* component card for `cluster` — so an incomplete
 		card is visible before a region offers composed configs (ADR 0011)."""
 		from central.billing.catalog.component_card import component_card_gaps
@@ -284,14 +292,14 @@ class PlanConfigurator(Document):
 		return {c: component_card_gaps(c, cluster) for c in supported_currencies()}
 
 	@frappe.whitelist()
-	def pricing_warnings(self, cluster: str | None = None) -> dict:
+	def pricing_warnings(self, cluster: str | None = None) -> PricingWarnings:
 		"""Flag each generated preset whose flat rate diverges from its component sum —
 		`below` (an intended bundle discount) or `above` (a likely mispricing) — now that
 		one screen sees both numbers (ADR 0011). Only checks rungs already generated."""
 		from central.billing.catalog.component_card import preset_component_warning
 
 		if self._builder() != "VM Rungs":
-			return {"warnings": []}
+			return PricingWarnings(warnings=[])
 		cluster = (cluster or "").strip() or None
 		currencies = [r.currency for r in self.base_rates]
 		warnings = []
@@ -302,7 +310,7 @@ class PlanConfigurator(Document):
 				warning = preset_component_warning(rung.plan, currency, cluster)
 				if warning:
 					warnings.append(warning)
-		return {"warnings": warnings}
+		return PricingWarnings(warnings=warnings)
 
 
 def run_generation(configurator, cluster=None, currencies=None, plans=None, user=None):

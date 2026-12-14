@@ -119,7 +119,7 @@ class TestExpiry(SetupExpiryTestBase):
 
 		setup_expiry.expire_unfinished_setups(now=NOW)
 
-		listed = [row["name"] for row in methods.list_payment_methods(TEAM)]
+		listed = [row.name for row in methods.list_payment_methods(TEAM)]
 		self.assertEqual(listed, [card])
 		self.assertEqual(self.status(setup), "Expired")
 
@@ -130,7 +130,7 @@ class TestExpiry(SetupExpiryTestBase):
 		waiting = self.make_method(started=hours_before_now(1), gateway_method_id="token_waiting")
 		active = self.make_method(status="Active", gateway_method_id="pm_active", priority=1)
 
-		listed = [row["name"] for row in methods.list_payment_methods(TEAM)]
+		listed = [row.name for row in methods.list_payment_methods(TEAM)]
 		self.assertEqual(listed, [active, waiting])
 
 	def test_pilot_lists_an_expired_card_but_not_an_expired_setup(self):

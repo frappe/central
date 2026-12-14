@@ -4,6 +4,15 @@ from collections.abc import Callable
 import frappe
 from frappe import _
 
+from central.api.models.integrations import (
+	DatumToken,
+	DomainRecords,
+	Enrollment,
+	Heartbeat,
+	PilotConfig,
+	ServerAccess,
+	TokenResponse,
+)
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
 from central.services.doctype.service_detail.service_detail import ServiceDetail
@@ -51,25 +60,26 @@ def get_telemetry_base_url(region: str | None) -> str | None:
 	return ServiceDetail.endpoint_for(region, TELEMETRY) if region else None
 
 
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def heartbeat() -> dict:
+def heartbeat() -> Heartbeat:
 	"""Liveness + identity probe: proves a pilot can reach and authenticate to Central,
 	and reports which team/pilot Central resolved it to."""
 	credential = frappe.local.pilot_credential
 
-	return {
-		"ok": True,
-		"team": credential.team,
-		"pilot_credential_id": credential.pilot_credential_id,
-		"server_time": frappe.utils.now(),
-	}
+	return Heartbeat(
+		ok=True,
+		team=credential.team,
+		pilot_credential_id=credential.pilot_credential_id,
+		server_time=frappe.utils.now(),
+	)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def config() -> dict:
+def config() -> PilotConfig:
 	"""Discovery the pilot pulls on boot (and refreshes on a TTL): where Central's JWKS
 	lives and this deployment's audience id — all a bench needs to verify minted tokens.
 	No issuer is returned: it is Central's own URL (the same host the pilot already calls),
@@ -78,20 +88,20 @@ def config() -> dict:
 
 	credential = frappe.local.pilot_credential
 
-	return {"jwks_url": jwks_url(), "audience_id": credential.audience_id}
+	return PilotConfig(jwks_url=jwks_url(), audience_id=credential.audience_id)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def get_server_access() -> dict:
+def get_server_access() -> ServerAccess:
 	"""Whether this server is locked by an open free trial. Pilot then refuses the site's
 	config edits and config downloads, because they reach past the site."""
 	from central.signups.access import is_server_locked
 
 	server = frappe.local.pilot_credential.server
 	# A Pilot whose server is not linked yet cannot prove it is not a trial, so it stays locked.
-	return {"is_locked": not server or is_server_locked(server)}
+	return ServerAccess(is_locked=not server or is_server_locked(server))
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -114,7 +124,7 @@ def storage_regions() -> dict[str, str]:
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def datum_token() -> dict:
+def datum_token() -> DatumToken:
 	"""The JWT this Pilot presents to Datum for metrics and logs.
 	It expires, so the Pilot fetches it again on a 401. The resource ID is the Atlas name of the
 	Virtual Machine, the ID that Atlas lists to Beacon, so it is refused until Atlas binds the VM."""
@@ -126,12 +136,12 @@ def datum_token() -> dict:
 	if not atlas_vm_id:
 		frappe.throw(_("Atlas has not bound the virtual machine of this pilot yet."), frappe.ValidationError)
 
-	return {
-		"token": mint_datum_token(region_id_of(region), atlas_vm_id),
-		"expires_in": DATUM_TTL,
-		"resource_id": atlas_vm_id,
-		"endpoint": get_telemetry_base_url(region),
-	}
+	return DatumToken(
+		token=mint_datum_token(region_id_of(region), atlas_vm_id),
+		expires_in=DATUM_TTL,
+		resource_id=atlas_vm_id,
+		endpoint=get_telemetry_base_url(region),
+	)
 
 
 # TODO: This hack should goaway once region id is integrated into the region doctype
@@ -150,9 +160,9 @@ def region_id_of(region: str | None) -> int:
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def domain_records(domain: str) -> dict:
+def domain_records(domain: str) -> DomainRecords:
 	"""DNS records to set before `register_domain`. Empty for a site in the regional zone."""
-	return SiteDomain.get_dns_records(frappe.local.pilot_credential, domain)
+	return DomainRecords(**SiteDomain.get_dns_records(frappe.local.pilot_credential, domain))
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -173,7 +183,7 @@ def deregister_domain(domain: str) -> None:
 
 # nosemgrep: guest-whitelisted-method -- a signed, short-lived, single-use token authenticates enrollment.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def enroll(bootstrap_token: str) -> dict:
+def enroll(bootstrap_token: str) -> Enrollment:
 	"""First-boot handshake: exchange a single-use, create-time bootstrap token for this
 	pilot's long-lived credential plus its discovery config — in one call. The bootstrap
 	token (signed by Central, short-lived, single-use) is the only authentication; the
@@ -204,18 +214,15 @@ def enroll(bootstrap_token: str) -> dict:
 		frappe.cache.delete(consumed_key)
 		raise
 
-	return {
-		"auth_token": token,
-		"central_endpoint": central_url(),
-		"jwks_url": jwks_url(),
-		"audience_id": grant["pcid"],
-	}
+	return Enrollment(
+		auth_token=token, central_endpoint=central_url(), jwks_url=jwks_url(), audience_id=grant["pcid"]
+	)
 
 
 # nosemgrep: guest-whitelisted-method -- the pilot credential authenticates the caller.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
-def get_team_identity_token(audience: str) -> dict:
+def get_team_identity_token(audience: str) -> TokenResponse:
 	"""Proves the pilot's team, and the hostnames of its server's sites, to the service at `audience`."""
 	from central.infrastructure.doctype.site.site import get_server_hostnames
 	from central.sso import mint_team_identity_token
@@ -224,4 +231,4 @@ def get_team_identity_token(audience: str) -> dict:
 	team_name = frappe.db.get_value("Team", credential.team, "team_name")
 	hosts = get_server_hostnames(credential.team, credential.server)
 
-	return {"token": mint_team_identity_token(audience, credential.team, team_name, hosts)}
+	return TokenResponse(token=mint_team_identity_token(audience, credential.team, team_name, hosts))

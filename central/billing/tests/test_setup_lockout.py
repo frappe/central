@@ -424,13 +424,15 @@ class TestSetupLockout(BillingTestCase):
 		team = make_billing_team(self.user).name
 		frappe.set_user(self.user)
 		self.addCleanup(frappe.set_user, "Administrator")
-		self.assertEqual(get_setup_wait(team), {"message": None, "seconds": None})
+		self.assertEqual(
+			get_setup_wait(team).model_dump(exclude_unset=True), {"message": None, "seconds": None}
+		)
 		frappe.set_user("Administrator")
 		self.record_failures(times=5, team=team)
 		frappe.set_user(self.user)
 		wait = get_setup_wait(team)
-		self.assertIn("Try again in 10 minutes", wait["message"])
-		self.assertAlmostEqual(wait["seconds"], 10 * MINUTE, delta=MINUTE)
+		self.assertIn("Try again in 10 minutes", wait.message)
+		self.assertAlmostEqual(wait.seconds, 10 * MINUTE, delta=MINUTE)
 		self.assertFalse(frappe.db.exists("Top-up Order", {"team": team}))
 		self.assertEqual(frappe.db.count("Payment Method", {"team": team}), 1)
 

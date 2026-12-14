@@ -8,7 +8,10 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import escape_html, get_email_address
 
 from central.api.models.teams import (
+	AccountDeletion,
+	APIKeyRow,
 	CreateAPIKeyResponse,
+	DeletionRequestResponse,
 	ListAPIKeysResponse,
 	Profile,
 	ReceivedInvitation,
@@ -149,7 +152,7 @@ def my_teams(view_as: str | None = None) -> list[TeamSummary]:
 	for row in _pending_onboarding_steps(owned_teams):
 		teams[row.parent]["onboarding"].append(row.step)
 
-	return list(teams.values())
+	return [TeamSummary(**entry) for entry in teams.values()]
 
 
 def _get_impersonated_team(name: str, is_read_only: bool) -> dict[str, Any]:
@@ -253,7 +256,7 @@ def my_invitations() -> list[ReceivedInvitation]:
 		row["role_name"] = row.role_name or row.role
 		row["invited_by_name"] = row.invited_by_name or row.invited_by
 
-	return rows
+	return [ReceivedInvitation(**row) for row in rows]
 
 
 @frappe.whitelist(methods=["GET"])
@@ -262,12 +265,7 @@ def my_profile() -> Profile:
 	user = frappe.session.user
 	row = frappe.db.get_value("User", user, ["email", "full_name", "user_image"], as_dict=True)
 
-	return {
-		"user": user,
-		"full_name": row.full_name,
-		"user_image": row.user_image,
-		"email": row.email or None,
-	}
+	return Profile(user=user, full_name=row.full_name, user_image=row.user_image, email=row.email or None)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -285,7 +283,7 @@ def update_profile(full_name: str) -> UpdateProfileResponse:
 	# The only target is the session user, so this writes nothing but the caller's own name.
 	doc.save(ignore_permissions=True)
 
-	return {"full_name": doc.full_name}
+	return UpdateProfileResponse(full_name=doc.full_name)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -296,17 +294,19 @@ def set_profile_photo(file_url: str | None = None) -> SetProfilePhotoResponse:
 	doc.user_image = file_url or None
 	doc.save()
 
-	return {"user_image": doc.user_image}
+	return SetProfilePhotoResponse(user_image=doc.user_image)
 
 
 @frappe.whitelist(methods=["GET"])
-def get_account_deletion() -> dict[str, Any]:
+def get_account_deletion() -> AccountDeletion:
 	"""The teams that still stop the signed-in user from deleting their account, and their open request."""
-	return {"teams": get_owned_teams(frappe.session.user), "request": get_open_request(get_email_address())}
+	return AccountDeletion(
+		teams=get_owned_teams(frappe.session.user), request=get_open_request(get_email_address())
+	)
 
 
 @frappe.whitelist(methods=["POST"])
-def delete_account(email: str) -> dict[str, Any]:
+def delete_account(email: str) -> DeletionRequestResponse:
 	"""Start deleting the signed-in user's own account; Frappe emails a link to confirm it.
 	The request is keyed by the user's email, which can differ from the user ID."""
 	user_email = get_email_address()
@@ -317,11 +317,11 @@ def delete_account(email: str) -> dict[str, Any]:
 	frappe.get_doc({"doctype": "Personal Data Deletion Request", "email": user_email}).insert(
 		ignore_permissions=True
 	)
-	return {"request": get_open_request(user_email)}
+	return DeletionRequestResponse(request=get_open_request(user_email))
 
 
 @frappe.whitelist(methods=["POST"])
-def cancel_account_deletion() -> dict[str, Any]:
+def cancel_account_deletion() -> DeletionRequestResponse:
 	"""Hold every open deletion request of the signed-in user, since two requests sent at once can both pass."""
 	user_email = get_email_address()
 	if not get_open_request(user_email):
@@ -333,7 +333,7 @@ def cancel_account_deletion() -> dict[str, Any]:
 		"status",
 		"On Hold",
 	)
-	return {"request": None}
+	return DeletionRequestResponse(request=None)
 
 
 @frappe.whitelist()
@@ -358,11 +358,11 @@ def list_api_keys() -> ListAPIKeysResponse:
 		key.enabled = bool(key.enabled)
 		key.scopes = {row.category: row.access for row in scopes if row.parent == key.name}
 
-	return {
-		"keys": keys,
-		"scopes": {category: list(levels) for category, levels in API_KEY_SCOPES.items()},
-		"expiry_days": list(EXPIRY_DAYS),
-	}
+	return ListAPIKeysResponse(
+		keys=[APIKeyRow(**key) for key in keys],
+		scopes={category: list(levels) for category, levels in API_KEY_SCOPES.items()},
+		expiry_days=list(EXPIRY_DAYS),
+	)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -385,7 +385,7 @@ def create_api_key(
 		}
 	).insert()
 
-	return {"name": key.name, "token": f"{key.api_key}:{secret}"}
+	return CreateAPIKeyResponse(name=key.name, token=f"{key.api_key}:{secret}")
 
 
 @frappe.whitelist(methods=["POST"])

@@ -32,9 +32,9 @@ class TestTrialSignup(TrialOnAMachine):
 	def test_the_signup_page_reads_the_open_trial(self):
 		summary = get_open_trial(self.team.name)
 
-		self.assertEqual(summary["site"], self.site().name)
-		self.assertEqual(summary["state"], "Active")
-		self.assertEqual(summary["product_title"], "Frappe Cloud")
+		self.assertEqual(summary.site, self.site().name)
+		self.assertEqual(summary.state, "Active")
+		self.assertEqual(summary.product_title, "Frappe Cloud")
 
 	def test_a_member_of_another_team_of_the_owner_does_not_see_the_trial_site(self):
 		member = create_user(f"member-{frappe.generate_hash(length=8)}@example.test")
@@ -45,7 +45,7 @@ class TestTrialSignup(TrialOnAMachine):
 		with self.set_user(member):
 			summary = get_open_trial(other.name)
 
-		self.assertEqual(summary["state"], "Active")
+		self.assertEqual(summary.state, "Active")
 		self.assertNotIn("site", summary)
 		self.assertNotIn("address", summary)
 
@@ -53,14 +53,17 @@ class TestTrialSignup(TrialOnAMachine):
 		frappe.db.delete("Site", {"server": self.server.name})
 		frappe.db.set_value("Resource Action", {"server": self.server.name}, "status", "Dispatching")
 
-		self.assertEqual(get_open_trial(self.team.name)["state"], "Setting up")
+		self.assertEqual(get_open_trial(self.team.name).state, "Setting up")
 
 	def test_another_product_installs_on_the_open_trial_site(self):
 		self.pilot.side_effect = [{"apps": [{"name": "frappe"}]}, {"task_id": "task-1", "status": "queued"}]
 
 		result = install_trial_app(self.product.name, self.team.name)
 
-		self.assertEqual(result, {"site": "site.local", "task_id": "task-1", "status": "queued"})
+		self.assertEqual(
+			result.model_dump(exclude_unset=True),
+			{"site": "site.local", "task_id": "task-1", "status": "queued"},
+		)
 		self.pilot.assert_called_with(
 			"POST",
 			self.server.name,
@@ -74,7 +77,10 @@ class TestTrialSignup(TrialOnAMachine):
 
 		result = install_trial_app(self.product.name, self.team.name)
 
-		self.assertEqual(result, {"site": "site.local", "task_id": None, "status": "success"})
+		self.assertEqual(
+			result.model_dump(exclude_unset=True),
+			{"site": "site.local", "task_id": None, "status": "success"},
+		)
 		self.assertEqual(self.pilot.call_count, 1)
 
 	def test_a_renamed_site_installs_under_the_name_its_bench_knows(self):
@@ -85,7 +91,7 @@ class TestTrialSignup(TrialOnAMachine):
 		result = install_trial_app(self.product.name, self.team.name)
 
 		# The bench no longer knows the image name, so the renamed name is tried next.
-		self.assertEqual(result["site"], self.site().rename_target)
+		self.assertEqual(result.site, self.site().rename_target)
 		self.assertIn("/sites/site.local/apps", self.pilot.call_args_list[0].args[3])
 		self.assertIn(f"/sites/{self.site().rename_target}/apps", self.pilot.call_args_list[1].args[3])
 
@@ -106,24 +112,24 @@ class TestTrialSignup(TrialOnAMachine):
 
 		progress = get_trial_app_install("site.local", "task-1", self.product.name, self.team.name)
 
-		self.assertEqual(progress["status"], "queued")
-		self.assertEqual(progress["queue_position"], 2)
+		self.assertEqual(progress.status, "queued")
+		self.assertEqual(progress.queue_position, 2)
 
 	def test_a_site_that_misses_a_poll_reads_as_unreachable(self):
 		self.pilot.side_effect = requests.ConnectionError()
 
 		progress = get_trial_app_install("site.local", "task-1", self.product.name, self.team.name)
 
-		self.assertEqual(progress["status"], "unreachable")
+		self.assertEqual(progress.status, "unreachable")
 
 	def test_a_failed_install_tells_the_customer_and_leaves_the_reason_on_the_site(self):
 		self.pilot.return_value = {"status": "failed", "failure": {"code": "x", "message": "No room left"}}
 
 		progress = get_trial_app_install("site.local", "task-1", self.product.name, self.team.name)
 
-		self.assertEqual(progress["status"], "failed")
+		self.assertEqual(progress.status, "failed")
 		self.assertEqual(
-			progress["error"], "CRM could not be installed on your site. Try again in a few minutes."
+			progress.error, "CRM could not be installed on your site. Try again in a few minutes."
 		)
 		comments = frappe.get_all(
 			"Comment",

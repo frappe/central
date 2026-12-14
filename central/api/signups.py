@@ -2,13 +2,14 @@ import frappe
 from frappe.rate_limiter import rate_limit
 from frappe.utils import get_url
 
+from central.api.models.sites import PressSignupResponse, ProductBranding
 from central.signups.press_signup import PressSignup, open_signup, press_token_auth
 
 
 # nosemgrep: guest-whitelisted-method -- returns public branding only, limited by IP.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @rate_limit(limit=60, seconds=60)
-def get_product(product: str) -> dict | None:
+def get_product(product: str) -> ProductBranding | None:
 	"""The branding the signup pages show for a product. None when it is unknown or disabled."""
 	# A guest reads this before signing in, and it holds nothing but public branding.
 	branding = frappe.db.get_value(
@@ -17,11 +18,13 @@ def get_product(product: str) -> dict | None:
 		["title", "logo", "subtitle", "setup_messages"],
 		as_dict=True,
 	)
-	if branding:
-		branding.setup_messages = [
-			line.strip() for line in (branding.setup_messages or "").splitlines() if line.strip()
-		]
-	return branding
+	if not branding:
+		return None
+
+	branding.setup_messages = [
+		line.strip() for line in (branding.setup_messages or "").splitlines() if line.strip()
+	]
+	return ProductBranding(**branding)
 
 
 # nosemgrep: guest-whitelisted-method -- the shared press token authenticates the caller.
@@ -36,7 +39,7 @@ def create_press_signup(
 	phone: str | None = None,
 	aid: str | None = None,
 	agreed_to_partner_consent: bool = False,
-) -> dict:
+) -> PressSignupResponse:
 	"""Frappe Cloud v1 hands over a signup whose email it verified. Returns `user` and a one-time
 	`login_url` for the browser."""
 	signup = PressSignup(
@@ -49,7 +52,7 @@ def create_press_signup(
 		aid or None,
 		bool(agreed_to_partner_consent),
 	)
-	return signup.complete()
+	return PressSignupResponse(**signup.complete())
 
 
 # nosemgrep: guest-whitelisted-method -- a single-use key that expires in two minutes signs the user in.

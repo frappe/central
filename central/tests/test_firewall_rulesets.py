@@ -85,7 +85,7 @@ class TestFirewallRulesets(IntegrationTestCase):
 			[row.firewall_ruleset for row in frappe.get_doc("Virtual Machine", self.first).firewall_rulesets],
 			[base, web],
 		)
-		self.assertEqual([row["server_count"] for row in list_firewall_rulesets(self.team)], [1, 1])
+		self.assertEqual([row.server_count for row in list_firewall_rulesets(self.team)], [1, 1])
 
 	def test_desk_retry_checks_the_stored_ruleset_not_the_posted_one(self):
 		ruleset = frappe.get_doc("Firewall Ruleset", save_firewall_ruleset(self.team, "Base", RULES))
@@ -173,7 +173,7 @@ class TestFirewallRulesets(IntegrationTestCase):
 		name = save_firewall_ruleset(self.team, "Web", RULES)
 		frappe.set_user(self.viewer)
 
-		self.assertEqual([row["name"] for row in list_firewall_rulesets(self.team)], [name])
+		self.assertEqual([row.name for row in list_firewall_rulesets(self.team)], [name])
 		self.assertEqual(json.loads(frappe.get_doc("Firewall Ruleset", name).rules), RULES)
 		self.assertFalse(frappe.has_permission("Firewall Ruleset", "write", name))
 		for change in (

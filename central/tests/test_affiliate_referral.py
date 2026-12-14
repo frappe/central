@@ -135,7 +135,7 @@ class TestAffiliateProgram(IntegrationTestCase):
 		frappe.set_user(ensure_user("joiner@example.com"))
 
 	def test_disabled_affiliate_cannot_join_or_leave(self):
-		code = set_affiliate_program(True)["affiliate"].code
+		code = set_affiliate_program(True).affiliate.code
 		frappe.set_user("Administrator")
 		frappe.get_doc("Affiliate", {"code": code}).update({"status": "Disabled"}).save()
 		frappe.set_user("joiner@example.com")

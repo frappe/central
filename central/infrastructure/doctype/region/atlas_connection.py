@@ -6,6 +6,7 @@ import ipaddress
 import frappe
 from frappe import _
 
+from central.api.models.infrastructure import ConnectionCheck
 from central.errors import AtlasConnectionError
 from central.iam import user_has_operator_bypass
 
@@ -78,7 +79,7 @@ class AtlasConnectionMixin:
 		return int(value)
 
 	@frappe.whitelist(methods=["POST"])
-	def test_connection(self) -> dict:
+	def test_connection(self) -> ConnectionCheck:
 		"""Check signed regional access and persist an operator-readable result."""
 		from central.integrations.atlas import AtlasClient
 
@@ -93,15 +94,15 @@ class AtlasConnectionMixin:
 		try:
 			AtlasClient.for_operator(self).check_connection()
 		except AtlasConnectionError as error:
-			result = {"reachable": False, "error": str(error)}
+			result = ConnectionCheck(reachable=False, error=str(error))
 		else:
-			result = {"reachable": True, "error": None}
+			result = ConnectionCheck(reachable=True, error=None)
 
 		self.db_set(
 			{
-				"reachable": int(result["reachable"]),
+				"reachable": int(result.reachable),
 				"connection_checked_at": frappe.utils.now_datetime(),
-				"connection_error": result["error"],
+				"connection_error": result.error,
 			}
 		)
 

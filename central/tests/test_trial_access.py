@@ -105,17 +105,17 @@ class TestTrialServerAccess(TrialOnAMachine):
 
 	def test_the_console_hides_server_access_on_a_trial_server(self):
 		with self.set_user(self.member):
-			servers = registry(self.team.name)["servers"]
+			servers = registry(self.team.name).servers
 
-		self.assertTrue(servers[0]["is_access_locked"])
+		self.assertTrue(servers[0].is_access_locked)
 
 	def test_pilot_reads_whether_its_server_is_locked(self):
 		token = self.enroll()
 
 		with patch("frappe.get_request_header", return_value=token):
-			self.assertTrue(pilot.get_server_access()["is_locked"])
+			self.assertTrue(pilot.get_server_access().is_locked)
 			self.site().db_set("trial_state", "Converted")
-			self.assertFalse(pilot.get_server_access()["is_locked"])
+			self.assertFalse(pilot.get_server_access().is_locked)
 
 	def test_an_open_trial_refuses_llm_and_buckets(self):
 		team = self.team.name

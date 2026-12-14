@@ -54,14 +54,14 @@ class TestAccountDeletion(IntegrationTestCase):
 
 	def failed_checks(self) -> dict[str, int]:
 		frappe.set_user(self.user)
-		(team,) = get_account_deletion()["teams"]
-		return {check["key"]: check["count"] for check in team["checks"] if not check["passed"]}
+		(team,) = get_account_deletion().teams
+		return {check.key: check.count for check in team.checks if not check.passed}
 
 	def request_deletion(self) -> frappe.Document:
 		frappe.set_user(self.user)
-		open_request = delete_account(self.user)["request"]
-		self.assertIsNotNone(open_request["delete_after"])
-		name = open_request["name"]
+		open_request = delete_account(self.user).request
+		self.assertIsNotNone(open_request.delete_after)
+		name = open_request.name
 		frappe.set_user("Administrator")
 		request = frappe.get_doc("Personal Data Deletion Request", name)
 		request.db_set("status", "Pending Approval")  # what the email link does
@@ -87,7 +87,7 @@ class TestAccountDeletion(IntegrationTestCase):
 		for typed in ("", self.teammate):
 			with self.assertRaises(frappe.ValidationError):
 				delete_account(typed)
-		self.assertIsNone(get_account_deletion()["request"])
+		self.assertIsNone(get_account_deletion().request)
 
 	def test_a_confirmed_request_deletes_the_account_and_keeps_other_teams(self):
 		third_team = self.make_team("Leaving Third", self.other_owner)
@@ -129,7 +129,7 @@ class TestAccountDeletion(IntegrationTestCase):
 
 		cancel_account_deletion()
 
-		self.assertIsNone(get_account_deletion()["request"])
+		self.assertIsNone(get_account_deletion().request)
 		for name in (request.name, second.name):
 			self.assertEqual(frappe.db.get_value("Personal Data Deletion Request", name, "status"), "On Hold")
 		with self.assertRaises(frappe.ValidationError):
@@ -146,8 +146,8 @@ class TestAccountDeletion(IntegrationTestCase):
 			frappe.set_user(user.name)
 			with self.assertRaises(frappe.ValidationError):
 				delete_account(user.name)
-			name = delete_account(user.email)["request"]["name"]
-			self.assertEqual(get_account_deletion()["request"]["name"], name)
+			name = delete_account(user.email).request.name
+			self.assertEqual(get_account_deletion().request.name, name)
 
 			frappe.set_user("Administrator")
 			request = frappe.get_doc("Personal Data Deletion Request", name)
@@ -164,7 +164,7 @@ class TestAccountDeletion(IntegrationTestCase):
 		failing = self.request_deletion()
 		second_user = create_user("leaving.second@example.test")
 		frappe.set_user(second_user)
-		second = delete_account(second_user)["request"]["name"]
+		second = delete_account(second_user).request.name
 		frappe.set_user("Administrator")
 		frappe.db.set_value("Personal Data Deletion Request", second, "status", "Pending Approval")
 		for name in (failing.name, second):

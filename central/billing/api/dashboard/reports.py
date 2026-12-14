@@ -23,6 +23,7 @@ import io
 import frappe
 from frappe import _
 
+from central.api.models.billing import RefundRow, SpendHistory, Statement, TaxSummary
 from central.billing.api.dashboard._shared import _resolve_team, _team_currency
 from central.billing.doctype.invoice.invoice import is_issued, is_owed, owed_filters
 
@@ -30,7 +31,7 @@ MAX_MONTHS = 36
 
 
 @frappe.whitelist()
-def get_spend_history(team: str | None = None, months: int = 12) -> dict:
+def get_spend_history(team: str | None = None, months: int = 12) -> SpendHistory:
 	"""Month-by-month spend, and where it went by product family and region."""
 	team = _resolve_team(team)
 	months = max(1, min(int(months or 12), MAX_MONTHS))
@@ -50,19 +51,21 @@ def get_spend_history(team: str | None = None, months: int = 12) -> dict:
 	)
 
 	lines = _line_items(team, start)
-	return {
-		"currency": currency,
-		"from_date": str(start),
-		"months": _by_month(invoices, months, currency),
-		"by_product": _grouped(lines, "family"),
-		"by_region": _grouped(lines, "region"),
-		"total": frappe.utils.flt(sum(frappe.utils.flt(i.total) for i in invoices), 2),
-		"invoice_count": len(invoices),
-	}
+	return SpendHistory(
+		currency=currency,
+		from_date=str(start),
+		months=_by_month(invoices, months, currency),
+		by_product=_grouped(lines, "family"),
+		by_region=_grouped(lines, "region"),
+		total=frappe.utils.flt(sum(frappe.utils.flt(i.total) for i in invoices), 2),
+		invoice_count=len(invoices),
+	)
 
 
 @frappe.whitelist()
-def get_statement(team: str | None = None, from_date: str | None = None, to_date: str | None = None) -> dict:
+def get_statement(
+	team: str | None = None, from_date: str | None = None, to_date: str | None = None
+) -> Statement:
 	"""Opening balance, what was charged, what was paid, what credits absorbed, and
 	the balance left — the shape an accountant expects to be handed."""
 	team = _resolve_team(team)
@@ -96,18 +99,18 @@ def get_statement(team: str | None = None, from_date: str | None = None, to_date
 	charged = sum(frappe.utils.flt(i.total) for i in invoices)
 	paid = sum(frappe.utils.flt(i.amount_paid) for i in invoices)
 	credited = sum(frappe.utils.flt(i.credit_applied) for i in invoices)
-	return {
-		"currency": currency,
-		"from_date": str(from_date),
-		"to_date": str(to_date),
+	return Statement(
+		currency=currency,
+		from_date=str(from_date),
+		to_date=str(to_date),
 		# The opening figure is what was still owed before this window began, so a
 		# statement that starts mid-life does not read as though the team appeared
 		# from nowhere with a clean slate.
-		"opening_outstanding": _outstanding_before(team, from_date),
-		"charged": frappe.utils.flt(charged, 2),
-		"settled_by_credits": frappe.utils.flt(credited, 2),
-		"settled_by_payment": frappe.utils.flt(paid, 2),
-		"closing_outstanding": frappe.utils.flt(
+		opening_outstanding=_outstanding_before(team, from_date),
+		charged=frappe.utils.flt(charged, 2),
+		settled_by_credits=frappe.utils.flt(credited, 2),
+		settled_by_payment=frappe.utils.flt(paid, 2),
+		closing_outstanding=frappe.utils.flt(
 			sum(
 				frappe.utils.flt(i.expected_collection) - frappe.utils.flt(i.amount_paid)
 				for i in invoices
@@ -115,7 +118,7 @@ def get_statement(team: str | None = None, from_date: str | None = None, to_date
 			),
 			2,
 		),
-		"rows": [
+		rows=[
 			{
 				"invoice": i.name,
 				"period_start": str(i.period_start),
@@ -130,13 +133,13 @@ def get_statement(team: str | None = None, from_date: str | None = None, to_date
 			}
 			for i in invoices
 		],
-	}
+	)
 
 
 @frappe.whitelist()
 def get_tax_summary(
 	team: str | None = None, from_date: str | None = None, to_date: str | None = None
-) -> dict:
+) -> TaxSummary:
 	"""Tax charged and withheld per period, grouped by the mechanic that applied.
 
 	A working paper, not a filing: the statutory invoice lives in ERPNext (ADR 0019),
@@ -183,23 +186,23 @@ def get_tax_summary(
 		bucket["tax"] += frappe.utils.flt(inv.output_tax_amount)
 		bucket["invoices"] += 1
 
-	return {
-		"currency": currency,
-		"from_date": str(from_date),
-		"to_date": str(to_date),
-		"by_type": [
+	return TaxSummary(
+		currency=currency,
+		from_date=str(from_date),
+		to_date=str(to_date),
+		by_type=[
 			{**b, "taxable": frappe.utils.flt(b["taxable"], 2), "tax": frappe.utils.flt(b["tax"], 2)}
 			for b in by_type.values()
 		],
-		"total_tax": frappe.utils.flt(sum(frappe.utils.flt(i.output_tax_amount) for i in invoices), 2),
-		"total_withheld": frappe.utils.flt(sum(frappe.utils.flt(i.tds_amount) for i in invoices), 2),
+		total_tax=frappe.utils.flt(sum(frappe.utils.flt(i.output_tax_amount) for i in invoices), 2),
+		total_withheld=frappe.utils.flt(sum(frappe.utils.flt(i.tds_amount) for i in invoices), 2),
 		# Named so nobody mistakes this page for the filing document.
-		"is_working_paper": True,
-	}
+		is_working_paper=True,
+	)
 
 
 @frappe.whitelist()
-def list_refunds(team: str | None = None, limit: int = 50) -> list[dict]:
+def list_refunds(team: str | None = None, limit: int = 50) -> list[RefundRow]:
 	"""Refunds raised on this team's payments.
 
 	`gateway_reference` is the provider's own refund id — enough to quote back to
@@ -208,18 +211,18 @@ def list_refunds(team: str | None = None, limit: int = 50) -> list[dict]:
 	"""
 	team = _resolve_team(team)
 	return [
-		{
-			"name": r.name,
-			"invoice": r.invoice,
-			"amount": frappe.utils.flt(r.amount),
-			"currency": r.currency,
-			"destination": r.destination,
-			"status": r.status,
-			"reason": r.reason,
-			"gateway_reference": r.gateway_refund_id,
-			"created_at": str(r.created_at or r.creation),
-			"completed_at": str(r.completed_at) if r.completed_at else None,
-		}
+		RefundRow(
+			name=r.name,
+			invoice=r.invoice,
+			amount=frappe.utils.flt(r.amount),
+			currency=r.currency,
+			destination=r.destination,
+			status=r.status,
+			reason=r.reason,
+			gateway_reference=r.gateway_refund_id,
+			created_at=str(r.created_at or r.creation),
+			completed_at=str(r.completed_at) if r.completed_at else None,
+		)
 		for r in frappe.get_all(
 			"Refund",
 			filters={"team": team},
@@ -245,7 +248,7 @@ def list_refunds(team: str | None = None, limit: int = 50) -> list[dict]:
 @frappe.whitelist()
 def export_csv(
 	report: str, team: str | None = None, from_date: str | None = None, to_date: str | None = None
-):
+) -> None:
 	"""Download one report as CSV. Sets the response directly — Frappe streams it."""
 	team = _resolve_team(team)
 	builders = {

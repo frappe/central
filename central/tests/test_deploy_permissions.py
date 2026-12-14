@@ -62,7 +62,7 @@ class TestDeployPermissions(IntegrationTestCase):
 	def test_a_viewer_reads_the_teams_deploys(self):
 		frappe.set_user(self.viewer)
 		self.assertEqual(self.list_deploys(self.my_app), [self.my_request])
-		self.assertEqual(api.get_deploy_request(self.my_request)["status"], "Queued")
+		self.assertEqual(api.get_deploy_request(self.my_request).status, "Queued")
 		self.assertIn(self.my_app, frappe.get_list("Deploy App", pluck="name"))
 
 	def test_another_teams_deploys_are_hidden(self):
@@ -74,7 +74,7 @@ class TestDeployPermissions(IntegrationTestCase):
 
 	def test_a_viewer_lists_the_teams_apps_but_cannot_disable_them(self):
 		frappe.set_user(self.viewer)
-		self.assertEqual([app["name"] for app in api.get_apps(self.my_team)], [self.my_app])
+		self.assertEqual([app.name for app in api.get_apps(self.my_team)], [self.my_app])
 		self.assertEqual(api.get_apps(self.their_team), [])
 		with self.assertRaises(frappe.PermissionError):
 			api.disable_app(self.my_app)

@@ -50,6 +50,12 @@ class IntegrationTestDeployRequestAPI(IntegrationTestCase):
 		with patch("central.deploy.api.frappe.get_all", side_effect=get_tasks):
 			deploy = api.get_deploy_request(self.request.name)
 		self.assertEqual(
-			(deploy["status"], deploy["error"], deploy["tasks"], deploy["build_log"], deploy["release_log"]),
+			(
+				deploy.status,
+				deploy.error,
+				[task.model_dump(exclude_unset=True) for task in deploy.tasks],
+				deploy.build_log,
+				deploy.release_log,
+			),
 			("Failed", "DeployBuildError: The build failed.", tasks, "npm ERR\n", ""),
 		)

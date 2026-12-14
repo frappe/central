@@ -115,8 +115,8 @@ class TestConfiguratorAuthorsCard(IntegrationTestCase):
 		doc.save(ignore_permissions=True)
 
 		result = doc.apply_component_card()
-		self.assertEqual(len(result["applied"]), 3)
-		self.assertEqual(result["incomplete"], {})  # every currency complete
+		self.assertEqual(len(result.applied), 3)
+		self.assertEqual(result.incomplete, {})  # every currency complete
 		self.assertEqual(resolve_component_rate("Compute", CUR), 100)
 
 	def test_apply_component_card_surfaces_incomplete_currency(self):
@@ -127,14 +127,14 @@ class TestConfiguratorAuthorsCard(IntegrationTestCase):
 		doc.save(ignore_permissions=True)
 
 		result = doc.apply_component_card()
-		self.assertEqual(result["incomplete"], {CUR: ["Disk"]})
+		self.assertEqual(result.incomplete, {CUR: ["Disk"]})
 
 	def test_seed_component_rows_captures_every_shipped_currency(self):
 		doc = _configurator("cc-seed")
 		with patch("central.billing.gateways.registry.supported_currencies", return_value=["INR", "USD"]):
 			out = doc.seed_component_rows()
 		# 3 primitives × 2 currencies, none pre-existing.
-		self.assertEqual(out["added"], 6)
+		self.assertEqual(out.added, 6)
 		pairs = {(r.resource_type, r.currency) for r in doc.component_rates}
 		self.assertIn(("Disk", "USD"), pairs)
 		self.assertIn(("Compute", "INR"), pairs)
@@ -144,7 +144,7 @@ class TestConfiguratorAuthorsCard(IntegrationTestCase):
 		with patch("central.billing.gateways.registry.supported_currencies", return_value=["INR"]):
 			doc.seed_component_rows()
 			second = doc.seed_component_rows()
-		self.assertEqual(second["added"], 0)  # already seeded, nothing added
+		self.assertEqual(second.added, 0)  # already seeded, nothing added
 		self.assertEqual(len(doc.component_rates), 3)
 
 

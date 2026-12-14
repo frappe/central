@@ -492,21 +492,21 @@ class TestServiceAPI(IntegrationTestCase):
 
 	def test_list_service_plans_priced_for_team_currency(self):
 		out = self.list_service_plans(cluster="mumbai")
-		self.assertEqual(out["currency"], "INR")
-		self.assertIn(self.plan, [p["plan"] for p in out["plans"]])
+		self.assertEqual(out.currency, "INR")
+		self.assertIn(self.plan, [p.plan for p in out.plans])
 
 	def test_subscribe_then_get_and_report(self):
 		sub = self.subscribe_service(self.plan, cluster="mumbai")
-		subject = sub["service_subject"]
+		subject = sub.service_subject
 
-		services = self.get_service_subscription()["services"]
-		self.assertIn(subject, [s["service_subject"] for s in services])
+		services = self.get_service_subscription().services
+		self.assertIn(subject, [s.service_subject for s in services])
 
 		# The consumer service names only the service it is + the quantity; Central
 		# derives the subject, period and idempotency key from the credential.
 		res = self.report_usage(service="PDF API", quantity=500, cluster="mumbai")
-		self.assertTrue(res["recorded"])
-		self.assertEqual(res["service_subject"], subject)
+		self.assertTrue(res.recorded)
+		self.assertEqual(res.service_subject, subject)
 		self.assertEqual(
 			frappe.utils.flt(frappe.db.get_value("Usage Rollup", {"resource_id": subject}, "quantity")),
 			500,
@@ -523,7 +523,7 @@ class TestServiceAPI(IntegrationTestCase):
 		"""A correction moves the billed total to a new row; the refusal follows it."""
 		from central.billing.revenue.rollup_updates import override_terms
 
-		subject = self.subscribe_service(plan=self.plan, cluster="mumbai")["service_subject"]
+		subject = self.subscribe_service(plan=self.plan, cluster="mumbai").service_subject
 		self.report_usage(service="PDF API", quantity=500, cluster="mumbai")
 		original = frappe.db.get_value("Usage Rollup", {"resource_id": subject}, "name")
 		head = override_terms(original, rate=1.0, reason="test")
@@ -541,12 +541,12 @@ class TestServiceAPI(IntegrationTestCase):
 	def test_global_service_reports_from_any_cluster(self):
 		# A globally-priced service is subscribed once with no cluster; a caller on any
 		# cluster (or none) reports to that one team-wide subject.
-		globally = self.subscribe_service(self.plan, cluster=None)["service_subject"]
+		globally = self.subscribe_service(self.plan, cluster=None).service_subject
 
 		from_mumbai = self.report_usage(service="PDF API", quantity=30, cluster="mumbai")
 		from_nowhere = self.report_usage(service="PDF API", quantity=70)  # authoritative replace
-		self.assertEqual(from_mumbai["service_subject"], globally)
-		self.assertEqual(from_nowhere["service_subject"], globally)
+		self.assertEqual(from_mumbai.service_subject, globally)
+		self.assertEqual(from_nowhere.service_subject, globally)
 		self.assertEqual(
 			frappe.utils.flt(frappe.db.get_value("Usage Rollup", {"resource_id": globally}, "quantity")),
 			70,
@@ -563,8 +563,8 @@ class TestServiceAPI(IntegrationTestCase):
 		)
 		res_sub = self.subscribe_service(live, cluster=None)  # global Live service
 		res = self.report_usage(service="PDF Live", quantity=300)
-		subject = res_sub["service_subject"]
-		self.assertTrue(res["recorded"])
+		subject = res_sub.service_subject
+		self.assertTrue(res.recorded)
 
 		row = frappe.db.get_value(
 			"Usage Rollup", {"resource_id": subject}, ["team", "cluster", "currency"], as_dict=True
@@ -587,7 +587,7 @@ class TestServiceAPI(IntegrationTestCase):
 		live = _make_metered_family(
 			"SM Live Family", "PDF Live", "SM PDF Live Plan", pricing_mode="Live", rate=2.0
 		)
-		subject = self.subscribe_service(live, cluster=None)["service_subject"]
+		subject = self.subscribe_service(live, cluster=None).service_subject
 		self.report_usage(service="PDF Live", quantity=300)
 		start = frappe.utils.get_first_day(frappe.utils.nowdate())
 		end = frappe.utils.get_last_day(frappe.utils.nowdate())
@@ -695,11 +695,11 @@ class TestAdminServices(IntegrationTestCase):
 	def test_get_team_services_lists_footprint_and_catalog(self):
 		self.admin.subscribe_team_service(self.TEAM, self.plan, cluster="mumbai")
 		out = self.admin.get_team_services(self.TEAM, cluster="mumbai")
-		self.assertEqual(out["currency"], "INR")
-		self.assertIn(self.plan, [s["plan"] for s in out["services"]])
-		self.assertIn(self.plan, [p["plan"] for p in out["available_plans"]])
+		self.assertEqual(out.currency, "INR")
+		self.assertIn(self.plan, [s.plan for s in out.services])
+		self.assertIn(self.plan, [p.plan for p in out.available_plans])
 
 	def test_subscribe_team_service_provisions_subject(self):
 		res = self.admin.subscribe_team_service(self.TEAM, self.plan, cluster="mumbai")
-		self.assertTrue(res["service_subject"].startswith("svc-"))
-		self.assertEqual(frappe.db.get_value("Subscription", res["subscription"], "team"), self.TEAM)
+		self.assertTrue(res.service_subject.startswith("svc-"))
+		self.assertEqual(frappe.db.get_value("Subscription", res.subscription, "team"), self.TEAM)

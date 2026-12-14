@@ -36,11 +36,11 @@ class TestInvitationJoin(IntegrationTestCase):
 		frappe.set_user("Guest")
 		summary = get_invitation(self.invitation.token)
 
-		self.assertEqual(summary["team_name"], "Joining Team")
-		self.assertEqual(summary["email"], self.email)
-		self.assertEqual(summary["role"], "Developer")
-		self.assertEqual(summary["status"], "Pending")
-		self.assertFalse(summary["has_account"])
+		self.assertEqual(summary.team_name, "Joining Team")
+		self.assertEqual(summary.email, self.email)
+		self.assertEqual(summary.role, "Developer")
+		self.assertEqual(summary.status, "Pending")
+		self.assertFalse(summary.has_account)
 		self.assertNotIn("token", summary)
 
 	def test_unknown_token_is_refused(self):
@@ -56,7 +56,7 @@ class TestInvitationJoin(IntegrationTestCase):
 			result = sign_up_with_invitation(self.invitation.token, "New Invitee")
 
 		self.assertEqual(frappe.session.user, self.email)
-		self.assertEqual(result["team"], self.team.name)
+		self.assertEqual(result.team, self.team.name)
 		self.assertEqual(get_user_team_names(self.email), [self.team.name])
 		self.assertTrue(can(self.email, self.team.name, "server:create"))
 		self.assertEqual(frappe.db.get_value("Team Invitation", self.invitation.name, "status"), "Accepted")
@@ -97,7 +97,7 @@ class TestInvitationJoin(IntegrationTestCase):
 		revoked.revoke()
 
 		frappe.set_user("Guest")
-		self.assertEqual(get_invitation(self.invitation.token)["status"], "Expired")
+		self.assertEqual(get_invitation(self.invitation.token).status, "Expired")
 		for token in (self.invitation.token, revoked.token):
 			with patch("frappe.local.login_manager", create=True):
 				with self.assertRaises(frappe.ValidationError):
@@ -150,7 +150,7 @@ class TestInvitationJoin(IntegrationTestCase):
 		name, token = self._invite_with_emailed_token()
 
 		frappe.set_user("Guest")
-		self.assertEqual(get_invitation(token)["name"], name)
+		self.assertEqual(get_invitation(token).name, name)
 
 	def test_a_resend_leaves_no_join_token_in_the_version_log(self):
 		name, first = self._invite_with_emailed_token()
@@ -168,7 +168,7 @@ class TestInvitationJoin(IntegrationTestCase):
 		for token in (first, second):
 			self.assertNotIn(token, versions)
 		frappe.set_user("Guest")
-		self.assertEqual(get_invitation(second)["name"], name)
+		self.assertEqual(get_invitation(second).name, name)
 		with self.assertRaises(frappe.DoesNotExistError):
 			get_invitation(first)
 
@@ -182,7 +182,7 @@ class TestInvitationJoin(IntegrationTestCase):
 		execute()
 
 		frappe.set_user("Guest")
-		self.assertEqual(get_invitation(plain)["name"], self.invitation.name)
+		self.assertEqual(get_invitation(plain).name, self.invitation.name)
 
 	def _invite_with_emailed_token(self) -> tuple[str, str]:
 		frappe.set_user(self.owner)

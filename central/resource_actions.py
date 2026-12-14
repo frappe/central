@@ -94,7 +94,7 @@ def submit_request(
 	subdomain: str | None = None,
 	snapshot: str | None = None,
 	site: SiteCreation | None = None,
-) -> dict:
+) -> ActionStatus:
 	"""Authorize and persist intent before any remote mutation.
 
 	Server and site requests use the same queued action. A restore passes `snapshot`;
@@ -389,9 +389,9 @@ def _get_user_data(
 
 	answers: AppAnswers = server_input.app_inputs
 	lines = [
-		f"{item['name'].upper()}={shlex.quote(answers[item['name']].strip())}"
-		for item in requirements["inputs"]
-		if answers.get(item["name"], "").strip()
+		f"{item.name.upper()}={shlex.quote(answers[item.name].strip())}"
+		for item in requirements.inputs
+		if answers.get(item.name, "").strip()
 	]
 	if subdomain:
 		lines.append(f"SITE_DOMAIN={shlex.quote(f'{subdomain}.{Region.get_zone(server_input.region)}')}")
@@ -424,7 +424,7 @@ def _validate_user_data(server_input: CreateServerInput, requirements: AppRequir
 	if server_input.user_data:
 		frappe.throw(_("An app server sets its own user data."))
 
-	declared: dict[str, AppInput] = {item["name"]: item for item in requirements["inputs"]}
+	declared: dict[str, AppInput] = {item.name: item for item in requirements.inputs}
 	if unknown := set(server_input.app_inputs) - set(declared):
 		frappe.throw(_("This app has no setting {0}.").format(", ".join(sorted(unknown))))
 
@@ -432,8 +432,8 @@ def _validate_user_data(server_input: CreateServerInput, requirements: AppRequir
 		value = server_input.app_inputs.get(name, "").strip()
 		if value:
 			validate_app_answer(name, item, value)
-		elif item.get("required"):
-			frappe.throw(_("{0} is required.").format(item.get("label", name)))
+		elif item.required:
+			frappe.throw(_("{0} is required.").format(item.label or name))
 
 
 def _validate_minimum_size(minimum: dict[str, int], shape: dict[str, int]) -> None:

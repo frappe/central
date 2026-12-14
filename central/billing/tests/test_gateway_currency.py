@@ -183,7 +183,7 @@ class TestRazorpayIsAnInrRail(GatewayCurrencyTestCase):
 					call(gateway)
 		get_adapter.assert_not_called()
 
-		offered = [option["adapter_key"] for option in inspect.unwrap(billing_api.get_payment_gateways)()]
+		offered = [option.adapter_key for option in inspect.unwrap(billing_api.get_payment_gateways)()]
 		self.assertEqual(offered, ["Stripe"])
 		make_paypal_gateway([("USD", 0)], paypal_settlement_mode="Via Razorpay")
 		self.assertEqual(_top_up_gateway("USD", None, "paypal", None), ("Razorpay", True))

@@ -119,16 +119,16 @@ class TestInvoiceKeepsItsState(TaxLabelTestCase):
 		name = self._recorded("Maharashtra")
 		self._move_to("Karnataka")
 		self.assertEqual(tax.TaxNames(TEAM).label(frappe.get_doc("Invoice", name)), "CGST 9% + SGST 9%")
-		self.assertEqual(invoice_api.get_invoice(name)["tax_label"], "CGST 9% + SGST 9%")
+		self.assertEqual(invoice_api.get_invoice(name).tax_label, "CGST 9% + SGST 9%")
 
 	def test_an_invoice_issued_without_a_state_stays_igst(self):
 		name = self._recorded(None)
-		row = next(r for r in invoice_api.list_invoices(TEAM) if r["name"] == name)
-		self.assertEqual(row["tax_note"], "incl. IGST 18%")
+		row = next(r for r in invoice_api.list_invoices(TEAM) if r.name == name)
+		self.assertEqual(row.tax_note, "incl. IGST 18%")
 
 	def test_the_next_payment_follows_the_recorded_state(self):
 		self._recorded("Karnataka")
-		self.assertEqual(outlook.get_next_payment(TEAM)["tax_note"], "incl. IGST 18%")
+		self.assertEqual(outlook.get_next_payment(TEAM).tax_note, "incl. IGST 18%")
 
 	def test_the_team_tax_today_follows_the_team_state(self):
 		self._recorded("Karnataka")
@@ -141,52 +141,52 @@ class TestApisExposeTheLabel(TaxLabelTestCase):
 		igst = invoice_api.get_invoice(_invoice(TEAM))
 		sez = invoice_api.get_invoice(_invoice(TEAM, sez=True, period_start="2026-09-01"))
 
-		self.assertEqual(igst["tax_label"], "IGST 18%")
-		self.assertIsNone(igst["tax_reason"])
-		self.assertEqual(sez["tax_label"], "No GST (SEZ)")
-		self.assertIn("Special Economic Zone", sez["tax_reason"])
+		self.assertEqual(igst.tax_label, "IGST 18%")
+		self.assertIsNone(igst.tax_reason)
+		self.assertEqual(sez.tax_label, "No GST (SEZ)")
+		self.assertIn("Special Economic Zone", sez.tax_reason)
 
 	def test_the_invoice_list_says_what_each_total_includes(self):
 		name = _invoice(TEAM)
-		row = next(r for r in invoice_api.list_invoices(TEAM) if r["name"] == name)
-		self.assertEqual(row["tax_note"], "incl. CGST 9% + SGST 9%")
+		row = next(r for r in invoice_api.list_invoices(TEAM) if r.name == name)
+		self.assertEqual(row.tax_note, "incl. CGST 9% + SGST 9%")
 
 	def test_the_next_payment_says_what_it_includes(self):
 		self._move_to("Karnataka")
 		_invoice(TEAM)
-		self.assertEqual(outlook.get_next_payment(TEAM)["tax_note"], "incl. IGST 18%")
+		self.assertEqual(outlook.get_next_payment(TEAM).tax_note, "incl. IGST 18%")
 
 	def test_the_wallet_history_names_the_gst_of_a_top_up(self):
 		with patch("central.billing.ingester.advance.enqueue_sync"):
 			credits.purchase(TEAM, 1180, "INR", gateway_payment_id="pay_tax_labels", gateway="razorpay")
 		self._move_to("Karnataka")
 		rows = invoice_api.credit_ledger(TEAM)
-		self.assertEqual(rows[0]["tax_label"], "IGST 18%")
-		self.assertEqual(rows[0]["tax_amount"], 180)
+		self.assertEqual(rows[0].tax_label, "IGST 18%")
+		self.assertEqual(rows[0].tax_amount, 180)
 
 	def test_a_top_up_keeps_its_gst_after_the_team_turns_sez(self):
 		with patch("central.billing.ingester.advance.enqueue_sync"):
 			credits.purchase(TEAM, 1180, "INR", gateway_payment_id="pay_tax_labels_sez", gateway="razorpay")
 		_set_gst(TEAM, zero_rated=1, zero_rating_reason="SEZ")
-		self.assertEqual(invoice_api.credit_ledger(TEAM)[0]["tax_label"], "CGST 9% + SGST 9%")
+		self.assertEqual(invoice_api.credit_ledger(TEAM)[0].tax_label, "CGST 9% + SGST 9%")
 
 	def test_a_top_up_names_the_rate_it_was_paid_at(self):
 		with patch("central.billing.ingester.advance.enqueue_sync"):
 			credits.purchase(TEAM, 1180, "INR", gateway_payment_id="pay_tax_labels_rate", gateway="razorpay")
 		_set_gst(TEAM, output_tax_rate=12)
-		self.assertEqual(invoice_api.credit_ledger(TEAM)[0]["tax_label"], "CGST 9% + SGST 9%")
+		self.assertEqual(invoice_api.credit_ledger(TEAM)[0].tax_label, "CGST 9% + SGST 9%")
 
 	def test_credit_without_gst_names_no_tax(self):
 		credits.grant_promotional_credits(TEAM, 500, "INR")
-		self.assertIsNone(invoice_api.credit_ledger(TEAM)[0]["tax_label"])
+		self.assertIsNone(invoice_api.credit_ledger(TEAM)[0].tax_label)
 
 	def test_returned_credit_with_gst_names_no_rate(self):
 		credits.return_credit(
 			TEAM, 1000, "INR", "Invoice", "INV-RETURNED", "Returned", paid_in=True, tax_amount=90
 		)
 		row = invoice_api.credit_ledger(TEAM)[0]
-		self.assertEqual(row["tax_amount"], 90)
-		self.assertIsNone(row["tax_label"])
+		self.assertEqual(row.tax_amount, 90)
+		self.assertIsNone(row.tax_label)
 
 
 class TestForecastIsNamedByItsBill(TaxLabelTestCase):
@@ -207,27 +207,27 @@ class TestForecastIsNamedByItsBill(TaxLabelTestCase):
 
 	def test_a_forecast_with_no_gst_charged_names_none(self):
 		forecast = self._forecast()
-		self.assertIsNone(forecast["tax_note"])
-		self.assertEqual(forecast["limit_tax_note"], "incl. CGST 9% + SGST 9%")
+		self.assertIsNone(forecast.tax_note)
+		self.assertEqual(forecast.limit_tax_note, "incl. CGST 9% + SGST 9%")
 
 	def test_an_sez_forecast_is_named_no_gst(self):
-		self.assertEqual(self._forecast(zero_rating_reason="SEZ")["tax_label"], "No GST (SEZ)")
+		self.assertEqual(self._forecast(zero_rating_reason="SEZ").tax_label, "No GST (SEZ)")
 
 	def test_a_forecast_with_no_projected_bill_names_none(self):
 		projection = {"invoice": None, "currency": "INR"}
 		with patch("central.billing.projection.engine.project", return_value=projection):
 			forecast = invoice_api.get_forecast(TEAM)
 
-		self.assertIsNone(forecast["tax_label"])
-		self.assertIsNone(forecast["tax_note"])
-		self.assertEqual(forecast["limit_tax_note"], "incl. CGST 9% + SGST 9%")
+		self.assertIsNone(forecast.tax_label)
+		self.assertIsNone(forecast.tax_note)
+		self.assertEqual(forecast.limit_tax_note, "incl. CGST 9% + SGST 9%")
 
 
 class TestProjectedNextPaymentIsNamedByItsBill(TaxLabelTestCase):
 	def _note(self, invoice):
 		projection = {"invoice": invoice, "currency": "INR"}
 		with patch("central.billing.projection.engine.project", return_value=projection):
-			return outlook.get_next_payment(TEAM)["tax_note"]
+			return outlook.get_next_payment(TEAM).tax_note
 
 	def _block(self, tax_amount):
 		return {
@@ -253,10 +253,10 @@ class TestSpendLimitIsBeforeTax(TaxLabelTestCase):
 
 		with self.freeze_time("2026-11-13 10:00:00"):
 			_invoice(TEAM)
-			october = next(m for m in reports.get_spend_history(TEAM)["months"] if m["month"] == "2026-10")
+			october = next(m for m in reports.get_spend_history(TEAM).months if m.month == "2026-10")
 
-		self.assertEqual(october["subtotal"], 10000)
-		self.assertEqual(october["total"], 11800)
+		self.assertEqual(october.subtotal, 10000)
+		self.assertEqual(october.total, 11800)
 
 
 class TestShortfallCountsTopUpGst(TaxLabelTestCase):

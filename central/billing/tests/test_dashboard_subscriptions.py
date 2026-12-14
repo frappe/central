@@ -45,7 +45,7 @@ class TestDashboardSubscriptions(IntegrationTestCase):
 			frappe.delete_doc("Subscription", name, force=True)
 
 	def _row(self, rows, sub_name):
-		return next(r for r in rows if r["name"] == sub_name)
+		return next(r for r in rows if r.name == sub_name)
 
 	def test_composed_row_shows_locked_rate_and_spec_title(self):
 		# create_subscription (not provision) skips headroom — no trust tier needed here.
@@ -61,10 +61,10 @@ class TestDashboardSubscriptions(IntegrationTestCase):
 		row = self._row(list_subscriptions(TEAM), sub.name)
 
 		# Price is the open segment's locked rate, not a missing Plan rate.
-		self.assertEqual(row["monthly_rate"], CONFIG_TOTAL)
-		self.assertEqual(row["currency"], "INR")
+		self.assertEqual(row.monthly_rate, CONFIG_TOTAL)
+		self.assertEqual(row.currency, "INR")
 		# Title carries the profile + the resource shape, not just the region.
-		self.assertEqual(row["plan_title"], "General — 2 vCPU · 8 GB RAM · 40 GB disk")
+		self.assertEqual(row.plan_title, "General — 2 vCPU · 8 GB RAM · 40 GB disk")
 
 	def test_preset_row_unchanged(self):
 		# Regression guard: a preset still shows its Plan title + flat rate.
@@ -74,5 +74,5 @@ class TestDashboardSubscriptions(IntegrationTestCase):
 		sub = subscriptions.create_subscription(TEAM, CLUSTER, plan=plan, resource_id="res-dash-preset")
 		row = self._row(list_subscriptions(TEAM), sub.name)
 
-		self.assertEqual(row["plan_title"], "Starter")
-		self.assertEqual(row["monthly_rate"], 1500)
+		self.assertEqual(row.plan_title, "Starter")
+		self.assertEqual(row.monthly_rate, 1500)

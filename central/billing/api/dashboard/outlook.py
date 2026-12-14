@@ -18,6 +18,7 @@ finding's own summary, which is a short neutral phrase rather than operator deta
 import frappe
 from frappe import _
 
+from central.api.models.billing import NextPayment, PaymentSchedule
 from central.billing.api.dashboard._shared import _resolve_team, _team_currency
 from central.billing.doctype.billing_profile.billing_profile import get_payment_date
 from central.billing.doctype.invoice.invoice import OVERDUE, owed_filters
@@ -68,7 +69,7 @@ _BLOCKER_COPY = {
 
 
 @frappe.whitelist()
-def get_next_payment(team: str | None = None) -> dict:
+def get_next_payment(team: str | None = None) -> NextPayment:
 	"""The next debit: when, how much, from which instrument — and what would stop it.
 
 	Reads the collectable amount off an already-open invoice where one exists, and
@@ -91,36 +92,35 @@ def get_next_payment(team: str | None = None) -> dict:
 	charge_on = _scheduled_charge_on(team, owed, today)
 	missed = _missed_payment(team, invoice, today)
 	blockers = _blockers(team, amount, currency, missed["next_retry_on"] or charge_on, today)
-	return {
-		"currency": currency,
-		"amount": amount,
-		"tax_note": _tax_note(team, bill),
-		"charge_on": str(charge_on) if charge_on else None,
-		"invoice": invoice.name if invoice else None,
-		"period_end": str(period_end) if period_end else None,
-		"collection_mode": frappe.db.get_value("Billing Profile", team, "collection_mode"),
-		"debit_held": debit_held,
-		"method": _charging_method(team, amount, invoice.name if invoice else None),
+	return NextPayment(
+		currency=currency,
+		amount=amount,
+		tax_note=_tax_note(team, bill),
+		charge_on=str(charge_on) if charge_on else None,
+		invoice=invoice.name if invoice else None,
+		period_end=str(period_end) if period_end else None,
+		collection_mode=frappe.db.get_value("Billing Profile", team, "collection_mode"),
+		debit_held=debit_held,
+		method=_charging_method(team, amount, invoice.name if invoice else None),
 		# Empty blockers is not a promise the charge succeeds — only that nothing in
 		# the data decides otherwise. The UI says "we'll charge", never "it will work".
-		"will_auto_charge": not (blockers or debit_held),
-		"blockers": blockers,
+		will_auto_charge=not (blockers or debit_held),
+		blockers=blockers,
 		**missed,
-	}
+	)
 
 
 @frappe.whitelist()
-def get_payment_schedule(team: str | None = None) -> dict:
+def get_payment_schedule(team: str | None = None) -> PaymentSchedule:
 	"""The tray behind the next-payment card: the debit, the notices we sent, and
 	what happens if it goes unpaid."""
 	team = _resolve_team(team)
 	next_payment = get_next_payment(team)
-	period_end = next_payment["period_end"]
-	return {
-		**next_payment,
-		"notices": _predebit_notices(team),
-		"if_unpaid": _escalation(team, next_payment["invoice"], period_end),
-	}
+	return PaymentSchedule(
+		**next_payment.model_dump(),
+		notices=_predebit_notices(team),
+		if_unpaid=_escalation(team, next_payment.invoice, next_payment.period_end),
+	)
 
 
 def _amount_due(team: str, invoice, today) -> tuple[float, object, object]:

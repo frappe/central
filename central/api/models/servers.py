@@ -1,11 +1,17 @@
-from typing import Literal, NotRequired, TypedDict
+from datetime import datetime
+from typing import Literal
+
+from pydantic import ConfigDict
+
+from central.api.models.base import ResponseModel
+from central.server_models import ActionStatus, CargoModel
 
 
-class RegistryServer(TypedDict):
+class RegistryServer(ResponseModel):
 	name: str
 	resource_id: str
 	atlas_vm_id: str | None
-	title: str
+	title: str | None
 	region: str
 	status: str
 	plan: str | None
@@ -21,7 +27,7 @@ class RegistryServer(TypedDict):
 	image_title: str | None
 	image_description: str | None
 	gateway_url: str | None
-	state_observed_at: str | None
+	state_observed_at: datetime | None
 	has_wireguard_access: bool
 	pending_action: str | None
 	pilot_audience: str | None
@@ -29,13 +35,13 @@ class RegistryServer(TypedDict):
 	is_access_locked: bool
 	is_idle_sleep_available: bool
 	sleep_state: str | None
-	creation: str
+	creation: datetime
 	created_by: str | None
 	created_by_name: str | None
 	created_by_email: str | None
 
 
-class RegistrySite(TypedDict):
+class RegistrySite(ResponseModel):
 	name: str
 	subdomain: str | None
 	server: str
@@ -45,35 +51,60 @@ class RegistrySite(TypedDict):
 	pending_action: str | None
 
 
-class Registry(TypedDict):
+class Creation(ActionStatus):
+	"""A server creation the region has not accepted yet."""
+
+	requested_by: str | None
+
+
+class Registry(ResponseModel):
 	"""A team's servers, self-serve sites and unfinished creations."""
 
 	team: str
 	servers: list[RegistryServer]
 	sites: list[RegistrySite]
-	creations: list[dict]
+	creations: list[Creation]
 
 
-class OperatorLinks(TypedDict):
+class OperatorLinks(ResponseModel):
 	"""Desk and Atlas form links, shown to operators only."""
 
 	desk_url: str
 	atlas_url: str | None
 
 
-class RegionDetails(TypedDict):
+class RegionDetails(ResponseModel):
 	display_name: str
 	provider: str | None
 	country_code: str | None
 	has_wireguard_gateway: bool
 
 
-class ServerDetails(TypedDict):
+class FirewallRuleEntry(ResponseModel):
+	protocol: str
+	ports: str
+	cidrs: list[str]
+
+
+class FirewallRules(ResponseModel):
+	"""Stored allow rules. A ruleset saved without one direction keeps it as None."""
+
+	inbound: list[FirewallRuleEntry] | None
+	outbound: list[FirewallRuleEntry] | None
+
+
+class ServerSshKey(ResponseModel):
+	name: str
+	title: str
+	fingerprint: str | None
+
+
+class ServerDetails(ResponseModel):
 	"""One server as its page shows it. `operator_links` is set only for staff."""
 
 	resource_id: str
 	atlas_vm_id: str | None
-	title: str
+	title: str | None
 	region: str
 	status: str
 	plan: str | None
@@ -94,14 +125,14 @@ class ServerDetails(TypedDict):
 	has_public_ipv6: bool
 	is_firewall_enabled: bool
 	firewall_rulesets: list[str]
-	firewall_rules: dict
+	firewall_rules: FirewallRules | None
 	is_termination_protected: bool
 	has_ipv4_internet: bool
 	has_wireguard_access: bool
 	ssh_command: str | None
-	ssh_keys: list[dict]
+	ssh_keys: list[ServerSshKey]
 	gateway_url: str | None
-	creation: str
+	creation: datetime
 	created_by: str | None
 	created_by_name: str | None
 	created_by_email: str | None
@@ -110,67 +141,90 @@ class ServerDetails(TypedDict):
 	region_details: RegionDetails
 
 
-class ServerOverview(TypedDict):
+class ServerOverview(ResponseModel):
 	server: ServerDetails
 
 
-class ServerMetrics(TypedDict):
+class MetricPoint(ResponseModel):
+	"""Rates are None across a down sample or a reboot."""
+
+	time: int
+	is_up: bool
+	cpu_percent: float | None
+	memory_bytes: int
+	disk_used_bytes: int
+	disk_total_bytes: int
+	disk_read_bytes_per_second: float
+	disk_write_bytes_per_second: float
+	received_bytes_per_second: float | None
+	sent_bytes_per_second: float | None
+
+
+class ServerMetrics(ResponseModel):
 	"""Usage samples. `points` and `sample_interval_seconds` are present only when `available`."""
 
 	available: bool
-	points: NotRequired[list[dict]]
-	sample_interval_seconds: NotRequired[int]
+	points: list[MetricPoint] | None = None
+	sample_interval_seconds: int | None = None
 
 
-class Hostname(TypedDict):
+class Hostname(ResponseModel):
 	hostname: str
 	kind: Literal["Site", "Custom domain"]
 
 
-class Region(TypedDict):
+class Region(ResponseModel):
 	region: str
 	status: str
 	reachable: bool
-	display_name: str
-	provider: str
-	country_code: str
+	display_name: str | None
+	provider: str | None
+	country_code: str | None
 	latitude: float
 	longitude: float
 
 
-class RefreshServersResponse(TypedDict):
+class RefreshServersResponse(ResponseModel):
 	synced: list[str]
 	stale: list[str]
 	queued: int
 
 
-class OpenConsoleResponse(TypedDict):
+class OpenConsoleResponse(ResponseModel):
 	url: str
 
 
-class ResizeServerResponse(TypedDict):
+class ActionError(ResponseModel):
+	code: str
+	title: str
+	message: str
+	remediation: str
+	retriable: bool
+
+
+class ResizeServerResponse(ResponseModel):
 	"""`queued` is false when nothing had to change. The action fields come with a queued resize."""
 
 	queued: bool
 	resized: bool
-	subscription: NotRequired[str | None]
-	action: NotRequired[str]
-	status: NotRequired[str]
-	resource_id: NotRequired[str | None]
-	title: NotRequired[str]
-	error: NotRequired[dict | None]
+	subscription: str | None = None
+	action: str | None = None
+	status: str | None = None
+	resource_id: str | None = None
+	title: str | None = None
+	error: ActionError | None = None
 
 
-class RenameServerResponse(TypedDict):
+class RenameServerResponse(ResponseModel):
 	title: str
 
 
-class PublicIpv4Price(TypedDict):
+class PublicIpv4Price(ResponseModel):
 	rate: float | None
 	currency: str
 
 
-class PublicPlanPrice(TypedDict):
+class PublicPlanPrice(ResponseModel):
 	name: str
 	title: str
 	category: str
@@ -180,37 +234,37 @@ class PublicPlanPrice(TypedDict):
 	rates: dict[str, float]
 
 
-class PublicPriceList(TypedDict):
+class PublicPriceList(ResponseModel):
 	plans: list[PublicPlanPrice]
 	public_ipv4_rates: dict[str, float]
 
 
-class SetServerPublicIpResponse(TypedDict):
+class SetServerPublicIpResponse(ResponseModel):
 	is_pending: bool
 
 
-class RescueState(TypedDict):
+class RescueState(ResponseModel):
 	is_rescue_mode_enabled: bool | None
 	is_in_rescue_mode: bool | None
 
 
-class Kernel(TypedDict):
+class Kernel(ResponseModel):
 	id: str
 	title: str
 
 
-class KernelState(TypedDict):
+class KernelState(ResponseModel):
 	"""`kernel_id` is None when the region cannot say which kernel the server boots."""
 
 	kernel_id: str | None
 	kernels: list[Kernel]
 
 
-class IdleSleep(TypedDict):
+class IdleSleep(ResponseModel):
 	sleep_after_idle_seconds: int
 
 
-class ImageOffering(TypedDict):
+class ImageOffering(ResponseModel):
 	name: str
 	title: str
 	logo: str | None
@@ -218,14 +272,27 @@ class ImageOffering(TypedDict):
 	available_in: str
 
 
-class ImagePage(TypedDict):
+class AtlasImage(ResponseModel):
+	"""A system image as Atlas reports it. A key Atlas adds later is dropped."""
+
+	model_config = ConfigDict(extra="ignore")
+
+	id: str
+	title: str
+	architecture: str
+	rootfs_size_mib: int
+	created_at: int
+	tags: dict[str, str]
+
+
+class ImagePage(ResponseModel):
 	"""One page of a region's images. Ask again with `next_offset` while it is set."""
 
-	items: list[dict]
+	items: list[AtlasImage]
 	next_offset: int | None
 
 
-class ReadyApp(TypedDict):
+class ReadyApp(CargoModel):
 	"""A ready-to-run application the region's Cargo has built an image of."""
 
 	application: str
@@ -237,28 +304,84 @@ class ReadyApp(TypedDict):
 	snapshot_id: str
 
 
-class PlanCatalog(TypedDict):
-	"""The plans a new server can take, grouped by plan family, with the image they apply to."""
+class PlanInclude(ResponseModel):
+	resource_type: str
+	quantity: float
+	unit: str
 
+
+class CatalogPlan(ResponseModel):
+	plan: str
+	title: str
+	sub_category: str
+	billing_cycle: str
 	currency: str
-	plans: dict[str, list[dict]]
-	rate_card: dict
-	profiles: list[dict]
+	cluster: str | None
+	rate: float
+	includes: list[PlanInclude]
+
+
+class RateCardEntry(ResponseModel):
+	rate: float
+	unit: str
+
+
+class PlanProfile(ResponseModel):
+	"""The bounds of a design-your-own server for one plan sub-category."""
+
+	sub_category: str
+	ram_ratio: int
+	vcpu_steps: list[float]
+	disk_steps: list[int]
+	disk_min: int
+	disk_max: int
+
+
+class LargestVm(ResponseModel):
+	vcpus: float
+	memory_megabytes: int
+	disk_gigabytes: float
+
+
+class PlanCapacity(ResponseModel):
+	gated: bool
+	available: bool
+	unmeasured: bool
+	largest_vm: LargestVm | None
+
+
+class PlanCatalog(ResponseModel):
+	"""The plans a new server can take, grouped by sub-category, with the team's spend headroom and
+	the image they apply to. `rate_card` is keyed by resource type."""
+
+	team: str
+	cluster: str | None
+	currency: str
+	tier: str | None
+	max_spend: float
+	current_spend: float
+	available: float
+	spend_limit_enforced: bool
+	included_transfer_gb: int
+	capacity: PlanCapacity
+	plans: dict[str, list[CatalogPlan]]
+	rate_card: dict[str, RateCardEntry]
+	profiles: list[PlanProfile]
 	image_id: str
 
 
-class Snapshot(TypedDict):
+class Snapshot(ResponseModel):
 	name: str
 	title: str | None
 	server: str
 	server_title: str
-	region: str
+	region: str | None
 	snapshot_type: str
 	status: str
 	size_mib: int | None
 	size_gib: int
-	creation: str
-	expires_at: str | None
+	creation: datetime
+	expires_at: datetime | None
 	is_free: bool
 	is_billed: bool
 	is_restorable: bool
@@ -269,13 +392,13 @@ class Snapshot(TypedDict):
 	capabilities: list[str]
 
 
-class AutomaticSnapshots(TypedDict):
+class AutomaticSnapshots(ResponseModel):
 	resource_id: str
 	automatic: bool
 	region_automatic: bool
 
 
-class SnapshotList(TypedDict):
+class SnapshotList(ResponseModel):
 	"""`server` is set when the list is for one server."""
 
 	snapshots: list[Snapshot]
@@ -283,51 +406,51 @@ class SnapshotList(TypedDict):
 	rates: dict[str, float | None]
 	free_per_server: int
 	daily_retention_hours: int
-	server: NotRequired[AutomaticSnapshots]
+	server: AutomaticSnapshots | None = None
 
 
-class SnapshotPricing(TypedDict):
+class SnapshotPricing(ResponseModel):
 	rate_per_gib: float | None
 	currency: str
 	free_per_server: int
 	daily_retention_hours: int
 
 
-class SnapshotName(TypedDict):
+class SnapshotName(ResponseModel):
 	name: str
 
 
-class DeleteSnapshotsResponse(TypedDict):
+class DeleteSnapshotsResponse(ResponseModel):
 	"""`failed` maps each snapshot that was not deleted to the reason."""
 
 	deleted: list[str]
 	failed: dict[str, str]
 
 
-class FirewallRulesetSummary(TypedDict):
+class FirewallRulesetSummary(ResponseModel):
 	name: str
 	title: str
-	rules: dict
+	rules: FirewallRules
 	last_sync_error: str | None
 	server_count: int
 
 
-class TeamSshKey(TypedDict):
+class TeamSshKey(ResponseModel):
 	name: str
 	title: str
 	public_key: str
 	fingerprint: str
 	server_count: int
 	can_change: bool
-	last_sync_error: NotRequired[str | None]
+	last_sync_error: str | None = None
 
 
-class RotateTeamSshKeyResponse(TypedDict):
+class RotateTeamSshKeyResponse(ResponseModel):
 	name: str
 	fingerprint: str
 
 
-class WireGuardDevice(TypedDict):
+class WireGuardDevice(ResponseModel):
 	"""`added_by_name` and `can_delete` come with the device list."""
 
 	name: str
@@ -340,30 +463,62 @@ class WireGuardDevice(TypedDict):
 	allowed_ips: str
 	endpoint: str
 	gateway_public_key: str
-	creation: str
-	added_by_name: NotRequired[str | None]
-	can_delete: NotRequired[bool]
+	creation: datetime
+	added_by_name: str | None = None
+	can_delete: bool | None = None
 
 
-class WireGuardRegion(TypedDict):
+class WireGuardRegion(ResponseModel):
 	name: str
-	display_name: str
+	display_name: str | None
 
 
-class WireGuardServer(TypedDict):
+class WireGuardServer(ResponseModel):
 	resource_id: str
-	title: str
+	title: str | None
 	region: str
 	ipv6_address: str | None
 	has_wireguard_access: bool
 	is_blocked_by_firewall: bool
 
 
-class WireGuardDevices(TypedDict):
+class WireGuardDevices(ResponseModel):
 	devices: list[WireGuardDevice]
 	regions: list[WireGuardRegion]
 	servers: list[WireGuardServer]
 
 
-class DeleteWireguardDeviceResponse(TypedDict):
+class DeleteWireguardDeviceResponse(ResponseModel):
 	is_removed: bool
+
+
+class UsageAlertLimits(ResponseModel):
+	"""Usage alert percentages that the server's Pilot holds. Zero turns an alert off."""
+
+	cpu_usage_limit: int
+	memory_usage_limit: int
+	disk_space_limit: int
+
+
+class BackupObject(ResponseModel):
+	key: str
+	size_bytes: int
+	last_modified: str
+	etag: str
+
+
+class BackupPage(ResponseModel):
+	"""Pass `next_offset` back as `offset` for the next page."""
+
+	objects: list[BackupObject]
+	folders: list[str]
+	next_offset: str | None
+	has_bucket: bool
+
+
+class BackupDownload(ResponseModel):
+	url: str
+
+
+class DeleteBackupsResponse(ResponseModel):
+	deleted: int

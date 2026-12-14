@@ -63,7 +63,7 @@ class TestListInstances(IntegrationTestCase):
 
 	def test_returns_exactly_the_public_allowlist(self):
 		frappe.set_user(self.owner)
-		rows = list_instances(team=self.team.name)
+		rows = [item.model_dump() for item in list_instances(team=self.team.name)]
 
 		self.assertTrue(rows)
 		for row in rows:
@@ -72,12 +72,12 @@ class TestListInstances(IntegrationTestCase):
 			for field in SECRET_FIELDS:
 				self.assertNotIn(field, row)
 
-		ours = next(row for row in rows if row.region == self.active_region)
-		self.assertEqual(ours.display_name, "Test City, Testland")
-		self.assertEqual(ours.provider, "AWS")
-		self.assertEqual(ours.country_code, "IN")
-		self.assertAlmostEqual(ours.latitude, 19.07)
-		self.assertAlmostEqual(ours.longitude, 72.87)
+		ours = next(row for row in rows if row["region"] == self.active_region)
+		self.assertEqual(ours["display_name"], "Test City, Testland")
+		self.assertEqual(ours["provider"], "AWS")
+		self.assertEqual(ours["country_code"], "IN")
+		self.assertAlmostEqual(ours["latitude"], 19.07)
+		self.assertAlmostEqual(ours["longitude"], 72.87)
 
 	def test_excludes_non_active_instances(self):
 		frappe.set_user(self.owner)
@@ -88,7 +88,7 @@ class TestListInstances(IntegrationTestCase):
 	def test_non_member_is_refused(self):
 		frappe.set_user(self.outsider)
 		with self.assertRaises(frappe.PermissionError):
-			list_instances(team=self.team.name)
+			[item.model_dump() for item in list_instances(team=self.team.name)]
 
 	def test_registry_returns_console_fields(self):
 		frappe.get_doc(
@@ -107,12 +107,12 @@ class TestListInstances(IntegrationTestCase):
 			}
 		).insert(ignore_permissions=True)
 		frappe.set_user(self.owner)
-		servers = registry(team=self.team.name)["servers"]
+		servers = registry(team=self.team.name).servers
 
 		self.assertEqual(len(servers), 1)
 		assert_matches_model(self, servers[0], RegistryServer)
 		for field in ("name", "resource_id", "plan", "status", "region", "has_wireguard_access"):
-			self.assertIn(field, servers[0])
+			self.assertIn(field, servers[0].model_dump())
 		self.assertEqual(servers[0].name, servers[0].resource_id)
 		self.assertEqual(servers[0].frappe_version, "v15")
 		self.assertEqual(servers[0].image_title, frappe.db.get_value("Image Offering", "ubuntu", "title"))
@@ -136,7 +136,7 @@ class TestListInstances(IntegrationTestCase):
 		action.db_insert()
 
 		frappe.set_user(self.owner)
-		servers = {server.name: server for server in registry(team=self.team.name)["servers"]}
+		servers = {server.name: server for server in registry(team=self.team.name).servers}
 
 		self.assertEqual(servers[created].created_by, self.owner)
 		self.assertEqual(

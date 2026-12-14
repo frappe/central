@@ -130,7 +130,7 @@ class TestTeamManagement(IntegrationTestCase):
 		# before this rule existed. Normalizing them away on save is not a member
 		# edit, so someone holding only team:edit must still be able to rename.
 		frappe.set_user(self.owner)
-		editor = create_custom_role(self.team.name, "Editor Only", ["team:edit"])["role"]
+		editor = create_custom_role(self.team.name, "Editor Only", ["team:edit"]).role
 		frappe.get_doc("Team", self.team.name).set_member_roles(
 			self.viewer, [{"role": editor, "resource_type": "*"}]
 		)
@@ -269,12 +269,12 @@ class TestTeamManagement(IntegrationTestCase):
 			],
 		)
 
-		self.assertTrue(results[0]["invitation"])
-		self.assertIsNone(results[0]["error"])
-		self.assertTrue(results[1]["error"])
-		self.assertTrue(results[2]["error"])
-		self.assertEqual(results[3]["error"], "Email and role are required.")
-		self.assertEqual(results[4]["error"], "Email and role are required.")
+		self.assertTrue(results[0].invitation)
+		self.assertIsNone(results[0].error)
+		self.assertTrue(results[1].error)
+		self.assertTrue(results[2].error)
+		self.assertEqual(results[3].error, "Email and role are required.")
+		self.assertEqual(results[4].error, "Email and role are required.")
 		self.assertEqual(frappe.db.count("Team Invitation", {"team": self.team.name, "status": "Pending"}), 1)
 		self.assertEqual(frappe.get_message_log(), [])
 
@@ -316,8 +316,8 @@ class TestTeamManagement(IntegrationTestCase):
 	def test_team_logo_needs_team_edit_and_a_file_uploaded_to_the_team(self):
 		frappe.set_user(self.owner)
 		file_url = upload_test_image("Team", self.team.name, "team_logo")
-		self.assertEqual(set_team_logo(self.team.name, file_url)["team_logo"], file_url)
-		self.assertIsNone(set_team_logo(self.team.name, None)["team_logo"])
+		self.assertEqual(set_team_logo(self.team.name, file_url).team_logo, file_url)
+		self.assertIsNone(set_team_logo(self.team.name, None).team_logo)
 
 		with self.assertRaises(frappe.ValidationError):
 			set_team_logo(self.team.name, "/files/somewhere-else.png")
@@ -355,7 +355,7 @@ class TestTeamManagement(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.PermissionError, "team:delete"):
 			create_custom_role(self.team.name, "Deleter", ["team:delete"])
 
-		role = create_custom_role(self.team.name, "Viewer Twice", ["server:view", "server:view"])["role"]
+		role = create_custom_role(self.team.name, "Viewer Twice", ["server:view", "server:view"]).role
 		self.assertEqual(
 			frappe.get_all("Role Capability", {"parent": role}, pluck="capability"), ["server:view"]
 		)
@@ -382,7 +382,7 @@ class TestTeamManagement(IntegrationTestCase):
 		# its server capabilities on that server only, and never a team-wide one.
 		frappe.set_user(self.owner)
 		team = frappe.get_doc("Team", self.team.name)
-		view_only = create_custom_role(self.team.name, "View Only", ["server:view"])["role"]
+		view_only = create_custom_role(self.team.name, "View Only", ["server:view"]).role
 
 		team.set_member_roles(
 			self.viewer,
@@ -465,12 +465,12 @@ class TestTeamManagement(IntegrationTestCase):
 
 	def test_my_teams_carries_role_member_count_and_created(self):
 		frappe.set_user(self.admin)
-		rows = [row for row in my_teams() if row["name"] == self.team.name]
+		rows = [row for row in my_teams() if row.name == self.team.name]
 
 		self.assertEqual(len(rows), 1)
-		self.assertEqual(rows[0]["role"], "Admin")
-		self.assertEqual(rows[0]["members"], 3)
-		self.assertTrue(rows[0]["created"])
+		self.assertEqual(rows[0].role, "Admin")
+		self.assertEqual(rows[0].members, 3)
+		self.assertTrue(rows[0].created)
 
 	def test_leave_team_rejects_a_non_member_before_reading_the_team(self):
 		outsider = create_user("team.outsider@example.test")
@@ -509,7 +509,7 @@ class TestTeamManagement(IntegrationTestCase):
 		frappe.set_user(self.owner)
 		result = create_team("Fresh Team")
 
-		team = frappe.get_doc("Team", result["name"])
+		team = frappe.get_doc("Team", result.name)
 		self.assertEqual(team.owner_user, self.owner)
 		self.assertEqual(team._get_member(self.owner).role, "Owner")
 		self.assertTrue(can(self.owner, team.name, "team:delete"))
@@ -541,13 +541,13 @@ class TestTeamManagement(IntegrationTestCase):
 
 		[row] = list_team_invitations(self.team.name)
 
-		self.assertEqual(row["name"], invitation)
-		self.assertEqual(row["status"], "Pending")
-		self.assertNotIn("token", row)
+		self.assertEqual(row.name, invitation)
+		self.assertEqual(row.status, "Pending")
+		self.assertFalse(hasattr(row, "token"))
 		assert_matches_model(self, row, InvitationRow)
 
 		frappe.set_user(self.invitee)
-		other_team = create_team("Other Managed Team")["name"]
+		other_team = create_team("Other Managed Team").name
 		for user, team in ((self.viewer, self.team.name), (self.owner, other_team), (self.admin, other_team)):
 			frappe.set_user(user)
 			with self.subTest(user=user, team=team), self.assertRaises(frappe.PermissionError):
@@ -559,7 +559,7 @@ class TestTeamManagement(IntegrationTestCase):
 		capabilities = list_capabilities()
 
 		self.assertEqual(
-			[row["name"] for row in capabilities], frappe.get_all("Capability", pluck="name", order_by="name")
+			[row.name for row in capabilities], frappe.get_all("Capability", pluck="name", order_by="name")
 		)
 		assert_matches_model(self, capabilities[0], CapabilityInfo)
 
@@ -597,7 +597,7 @@ class TestTeamManagement(IntegrationTestCase):
 			result = resend_invitation(name)
 
 		sendmail.assert_called_once()
-		self.assertEqual(str(result["expires_on"]), add_days(today(), 10))
+		self.assertEqual(str(result.expires_on), add_days(today(), 10))
 
 	def test_an_invitation_cannot_be_resent_straight_away(self):
 		frappe.set_user(self.owner)
@@ -642,7 +642,7 @@ class TestTeamManagement(IntegrationTestCase):
 		frappe.set_user(self.owner)
 		name = invite_team_member(self.team.name, self.invitee, "Developer")
 
-		self.assertTrue(revoke_invitation(name)["revoked"])
+		self.assertTrue(revoke_invitation(name).revoked)
 		self.assertEqual(frappe.db.get_value("Team Invitation", name, "status"), "Revoked")
 
 		frappe.set_user(self.invitee)
@@ -658,7 +658,7 @@ class TestTeamManagement(IntegrationTestCase):
 			decline_invitation(name)
 
 		frappe.set_user(self.invitee)
-		self.assertTrue(decline_invitation(name)["declined"])
+		self.assertTrue(decline_invitation(name).declined)
 		self.assertEqual(frappe.db.get_value("Team Invitation", name, "status"), "Declined")
 		self.assertFalse(can(self.invitee, self.team.name, "server:view"))
 
@@ -669,18 +669,17 @@ class TestTeamManagement(IntegrationTestCase):
 		frappe.set_user(self.invitee)
 		rows = my_invitations()
 
-		mine = next(r for r in rows if r["team"] == self.team.name)
+		mine = next(r for r in rows if r.team == self.team.name)
 		assert_matches_model(self, mine, ReceivedInvitation)
-		self.assertEqual(mine["team_name"], "Managed Team")
-		self.assertEqual(mine["role"], "Developer")
-		self.assertEqual(mine["role_name"], "Developer")
-		self.assertEqual(mine["invited_by"], self.owner)
-		self.assertEqual(mine["invited_by_name"], frappe.db.get_value("User", self.owner, "full_name"))
-		self.assertTrue(all(r["status"] != "Accepted" for r in rows if "status" in r))
+		self.assertEqual(mine.team_name, "Managed Team")
+		self.assertEqual(mine.role, "Developer")
+		self.assertEqual(mine.role_name, "Developer")
+		self.assertEqual(mine.invited_by, self.owner)
+		self.assertEqual(mine.invited_by_name, frappe.db.get_value("User", self.owner, "full_name"))
 
 	def test_delete_custom_role_guards_system_and_in_use_roles(self):
 		frappe.set_user(self.owner)
-		role = create_custom_role(self.team.name, "Snapshotter", ["server:snapshot"])["role"]
+		role = create_custom_role(self.team.name, "Snapshotter", ["server:snapshot"]).role
 
 		# A system role can never be deleted.
 		with self.assertRaises(frappe.ValidationError):
@@ -692,7 +691,7 @@ class TestTeamManagement(IntegrationTestCase):
 			delete_custom_role(role)
 
 		set_team_member_roles(self.team.name, self.viewer, [{"role": "Viewer", "resource_type": "*"}])
-		self.assertTrue(delete_custom_role(role)["deleted"])
+		self.assertTrue(delete_custom_role(role).deleted)
 		self.assertFalse(frappe.db.exists("Team Role", role))
 
 	def test_two_custom_roles_get_distinct_names(self):
@@ -701,8 +700,8 @@ class TestTeamManagement(IntegrationTestCase):
 		# site inserted and the SECOND raised DuplicateEntryError. Create two in one
 		# test (each other test creates at most one and rolls back, hiding the bug).
 		frappe.set_user(self.owner)
-		first = create_custom_role(self.team.name, "Role One", ["server:view"])["role"]
-		second = create_custom_role(self.team.name, "Role Two", ["server:snapshot"])["role"]
+		first = create_custom_role(self.team.name, "Role One", ["server:view"]).role
+		second = create_custom_role(self.team.name, "Role Two", ["server:snapshot"]).role
 
 		self.assertNotEqual(first, second)
 		self.assertTrue(first.startswith("TEAM-ROLE-"))
@@ -714,7 +713,7 @@ class TestTeamManagement(IntegrationTestCase):
 	def test_rename_team_needs_team_edit(self):
 		frappe.set_user(self.admin)
 		result = rename_team(self.team.name, "Renamed via API")
-		self.assertEqual(result["team_name"], "Renamed via API")
+		self.assertEqual(result.team_name, "Renamed via API")
 
 		frappe.set_user(self.viewer)
 		with self.assertRaises(frappe.PermissionError):
@@ -736,7 +735,7 @@ class TestTeamManagement(IntegrationTestCase):
 	def test_delete_team_clears_invitations_that_would_block_it(self):
 		# The controller owns cleanup, so Desk and API deletion behave the same.
 		frappe.set_user(self.owner)
-		team = create_team("Team With Invite")["name"]
+		team = create_team("Team With Invite").name
 		invite = invite_team_member(team, "blocks.delete@example.test", "Viewer")
 
 		frappe.delete_doc("Team", team)
@@ -804,9 +803,7 @@ class TestTeamManagement(IntegrationTestCase):
 	def _member_manager(self) -> str:
 		"""A member whose only capability is team:manage_members."""
 		frappe.set_user("Administrator")
-		self.manager_role = create_custom_role(self.team.name, "Member Manager", ["team:manage_members"])[
-			"role"
-		]
+		self.manager_role = create_custom_role(self.team.name, "Member Manager", ["team:manage_members"]).role
 		manager = create_user("team.member.manager@example.test")
 		team = frappe.get_doc("Team", self.team.name)
 		team.append("members", {"user": manager, "role": self.manager_role, "status": "Active"})

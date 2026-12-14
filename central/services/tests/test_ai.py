@@ -25,6 +25,7 @@ MINTED = {
 	"api_key": "gr_testsecret",
 }
 LIMITS = [{"metric": "requests", "window": "1m", "value": 20}]
+SPEND = {"month_spent": 0.0, "capped": 0.0, "committed": 0.0, "spend_limit": 50.0, "limits": LIMITS}
 # Patch Frappe's send step: how it makes the HTTP call differs between Frappe versions.
 SEND_WEBHOOK = "frappe.integrations.doctype.webhook.webhook.send_webhook_request"
 LISTED = {
@@ -304,8 +305,8 @@ class TestAI(IntegrationTestCase):
 			patch.object(GroveClient, "provision_team", return_value={"team": self.team}) as provision_team,
 			patch.object(GroveClient, "update_team") as update_team,
 		):
-			name = api.enable_ai(self.team)["name"]
-			self.assertEqual(api.enable_ai(self.team)["name"], name)
+			name = api.enable_ai(self.team).name
+			self.assertEqual(api.enable_ai(self.team).name, name)
 
 		provision_team.assert_called_once_with(self.team)
 		# The tier's name goes with it, so the first key has room for a cap.
@@ -349,12 +350,12 @@ class TestAI(IntegrationTestCase):
 		self.enabled()
 		with patch.object(GroveClient, "get_figures", side_effect=GroveUnavailable):
 			self.assertEqual(
-				api.get_ai(self.team),
+				api.get_ai(self.team).model_dump(exclude_unset=True),
 				{"enabled": True, "unavailable": True, "key_cap_alert_percent": 85},
 			)
 
 	def test_ai_off_answers_with_nothing_and_refuses_the_rest(self):
-		self.assertEqual(api.get_ai(self.team), {"enabled": False})
+		self.assertEqual(api.get_ai(self.team).model_dump(exclude_unset=True), {"enabled": False})
 		with self.assertRaises(frappe.ValidationError):
 			api.list_api_keys(self.team)
 
@@ -382,7 +383,7 @@ class TestAI(IntegrationTestCase):
 			patch.object(GroveClient, "get_figures", return_value=figures) as get_figures,
 			patch.object(GroveClient, "list_geographies", return_value=GEOGRAPHIES),
 		):
-			first = api.get_ai(self.team)
+			first = api.get_ai(self.team).model_dump(exclude_unset=True)
 
 		self.assertEqual(first["spend"], spend)
 		self.assertEqual(first["usage"]["tokens"], 900)
@@ -407,7 +408,7 @@ class TestAI(IntegrationTestCase):
 			patch.object(GroveClient, "list_models", side_effect=GroveUnavailable),
 		):
 			created = api.create_api_key("app", "eu", "5", self.team)
-		self.assertEqual((created["api_key"], created["models"]), (MINTED["api_key"], []))
+		self.assertEqual((created.api_key, created.models), (MINTED["api_key"], []))
 		self.assertNotIn("Grove", str(frappe.local.message_log), "the swallowed refusal leaves no message")
 
 	def test_a_key_is_minted_in_a_geography_with_a_cap_and_its_secret_is_returned_once(self):
@@ -445,23 +446,23 @@ class TestAI(IntegrationTestCase):
 			),
 		)
 		self.assertEqual(
-			(created["api_key"], created["geography"], created["gateway_url"]),
+			(created.api_key, created.geography, created.gateway_url),
 			(MINTED["api_key"], "eu", MINTED["gateway_url"]),
 		)
-		self.assertEqual(created["models"][0]["name"], "acme/m")
+		self.assertEqual(created.models[0].name, "acme/m")
 
 		with patch.object(GroveClient, "get_figures", return_value={"keys": [LISTED]}):
 			[listed] = api.list_api_keys(self.team)
 		self.assertNotIn("key_hash", listed)
 		self.assertEqual(
-			(listed["masked"], listed["geography"], listed["cap"]),
+			(listed.masked, listed.geography, listed.cap),
 			(LISTED["masked"], "eu", 5.0),
 		)
 
 		with patch.object(
 			GroveClient, "update_caps", return_value=[{**LISTED, "title": None, "cap": 8}]
 		) as update_caps:
-			self.assertEqual(api.set_api_key_caps(self.team, {"k1": "8"})[0]["cap"], 8)
+			self.assertEqual(api.set_api_key_caps(self.team, {"k1": "8"})[0].cap, 8)
 			for cap in ("7.5", "0"):
 				with self.subTest(cap=cap), self.assertRaises(frappe.ValidationError):
 					api.set_api_key_caps(self.team, {"k1": cap})
@@ -498,7 +499,7 @@ class TestAI(IntegrationTestCase):
 		self.enabled()
 		frappe.set_user(self.owner)
 		self.assertEqual(
-			[event["event"] for event in team_activity(team=self.team, category="ai")["events"]],
+			[event.event for event in team_activity(team=self.team, category="ai").events],
 			["ai.enabled"],
 		)
 
@@ -516,7 +517,7 @@ class TestAI(IntegrationTestCase):
 		team.append("members", {"user": servers_only, "role": role.name, "status": "Active"})
 		team.save()
 		frappe.set_user(servers_only)
-		self.assertEqual(team_activity(team=self.team, category="ai")["events"], [])
+		self.assertEqual(team_activity(team=self.team, category="ai").events, [])
 
 		frappe.set_user(ensure_user("grove.outsider@example.test"))
 		with self.assertRaises(frappe.PermissionError):
@@ -528,20 +529,20 @@ class TestAI(IntegrationTestCase):
 			{"doctype": "AI Trial Key", "grove_key": "k-moving", "team": self.team, "status": "Converting"}
 		).insert(ignore_permissions=True)
 		self.addCleanup(frappe.db.delete, "AI Trial Key", {"name": moving.name})
-		figures = {"spend": {}, "keys": [], "usage": EMPTY_USAGE, "awaiting_first_request": True}
+		figures = {"spend": SPEND, "keys": [], "usage": EMPTY_USAGE, "awaiting_first_request": True}
 		with (
 			patch.object(GroveClient, "provision_key", return_value=MINTED) as provision_key,
 			patch.object(GroveClient, "list_models", return_value=MODELS),
 			patch.object(GroveClient, "get_figures", return_value=figures),
 			patch.object(GroveClient, "list_geographies", return_value=GEOGRAPHIES),
 		):
-			self.assertTrue(api.get_ai(self.team)["key_handover_pending"])
+			self.assertTrue(api.get_ai(self.team).key_handover_pending)
 			with self.assertRaisesRegex(frappe.ValidationError, "being moved to this team"):
 				api.create_api_key("app", "eu", "5", self.team)
 			provision_key.assert_not_called()
 
 			moving.db_set("status", "Converted")
-			self.assertFalse(api.get_ai(self.team)["key_handover_pending"])
+			self.assertFalse(api.get_ai(self.team).key_handover_pending)
 			api.create_api_key("app", "eu", "5", self.team)
 		provision_key.assert_called_once()
 
@@ -574,7 +575,7 @@ class TestAI(IntegrationTestCase):
 		outsider = ensure_user("grove.outsider@example.test")
 		frappe.set_user(self.owner)
 		with patch.object(GroveClient, "update_team", return_value={"log_payloads": 0}) as update_team:
-			self.assertEqual(api.set_prompt_logging(enabled=False, team=self.team), {"log_payloads": False})
+			self.assertFalse(api.set_prompt_logging(enabled=False, team=self.team).log_payloads)
 			frappe.set_user(outsider)
 			with self.assertRaises(frappe.PermissionError):
 				api.set_prompt_logging(enabled=True, team=self.team)
@@ -592,7 +593,7 @@ class TestAI(IntegrationTestCase):
 	def test_refresh_usage_asks_grove_to_pull_the_team(self):
 		self.enabled()
 		with patch.object(GroveClient, "pull_usage", return_value={"sync": "PS-1"}) as pull_usage:
-			self.assertEqual(api.pull_usage(self.team), {"sync": "PS-1"})
+			self.assertEqual(api.pull_usage(self.team).sync, "PS-1")
 		pull_usage.assert_called_once_with(self.team)
 
 	def test_the_teams_models_in_a_geography_are_read_from_grove(self):
@@ -606,12 +607,12 @@ class TestAI(IntegrationTestCase):
 		)
 		self.assertEqual(
 			(
-				model["name"],
-				model["provider"],
-				model["provider_display_name"],
-				model["model_id"],
-				model["display_name"],
-				model["zero_data_retention"],
+				model.name,
+				model.provider,
+				model.provider_display_name,
+				model.model_id,
+				model.display_name,
+				model.zero_data_retention,
 			),
 			("acme/m", "acme", "Acme", "m", "M", True),
 		)
@@ -627,7 +628,7 @@ class TestAI(IntegrationTestCase):
 			with self.assertRaises(frappe.DoesNotExistError):
 				api.get_usage(self.team, key="someone-elses")
 
-		self.assertEqual(report["totals"], {"requests": 0, "tokens": 0, "cost": 0})
+		self.assertEqual(report.totals.model_dump(), {"requests": 0, "tokens": 0, "cost": 0})
 
 	def test_usage_fills_the_quiet_days_for_every_model(self):
 		self.enabled()
@@ -644,9 +645,9 @@ class TestAI(IntegrationTestCase):
 		with patch.object(GroveClient, "get_usage", return_value=usage):
 			report = api.get_usage(self.team, period="Last 30 Days")
 
-		self.assertEqual(report["totals"], {"requests": 2, "tokens": 300, "cost": 1.0})
+		self.assertEqual(report.totals.model_dump(), {"requests": 2, "tokens": 300, "cost": 1.0})
 		self.assertEqual(
-			report["daily"],
+			[day.model_dump() for day in report.daily],
 			[
 				{"day": "2026-09-28", "model": "m-big", "requests": 0, "tokens": 0, "cost": 0},
 				{"day": "2026-09-29", "model": "m-big", "requests": 2, "tokens": 300, "cost": 1.0},
@@ -868,8 +869,8 @@ class TestAI(IntegrationTestCase):
 			with self.assertRaisesRegex(frappe.ValidationError, "1 to 95"):
 				api.set_key_cap_alert(refused, self.team)
 
-		self.assertEqual(api.set_key_cap_alert(90, self.team), {"key_cap_alert_percent": 90})
-		self.assertEqual(api.get_ai(self.team)["key_cap_alert_percent"], 90)
+		self.assertEqual(api.set_key_cap_alert(90, self.team).key_cap_alert_percent, 90)
+		self.assertEqual(api.get_ai(self.team).key_cap_alert_percent, 90)
 		api.set_key_cap_alert(90, self.team)
 		self.assertEqual(
 			[event for event in self.ai_events() if event[0] == "ai.key_alert_changed"],

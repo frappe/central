@@ -4,6 +4,7 @@ import types
 import typing
 
 import frappe
+from pydantic import BaseModel
 
 from central import __version__
 
@@ -184,7 +185,7 @@ def _payload(method: str, properties: dict, required: list, name: str, models: d
 
 def _schema(annotation, models: dict) -> dict:
 	"""The JSON schema of a type hint, or `{}` for a missing hint or `Any`."""
-	if typing.is_typeddict(annotation):
+	if isinstance(annotation, type) and issubclass(annotation, BaseModel):
 		return _model_schema(annotation, models)
 
 	origin = typing.get_origin(annotation) or annotation
@@ -233,22 +234,15 @@ def _mapping_schema(arguments: tuple, models: dict) -> dict:
 	return {"type": "object", "additionalProperties": values} if values else {"type": "object"}
 
 
-def _model_schema(model, models: dict) -> dict:
-	"""A reference to `model`, a TypedDict, whose schema is added to `models` the first time."""
-	name = model.__name__
-	if name not in models:
-		_add_model(models, name, model, {})
-		hints = typing.get_type_hints(model)
-		schema = {"type": "object", "properties": {key: _schema(hint, models) for key, hint in hints.items()}}
-		if model.__required_keys__:
-			schema["required"] = sorted(model.__required_keys__)
-		if model.__doc__:
-			schema["description"] = inspect.cleandoc(model.__doc__)
-		models[name] = (model, schema)
-	elif models[name][0] is not model:
-		raise TypeError(f"Two response models are named {name}.")
+def _model_schema(model: type[BaseModel], models: dict) -> dict:
+	"""A reference to `model`. Its pydantic schema and its nested models are added to `models`."""
+	schema = model.model_json_schema(ref_template="#/components/schemas/{model}", mode="serialization")
+	for name, definition in {**schema.pop("$defs", {}), model.__name__: schema}.items():
+		if name in models and models[name][1] != definition:
+			raise TypeError(f"Two models are named {name}.")
+		models[name] = (name, definition)
 
-	return _reference(name)
+	return _reference(model.__name__)
 
 
 def _add_model(models: dict, name: str, owner, schema: dict) -> None:

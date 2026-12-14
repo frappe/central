@@ -146,7 +146,7 @@ class TestServerAccess(IntegrationTestCase):
 		keys = list_team_ssh_keys(self.team)
 		for key in keys:
 			assert_matches_model(self, key, TeamSshKey)
-		can_change = {key["name"]: key["can_change"] for key in keys}
+		can_change = {key.name: key.can_change for key in keys}
 
 		self.assertEqual(can_change[self.first_key.name], True)
 		self.assertEqual(can_change[admin_key.name], False)
@@ -213,7 +213,7 @@ class TestServerAccess(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			billing_api.get_plan_options()
 
-		self.assertEqual(summary, {"managed_by": "Access A"})
+		self.assertEqual(summary.model_dump(), {"managed_by": "Access A"})
 
 	def test_a_protection_change_shows_in_the_server_activity(self):
 		self.server_client.set_termination_protection.return_value = {"is_termination_protected": True}
@@ -223,7 +223,7 @@ class TestServerAccess(IntegrationTestCase):
 		with patch.object(frappe, "in_test", False):
 			set_termination_protection(self.team, self.server.name, enabled=1)
 
-		events = server_activity(team=self.team, resource_id=self.server.resource_id)["events"]
+		events = server_activity(team=self.team, resource_id=self.server.resource_id).model_dump()["events"]
 		self.assertEqual(events[0]["event"], "server.updated")
 		self.assertEqual(
 			events[0]["details"], [{"label": "Termination protection", "from": "off", "to": "on"}]
@@ -290,7 +290,7 @@ class TestServerAccess(IntegrationTestCase):
 		}
 		frappe.set_user(self.viewer)
 		self.assertEqual(
-			get_rescue_state(team=self.team, resource_id=self.server.name),
+			get_rescue_state(team=self.team, resource_id=self.server.name).model_dump(),
 			{
 				"is_rescue_mode_enabled": True,
 				"is_in_rescue_mode": None,
@@ -374,7 +374,7 @@ class TestServerAccess(IntegrationTestCase):
 		state = get_kernel_state(team=self.team, resource_id=self.server.name)
 		assert_matches_model(self, state, KernelState)
 		self.assertEqual(
-			state,
+			state.model_dump(),
 			{
 				"kernel_id": "kernel-old",
 				"kernels": [
@@ -503,7 +503,8 @@ class TestServerAccess(IntegrationTestCase):
 		frappe.set_user(self.viewer)
 
 		self.assertEqual(
-			get_idle_sleep(team=self.team, resource_id=self.server.name), {"sleep_after_idle_seconds": 3600}
+			get_idle_sleep(team=self.team, resource_id=self.server.name).model_dump(),
+			{"sleep_after_idle_seconds": 3600},
 		)
 		with self.assertRaises(frappe.PermissionError):
 			set_idle_sleep(seconds=1800, team=self.team, resource_id=self.server.name)
@@ -552,7 +553,8 @@ class TestServerAccess(IntegrationTestCase):
 		frappe.set_user(self.viewer)
 		with patch(f"{PILOT}.read_pilot", return_value={"resource_limits": USAGE_ALERT_LIMITS}) as read:
 			self.assertEqual(
-				get_usage_alert_limits(team=self.team, resource_id=self.server.name), USAGE_ALERT_LIMITS
+				get_usage_alert_limits(team=self.team, resource_id=self.server.name).model_dump(),
+				USAGE_ALERT_LIMITS,
 			)
 		read.assert_called_once_with(self.server.name, "/api/v1/settings")
 

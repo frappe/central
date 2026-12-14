@@ -112,14 +112,14 @@ class TestResourceActions(IntegrationTestCase):
 
 	def test_submission_is_durable_intent_without_remote_create(self):
 		result = self.submit()
-		self.assertEqual(result["status"], "Queued")
+		self.assertEqual(result.status, "Queued")
 		self.client.return_value.create_vm.assert_not_called()
-		action = frappe.get_doc("Resource Action", result["action"])
+		action = frappe.get_doc("Resource Action", result.action)
 		self.assertEqual(action.get_configuration().cpu_millicores, 1000)
 		self.assertNotIn("central_auth_token", action.request_payload)
 
 	def test_only_an_action_that_waits_on_power_dispatches_on_the_long_queue(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.assertEqual(self.dispatch_queue(name), "short")
 
 		action = frappe.get_doc("Resource Action", name)
@@ -135,15 +135,15 @@ class TestResourceActions(IntegrationTestCase):
 			self.assertEqual(self.dispatch_queue(name), queue, command)
 
 	def test_cancel_request_fails_a_queued_action_and_its_job_sends_nothing(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		frappe.get_doc("Resource Action", name).cancel_request()
 
-		self.assertEqual(get_status(name)["error"]["code"], "ACTION_CANCELLED")
+		self.assertEqual(get_status(name).error["code"], "ACTION_CANCELLED")
 		_process_locked(name)
 		self.client.return_value.create_vm.assert_not_called()
 
 	def test_cancel_request_is_refused_once_the_action_left_the_queue_or_stopped_for_a_snapshot(self):
-		action = frappe.get_doc("Resource Action", self.submit()["action"])
+		action = frappe.get_doc("Resource Action", self.submit().action)
 		frappe.db.set_value("Resource Action", action.name, "vm_snapshot", "snapshot-1")
 		with self.assertRaises(frappe.ValidationError):
 			action.cancel_request()
@@ -165,7 +165,7 @@ class TestResourceActions(IntegrationTestCase):
 			}
 		).insert()
 		team = frappe.get_doc({"doctype": "Team", "team_name": "Mine", "owner_user": user.name}).insert()
-		name = self.submit(team=team.name)["action"]
+		name = self.submit(team=team.name).action
 
 		frappe.set_user(user.name)
 		with self.assertRaises(frappe.PermissionError):
@@ -182,7 +182,7 @@ class TestResourceActions(IntegrationTestCase):
 
 	def test_user_data_is_encrypted_and_only_dispatch_reads_it(self):
 		user_data = "#cloud-config\nwrite_files:\n- content: MARIADB_PASSWORD='typed-secret'\n"
-		action = frappe.get_doc("Resource Action", self.submit(user_data=user_data)["action"])
+		action = frappe.get_doc("Resource Action", self.submit(user_data=user_data).action)
 
 		self.assertNotIn("typed-secret", action.request_payload)
 		self.assertNotIn("typed-secret", action.user_data)
@@ -194,7 +194,7 @@ class TestResourceActions(IntegrationTestCase):
 		).insert()
 
 		result = self.submit(resource_type="Site", subdomain="raven", site=SiteCreation(product=product.name))
-		action = frappe.get_doc("Resource Action", result["action"])
+		action = frappe.get_doc("Resource Action", result.action)
 
 		self.assertEqual(action.product, product.name)
 		self.assertEqual(action.get_site_creation().product, product.name)
@@ -202,13 +202,13 @@ class TestResourceActions(IntegrationTestCase):
 
 	def test_duplicate_key_returns_one_action_and_rejects_changed_input(self):
 		first = self.submit()
-		self.assertEqual(first["action"], self.submit()["action"])
+		self.assertEqual(first.action, self.submit().action)
 		with self.assertRaises(frappe.ValidationError):
 			self.submit(title="Different")
 		self.purchase.assert_called_once()
 
 	def test_a_paid_server_never_sleeps_and_carries_the_signing_keys(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		_process_locked(name)
 
 		payload = self.client.return_value.create_vm.call_args.args[0]
@@ -219,7 +219,7 @@ class TestResourceActions(IntegrationTestCase):
 
 	def test_a_pilot_server_without_the_pilot_key_fails_before_dispatch(self):
 		reset_signing_key("pilot")
-		name = self.submit()["action"]
+		name = self.submit().action
 		_process_locked(name)
 
 		action = frappe.get_doc("Resource Action", name)
@@ -232,7 +232,7 @@ class TestResourceActions(IntegrationTestCase):
 		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 45)
 		frappe.clear_cache(doctype="Central Settings")
-		name = self.submit()["action"]
+		name = self.submit().action
 		_process_locked(name)
 
 		payload = self.client.return_value.create_vm.call_args.args[0]
@@ -247,7 +247,7 @@ class TestResourceActions(IntegrationTestCase):
 		):
 			frappe.db.set_single_value("Central Settings", fieldname, minutes)
 		frappe.clear_cache(doctype="Central Settings")
-		_process_locked(self.submit()["action"])
+		_process_locked(self.submit().action)
 
 		payload = self.client.return_value.create_vm.call_args.args[0]
 		self.assertEqual(
@@ -265,14 +265,14 @@ class TestResourceActions(IntegrationTestCase):
 					settings.validate_trial_sleep_times()
 
 	def test_a_site_without_a_product_is_not_a_free_trial(self):
-		name = self.submit(resource_type="Site", subdomain="plain", site=SiteCreation())["action"]
+		name = self.submit(resource_type="Site", subdomain="plain", site=SiteCreation()).action
 
 		self.assertFalse(frappe.db.get_value("Resource Action", name, "is_free_trial"))
 
 	def test_a_free_trial_site_sleeps_in_production(self):
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 10)
 		frappe.clear_cache(doctype="Central Settings")
-		name = self.submit(resource_type="Site", subdomain="sleepy", site=self.trial_site())["action"]
+		name = self.submit(resource_type="Site", subdomain="sleepy", site=self.trial_site()).action
 		_process_locked(name)
 
 		self.assertEqual(
@@ -283,7 +283,7 @@ class TestResourceActions(IntegrationTestCase):
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 10)
 		frappe.clear_cache(doctype="Central Settings")
 		with patch("central.signups.eligibility.has_active_payment_method", return_value=True):
-			name = self.submit(resource_type="Site", subdomain="awake", site=self.trial_site())["action"]
+			name = self.submit(resource_type="Site", subdomain="awake", site=self.trial_site()).action
 			_process_locked(name)
 
 		self.assertEqual(self.client.return_value.create_vm.call_args.args[0]["sleep_after_idle_seconds"], 0)
@@ -292,14 +292,14 @@ class TestResourceActions(IntegrationTestCase):
 		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 0)
 		frappe.clear_cache(doctype="Central Settings")
-		name = self.submit()["action"]
+		name = self.submit().action
 		_process_locked(name)
 
 		self.assertEqual(self.client.return_value.create_vm.call_args.args[0]["sleep_after_idle_seconds"], 0)
 
 	def test_a_repeated_request_under_a_new_key_returns_the_saved_one(self):
 		first = self.submit()
-		self.assertEqual(self.submit(request_key="lost-reply-key-000001")["action"], first["action"])
+		self.assertEqual(self.submit(request_key="lost-reply-key-000001").action, first.action)
 		self.assertEqual(frappe.db.count("Resource Action", {"team": self.team.name}), 1)
 
 	def test_a_request_key_reused_for_other_settings_is_refused_by_its_own_error(self):
@@ -311,7 +311,7 @@ class TestResourceActions(IntegrationTestCase):
 	def test_a_different_server_is_its_own_request_while_one_is_pending(self):
 		first = self.submit()
 		second = self.submit(request_key="second-request-key-001", title="Second server")
-		self.assertNotEqual(first["action"], second["action"])
+		self.assertNotEqual(first.action, second.action)
 
 	def test_site_name_and_resource_type_are_part_of_the_request_identity(self):
 		first = self.submit(resource_type="Site", subdomain="alpha")
@@ -322,17 +322,17 @@ class TestResourceActions(IntegrationTestCase):
 		)
 		server = self.submit(request_key="third-request-key-0001")
 
-		self.assertNotEqual(first["action"], second["action"])
-		self.assertNotEqual(first["action"], server["action"])
+		self.assertNotEqual(first.action, second.action)
+		self.assertNotEqual(first.action, server.action)
 
 	def test_an_answered_request_does_not_absorb_a_later_one(self):
-		first = self.submit()["action"]
+		first = self.submit().action
 		_process_locked(first)
-		second = self.submit(request_key="second-request-key-001")["action"]
+		second = self.submit(request_key="second-request-key-001").action
 		self.assertNotEqual(first, second)
 
 	def test_open_creations_carry_a_request_that_has_no_server_yet(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		[creation] = get_open_creations(self.team.name)
 		self.assertEqual(creation["action"], name)
 		self.assertIsNone(creation["resource_id"])
@@ -340,12 +340,12 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertEqual(get_pending_labels(self.team.name), {})
 
 	def test_open_creations_drop_a_request_that_finished(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		_process_locked(name)
 		self.assertEqual(get_open_creations(self.team.name), [])
 
 	def test_each_status_change_is_versioned_for_the_timeline(self):
-		action = frappe.get_doc("Resource Action", self.submit()["action"])
+		action = frappe.get_doc("Resource Action", self.submit().action)
 
 		# Frappe skips Versions under tests unless a save asks for them.
 		with patch.object(frappe, "in_test", False):
@@ -369,7 +369,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertTrue(action.completed_at)
 
 	def test_a_status_write_does_not_depend_on_links_that_were_removed(self):
-		action = frappe.get_doc("Resource Action", self.submit()["action"])
+		action = frappe.get_doc("Resource Action", self.submit().action)
 		action.db_set("region", "region-that-was-deleted")
 
 		action.set_status("Failed", envelope=build_envelope("UNEXPECTED"))
@@ -377,20 +377,20 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Resource Action", action.name, "status"), "Failed")
 
 	def test_a_finished_action_cannot_change_its_status(self):
-		action = frappe.get_doc("Resource Action", self.submit()["action"])
+		action = frappe.get_doc("Resource Action", self.submit().action)
 		action.set_status("Succeeded")
 
 		with self.assertRaises(frappe.ValidationError):
 			action.set_status("In Progress")
 
 	def test_retry_redrives_the_same_record_without_a_second_create(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasConnectionError("region refused")
 		_process_locked(name)
-		self.assertEqual(get_status(name)["status"], "Failed")
+		self.assertEqual(get_status(name).status, "Failed")
 
 		self.client.return_value.create_vm.side_effect = None
-		self.assertEqual(frappe.get_doc("Resource Action", name).retry()["status"], "Queued")
+		self.assertEqual(frappe.get_doc("Resource Action", name).retry().status, "Queued")
 		_process_locked(name)
 		action = frappe.get_doc("Resource Action", name)
 		self.assertEqual(action.status, "Succeeded")
@@ -403,7 +403,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertEqual(self.client.return_value.create_vm.call_count, 2)
 
 	def test_a_refused_creation_revokes_its_credential_and_retry_resets_dispatch(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasConnectionError("region refused")
 		_process_locked(name)
 
@@ -418,7 +418,7 @@ class TestResourceActions(IntegrationTestCase):
 		"""The region may have built the machine, so only a completed search can revoke it."""
 		from central.integrations.resource_actions import process_request
 
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = RuntimeError("worker failure")
 		with patch("frappe.db.rollback"):
 			process_request(name)
@@ -428,7 +428,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Pilot Credential", action.credential, "status"), "Active")
 
 	def test_creation_failure_queues_one_notification_after_commit(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasConnectionError("region refused")
 
 		with patch("central.notification.engine.queue_event") as queue_event:
@@ -441,7 +441,7 @@ class TestResourceActions(IntegrationTestCase):
 		diagnostic = action.diagnostic
 		self.assertIn("Traceback", diagnostic)
 		self.assertIn("AtlasConnectionError: region refused", diagnostic)
-		self.assertNotIn("region refused", action.customer_status()["error"]["message"])
+		self.assertNotIn("region refused", action.customer_status().error["message"])
 
 	def bundle_bucket(self):
 		"""Make the selected plan bundle storage and return its Cargo client."""
@@ -458,7 +458,7 @@ class TestResourceActions(IntegrationTestCase):
 	def test_a_bucket_cargo_refuses_fails_the_creation_before_dispatch(self):
 		cargo = self.bundle_bucket()
 		cargo.create_bucket.side_effect = ObjectStorageRejected("taken")
-		name = self.submit()["action"]
+		name = self.submit().action
 		_process_locked(name)
 
 		self.assertEqual(frappe.db.get_value("Resource Action", name, "status"), "Failed")
@@ -466,7 +466,7 @@ class TestResourceActions(IntegrationTestCase):
 
 	def test_a_failed_creation_queues_its_bucket_for_deletion(self):
 		self.bundle_bucket()
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasConnectionError("region refused")
 		_process_locked(name)
 
@@ -476,7 +476,7 @@ class TestResourceActions(IntegrationTestCase):
 
 	def test_the_bucket_of_a_failed_creation_is_deleted_unless_it_was_retried(self):
 		cargo = self.bundle_bucket()
-		name = self.submit()["action"]
+		name = self.submit().action
 		bucket = f"{self.team.tenant_id}-{self.region.name.casefold()}-server-{name}"
 
 		frappe.db.set_value("Resource Action", name, "status", "Queued")
@@ -489,7 +489,7 @@ class TestResourceActions(IntegrationTestCase):
 
 	def test_a_failed_creation_without_storage_has_no_bucket_to_delete(self):
 		cargo = self.enterContext(patch("central.integrations.pilot.ObjectStorageClient"))
-		name = self.submit()["action"]
+		name = self.submit().action
 		frappe.db.set_value("Resource Action", name, "status", "Failed")
 
 		with patch("central.integrations.pilot.plan_includes_storage", return_value=False):
@@ -499,7 +499,7 @@ class TestResourceActions(IntegrationTestCase):
 
 	def test_a_creation_clears_a_leftover_bucket_before_it_creates_one(self):
 		cargo = self.bundle_bucket()
-		name = self.submit()["action"]
+		name = self.submit().action
 		_process_locked(name)
 
 		bucket = cargo.create_bucket.call_args.args[0]
@@ -507,36 +507,36 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertEqual(cargo.method_calls[0][0], "delete_bucket")
 
 	def test_retry_is_refused_without_a_saved_configuration(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		frappe.db.set_value("Resource Action", name, {"status": "Failed", "request_payload": None})
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc("Resource Action", name).retry()
 
 	def test_retry_is_refused_once_a_region_accepted_a_machine(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		_process_locked(name)
 		frappe.db.set_value("Resource Action", name, "status", "Failed")
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc("Resource Action", name).retry()
 
 	def test_retry_is_refused_while_the_request_is_still_running(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc("Resource Action", name).retry()
 		self.client.return_value.create_vm.assert_not_called()
 
 	def test_retry_rechecks_the_budget_before_spending_again(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasConnectionError("region refused")
 		_process_locked(name)
 
 		self.purchase.side_effect = frappe.ValidationError("Over the spending limit.")
 		with self.assertRaises(frappe.ValidationError):
 			frappe.get_doc("Resource Action", name).retry()
-		self.assertEqual(get_status(name)["status"], "Failed")
+		self.assertEqual(get_status(name).status, "Failed")
 
 	def test_retry_of_a_trial_site_checks_the_trial_limit_not_the_paid_policy(self):
-		name = self.submit(resource_type="Site", subdomain="raven", site=self.trial_site())["action"]
+		name = self.submit(resource_type="Site", subdomain="raven", site=self.trial_site()).action
 		self.client.return_value.create_vm.side_effect = AtlasConnectionError("region refused")
 		_process_locked(name)
 
@@ -561,7 +561,7 @@ class TestResourceActions(IntegrationTestCase):
 
 	def test_a_posted_new_action_cannot_be_retried_into_a_record(self):
 		user, team = self.customer_team()
-		payload = frappe.db.get_value("Resource Action", self.submit()["action"], "request_payload")
+		payload = frappe.db.get_value("Resource Action", self.submit().action, "request_payload")
 		posted = {
 			"doctype": "Resource Action",
 			"__islocal": 1,
@@ -587,7 +587,7 @@ class TestResourceActions(IntegrationTestCase):
 
 	def test_retry_uses_the_stored_purchase_not_the_posted_one(self):
 		user, team = self.customer_team()
-		name = self.submit(team=team)["action"]
+		name = self.submit(team=team).action
 		frappe.db.set_value("Resource Action", name, "status", "Failed")
 		action = frappe.get_doc("Resource Action", name)
 		posted = action.as_dict() | {"is_free_trial": 1, "reserved_monthly_rate": 0}
@@ -611,17 +611,15 @@ class TestResourceActions(IntegrationTestCase):
 			action.save_as_system()
 
 	def test_a_free_trial_site_gets_no_subscription_but_a_paid_server_does(self):
-		_process_locked(
-			self.submit(resource_type="Site", subdomain="raven", site=self.trial_site())["action"]
-		)
+		_process_locked(self.submit(resource_type="Site", subdomain="raven", site=self.trial_site()).action)
 		self.subscribe.assert_not_called()
 
 		self.client.return_value.create_vm.return_value = {"id": "vm-00002", "tenant_id": self.team.tenant_id}
-		_process_locked(self.submit(request_key="request-key-00000002")["action"])
+		_process_locked(self.submit(request_key="request-key-00000002").action)
 		self.subscribe.assert_called_once()
 
 	def test_success_bootstraps_pilot_without_saving_plaintext_token(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		_process_locked(name)
 		action = frappe.get_doc("Resource Action", name)
 		self.assertEqual(action.status, "Succeeded")
@@ -644,7 +642,7 @@ class TestResourceActions(IntegrationTestCase):
 				"id": f"vm-0000{tag}",
 				"tenant_id": self.team.tenant_id,
 			}
-			name = self.submit(request_key=f"request-key-has-site-{tag}", title=f"Server {tag}")["action"]
+			name = self.submit(request_key=f"request-key-has-site-{tag}", title=f"Server {tag}").action
 			_process_locked(name)
 
 			server = frappe.get_doc("Resource Action", name).server
@@ -654,7 +652,7 @@ class TestResourceActions(IntegrationTestCase):
 		from central.patches.v0_0.record_server_has_site import execute
 
 		self.image["tags"] = {"purpose": "pilot", "has_site": "1"}
-		name = self.submit()["action"]
+		name = self.submit().action
 		_process_locked(name)
 		server = frappe.get_doc("Resource Action", name).server
 		frappe.db.set_value("Virtual Machine", server, "has_site", 0)
@@ -665,7 +663,7 @@ class TestResourceActions(IntegrationTestCase):
 
 	def lose_the_reply(self, built: list[dict] | None = None) -> str:
 		"""Dispatch a creation whose reply never arrives, and say what the region holds."""
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasRequestUncertain("lost reply")
 		self.client.return_value.list_vms.return_value = built or []
 		_process_locked(name)
@@ -683,7 +681,7 @@ class TestResourceActions(IntegrationTestCase):
 		return {"id": "vm-00009", "created_at": int(time.time())}
 
 	def test_a_lost_reply_finds_the_machine_it_built(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasRequestUncertain("lost reply")
 		self.client.return_value.list_vms.return_value = [self.built_vm(name)]
 		_process_locked(name)
@@ -715,7 +713,7 @@ class TestResourceActions(IntegrationTestCase):
 			self.assertIn("FOR UPDATE", str(call.args[0]).upper())
 
 	def test_a_lost_reply_skips_a_machine_with_no_guest_yet(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasRequestUncertain("lost reply")
 		self.client.return_value.list_vms.return_value = [self.built_vm(name, guest=None)]
 		_process_locked(name)
@@ -723,7 +721,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertFalse(frappe.db.get_value("Resource Action", name, "remote_vm_id"))
 
 	def test_a_lost_reply_finds_the_machine_on_a_later_page(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasRequestUncertain("lost reply")
 		built = self.built_vm(name)
 		mine = self.client.return_value.get_vm.return_value
@@ -778,7 +776,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.client.return_value.create_vm.assert_called_once()
 
 	def test_an_unreachable_region_never_calls_a_creation_failed(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasRequestUncertain("lost reply")
 		self.client.return_value.list_vms.side_effect = AtlasConnectionError("region down")
 		_process_locked(name)
@@ -789,7 +787,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertFalse(action.retriable)
 
 	def test_another_requests_machine_is_never_adopted(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasRequestUncertain("lost reply")
 		self.client.return_value.list_vms.return_value = [self.built_vm("another-action")]
 		_process_locked(name)
@@ -799,7 +797,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertEqual(action.status, "Failed")
 
 	def test_a_machine_older_than_the_dispatch_is_not_searched(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.return_value.create_vm.side_effect = AtlasRequestUncertain("lost reply")
 		older = {"id": "vm-00001", "created_at": int(time.time()) - 3600}
 		self.client.return_value.list_vms.return_value = [older]
@@ -811,34 +809,34 @@ class TestResourceActions(IntegrationTestCase):
 	def test_a_crash_after_the_dispatch_marker_settles_by_lookup(self):
 		"""A replacement worker cannot know whether the first one reached the region, so it
 		asks instead of sending again."""
-		name = self.submit()["action"]
+		name = self.submit().action
 		frappe.db.set_value("Resource Action", name, "status", "Dispatching")
 		self.client.return_value.list_vms.return_value = []
 		_process_locked(name)
 
-		self.assertEqual(get_status(name)["status"], "Failed")
-		self.assertEqual(get_status(name)["error"]["code"], "CREATE_NOT_ACCEPTED")
+		self.assertEqual(get_status(name).status, "Failed")
+		self.assertEqual(get_status(name).error["code"], "CREATE_NOT_ACCEPTED")
 		self.client.return_value.create_vm.assert_not_called()
 
 	def test_lost_refresh_retains_acceptance_and_recovers_without_create(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.observation.side_effect = AtlasConnectionError("read unavailable")
 		_process_locked(name)
-		self.assertEqual(get_status(name)["error"]["code"], "REFRESH_FAILED")
+		self.assertEqual(get_status(name).error["code"], "REFRESH_FAILED")
 		self.observation.side_effect = None
 		_process_locked(name)
-		self.assertEqual(get_status(name)["status"], "Succeeded")
+		self.assertEqual(get_status(name).status, "Succeeded")
 		self.client.return_value.create_vm.assert_called_once()
 
 	def test_revoked_permission_fails_before_dispatch(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		with patch("central.infrastructure.doctype.resource_action.resource_action.can", return_value=False):
 			_process_locked(name)
-		self.assertEqual(get_status(name)["error"]["code"], "PERMISSION_DENIED")
+		self.assertEqual(get_status(name).error["code"], "PERMISSION_DENIED")
 		self.client.return_value.create_vm.assert_not_called()
 
 	def test_cross_team_read_and_create_are_denied(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		user = frappe.get_doc(
 			{
 				"doctype": "User",
@@ -870,8 +868,8 @@ class TestResourceActions(IntegrationTestCase):
 		"""An unanswered creation settles itself now, so the sweep must reach it."""
 		from central.integrations.resource_actions import recover_requests
 
-		unanswered = self.submit()["action"]
-		queued = self.submit(request_key="second-request-key-001", title="Second server")["action"]
+		unanswered = self.submit().action
+		queued = self.submit(request_key="second-request-key-001", title="Second server").action
 		old = frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=-5)
 		frappe.db.set_value(
 			"Resource Action", unanswered, {"status": "Uncertain", "modified": old}, update_modified=False
@@ -890,8 +888,8 @@ class TestResourceActions(IntegrationTestCase):
 		"""A failed read is retried after seconds, while other recent requests wait for the stall cutoff."""
 		from central.integrations.resource_actions import recover_requests
 
-		failed_read = self.submit()["action"]
-		recent = self.submit(request_key="second-request-key-002", title="Second server")["action"]
+		failed_read = self.submit().action
+		recent = self.submit(request_key="second-request-key-002", title="Second server").action
 		moments_ago = frappe.utils.add_to_date(frappe.utils.now_datetime(), seconds=-30)
 		frappe.db.set_value(
 			"Resource Action",
@@ -913,8 +911,8 @@ class TestResourceActions(IntegrationTestCase):
 		"""A lost report must not leave a stopped server waiting for the stall cutoff."""
 		from central.integrations.resource_actions import recover_requests
 
-		resize = self.submit()["action"]
-		recent = self.submit(request_key="second-request-key-003", title="Second server")["action"]
+		resize = self.submit().action
+		recent = self.submit(request_key="second-request-key-003", title="Second server").action
 		moments_ago = frappe.utils.add_to_date(frappe.utils.now_datetime(), seconds=-30)
 		frappe.db.set_value(
 			"Resource Action",
@@ -935,7 +933,7 @@ class TestResourceActions(IntegrationTestCase):
 	def test_unexpected_worker_failure_is_recorded_without_redispatch(self):
 		from central.integrations.resource_actions import process_request
 
-		name = self.submit()["action"]
+		name = self.submit().action
 		with (
 			patch(
 				"central.integrations.resource_actions._process_locked",

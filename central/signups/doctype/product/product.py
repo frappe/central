@@ -11,6 +11,9 @@ from frappe.model.document import Document
 from frappe.utils import add_days, cint, escape_html, formatdate, get_email_address, nowdate
 from frappe.utils.html_utils import sanitize_html
 
+from central.api.models.servers import ImagePage
+from central.api.models.sites import EmailPreview
+
 PRODUCT_KEY_PATTERN = re.compile(r"[a-z][a-z0-9-]*")
 # A Frappe app's module name, which Cargo writes as the image's app tag.
 # A path on the site itself, never another host.
@@ -213,7 +216,7 @@ class Product(Document):
 		return {row.plan: row.note for row in self.plan_notes}
 
 	@frappe.whitelist(methods=["POST"])
-	def preview_email(self, event_type: str) -> dict:
+	def preview_email(self, event_type: str) -> EmailPreview:
 		"""Operator action: the email as a customer sees it, with sample values and the form's
 		unsaved changes. Needs write access to the product. It renders a copy, because Frappe
 		sends this document back to the form, and validation would rewrite the unsaved notes."""
@@ -225,7 +228,7 @@ class Product(Document):
 		else:
 			subject, html = product.render_lifecycle_email(event_type)
 
-		return {"subject": subject, "html": inline_style_in_html(html)}
+		return EmailPreview(subject=subject, html=inline_style_in_html(html))
 
 	def render_code_email(self) -> tuple[str, str]:
 		from central.users import get_code_email
@@ -259,8 +262,8 @@ class Product(Document):
 		recipient = get_email_address()
 		frappe.sendmail(
 			recipients=[recipient],
-			subject=_("[Test] {0}").format(email["subject"]),
-			message=email["html"],
+			subject=_("[Test] {0}").format(email.subject),
+			message=email.html,
 			reply_to=self.reply_to,
 			now=True,
 		)
@@ -288,7 +291,7 @@ class Product(Document):
 		}
 
 	@frappe.whitelist(methods=["POST"])
-	def preview_images(self, region: str, offset: int = 0) -> dict:
+	def preview_images(self, region: str, offset: int = 0) -> ImagePage:
 		"""1. Require a System Manager or a Staff Viewer, because the preview reads the region as
 		the system tenant. A Product Operator may not."""
 		from central.iam import OPERATOR_BYPASS_ROLE, STAFF_VIEWER_ROLE
@@ -297,7 +300,9 @@ class Product(Document):
 
 		frappe.only_for([OPERATOR_BYPASS_ROLE, STAFF_VIEWER_ROLE])
 
-		return preview_images(signup_offering(), region, offset, extra_tags=product_image_tags(self))
+		return ImagePage(
+			**preview_images(signup_offering(), region, offset, extra_tags=product_image_tags(self))
+		)
 
 
 def get_email_product(product_key: str | None) -> Product | None:

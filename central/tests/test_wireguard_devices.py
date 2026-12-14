@@ -92,7 +92,7 @@ class TestWireGuardDevices(IntegrationTestCase):
 
 		frappe.set_user(self.member)
 		self.addCleanup(frappe.set_user, "Administrator")
-		listed = list_wireguard_devices(team=self.team.name)
+		listed = list_wireguard_devices(team=self.team.name).model_dump()
 
 		self.assertEqual(listed["devices"][0]["added_by"], self.member)
 		self.assertEqual(listed["devices"][0]["added_by_name"], "wg-member")
@@ -102,9 +102,9 @@ class TestWireGuardDevices(IntegrationTestCase):
 		ensure_server("wg-sort-b", self.team.name, REGION, title="bravo", has_wireguard_access=1)
 		ensure_server("wg-sort-c", self.team.name, REGION, title="charlie")
 
-		listed = list_wireguard_devices(team=self.team.name)
+		listed = list_wireguard_devices(team=self.team.name).model_dump()
 
-		self.assertEqual([server.title for server in listed["servers"]], ["bravo", "alpha", "charlie"])
+		self.assertEqual([server["title"] for server in listed["servers"]], ["bravo", "alpha", "charlie"])
 
 	def test_a_bad_public_key_is_refused(self) -> None:
 		with self.assertRaises(frappe.ValidationError):
@@ -180,9 +180,9 @@ class TestWireGuardDevices(IntegrationTestCase):
 		frappe.set_user(self.member)
 		self.addCleanup(frappe.set_user, "Administrator")
 		with self.assertRaises(frappe.PermissionError):
-			delete_wireguard_device(team=self.team.name, name=owners.name)
+			delete_wireguard_device(team=self.team.name, name=owners.name).model_dump()
 		with self.assertRaises(frappe.PermissionError):
-			delete_wireguard_device(team=other_team.name, name=owners.name)
+			delete_wireguard_device(team=other_team.name, name=owners.name).model_dump()
 
 		self.gateway.remove_peer.assert_not_called()
 

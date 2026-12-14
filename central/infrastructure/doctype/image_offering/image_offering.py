@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from central.api.models.infrastructure import ImagePreview
 from central.integrations.images import APP_PURPOSE
 from central.utils.units import MIB_PER_GIB
 
@@ -95,7 +96,7 @@ class ImageOffering(Document):
 		return any(image_tags.get(row.key) == row.value for row in self.hidden_tags)
 
 	@frappe.whitelist(methods=["POST"])
-	def preview_images(self, region: str, offset: int = 0) -> dict:
+	def preview_images(self, region: str, offset: int = 0) -> ImagePreview:
 		"""1. Require operator write access before previewing regional System images."""
 		from central.integrations.images import preview_images
 
@@ -105,7 +106,7 @@ class ImageOffering(Document):
 		for image in page["items"]:
 			image["hidden"] = self.is_image_hidden(image["tags"])
 
-		return page
+		return ImagePreview.model_validate(page)
 
 
 def on_doctype_update() -> None:

@@ -13,7 +13,7 @@ from central.infrastructure.doctype.region.region import Region
 from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES
 from central.integrations.atlas import AtlasClient
 from central.integrations.cargo import CargoClient
-from central.server_models import DNS_LABEL, AppAnswers, AppInput, AppRequirements
+from central.server_models import DNS_LABEL, AppAnswers, AppInput, AppMinimumSize, AppRequirements
 from central.utils.units import MIB_PER_GIB, MILLICORES_PER_VCPU
 
 # The Atlas `purpose` tag of an image a region's Cargo built for an app.
@@ -261,11 +261,11 @@ def get_minimum_shape(
 ) -> dict[str, int]:
 	"""The smallest machine an image runs on: its root disk, its offering's minimum memory,
 	and an app's minimum size."""
-	minimum = (requirements or {}).get("minimum_size") or {}
+	minimum = requirements.minimum_size if requirements else AppMinimumSize()
 	return {
-		"cpu_millicores": minimum.get("cpu_millicores", 0),
-		"memory_mib": max(minimum.get("memory_mib", 0), minimum_memory_mib),
-		"disk_mib": max(image["rootfs_size_mib"], minimum.get("disk_mib", 0)),
+		"cpu_millicores": minimum.cpu_millicores,
+		"memory_mib": max(minimum.memory_mib, minimum_memory_mib),
+		"disk_mib": max(image["rootfs_size_mib"], minimum.disk_mib),
 	}
 
 
@@ -282,26 +282,26 @@ def is_shape_enough(quantities: dict[str, float], minimum: dict[str, int]) -> bo
 
 def validate_app_answer(name: str, item: AppInput, value: str) -> None:
 	"""Throw a message that says what is wrong with one answer to an app input and what it takes."""
-	label = item.get("label", name)
+	label = item.label or name
 	if not APP_INPUT_NAME.fullmatch(name):
 		frappe.throw(_("The app setting {0} is not a valid shell variable name.").format(name))
-	if len(value) > item.get("max_length", 255):
-		frappe.throw(_("{0} must be at most {1} characters.").format(label, item.get("max_length", 255)))
+	if len(value) > item.max_length:
+		frappe.throw(_("{0} must be at most {1} characters.").format(label, item.max_length))
 	if not value.isprintable():
 		frappe.throw(
 			_("{0} can contain only printable characters, with no line breaks or tabs.").format(label)
 		)
 
-	kind = item.get("type", "string")
+	kind = item.type
 	if kind == "email":
 		validate_email_address(value, throw=True)
 	elif kind == "domain" and not DOMAIN.fullmatch(value):
 		frappe.throw(_("{0} must be a domain name in lowercase, such as app.example.com.").format(label))
 	elif kind == "password":
 		validate_app_password(label, value)
-	if (pattern := item.get("pattern")) and not re.fullmatch(pattern, value):
+	if item.pattern and not re.fullmatch(item.pattern, value):
 		frappe.throw(
-			_("{0} is not in the expected format. {1}").format(label, item.get("description", "")).strip()
+			_("{0} is not in the expected format. {1}").format(label, item.description or "").strip()
 		)
 
 

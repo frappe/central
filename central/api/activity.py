@@ -64,7 +64,7 @@ def get_activity(
 	since: str | None,
 	until: str | None,
 	server: str | None = None,
-) -> dict:
+) -> ActivityFeed:
 	if category and category not in CATEGORIES:
 		frappe.throw(_("Choose a valid activity type."), frappe.ValidationError)
 
@@ -82,10 +82,10 @@ def get_activity(
 	initiators = get_initiators(page)
 	actors = _get_actors({row.actor for row in page} | set(initiators.values()))
 
-	return {
-		"events": [_to_event(row, actors, initiators.get(row.name)) for row in page],
-		"next_cursor": _encode_cursor(page[-1]) if len(rows) > page_size else None,
-	}
+	return ActivityFeed(
+		events=[_to_event(row, actors, initiators.get(row.name)) for row in page],
+		next_cursor=_encode_cursor(page[-1]) if len(rows) > page_size else None,
+	)
 
 
 def _to_event(row, actors: dict[str, dict], initiator: str | None) -> dict:

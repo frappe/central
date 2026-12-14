@@ -73,15 +73,15 @@ class TestServerOverview(IntegrationTestCase):
 		finally:
 			frappe.set_user("Administrator")
 
-		assert_matches_model(self, result["server"], ServerDetails)
-		self.assertEqual(result["server"]["title"], "Overview server")
-		self.assertEqual(result["server"]["region"], self.region)
-		self.assertEqual(result["server"]["region_details"]["display_name"], self.region)
-		self.assertEqual(result["server"]["public_ipv4"], "203.0.113.10")
-		self.assertIsNone(result["server"]["plan_title"])
-		self.assertIsNone(result["server"]["plan_rate"])
-		self.assertEqual(result["server"]["plan_currency"], "INR")
-		self.assertIsNone(result["server"]["created_by"])
+		assert_matches_model(self, result.server, ServerDetails)
+		self.assertEqual(result.server.title, "Overview server")
+		self.assertEqual(result.server.region, self.region)
+		self.assertEqual(result.server.region_details.display_name, self.region)
+		self.assertEqual(result.server.public_ipv4, "203.0.113.10")
+		self.assertIsNone(result.server.plan_title)
+		self.assertIsNone(result.server.plan_rate)
+		self.assertEqual(result.server.plan_currency, "INR")
+		self.assertIsNone(result.server.created_by)
 		self.assertNotIn("monitoring", result)
 
 	def test_a_free_trial_server_shows_its_plan_without_a_rate(self):
@@ -100,10 +100,10 @@ class TestServerOverview(IntegrationTestCase):
 		).insert()
 		self.addCleanup(site.delete, ignore_permissions=True, force=True)
 
-		server = server_overview(team=self.team.name, resource_id=self.server.name)["server"]
+		server = server_overview(team=self.team.name, resource_id=self.server.name).server
 
-		self.assertEqual(server["plan_title"], "Trial")
-		self.assertIsNone(server["plan_rate"])
+		self.assertEqual(server.plan_title, "Trial")
+		self.assertIsNone(server.plan_rate)
 
 	def test_overview_names_the_user_who_created_the_server(self):
 		action = frappe.get_doc(
@@ -119,10 +119,10 @@ class TestServerOverview(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 		self.addCleanup(action.delete, ignore_permissions=True, force=True)
 
-		server = server_overview(team=self.team.name, resource_id=self.server.name)["server"]
+		server = server_overview(team=self.team.name, resource_id=self.server.name).server
 
-		self.assertEqual(server["created_by"], self.owner)
-		self.assertEqual(server["created_by_name"], "overview.owner")
+		self.assertEqual(server.created_by, self.owner)
+		self.assertEqual(server.created_by_name, "overview.owner")
 
 	def test_overview_lists_the_keys_the_server_was_created_with(self):
 		with patch("central.infrastructure.doctype.team_ssh_key.team_ssh_key.TeamSSHKey.queue_sync"):
@@ -141,11 +141,14 @@ class TestServerOverview(IntegrationTestCase):
 
 		frappe.set_user(self.viewer)
 		try:
-			keys = server_overview(team=self.team.name, resource_id=self.server.name)["server"]["ssh_keys"]
+			keys = server_overview(team=self.team.name, resource_id=self.server.name).server.ssh_keys
 		finally:
 			frappe.set_user("Administrator")
 
-		self.assertEqual(keys, [{"name": key.name, "title": "Laptop", "fingerprint": key.fingerprint}])
+		self.assertEqual(
+			[k.model_dump(exclude_unset=True) for k in keys],
+			[{"name": key.name, "title": "Laptop", "fingerprint": key.fingerprint}],
+		)
 
 	def test_viewer_gets_region_metrics(self):
 		metrics = {"available": True, "points": [], "sample_interval_seconds": 300}
@@ -156,7 +159,7 @@ class TestServerOverview(IntegrationTestCase):
 		finally:
 			frappe.set_user("Administrator")
 
-		self.assertEqual(result, metrics)
+		self.assertEqual(result.model_dump(exclude_unset=True), metrics)
 		self.assertEqual(get.call_args.args[0].atlas_vm_id, self.atlas_vm_id)
 		self.assertIsNone(get.call_args.args[2])
 
@@ -169,7 +172,7 @@ class TestServerOverview(IntegrationTestCase):
 		finally:
 			frappe.set_user("Administrator")
 
-		self.assertEqual(result, {"available": False})
+		self.assertEqual(result.model_dump(exclude_unset=True), {"available": False})
 		get.assert_not_called()
 
 	def test_metrics_cache_avoids_a_second_atlas_request(self):

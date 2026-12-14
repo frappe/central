@@ -29,9 +29,9 @@ class TestDeletedBucket(ObjectStorageTestCase):
 
 	def test_deleting_a_bucket_records_it_then_deletes_and_releases_as_before(self):
 		bucket = self._create()
-		name, created = frappe.db.get_value("Team Service", bucket["name"], ["bucket_name", "creation"])
+		name, created = frappe.db.get_value("Team Service", bucket.name, ["bucket_name", "creation"])
 
-		api.delete_bucket(self.team, bucket["name"])
+		api.delete_bucket(self.team, bucket.name)
 
 		[row] = self.recorded(name)
 		self.assertEqual(row.created_at, created)
@@ -42,36 +42,36 @@ class TestDeletedBucket(ObjectStorageTestCase):
 		self.assertTrue(row.deleted_at)
 		self.cargo.delete_bucket.assert_called_once_with(name)
 		self.end_subscription.assert_called_once_with(self.subscription)
-		self.assertFalse(frappe.db.exists("Team Service", bucket["name"]))
+		self.assertFalse(frappe.db.exists("Team Service", bucket.name))
 
 	def test_a_bucket_cargo_already_lost_is_still_recorded(self):
 		bucket = self._create()
-		name = frappe.db.get_value("Team Service", bucket["name"], "bucket_name")
+		name = frappe.db.get_value("Team Service", bucket.name, "bucket_name")
 		self.cargo.delete_bucket.side_effect = ObjectStorageNotFound("gone")
 
-		api.delete_bucket(self.team, bucket["name"])
+		api.delete_bucket(self.team, bucket.name)
 
 		self.assertEqual(len(self.recorded(name)), 1)
 
 	def test_a_refused_delete_records_nothing(self):
 		bucket = self._create()
-		name = frappe.db.get_value("Team Service", bucket["name"], "bucket_name")
+		name = frappe.db.get_value("Team Service", bucket.name, "bucket_name")
 		self.cargo.delete_bucket.side_effect = ObjectStorageRejected("not empty")
 		frappe.db.savepoint("refused_delete")
 
 		with self.assertRaises(ObjectStorageRejected):
-			frappe.delete_doc("Team Service", bucket["name"], ignore_permissions=True)
+			frappe.delete_doc("Team Service", bucket.name, ignore_permissions=True)
 		frappe.db.rollback(save_point="refused_delete")
 
 		self.assertFalse(self.recorded(name))
-		self.assertTrue(frappe.db.exists("Team Service", bucket["name"]))
+		self.assertTrue(frappe.db.exists("Team Service", bucket.name))
 
 	def test_a_bucket_without_a_subscription_records_nothing(self):
 		bucket = self._create()
-		name = frappe.db.get_value("Team Service", bucket["name"], "bucket_name")
-		frappe.db.set_value("Team Service", bucket["name"], {"status": "Suspended", "subscription": None})
+		name = frappe.db.get_value("Team Service", bucket.name, "bucket_name")
+		frappe.db.set_value("Team Service", bucket.name, {"status": "Suspended", "subscription": None})
 
-		frappe.delete_doc("Team Service", bucket["name"], ignore_permissions=True)
+		frappe.delete_doc("Team Service", bucket.name, ignore_permissions=True)
 
 		self.assertFalse(self.recorded(name))
 

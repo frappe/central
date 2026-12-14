@@ -30,7 +30,7 @@ class TestPilotDatumToken(IntegrationTestCase):
 	def test_a_pilot_sends_as_the_atlas_name_of_its_virtual_machine(self):
 		result = self.call("vm-7-0042")
 
-		self.assertEqual(result["resource_id"], "vm-7-0042")
+		self.assertEqual(result.resource_id, "vm-7-0042")
 		self.mint.assert_called_once_with(60117, "vm-7-0042")
 
 	def test_a_pilot_whose_virtual_machine_atlas_has_not_bound_is_refused(self):

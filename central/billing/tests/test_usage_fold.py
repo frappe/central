@@ -196,7 +196,7 @@ class TestFoldUsageDays(AIBillingCase):
 		self.assertEqual(found, [])
 		[day] = [d for d in usage_days(team=TEAM_USD) if d.day == datetime.date(2026, 7, 7)]
 		answer = DayEvidence.of(day.month_row, 7)
-		self.assertEqual((answer["derived"], answer["derivation"]), (True, {"kind": "Migrated"}))
+		self.assertEqual((answer.derived, answer.derivation.kind), (True, "Migrated"))
 
 
 class TestFoldWatermark(BillingTestCase):

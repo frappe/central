@@ -92,13 +92,13 @@ class TestRegionalConfiguration(IntegrationTestCase):
 
 	def test_connection_timeout_is_recorded_and_can_recover(self):
 		self.request.side_effect = requests.Timeout("not exposed")
-		self.assertFalse(self.instance.test_connection()["reachable"])
+		self.assertFalse(self.instance.test_connection().reachable)
 		self.instance.reload()
 		self.assertIn("could not be reached", self.instance.connection_error)
 		self.assertIsNotNone(self.instance.connection_checked_at)
 
 		self.request.side_effect = None
-		self.assertTrue(self.instance.test_connection()["reachable"])
+		self.assertTrue(self.instance.test_connection().reachable)
 		self.instance.reload()
 		self.assertFalse(self.instance.connection_error)
 
@@ -165,7 +165,7 @@ class TestRegionalConfiguration(IntegrationTestCase):
 
 	def test_missing_signing_key_is_recorded_as_a_connection_failure(self):
 		self.token.side_effect = frappe.ValidationError("Initialize the Atlas signing key.")
-		self.assertFalse(self.instance.test_connection()["reachable"])
+		self.assertFalse(self.instance.test_connection().reachable)
 		self.assertIn("signing key", self.instance.reload().connection_error)
 		self.request.assert_not_called()
 

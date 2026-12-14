@@ -11,6 +11,7 @@ import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
 
+from central.api.models.integrations import GroveDatumToken
 from central.sso import DATUM_TTL, mint_datum_token
 
 TOKEN_HEADER = "X-Grove-Token"
@@ -38,7 +39,7 @@ def grove_token_auth(func: Callable) -> Callable:
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @rate_limit(limit=30, seconds=60, methods="GET")
 @grove_token_auth
-def datum_token(region: str, resource_id: str) -> dict:
+def datum_token(region: str, resource_id: str) -> GroveDatumToken:
 	"""The JWT one Grove box presents to its region's datum, for metrics and logs alike. The same
 	claims as a Pilot's; Grove names the machine `grove:<machine>`, a namespace of its own so it can
 	never write as one of Central's servers. Grove mints it inside the job that writes it to the
@@ -50,4 +51,4 @@ def datum_token(region: str, resource_id: str) -> dict:
 
 	region_id = frappe.get_doc("Region", region).get_atlas_region_id()
 
-	return {"token": mint_datum_token(region_id, resource_id), "expires_in": DATUM_TTL}
+	return GroveDatumToken(token=mint_datum_token(region_id, resource_id), expires_in=DATUM_TTL)

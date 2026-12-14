@@ -5,6 +5,15 @@ import frappe
 from frappe import _
 from frappe.model.document import bulk_insert
 
+from central.api.models.notifications import (
+	MarkAllNotificationsReadResponse,
+	MarkNotificationReadResponse,
+	NotificationBadge,
+	NotificationDispatch,
+	NotificationPage,
+	SavePreferencesResponse,
+	UserPreferences,
+)
 from central.api.pilot import pilot_credential_auth
 from central.iam import (
 	can_on_any_server,
@@ -50,7 +59,9 @@ def _member_team(team: str | None) -> str:
 
 
 @frappe.whitelist(methods=["POST"])
-def save_user_preferences(team: str, preferences: list[dict], digest_hour: int | None = None) -> dict:
+def save_user_preferences(
+	team: str, preferences: list[dict], digest_hour: int | None = None
+) -> SavePreferencesResponse:
 	"""Save the caller's notification preferences and one digest hour for *team*."""
 	user = frappe.session.user
 	_require_member(user, team)
@@ -93,15 +104,15 @@ def save_user_preferences(team: str, preferences: list[dict], digest_hour: int |
 			}
 		)
 
-	return {
-		"saved": True,
-		"digest_hour": NotificationDigestSetting.get_hour(user, team),
-		"preferences": saved,
-	}
+	return SavePreferencesResponse(
+		saved=True,
+		digest_hour=NotificationDigestSetting.get_hour(user, team),
+		preferences=saved,
+	)
 
 
 @frappe.whitelist()
-def get_user_preferences(team: str) -> dict:
+def get_user_preferences(team: str) -> UserPreferences:
 	"""Return the calling user's notification preferences and the event catalog for *team*."""
 	user = frappe.session.user
 	team = _member_team(team)
@@ -124,13 +135,13 @@ def get_user_preferences(team: str) -> dict:
 	]
 
 	time_zone = frappe.db.get_value("User", user, "time_zone") or frappe.utils.get_system_timezone() or "UTC"
-	return {
-		"time_zone": time_zone,
-		"digest_hour": NotificationDigestSetting.get_hour(user, team),
-		"preferences": preferences,
-		"catalog": _event_catalog(user, team),
-		"is_team_owner": frappe.db.get_value("Team", team, "owner_user") == user,
-	}
+	return UserPreferences(
+		time_zone=time_zone,
+		digest_hour=NotificationDigestSetting.get_hour(user, team),
+		preferences=preferences,
+		catalog=_event_catalog(user, team),
+		is_team_owner=frappe.db.get_value("Team", team, "owner_user") == user,
+	)
 
 
 def _event_catalog(user: str, team: str) -> list[dict]:
@@ -194,7 +205,7 @@ def report_pilot_event(
 	reference_doctype: str | None = None,
 	reference_name: str | None = None,
 	context: dict | None = None,
-) -> dict:
+) -> NotificationDispatch:
 	"""Raise a server or site event from a Pilot. The team and server come from the
 	Pilot's credential, never from the body. Billing and Team events are refused, so a
 	compromised bench cannot email a whole team."""
@@ -207,14 +218,16 @@ def report_pilot_event(
 		frappe.throw(_("This event type cannot be reported by a pilot."), frappe.PermissionError)
 	from central.notification.engine import dispatch
 
-	return dispatch(
-		team,
-		event_type,
-		message=message,
-		context=context,
-		reference_doctype=reference_doctype,
-		reference_name=reference_name,
-		server=credential.server,
+	return NotificationDispatch(
+		**dispatch(
+			team,
+			event_type,
+			message=message,
+			context=context,
+			reference_doctype=reference_doctype,
+			reference_name=reference_name,
+			server=credential.server,
+		)
 	)
 
 
@@ -228,30 +241,34 @@ def list_notifications(
 	limit: int = 50,
 	category: str | None = None,
 	unread_only: bool = False,
-) -> dict:
+) -> NotificationPage:
 	"""One page of the team's feed, newest first, with ``has_next_page``. A member sees only
 	the notifications whose capability they hold."""
 	from central.notification import list_notifications as _list
 
-	return _list(
-		_member_team(team),
-		start=start,
-		limit=limit,
-		category=category,
-		unread_only=unread_only,
+	return NotificationPage(
+		**_list(
+			_member_team(team),
+			start=start,
+			limit=limit,
+			category=category,
+			unread_only=unread_only,
+		)
 	)
 
 
 @frappe.whitelist()
-def notification_badge(team: str | None = None) -> dict:
+def notification_badge(team: str | None = None) -> NotificationBadge:
 	"""Lightweight unread count for the console bell badge (no item payload)."""
 	from central.notification import unread_count
 
-	return {"unread": unread_count(_member_team(team), user=frappe.session.user)}
+	return NotificationBadge(unread=unread_count(_member_team(team), user=frappe.session.user))
 
 
 @frappe.whitelist(methods=["POST"])
-def mark_notification_read(name: str, team: str | None = None, read: bool = True) -> dict:
+def mark_notification_read(
+	name: str, team: str | None = None, read: bool = True
+) -> MarkNotificationReadResponse:
 	"""Mark one of the team's notifications read (or unread). Read state is per-user:
 	each member creates/removes a ``Notification Read`` record rather than mutating
 	the shared ``is_read`` flag."""
@@ -274,11 +291,11 @@ def mark_notification_read(name: str, team: str | None = None, read: bool = True
 
 	from central.notification import unread_count
 
-	return {"ok": True, "unread": unread_count(team, user=user)}
+	return MarkNotificationReadResponse(ok=True, unread=unread_count(team, user=user))
 
 
 @frappe.whitelist(methods=["POST"])
-def mark_all_notifications_read(team: str | None = None) -> dict:
+def mark_all_notifications_read(team: str | None = None) -> MarkAllNotificationsReadResponse:
 	"""Mark every visible notification for the user read — the bell's 'clear' action.
 	Per-user ``Notification Read`` records, so one member clearing does not affect
 	others."""
@@ -299,7 +316,7 @@ def mark_all_notifications_read(team: str | None = None) -> dict:
 
 	unread = unread_count(team, user=user)
 
-	return {"ok": True, "updated": before - unread, "unread": unread}
+	return MarkAllNotificationsReadResponse(ok=True, updated=before - unread, unread=unread)
 
 
 def _read_marker(user: str, notification: str, read_at):

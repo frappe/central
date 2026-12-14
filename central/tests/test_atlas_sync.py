@@ -46,14 +46,14 @@ class TestServerActions(IntegrationTestCase):
 
 	def test_start_persists_intent_before_dispatch_and_confirms_by_read(self):
 		result = self.submit()
-		self.assertEqual(result["status"], "Queued")
+		self.assertEqual(result.status, "Queued")
 		self.client.vm_action.assert_not_called()
-		_process_locked(result["action"])
-		self.assertEqual(get_status(result["action"])["status"], "Succeeded")
+		_process_locked(result.action)
+		self.assertEqual(get_status(result.action).status, "Succeeded")
 		self.client.vm_action.assert_called_once_with("vm-00001", "start")
 
 	def test_command_that_never_reaches_its_goal_times_out(self):
-		name = self.submit("stop")["action"]
+		name = self.submit("stop").action
 		_process_locked(name)
 		frappe.db.set_value("Resource Action", name, "dispatched_at", "2020-01-01 00:00:00")
 
@@ -63,7 +63,7 @@ class TestServerActions(IntegrationTestCase):
 
 	def test_duplicate_action_returns_existing_request(self):
 		first = self.submit()
-		self.assertEqual(self.submit()["action"], first["action"])
+		self.assertEqual(self.submit().action, first.action)
 		with self.assertRaises(frappe.ValidationError):
 			self.submit("stop")
 
@@ -80,20 +80,20 @@ class TestServerActions(IntegrationTestCase):
 		self.enqueue.assert_not_called()
 
 		self.server.db_set("status", "Running")
-		self.assertEqual(self.submit("restart")["status"], "Queued")
+		self.assertEqual(self.submit("restart").status, "Queued")
 
 	def test_restart_succeeds_on_running_after_the_region_accepts_it(self):
 		"""The region reports running for the whole restart, so it never reports a change."""
 		self.server.db_set("status", "Running")
-		name = self.submit("restart")["action"]
+		name = self.submit("restart").action
 
 		_process_locked(name)
 		self.client.vm_action.assert_called_once_with("vm-00001", "restart")
-		self.assertEqual(get_status(name)["status"], "Succeeded")
+		self.assertEqual(get_status(name).status, "Succeeded")
 
 	def test_an_operator_can_ask_the_region_for_the_current_state(self):
 		"""Desk needs a way to ask the region directly when a record looks stale."""
-		self.assertEqual(self.server.sync_state(), {"status": "Running"})
+		self.assertEqual(self.server.sync_state().model_dump(exclude_unset=True), {"status": "Running"})
 		self.observe.assert_called_once()
 
 	def test_start_is_blocked_while_resizing(self):
@@ -125,46 +125,46 @@ class TestServerActions(IntegrationTestCase):
 		self.client.vm_action.assert_not_called()
 
 	def test_revoked_permission_prevents_queued_command(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		with patch("central.infrastructure.doctype.resource_action.resource_action.can", return_value=False):
 			_process_locked(name)
-		self.assertEqual(get_status(name)["error"]["code"], "PERMISSION_DENIED")
+		self.assertEqual(get_status(name).error["code"], "PERMISSION_DENIED")
 		self.client.vm_action.assert_not_called()
 
 	def test_lost_command_reply_recovers_by_read_without_redispatch(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.vm_action.side_effect = AtlasRequestUncertain("lost reply")
 		self.observe.side_effect = AtlasConnectionError("offline")
 		_process_locked(name)
-		self.assertEqual(get_status(name)["status"], "Uncertain")
+		self.assertEqual(get_status(name).status, "Uncertain")
 		self.observe.side_effect = None
 		_process_locked(name)
-		self.assertEqual(get_status(name)["status"], "Succeeded")
+		self.assertEqual(get_status(name).status, "Succeeded")
 		self.client.vm_action.assert_called_once()
 
 	def test_accepted_command_waits_for_observed_target(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.observe.return_value = "Stopped"
 		_process_locked(name)
-		self.assertEqual(get_status(name)["status"], "In Progress")
+		self.assertEqual(get_status(name).status, "In Progress")
 		self.observe.return_value = "Running"
 		_process_locked(name)
-		self.assertEqual(get_status(name)["status"], "Succeeded")
+		self.assertEqual(get_status(name).status, "Succeeded")
 		self.client.vm_action.assert_called_once()
 
 	def test_terminate_succeeds_on_scoped_absence(self):
-		name = self.submit("terminate")["action"]
+		name = self.submit("terminate").action
 		self.client.vm_action.side_effect = AtlasResourceGone("gone")
 		_process_locked(name)
-		self.assertEqual(get_status(name)["status"], "Succeeded")
+		self.assertEqual(get_status(name).status, "Succeeded")
 		self.assertEqual(self.server.reload().status, "Terminated")
 		self.cancel.assert_called_once()
 
 	def test_start_fails_on_scoped_absence(self):
-		name = self.submit()["action"]
+		name = self.submit().action
 		self.client.vm_action.side_effect = AtlasResourceGone("gone")
 		_process_locked(name)
-		self.assertEqual(get_status(name)["status"], "Failed")
+		self.assertEqual(get_status(name).status, "Failed")
 
 	def test_refresh_enqueues_only_known_team_servers(self):
 		self.enqueue.reset_mock()

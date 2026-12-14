@@ -13,6 +13,7 @@ import frappe
 from frappe import _
 from frappe.query_builder.functions import Coalesce
 
+from central.api.models.billing import WebhookAnswer
 from central.billing.platform import metrics
 from central.billing.platform.records import save_billing_record
 
@@ -28,30 +29,36 @@ REFUND_EVENTS = ("charge.refund.updated", "refund.failed", "refund.processed", "
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
-def stripe() -> dict:
-	return process_webhook(
-		"Stripe",
-		frappe.request.get_data(),
-		dict(frappe.request.headers),
+def stripe() -> WebhookAnswer:
+	return WebhookAnswer(
+		**process_webhook(
+			"Stripe",
+			frappe.request.get_data(),
+			dict(frappe.request.headers),
+		)
 	)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
-def razorpay() -> dict:
-	return process_webhook(
-		"Razorpay",
-		frappe.request.get_data(),
-		dict(frappe.request.headers),
+def razorpay() -> WebhookAnswer:
+	return WebhookAnswer(
+		**process_webhook(
+			"Razorpay",
+			frappe.request.get_data(),
+			dict(frappe.request.headers),
+		)
 	)
 
 
 # nosemgrep: guest-whitelisted-method -- process_webhook verifies PayPal's signature before anything else.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def paypal() -> dict:
-	return process_webhook(
-		"Paypal",
-		frappe.request.get_data(),
-		dict(frappe.request.headers),
+def paypal() -> WebhookAnswer:
+	return WebhookAnswer(
+		**process_webhook(
+			"Paypal",
+			frappe.request.get_data(),
+			dict(frappe.request.headers),
+		)
 	)
 
 

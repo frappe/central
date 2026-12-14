@@ -789,8 +789,8 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		config = get_composed_config(self.server.name, self.team.name)
 
-		self.assertTrue(config["starting"])
-		self.assertIsNone(config["trial"])
+		self.assertTrue(config.starting)
+		self.assertIsNone(config.trial)
 
 	def assert_conversion_queued(self):
 		frappe.enqueue.assert_any_call(
@@ -896,8 +896,8 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		config = get_composed_config(self.server.name, self.team.name)
 
-		self.assertFalse(config["resizable"])
-		self.assertEqual(config["trial"]["state"], "Active")
+		self.assertFalse(config.resizable)
+		self.assertEqual(config.trial.state, "Active")
 
 	def test_a_pending_action_defers_the_conversion_to_the_daily_job(self):
 		"""Any pending action on the server, not only a resize, defers it with a reason to retry."""

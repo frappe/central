@@ -35,7 +35,7 @@ class TestAuth(IntegrationTestCase):
 
 		result = self._verify(self._code())
 
-		self.assertEqual(result["user"], self.email)
+		self.assertEqual(result.user, self.email)
 		self.assertEqual(frappe.session.user, self.email)
 		self.assertEqual(frappe.db.get_value("User", self.email, "user_type"), "Website User")
 		self.assertEqual(frappe.db.get_value("User", self.email, "full_name"), "New Person")
@@ -47,10 +47,10 @@ class TestAuth(IntegrationTestCase):
 			send_code(self.email)
 		code = self._code()
 
-		self.assertEqual(self._verify(code), {"needs_name": True})
+		self.assertEqual(self._verify(code).model_dump(exclude_unset=True), {"needs_name": True})
 		self.assertFalse(frappe.db.exists("User", self.email))
 
-		self.assertEqual(self._verify(code, full_name="Late Name")["user"], self.email)
+		self.assertEqual(self._verify(code, full_name="Late Name").user, self.email)
 		self.assertEqual(frappe.db.get_value("User", self.email, "full_name"), "Late Name")
 
 	def test_an_existing_email_signs_in_and_keeps_its_name(self):
@@ -64,11 +64,13 @@ class TestAuth(IntegrationTestCase):
 		self.assertEqual(sendmail.call_args.kwargs["args"]["heading"], "Sign in to Frappe Cloud")
 
 		signed_in = self._verify(self._code())
-		self.assertEqual(signed_in["user"], self.email)
+		self.assertEqual(signed_in.user, self.email)
 		# The console carries on without a reload, so it needs the new session's token.
-		self.assertEqual(signed_in["csrf_token"], frappe.local.session.data.csrf_token)
+		self.assertEqual(signed_in.csrf_token, frappe.local.session.data.csrf_token)
 		self.assertEqual(frappe.db.get_value("User", self.email, "first_name"), self.email.split("@")[0])
-		self.assertEqual(response, {"message": f"We sent a code to {self.email}."})
+		self.assertEqual(
+			response.model_dump(exclude_unset=True), {"message": f"We sent a code to {self.email}."}
+		)
 
 	def test_a_code_signs_in_once(self):
 		with patch(SENDMAIL):
@@ -111,7 +113,9 @@ class TestAuth(IntegrationTestCase):
 		with patch(SENDMAIL) as code_mail, patch("central.users.frappe.sendmail") as notice:
 			response = send_code(self.email)
 
-		self.assertEqual(response, {"message": f"We sent a code to {self.email}."})
+		self.assertEqual(
+			response.model_dump(exclude_unset=True), {"message": f"We sent a code to {self.email}."}
+		)
 		self.assertIn("disabled", notice.call_args.kwargs["subject"])
 		code_mail.assert_not_called()
 
@@ -350,7 +354,7 @@ class TestAuth(IntegrationTestCase):
 			result = self._verify(self._code())
 
 		count_new_account.assert_not_called()
-		self.assertEqual(result["user"], self.email)
+		self.assertEqual(result.user, self.email)
 		self.assertTrue(frappe.db.exists("User", self.email))
 
 	def test_one_ip_creates_at_most_the_new_account_limit(self):
@@ -380,7 +384,7 @@ class TestAuth(IntegrationTestCase):
 		with patch("central.users.count_new_account_from_ip") as count_ip:
 			result = self._verify(self._code())
 
-		self.assertEqual(result["user"], self.email)
+		self.assertEqual(result.user, self.email)
 		count_ip.assert_not_called()
 
 	def test_guest_context(self):
