@@ -6,22 +6,24 @@
 -- charts: central-signup-funnel, central-signup-setup-time
 -- interval: 60
 -- pending_for: 60
--- resolve_after: 900
+-- resolve_after: 300
 -- A signup must not fail, so 1 failed trial site in 1 h is Medium and 3 page. A trial site that waits 5 min is Medium and 15 min pages, because a ready site usually takes under 1 min.
--- A median setup time over 2 min for 30 min is Medium, so a slow rise shows before a customer waits. A trial app install that failed in 1 h is Medium.
+-- A median setup time over 2 min for 30 min is Medium, so a slow rise shows before a customer waits. A trial app install that failed in 5 min is Medium.
 -- affected names the newest failed trial sites with their error code, from central_signup_failed.
--- Central sends all gauges of one collection with one timestamp. The rule reads only the newest collection, so a series that Central stopped sending, because its problem cleared, does not keep the alert.
+-- Central sends all gauges of one collection with one timestamp. The rule reads only the newest collection, so a series that Central stopped sending, because its problem cleared, does not keep the alert. A count of the last hour or day alerts only while failures still come: Central sends the failures of the last 5 min as *_last_5_minutes, so the alert resolves soon after the last one.
 WITH (SELECT max(ts) FROM datum.samples_recent WHERE metric = 'central_job_queue_length' AND resource_id = 'central' AND ts > now() - INTERVAL 10 MINUTE) AS snapshot
 SELECT {region:String} AS resource_id, a.alert_key AS alert_key, a.value AS value, a.detail AS detail, a.severity AS severity, f.affected AS affected
 FROM (
-    SELECT 'failed' AS alert_key, failed AS value, concat(toString(failed), ' trial sites failed in 1 h (limit 1)') AS detail,
+    SELECT 'failed' AS alert_key, failed AS value,
+           concat(toString(failed), ' trial sites failed in 1 h, ', toString(recent), ' in the last 5 min (limit 1)') AS detail,
            if(failed >= 3, 'High', 'Medium') AS severity
     FROM (
-        SELECT sum(value) AS failed
+        SELECT sumIf(value, metric = 'central_signup_steps_last_hour' AND labels['step'] = 'failed') AS failed,
+               sumIf(value, metric = 'central_signups_failed_last_5_minutes') AS recent
         FROM datum.samples_recent
-        WHERE metric = 'central_signup_steps_last_hour' AND resource_id = 'central' AND ts = snapshot AND labels['step'] = 'failed'
+        WHERE metric IN ('central_signup_steps_last_hour', 'central_signups_failed_last_5_minutes') AND resource_id = 'central' AND ts = snapshot
     )
-    WHERE failed >= 1
+    WHERE failed >= 1 AND recent >= 1
     UNION ALL
     SELECT concat('waiting:', labels['region']), value,
            concat('a trial site in ', labels['region'], ' waits for ', toString(round(value / 60)), ' min (limit 5 min)'),
@@ -40,12 +42,12 @@ FROM (
     )
     WHERE samples >= 20 AND fastest > 120
     UNION ALL
-    SELECT 'app-install', toFloat64(installs), concat(toString(installs), ' trial app installs failed in 1 h (limit 1): ', sites), 'Medium'
+    SELECT 'app-install', toFloat64(installs), concat(toString(installs), ' trial app installs failed in 5 min (limit 1): ', sites), 'Medium'
     FROM (
         SELECT count() AS installs, arrayStringConcat(groupUniqArray(5)(attributes['reference_name']), ', ') AS sites
         FROM datum.logs
         WHERE resource_id = 'central' AND product = 'central' AND source = 'error_log' AND message = 'Trial app install failed'
-          AND ts > now() - INTERVAL 1 HOUR
+          AND ts > now() - INTERVAL 5 MINUTE
     )
     WHERE installs >= 1
 ) AS a

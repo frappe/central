@@ -153,7 +153,27 @@ class TestCentralMetrics(IntegrationTestCase):
 		):
 			failed = get_failed_jobs(queue, frappe.utils.add_to_date(None, hours=-1))
 
-		self.assertEqual(failed, {"recent": 2})
+		self.assertEqual([name for name, _ in failed], ["recent", "recent"])
+		# The end time is in the system time zone, so it compares with now_datetime().
+		self.assertTrue(all(at.tzinfo is None for _, at in failed))
+
+	def test_only_failures_of_the_last_5_minutes_count_as_recent(self) -> None:
+		metrics = CentralMetrics()
+		metrics.add_recent(
+			"recent_failures",
+			[
+				(metrics.now - timedelta(minutes=1), {"gateway": "stripe"}),
+				(metrics.now - timedelta(minutes=4), {"gateway": "stripe"}),
+				(metrics.now - timedelta(minutes=6), {"gateway": "stripe"}),
+				(metrics.now - timedelta(minutes=2), {"gateway": "razorpay"}),
+				(None, {"gateway": "razorpay"}),
+			],
+		)
+
+		self.assertEqual(
+			{sample["labels"]["gateway"]: sample["value"] for sample in metrics.samples},
+			{"stripe": 2.0, "razorpay": 1.0},
+		)
 
 	def test_a_billing_run_that_waits_only_for_billing_details_is_not_open(self) -> None:
 		frappe.get_doc(
