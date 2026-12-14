@@ -170,6 +170,20 @@ class PublicIpv4Price(TypedDict):
 	currency: str
 
 
+class PublicPlanPrice(TypedDict):
+	title: str
+	category: str
+	vcpus: float
+	memory_gigabytes: float
+	disk_gigabytes: float
+	rates: dict[str, float]
+
+
+class PublicPriceList(TypedDict):
+	plans: list[PublicPlanPrice]
+	public_ipv4_rates: dict[str, float]
+
+
 class SetServerPublicIpResponse(TypedDict):
 	is_pending: bool
 

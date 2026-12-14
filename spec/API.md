@@ -40,7 +40,7 @@ These endpoints have no `@public_api`:
 | `servers.retry_action` | A failed action is retried from the console. |
 | `servers.get_idle_sleep`, `servers.set_idle_sleep` and `servers.refresh_servers` | Sleep is for internal teams only, and refresh is a manual reconcile. |
 | Staff actions: impersonate, suspend, unsuspend and restore a team | Their own checks refuse customers. |
-| Guest endpoints: pilot, oidc, jwks, sso, signups, auth, state_delivery, email_oauth and grove | No token identifies the caller. |
+| Guest endpoints: pilot, oidc, jwks, sso, signups, auth, state_delivery, email_oauth, grove and pricing | No token identifies the caller. |
 
 ## Customer docs
 

@@ -96,7 +96,9 @@ def update_plan_rate(plan: str, currency: str, rate: int, cluster: str = "") -> 
 	)
 	match = next((r for r in existing if (r.cluster or None) == cluster), None)
 	if match:
-		frappe.db.set_value("Catalog Rate", match.name, "rate", rate)
+		doc = frappe.get_doc("Catalog Rate", match.name)
+		doc.rate = rate
+		doc.save()
 	else:
 		frappe.get_doc(
 			{

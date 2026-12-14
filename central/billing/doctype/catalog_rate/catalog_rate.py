@@ -14,6 +14,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from central.billing.catalog.plans import clear_public_price_list
+
 # `priced_doctype` is a Dynamic Link to DocType and otherwise unconstrained, so
 # validation pins it to the two things we price: a whole Plan (ADR 0008) and a
 # Resource Type component for à-la-carte composed configs (ADR 0009).
@@ -36,6 +38,12 @@ class CatalogRate(Document):
 		# Normalise a blank cluster to None so "global" rows compare cleanly.
 		if not (self.cluster or "").strip():
 			self.cluster = None
+
+	def on_update(self):
+		clear_public_price_list()
+
+	def on_trash(self):
+		clear_public_price_list()
 
 
 def on_doctype_update() -> None:

@@ -128,7 +128,9 @@ def set_catalog_rate(
 		"name",
 	)
 	if existing:
-		frappe.db.set_value("Catalog Rate", existing, "rate", rate)
+		doc = frappe.get_doc("Catalog Rate", existing)
+		doc.rate = rate
+		doc.save(ignore_permissions=True)
 		return existing, False
 
 	doc = frappe.get_doc(

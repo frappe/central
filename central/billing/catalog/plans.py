@@ -8,6 +8,10 @@ for billing (machine pace). This module serves the first role only.
 
 import frappe
 from frappe import _
+from frappe.utils.caching import redis_cache
+
+from central.billing.catalog.composition import COMPUTE, DISK, MEMORY, composition_quantities
+from central.billing.catalog.public_ips import get_public_ipv4_rates
 
 # Memory-ratio pre-fills for the Plan Configurator (issue #33). Authoring-only:
 # the ratio derives a default memory; the resulting GB is what's stored, never
@@ -81,3 +85,63 @@ def get_plan_pricing(plan: str, currency: str | None = None, cluster: str | None
 	"""
 	doc = frappe.get_doc("Plan", plan)
 	return doc.as_pricing(currency=currency, cluster=cluster)
+
+
+@redis_cache(ttl=24 * 60 * 60)
+def get_public_price_list() -> dict:
+	"""The list prices of every active paid server plan and of one public IPv4.
+
+	Serves the public pricing page, so it returns only global rates (a regional rate is
+	not a list price), leaves out trial plans, and keeps plan names on the server.
+	"""
+	plans = frappe.get_all(
+		"Plan",
+		filters={"is_active": 1, "available_on_trial": 0, "category": ["in", ["Plain VMs", "VM Plans"]]},
+		fields=["name", "title", "category"],
+	)
+	names = [plan.name for plan in plans]
+	includes = frappe.get_all(
+		"Plan Includes",
+		filters={"parenttype": "Plan", "parent": ["in", names]},
+		fields=["parent", "resource_type", "quantity"],
+	)
+	rates = frappe.get_all(
+		"Catalog Rate",
+		filters={"priced_doctype": "Plan", "priced_for": ["in", names]},
+		fields=["priced_for", "cluster", "currency", "rate"],
+	)
+
+	return {
+		"plans": [
+			_public_plan(
+				plan,
+				[row for row in includes if row.parent == plan.name],
+				[row for row in rates if row.priced_for == plan.name],
+			)
+			for plan in plans
+		],
+		"public_ipv4_rates": get_global_rates(get_public_ipv4_rates()),
+	}
+
+
+def clear_public_price_list() -> None:
+	"""Drop the cached price list when a plan or a rate changes."""
+	# After commit, so a read that runs in between cannot cache the old prices for another day.
+	frappe.db.after_commit.add(get_public_price_list.clear_cache)
+
+
+def _public_plan(plan, includes: list, rates: list) -> dict:
+	quantities = composition_quantities(includes)
+	return {
+		"title": plan.title,
+		"category": plan.category,
+		"vcpus": quantities.get(COMPUTE, 0.0),
+		"memory_gigabytes": quantities.get(MEMORY, 0.0),
+		"disk_gigabytes": quantities.get(DISK, 0.0),
+		"rates": get_global_rates(rates),
+	}
+
+
+def get_global_rates(rate_rows) -> dict[str, float]:
+	"""`{currency: rate}` from the rate rows that apply in every region."""
+	return {row.currency: row.rate for row in rate_rows if not row.cluster}
