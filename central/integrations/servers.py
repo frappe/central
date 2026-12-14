@@ -6,9 +6,10 @@ from itertools import pairwise
 
 import frappe
 from frappe import _
+from frappe.utils.translations import N_
 from pydantic import ValidationError
 
-from central.central.doctype.activity_event.activity_event import ActivityEvent
+from central.central.doctype.activity_event.activity_event import ActivityEvent, get_detail
 from central.central.doctype.activity_event.tracked import CONSOLE
 from central.errors import AtlasConnectionError, AtlasRejected, AtlasResourceGone, build_envelope
 from central.iam import can_on_any_server
@@ -370,7 +371,9 @@ def get_console_url(server: VirtualMachine, mode: ConsoleMode) -> str:
 			raise
 		frappe.throw(_("SSH did not start on this server. Open the serial console (TTY) instead."))
 
-	ActivityEvent.record(server, f"server.{mode}_console_opened", CONSOLE)
+	ip_address = frappe.local.request_ip
+	details = [get_detail(N_("IP address"), new=ip_address)] if ip_address else None
+	ActivityEvent.record(server, f"server.{mode}_console_opened", CONSOLE, details=details)
 	return url
 
 
