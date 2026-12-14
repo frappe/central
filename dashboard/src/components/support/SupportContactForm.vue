@@ -45,7 +45,7 @@ interface CreateTicketParams {
 	description: string
 	server?: string
 	site?: string
-	allow_site_access?: boolean
+	allow_support_access?: boolean
 }
 
 const props = defineProps<Props>()
@@ -70,7 +70,7 @@ const issueType = ref('')
 const serverId = ref('')
 const siteName = ref('')
 const description = ref('')
-const allowSiteAccess = ref(false)
+const allowSupportAccess = ref(false)
 const formError = ref('')
 const creating = ref(false)
 const selection = ref<{ server: SupportServer | null; site: string }>({
@@ -78,19 +78,25 @@ const selection = ref<{ server: SupportServer | null; site: string }>({
 	site: '',
 })
 
-const { servers } = useServerMapData()
-// Allowing access signs support in as Administrator, so it needs the server's console right.
-const canAllowSiteAccess = computed(
+const { servers, sites } = useServerMapData()
+// The grant is server-wide, so the server (or the picked site's server) decides it.
+const targetServerId = computed(() => {
+	if (category.value !== 'server' && category.value !== 'site') return ''
+	if (serverId.value) return serverId.value
+	return sites.value.find((site) => site.name === siteName.value)?.server ?? ''
+})
+const canAllowSupportAccess = computed(
 	() =>
-		Boolean(siteName.value) &&
+		Boolean(targetServerId.value) &&
 		servers.value.some(
 			(server) =>
-				server.resource_id === serverId.value &&
+				(server.resource_id === targetServerId.value ||
+					server.name === targetServerId.value) &&
 				Boolean(server.capabilities?.includes('server:console')),
 		),
 )
-watch(canAllowSiteAccess, (canAllow) => {
-	if (!canAllow) allowSiteAccess.value = false
+watch(canAllowSupportAccess, (canAllow) => {
+	if (!canAllow) allowSupportAccess.value = false
 })
 
 const selectedCategory = computed(
@@ -125,7 +131,7 @@ function resetForm(): void {
 	issueType.value = props.preset?.issue ?? matchingIssue(props.context.Topic)
 	targets.value?.reset()
 	description.value = text
-	allowSiteAccess.value = false
+	allowSupportAccess.value = false
 	formError.value = ''
 }
 
@@ -151,7 +157,7 @@ async function submit(): Promise<void> {
 			description: description.value.trim(),
 			server: serverId.value || undefined,
 			site: siteName.value || undefined,
-			allow_site_access: allowSiteAccess.value,
+			allow_support_access: allowSupportAccess.value,
 		})
 		successToast(__('Support ticket created'))
 		resetForm()
@@ -218,11 +224,20 @@ watch(
 				/>
 
 				<Checkbox
-					v-if="canAllowSiteAccess"
-					v-model="allowSiteAccess"
+					v-if="canAllowSupportAccess"
+					v-model="allowSupportAccess"
 					class="pt-1"
-					:label="__('Allow support to sign in to this site for 7 days')"
-					:description="__('Support can also open its server. End it on the server\'s Access tab.')"
+					:label="__('Allow support to access this server for 7 days')"
+					:description="
+						siteName
+							? __(
+									'Includes sites, Pilot, root terminal, and {0} admin login. You can end access anytime on the server\'s Access tab.',
+									[siteName],
+								)
+							: __(
+									'Includes every site, Pilot, and a root terminal. You can end access anytime on the server\'s Access tab.',
+								)
+					"
 				/>
 
 				<Textarea
