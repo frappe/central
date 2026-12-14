@@ -1,9 +1,12 @@
 import importlib
 import inspect
 import json
+import re
 from collections.abc import Callable
+from pathlib import Path
 
 import frappe
+import yaml
 from frappe import _
 from frappe.exceptions import FrappeTypeError
 from frappe.flow import ToolContext, tool
@@ -17,6 +20,12 @@ MAX_ARGUMENT_CHARACTERS = 200
 
 
 MAX_RESULT_CHARACTERS = 8000
+
+
+DOCS_URL = "https://docs.frappe.io/cloud/new/"
+
+
+CONSOLE_PATH = "/dashboard"
 
 
 SCALARS = (str, int, float, bool, type(None))
@@ -94,6 +103,67 @@ def read(operation: str, arguments: dict | None = None, *, ctx: ToolContext) -> 
 		frappe.db.rollback(save_point=READ_SAVEPOINT)
 
 	return json.dumps(result, default=str)[:MAX_RESULT_CHARACTERS]
+
+
+def get_doc_pages() -> dict[str, dict]:
+	"""page -> its title, description, public URL, console path and text, from docs/content."""
+	root = Path(frappe.get_app_source_path("central"), "docs", "content")
+	pages = {}
+	for path in sorted(root.rglob("*.md")):
+		page = path.relative_to(root).with_suffix("").as_posix()
+		if page.startswith("public/"):
+			continue
+
+		frontmatter, body = split_frontmatter(path.read_text(encoding="utf-8"))
+		heading = next((line[2:] for line in body.splitlines() if line.startswith("# ")), page)
+		console = frontmatter.get("console")
+		pages[page] = {
+			"page": page,
+			"title": frontmatter.get("title") or heading,
+			"description": frontmatter.get("description", ""),
+			"docs": DOCS_URL + page.removesuffix("index"),
+			"console": CONSOLE_PATH + console if console else None,
+			"text": body,
+		}
+
+	return pages
+
+
+def split_frontmatter(text: str) -> tuple[dict, str]:
+	if not text.startswith("---\n"):
+		return {}, text
+	end = text.index("\n---\n", 4)
+	return yaml.safe_load(text[4:end]) or {}, text[end + 5 :]
+
+
+def get_topic_score(page: dict, words: set[str]) -> int:
+	"""A word in the page name, title or description counts 3, a word in the text counts 1."""
+	heading = f"{page['page']} {page['title']} {page['description']}".lower()
+	text = page["text"].lower()
+	return sum(3 * (word in heading) + (word in text) for word in words)
+
+
+@tool
+def read_docs(topic: str, *, ctx: ToolContext) -> dict:
+	"""Find the Frappe Cloud user guide page for a topic, such as "wireguard" or "invite a member".
+	Returns the best page's text, its public URL (`docs`), its console path (`console`), a `links` line for the answer, and other pages."""
+	words = {
+		word for word in re.findall(r"[a-z0-9]+", topic[:MAX_ARGUMENT_CHARACTERS].lower()) if len(word) > 2
+	}
+	ranked = sorted(get_doc_pages().values(), key=lambda page: -get_topic_score(page, words))
+	if not words or not get_topic_score(ranked[0], words):
+		return {"error": _("No page matches. Try another word.")}
+
+	best = ranked[0]
+	links = [f"[Read the guide]({best['docs']})"]
+	if best["console"]:
+		links.append(f"[Open in console]({best['console']})")
+	return {
+		**best,
+		"text": best["text"][:MAX_RESULT_CHARACTERS],
+		"links": " · ".join(links),
+		"other_pages": [{"title": page["title"], "docs": page["docs"]} for page in ranked[1:4]],
+	}
 
 
 def clean_arguments(function: Callable, arguments) -> dict:

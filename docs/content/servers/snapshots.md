@@ -2,6 +2,7 @@
 title: Snapshots
 description: What a snapshot holds, its types, what it costs, and how to restore one.
 sidebar_position: 9
+console: /servers/snapshots
 ---
 
 A snapshot is a copy of the whole disk of a server at one point in time. Take a snapshot before a risky change, such as an upgrade. You can restore a snapshot of an Ubuntu server to a new server.

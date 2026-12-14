@@ -2,6 +2,7 @@
 title: Monitor usage
 description: Read the CPU, memory, disk, and network charts on the Overview tab.
 sidebar_position: 5
+console: /servers/:server
 ---
 
 The **Overview** tab of a server shows how much CPU, memory, disk, and network the server uses. Use it to find a server that needs a larger plan, or a server that is too large.

@@ -54,9 +54,13 @@ const SupportDialog = defineAsyncComponent(
 )
 // Mount the dialog on first use: it reads the team's server and site lists.
 const supportMounted = ref(false)
-watch(supportDialogOpen, (isOpen) => {
-	if (isOpen) supportMounted.value = true
-})
+watch(
+	supportDialogOpen,
+	(isOpen) => {
+		if (isOpen) supportMounted.value = true
+	},
+	{ immediate: true },
+)
 
 useNotificationsRealtime()
 useTeamRemovalRealtime()

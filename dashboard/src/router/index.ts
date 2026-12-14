@@ -199,6 +199,19 @@ const routes = [
 				component: () => import('@/pages/settings/SettingsDetailPage.vue'),
 				meta: { title: 'Settings' },
 			},
+			{
+				path: 'support',
+				name: 'Support',
+				component: () => import('@/pages/servers/ServersPage.vue'),
+				beforeEnter: async (
+					_to: RouteLocationNormalized,
+					from: RouteLocationNormalized,
+				) => {
+					const { openSupportDialog } = await import('@/composables/useSupport')
+					openSupportDialog()
+					return from.matched.length ? false : '/'
+				},
+			},
 			{ path: 'team', redirect: '/team/members' },
 			// Members + roles share one tabbed page. Settings fold into this surface
 			// (rename beside the title, transfer on member rows, delete in team menu).

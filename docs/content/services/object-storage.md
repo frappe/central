@@ -2,6 +2,7 @@
 title: Object Storage
 description: Create a bucket, connect an S3 client, manage files, set a quota, allow a website, and rotate the key.
 sidebar_position: 1
+console: /object-storage
 ---
 
 Object Storage keeps files in buckets that any S3 client can read and write. Each bucket lives in one region and has one access key that opens only that bucket.
