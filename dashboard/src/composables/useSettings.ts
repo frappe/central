@@ -200,11 +200,11 @@ export function useSettingsTabs() {
 export const settingsOpen = ref(false)
 export const settingsTab = ref<SettingsTab>('profile')
 
-const onMobile = (): boolean =>
+export const isMobileViewport = (): boolean =>
 	window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`).matches
 
 export const openSettings = (tab: SettingsTab = 'profile'): void => {
-	if (onMobile()) {
+	if (isMobileViewport()) {
 		router.push(`/settings/${tab}`)
 		return
 	}
