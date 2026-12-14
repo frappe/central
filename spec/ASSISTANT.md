@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The console assistant answers a customer's questions about their teams, servers, images, snapshots, firewall rules, SSH keys and activity. It reads data and changes nothing.
+The console assistant answers a customer's questions about their teams, servers, images, snapshots, firewall rules, SSH keys and activity, and how to do a task in the console. It reads data and the user guide, and changes nothing.
 
 ## Design
 
@@ -15,11 +15,15 @@ The assistant is a [Frappe Flow](https://github.com/frappe/frappe/tree/develop/f
 Flow chat panel ---> flow server ---> Flow Model
                         |  tool calls run as the signed-in customer
                         v
-"central/Compass": list_reads, read
-                        |
-                        v
-OPERATIONS: the @public_api functions that allow GET and not POST
+"central/Compass": list_reads, read, read_docs
+                        |                       |
+                        v                       v
+OPERATIONS: the @public_api     docs/content: the user
+functions that allow GET        guide pages and their
+and not POST                    `console` frontmatter
 ```
+
+A how-to answer comes from the user guide only. `read_docs` takes a topic and returns the page that matches it best: its text, public URL, console place, a Markdown `links` line for the end of the answer, and 3 other pages. A word of the topic in the page name, title or description counts 3, and in the text it counts 1. The `console` frontmatter field of a page is the console path for the task, such as `/settings/wireguard`. The answer links to both. `:server` in a path stands for a server ID.
 
 ## Security rules
 
@@ -29,10 +33,11 @@ OPERATIONS: the @public_api functions that allow GET and not POST
 4. Arguments are named parameters of the function, with scalar values of at most 200 characters.
 5. Flow commits a tool's writes. A read undoes its own writes with a savepoint.
 6. A result is cut to 8000 characters. A failed read returns one short sentence.
-7. The agent has only its 2 tools. It has no web search, no web fetch and no code execution.
-8. A customer sees and changes only their own chats. Only staff can share a chat or search the users of the site. Central overrides Flow's `find_users`, `share_session` and `set_general_access` for this, because a chat holds team data.
-9. A user sends at most 60 messages an hour. Central overrides Flow's `run` with a rate limit, because each message spends tokens on the operator's model account.
-10. `test_flow_endpoints_are_the_reviewed_ones` lists every Flow endpoint. A Flow upgrade that adds an endpoint fails it until someone checks what a customer can do with the new endpoint.
+7. `read_docs` reads only the pages under `docs/content`. The topic only ranks them, and it never becomes a path.
+8. The agent has only its 3 tools. It has no web search, no web fetch and no code execution.
+9. A customer sees and changes only their own chats. Only staff can share a chat or search the users of the site. Central overrides Flow's `find_users`, `share_session` and `set_general_access` for this, because a chat holds team data.
+10. A user sends at most 60 messages an hour. Central overrides Flow's `run` with a rate limit, because each message spends tokens on the operator's model account.
+11. `test_flow_endpoints_are_the_reviewed_ones` lists every Flow endpoint. A Flow upgrade that adds an endpoint fails it until someone checks what a customer can do with the new endpoint.
 
 ## Access
 

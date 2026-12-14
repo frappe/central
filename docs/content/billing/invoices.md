@@ -2,6 +2,7 @@
 title: Invoices
 description: An invoice lists what your team used in one billing cycle and what it owes.
 sidebar_position: 3
+console: /billing/invoices
 ---
 
 An invoice lists what your team used in one billing cycle and what it owes. Go to **Billing > Invoices** to see, download, and pay your invoices.

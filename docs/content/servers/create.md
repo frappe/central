@@ -2,6 +2,7 @@
 title: Create a server
 description: Choose an image, SSH keys, network options, a region, and a plan, then create the server.
 sidebar_position: 1
+console: /servers/new
 ---
 
 This page shows how to create a server from an image. To create a server from a snapshot, see [Restore a snapshot](/servers/snapshots#restore-a-snapshot).
