@@ -66,6 +66,54 @@ class CompassTestCase(IntegrationTestCase):
 		ctx = ToolContext(session_id=session, agent=CONSOLE_AGENT, user=frappe.session.user)
 		return actions.act(operation=operation, arguments=arguments, ctx=ctx)
 
+	def make_subscribed_server(self) -> str:
+		server = self.make_server(vcpus=2, memory_megabytes=4096)
+		# A fixture without hooks: a Subscription's hooks call billing and the region.
+		subscription = frappe.get_doc(
+			{"doctype": "Subscription", "team": self.team, "server_id": server, "enabled": 1}
+		)
+		subscription.name = frappe.generate_hash(length=10)
+		subscription.db_insert()
+		return server
+
+	def offer_plans(self) -> None:
+		row = {
+			"plan": "plan-4",
+			"title": "Standard 4",
+			"currency": "USD",
+			"rate": 40,
+			"billing_cycle": "Monthly",
+		}
+		self.enterContext(
+			patch(
+				"central.billing.catalog.server_plans.get_server_plans",
+				return_value={"plans": {"General": [row]}},
+			)
+		)
+		self.enterContext(
+			patch(
+				"central.billing.catalog.subscriptions.get_plan_shape",
+				return_value={"vcpus": 4, "memory_megabytes": 8192},
+			)
+		)
+
+	def resize_endpoint(self) -> list:
+		calls = []
+
+		def endpoint(
+			team=None, resource_id=None, plan=None, includes=None, sub_category=None, disk_gigabytes=None
+		):
+			calls.append(
+				{"team": team, "resource_id": resource_id, "plan": plan, "disk_gigabytes": disk_gigabytes}
+			)
+			return {}
+
+		self.enterContext(patch.dict(actions.ACTION_FUNCTIONS, {"servers.resize_server": endpoint}))
+		return calls
+
+	def resize_card(self, arguments: dict) -> str:
+		return actions.describe_action({"operation": "Resize server", "arguments": arguments})
+
 
 class TestCompassActions(CompassTestCase):
 	def test_the_switch_is_off_by_default(self):
@@ -102,8 +150,10 @@ class TestCompassActions(CompassTestCase):
 				"servers.stop_server",
 				"servers.restart_server",
 				"servers.rename_server",
+				"servers.resize_server",
 				"snapshots.take_snapshot",
 				"snapshots.keep_snapshot",
+				"snapshots.set_automatic_snapshots",
 			),
 		)
 		self.assertEqual(set(actions.ACTION_FUNCTIONS), set(actions.ACTIONS))
@@ -128,6 +178,8 @@ class TestCompassActions(CompassTestCase):
 			"ssh_keys.create_team_ssh_key",
 			"ssh_keys.rotate_team_ssh_key",
 			"ssh_keys.delete_team_ssh_key",
+			"servers.set_server_ssh_keys",
+			"firewall_rulesets.set_server_firewall_rulesets",
 		):
 			self.assertNotIn(never, actions.ACTIONS)
 
@@ -343,6 +395,41 @@ class TestCompassActions(CompassTestCase):
 			frappe.parse_json(event.details),
 			[{"label": "Via", "from": None, "to": "Compass"}],
 		)
+
+	def test_act_refuses_a_resize_the_card_refuses(self):
+		self.turn_on()
+		server = self.make_subscribed_server()
+		session = self.make_session()
+		self.offer_plans()
+		calls = self.resize_endpoint()
+		frappe.set_user(self.owner)
+
+		for arguments in (
+			{"resource_id": server, "plan": "plan-4", "disk_gigabytes": 500},
+			{"resource_id": server, "plan": "plan-64"},
+		):
+			result = self.act(session, "Resize server", arguments)
+			self.assertTrue(result.startswith("The change failed:"), result)
+		# A refused resize does not use up the server's hour.
+		self.act(session, "Resize server", {"resource_id": server, "plan": "plan-4"})
+
+		self.assertEqual(
+			calls, [{"team": self.team, "resource_id": server, "plan": "plan-4", "disk_gigabytes": None}]
+		)
+
+	def test_a_server_is_resized_at_most_once_an_hour(self):
+		self.turn_on()
+		server = self.make_subscribed_server()
+		session = self.make_session()
+		self.offer_plans()
+		calls = self.resize_endpoint()
+		frappe.set_user(self.owner)
+
+		self.act(session, "Resize server", {"resource_id": server, "plan": "plan-4"})
+		result = self.act(session, "Resize server", {"resource_id": server, "plan": "plan-4"})
+
+		self.assertIn("already made this change to this server this hour", result)
+		self.assertEqual(len(calls), 1)
 
 
 def make_agent(title: str | None = None, *, app: str | None = None) -> str:
