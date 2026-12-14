@@ -205,7 +205,7 @@ def connector_sites(team: str | None = None) -> list[dict]:
 	rows = frappe.get_list(
 		"Site",
 		filters={"team": team, "server.status": ["!=", "Terminated"]},
-		fields=["name", "subdomain", "renamed_at", "server"],
+		fields=["name", "subdomain", "renamed_at", "server", "claimed_at"],
 		order_by="creation desc",
 	)
 	user = frappe.session.user
@@ -213,11 +213,17 @@ def connector_sites(team: str | None = None) -> list[dict]:
 
 
 def connector_site(row: frappe._dict) -> dict:
-	"""A site as the picker shows it: its server's title, its address and the region it runs in."""
+	"""A site as the picker shows it: its server's title, its address, its region and whether it was claimed."""
 	server = frappe.db.get_value("Virtual Machine", row.server, ["title", "region"], as_dict=True)
 	region = frappe.db.get_value("Region", server.region, "display_name") if server.region else None
 	url = Site.get_primary_url(row.name, row.subdomain, row.renamed_at)
-	return {"name": row.name, "title": server.title, "url": url, "region": region or server.region}
+	return {
+		"name": row.name,
+		"title": server.title,
+		"url": url,
+		"region": region or server.region,
+		"claimed": bool(row.claimed_at),
+	}
 
 
 @frappe.whitelist(methods=["GET"])
