@@ -71,6 +71,17 @@ class TestAtlasErrors(IntegrationTestCase):
 			self.assertEqual(envelope["code"], "REGION_AT_CAPACITY")
 			self.assertNotIn("host", envelope["message"])
 
+	def test_unknown_capacity_says_the_region_is_temporarily_unavailable(self):
+		"""Atlas cannot see its hosts, for example while it updates, so the region may have room."""
+		with self.assertRaises(AtlasRejected) as caught:
+			self.client._read_response(
+				self.response(503, {"error": {"code": "capacity_unknown", "message": "No recent sample."}}),
+				"POST",
+			)
+		envelope = to_error_response(caught.exception)
+		self.assertEqual(envelope["code"], "REGION_UNAVAILABLE")
+		self.assertTrue(envelope["retriable"])
+
 	def test_other_refusal_stays_generic(self):
 		with self.assertRaises(AtlasRejected) as caught:
 			self.client._read_response(
