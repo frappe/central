@@ -167,13 +167,25 @@ const routes = [
 				meta: { title: 'Settings' },
 			},
 			// Mobile opens each settings tab as its own page — no dialog on a
-			// phone. Desktop reaches the same tabs through the settings dialog,
-			// but these routes stay valid there (deep links, browser Back).
+			// phone. On desktop a link to a tab, such as one from the assistant,
+			// opens the settings dialog over the page you are on instead.
 			{
 				path: 'settings/:tab',
 				name: 'SettingsTab',
 				component: () => import('@/pages/settings/SettingsDetailPage.vue'),
 				meta: { title: 'Settings' },
+				beforeEnter: async (
+					to: RouteLocationNormalized,
+					from: RouteLocationNormalized,
+				) => {
+					const { SETTINGS_TABS, isMobileViewport, openSettings } =
+						await import('@/composables/useSettings')
+					const tab = SETTINGS_TABS.find((t) => t.value === to.params.tab)
+					if (!tab || isMobileViewport()) return true
+
+					openSettings(tab.value)
+					return from.matched.length ? false : '/'
+				},
 			},
 			{
 				path: 'support',

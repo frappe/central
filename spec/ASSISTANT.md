@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The console assistant answers a customer's questions about their teams, servers, images, snapshots, firewall rules, SSH keys and activity, and how to do a task in the console. It reads data and the user guide. It makes 6 changes, each after the user approves it and only when the team owner allows it.
+The console assistant answers a customer's questions about their teams, servers, images, snapshots, firewall rules, SSH keys and activity, and how to do a task in the console. It reads data and the user guide. It makes 8 changes, each after the user approves it and only when the team owner allows it.
 
 ## Design
 
@@ -57,7 +57,7 @@ the @public_api endpoint, as the user, through its own capability check
 Resource Action or Version row -> Activity Event, actor = user, via Compass
 ```
 
-`ACTIONS` has 6 operations. Each one is low-risk and reversible. A test pins the list, so adding an action is a reviewed change.
+`ACTIONS` has 8 operations. Each one can be undone. A test pins the list, so adding an action is a reviewed change.
 
 | Operation | Effect |
 |---|---|
@@ -65,8 +65,18 @@ Resource Action or Version row -> Activity Event, actor = user, via Compass
 | `servers.stop_server` | The server stops, and its sites are offline until it starts again. |
 | `servers.restart_server` | The server restarts and is unreachable for about a minute. |
 | `servers.rename_server` | The server gets the new name everywhere in the console. |
+| `servers.resize_server` | A running server stops and starts again on the new plan, and the bill changes. |
 | `snapshots.take_snapshot` | A paid snapshot of the server is taken. It bills per GB-month. |
 | `snapshots.keep_snapshot` | The daily snapshot is kept past its usual deletion time. |
+| `snapshots.set_automatic_snapshots` | The server's free daily snapshot is turned on or off. |
+
+A resize has more limits, because it changes the bill:
+
+- Compass passes only `plan`. It never passes `disk_gigabytes`, `includes` or `sub_category`: a larger disk cannot be made smaller again, and a composed size is not a plan the card can name.
+- The plan must be in the team's own resize menu, from `get_server_plans`. The card shows the current size, the new plan's size and its price.
+- A server on a trial is refused. Its resize chooses the paid plan the trial converts to, which is a billing choice.
+- One server is resized through Compass at most once an hour.
+- `act` runs the card's checks again before the change, because the record can change between the card and the approval.
 
 These operations are never actions. A customer does them in the console.
 
@@ -74,7 +84,7 @@ These operations are never actions. A customer does them in the console.
 |---|---|
 | `servers.terminate_server`, `snapshots.delete_snapshots`, `firewall_rulesets.delete_firewall_ruleset` | They delete data. |
 | `servers.create_server` | It creates cost. |
-| `servers.set_server_public_ip`, `servers.set_server_ipv4_internet`, `servers.update_server_firewall`, `firewall_rulesets.save_firewall_ruleset` | They open a server to the internet. |
+| `servers.set_server_public_ip`, `servers.set_server_ipv4_internet`, `servers.update_server_firewall`, `firewall_rulesets.save_firewall_ruleset`, `firewall_rulesets.set_server_firewall_rulesets` | They open a server to the internet. |
 | `ssh_keys.create_team_ssh_key`, `ssh_keys.rotate_team_ssh_key`, `ssh_keys.delete_team_ssh_key`, `servers.set_server_ssh_keys` | They touch credentials. |
 | `servers.set_termination_protection` | It removes protection from deletion. |
 
@@ -96,7 +106,7 @@ A server action is queued as a Resource Action. The job that moves the action on
 10. A user sends at most 60 messages an hour. Central overrides Flow's `run` with a rate limit, because each message spends tokens on the operator's model account.
 11. `test_flow_endpoints_are_the_reviewed_ones` lists every Flow endpoint. A Flow upgrade that adds an endpoint fails it until someone checks what a customer can do with the new endpoint.
 12. Compass changes nothing unless the team owner turned on "Let Compass make changes". It is off by default, and only a member with `team:compass-actions` (Owner) turns it on.
-13. An action is one of `ACTIONS`, a pinned allowlist. Delete, create, cost, public-network and credential actions are never actions. One resource per call, and at most 20 actions an hour for each user.
+13. An action is one of `ACTIONS`, a pinned allowlist. Delete, create, cost, public-network and credential actions are never actions. One resource per call, and at most 20 actions an hour for each user. An action can block endpoint arguments and limit how often one resource gets it.
 14. Every action waits for the user's Approve in the chat. A Compass chat is always in Ask mode, and `act` refuses in any other mode.
 15. The Approve card is written by Central from the database, not by the model.
 16. An action runs as the user through the console's own endpoint and capability check. It appears in the team's activity feed with the user as actor, marked via Compass.
