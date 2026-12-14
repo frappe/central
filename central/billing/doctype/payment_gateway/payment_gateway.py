@@ -6,6 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_url, now_datetime
 
+from central.api.models.billing_admin import WebhookRegistration, WebhookReport
 from central.billing.gateways.base import GatewayAuthError, GatewayError, GatewayUnsupported, WebhookNotFound
 
 
@@ -295,7 +296,7 @@ class PaymentGateway(Document):
 	# --- admin actions -------------------------------------------------------
 
 	@frappe.whitelist(methods=["POST"])
-	def pull_webhook_events(self) -> dict:
+	def pull_webhook_events(self) -> WebhookReport:
 		"""Read the endpoint from the gateway and list the events it sends."""
 		self.check_permission("write")
 		webhook = self._read_webhook()
@@ -304,7 +305,7 @@ class PaymentGateway(Document):
 		return self._webhook_report()
 
 	@frappe.whitelist(methods=["POST"])
-	def update_webhook_events(self) -> dict:
+	def update_webhook_events(self) -> WebhookReport:
 		"""Subscribe the endpoint to exactly the events Central needs, then read it back.
 		The signing secret does not change."""
 		self.check_permission("write")
@@ -337,17 +338,17 @@ class PaymentGateway(Document):
 		except GatewayError as e:
 			frappe.throw(_("The gateway did not return the webhook: {0}").format(str(e)))
 
-	def _webhook_report(self) -> dict:
-		return {
-			"missing": [row.event_type for row in self.webhook_events if row.state == "Missing"],
-			"not_used": [row.event_type for row in self.webhook_events if row.state == "Not Used"],
-			"is_active": bool(self.is_webhook_active),
-			"url_matches": self.webhook_url == self.webhook_callback_url(),
-			"expected_url": self.webhook_callback_url(),
-		}
+	def _webhook_report(self) -> WebhookReport:
+		return WebhookReport(
+			missing=[row.event_type for row in self.webhook_events if row.state == "Missing"],
+			not_used=[row.event_type for row in self.webhook_events if row.state == "Not Used"],
+			is_active=bool(self.is_webhook_active),
+			url_matches=self.webhook_url == self.webhook_callback_url(),
+			expected_url=self.webhook_callback_url(),
+		)
 
 	@frappe.whitelist(methods=["POST"])
-	def revalidate_and_register_webhook(self) -> dict:
+	def revalidate_and_register_webhook(self) -> WebhookRegistration:
 		"""Re-check the keys and register a new webhook endpoint with a new signing secret.
 
 		The old endpoint is not deleted at the gateway. When no new endpoint is registered
@@ -367,8 +368,6 @@ class PaymentGateway(Document):
 		if not registered:
 			self.webhook_endpoint_id = previous
 		self.save()
-		return {
-			"registered": registered,
-			"webhook_endpoint_id": self.webhook_endpoint_id,
-			"previous": previous,
-		}
+		return WebhookRegistration(
+			registered=registered, webhook_endpoint_id=self.webhook_endpoint_id, previous=previous
+		)

@@ -23,6 +23,7 @@ from central.api.models.servers import (
 	ServerMetrics,
 	ServerOverview,
 	SetServerPublicIpResponse,
+	UsageAlertLimits,
 )
 from central.billing.payments.settlement import require_good_standing
 from central.errors import handle_resource_operation
@@ -140,7 +141,7 @@ def registry(team: str | None = None) -> Registry:
 		limit_page_length=0,
 	)
 
-	return {"team": team, "servers": servers, "sites": _sites(rows, servers, pending), "creations": creations}
+	return Registry(team=team, servers=servers, sites=_sites(rows, servers, pending), creations=creations)
 
 
 def _plan_titles(plans: set[str]) -> dict[str, str]:
@@ -243,8 +244,8 @@ def server_overview(team: str | None = None, resource_id: str | None = None) -> 
 		}
 	)
 
-	return {
-		"server": {
+	return ServerOverview(
+		server={
 			**server,
 			**_overview_plan(server, team),
 			"team_name": row.team_name or team,
@@ -256,7 +257,7 @@ def server_overview(team: str | None = None, resource_id: str | None = None) -> 
 				"has_wireguard_gateway": bool(row.region_has_wireguard_gateway),
 			},
 		},
-	}
+	)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -291,9 +292,9 @@ def server_metrics(
 		)
 
 	if server.status != "Running" or not server.atlas_vm_id:
-		return {"available": False}
+		return ServerMetrics(available=False)
 
-	return get_cached_metrics(server, window_start, window_end)
+	return ServerMetrics(**get_cached_metrics(server, window_start, window_end))
 
 
 def _metrics_window(period: str, start: str | None, end: str | None) -> tuple[datetime, datetime | None]:
@@ -361,7 +362,7 @@ def server_hostnames(team: str | None = None, resource_id: str | None = None) ->
 		if route.domain not in site_names
 	]
 
-	return hostnames
+	return [Hostname(**hostname) for hostname in hostnames]
 
 
 def _server_ssh_keys(server: str) -> list[dict]:
@@ -531,7 +532,7 @@ def list_instances(team: str | None = None) -> list[Region]:
 	for region in regions:
 		region["reachable"] = bool(region["reachable"])
 
-	return regions
+	return [Region(**region) for region in regions]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -541,7 +542,7 @@ def list_instances(team: str | None = None) -> list[Region]:
 def refresh_servers(team: str | None = None) -> RefreshServersResponse:
 	"""Manually reconcile this team's mirror from every Active Atlas — the on-demand
 	twin of the scheduled reconcile. Gated on `server:view`."""
-	return reconcile(team)
+	return RefreshServersResponse(**reconcile(team))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -562,7 +563,7 @@ def open_console(
 
 	server = frappe.get_doc("Virtual Machine", {"team": team, "resource_id": resource_id})
 
-	return {"url": get_console_url(server, mode)}
+	return OpenConsoleResponse(url=get_console_url(server, mode))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -625,7 +626,7 @@ def resize_server(
 				frappe.PermissionError,
 			)
 		Trial.load(trial.site.name, for_update=True).choose_plan(plan)
-		return {"queued": False, "resized": False}
+		return ResizeServerResponse(queued=False, resized=False)
 	if not subscription:
 		frappe.throw(
 			_("This server cannot be resized because its billing subscription is missing. Contact support.")
@@ -642,7 +643,7 @@ def resize_server(
 		disk_gigabytes=disk_gigabytes,
 	)
 
-	return {"subscription": subscription, **result}
+	return ResizeServerResponse(subscription=subscription, **result)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -662,7 +663,7 @@ def rename_server(
 	# Customers cannot write a Virtual Machine; this route checks server:resize.
 	server.save(ignore_permissions=True)
 
-	return {"title": server.title}
+	return RenameServerResponse(title=server.title)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -703,7 +704,7 @@ def public_ipv4_pricing(team: str | None = None, region: str | None = None) -> P
 	from central.billing.catalog.public_ips import get_public_ipv4_rate
 
 	rate, currency = get_public_ipv4_rate(team, region)
-	return {"rate": rate, "currency": currency}
+	return PublicIpv4Price(rate=rate, currency=currency)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -732,7 +733,7 @@ def set_server_public_ip(
 	if is_attached and version == 4:
 		require_good_standing(team)
 	is_done = server.set_public_ip(version, is_attached)
-	return {"is_pending": not is_done}
+	return SetServerPublicIpResponse(is_pending=not is_done)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -828,7 +829,9 @@ def terminate_server(
 	return _run_command("terminate", team, resource_id, take_snapshot=bool(frappe.utils.cint(take_snapshot)))
 
 
-def _run_command(action: str, team: str | None, resource_id: str | None, take_snapshot: bool = False) -> dict:
+def _run_command(
+	action: str, team: str | None, resource_id: str | None, take_snapshot: bool = False
+) -> ActionStatus:
 	from central.resource_actions import submit_command
 
 	return submit_command(action, team, resource_id, take_snapshot=take_snapshot)
@@ -949,7 +952,7 @@ def get_rescue_state(team: str | None = None, resource_id: str | None = None) ->
 
 	server = get_team_server(team, resource_id)
 	server.require_live()
-	return get_rescue_state(server)
+	return RescueState(**get_rescue_state(server))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -970,7 +973,7 @@ def get_kernel_state(team: str | None = None, resource_id: str | None = None) ->
 
 	server = get_team_server(team, resource_id)
 	server.require_live()
-	return get_kernel_state(server)
+	return KernelState(**get_kernel_state(server))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -988,7 +991,7 @@ def change_kernel(kernel_id: str, team: str | None = None, resource_id: str | No
 def get_idle_sleep(team: str | None = None, resource_id: str | None = None) -> IdleSleep:
 	"""Read how long this server stays idle before it sleeps. Zero means it never sleeps."""
 	server = get_team_server(team, resource_id)
-	return {"sleep_after_idle_seconds": server.get_idle_sleep_seconds()}
+	return IdleSleep(sleep_after_idle_seconds=server.get_idle_sleep_seconds())
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1007,10 +1010,10 @@ def set_idle_sleep(seconds: int, team: str | None = None, resource_id: str | Non
 @frappe.whitelist(methods=["GET"])
 @handle_resource_operation
 @require_capability("server:view", _lt("You cannot view this server."), server="resource_id")
-def get_usage_alert_limits(team: str | None = None, resource_id: str | None = None) -> dict:
+def get_usage_alert_limits(team: str | None = None, resource_id: str | None = None) -> UsageAlertLimits:
 	"""Read this server's CPU, memory, and disk usage alert percentages."""
 	server = get_team_server(team, resource_id)
-	return server.get_usage_alert_limits()
+	return UsageAlertLimits(**server.get_usage_alert_limits())
 
 
 @frappe.whitelist(methods=["POST"])

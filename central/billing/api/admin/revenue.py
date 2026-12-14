@@ -7,6 +7,16 @@ Also the evidence behind a billed usage day, for a dispute.
 
 import frappe
 
+from central.api.models.billing_admin import (
+	AdminInvoice,
+	AgingBucket,
+	ClusterSpend,
+	FreeTrialCosts,
+	PaymentAnalytics,
+	RevenueMonth,
+	RevenueSummary,
+	TeamSpend,
+)
 from central.billing.api.admin._shared import (
 	_FX_TO_INR,
 	_MONTHS,
@@ -17,11 +27,11 @@ from central.billing.api.admin._shared import (
 from central.billing.authz import require_operator
 from central.billing.doctype.invoice.invoice import is_owed, owed_filters
 from central.billing.report.money_update import money_update
-from central.billing.revenue.usage_evidence import DayEvidence
+from central.billing.revenue.usage_evidence import DayAnswer, DayEvidence
 
 
 @frappe.whitelist()
-def get_summary(from_date: str | None = None, to_date: str | None = None) -> dict:
+def get_summary(from_date: str | None = None, to_date: str | None = None) -> RevenueSummary:
 	"""Total billed / collected / outstanding across all teams (INR-equivalent)."""
 	require_operator()
 	invoices = frappe.get_all(
@@ -38,18 +48,18 @@ def get_summary(from_date: str | None = None, to_date: str | None = None) -> dic
 	by_status = {}
 	for i in invoices:
 		by_status[i.status] = by_status.get(i.status, 0) + 1
-	return {
-		"total_billed": frappe.utils.flt(billed, 2),
-		"total_collected": frappe.utils.flt(collected, 2),
-		"outstanding": frappe.utils.flt(outstanding, 2),
-		"invoice_count": len(invoices),
-		"by_status": by_status,
-		"currency": "INR",
-	}
+	return RevenueSummary(
+		total_billed=frappe.utils.flt(billed, 2),
+		total_collected=frappe.utils.flt(collected, 2),
+		outstanding=frappe.utils.flt(outstanding, 2),
+		invoice_count=len(invoices),
+		by_status=by_status,
+		currency="INR",
+	)
 
 
 @frappe.whitelist()
-def get_revenue_trend(months: int = 12) -> list[dict]:
+def get_revenue_trend(months: int = 12) -> list[RevenueMonth]:
 	"""Monthly billed vs collected (INR-normalised) — the headline revenue chart.
 
 	Invoices carry mixed currencies, so each is converted to INR at a flat demo FX
@@ -73,18 +83,18 @@ def get_revenue_trend(months: int = 12) -> list[dict]:
 	for key in sorted(buckets)[-months:]:
 		y, m = key.split("-")
 		rows.append(
-			{
-				"month": key,
-				"label": f"{_MONTHS[int(m) - 1]} {y[2:]}",
-				"billed": frappe.utils.flt(buckets[key]["billed"], 2),
-				"collected": frappe.utils.flt(buckets[key]["collected"], 2),
-			}
+			RevenueMonth(
+				month=key,
+				label=f"{_MONTHS[int(m) - 1]} {y[2:]}",
+				billed=frappe.utils.flt(buckets[key]["billed"], 2),
+				collected=frappe.utils.flt(buckets[key]["collected"], 2),
+			)
 		)
 	return rows
 
 
 @frappe.whitelist()
-def get_cluster_breakdown(from_date: str | None = None, to_date: str | None = None) -> list[dict]:
+def get_cluster_breakdown(from_date: str | None = None, to_date: str | None = None) -> list[ClusterSpend]:
 	"""Spend by cluster, from the billable invoices' line items."""
 	require_operator()
 	invoices = frappe.get_all(
@@ -99,11 +109,13 @@ def get_cluster_breakdown(from_date: str | None = None, to_date: str | None = No
 		"Invoice Line Item", filters={"parent": ["in", invoices]}, fields=["cluster", "amount"]
 	):
 		totals[li.cluster] = totals.get(li.cluster, 0) + frappe.utils.flt(li.amount)
-	return [{"cluster": c or "global", "amount": frappe.utils.flt(a, 2)} for c, a in sorted(totals.items())]
+	return [
+		ClusterSpend(cluster=c or "global", amount=frappe.utils.flt(a, 2)) for c, a in sorted(totals.items())
+	]
 
 
 @frappe.whitelist()
-def get_team_breakdown(from_date: str | None = None, to_date: str | None = None) -> list[dict]:
+def get_team_breakdown(from_date: str | None = None, to_date: str | None = None) -> list[TeamSpend]:
 	"""Spend by team (billable invoice totals)."""
 	require_operator()
 	totals = {}
@@ -113,12 +125,12 @@ def get_team_breakdown(from_date: str | None = None, to_date: str | None = None)
 		fields=["team", "total"],
 	):
 		totals[i.team] = totals.get(i.team, 0) + frappe.utils.flt(i.total)
-	rows = [{"team": t, "amount": frappe.utils.flt(a, 2)} for t, a in totals.items()]
-	return sorted(rows, key=lambda r: r["amount"], reverse=True)
+	rows = [TeamSpend(team=t, amount=frappe.utils.flt(a, 2)) for t, a in totals.items()]
+	return sorted(rows, key=lambda r: r.amount, reverse=True)
 
 
 @frappe.whitelist()
-def get_payment_analytics(from_date: str | None = None, to_date: str | None = None) -> dict:
+def get_payment_analytics(from_date: str | None = None, to_date: str | None = None) -> PaymentAnalytics:
 	"""Attempt → success rate by gateway + failure-reason tally."""
 	require_operator()
 	attempts = frappe.get_all(
@@ -139,11 +151,11 @@ def get_payment_analytics(from_date: str | None = None, to_date: str | None = No
 			)
 	for g in by_gateway.values():
 		g["success_rate"] = round(g["captured"] / g["total"], 3) if g["total"] else 0
-	return {"by_gateway": by_gateway, "failure_reasons": failure_reasons}
+	return PaymentAnalytics(by_gateway=by_gateway, failure_reasons=failure_reasons)
 
 
 @frappe.whitelist()
-def get_overdue_aging(now: str | None = None) -> dict:
+def get_overdue_aging(now: str | None = None) -> dict[str, AgingBucket]:
 	"""Outstanding and Overdue invoices bucketed by days overdue."""
 	require_operator()
 	today = frappe.utils.getdate(now)
@@ -162,11 +174,11 @@ def get_overdue_aging(now: str | None = None) -> dict:
 				buckets[label]["count"] += 1
 				buckets[label]["amount"] = frappe.utils.flt(buckets[label]["amount"] + due, 2)
 				break
-	return buckets
+	return {label: AgingBucket(**bucket) for label, bucket in buckets.items()}
 
 
 @frappe.whitelist()
-def get_free_trial_costs(from_date: str | None = None, to_date: str | None = None) -> dict:
+def get_free_trial_costs(from_date: str | None = None, to_date: str | None = None) -> FreeTrialCosts:
 	"""Free/trial subsidy (true cost) — cost_report invoices by cluster and plan."""
 	require_operator()
 	invoices = frappe.get_all(
@@ -187,15 +199,17 @@ def get_free_trial_costs(from_date: str | None = None, to_date: str | None = Non
 			)
 			if li.plan:
 				by_plan[li.plan] = by_plan.get(li.plan, 0) + frappe.utils.flt(li.amount)
-	return {
-		"total_subsidy": frappe.utils.flt(total, 2),
-		"by_cluster": {k: frappe.utils.flt(v, 2) for k, v in by_cluster.items()},
-		"by_plan": {k: frappe.utils.flt(v, 2) for k, v in by_plan.items()},
-	}
+	return FreeTrialCosts(
+		total_subsidy=frappe.utils.flt(total, 2),
+		by_cluster={k: frappe.utils.flt(v, 2) for k, v in by_cluster.items()},
+		by_plan={k: frappe.utils.flt(v, 2) for k, v in by_plan.items()},
+	)
 
 
 @frappe.whitelist()
-def list_all_invoices(status: str | None = None, team: str | None = None, limit: int = 500) -> list[dict]:
+def list_all_invoices(
+	status: str | None = None, team: str | None = None, limit: int = 500
+) -> list[AdminInvoice]:
 	"""Global invoice list (admin) with optional status/team filters — the
 	drill-down target for the Collected / Outstanding cards.
 
@@ -229,9 +243,12 @@ def list_all_invoices(status: str | None = None, team: str | None = None, limit:
 		order_by="period_start desc, team asc",
 		limit=limit,
 	)
-	for r in rows:
-		r["outstanding"] = frappe.utils.flt(frappe.utils.flt(r.total) - frappe.utils.flt(r.amount_paid), 2)
-	return rows
+	return [
+		AdminInvoice(
+			**r, outstanding=frappe.utils.flt(frappe.utils.flt(r.total) - frappe.utils.flt(r.amount_paid), 2)
+		)
+		for r in rows
+	]
 
 
 @frappe.whitelist()
@@ -242,7 +259,7 @@ def get_money_update(month: str) -> str:
 
 
 @frappe.whitelist()
-def get_usage_day_evidence(month_row: str, day: int) -> dict:
+def get_usage_day_evidence(month_row: str, day: int) -> DayAnswer:
 	"""The value of one day of a Usage Month, the signed report that set it and how its service worked it out."""
 	require_operator()
 	return DayEvidence.of(month_row, frappe.utils.cint(day))

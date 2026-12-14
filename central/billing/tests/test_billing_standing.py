@@ -39,7 +39,9 @@ class TestBillingStanding(BillingTestCase):
 		self._invoice(9, status="Paid", due_date="2026-10-08", amount_paid=1000)
 
 		frappe.set_user(self.payer)
-		self.assertEqual(get_billing_standing(self.team), {"overdue": None, "held": None})
+		self.assertEqual(
+			get_billing_standing(self.team).model_dump(exclude_unset=True), {"overdue": None, "held": None}
+		)
 
 	def test_overdue_and_held_invoices_show_their_amounts_to_billing_only(self):
 		self._invoice(9, status="Overdue", due_date="2026-10-08", suspends_on="2026-10-15")
@@ -51,7 +53,7 @@ class TestBillingStanding(BillingTestCase):
 		frappe.set_user(self.payer)
 		standing = get_billing_standing(self.team)
 		self.assertEqual(
-			standing["overdue"],
+			standing.overdue.model_dump(exclude_unset=True),
 			{
 				"count": 2,
 				"amount": 2000,
@@ -60,13 +62,14 @@ class TestBillingStanding(BillingTestCase):
 			},
 		)
 		self.assertEqual(
-			standing["held"], {"count": 1, "amount": 250, "currency": "INR", "suspends_on": None}
+			standing.held.model_dump(exclude_unset=True),
+			{"count": 1, "amount": 250, "currency": "INR", "suspends_on": None},
 		)
 
 		frappe.set_user(self.developer)
 		standing = get_billing_standing(self.team)
-		self.assertEqual((standing["overdue"]["count"], standing["overdue"]["amount"]), (2, None))
-		self.assertIsNone(standing["held"]["currency"])
+		self.assertEqual((standing.overdue.count, standing.overdue.amount), (2, None))
+		self.assertIsNone(standing.held.currency)
 
 	def test_a_user_outside_the_team_is_refused(self):
 		frappe.set_user(make_user())

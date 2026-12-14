@@ -445,7 +445,7 @@ class TestConsoleResize(UnitTestCase):
 
 		result = resize_server(team="TEAM-1", resource_id="server-1", plan="plan-2vcpu", disk_gigabytes="20")
 
-		self.assertEqual(result["queued"], True)
+		self.assertEqual(result.queued, True)
 		machine.require_live.assert_called_once_with()
 		begin.assert_called_once_with(
 			"SUB-1", plan="plan-2vcpu", includes=None, sub_category=None, disk_gigabytes=20

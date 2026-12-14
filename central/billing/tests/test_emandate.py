@@ -423,8 +423,8 @@ class TestOffSessionLimit(OffSessionLimitBase):
 		with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 			out = invoices.pay_invoice(inv)
 			order = invoices.pay_invoice_checkout(inv)
-		self.assertEqual(out["reason"], "action_required")
-		self.assertTrue(order["created"])
+		self.assertEqual(out.reason, "action_required")
+		self.assertTrue(order.created)
 		adapter.charge.assert_not_called()
 		self.assertEqual(self._mode(), "Auto Charge")
 		self.assertEqual(self._count("Action Required"), 0)
@@ -590,9 +590,9 @@ class TestChargingMethod(OffSessionLimitBase):
 
 		card = self._add_method("Card", 15000, priority=2)
 		inv = self._invoice(9000)
-		out = dashboard.get_next_payment(TEAM)["method"]
-		self.assertEqual(out["label"], self._label(card))
-		self.assertEqual(out["ceiling"], 15000.0)
+		out = dashboard.get_next_payment(TEAM).method
+		self.assertEqual(out.label, self._label(card))
+		self.assertEqual(out.ceiling, 15000.0)
 		self.assertEqual(self._method(9000, inv)["ceiling"], 15000.0)
 
 	def test_no_method_is_named_when_none_covers_the_bill(self):

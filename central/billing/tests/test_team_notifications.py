@@ -72,24 +72,24 @@ class TestFeedAPI(TeamNotificationBase):
 		feed.create_notification(TEAM, "A")
 		feed.create_notification(TEAM, "B")
 		out = notif_api.list_notifications(team=TEAM)
-		self.assertEqual(len(out["items"]), 2)
-		self.assertEqual(out["unread"], 2)
+		self.assertEqual(len(out.items), 2)
+		self.assertEqual(out.unread, 2)
 
 	def test_category_and_unread_filters(self):
 		feed.create_notification(TEAM, "srv", category="Server")
 		feed.create_notification(TEAM, "bill", category="Billing")
-		self.assertEqual(len(notif_api.list_notifications(team=TEAM, category="Server")["items"]), 1)
+		self.assertEqual(len(notif_api.list_notifications(team=TEAM, category="Server").items), 1)
 
 	def test_mark_read_and_mark_all(self):
 		a = feed.create_notification(TEAM, "A").name
 		feed.create_notification(TEAM, "B")
 		out = notif_api.mark_notification_read(name=a, team=TEAM)
-		self.assertEqual(out["unread"], 1)
+		self.assertEqual(out.unread, 1)
 		self.assertTrue(
 			frappe.db.exists("Notification Read", {"user": frappe.session.user, "notification": a})
 		)
 		out = notif_api.mark_all_notifications_read(team=TEAM)
-		self.assertEqual(out["unread"], 0)
+		self.assertEqual(out.unread, 0)
 		self.assertEqual(feed.unread_count(TEAM), 0)
 
 	def test_mark_all_reads_every_batch_without_a_fixed_feed_cap(self):
@@ -99,7 +99,7 @@ class TestFeedAPI(TeamNotificationBase):
 		with patch("central.notification.api.MARK_READ_BATCH_SIZE", 2):
 			out = notif_api.mark_all_notifications_read(team=TEAM)
 
-		self.assertEqual(out, {"ok": True, "updated": 5, "unread": 0})
+		self.assertEqual(out.model_dump(exclude_unset=True), {"ok": True, "updated": 5, "unread": 0})
 
 	def test_mark_read_rejects_other_teams_row(self):
 		# A row belonging to another team can't be marked read via this team's scope.

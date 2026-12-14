@@ -204,9 +204,9 @@ class TestGenerate(IntegrationTestCase):
 
 	def test_preview_is_currency_aware(self):
 		data = self.cfg.preview()  # works off the formula before rungs exist
-		self.assertEqual(data["currencies"], ["INR", "USD"])
-		first = data["rungs"][0]  # smallest rung, ×1
-		self.assertEqual({x["currency"]: x["rate"] for x in first["rates"]}, {"INR": 100, "USD": 2})
+		self.assertEqual(data.currencies, ["INR", "USD"])
+		first = data.rungs[0]  # smallest rung, ×1
+		self.assertEqual({x.currency: x.rate for x in first.rates}, {"INR": 100, "USD": 2})
 
 	def test_edited_rung_is_honoured(self):
 		# Populate, then hand-edit a rung's memory off-ratio before generating.

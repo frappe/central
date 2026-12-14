@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from redis.exceptions import LockError
 from requests import RequestException
 
+from central.api.models.infrastructure import ServerComputeSettings, ServerState
 from central.deploy.doctype.deploy_app.deploy_app import DeployApp
 from central.errors import AtlasConnectionError, PilotStarting
 from central.iam import can, user_has_operator_bypass
@@ -316,19 +317,19 @@ class VirtualMachine(SystemRecord):
 		)
 
 	@frappe.whitelist()
-	def get_compute_settings(self) -> dict:
+	def get_compute_settings(self) -> ServerComputeSettings:
 		"""Operator action: read the sleep and CPU burst settings from the region, and whether
 		the server is small enough for deep sleep and coma."""
 		from central.integrations.servers import get_compute_settings, is_offload_allowed
 
 		frappe.only_for("System Manager")
 		self.require_live()
-		return {
+		return ServerComputeSettings(
 			**get_compute_settings(self).model_dump(),
-			"is_offload_allowed": is_offload_allowed(
+			is_offload_allowed=is_offload_allowed(
 				self.memory_megabytes, gigabytes_to_mebibytes(self.disk_gigabytes)
 			),
-		}
+		)
 
 	@frappe.whitelist(methods=["POST"])
 	def set_compute_settings(self, settings: dict) -> None:
@@ -660,14 +661,14 @@ class VirtualMachine(SystemRecord):
 		self.enqueue_route_removal()
 
 	@frappe.whitelist(methods=["POST"])
-	def sync_state(self) -> dict:
+	def sync_state(self) -> ServerState:
 		"""Read this server's state from the region now. The operator's way to refresh a record
 		that looks stale."""
 		from central.integrations.servers import observe_server
 
 		self.check_permission("write")
 
-		return {"status": observe_server(self)}
+		return ServerState(status=observe_server(self))
 
 	@requires_server_access
 	def get_bench_login_url(self, user: str) -> str:

@@ -44,7 +44,7 @@ def list_team_ssh_keys(team: str) -> list[TeamSshKey]:
 		key["can_change"] = team_ssh_key_has_permission(key, ptype="write")
 		del key["team"], key["owner"]
 
-	return keys
+	return [TeamSshKey(**key) for key in keys]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -56,14 +56,14 @@ def create_team_ssh_key(team: str, title: str, public_key: str) -> TeamSshKey:
 		{"doctype": "Team SSH Key", "team": team, "title": title, "public_key": public_key}
 	).insert()
 
-	return {
-		"name": key.name,
-		"title": key.title,
-		"public_key": key.public_key,
-		"fingerprint": key.fingerprint,
-		"server_count": 0,
-		"can_change": True,
-	}
+	return TeamSshKey(
+		name=key.name,
+		title=key.title,
+		public_key=key.public_key,
+		fingerprint=key.fingerprint,
+		server_count=0,
+		can_change=True,
+	)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -79,7 +79,7 @@ def rotate_team_ssh_key(team: str, name: str, public_key: str) -> RotateTeamSshK
 	key.public_key = public_key
 	key.save()
 
-	return {"name": key.name, "fingerprint": key.fingerprint}
+	return RotateTeamSshKeyResponse(name=key.name, fingerprint=key.fingerprint)
 
 
 @frappe.whitelist(methods=["POST"])

@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from central.api.models.infrastructure import MetalServerCredentials
 from central.integrations.atlas import AtlasClient
 
 
@@ -83,11 +84,11 @@ class MetalServer(Document):
 		return self.atlas_host_id
 
 	@frappe.whitelist(methods=["POST"])
-	def get_credentials(self, kind: Literal["root", "bmc"]) -> dict[str, str | None]:
+	def get_credentials(self, kind: Literal["root", "bmc"]) -> MetalServerCredentials:
 		"""Return the root or BMC login to a system user with System Manager."""
 		frappe.only_for("System Manager")
 
-		return {
-			"username": self.get_password(f"{kind}_username", raise_exception=False),
-			"password": self.get_password(f"{kind}_password", raise_exception=False),
-		}
+		return MetalServerCredentials(
+			username=self.get_password(f"{kind}_username", raise_exception=False),
+			password=self.get_password(f"{kind}_password", raise_exception=False),
+		)

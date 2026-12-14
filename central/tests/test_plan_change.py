@@ -150,7 +150,7 @@ class TestPilotPlanChange(PlanChangeCase):
 			with self.assertRaisesRegex(frappe.ValidationError, "not available for this site"):
 				billing_api.change_plan(plan="plan-8vcpu")
 
-		self.assertFalse(result["queued"])
+		self.assertFalse(result.queued)
 		self.assertEqual(self.site().conversion_plan, "plan-2vcpu")
 		self.assertFalse(
 			frappe.db.exists("Resource Action", {"server": self.server.name, "action": "resize"})
@@ -170,11 +170,11 @@ class TestPilotPlanChange(PlanChangeCase):
 
 		with patch(
 			"central.billing.catalog.subscriptions.begin_resize",
-			return_value={"queued": True, "resized": True, **action.customer_status()},
+			return_value={"queued": True, "resized": True, **action.customer_status().model_dump()},
 		):
 			result = billing_api.change_plan(plan="plan-2vcpu")
 
-		self.assertIn("/upgrading?", result["progress_url"])
+		self.assertIn("/upgrading?", result.progress_url)
 
 	def test_plans_with_a_smaller_disk_are_not_offered(self):
 		"""A plan change takes the plan's own disk, and a server's disk can't shrink."""
@@ -197,7 +197,7 @@ class TestPilotPlanChange(PlanChangeCase):
 		with patch("central.billing.api.dashboard.catalog.get_eligible_plans", return_value=menu):
 			options = billing_api.get_plan_options()
 
-		self.assertEqual([plan["name"] for plan in options["plans"]], ["plan-25gb", "plan-50gb"])
+		self.assertEqual([plan.name for plan in options.plans], ["plan-25gb", "plan-50gb"])
 
 	def set_product(self, **product_values) -> None:
 		"""Put the site in a Raven product with a note on the Pro plan."""
@@ -242,14 +242,14 @@ class TestPilotPlanChange(PlanChangeCase):
 		"""Only the product's noted plans carry a note, and the specs stay."""
 		options = self.get_product_plan_options()
 
-		notes = {plan["name"]: plan["note"] for plan in options["plans"]}
+		notes = {plan.name: plan.note for plan in options.plans}
 		self.assertEqual(notes, {"plan-standard": None, "plan-pro": "Up to 200 users"})
-		self.assertTrue(all(plan["subtitle"] for plan in options["plans"]))
+		self.assertTrue(all(plan.subtitle for plan in options.plans))
 
 	def test_a_product_that_hides_plan_specs_gets_no_subtitles(self):
 		options = self.get_product_plan_options(hide_plan_specs=1)
 
-		self.assertEqual([plan["subtitle"] for plan in options["plans"]], ["", ""])
+		self.assertEqual([plan.subtitle for plan in options.plans], ["", ""])
 
 	def get_summary_ai_credits(self) -> dict:
 		credits = {"state": "Active", "window": "Total", "cap": 5.0, "spent": 0.0}
@@ -257,12 +257,12 @@ class TestPilotPlanChange(PlanChangeCase):
 			"central.services.doctype.ai_trial_key.ai_trial_key.AITrialKey.get_server_credits",
 			return_value=credits,
 		):
-			return billing_api.get_billing_summary()["ai_credits"]
+			return billing_api.get_billing_summary().ai_credits
 
 	def test_the_ai_credit_carries_the_note_of_the_sites_product(self):
 		self.set_product(ai_credit_note="Used for AI replies and summaries.")
 
-		self.assertEqual(self.get_summary_ai_credits()["note"], "Used for AI replies and summaries.")
+		self.assertEqual(self.get_summary_ai_credits().note, "Used for AI replies and summaries.")
 
 	def test_the_ai_credit_has_no_note_without_a_product(self):
-		self.assertIsNone(self.get_summary_ai_credits()["note"])
+		self.assertIsNone(self.get_summary_ai_credits().note)

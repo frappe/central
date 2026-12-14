@@ -80,19 +80,19 @@ class TestForecastBasis(OverviewBase):
 
 		# A fixed bundle over elapsed days is arithmetic on a locked rate — a fact,
 		# not an inference. Nothing here should read as an estimate.
-		self.assertEqual(fc["measured"], 3000.0)
-		self.assertEqual(fc["estimated"], 0.0)
-		self.assertFalse(fc["has_estimates"])
-		self.assertEqual(fc["measured"] + fc["estimated"], fc["subtotal"])
+		self.assertEqual(fc.measured, 3000.0)
+		self.assertEqual(fc.estimated, 0.0)
+		self.assertFalse(fc.has_estimates)
+		self.assertEqual(fc.measured + fc.estimated, fc.subtotal)
 
 	def test_every_line_says_where_its_quantity_came_from(self):
 		self._provision(rate=3000)
 
 		fc = dashboard.get_forecast(TEAM)
 
-		self.assertTrue(fc["line_items"])
-		for line in fc["line_items"]:
-			self.assertIn(line["basis"], ("Measured", "Estimated", "Assumed"))
+		self.assertTrue(fc.line_items)
+		for line in fc.line_items:
+			self.assertIn(line.basis, ("Measured", "Estimated", "Assumed"))
 
 	def test_a_stored_invoice_line_is_always_measured(self):
 		# By the time an invoice is issued nothing about it is still inferred, so a
@@ -116,7 +116,7 @@ class TestForecastBasis(OverviewBase):
 
 		detail = dashboard.get_invoice(invoice.name)
 
-		self.assertEqual(detail["items"][0]["basis"], "Measured")
+		self.assertEqual(detail.items[0].basis, "Measured")
 
 
 class TestForecastCarriesProjectTags(OverviewBase):
@@ -129,10 +129,10 @@ class TestForecastCarriesProjectTags(OverviewBase):
 
 		fc = dashboard.get_forecast(TEAM)
 
-		self.assertTrue(fc["line_items"])
-		for line in fc["line_items"]:
-			self.assertIsNone(line["project"])
-			self.assertIsNone(line["project_title"])
+		self.assertTrue(fc.line_items)
+		for line in fc.line_items:
+			self.assertIsNone(line.project)
+			self.assertIsNone(line.project_title)
 
 	def test_a_tagged_lines_project_is_named(self):
 		sub = self._provision(rate=3000)
@@ -142,12 +142,12 @@ class TestForecastCarriesProjectTags(OverviewBase):
 
 		fc = dashboard.get_forecast(TEAM)
 
-		self.assertTrue(fc["line_items"])
-		for line in fc["line_items"]:
-			self.assertEqual(line["project"], project)
-			self.assertEqual(line["project_title"], "Customer X")
+		self.assertTrue(fc.line_items)
+		for line in fc.line_items:
+			self.assertEqual(line.project, project)
+			self.assertEqual(line.project_title, "Customer X")
 		# And the total still includes it — there is only ever one consolidated bill.
-		self.assertEqual(fc["subtotal"], 3000.0)
+		self.assertEqual(fc.subtotal, 3000.0)
 
 	def test_a_disabled_projects_lines_read_as_untagged(self):
 		# Matches real drafting (generate.py _resource_project_map): a disabled
@@ -164,8 +164,8 @@ class TestForecastCarriesProjectTags(OverviewBase):
 
 		fc = dashboard.get_forecast(TEAM)
 
-		for line in fc["line_items"]:
-			self.assertIsNone(line["project"])
+		for line in fc.line_items:
+			self.assertIsNone(line.project)
 
 
 class TestNextPayment(OverviewBase):
@@ -174,9 +174,9 @@ class TestNextPayment(OverviewBase):
 
 		out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["amount"], 3000.0)
-		self.assertFalse(out["will_auto_charge"])
-		codes = [b["code"] for b in out["blockers"]]
+		self.assertEqual(out.amount, 3000.0)
+		self.assertFalse(out.will_auto_charge)
+		codes = [b.code for b in out.blockers]
 		self.assertIn("no_settlement_source", codes)
 
 	def test_a_blocker_says_what_to_do_about_it(self):
@@ -184,10 +184,10 @@ class TestNextPayment(OverviewBase):
 		# teams. What reaches a customer has to tell them what to do.
 		self._provision(rate=3000)
 
-		blocker = dashboard.get_next_payment(TEAM)["blockers"][0]
+		blocker = dashboard.get_next_payment(TEAM).blockers[0]
 
-		self.assertTrue(blocker["fix"])
-		self.assertNotIn("dunning", blocker["fix"].lower())
+		self.assertTrue(blocker.fix)
+		self.assertNotIn("dunning", blocker.fix.lower())
 
 	def test_a_bill_over_the_silent_ceiling_is_flagged_before_the_first(self):
 		complete_billing_profile(TEAM, currency="INR")
@@ -200,7 +200,7 @@ class TestNextPayment(OverviewBase):
 
 		out = dashboard.get_next_payment(TEAM)
 
-		self.assertIn("over_silent_threshold", [b["code"] for b in out["blockers"]])
+		self.assertIn("over_silent_threshold", [b.code for b in out.blockers])
 
 	def test_a_bill_over_only_the_tier_cap_is_not_flagged(self):
 		complete_billing_profile(TEAM, currency="INR")
@@ -212,7 +212,7 @@ class TestNextPayment(OverviewBase):
 
 		out = dashboard.get_next_payment(TEAM)
 
-		self.assertNotIn("over_silent_threshold", [b["code"] for b in out["blockers"]])
+		self.assertNotIn("over_silent_threshold", [b.code for b in out.blockers])
 
 	def test_a_held_team_is_not_shown_a_card_to_charge(self):
 		complete_billing_profile(TEAM, currency="INR")
@@ -224,9 +224,9 @@ class TestNextPayment(OverviewBase):
 
 				out = dashboard.get_next_payment(TEAM)
 
-				self.assertIsNone(out["method"])
-				self.assertTrue(out["debit_held"])
-				self.assertFalse(out["will_auto_charge"])
+				self.assertIsNone(out.method)
+				self.assertTrue(out.debit_held)
+				self.assertFalse(out.will_auto_charge)
 
 	def _card(self):
 		from central.billing.tests.test_razorpay_adapter import make_razorpay_gateway
@@ -245,7 +245,7 @@ class TestNextPayment(OverviewBase):
 	def test_nothing_due_is_not_a_blocker(self):
 		out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["amount"], 0.0)
+		self.assertEqual(out.amount, 0.0)
 
 	def _open_invoice(self, payment_date, due_date=None, months_back=1, suspends_on=None):
 		period_start = frappe.utils.add_months(self.month_start, -months_back)
@@ -281,9 +281,9 @@ class TestNextPayment(OverviewBase):
 
 		out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["charge_on"], str(payment_date))
-		self.assertIsNone(out["next_retry_on"])
-		self.assertIsNone(out["suspends_on"])
+		self.assertEqual(out.charge_on, str(payment_date))
+		self.assertIsNone(out.next_retry_on)
+		self.assertIsNone(out.suspends_on)
 
 	def _missed_invoice(self, charged_days_ago, months_back=1):
 		"""An invoice charged `charged_days_ago`, due 7 days after that and suspended 7 days later."""
@@ -302,9 +302,9 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["next_retry_on"], str(frappe.utils.add_days(invoice.payment_date, 2)))
-		self.assertIsNone(out["suspends_on"])
-		self.assertEqual(out["charge_on"], self._next_cycle_payment_date())
+		self.assertEqual(out.next_retry_on, str(frappe.utils.add_days(invoice.payment_date, 2)))
+		self.assertIsNone(out.suspends_on)
+		self.assertEqual(out.charge_on, self._next_cycle_payment_date())
 
 	def test_a_missed_bill_with_no_retry_left_reports_the_suspension_date(self):
 		give_team_a_card(TEAM)
@@ -313,9 +313,9 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertIsNone(out["next_retry_on"])
-		self.assertEqual(out["suspends_on"], str(invoice.suspends_on))
-		self.assertEqual(out["charge_on"], self._next_cycle_payment_date())
+		self.assertIsNone(out.next_retry_on)
+		self.assertEqual(out.suspends_on, str(invoice.suspends_on))
+		self.assertEqual(out.charge_on, self._next_cycle_payment_date())
 
 	def test_a_missed_bill_that_dunning_cannot_retry_reports_the_suspension_date(self):
 		give_team_a_card(TEAM)
@@ -326,8 +326,8 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertIsNone(out["next_retry_on"])
-		self.assertEqual(out["suspends_on"], str(invoice.suspends_on))
+		self.assertIsNone(out.next_retry_on)
+		self.assertEqual(out.suspends_on, str(invoice.suspends_on))
 
 	def test_an_overdue_bill_reports_no_retry(self):
 		give_team_a_card(TEAM)
@@ -337,8 +337,8 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertIsNone(out["next_retry_on"])
-		self.assertEqual(out["suspends_on"], str(invoice.suspends_on))
+		self.assertIsNone(out.next_retry_on)
+		self.assertEqual(out.suspends_on, str(invoice.suspends_on))
 
 	def test_a_bill_overdue_on_its_payment_date_reports_the_suspension_date(self):
 		give_team_a_card(TEAM)
@@ -348,8 +348,8 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["suspends_on"], str(invoice.suspends_on))
-		self.assertEqual(out["charge_on"], self._next_cycle_payment_date())
+		self.assertEqual(out.suspends_on, str(invoice.suspends_on))
+		self.assertEqual(out.charge_on, self._next_cycle_payment_date())
 
 	def test_a_newer_bill_still_to_be_charged_sets_the_next_payment_date(self):
 		give_team_a_card(TEAM)
@@ -360,9 +360,9 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["charge_on"], str(payment_date))
-		self.assertEqual(out["invoice"], missed.name)
-		self.assertEqual(out["next_retry_on"], str(frappe.utils.add_days(missed.payment_date, 2)))
+		self.assertEqual(out.charge_on, str(payment_date))
+		self.assertEqual(out.invoice, missed.name)
+		self.assertEqual(out.next_retry_on, str(frappe.utils.add_days(missed.payment_date, 2)))
 
 	def test_the_earliest_upcoming_charge_is_the_next_payment_date(self):
 		later = frappe.utils.add_days(self.today, 5)
@@ -372,7 +372,7 @@ class TestNextPayment(OverviewBase):
 
 		out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["charge_on"], str(earlier))
+		self.assertEqual(out.charge_on, str(earlier))
 
 	def test_a_retry_due_today_stays_next_until_it_runs(self):
 		give_team_a_card(TEAM)
@@ -383,10 +383,10 @@ class TestNextPayment(OverviewBase):
 			self._attempt(invoice.name)
 			after = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(before["next_retry_on"], str(self.today))
-		self.assertIsNone(before["suspends_on"])
-		self.assertIsNone(after["next_retry_on"])
-		self.assertEqual(after["suspends_on"], str(invoice.suspends_on))
+		self.assertEqual(before.next_retry_on, str(self.today))
+		self.assertIsNone(before.suspends_on)
+		self.assertIsNone(after.next_retry_on)
+		self.assertEqual(after.suspends_on, str(invoice.suspends_on))
 
 	def test_the_single_retry_is_shown_24_hours_after_the_failed_first_charge(self):
 		give_team_a_card(TEAM)
@@ -401,7 +401,7 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["next_retry_on"], str(frappe.utils.add_days(self.today, 1)))
+		self.assertEqual(out.next_retry_on, str(frappe.utils.add_days(self.today, 1)))
 
 	def _attempt(self, invoice, status="Failed") -> str:
 		# Test fixture: an attempt the gateway would record, not a user action.
@@ -435,9 +435,9 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["payment_in_progress_since"], str(yesterday))
-		self.assertIsNone(out["next_retry_on"])
-		self.assertIsNone(out["suspends_on"])
+		self.assertEqual(out.payment_in_progress_since, str(yesterday))
+		self.assertIsNone(out.next_retry_on)
+		self.assertIsNone(out.suspends_on)
 
 	def test_a_charge_in_flight_on_the_charge_date_reports_the_payment_in_progress(self):
 		give_team_a_card(TEAM)
@@ -447,8 +447,8 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["payment_in_progress_since"], str(self.today))
-		self.assertIsNone(out["suspends_on"])
+		self.assertEqual(out.payment_in_progress_since, str(self.today))
+		self.assertIsNone(out.suspends_on)
 
 	def test_an_overdue_bill_with_a_charge_in_flight_reports_the_suspension_date_too(self):
 		give_team_a_card(TEAM)
@@ -459,8 +459,8 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertEqual(out["payment_in_progress_since"], str(frappe.utils.add_days(self.today, -13)))
-		self.assertEqual(out["suspends_on"], str(invoice.suspends_on))
+		self.assertEqual(out.payment_in_progress_since, str(frappe.utils.add_days(self.today, -13)))
+		self.assertEqual(out.suspends_on, str(invoice.suspends_on))
 
 	def test_a_charge_in_flight_on_the_suspension_date_reports_the_suspension(self):
 		give_team_a_card(TEAM)
@@ -470,19 +470,19 @@ class TestNextPayment(OverviewBase):
 		with settings.overridden(**LADDER):
 			out = dashboard.get_next_payment(TEAM)
 
-		self.assertIsNone(out["payment_in_progress_since"])
-		self.assertEqual(out["suspends_on"], str(invoice.suspends_on))
+		self.assertIsNone(out.payment_in_progress_since)
+		self.assertEqual(out.suspends_on, str(invoice.suspends_on))
 
 	def test_the_schedule_publishes_the_escalation_ladder(self):
 		self._provision(rate=3000)
 
 		schedule = dashboard.get_payment_schedule(TEAM)
 
-		self.assertTrue(schedule["if_unpaid"])
-		for stage in schedule["if_unpaid"]:
-			self.assertIn("date", stage)
-			self.assertIn("stage", stage)
-		self.assertEqual(schedule["notices"], [])
+		self.assertTrue(schedule.if_unpaid)
+		for stage in schedule.if_unpaid:
+			self.assertIn("date", stage.model_dump(exclude_unset=True))
+			self.assertIn("stage", stage.model_dump(exclude_unset=True))
+		self.assertEqual(schedule.notices, [])
 
 	def test_the_schedule_reports_when_a_notice_was_queued(self):
 		queued_at = frappe.utils.now_datetime()
@@ -496,10 +496,10 @@ class TestNextPayment(OverviewBase):
 			}
 		).insert()
 
-		notice = dashboard.get_payment_schedule(TEAM)["notices"][0]
+		notice = dashboard.get_payment_schedule(TEAM).notices[0]
 
-		self.assertEqual(frappe.utils.get_datetime(notice["queued_at"]), queued_at)
-		self.assertEqual(notice["status"], "Queued")
+		self.assertEqual(frappe.utils.get_datetime(notice.queued_at), queued_at)
+		self.assertEqual(notice.status, "Queued")
 
 
 class TestCycleCosts(OverviewBase):
@@ -508,16 +508,16 @@ class TestCycleCosts(OverviewBase):
 
 		out = dashboard.get_cycle_costs(TEAM)
 
-		self.assertEqual(len(out["items"]), 1)
-		self.assertEqual(out["items"][0]["amount"], 3000.0)
-		self.assertEqual(out["total"], 3000.0)
-		self.assertEqual(out["currency"], "INR")
+		self.assertEqual(len(out.items), 1)
+		self.assertEqual(out.items[0].amount, 3000.0)
+		self.assertEqual(out.total, 3000.0)
+		self.assertEqual(out.currency, "INR")
 
 	def test_nothing_running_costs_nothing(self):
 		out = dashboard.get_cycle_costs(TEAM)
 
-		self.assertEqual(out["items"], [])
-		self.assertEqual(out["total"], 0.0)
+		self.assertEqual(out.items, [])
+		self.assertEqual(out.total, 0.0)
 
 
 class TestSubscriptionQuotesTheLockedRate(OverviewBase):
@@ -528,8 +528,8 @@ class TestSubscriptionQuotesTheLockedRate(OverviewBase):
 
 		row = dashboard.list_subscriptions(TEAM)[0]
 
-		self.assertEqual(row["monthly_rate"], 2000.0)
-		self.assertTrue(row["resource_id"])
+		self.assertEqual(row.monthly_rate, 2000.0)
+		self.assertTrue(row.resource_id)
 
 
 class TestReports(OverviewBase):
@@ -581,20 +581,20 @@ class TestReports(OverviewBase):
 
 		out = dashboard.get_spend_history(TEAM, months=12)
 
-		self.assertEqual(len(out["months"]), 12)
-		self.assertEqual({m["month"] for m in out["months"]} & {"2026-07"}, {"2026-07"})
-		july = next(m for m in out["months"] if m["month"] == "2026-07")
-		self.assertEqual(july["total"], 3000.0)
-		self.assertEqual(july["paid"], 3000.0)
+		self.assertEqual(len(out.months), 12)
+		self.assertEqual({m.month for m in out.months} & {"2026-07"}, {"2026-07"})
+		july = next(m for m in out.months if m.month == "2026-07")
+		self.assertEqual(july.total, 3000.0)
+		self.assertEqual(july.paid, 3000.0)
 
 	def test_history_breaks_spend_down_by_product_and_region(self):
 		self._invoice("2026-07-01", "2026-07-31", total=3000, paid=3000)
 
 		out = dashboard.get_spend_history(TEAM, months=12)
 
-		self.assertEqual([r["label"] for r in out["by_product"]], ["VM Plans"])
-		self.assertEqual(out["by_product"][0]["amount"], 3000.0)
-		self.assertTrue(out["by_region"])
+		self.assertEqual([r.label for r in out.by_product], ["VM Plans"])
+		self.assertEqual(out.by_product[0].amount, 3000.0)
+		self.assertTrue(out.by_region)
 
 	def test_statement_separates_credits_from_payment(self):
 		self._invoice("2026-07-01", "2026-07-31", total=3000, paid=3000)
@@ -607,11 +607,11 @@ class TestReports(OverviewBase):
 
 		out = dashboard.get_statement(TEAM, from_date="2026-01-01", to_date="2026-12-31")
 
-		self.assertEqual(out["charged"], 3000.0)
-		self.assertEqual(out["settled_by_credits"], 1000.0)
-		self.assertEqual(out["settled_by_payment"], 3000.0)
-		self.assertEqual(out["closing_outstanding"], 0.0)
-		self.assertEqual(len(out["rows"]), 1)
+		self.assertEqual(out.charged, 3000.0)
+		self.assertEqual(out.settled_by_credits, 1000.0)
+		self.assertEqual(out.settled_by_payment, 3000.0)
+		self.assertEqual(out.closing_outstanding, 0.0)
+		self.assertEqual(len(out.rows), 1)
 
 	def test_statement_carries_what_was_owed_before_the_window(self):
 		# An unpaid bill from before the range must not vanish, or the statement reads
@@ -620,7 +620,7 @@ class TestReports(OverviewBase):
 
 		out = dashboard.get_statement(TEAM, from_date="2026-06-01", to_date="2026-12-31")
 
-		self.assertEqual(out["opening_outstanding"], 5000.0)
+		self.assertEqual(out.opening_outstanding, 5000.0)
 
 	def test_an_invoice_not_yet_issued_is_shown_but_not_owed(self):
 		held = self._invoice("2026-06-01", "2026-06-30", total=3000, status="Outstanding")
@@ -628,9 +628,9 @@ class TestReports(OverviewBase):
 
 		out = dashboard.get_statement(TEAM, from_date="2026-06-01", to_date="2026-12-31")
 
-		self.assertEqual(out["closing_outstanding"], 2000.0)
-		self.assertEqual([row["is_issued"] for row in out["rows"]], [False, True])
-		self.assertFalse(dashboard.get_invoice(held.name)["is_issued"])
+		self.assertEqual(out.closing_outstanding, 2000.0)
+		self.assertEqual([row.is_issued for row in out.rows], [False, True])
+		self.assertFalse(dashboard.get_invoice(held.name).is_issued)
 
 	def test_tax_summary_never_calls_a_tax_None(self):
 		# output_tax_type's "no tax" option is the literal string "None" — truthy, and
@@ -639,8 +639,8 @@ class TestReports(OverviewBase):
 
 		out = dashboard.get_tax_summary(TEAM, from_date="2026-01-01", to_date="2026-12-31")
 
-		self.assertEqual([b["tax_type"] for b in out["by_type"]], ["No tax"])
-		self.assertTrue(out["is_working_paper"])
+		self.assertEqual([b.tax_type for b in out.by_type], ["No tax"])
+		self.assertTrue(out.is_working_paper)
 
 	def test_tax_summary_groups_by_the_mechanic_applied(self):
 		self._invoice("2026-06-01", "2026-06-30", total=3540, tax=540, tax_type="GST")
@@ -648,24 +648,24 @@ class TestReports(OverviewBase):
 
 		out = dashboard.get_tax_summary(TEAM, from_date="2026-01-01", to_date="2026-12-31")
 
-		gst = next(b for b in out["by_type"] if b["tax_type"] == "GST")
-		self.assertEqual(gst["invoices"], 2)
-		self.assertEqual(gst["tax"], 1080.0)
-		self.assertEqual(out["total_tax"], 1080.0)
+		gst = next(b for b in out.by_type if b.tax_type == "GST")
+		self.assertEqual(gst.invoices, 2)
+		self.assertEqual(gst.tax, 1080.0)
+		self.assertEqual(out.total_tax, 1080.0)
 
 	def test_a_new_team_gets_a_full_empty_window_not_an_error(self):
 		out = dashboard.get_spend_history(TEAM, months=12)
 
-		self.assertEqual(len(out["months"]), 12)
-		self.assertEqual(out["total"], 0.0)
-		self.assertEqual(out["invoice_count"], 0)
-		self.assertEqual(out["by_product"], [])
+		self.assertEqual(len(out.months), 12)
+		self.assertEqual(out.total, 0.0)
+		self.assertEqual(out.invoice_count, 0)
+		self.assertEqual(out.by_product, [])
 		self.assertEqual(dashboard.list_refunds(TEAM), [])
 
 	def test_months_window_is_bounded(self):
 		out = dashboard.get_spend_history(TEAM, months=999)
 
-		self.assertEqual(len(out["months"]), 36)
+		self.assertEqual(len(out.months), 36)
 
 
 class TestMandateRevokeOnRemoval(OverviewBase):
@@ -778,10 +778,10 @@ class TestDeclineWording(OverviewBase):
 
 		rows = dashboard.list_payment_attempts(TEAM)
 
-		failed = next(r for r in rows if r["status"] == "Failed")
-		captured = next(r for r in rows if r["status"] == "Captured")
-		self.assertEqual(failed["reason"], "Your card has expired")
-		self.assertIsNone(captured["reason"])
+		failed = next(r for r in rows if r.status == "Failed")
+		captured = next(r for r in rows if r.status == "Captured")
+		self.assertEqual(failed.reason, "Your card has expired")
+		self.assertIsNone(captured.reason)
 
 
 class TestPaymentHistoryTime(OverviewBase):
@@ -822,10 +822,10 @@ class TestPaymentHistoryTime(OverviewBase):
 
 		rows = dashboard.list_payment_attempts(TEAM)
 
-		self.assertTrue(rows[0]["at"].startswith("2026-03-02"))
-		self.assertTrue(rows[1]["at"].startswith("2026-03-01"))
+		self.assertTrue(rows[0].at.startswith("2026-03-02"))
+		self.assertTrue(rows[1].at.startswith("2026-03-01"))
 		# Newest first on the resolved time, not on insert order.
-		self.assertGreater(rows[0]["at"], rows[1]["at"])
+		self.assertGreater(rows[0].at, rows[1].at)
 
 
 class TestResizedInvoiceReadsAsASequence(OverviewBase):
@@ -959,8 +959,8 @@ class TestResizeLockDisclosure(OverviewBase):
 
 		config = get_composed_config(server, TEAM)
 
-		self.assertTrue(config["resizable"])
-		self.assertEqual(config["lock"]["gives_up"], 1000.0)
+		self.assertTrue(config.resizable)
+		self.assertEqual(config.lock.gives_up, 1000.0)
 
 
 class TestForecastComparesToLastMonth(OverviewBase):
@@ -993,8 +993,8 @@ class TestForecastComparesToLastMonth(OverviewBase):
 
 		fc = dashboard.get_forecast(TEAM)
 
-		self.assertEqual(fc["previous_total"], 8000.0)
-		self.assertEqual(fc["previous_label"], frappe.utils.getdate(start).strftime("%B"))
+		self.assertEqual(fc.previous_total, 8000.0)
+		self.assertEqual(fc.previous_label, frappe.utils.getdate(start).strftime("%B"))
 
 	def test_a_team_with_no_previous_bill_has_nothing_to_compare(self):
 		# A comparison against zero would read as though spend had exploded.
@@ -1002,8 +1002,8 @@ class TestForecastComparesToLastMonth(OverviewBase):
 
 		fc = dashboard.get_forecast(TEAM)
 
-		self.assertIsNone(fc["previous_total"])
-		self.assertIsNone(fc["previous_label"])
+		self.assertIsNone(fc.previous_total)
+		self.assertIsNone(fc.previous_label)
 
 	def test_a_cancelled_invoice_is_not_a_bill_to_compare_against(self):
 		start, end = self._last_month()
@@ -1012,4 +1012,4 @@ class TestForecastComparesToLastMonth(OverviewBase):
 
 		fc = dashboard.get_forecast(TEAM)
 
-		self.assertIsNone(fc["previous_total"])
+		self.assertIsNone(fc.previous_total)

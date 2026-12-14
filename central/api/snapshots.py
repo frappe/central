@@ -67,14 +67,9 @@ def list_snapshots(team: str | None = None, resource_id: str | None = None) -> S
 		for row in rows
 	]
 
-	result = {
-		"snapshots": snapshots,
-		"currency": get_team_currency(team),
-		"rates": rates,
-		**_allowance(),
-	}
+	result = SnapshotList(snapshots=snapshots, currency=get_team_currency(team), rates=rates, **_allowance())
 	if resource_id:
-		result["server"] = _automatic_setting(team, resource_id)
+		result.server = _automatic_setting(team, resource_id)
 
 	return result
 
@@ -86,7 +81,7 @@ def list_snapshots(team: str | None = None, resource_id: str | None = None) -> S
 def snapshot_pricing(team: str | None = None, region: str | None = None) -> SnapshotPricing:
 	"""The price per GB-month of a snapshot in `region`, shown before the customer commits."""
 	rate, currency = get_snapshot_rate(team, region)
-	return {"rate_per_gib": rate, "currency": currency, **_allowance()}
+	return SnapshotPricing(rate_per_gib=rate, currency=currency, **_allowance())
 
 
 @frappe.whitelist(methods=["POST"])
@@ -116,7 +111,7 @@ def take_snapshot(
 	# The capability and team are checked above; the DocType grants no team write.
 	snapshot.insert(ignore_permissions=True)
 
-	return {"name": snapshot.name}
+	return SnapshotName(name=snapshot.name)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -130,7 +125,7 @@ def keep_snapshot(team: str | None = None, name: str | None = None) -> SnapshotN
 	snapshot = _team_snapshot(team, name)
 	require_good_standing(team)
 	snapshot.keep()
-	return {"name": name}
+	return SnapshotName(name=name)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -156,7 +151,7 @@ def delete_snapshots(
 		except frappe.ValidationError as error:
 			failed[name] = str(error)
 
-	return {"deleted": deleted, "failed": failed}
+	return DeleteSnapshotsResponse(deleted=deleted, failed=failed)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -195,13 +190,13 @@ def _team_snapshot(team: str, name: str | None) -> VMSnapshot:
 	return frappe.get_doc("VM Snapshot", name)
 
 
-def _automatic_setting(team: str, resource_id: str) -> dict:
+def _automatic_setting(team: str, resource_id: str) -> AutomaticSnapshots:
 	server = _team_server(team, resource_id)
-	return {
-		"resource_id": server.name,
-		"automatic": not server.skip_automatic_snapshot,
-		"region_automatic": bool(frappe.db.get_value("Region", server.region, "automatic_snapshots")),
-	}
+	return AutomaticSnapshots(
+		resource_id=server.name,
+		automatic=not server.skip_automatic_snapshot,
+		region_automatic=bool(frappe.db.get_value("Region", server.region, "automatic_snapshots")),
+	)
 
 
 def _server_titles(team: str, servers: list[str]) -> dict[str, str]:

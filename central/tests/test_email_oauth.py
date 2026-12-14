@@ -103,9 +103,9 @@ class TestEmailOAuth(IntegrationTestCase):
 	def test_start_returns_microsofts_link_for_this_sign_in(self):
 		result = self.call_start(f"https://{self.site}{SITE_CALLBACK}")
 
-		query = parse_qs(urlsplit(result["authorize_url"]).query)
-		self.assertEqual(result["client_id"], "ms-client-id")
-		self.assertEqual(result["scopes"], DEFAULT_PROVIDERS["microsoft"]["scopes"])
+		query = parse_qs(urlsplit(result.authorize_url).query)
+		self.assertEqual(result.client_id, "ms-client-id")
+		self.assertEqual(result.scopes, DEFAULT_PROVIDERS["microsoft"]["scopes"])
 		self.assertEqual(query["state"], ["state-1"])
 		self.assertEqual(query["code_challenge"], ["challenge-1"])
 		self.assertEqual(query["prompt"], ["select_account"])
@@ -117,7 +117,7 @@ class TestEmailOAuth(IntegrationTestCase):
 	def test_start_with_a_login_hint_goes_to_that_account(self):
 		result = self.call_start(f"https://{self.site}{SITE_CALLBACK}", login_hint="admin@example.com")
 
-		query = parse_qs(urlsplit(result["authorize_url"]).query)
+		query = parse_qs(urlsplit(result.authorize_url).query)
 		self.assertEqual(query["login_hint"], ["admin@example.com"])
 		self.assertNotIn("prompt", query)
 
@@ -333,7 +333,7 @@ class TestEmailOAuth(IntegrationTestCase):
 			code_verifier="verifier-1",
 		)
 
-		self.assertEqual(token["access_token"], "at")
+		self.assertEqual(token.access_token, "at")
 		sent = post.call_args.kwargs["data"]
 		self.assertEqual((sent["client_id"], sent["client_secret"]), ("ms-client-id", "ms-secret"))
 		self.assertTrue(sent["redirect_uri"].endswith("/api/method/central.api.email_oauth.callback"))

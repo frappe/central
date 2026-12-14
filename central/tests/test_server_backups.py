@@ -78,7 +78,7 @@ class TestServerBackups(IntegrationTestCase):
 	def test_a_terminated_server_lists_its_backup_bucket(self):
 		frappe.set_user(self.developer)
 
-		page = list_backups(self.team, self.server.name, prefix="sites/a.test/")
+		page = list_backups(self.team, self.server.name, prefix="sites/a.test/").model_dump()
 
 		self.assertTrue(page["has_bucket"])
 		self.assertEqual(page["folders"], ["sites/a.test/backups_metadata/"])
@@ -100,7 +100,7 @@ class TestServerBackups(IntegrationTestCase):
 		self.cargo.get_signed_url.side_effect = ObjectStorageNotFound("gone")
 		frappe.set_user(self.developer)
 
-		page = list_backups(self.team, self.server.name)
+		page = list_backups(self.team, self.server.name).model_dump()
 
 		self.assertEqual((page["has_bucket"], page["objects"], page["folders"]), (False, [], []))
 
@@ -108,7 +108,7 @@ class TestServerBackups(IntegrationTestCase):
 		key = "sites/a.test/backups/20261201/010000/db.sql.gz"
 		frappe.set_user(self.developer)
 
-		link = get_backup_url(self.team, self.server.name, key=key)
+		link = get_backup_url(self.team, self.server.name, key=key).model_dump()
 
 		self.assertEqual(link["url"], f"{ENDPOINT}/{self.bucket}?get_object")
 		self.assertEqual(self.cargo.get_signed_url.call_args.args[3], {"Key": key})
@@ -117,7 +117,7 @@ class TestServerBackups(IntegrationTestCase):
 		self.s3.return_value = answer(DELETED)
 		frappe.set_user(self.developer)
 
-		result = delete_backups(self.team, self.server.name, keys=["sites/a.test/db.sql.gz"])
+		result = delete_backups(self.team, self.server.name, keys=["sites/a.test/db.sql.gz"]).model_dump()
 
 		self.assertEqual(result, {"deleted": 1})
 		self.assertEqual(self.s3.call_args.args, ("post", f"{ENDPOINT}/{self.bucket}?delete_objects"))
@@ -127,16 +127,19 @@ class TestServerBackups(IntegrationTestCase):
 		frappe.set_user(self.developer)
 
 		with self.assertRaisesRegex(frappe.ValidationError, "once the server is terminated"):
-			list_backups(self.team, self.server.name)
+			list_backups(self.team, self.server.name).model_dump()
 
 		self.cargo.get_signed_url.assert_not_called()
 
 	def test_backups_need_server_snapshot_on_the_servers_team(self):
 		calls = {
-			"viewer": lambda: (frappe.set_user(self.viewer), list_backups(self.team, self.server.name)),
+			"viewer": lambda: (
+				frappe.set_user(self.viewer),
+				list_backups(self.team, self.server.name).model_dump(),
+			),
 			"other team": lambda: (
 				frappe.set_user(self.developer),
-				get_backup_url(self.other_team, self.server.name, key="a"),
+				get_backup_url(self.other_team, self.server.name, key="a").model_dump(),
 			),
 		}
 		for name, call in calls.items():

@@ -16,6 +16,16 @@ from central.infrastructure.doctype.github_installation.test_github_installation
 )
 from central.tests.test_iam import ensure_user
 
+BUILD = {
+	"deploy_request": "DR-1",
+	"repository": "https://github.com/example/app",
+	"commit": "a" * 40,
+	"token": "token",
+	"health_path": "/",
+	"health_timeout": 60,
+	"secrets": {},
+}
+
 
 class IntegrationTestDeployAgentAPI(IntegrationTestCase):
 	"""The deploy agent gets its app's build and reports on it with the app's token."""
@@ -29,7 +39,7 @@ class IntegrationTestDeployAgentAPI(IntegrationTestCase):
 		with patch.object(DeployRequest, "after_insert"):
 			self.request = DeployRequest.queue(self.app.name, "a" * 40)
 		self.request.set_status("Building")
-		patch.object(DeployRequest, "get_build_payload", return_value={"commit": "a" * 40}).start()
+		patch.object(DeployRequest, "get_build_payload", return_value=BUILD).start()
 		self.addCleanup(patch.stopall)
 		for field in ("build_log", "release_log"):
 			self.addCleanup(frappe.cache.delete_value, get_log_key(self.request.name, field))
@@ -52,9 +62,9 @@ class IntegrationTestDeployAgentAPI(IntegrationTestCase):
 			return method(**kwargs)
 
 	def test_the_agent_gets_a_build_until_it_reports_on_it(self):
-		self.assertEqual(self.call_as(self.app, api.get_build), {"commit": "a" * 40})
+		self.assertEqual(self.call_as(self.app, api.get_build).model_dump(), BUILD)
 		self.assertFalse(frappe.db.get_value("Deploy Request", self.request.name, "build_status"))
-		self.assertEqual(self.call_as(self.app, api.get_build), {"commit": "a" * 40})
+		self.assertEqual(self.call_as(self.app, api.get_build).model_dump(), BUILD)
 		self.call_as(self.app, api.report_build, deploy_request=self.request.name, status="Running")
 		self.assertIsNone(self.call_as(self.app, api.get_build))
 
@@ -83,7 +93,7 @@ class IntegrationTestDeployAgentAPI(IntegrationTestCase):
 	def test_build_reports_collect_in_redis_until_the_deploy_finishes(self):
 		self.report_build("Running", "one\n")
 		reply = self.report_build("Failed", "two\n")
-		self.assertEqual(reply, {"cancel": False})
+		self.assertEqual(reply.model_dump(), {"cancel": False})
 		self.assertIsNone(self.get_saved_log("build_log"))
 		self.assertEqual(
 			frappe.get_doc("Deploy Request", self.request.name).get_log("build_log"), "one\ntwo\n"
@@ -116,12 +126,12 @@ class IntegrationTestDeployAgentAPI(IntegrationTestCase):
 		with patch.object(DeployRequest, "after_insert"):
 			DeployRequest.queue(self.app.name, "b" * 40)
 		reply = self.call_as(self.app, api.report_build, deploy_request=self.request.name, status="Running")
-		self.assertEqual(reply, {"cancel": True})
+		self.assertEqual(reply.model_dump(), {"cancel": True})
 
 	def test_a_late_report_on_a_failed_build_tells_the_agent_to_cancel(self):
 		self.request.set_status("Failed")
 		reply = self.call_as(self.app, api.report_build, deploy_request=self.request.name, status="Running")
-		self.assertEqual(reply, {"cancel": True})
+		self.assertEqual(reply.model_dump(), {"cancel": True})
 
 	def report_release(self, app, status: str, logs: str = ""):
 		return self.call_as(

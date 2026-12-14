@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import Order
 
+from central.api.models.billing import Forecast
 from central.billing.api.dashboard.outlook import get_next_payment
 
 OPEN_INVOICE_STATES = ("Outstanding", "Overdue")
@@ -13,26 +14,26 @@ def _money(amount, currency: str) -> str:
 	return frappe.utils.fmt_money(frappe.utils.flt(amount), currency=currency)
 
 
-def get_next_bill(team: str, server: str, forecast: dict, currency: str) -> dict:
+def get_next_bill(team: str, server: str, forecast: Forecast, currency: str) -> dict:
 	"""This server's share of the team's next bill, from the team forecast, with what would
 	stop the team's charge."""
-	lines = [line for line in forecast["line_items"] if line.get("subscription_resource") == server]
-	subtotal = frappe.utils.flt(sum(frappe.utils.flt(line["amount"]) for line in lines), 2)
-	tax = get_tax_share(forecast.get("tax_amount"), forecast.get("subtotal"), subtotal)
+	lines = [line for line in forecast.line_items if line.subscription_resource == server]
+	subtotal = frappe.utils.flt(sum(frappe.utils.flt(line.amount) for line in lines), 2)
+	tax = get_tax_share(forecast.tax_amount, forecast.subtotal, subtotal)
 	payment = get_next_payment(team)
 
 	return {
 		"amount": _money(subtotal + tax, currency),
 		"subtotal": _money(subtotal, currency),
 		"tax": _money(tax, currency) if tax else None,
-		"tax_type": forecast.get("tax_type") if tax else None,
-		"charge_on": payment["charge_on"],
-		"days_left": forecast["days_remaining"],
+		"tax_type": forecast.tax_type if tax else None,
+		"charge_on": payment.charge_on,
+		"days_left": forecast.days_remaining,
 		"lines": [
-			{"item": line["item"], "detail": line.get("detail"), "amount": _money(line["amount"], currency)}
+			{"item": line.item, "detail": line.detail, "amount": _money(line.amount, currency)}
 			for line in lines
 		],
-		"blockers": payment["blockers"],
+		"blockers": payment.blockers,
 	}
 
 

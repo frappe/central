@@ -30,12 +30,12 @@ PLAN = "bundle-cust-test"
 class TestDashboardSmoke(IntegrationTestCase):
 	def test_whoami_returns_session_and_scope(self):
 		out = dashboard.whoami()
-		self.assertEqual(out["user"], frappe.session.user)
-		self.assertIn("team", out)
-		self.assertIn("is_operator", out)
+		self.assertEqual(out.user, frappe.session.user)
+		self.assertIn("team", out.model_dump(exclude_unset=True))
+		self.assertIn("is_operator", out.model_dump(exclude_unset=True))
 
 	def test_whoami_operator_flag_for_administrator(self):
-		self.assertTrue(dashboard.whoami()["is_operator"])
+		self.assertTrue(dashboard.whoami().is_operator)
 
 
 class CustomerDataBase(IntegrationTestCase):
@@ -88,16 +88,16 @@ class TestForecast(CustomerDataBase):
 		credits.purchase(TEAM, 1000, "INR")
 
 		fc = dashboard.get_forecast(TEAM)
-		self.assertEqual(fc["projected_total"], 3000.0)
-		self.assertEqual(fc["credit_balance"], 1000.0)
-		self.assertEqual(fc["shortfall"], 2000.0)
-		self.assertGreaterEqual(fc["days_remaining"], 0)
-		self.assertTrue(fc["line_items"])
+		self.assertEqual(fc.projected_total, 3000.0)
+		self.assertEqual(fc.credit_balance, 1000.0)
+		self.assertEqual(fc.shortfall, 2000.0)
+		self.assertGreaterEqual(fc.days_remaining, 0)
+		self.assertTrue(fc.line_items)
 
 	def test_forecast_no_runtime_is_zero(self):
 		fc = dashboard.get_forecast(TEAM)
-		self.assertEqual(fc["projected_total"], 0)
-		self.assertEqual(fc["shortfall"], 0)
+		self.assertEqual(fc.projected_total, 0)
+		self.assertEqual(fc.shortfall, 0)
 
 
 class TestCustomerReads(CustomerDataBase):
@@ -130,15 +130,15 @@ class TestCustomerReads(CustomerDataBase):
 		self._invoice()
 		rows = dashboard.list_invoices(TEAM)
 		self.assertEqual(len(rows), 1)
-		self.assertEqual(rows[0]["status"], "Paid")
-		self.assertEqual(rows[0]["total"], 1180)
+		self.assertEqual(rows[0].status, "Paid")
+		self.assertEqual(rows[0].total, 1180)
 
 	def test_get_invoice_returns_items_and_tax(self):
 		inv = self._invoice()
 		detail = dashboard.get_invoice(inv)
-		self.assertEqual(detail["output_tax_type"], "GST")
-		self.assertEqual(detail["output_tax_amount"], 180)
-		self.assertEqual(len(detail["items"]), 1)
+		self.assertEqual(detail.output_tax_type, "GST")
+		self.assertEqual(detail.output_tax_amount, 180)
+		self.assertEqual(len(detail.items), 1)
 
 	def test_get_invoice_flags_payment_in_progress(self):
 		# An Open invoice with a captured-but-unsettled attempt is mid-settlement:
@@ -161,7 +161,7 @@ class TestCustomerReads(CustomerDataBase):
 			.insert(ignore_permissions=True)
 			.name
 		)
-		self.assertFalse(dashboard.get_invoice(inv)["payment_in_progress"])
+		self.assertFalse(dashboard.get_invoice(inv).payment_in_progress)
 
 		attempt = frappe.get_doc(
 			{
@@ -174,11 +174,11 @@ class TestCustomerReads(CustomerDataBase):
 				"gateway_transaction_id": "pi_x",
 			}
 		).insert(ignore_permissions=True)
-		self.assertTrue(dashboard.get_invoice(inv)["payment_in_progress"])
+		self.assertTrue(dashboard.get_invoice(inv).payment_in_progress)
 
 		# Once it settles/fails (terminal), the flag clears and Pay is offered again.
 		attempt.db_set("status", "Failed")
-		self.assertFalse(dashboard.get_invoice(inv)["payment_in_progress"])
+		self.assertFalse(dashboard.get_invoice(inv).payment_in_progress)
 
 	def test_payment_methods_never_expose_secrets(self):
 		from central.billing.tests.test_stripe_adapter import make_stripe_gateway
@@ -197,7 +197,7 @@ class TestCustomerReads(CustomerDataBase):
 			}
 		).insert(ignore_permissions=True)
 		rows = dashboard.list_payment_methods(TEAM)
-		self.assertEqual(rows[0]["display_label"], "Visa ····4242")
+		self.assertEqual(rows[0].display_label, "Visa ····4242")
 		# Gateway handle / secrets are not in the customer payload.
 		self.assertNotIn("gateway_method_id", rows[0])
 		self.assertNotIn("api_key", rows[0])
@@ -228,9 +228,9 @@ class TestCustomerReads(CustomerDataBase):
 		adapter.read_saved_card.assert_called_once_with("seti_refused")
 		adapter.validate_payment_method.assert_not_called()
 		adapter.charge.assert_not_called()
-		self.assertEqual(out["status"], "Pending Validation")
+		self.assertEqual(out.status, "Pending Validation")
 		self.assertEqual(
-			out["message"],
+			out.message,
 			"Your bank declined the card. Try another card, or add credit to your account instead.",
 		)
 		# The setup webhook records the failure, so confirming writes nothing.
@@ -241,9 +241,9 @@ class TestCustomerReads(CustomerDataBase):
 
 	def test_credit_ledger_and_balance(self):
 		credits.purchase(TEAM, 500, "INR")
-		self.assertEqual(dashboard.get_credit_balance(TEAM)["balance"], 500)
+		self.assertEqual(dashboard.get_credit_balance(TEAM).balance, 500)
 		ledger = dashboard.credit_ledger(TEAM)
-		self.assertEqual(ledger[0]["entry_type"], "Credit")
+		self.assertEqual(ledger[0].entry_type, "Credit")
 
 	def test_balance_reports_promotional_credit_on_a_clock(self):
 		"""Purchased credit is not listed as expiring; a grant with a date is."""
@@ -254,9 +254,9 @@ class TestCustomerReads(CustomerDataBase):
 
 		balance = dashboard.get_credit_balance(TEAM)
 
-		self.assertEqual(balance["balance"], 600)
-		self.assertEqual(len(balance["expiring"]), 1)
-		self.assertEqual(balance["expiring"][0]["amount"], 100)
+		self.assertEqual(balance.balance, 600)
+		self.assertEqual(len(balance.expiring), 1)
+		self.assertEqual(balance.expiring[0].amount, 100)
 
 	def test_get_trust_tier_reports_first_paid_and_last_invoice_amount(self):
 		first = self._invoice()  # amount_paid 1180
@@ -286,18 +286,18 @@ class TestCustomerReads(CustomerDataBase):
 		)
 		frappe.db.set_value("Invoice", second, "paid_at", frappe.utils.now_datetime())
 
-		progress = dashboard.get_trust_tier(TEAM)["progress"]
+		progress = dashboard.get_trust_tier(TEAM).progress
 		self.assertEqual(
-			frappe.utils.get_datetime(progress["first_paid_at"]),
+			frappe.utils.get_datetime(progress.first_paid_at),
 			frappe.utils.get_datetime(first_paid_at),
 		)
-		self.assertEqual(progress["last_paid_invoice_amount"], 2000)
-		self.assertEqual(progress["cumulative_paid"], 3180)
+		self.assertEqual(progress.last_paid_invoice_amount, 2000)
+		self.assertEqual(progress.cumulative_paid, 3180)
 
 	def test_get_trust_tier_progress_is_blank_with_no_paid_invoices(self):
-		progress = dashboard.get_trust_tier(TEAM)["progress"]
-		self.assertIsNone(progress["first_paid_at"])
-		self.assertEqual(progress["last_paid_invoice_amount"], 0)
+		progress = dashboard.get_trust_tier(TEAM).progress
+		self.assertIsNone(progress.first_paid_at)
+		self.assertEqual(progress.last_paid_invoice_amount, 0)
 
 	def test_get_trust_tier_ignores_legacy_invoices_without_paid_at(self):
 		# An invoice paid before paid_at existed has no reliable settlement time — it
@@ -305,10 +305,10 @@ class TestCustomerReads(CustomerDataBase):
 		# counts toward cumulative paid.
 		self._invoice()  # amount_paid 1180, no paid_at set
 
-		progress = dashboard.get_trust_tier(TEAM)["progress"]
-		self.assertIsNone(progress["first_paid_at"])
-		self.assertEqual(progress["last_paid_invoice_amount"], 0)
-		self.assertEqual(progress["cumulative_paid"], 1180)
+		progress = dashboard.get_trust_tier(TEAM).progress
+		self.assertIsNone(progress.first_paid_at)
+		self.assertEqual(progress.last_paid_invoice_amount, 0)
+		self.assertEqual(progress.cumulative_paid, 1180)
 
 
 class TestTeamScoping(CustomerDataBase):
@@ -467,11 +467,11 @@ class TestCustomerActions(CustomerDataBase):
 		with self.assertRaises(frappe.ValidationError):
 			dashboard.create_topup_order(team=TEAM, amount=1500)
 		setup = dashboard.get_billing_profile(TEAM)
-		self.assertFalse(setup["complete"])
-		self.assertIn("currency", setup["missing"])
+		self.assertFalse(setup.complete)
+		self.assertIn("currency", setup.missing)
 		# Once the profile is complete, the same call reaches the gateway.
 		complete_billing_profile(TEAM)
-		self.assertTrue(dashboard.get_billing_profile(TEAM)["complete"])
+		self.assertTrue(dashboard.get_billing_profile(TEAM).complete)
 		gw = make_razorpay_gateway().name
 		adapter = MagicMock()
 		adapter.create_customer.return_value = "cus_gate"
@@ -482,20 +482,20 @@ class TestCustomerActions(CustomerDataBase):
 		}
 		with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 			out = dashboard.create_topup_order(team=TEAM, amount=1500, gateway=gw)
-		self.assertEqual(out["order_id"], "order_gate")
+		self.assertEqual(out.order_id, "order_gate")
 
 	def test_billing_settings_roundtrip(self):
 		dashboard.save_billing_settings(team=TEAM, min_balance=5000)
 		s = dashboard.get_billing_settings(TEAM)
-		self.assertEqual(s["min_balance"], 5000)
+		self.assertEqual(s.min_balance, 5000)
 
 	def test_billing_settings_name_the_suspension_day_and_the_last_day_with_retries(self):
 		ladder = {"dunning_retry_interval_days": 2, "invoice_due_days": 7, "suspension_day": 15}
 		with settings.overridden(**ladder):
 			s = dashboard.get_billing_settings(TEAM)
 
-		self.assertEqual(s["suspension_day"], 15)
-		self.assertEqual(s["last_payment_day_with_retries"], 6)
+		self.assertEqual(s.suspension_day, 15)
+		self.assertEqual(s.last_payment_day_with_retries, 6)
 
 	def test_admin_without_team_falls_back(self):
 		from central.billing.catalog import subscriptions
@@ -547,7 +547,7 @@ class TestBillingCurrency(CustomerDataBase):
 			}
 		).insert(ignore_permissions=True, ignore_links=True)
 
-		self.assertFalse(dashboard.get_billing_profile(TEAM)["currency_locked"])
+		self.assertFalse(dashboard.get_billing_profile(TEAM).currency_locked)
 
 	def test_currency_locks_after_money_activity(self):
 		from central.billing.revenue import credits
@@ -555,10 +555,10 @@ class TestBillingCurrency(CustomerDataBase):
 
 		make_razorpay_gateway()
 		dashboard.save_billing_profile(TEAM, currency="INR", legal_name="Acme")
-		self.assertFalse(dashboard.get_billing_profile(TEAM)["currency_locked"])
+		self.assertFalse(dashboard.get_billing_profile(TEAM).currency_locked)
 
 		credits.purchase(TEAM, 100, "INR")  # first money activity locks currency
-		self.assertTrue(dashboard.get_billing_profile(TEAM)["currency_locked"])
+		self.assertTrue(dashboard.get_billing_profile(TEAM).currency_locked)
 		with self.assertRaises(frappe.ValidationError):
 			dashboard.save_billing_profile(TEAM, currency="USD")
 		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "currency"), "INR")
@@ -586,11 +586,11 @@ class TestGatewayTopUp(CustomerDataBase):
 		adapter.verify_payment_signature.return_value = True
 		with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 			order = dashboard.create_topup_order(team=TEAM, amount=5000, gateway=gw)
-			self.assertEqual(order["order_id"], "order_x")  # a real gateway order was created
-			self.assertEqual(order["key_id"], "rzp_test")  # checkout `key` reaches the client
+			self.assertEqual(order.order_id, "order_x")  # a real gateway order was created
+			self.assertEqual(order.key_id, "rzp_test")  # checkout `key` reaches the client
 			# Human-currency amount survives the handles spread (paise lives under
 			# amount_in_subunits) — this is what the client echoes to confirm_topup.
-			self.assertEqual(order["amount"], 5000)
+			self.assertEqual(order.amount, 5000)
 			adapter.create_order.assert_called_once()
 			# The top-up minted + stored the team's gateway customer and passed it to
 			# the order, so future transactions reuse the same id.
@@ -600,7 +600,7 @@ class TestGatewayTopUp(CustomerDataBase):
 				"cus_topup",
 			)
 			# Wallet is NOT credited yet — only after the gateway confirms.
-			self.assertEqual(dashboard.get_credit_balance(TEAM)["balance"], 0)
+			self.assertEqual(dashboard.get_credit_balance(TEAM).balance, 0)
 
 			adapter.verify_payment.return_value = VerifiedPayment(
 				"pay_x", True, 5000, "INR", order_id="order_x"
@@ -616,7 +616,7 @@ class TestGatewayTopUp(CustomerDataBase):
 			adapter.verify_payment_signature.assert_called_once()
 			# The payment is read back server-side and matched to the stored order.
 			adapter.verify_payment.assert_called_once_with("pay_x")
-			self.assertEqual(out["new_balance"], 5000)
+			self.assertEqual(out.new_balance, 5000)
 
 	def _razorpay_topup_order(self, adapter, gw, amount, order_id):
 		adapter.create_customer.return_value = "cus_topup"
@@ -646,7 +646,7 @@ class TestGatewayTopUp(CustomerDataBase):
 					razorpay_payment_id="pay_a",
 					razorpay_signature="sig",
 				)
-		self.assertEqual(dashboard.get_credit_balance(TEAM)["balance"], 0)
+		self.assertEqual(dashboard.get_credit_balance(TEAM).balance, 0)
 
 	def test_topup_without_a_stored_order_credits_nothing(self):
 		"""A signed payment for an order Central never created for this team is not a top-up."""
@@ -669,7 +669,7 @@ class TestGatewayTopUp(CustomerDataBase):
 					razorpay_payment_id="pay_n",
 					razorpay_signature="sig",
 				)
-		self.assertEqual(dashboard.get_credit_balance(TEAM)["balance"], 0)
+		self.assertEqual(dashboard.get_credit_balance(TEAM).balance, 0)
 
 	def test_topup_rejects_uncaptured_payment(self):
 		"""A signature-valid callback whose payment the gateway has not captured
@@ -695,7 +695,7 @@ class TestGatewayTopUp(CustomerDataBase):
 					razorpay_payment_id="pay_b",
 					razorpay_signature="sig",
 				)
-		self.assertEqual(dashboard.get_credit_balance(TEAM)["balance"], 0)
+		self.assertEqual(dashboard.get_credit_balance(TEAM).balance, 0)
 
 	def test_second_topup_reuses_the_same_gateway_customer(self):
 		"""A team's customer is minted once and reused — the second top-up (or any
@@ -738,7 +738,7 @@ class TestGatewayTopUp(CustomerDataBase):
 					razorpay_payment_id="p",
 					razorpay_signature="bad",
 				)
-		self.assertEqual(dashboard.get_credit_balance(TEAM)["balance"], 0)  # no magic credit
+		self.assertEqual(dashboard.get_credit_balance(TEAM).balance, 0)  # no magic credit
 
 	def test_topup_stripe_uses_inapp_payment_intent_and_confirms_via_intent(self):
 		"""A Stripe team gets an in-app PaymentIntent (no hosted-Checkout redirect), and
@@ -760,16 +760,16 @@ class TestGatewayTopUp(CustomerDataBase):
 		adapter.verify_payment.return_value = VerifiedPayment("pi_x", True, 5000, "INR", order_id="pi_x")
 		with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 			order = dashboard.create_topup_order(team=TEAM, amount=5000, gateway=gw)
-			self.assertEqual(order["adapter_key"], "Stripe")
-			self.assertEqual(order["client_secret"], "pi_x_secret")  # in-app intent, not a redirect URL
+			self.assertEqual(order.adapter_key, "Stripe")
+			self.assertEqual(order.client_secret, "pi_x_secret")  # in-app intent, not a redirect URL
 			adapter.create_order.assert_called_once()
 			# The intent is bound to the team's reused gateway customer.
 			self.assertEqual(adapter.create_order.call_args.kwargs["customer"], "cus_stripe")
-			self.assertEqual(dashboard.get_credit_balance(TEAM)["balance"], 0)  # not credited yet
+			self.assertEqual(dashboard.get_credit_balance(TEAM).balance, 0)  # not credited yet
 
 			out = dashboard.confirm_topup(team=TEAM, amount=5000, gateway=gw, payment_intent="pi_x")
 			adapter.verify_payment.assert_called_once_with("pi_x")
-			self.assertEqual(out["new_balance"], 5000)
+			self.assertEqual(out.new_balance, 5000)
 
 	def test_topup_in_another_currency_credits_nothing(self):
 		from unittest.mock import MagicMock, patch
@@ -786,7 +786,7 @@ class TestGatewayTopUp(CustomerDataBase):
 			dashboard.create_topup_order(team=TEAM, amount=5000, gateway=gw)
 			with self.assertRaises(frappe.ValidationError):
 				dashboard.confirm_topup(team=TEAM, amount=5000, gateway=gw, payment_intent="pi_eur")
-		self.assertEqual(dashboard.get_credit_balance(TEAM)["balance"], 0)
+		self.assertEqual(dashboard.get_credit_balance(TEAM).balance, 0)
 
 	def test_topup_stripe_rejects_unsucceeded_intent(self):
 		from unittest.mock import MagicMock, patch
@@ -799,7 +799,7 @@ class TestGatewayTopUp(CustomerDataBase):
 		with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 			with self.assertRaises(frappe.ValidationError):
 				dashboard.confirm_topup(team=TEAM, amount=5000, gateway=gw, payment_intent="pi_y")
-		self.assertEqual(dashboard.get_credit_balance(TEAM)["balance"], 0)  # no magic credit
+		self.assertEqual(dashboard.get_credit_balance(TEAM).balance, 0)  # no magic credit
 
 	def test_topup_paypal_routes_to_paypal_gateway_and_captures(self):
 		"""A USD team whose card default is Stripe can top up via PayPal: the order is
@@ -830,17 +830,15 @@ class TestGatewayTopUp(CustomerDataBase):
 		with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 			order = dashboard.create_topup_order(team=TEAM, amount=5000, method="paypal")
 			# Routed to a PayPal gateway, never the Stripe default.
-			self.assertEqual(order["adapter_key"], "Paypal")
-			self.assertNotEqual(order["gateway"], stripe_def)
-			self.assertEqual(
-				frappe.db.get_value("Payment Gateway", order["gateway"], "adapter_key"), "Paypal"
-			)
-			self.assertEqual(order["order_id"], "PPORDER1")
-			self.assertEqual(dashboard.get_credit_balance(TEAM)["balance"], 0)  # not credited yet
+			self.assertEqual(order.adapter_key, "Paypal")
+			self.assertNotEqual(order.gateway, stripe_def)
+			self.assertEqual(frappe.db.get_value("Payment Gateway", order.gateway, "adapter_key"), "Paypal")
+			self.assertEqual(order.order_id, "PPORDER1")
+			self.assertEqual(dashboard.get_credit_balance(TEAM).balance, 0)  # not credited yet
 
 			out = dashboard.confirm_topup(team=TEAM, amount=5000, gateway=pp.name, paypal_order_id="PPORDER1")
 			adapter.capture_order.assert_called_once_with("PPORDER1")
-			self.assertEqual(out["new_balance"], 5000)
+			self.assertEqual(out.new_balance, 5000)
 			# Wallet entry references the PayPal capture id (the reconcilable handle),
 			# namespaced by provider.
 			self.assertTrue(
@@ -875,20 +873,18 @@ class TestGatewayTopUp(CustomerDataBase):
 			order = dashboard.create_topup_order(team=TEAM, amount=5000, method="paypal")
 			# Settlement runs on a Razorpay gateway; the SPA opens the sheet on the
 			# PayPal block (not PayPal Buttons, and never the PayPal row itself).
-			self.assertEqual(order["adapter_key"], "Razorpay")
-			self.assertEqual(
-				frappe.db.get_value("Payment Gateway", order["gateway"], "adapter_key"), "Razorpay"
-			)
-			self.assertTrue(order["display_paypal"])
+			self.assertEqual(order.adapter_key, "Razorpay")
+			self.assertEqual(frappe.db.get_value("Payment Gateway", order.gateway, "adapter_key"), "Razorpay")
+			self.assertTrue(order.display_paypal)
 			out = dashboard.confirm_topup(
 				team=TEAM,
 				amount=5000,
-				gateway=order["gateway"],
+				gateway=order.gateway,
 				razorpay_order_id="order_rzp1",
 				razorpay_payment_id="pay_rzp1",
 				razorpay_signature="sig",
 			)
-			self.assertEqual(out["new_balance"], 5000)
+			self.assertEqual(out.new_balance, 5000)
 			# Reference is the razorpay_payment_id (no PayPal capture id exists here),
 			# namespaced by provider.
 			self.assertTrue(
@@ -967,15 +963,15 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		from central.billing.api.dashboard import methods
 
 		out = methods.get_payment_method_options(self.TEAM)
-		tiles = {t["instrument"]: t for t in out["instruments"]}
+		tiles = {t.instrument: t for t in out.instruments}
 		self.assertEqual(
-			{k: t["adapter_key"] for k, t in tiles.items()}, {"Card": "Razorpay", "UPI Autopay": "Razorpay"}
+			{k: t.adapter_key for k, t in tiles.items()}, {"Card": "Razorpay", "UPI Autopay": "Razorpay"}
 		)
-		self.assertIn("RuPay", tiles["Card"]["description"])
-		self.assertEqual(out["methods"], ["Card", "UPI Autopay"])
+		self.assertIn("RuPay", tiles["Card"].description)
+		self.assertEqual(out.methods, ["Card", "UPI Autopay"])
 		# No Stripe card field for INR, although Stripe keeps an INR row for old cards.
-		self.assertIsNone(out["publishable_key"])
-		self.assertIn("allow_upi", out)
+		self.assertIsNone(out.publishable_key)
+		self.assertIn("allow_upi", out.model_dump(exclude_unset=True))
 
 	def test_an_india_card_is_saved_on_razorpay_not_in_the_stripe_field(self):
 		from central.billing.api.dashboard import methods
@@ -987,7 +983,7 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		# The registration is a gateway round-trip, and a test must never make one.
 		with stub_adapter():
 			out = methods.setup_payment_method_order(self.TEAM, instrument="Card")
-		method = frappe.get_doc("Payment Method", out["payment_method"])
+		method = frappe.get_doc("Payment Method", out.payment_method)
 		self.assertEqual((method.gateway, method.method_type), ("Razorpay", "Card"))
 
 	def test_netbanking_is_not_on_the_mandate_surface_at_all(self):
@@ -995,7 +991,7 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		from central.billing.api.dashboard import methods
 
 		out = methods.get_payment_method_options(self.TEAM)
-		self.assertNotIn("Netbanking", [t["instrument"] for t in out["instruments"]])
+		self.assertNotIn("Netbanking", [t.instrument for t in out.instruments])
 		with self.assertRaises(frappe.ValidationError):
 			methods.setup_payment_method_order(self.TEAM, instrument="Netbanking")
 
@@ -1003,7 +999,7 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		from central.billing.api.dashboard import invoices
 
 		out = invoices.get_topup_options(self.TEAM)
-		rails = {t["instrument"]: t["adapter_key"] for t in out["instruments"]}
+		rails = {t.instrument: t.adapter_key for t in out.instruments}
 		self.assertEqual(
 			rails,
 			{
@@ -1026,9 +1022,9 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		)
 		frappe.db.set_value("Tax Profile", self.TEAM, "output_tax_rate", 18)
 		with patch("central.billing.ingester.gst.cached_company_state_code", return_value="29"):
-			self.assertEqual(invoices.get_topup_options(self.TEAM)["tax_label"], "IGST 18%")
+			self.assertEqual(invoices.get_topup_options(self.TEAM).tax_label, "IGST 18%")
 		frappe.db.set_value("Tax Profile", self.TEAM, {"zero_rated": 1, "zero_rating_reason": "SEZ"})
-		self.assertEqual(invoices.get_topup_options(self.TEAM)["tax_label"], "No GST (SEZ)")
+		self.assertEqual(invoices.get_topup_options(self.TEAM).tax_label, "No GST (SEZ)")
 
 	def test_the_surface_says_which_cards_it_cannot_save(self):
 		"""Neither rail registers a mandate on Amex or Diners, so the absence of a tile
@@ -1036,7 +1032,7 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		registration."""
 		from central.billing.api.dashboard import methods
 
-		note = methods.get_payment_method_options(self.TEAM)["note"]
+		note = methods.get_payment_method_options(self.TEAM).note
 		self.assertIn("Amex", note)
 		self.assertIn("Diners", note)
 
@@ -1045,12 +1041,10 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 
 		frappe.db.set_value("Billing Profile", self.TEAM, "currency", "USD")
 		out = methods.get_payment_method_options(self.TEAM)
-		self.assertEqual(out["adapter_key"], "Stripe")
-		self.assertEqual(
-			[(t["instrument"], t["adapter_key"]) for t in out["instruments"]], [("Card", "Stripe")]
-		)
-		self.assertEqual(out["methods"], ["Card"])  # no UPI outside INR
-		self.assertFalse(out["allow_upi"])
+		self.assertEqual(out.adapter_key, "Stripe")
+		self.assertEqual([(t.instrument, t.adapter_key) for t in out.instruments], [("Card", "Stripe")])
+		self.assertEqual(out.methods, ["Card"])  # no UPI outside INR
+		self.assertFalse(out.allow_upi)
 
 
 class TestTheAmexAndDinersGapIsStatedUpfront(IntegrationTestCase):
@@ -1072,7 +1066,7 @@ class TestTheAmexAndDinersGapIsStatedUpfront(IntegrationTestCase):
 	def test_the_note_names_the_networks_and_the_wallet(self):
 		from central.billing.api.dashboard import methods
 
-		note = methods.get_payment_method_options(self.TEAM)["note"]
+		note = methods.get_payment_method_options(self.TEAM).note
 		self.assertIn("Amex", note)
 		self.assertIn("Diners", note)
 		self.assertIn("wallet", note.lower())
@@ -1082,13 +1076,13 @@ class TestTheAmexAndDinersGapIsStatedUpfront(IntegrationTestCase):
 		on one line. A paragraph here is a paragraph shown to everyone."""
 		from central.billing.api.dashboard import methods
 
-		note = methods.get_payment_method_options(self.TEAM)["note"]
+		note = methods.get_payment_method_options(self.TEAM).note
 		self.assertLessEqual(len(note.split()), 12, note)
 
 	def test_it_is_on_the_screen_where_they_choose_how_to_pay(self):
 		from central.billing.api.dashboard import account
 
-		note = account.get_collection_status(self.TEAM)["mandate_gap_note"]
+		note = account.get_collection_status(self.TEAM).mandate_gap_note
 		self.assertTrue(note)
 		self.assertIn("wallet", note.lower())
 
@@ -1097,7 +1091,7 @@ class TestTheAmexAndDinersGapIsStatedUpfront(IntegrationTestCase):
 		from central.billing.api.dashboard import account
 
 		frappe.db.set_value("Billing Profile", self.TEAM, "currency", "USD")
-		self.assertIsNone(account.get_collection_status(self.TEAM)["mandate_gap_note"])
+		self.assertIsNone(account.get_collection_status(self.TEAM).mandate_gap_note)
 
 
 class TestCsvExportIsSafe(IntegrationTestCase):

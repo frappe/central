@@ -83,11 +83,12 @@ def list_wireguard_devices(team: str) -> WireGuardDevices:
 	for server in servers:
 		server.has_wireguard_access = bool(server.has_wireguard_access)
 		rules = frappe.parse_json(server.pop("firewall_rules"))
+		is_firewall_enabled = bool(server.pop("is_firewall_enabled"))
 		server.is_blocked_by_firewall = bool(rules) and is_blocking_devices(
-			bool(server.pop("is_firewall_enabled")), rules["inbound"]
+			is_firewall_enabled, rules["inbound"]
 		)
 
-	return {"devices": devices, "regions": regions, "servers": servers}
+	return WireGuardDevices(devices=devices, regions=regions, servers=servers)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -105,7 +106,7 @@ def create_wireguard_device(team: str, region: str, title: str, public_key: str)
 		}
 	).insert()
 
-	return {field: device.get(field) for field in DEVICE_FIELDS}
+	return WireGuardDevice(**{field: device.get(field) for field in DEVICE_FIELDS})
 
 
 @frappe.whitelist(methods=["POST"])
@@ -122,4 +123,4 @@ def delete_wireguard_device(team: str, name: str) -> DeleteWireguardDeviceRespon
 			frappe.PermissionError,
 		)
 
-	return {"is_removed": device.remove()}
+	return DeleteWireguardDeviceResponse(is_removed=device.remove())

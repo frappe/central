@@ -1,6 +1,7 @@
 import frappe
 from frappe import _
 
+from central.api.models.integrations import StateDeliveryReceipt
 from central.integrations import state_delivery
 
 SOURCE_HEADER = "X-FC-Source"
@@ -12,7 +13,7 @@ CARGO = "cargo"
 
 # nosemgrep: guest-whitelisted-method -- each handler verifies the region's signature before it reads the body.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def receive() -> dict:
+def receive() -> StateDeliveryReceipt:
 	"""Take one signed state report from a region.
 	Guest by necessity: the shared secret is the only gate, and nothing reads the body before
 	it verifies. `X-FC-Source` only selects the handler, which authenticates the delivery."""
@@ -21,17 +22,17 @@ def receive() -> dict:
 	signature = frappe.get_request_header("X-Frappe-Webhook-Signature")
 
 	if source == ATLAS:
-		return state_delivery.accept_atlas_report(
-			raw_body=frappe.request.get_data(),
-			region=region,
-			signature=signature,
+		return StateDeliveryReceipt(
+			**state_delivery.accept_atlas_report(
+				raw_body=frappe.request.get_data(), region=region, signature=signature
+			)
 		)
 
 	if source == CARGO:
-		return state_delivery.accept_cargo_report(
-			raw_body=frappe.request.get_data(),
-			region=region,
-			signature=signature,
+		return StateDeliveryReceipt(
+			**state_delivery.accept_cargo_report(
+				raw_body=frappe.request.get_data(), region=region, signature=signature
+			)
 		)
 
 	frappe.throw(_("A delivery must name its source."), frappe.PermissionError)

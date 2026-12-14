@@ -100,7 +100,7 @@ class TestAPIAccess(IntegrationTestCase):
 
 	def test_an_api_key_reaches_central_methods_only(self):
 		frappe.set_user(self.customer)
-		token = create_api_key(self.team, "access check", 30, {"Servers": "Read"})["token"]
+		token = create_api_key(self.team, "access check", 30, {"Servers": "Read"}).token
 		headers = {"Authorization": f"token {token}", "Frappe-Authorization-Source": "API Key"}
 
 		self.call("Guest", "/api/v2/method/central.api.servers.registry", headers=headers)

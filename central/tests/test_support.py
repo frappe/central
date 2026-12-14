@@ -24,6 +24,23 @@ SERVER_ISSUE = "Slow performance or high load"
 SITE_ISSUE = "Domain, DNS, or SSL certificate"
 
 
+ARTICLE = {
+	"name": "kb-1",
+	"title": "Mail",
+	"excerpt": "",
+	"category": None,
+	"url": "https://support.test/kb-1",
+}
+# What an open ticket row adds to a related ticket.
+OPEN_TICKET = {
+	"status_category": "Open",
+	"priority": None,
+	"ticket_type": None,
+	"creation": "2026-01-01 00:00:00",
+	"modified": "2026-01-01 00:00:00",
+}
+
+
 class SupportTestCase(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -45,11 +62,24 @@ class SupportTestCase(IntegrationTestCase):
 		self.helpdesk = self.enterContext(
 			patch("central.api.support.HelpdeskClient")
 		).from_settings.return_value
-		self.helpdesk.create_ticket.return_value = {"name": "HD-1", "url": "https://support.test/help"}
+		self.helpdesk.create_ticket.return_value = {
+			"name": "HD-1",
+			"subject": "Slow at noon",
+			"status": "Open",
+			"priority": None,
+			"creation": None,
+			"url": "https://support.test/help",
+		}
 		self.customer_helpdesk = self.enterContext(
 			patch("central.support.HelpdeskClient")
 		).from_settings.return_value
-		self.own_ticket = {"name": "HD-9", "raised_by": self.owner, "url": "https://support.test/help/HD-9"}
+		self.own_ticket = {
+			"name": "HD-9",
+			"subject": "Broken mail",
+			"status": "Open",
+			"raised_by": self.owner,
+			"url": "https://support.test/help/HD-9",
+		}
 
 	def _team(self, label: str, roles: dict[str, str]) -> str:
 		members = [{"user": self.owner, "role": "Owner", "status": "Active"}]
@@ -262,7 +292,7 @@ class TestSupportTickets(SupportTestCase):
 			server=self.server,
 		)
 
-		self.assertEqual(ticket, self.helpdesk.create_ticket.return_value)
+		self.assertEqual(ticket.model_dump(), self.helpdesk.create_ticket.return_value)
 		kwargs = self.helpdesk.create_ticket.call_args.kwargs
 		self.assertEqual(kwargs["subject"], f"[Server · {SERVER_ISSUE}] Slow at noon")
 		self.assertEqual(kwargs["raised_by"], self.owner)
@@ -379,17 +409,17 @@ class TestSupportTickets(SupportTestCase):
 	def test_a_teammates_ticket_does_not_link_to_the_portal(self):
 		developer = ensure_user("support.developer@example.test")
 		self._add_member(developer, "Developer")
-		mate = {"name": "HD-8", "raised_by": self.owner, "url": "https://support.test/help/HD-8"}
+		mate = self.own_ticket | {"name": "HD-8", "url": "https://support.test/help/HD-8"}
 		mine = self.own_ticket | {"raised_by": developer.upper()}
-		self.helpdesk.list_open_tickets.return_value = [mine, mate]
+		self.helpdesk.list_open_tickets.return_value = [ticket | OPEN_TICKET for ticket in (mine, mate)]
 		self.helpdesk.list_related_tickets.return_value = [mine, mate]
 
 		frappe.set_user(developer)
-		for tickets in (list_tickets(self.team), find_related(self.team, "broken mail")["tickets"]):
-			self.assertEqual([ticket["url"] for ticket in tickets], [mine["url"], None])
+		for tickets in (list_tickets(self.team), find_related(self.team, "broken mail").tickets):
+			self.assertEqual([ticket.url for ticket in tickets], [mine["url"], None])
 
 		frappe.set_user("Administrator")
-		self.assertEqual([ticket["url"] for ticket in list_tickets(self.team)], [mine["url"], mate["url"]])
+		self.assertEqual([ticket.url for ticket in list_tickets(self.team)], [mine["url"], mate["url"]])
 
 	def test_a_suspended_team_member_can_open_and_list_tickets(self):
 		team = frappe.get_doc("Team", self.team)
@@ -432,14 +462,17 @@ class TestSupportTickets(SupportTestCase):
 
 		options = get_ticket_options(self.team)
 
-		self.assertEqual([option["key"] for option in options], ["server", "site", "billing", "account"])
+		self.assertEqual([option.key for option in options], ["server", "site", "billing", "account"])
 		server = options[0]
-		self.assertEqual(server["label"], "Server")
-		self.assertEqual(set(server["issues"][0]), {"label", "is_critical"})
-		critical = {issue["label"] for issue in server["issues"] if issue["is_critical"]}
+		self.assertEqual(server.label, "Server")
+		self.assertEqual(set(server.issues[0].model_dump()), {"label", "is_critical"})
+		critical = {issue.label for issue in server.issues if issue.is_critical}
 		self.assertEqual(critical, {"Unreachable or down"})
-		billing = next(option for option in options if option["key"] == "billing")
-		self.assertIn({"label": "Payment method or failed charge", "is_critical": True}, billing["issues"])
+		billing = next(option for option in options if option.key == "billing")
+		self.assertIn(
+			{"label": "Payment method or failed charge", "is_critical": True},
+			[issue.model_dump(exclude_unset=True) for issue in billing.issues],
+		)
 
 	def test_a_critical_issue_is_urgent_and_any_other_takes_the_helpdesk_default(self):
 		frappe.set_user(self.owner)
@@ -453,7 +486,9 @@ class TestSupportTickets(SupportTestCase):
 	def test_find_related_skips_helpdesk_for_a_short_query(self):
 		frappe.set_user(self.owner)
 
-		self.assertEqual(find_related(self.team, " ab "), {"articles": [], "tickets": []})
+		self.assertEqual(
+			find_related(self.team, " ab ").model_dump(exclude_unset=True), {"articles": [], "tickets": []}
+		)
 		self.helpdesk.search_articles.assert_not_called()
 		self.helpdesk.list_related_tickets.assert_not_called()
 
@@ -466,12 +501,12 @@ class TestSupportTickets(SupportTestCase):
 
 	def test_find_related_asks_for_articles_and_the_team_tickets(self):
 		frappe.set_user(self.owner)
-		self.helpdesk.search_articles.return_value = [{"name": "kb-1"}]
+		self.helpdesk.search_articles.return_value = [ARTICLE]
 		self.helpdesk.list_related_tickets.return_value = [self.own_ticket]
 
 		result = find_related(self.team, "  broken mail ")
 
-		self.assertEqual(result, {"articles": [{"name": "kb-1"}], "tickets": [self.own_ticket]})
+		self.assertEqual(result.model_dump(), {"articles": [ARTICLE], "tickets": [self.own_ticket]})
 		self.helpdesk.search_articles.assert_called_once_with("broken mail")
 		self.helpdesk.list_related_tickets.assert_called_once_with(self.team, "broken mail", None)
 
@@ -483,7 +518,7 @@ class TestSupportTickets(SupportTestCase):
 		result = find_related(self.team, "broken mail")
 
 		self.helpdesk.search_articles.assert_not_called()
-		self.assertEqual(result, {"articles": [], "tickets": [self.own_ticket]})
+		self.assertEqual(result.model_dump(), {"articles": [], "tickets": [self.own_ticket]})
 
 	def test_find_related_keeps_tickets_when_the_articles_fail(self):
 		frappe.set_user(self.owner)
@@ -492,7 +527,7 @@ class TestSupportTickets(SupportTestCase):
 
 		result = find_related(self.team, "broken mail")
 
-		self.assertEqual(result, {"articles": [], "tickets": [self.own_ticket]})
+		self.assertEqual(result.model_dump(), {"articles": [], "tickets": [self.own_ticket]})
 
 	def test_find_related_reports_an_outage_when_both_searches_fail(self):
 		frappe.set_user(self.owner)
@@ -545,20 +580,20 @@ class TestPortalResources(SupportTestCase):
 		resources = self._resources_as_staff(self.owner)
 
 		team_title = f"Support {self.suffix}"
-		servers = {server["value"]: server for server in resources["servers"]}
+		servers = {server.value: server for server in resources.servers}
 		self.assertEqual(set(servers), {self.server, self.foreign_server})
 		self.assertEqual(
-			(servers[self.server]["label"], servers[self.server]["team"], servers[self.server]["team_title"]),
+			(servers[self.server].label, servers[self.server].team, servers[self.server].team_title),
 			(f"web-1 ({team_title})", self.team, team_title),
 		)
-		self.assertTrue(servers[self.server]["can_allow_access"])
-		sites = {site["value"]: site for site in resources["sites"]}
+		self.assertTrue(servers[self.server].can_allow_access)
+		sites = {site.value: site for site in resources.sites}
 		self.assertEqual(set(sites), {self.site, self.foreign_site})
 		site = sites[self.site]
-		self.assertTrue(site["label"].endswith(f" ({team_title})"))
-		self.assertEqual((site["team"], site["server"]), (self.team, self.server))
-		self.assertTrue(site["console_url"].endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
-		self.assertTrue(site["can_allow_access"])
+		self.assertTrue(site.label.endswith(f" ({team_title})"))
+		self.assertEqual((site.team, site.server), (self.team, self.server))
+		self.assertTrue(site.console_url.endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
+		self.assertTrue(site.can_allow_access)
 
 	def test_a_site_made_inside_a_server_is_listed_from_its_active_route(self):
 		inside = self._route("inside", self.server)
@@ -568,16 +603,14 @@ class TestPortalResources(SupportTestCase):
 
 		resources = self._resources_as_staff(self.owner)
 
-		sites = {site["value"]: site for site in resources["sites"]}
+		sites = {site.value: site for site in resources.sites}
 		self.assertEqual(set(sites), {self.site, self.foreign_site, inside})
 		site = sites[inside]
 		team_title = f"Support {self.suffix}"
-		self.assertEqual(site["label"], f"{inside} ({team_title})")
-		self.assertEqual(
-			(site["team"], site["team_title"], site["server"]), (self.team, team_title, self.server)
-		)
-		self.assertTrue(site["console_url"].endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
-		self.assertTrue(site["can_allow_access"])
+		self.assertEqual(site.label, f"{inside} ({team_title})")
+		self.assertEqual((site.team, site.team_title, site.server), (self.team, team_title, self.server))
+		self.assertTrue(site.console_url.endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
+		self.assertTrue(site.can_allow_access)
 
 	def test_only_a_member_with_console_access_can_allow_support_access(self):
 		billing = ensure_user("support.portal.billing@example.test")
@@ -586,12 +619,10 @@ class TestPortalResources(SupportTestCase):
 
 		resources = self._resources_as_staff(billing)
 
-		self.assertEqual(
-			[server["label"] for server in resources["servers"]], [f"web-1 (Support {self.suffix})"]
-		)
-		self.assertFalse(resources["servers"][0]["can_allow_access"])
-		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
-		self.assertFalse(resources["sites"][0]["can_allow_access"])
+		self.assertEqual([server.label for server in resources.servers], [f"web-1 (Support {self.suffix})"])
+		self.assertFalse(resources.servers[0].can_allow_access)
+		self.assertEqual([site.value for site in resources.sites], [self.site])
+		self.assertFalse(resources.sites[0].can_allow_access)
 
 	def test_a_team_without_support_access_is_left_out(self):
 		member = ensure_user("support.portal.nosupport@example.test")
@@ -600,7 +631,9 @@ class TestPortalResources(SupportTestCase):
 
 		resources = self._resources_as_staff(member)
 
-		self.assertEqual(resources, {"has_account": True, "servers": [], "sites": []})
+		self.assertEqual(
+			resources.model_dump(exclude_unset=True), {"has_account": True, "servers": [], "sites": []}
+		)
 
 	def test_a_member_scoped_to_one_server_gets_only_that_server_and_its_sites(self):
 		scoped = ensure_user("support.portal.scoped@example.test")
@@ -613,18 +646,18 @@ class TestPortalResources(SupportTestCase):
 
 		resources = self._resources_as_staff(scoped)
 
-		self.assertEqual(
-			[server["label"] for server in resources["servers"]], [f"web-1 (Support {self.suffix})"]
-		)
-		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
-		self.assertTrue(resources["sites"][0]["can_allow_access"])
+		self.assertEqual([server.label for server in resources.servers], [f"web-1 (Support {self.suffix})"])
+		self.assertEqual([site.value for site in resources.sites], [self.site])
+		self.assertTrue(resources.sites[0].can_allow_access)
 
 	def test_an_account_outside_every_team_gets_no_resources(self):
 		resources = self._resources_as_staff(self.outsider)
 
-		self.assertEqual(resources, {"has_account": True, "servers": [], "sites": []})
+		self.assertEqual(
+			resources.model_dump(exclude_unset=True), {"has_account": True, "servers": [], "sites": []}
+		)
 
 	def test_an_unknown_email_has_no_account(self):
 		resources = self._resources_as_staff("nobody@example.test")
 
-		self.assertFalse(resources["has_account"])
+		self.assertFalse(resources.has_account)

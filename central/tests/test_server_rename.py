@@ -58,7 +58,7 @@ class TestServerRename(IntegrationTestCase):
 	def rename_as(self, user: str, team: str, resource_id: str, title: str) -> dict:
 		frappe.set_user(user)
 		try:
-			return rename_server(team=team, resource_id=resource_id, title=title)
+			return rename_server(team=team, resource_id=resource_id, title=title).model_dump()
 		finally:
 			frappe.set_user("Administrator")
 

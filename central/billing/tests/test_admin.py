@@ -97,8 +97,8 @@ class TestAdminGating(AdminTestBase):
 
 	def test_credit_adjustment_books_with_audit_note(self):
 		out = admin.adjust_team_credits(TEAM_A, 100, "Credit", currency="INR", note="goodwill")
-		self.assertEqual(out["new_balance"], 100)
-		entry = frappe.get_doc("Credit Ledger Entry", out["ledger_entry"])
+		self.assertEqual(out.new_balance, 100)
+		entry = frappe.get_doc("Credit Ledger Entry", out.ledger_entry)
 		self.assertEqual(entry.reference_type, "Admin")
 		self.assertEqual(entry.note, "goodwill")
 
@@ -114,31 +114,29 @@ class TestAggregates(AdminTestBase):
 		self._invoice(TEAM_A, 1000, status="Paid")
 		invoice = self._invoice(TEAM_B, 500, status="Outstanding", paid=0)
 		s = admin.get_summary("2099-01-01", "2099-01-31")
-		self.assertEqual(s["total_billed"], 1500)
-		self.assertEqual(s["total_collected"], 1000)
+		self.assertEqual(s.total_billed, 1500)
+		self.assertEqual(s.total_collected, 1000)
 		# An invoice not yet issued is not owed.
-		self.assertEqual(s["outstanding"], 0)
+		self.assertEqual(s.outstanding, 0)
 
 		frappe.db.set_value("Invoice", invoice, "due_date", "2099-02-15")
-		self.assertEqual(admin.get_summary("2099-01-01", "2099-01-31")["outstanding"], 500)
+		self.assertEqual(admin.get_summary("2099-01-01", "2099-01-31").outstanding, 500)
 
 	def test_cluster_and_team_breakdown(self):
 		self._invoice(TEAM_A, 1000, cluster="ap-south-1")
 		self._invoice(TEAM_B, 400, cluster="us-east-1")
-		clusters = {
-			r["cluster"]: r["amount"] for r in admin.get_cluster_breakdown("2099-01-01", "2099-01-31")
-		}
+		clusters = {r.cluster: r.amount for r in admin.get_cluster_breakdown("2099-01-01", "2099-01-31")}
 		self.assertEqual(clusters["ap-south-1"], 1000)
 		self.assertEqual(clusters["us-east-1"], 400)
-		teams = {r["team"]: r["amount"] for r in admin.get_team_breakdown("2099-01-01", "2099-01-31")}
+		teams = {r.team: r.amount for r in admin.get_team_breakdown("2099-01-01", "2099-01-31")}
 		self.assertEqual(teams[TEAM_A], 1000)
 
 	def test_free_trial_subsidy_by_cluster_and_plan(self):
 		self._invoice(TEAM_A, 800, itype="Cost Report", cluster="ap-south-1")
 		out = admin.get_free_trial_costs("2099-01-01", "2099-01-31")
-		self.assertEqual(out["total_subsidy"], 800)
-		self.assertEqual(out["by_cluster"]["ap-south-1"], 800)
-		self.assertEqual(out["by_plan"][PLAN], 800)
+		self.assertEqual(out.total_subsidy, 800)
+		self.assertEqual(out.by_cluster["ap-south-1"], 800)
+		self.assertEqual(out.by_plan[PLAN], 800)
 
 
 class TestPanels(AdminTestBase):
@@ -163,17 +161,17 @@ class TestPanels(AdminTestBase):
 				}
 			).insert(ignore_permissions=True)
 		out = admin.get_payment_analytics("2099-01-01", "2099-01-31")
-		gw = out["by_gateway"]["unknown"]
-		self.assertEqual(gw["total"], 3)
-		self.assertAlmostEqual(gw["success_rate"], round(2 / 3, 3))
-		self.assertEqual(out["failure_reasons"]["card_declined"], 1)
+		gw = out.by_gateway["unknown"]
+		self.assertEqual(gw.total, 3)
+		self.assertAlmostEqual(gw.success_rate, round(2 / 3, 3))
+		self.assertEqual(out.failure_reasons["card_declined"], 1)
 		frappe.db.delete("Payment Attempt", {"team": TEAM_A})
 
 	def test_overdue_aging_buckets(self):
 		self._invoice(TEAM_A, 1000, status="Overdue", due_date="2099-01-06", paid=0)  # ~9 days at 6-10
 		buckets = admin.get_overdue_aging(now="2099-01-15")
-		self.assertEqual(buckets["8-15"]["count"], 1)
-		self.assertEqual(buckets["8-15"]["amount"], 1000)
+		self.assertEqual(buckets["8-15"].count, 1)
+		self.assertEqual(buckets["8-15"].amount, 1000)
 
 	def test_team_lookup_returns_full_picture(self):
 		self._invoice(TEAM_A, 1000)
@@ -181,8 +179,8 @@ class TestPanels(AdminTestBase):
 
 		credits.purchase(TEAM_A, 250, "INR")
 		out = admin.get_team_billing(TEAM_A)
-		self.assertEqual(out["credit_balance"], 250)
-		self.assertEqual(len(out["invoices"]), 1)
+		self.assertEqual(out.credit_balance, 250)
+		self.assertEqual(len(out.invoices), 1)
 
 
 class TestPriceManagement(AdminTestBase):
@@ -212,14 +210,14 @@ class TestMetricsReports(AdminTestBase):
 		subscriptions.set_standing(sub_b.name, "Past Due")
 
 		m = admin.get_metrics()
-		self.assertGreaterEqual(m["team_count"], 2)
-		self.assertGreaterEqual(m["delinquent"], 1)
-		self.assertGreater(m["mrr"], 0)
-		self.assertIn("payment_failures", m)
+		self.assertGreaterEqual(m.team_count, 2)
+		self.assertGreaterEqual(m.delinquent, 1)
+		self.assertGreater(m.mrr, 0)
+		self.assertIsNotNone(m.payment_failures)
 
-		teams = {t["team"]: t for t in admin.list_teams()}
-		self.assertEqual(teams[TEAM_B]["standing"], "Past Due")
-		self.assertGreater(teams[TEAM_A]["mrr"], 0)
+		teams = {t.team: t for t in admin.list_teams()}
+		self.assertEqual(teams[TEAM_B].standing, "Past Due")
+		self.assertGreater(teams[TEAM_A].mrr, 0)
 		for team in (TEAM_A, TEAM_B):
 			for sub in frappe.get_all("Subscription", {"team": team}, pluck="name"):
 				frappe.db.delete("Subscription Change", {"subscription": sub})

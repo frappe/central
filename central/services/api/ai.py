@@ -3,6 +3,17 @@ from frappe import _
 from frappe.utils import flt
 from frappe.utils.translations import _lt
 
+from central.api.models.services import (
+	AIApiKey,
+	AIModel,
+	AIState,
+	AIUsage,
+	KeyCapAlert,
+	MintedKey,
+	NameResponse,
+	PromptLogging,
+	UsagePull,
+)
 from central.billing.payments.settlement import is_behind_on_payment, require_good_standing
 from central.errors import throw_action_error
 from central.integrations.grove import GroveClient, GroveUnavailable
@@ -30,47 +41,47 @@ KEY_FIELDS = (
 
 @frappe.whitelist(methods=["GET"])
 @require_capability("service:view", VIEW_DENIED)
-def get_ai(team: str | None = None) -> dict:
+def get_ai(team: str | None = None) -> AIState:
 	"""Whether AI is on for the team and, when it is, its spend and limits, this month's usage
 	and the geographies a key may be minted in. `key_handover_pending` while a converted trial's
 	key is on its way to the team: no key is created until it lands. `unavailable` while Grove is
 	down or in maintenance: the page says so, and the keys keep working at the gateways."""
 	service = ai.get_ai_service(team)
 	if not service:
-		return {"enabled": False}
+		return AIState(enabled=False)
 
 	alert = {"key_cap_alert_percent": frappe.db.get_value("Team Service", service, "key_cap_alert_percent")}
 	try:
 		pending = AITrialKey.is_handover_pending(team)
-		return {"enabled": True, "key_handover_pending": pending, **alert, **ai.get_overview(team)}
+		return AIState(enabled=True, key_handover_pending=pending, **alert, **ai.get_overview(team))
 	except GroveUnavailable:
-		return {"enabled": True, "unavailable": True, **alert}
+		return AIState(enabled=True, unavailable=True, **alert)
 
 
 @frappe.whitelist(methods=["POST"])
 @require_capability("service:manage", MANAGE_DENIED)
-def enable_ai(team: str | None = None) -> dict:
+def enable_ai(team: str | None = None) -> NameResponse:
 	"""Turn AI on for the team. Safe to repeat. Not on a free trial, nor while the team is
 	behind on payment."""
 	require_service_access(team)
 	require_good_standing(team)
-	return {"name": ai.enable(team)}
+	return NameResponse(name=ai.enable(team))
 
 
 @frappe.whitelist(methods=["GET"])
 @require_capability("service:view", VIEW_DENIED)
-def list_api_keys(team: str | None = None) -> list[dict]:
+def list_api_keys(team: str | None = None) -> list[AIApiKey]:
 	"""The team's keys, newest first, masked, each with its geography and the gateway it
 	calls, its monthly cap and its spend this month. Rate limits are the team's: the overview's
 	`spend.limits`."""
 	require_ai(team)
 	keys = GroveClient.from_settings().get_figures(team)["keys"]
-	return [{field: row.get(field) for field in KEY_FIELDS} for row in keys]
+	return [AIApiKey(**{field: row.get(field) for field in KEY_FIELDS}) for row in keys]
 
 
 @frappe.whitelist(methods=["POST"])
 @require_capability("service:manage", MANAGE_DENIED)
-def create_api_key(label: str, geography: str, cap: int, team: str | None = None) -> dict:
+def create_api_key(label: str, geography: str, cap: int, team: str | None = None) -> MintedKey:
 	"""Mint a key for the team in `geography` with `cap` whole USD to spend a month, and return
 	its secret. This is the only time it is shown. `models` is what it may call, for the quickstart.
 	Refused while a converted trial's key is on its way to the team, and while the team is behind
@@ -85,14 +96,14 @@ def create_api_key(label: str, geography: str, cap: int, team: str | None = None
 	if not geography:
 		frappe.throw(_("Pick a geography for the API key."))
 	key = ai.create_key(team, label, geography, whole_dollars(cap))
-	return {
-		"name": key["name"],
-		"label": label,
-		"geography": key["geography"],
-		"gateway_url": key["gateway_url"],
-		"api_key": key["api_key"],
-		"models": _get_models(team, key["geography"]),
-	}
+	return MintedKey(
+		name=key["name"],
+		label=label,
+		geography=key["geography"],
+		gateway_url=key["gateway_url"],
+		api_key=key["api_key"],
+		models=_get_models(team, key["geography"]),
+	)
 
 
 def _get_models(team: str, geography: str) -> list[dict]:
@@ -107,7 +118,7 @@ def _get_models(team: str, geography: str) -> list[dict]:
 
 @frappe.whitelist(methods=["POST"])
 @require_capability("service:manage", MANAGE_DENIED)
-def set_api_key_caps(team: str | None = None, caps: dict[str, int] | None = None) -> list[dict]:
+def set_api_key_caps(team: str | None = None, caps: dict[str, int] | None = None) -> list[AIApiKey]:
 	"""Set the monthly caps of several of the team's keys in one go, {key: whole USD}. Grove
 	saves all or none: it refuses caps that add up past the tier's spend limit, and another
 	team's key. While the team is behind on payment, a cap may only go down."""
@@ -115,7 +126,7 @@ def set_api_key_caps(team: str | None = None, caps: dict[str, int] | None = None
 	caps = {key: whole_dollars(cap) for key, cap in (caps or {}).items()}
 	_require_standing_to_raise(team, caps)
 	rows = ai.set_key_caps(team, caps)
-	return [{field: row.get(field) for field in KEY_FIELDS} for row in rows]
+	return [AIApiKey(**{field: row.get(field) for field in KEY_FIELDS}) for row in rows]
 
 
 def _require_standing_to_raise(team: str, caps: dict[str, int]) -> None:
@@ -143,57 +154,57 @@ def whole_dollars(cap: int | float | str | None) -> int:
 
 @frappe.whitelist(methods=["POST"])
 @require_capability("service:manage", MANAGE_DENIED)
-def set_prompt_logging(enabled: bool, team: str | None = None) -> dict:
+def set_prompt_logging(enabled: bool, team: str | None = None) -> PromptLogging:
 	"""Whether the gateways store the prompts and outputs of the team's keys, for a short time,
 	so support can look into a request. Grove holds the setting; Central keeps no copy."""
 	require_ai(team)
-	return {"log_payloads": ai.set_prompt_logging(team, enabled)}
+	return PromptLogging(log_payloads=ai.set_prompt_logging(team, enabled))
 
 
 @frappe.whitelist(methods=["POST"])
 @require_capability("service:manage", MANAGE_DENIED)
-def set_key_cap_alert(percent: int, team: str | None = None) -> dict:
+def set_key_cap_alert(percent: int, team: str | None = None) -> KeyCapAlert:
 	"""Set the share of a key's monthly cap at which the team is told, 0 to turn it off."""
 	require_ai(team)
 	ai.set_key_cap_alert(team, percent)
-	return {"key_cap_alert_percent": percent}
+	return KeyCapAlert(key_cap_alert_percent=percent)
 
 
 @frappe.whitelist(methods=["POST"])
 @require_capability("service:view", VIEW_DENIED)
-def pull_usage(team: str | None = None) -> dict:
+def pull_usage(team: str | None = None) -> UsagePull:
 	"""Ask Grove to pull the team's usage from its gateways now (the console's **Refresh usage**),
 	so the spend, keys and usage reads that follow are of this moment. Grove allows 2 an hour per
 	team."""
 	require_ai(team)
-	return GroveClient.from_settings().pull_usage(team)
+	return UsagePull.model_validate(GroveClient.from_settings().pull_usage(team))
 
 
 @frappe.whitelist(methods=["GET"])
 @require_capability("service:view", VIEW_DENIED)
-def get_models(team: str | None = None, geography: str | None = None) -> list[dict]:
+def get_models(team: str | None = None, geography: str | None = None) -> list[AIModel]:
 	"""The models the team's keys may call in `geography` (Grove's default when none)."""
 	require_ai(team)
-	return ai.get_models(team, geography or None)
+	return [AIModel(**row) for row in ai.get_models(team, geography or None)]
 
 
 @frappe.whitelist(methods=["POST"])
 @require_capability("service:manage", MANAGE_DENIED)
-def revoke_api_key(team: str | None = None, key: str | None = None) -> dict:
+def revoke_api_key(team: str | None = None, key: str | None = None) -> NameResponse:
 	"""Revoke one of the team's keys. Grove refuses another team's key."""
 	require_ai(team)
 	ai.revoke_key(team, key)
 
-	return {"name": key}
+	return NameResponse(name=key)
 
 
 @frappe.whitelist(methods=["GET"])
 @require_capability("service:view", VIEW_DENIED)
-def get_usage(team: str | None = None, period: str = "Last 7 Days", key: str | None = None) -> dict:
+def get_usage(team: str | None = None, period: str = "Last 7 Days", key: str | None = None) -> AIUsage:
 	"""What the team used over a period, or through one of its keys: requests and cost, in
 	total, per model, and per day."""
 	require_ai(team)
-	return ai.get_usage_report(team, period, get_key_hash(team, key) if key else None)
+	return AIUsage.model_validate(ai.get_usage_report(team, period, get_key_hash(team, key) if key else None))
 
 
 def require_ai(team: str) -> None:

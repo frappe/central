@@ -53,9 +53,9 @@ class TestPilotAPI(IntegrationTestCase):
 
 	def test_valid_token_resolves_team_and_bench(self):
 		result = self.call_heartbeat(self.token)
-		self.assertTrue(result["ok"])
-		self.assertEqual(result["team"], self.team)
-		self.assertEqual(result["pilot_credential_id"], "api-pilot-1")
+		self.assertTrue(result.ok)
+		self.assertEqual(result.team, self.team)
+		self.assertEqual(result.pilot_credential_id, "api-pilot-1")
 
 	def test_missing_header_is_rejected(self):
 		with self.assertRaises(frappe.AuthenticationError):
@@ -118,7 +118,7 @@ class TestPilotAPI(IntegrationTestCase):
 		The Virtual Machine links to its region, whose report names the host."""
 		self.reporting_region("https://datum.example.test")
 
-		self.assertEqual(self.call_datum_token(self.token)["endpoint"], "https://datum.example.test")
+		self.assertEqual(self.call_datum_token(self.token).endpoint, "https://datum.example.test")
 
 	def test_a_region_reporting_itself_down_hands_out_no_endpoint(self):
 		"""Shipping at a host that says it is down only loses the rows. The token is still
@@ -126,14 +126,14 @@ class TestPilotAPI(IntegrationTestCase):
 		self.reporting_region("https://datum.example.test", status="Not Available")
 
 		result = self.call_datum_token(self.token)
-		self.assertIsNone(result["endpoint"])
-		self.assertTrue(result["token"])
+		self.assertIsNone(result.endpoint)
+		self.assertTrue(result.token)
 
 	def test_a_region_that_has_never_reported_hands_out_no_endpoint(self):
 		"""No row at all, which is where every region starts."""
 		self.bound_pilot()
 
-		self.assertIsNone(self.call_datum_token(self.token)["endpoint"])
+		self.assertIsNone(self.call_datum_token(self.token).endpoint)
 
 	def test_an_unbound_pilot_gets_no_token_at_all(self):
 		"""No VirtualMachine means no resource to attribute rows to, so the mint is refused before
@@ -154,7 +154,7 @@ class TestPilotAPI(IntegrationTestCase):
 		through `Identity.from_claims`. Nothing sits in front of it to translate one."""
 		atlas_vm_id = self.bound_pilot()
 
-		claims = jwt.decode(self.call_datum_token(self.token)["token"], options={"verify_signature": False})
+		claims = jwt.decode(self.call_datum_token(self.token).token, options={"verify_signature": False})
 
 		self.assertEqual(claims["scope"], DATUM_SCOPE)
 		self.assertEqual(claims["resource_id"], atlas_vm_id)
@@ -166,7 +166,7 @@ class TestPilotAPI(IntegrationTestCase):
 		from writing to another region's datum."""
 		self.bound_pilot(region_id=7)
 
-		claims = jwt.decode(self.call_datum_token(self.token)["token"], options={"verify_signature": False})
+		claims = jwt.decode(self.call_datum_token(self.token).token, options={"verify_signature": False})
 
 		self.assertEqual(claims["aud"], "atlas-datum:7")
 
@@ -174,7 +174,7 @@ class TestPilotAPI(IntegrationTestCase):
 		"""Datum fetches the merged set, which carries Ed25519 keys namespaced by issuer."""
 		self.bound_pilot()
 
-		token = self.call_datum_token(self.token)["token"]
+		token = self.call_datum_token(self.token).token
 
 		self.assertEqual(jwt.get_unverified_header(token)["alg"], "EdDSA")
 		self.assertTrue(jwt.get_unverified_header(token)["kid"].startswith("central:"))
@@ -185,8 +185,8 @@ class TestPilotAPI(IntegrationTestCase):
 		one expiring or being replayed says nothing about the last."""
 		self.bound_pilot()
 
-		first = jwt.decode(self.call_datum_token(self.token)["token"], options={"verify_signature": False})
-		second = jwt.decode(self.call_datum_token(self.token)["token"], options={"verify_signature": False})
+		first = jwt.decode(self.call_datum_token(self.token).token, options={"verify_signature": False})
+		second = jwt.decode(self.call_datum_token(self.token).token, options={"verify_signature": False})
 
 		self.assertNotEqual(first["jti"], second["jti"])
 		for claim in ("iss", "sub", "aud", "scope", "resource_id", "access"):
@@ -239,7 +239,7 @@ class TestPilotAPI(IntegrationTestCase):
 
 		public_key = CentralSSOSettings.instance().get_public_key("pilot")
 		claims = jwt.decode(
-			result["token"], public_key, algorithms=[ALGORITHM], audience="https://relay.example.test"
+			result.token, public_key, algorithms=[ALGORITHM], audience="https://relay.example.test"
 		)
 		self.assertEqual(claims["sub"], self.team)
 		self.assertEqual(claims["team_name"], "Bench API Team")
@@ -287,7 +287,7 @@ class TestPilotAPI(IntegrationTestCase):
 
 		public_key = CentralSSOSettings.instance().get_public_key("pilot")
 		claims = jwt.decode(
-			result["token"], public_key, algorithms=[ALGORITHM], audience="https://relay.example.test"
+			result.token, public_key, algorithms=[ALGORITHM], audience="https://relay.example.test"
 		)
 		self.assertEqual(claims["hosts"], sorted([site.name, "chat.example.com"]))
 

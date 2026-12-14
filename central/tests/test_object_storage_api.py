@@ -6,6 +6,7 @@ import frappe
 import requests
 from frappe.tests import IntegrationTestCase
 
+from central.api.models.services import BucketCredentials
 from central.integrations.object_storage import (
 	ObjectStorageClient,
 	ObjectStorageConnectionError,
@@ -41,7 +42,9 @@ class ObjectStorageTestCase(IntegrationTestCase):
 		self.cargo = Mock()
 		self.cargo.create_bucket.side_effect = receipt
 		self.cargo.rotate_credentials.side_effect = lambda name, access_key: receipt(name, "rotated")
-		self.cargo.get_usage.return_value = {"usage": {"used_bytes": 2048, "object_count": 3}}
+		self.cargo.get_usage.return_value = {
+			"usage": {"used_bytes": 2048, "object_count": 3, "quota_bytes": None, "quota_objects": None}
+		}
 		self.client = self.enterContext(patch(f"{CONTROLLER}.ObjectStorageClient"))
 		self.client.from_region.return_value = self.cargo
 		self.subscribe = self.enterContext(
@@ -68,7 +71,7 @@ class ObjectStorageTestCase(IntegrationTestCase):
 		}
 		return frappe.get_doc(team).insert().name
 
-	def _create(self, team: str | None = None, bucket_name: str = "media") -> dict:
+	def _create(self, team: str | None = None, bucket_name: str = "media") -> BucketCredentials:
 		# Bucket names are unique across every team and region, so each run takes its own.
 		frappe.set_user(self.owner)
 		return api.create_bucket(team or self.team, f"{bucket_name}-{self.suffix}", self.region)
@@ -85,13 +88,13 @@ class TestTeamServiceLifecycle(ObjectStorageTestCase):
 		self.subscribe.assert_called_once_with(
 			self.team, "storage-plan", cluster=self.region, changed_by=self.owner
 		)
-		service = frappe.get_doc("Team Service", bucket["name"])
+		service = frappe.get_doc("Team Service", bucket.name)
 		self.assertEqual(
 			(service.status, service.subscription, service.endpoint_url), ("Active", "sub-1", ENDPOINT)
 		)
-		self.assertEqual(bucket["secret_access_key"], "secret")
+		self.assertEqual(bucket.secret_access_key, "secret")
 		# Cargo signs Central's requests, so the secret is handed over once and never kept.
-		self.assertFalse(frappe.db.exists("__Auth", {"doctype": "Team Service", "name": bucket["name"]}))
+		self.assertFalse(frappe.db.exists("__Auth", {"doctype": "Team Service", "name": bucket.name}))
 
 	def test_a_refused_bucket_bills_and_records_nothing(self):
 		self.cargo.create_bucket.side_effect = ObjectStorageRejected("taken")
@@ -139,18 +142,18 @@ class TestTeamServiceLifecycle(ObjectStorageTestCase):
 		bucket = self._create()
 		self.cargo.delete_bucket.side_effect = ObjectStorageNotFound("gone")
 
-		api.delete_bucket(self.team, bucket["name"])
+		api.delete_bucket(self.team, bucket.name)
 
-		self.assertFalse(frappe.db.exists("Team Service", bucket["name"]))
+		self.assertFalse(frappe.db.exists("Team Service", bucket.name))
 
 	def test_deleting_the_last_bucket_ends_the_subscription(self):
 		first = self._create(bucket_name="first")
 		second = self._create(bucket_name="second")
 
-		api.delete_bucket(self.team, first["name"])
+		api.delete_bucket(self.team, first.name)
 		self.end_subscription.assert_not_called()
 
-		api.delete_bucket(self.team, second["name"])
+		api.delete_bucket(self.team, second.name)
 		self.end_subscription.assert_called_once_with("sub-1")
 
 
@@ -165,15 +168,15 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 		frappe.set_user(self.viewer)
 		storage = api.get_object_storage(self.team)
 
-		self.assertIn(self.region, [region.region for region in storage["regions"]])
-		self.assertEqual([bucket.name for bucket in storage["buckets"]], [mine["name"]])
-		self.assertNotIn("secret_access_key", storage["buckets"][0])
+		self.assertIn(self.region, [region.region for region in storage.regions])
+		self.assertEqual([bucket.name for bucket in storage.buckets], [mine.name])
+		self.assertNotIn("secret_access_key", storage.buckets[0].model_dump())
 
 	def test_a_bucket_takes_the_name_as_given(self):
 		frappe.set_user(self.owner)
 		bucket = api.create_bucket(self.team, f" Media-{self.suffix} ", self.region)
 
-		self.assertEqual(bucket["bucket_name"], f"media-{self.suffix}")
+		self.assertEqual(bucket.bucket_name, f"media-{self.suffix}")
 
 	def test_a_name_another_team_holds_in_any_region_is_refused(self):
 		frappe.set_user(self.owner)
@@ -204,10 +207,10 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 		bucket = self._create()
 		frappe.set_user(self.viewer)
 
-		usage = api.get_bucket_usage(self.team, bucket["name"])
+		usage = api.get_bucket_usage(self.team, bucket.name)
 
-		self.assertEqual(usage, {"used_bytes": 2048, "object_count": 3})
-		self.cargo.get_usage.assert_called_once_with(bucket["bucket_name"])
+		self.assertEqual((usage.used_bytes, usage.object_count), (2048, 3))
+		self.cargo.get_usage.assert_called_once_with(bucket.bucket_name)
 
 	def test_a_non_member_cannot_list_buckets(self):
 		self._create(self.other_team, "theirs")
@@ -222,10 +225,10 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 
 		for call in (
 			lambda: api.create_bucket(self.team, f"new-{self.suffix}", self.region),
-			lambda: api.rotate_credentials(self.team, bucket["name"]),
-			lambda: api.delete_bucket(self.team, bucket["name"]),
-			lambda: api.set_bucket_quota(self.team, bucket["name"], 10, 0),
-			lambda: api.set_bucket_allowed_origins(self.team, bucket["name"], ["https://shop.example.test"]),
+			lambda: api.rotate_credentials(self.team, bucket.name),
+			lambda: api.delete_bucket(self.team, bucket.name),
+			lambda: api.set_bucket_quota(self.team, bucket.name, 10, 0),
+			lambda: api.set_bucket_allowed_origins(self.team, bucket.name, ["https://shop.example.test"]),
 		):
 			with self.assertRaises(frappe.PermissionError):
 				call()
@@ -235,25 +238,25 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 
 		for call in (api.rotate_credentials, api.delete_bucket, api.get_bucket_usage):
 			with self.subTest(call=call.__name__), self.assertRaises(frappe.DoesNotExistError):
-				call(self.team, other["name"])
+				call(self.team, other.name)
 
 	def test_rotate_returns_the_new_key_once(self):
 		bucket = self._create()
 
-		rotated = api.rotate_credentials(self.team, bucket["name"])
+		rotated = api.rotate_credentials(self.team, bucket.name)
 
-		self.assertEqual((rotated["access_key"], rotated["secret_access_key"]), ("rotated", "secret"))
-		self.assertEqual(frappe.db.get_value("Team Service", bucket["name"], "access_key"), "rotated")
+		self.assertEqual((rotated.access_key, rotated.secret_access_key), ("rotated", "secret"))
+		self.assertEqual(frappe.db.get_value("Team Service", bucket.name, "access_key"), "rotated")
 		# Cargo replaces the key it is named, so Central names the one it holds.
-		self.cargo.rotate_credentials.assert_called_once_with(bucket["bucket_name"], "access")
+		self.cargo.rotate_credentials.assert_called_once_with(bucket.bucket_name, "access")
 
 	def test_a_bucket_named_before_the_reservation_still_rotates(self):
 		bucket = self._create()
-		frappe.db.set_value("Team Service", bucket["name"], "bucket_name", f"7-par-1-server-{self.suffix}")
+		frappe.db.set_value("Team Service", bucket.name, "bucket_name", f"7-par-1-server-{self.suffix}")
 
-		rotated = api.rotate_credentials(self.team, bucket["name"])
+		rotated = api.rotate_credentials(self.team, bucket.name)
 
-		self.assertEqual(rotated["access_key"], "rotated")
+		self.assertEqual(rotated.access_key, "rotated")
 
 	def test_a_team_behind_on_payment_adds_no_storage_but_may_lower_a_quota(self):
 		bucket = self._create()
@@ -264,25 +267,25 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 		):
 			for refused in (
 				lambda: api.create_bucket(self.team, f"more-{self.suffix}", self.region),
-				lambda: api.set_bucket_quota(self.team, bucket["name"], 60, 1000),
-				lambda: api.set_bucket_quota(self.team, bucket["name"], 0, 1000),
-				lambda: api.set_bucket_quota(self.team, bucket["name"], 50, 2000),
+				lambda: api.set_bucket_quota(self.team, bucket.name, 60, 1000),
+				lambda: api.set_bucket_quota(self.team, bucket.name, 0, 1000),
+				lambda: api.set_bucket_quota(self.team, bucket.name, 50, 2000),
 			):
 				with self.assertRaises(frappe.ValidationError) as caught:
 					refused()
 				self.assertEqual(caught.exception.envelope["code"], "PAYMENT_OVERDUE")
 
-			api.set_bucket_quota(self.team, bucket["name"], 40, 1000)
+			api.set_bucket_quota(self.team, bucket.name, 40, 1000)
 
 		self.cargo.create_bucket.assert_called_once()
-		self.cargo.set_quota.assert_called_once_with(bucket["bucket_name"], 40, 1000)
+		self.cargo.set_quota.assert_called_once_with(bucket.bucket_name, 40, 1000)
 
 	def test_quota_is_set_in_cargo(self):
 		bucket = self._create()
 
-		api.set_bucket_quota(self.team, bucket["name"], 50, 1000)
+		api.set_bucket_quota(self.team, bucket.name, 50, 1000)
 
-		self.cargo.set_quota.assert_called_once_with(bucket["bucket_name"], 50, 1000)
+		self.cargo.set_quota.assert_called_once_with(bucket.bucket_name, 50, 1000)
 
 
 class TestBucketAllowedOrigins(ObjectStorageTestCase):
@@ -313,7 +316,7 @@ class TestBucketAllowedOrigins(ObjectStorageTestCase):
 			200,
 			{
 				"message": {
-					"name": self.bucket["bucket_name"],
+					"name": self.bucket.bucket_name,
 					"region": self.region,
 					"allowed_origins": stored,
 				}
@@ -321,17 +324,17 @@ class TestBucketAllowedOrigins(ObjectStorageTestCase):
 		)
 
 		answer = api.set_bucket_allowed_origins(
-			self.team, self.bucket["name"], ["https://Shop.example.test/", "http://localhost:8000"]
+			self.team, self.bucket.name, ["https://Shop.example.test/", "http://localhost:8000"]
 		)
 
-		self.assertEqual(answer, {"name": self.bucket["name"], "allowed_origins": stored})
+		self.assertEqual(answer.model_dump(), {"name": self.bucket.name, "allowed_origins": stored})
 		self.client.from_region.assert_called_with(self.region)
 		url, body = self.post.call_args.args[0], self.post.call_args.kwargs["json"]
 		self.assertTrue(url.endswith("cargo.object_storage.api.bucket.set_allowed_origins"))
 		self.assertEqual(
 			body,
 			{
-				"name": self.bucket["bucket_name"],
+				"name": self.bucket.bucket_name,
 				"region": self.region,
 				"origins": ["https://Shop.example.test/", "http://localhost:8000"],
 			},
@@ -342,7 +345,7 @@ class TestBucketAllowedOrigins(ObjectStorageTestCase):
 			200,
 			{
 				"message": {
-					"name": self.bucket["bucket_name"],
+					"name": self.bucket.bucket_name,
 					"region": self.region,
 					"allowed_origins": ["https://shop.example.test"],
 				}
@@ -350,14 +353,14 @@ class TestBucketAllowedOrigins(ObjectStorageTestCase):
 		)
 		frappe.set_user(self.viewer)
 
-		answer = api.get_bucket_allowed_origins(self.team, self.bucket["name"])
+		answer = api.get_bucket_allowed_origins(self.team, self.bucket.name)
 
-		self.assertEqual(answer["allowed_origins"], ["https://shop.example.test"])
+		self.assertEqual(answer.allowed_origins, ["https://shop.example.test"])
 		self.assertTrue(self.post.call_args.args[0].endswith("bucket.get_allowed_origins"))
 
 	def test_cannot_set_origins_on_another_teams_bucket(self):
 		with self.assertRaises(frappe.DoesNotExistError):
-			api.set_bucket_allowed_origins(self.team, self.other["name"], ["https://shop.example.test"])
+			api.set_bucket_allowed_origins(self.team, self.other.name, ["https://shop.example.test"])
 
 		self.post.assert_not_called()
 
@@ -368,7 +371,7 @@ class TestBucketAllowedOrigins(ObjectStorageTestCase):
 
 		frappe.clear_messages()
 		with self.assertRaises(ObjectStorageRejected):
-			api.set_bucket_allowed_origins(self.team, self.bucket["name"], ["https://shop.example.test"])
+			api.set_bucket_allowed_origins(self.team, self.bucket.name, ["https://shop.example.test"])
 
 		# Frappe sends a caller the message log, not the exception's text.
 		self.assertIn(refusal, [message.get("message") for message in frappe.message_log])
@@ -417,10 +420,10 @@ class TestBucketObjects(BucketObjectsTestCase):
 		)
 		frappe.set_user(self.viewer)
 
-		page = api.list_objects(self.team, self.bucket["name"], prefix="media/", offset="page-1", limit=50)
+		page = api.list_objects(self.team, self.bucket.name, prefix="media/", offset="page-1", limit=50)
 
 		self.assertEqual(
-			page,
+			page.model_dump(exclude_unset=True),
 			{
 				"objects": [
 					{
@@ -439,37 +442,39 @@ class TestBucketObjects(BucketObjectsTestCase):
 			[{"Prefix": "media/", "Delimiter": "/", "MaxKeys": 50, "ContinuationToken": "page-1"}],
 		)
 		name, endpoint = self.cargo.get_signed_url.call_args.args[:2]
-		self.assertEqual((name, endpoint), (self.bucket["bucket_name"], ENDPOINT))
+		self.assertEqual((name, endpoint), (self.bucket.bucket_name, ENDPOINT))
 		self.assertEqual(
-			self.s3.call_args.args, ("get", f"{ENDPOINT}/{self.bucket['bucket_name']}?list_objects_v2")
+			self.s3.call_args.args, ("get", f"{ENDPOINT}/{self.bucket.bucket_name}?list_objects_v2")
 		)
 
 	def test_the_last_page_has_no_offset(self):
-		page = api.list_objects(self.team, self.bucket["name"])
+		page = api.list_objects(self.team, self.bucket.name)
 
-		self.assertEqual(page, {"objects": [], "folders": [], "next_offset": None})
+		self.assertEqual(
+			page.model_dump(exclude_unset=True), {"objects": [], "folders": [], "next_offset": None}
+		)
 		self.assertNotIn("ContinuationToken", self.signed("list_objects_v2")[0])
 
 	def test_page_size_is_capped_at_the_s3_maximum(self):
 		for limit, expected in ((5000, 1000), (0, 1)):
 			with self.subTest(limit=limit):
-				api.list_objects(self.team, self.bucket["name"], limit=limit)
+				api.list_objects(self.team, self.bucket.name, limit=limit)
 				self.assertEqual(self.signed("list_objects_v2")[-1]["MaxKeys"], expected)
 
 	def test_download_url_is_signed_for_an_existing_object(self):
 		self.s3.return_value = s3_answer(contents("media/a.png"))
 		frappe.set_user(self.owner)
 
-		result = api.get_download_url(self.team, self.bucket["name"], "media/a.png")
+		result = api.get_download_url(self.team, self.bucket.name, "media/a.png")
 
-		self.assertEqual(result, {"url": f"{ENDPOINT}/{self.bucket['bucket_name']}?get_object"})
+		self.assertEqual(result.url, f"{ENDPOINT}/{self.bucket.bucket_name}?get_object")
 		self.assertEqual(self.signed("get_object"), [{"Key": "media/a.png"}])
 
 	def test_a_viewer_cannot_download_an_object(self):
 		frappe.set_user(self.viewer)
 
 		with self.assertRaises(frappe.PermissionError):
-			api.get_download_url(self.team, self.bucket["name"], "media/a.png")
+			api.get_download_url(self.team, self.bucket.name, "media/a.png")
 
 		self.cargo.get_signed_url.assert_not_called()
 
@@ -478,7 +483,7 @@ class TestBucketObjects(BucketObjectsTestCase):
 		self.s3.return_value = s3_answer(contents("gone.png.bak"))
 
 		with self.assertRaises(ObjectStorageNotFound):
-			api.get_download_url(self.team, self.bucket["name"], "gone.png")
+			api.get_download_url(self.team, self.bucket.name, "gone.png")
 
 		self.assertEqual(self.signed("get_object"), [])
 
@@ -496,7 +501,7 @@ class TestBucketObjects(BucketObjectsTestCase):
 				else:
 					self.s3.side_effect, self.s3.return_value = None, answer
 				with self.assertRaises(expected):
-					api.list_objects(self.team, self.bucket["name"])
+					api.list_objects(self.team, self.bucket.name)
 
 	def test_cannot_read_another_teams_bucket(self):
 		other = self._create(self.other_team, "theirs")
@@ -504,7 +509,7 @@ class TestBucketObjects(BucketObjectsTestCase):
 
 		for call in (api.list_objects, lambda team, name: api.get_download_url(team, name, "a.png")):
 			with self.assertRaises(frappe.DoesNotExistError):
-				call(self.team, other["name"])
+				call(self.team, other.name)
 
 		self.cargo.get_signed_url.assert_not_called()
 
@@ -512,22 +517,22 @@ class TestBucketObjects(BucketObjectsTestCase):
 		frappe.set_user(self.viewer)
 
 		with self.assertRaises(frappe.PermissionError):
-			api.list_objects(self.other_team, self.bucket["name"])
+			api.list_objects(self.other_team, self.bucket.name)
 
 
 class TestBucketObjectChanges(BucketObjectsTestCase):
 	def test_upload_url_is_signed_for_the_key_and_content_type(self):
 		frappe.set_user(self.owner)
 
-		result = api.get_upload_url(self.team, self.bucket["name"], "media/a.png", "image/png")
+		result = api.get_upload_url(self.team, self.bucket.name, "media/a.png", "image/png")
 
-		self.assertEqual(result, {"url": f"{ENDPOINT}/{self.bucket['bucket_name']}?put_object"})
+		self.assertEqual(result.url, f"{ENDPOINT}/{self.bucket.bucket_name}?put_object")
 		self.assertEqual(self.signed("put_object"), [{"Key": "media/a.png", "ContentType": "image/png"}])
 
 	def test_invalid_keys_get_no_upload_url(self):
 		for key in ("", "/a.png", "media/../a.png", "a" * 1025):
 			with self.subTest(key=key[:20]), self.assertRaises(frappe.ValidationError):
-				api.get_upload_url(self.team, self.bucket["name"], key, "image/png")
+				api.get_upload_url(self.team, self.bucket.name, key, "image/png")
 
 		self.cargo.get_signed_url.assert_not_called()
 
@@ -535,12 +540,12 @@ class TestBucketObjectChanges(BucketObjectsTestCase):
 		self.s3.side_effect = [s3_answer(contents("logs/a.txt", "logs/old/b&c.txt")), s3_answer("")]
 		frappe.set_user(self.owner)
 
-		result = api.delete_objects(self.team, self.bucket["name"], keys=["db.sql"], prefixes=["logs/"])
+		result = api.delete_objects(self.team, self.bucket.name, keys=["db.sql"], prefixes=["logs/"])
 
-		self.assertEqual(result, {"deleted": 3})
+		self.assertEqual(result.deleted, 3)
 		self.assertEqual(self.signed("list_objects_v2"), [{"Prefix": "logs/", "MaxKeys": 1000}])
 		method, url = self.s3.call_args.args
-		self.assertEqual((method, url), ("post", f"{ENDPOINT}/{self.bucket['bucket_name']}?delete_objects"))
+		self.assertEqual((method, url), ("post", f"{ENDPOINT}/{self.bucket.bucket_name}?delete_objects"))
 		self.assertEqual(
 			self.s3.call_args.kwargs["data"].decode(),
 			'<Delete xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Object><Key>db.sql</Key></Object>'
@@ -557,7 +562,7 @@ class TestBucketObjectChanges(BucketObjectsTestCase):
 		for label, page, keys in cases:
 			with self.subTest(label), self.assertRaises(ObjectStorageDeleteTooLarge):
 				self.s3.return_value = s3_answer(page)
-				api.delete_objects(self.team, self.bucket["name"], keys=keys, prefixes=["logs/"])
+				api.delete_objects(self.team, self.bucket.name, keys=keys, prefixes=["logs/"])
 
 		self.assertEqual(self.signed("delete_objects"), [])
 
@@ -565,12 +570,12 @@ class TestBucketObjectChanges(BucketObjectsTestCase):
 		self.s3.return_value = s3_answer("<Error><Key>db.sql</Key><Code>AccessDenied</Code></Error>")
 
 		with self.assertRaises(ObjectStorageRejected):
-			api.delete_objects(self.team, self.bucket["name"], keys=["db.sql"])
+			api.delete_objects(self.team, self.bucket.name, keys=["db.sql"])
 
 	def test_refuses_the_whole_bucket_or_a_folder_without_a_slash(self):
 		for prefixes in ([""], ["logs"]):
 			with self.subTest(prefixes=prefixes), self.assertRaises(frappe.ValidationError):
-				api.delete_objects(self.team, self.bucket["name"], prefixes=prefixes)
+				api.delete_objects(self.team, self.bucket.name, prefixes=prefixes)
 
 		self.cargo.get_signed_url.assert_not_called()
 
@@ -578,9 +583,9 @@ class TestBucketObjectChanges(BucketObjectsTestCase):
 		frappe.set_user(self.viewer)
 
 		with self.assertRaises(frappe.PermissionError):
-			api.get_upload_url(self.team, self.bucket["name"], "a.png", "image/png")
+			api.get_upload_url(self.team, self.bucket.name, "a.png", "image/png")
 		with self.assertRaises(frappe.PermissionError):
-			api.delete_objects(self.team, self.bucket["name"], keys=["a.png"])
+			api.delete_objects(self.team, self.bucket.name, keys=["a.png"])
 
 		self.cargo.get_signed_url.assert_not_called()
 
@@ -589,8 +594,8 @@ class TestBucketObjectChanges(BucketObjectsTestCase):
 		frappe.set_user(self.owner)
 
 		with self.assertRaises(frappe.DoesNotExistError):
-			api.get_upload_url(self.team, other["name"], "a.png", "image/png")
+			api.get_upload_url(self.team, other.name, "a.png", "image/png")
 		with self.assertRaises(frappe.DoesNotExistError):
-			api.delete_objects(self.team, other["name"], keys=["a.png"])
+			api.delete_objects(self.team, other.name, keys=["a.png"])
 
 		self.cargo.get_signed_url.assert_not_called()

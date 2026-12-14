@@ -60,16 +60,16 @@ class IntegrationTestDeployConnection(IntegrationTestCase):
 	def test_the_signed_in_user_connects_a_repository_through_the_api(self):
 		frappe.set_user(self.owner)
 		started = api.connect_repository(self.team, "octo/app", self.region)
-		self.assertEqual(started["sign_in_url"], "sign-in-url")
+		self.assertEqual(started.sign_in_url, "sign-in-url")
 
-		DeployConnectionAttempt.verify(started["state"], "code", "101", self.owner)
+		DeployConnectionAttempt.verify(started.state, "code", "101", self.owner)
 		frappe.set_user(self.outsider)
 		with self.assertRaises(frappe.PermissionError):
-			api.complete_repository_connection(started["state"])
+			api.complete_repository_connection(started.state)
 
 		frappe.set_user(self.owner)
-		app = api.complete_repository_connection(started["state"])
-		self.assertEqual((app["repository"], app["branch"]), ("octo/app", "main"))
+		app = api.complete_repository_connection(started.state)
+		self.assertEqual((app.repository, app.branch), ("octo/app", "main"))
 
 	def test_a_github_url_or_remote_is_read_as_owner_and_name(self):
 		for repository in (

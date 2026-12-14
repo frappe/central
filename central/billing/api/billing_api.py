@@ -18,6 +18,34 @@ import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
 
+from central.api.models.billing import (
+	BillingSummary,
+	ChangePlanResponse,
+	CheckoutStatus,
+	EmptyPlanCatalog,
+	Forecast,
+	HostedCheckout,
+	HostedSetupStatus,
+	InAppBillingProfile,
+	InAppSaveBillingProfileResponse,
+	InvoicePdf,
+	ManagedBilling,
+	PaymentGatewayOption,
+	PaymentMethodConfirmation,
+	PaymentMethodSetup,
+	PlanOptions,
+	ReconcilePaymentSetupResponse,
+	RecordedUsage,
+	RemovePaymentMethodResponse,
+	SavedPaymentMethod,
+	ServerInvoice,
+	ServerPlanCatalog,
+	ServiceAllowance,
+	ServicePlanList,
+	ServiceSubscriptionResponse,
+	TeamServiceList,
+	WalletBalance,
+)
 from central.api.pilot import pilot_credential_auth
 from central.billing.api import server_billing
 from central.billing.api.dashboard._shared import (
@@ -282,12 +310,12 @@ def _payment_method_rows(team: str) -> list[dict]:
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
 @require_in_app_billing
-def get_payment_gateways() -> list[dict]:
+def get_payment_gateways() -> list[PaymentGatewayOption]:
 	"""The gateways the team can pay through (one per adapter, default first) — the
 	'Pay through' options the Add-payment card renders."""
 	team = _team()
 	with _as_operator():
-		return _gateway_options(_team_currency(team))
+		return [PaymentGatewayOption(**option) for option in _gateway_options(_team_currency(team))]
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -297,7 +325,7 @@ def get_payment_gateways() -> list[dict]:
 @require_in_app_billing
 def add_payment_method(
 	method_type: str = "Card", contact: str | None = None, gateway: str | None = None
-) -> dict:
+) -> PaymentMethodSetup:
 	"""Begin adding a payment method for the team. `gateway` is the caller's chosen
 	'Pay through' option (from `get_payment_gateways`); when omitted, the gateway that
 	serves the billing currency is used. Real card/UPI details are collected client-side
@@ -330,7 +358,7 @@ def add_payment_method(
 	else:
 		handles = payments.initiate_payment_method_setup(team, gateway)
 
-	return {**handles, "gateway": gateway, "adapter_key": adapter_key, "method_type": method_type}
+	return PaymentMethodSetup(**handles, gateway=gateway, adapter_key=adapter_key, method_type=method_type)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -343,7 +371,7 @@ def confirm_payment_method(
 	razorpay_payment_id: str | None = None,
 	razorpay_order_id: str | None = None,
 	razorpay_signature: str | None = None,
-) -> dict:
+) -> PaymentMethodConfirmation:
 	"""Finalize the payment method the gateway SDK/Checkout tokenised. Routes by the
 	method's gateway: Stripe reads the saved card and runs the micro-charge validation;
 	Razorpay verifies the Checkout callback and reads the token from the payment."""
@@ -365,7 +393,7 @@ def confirm_payment_method(
 	else:
 		method = payments.confirm_payment_method(payment_method)
 
-	return method.get_confirmation()
+	return PaymentMethodConfirmation(**method.get_confirmation())
 
 
 # ── Add a card via hosted setup checkout (Stripe) ─────────────────────────────
@@ -380,7 +408,7 @@ def confirm_payment_method(
 @rate_limit(limit=20, seconds=60 * 60)
 @pilot_credential_auth
 @require_in_app_billing
-def create_payment_method_checkout(redirect_url: str, gateway: str | None = None) -> dict:
+def create_payment_method_checkout(redirect_url: str, gateway: str | None = None) -> HostedCheckout:
 	"""Start adding a card via hosted setup checkout. Returns `{checkout_url,
 	reference, gateway}`; redirect the payer to `checkout_url`, then poll
 	`confirm_payment_method_checkout`. Stripe only for now (hosted `setup` mode)."""
@@ -422,15 +450,15 @@ def create_payment_method_checkout(redirect_url: str, gateway: str | None = None
 		}
 	).insert(ignore_permissions=True)
 	reference = f"{gw_doc.name}|{session['session_id']}|{method.name}"
-	return {
-		"checkout_url": session["checkout_url"],
-		"reference": reference,
-		"gateway": gw_doc.name,
-		"adapter_key": gw_doc.adapter_key,
-	}
+	return HostedCheckout(
+		checkout_url=session["checkout_url"],
+		reference=reference,
+		gateway=gw_doc.name,
+		adapter_key=gw_doc.adapter_key,
+	)
 
 
-def _activate_setup(method_name: str) -> dict:
+def _activate_setup(method_name: str) -> HostedSetupStatus:
 	"""Read a completed hosted setup back and validate the card (micro-charge) → Active.
 	Returns `{status, active, label}`; `pending` while the gateway hasn't saved it yet."""
 	from central.billing.payments import payments
@@ -439,8 +467,10 @@ def _activate_setup(method_name: str) -> dict:
 		method = payments.confirm_payment_method(method_name)
 	except payments.CardNotSaved:
 		frappe.clear_last_message()
-		return {"status": "pending", "active": False}
-	return {**method.get_confirmation(), "active": method.status == "Active", "label": method.display_label}
+		return HostedSetupStatus(status="pending", active=False)
+	return HostedSetupStatus(
+		**method.get_confirmation(), active=method.status == "Active", label=method.display_label
+	)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -448,7 +478,7 @@ def _activate_setup(method_name: str) -> dict:
 @rate_limit(limit=300, seconds=60 * 60)
 @pilot_credential_auth
 @require_in_app_billing
-def confirm_payment_method_checkout(reference: str) -> dict:
+def confirm_payment_method_checkout(reference: str) -> HostedSetupStatus:
 	"""Poll a hosted card setup. Once the gateway reports the card saved, store its
 	handle and validate it (micro-charge) → Active. Returns `{status, active, label}`."""
 	# Trust only the method name from the (caller-supplied) reference — the gateway and
@@ -460,13 +490,13 @@ def confirm_payment_method_checkout(reference: str) -> dict:
 	)
 	_assert_owns(method_row.team if method_row else None)
 	if not method_row.setup_reference:
-		return {"status": "pending", "active": False, "message": "No hosted setup for this method."}
+		return HostedSetupStatus(status="pending", active=False, message="No hosted setup for this method.")
 
 	# confirm gates on capability; team fixed by credential
 	with _as_operator():
 		result = _activate_setup(method_name)
-	if result["status"] == "pending":
-		result["message"] = "Awaiting card entry."
+	if result.status == "pending":
+		result.message = "Awaiting card entry."
 	return result
 
 
@@ -474,7 +504,7 @@ def confirm_payment_method_checkout(reference: str) -> dict:
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
 @require_in_app_billing
-def remove_payment_method(payment_method: str) -> dict:
+def remove_payment_method(payment_method: str) -> RemovePaymentMethodResponse:
 	"""Remove one of the team's payment methods (promotes another active one to
 	default). Ownership is checked against the credential's team."""
 	from central.billing.payments import payments
@@ -482,14 +512,14 @@ def remove_payment_method(payment_method: str) -> dict:
 	method_row = frappe.db.get_value("Payment Method", payment_method, ["team"], as_dict=True)
 	_assert_owns(method_row.team if method_row else None)
 	with _as_operator():
-		return payments.delete_payment_method(payment_method)
+		return RemovePaymentMethodResponse(**payments.delete_payment_method(payment_method))
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
 @require_in_app_billing
-def reconcile_payment_setup() -> dict:
+def reconcile_payment_setup() -> ReconcilePaymentSetupResponse:
 	"""Activate any card whose hosted setup finished while the caller was away — the
 	no-webhook backstop the Billing tab calls on open, so a card added on the gateway's
 	page shows up on return without the poll button. Returns `{activated}`."""
@@ -510,11 +540,11 @@ def reconcile_payment_setup() -> dict:
 			if not row.setup_reference:
 				continue
 			try:
-				if _activate_setup(row.name).get("active"):
+				if _activate_setup(row.name).active:
 					activated += 1
 			except Exception:
 				frappe.clear_last_message()  # a decline/gateway hiccup must not break the tab load
-	return {"activated": activated}
+	return ReconcilePaymentSetupResponse(activated=activated)
 
 
 # ── Plans ────────────────────────────────────────────────────────────────────
@@ -524,7 +554,7 @@ def reconcile_payment_setup() -> dict:
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
 @require_in_app_billing
-def get_available_plans() -> dict:
+def get_available_plans() -> ServerPlanCatalog | EmptyPlanCatalog:
 	"""Active plans the credential's server can switch to — priced for the team's currency
 	on the server's cluster, sold for its image offering, admitted by the trust tier, within
 	remaining headroom. Grouped by sub-category. The server is resolved from the credential
@@ -537,16 +567,16 @@ def get_available_plans() -> dict:
 	# No provisioned cluster → offer nothing; a cluster-less menu skips the
 	# allowed-clusters guard and would leak plans from other regions.
 	if not cluster:
-		return {"plans": {}}
+		return EmptyPlanCatalog(plans={})
 	# The team and the server are fixed from the verified credential.
-	return get_server_plans(team, cluster=cluster, server=server)
+	return ServerPlanCatalog(**get_server_plans(team, cluster=cluster, server=server))
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
 @require_in_app_billing
-def change_plan(plan: str | None = None) -> dict:
+def change_plan(plan: str | None = None) -> ChangePlanResponse:
 	"""Switch this bench's server onto a preset `plan`: validates + re-locks the rate at
 	the current rate card and queues the VM reshape (stop→resize→start). The server is
 	resolved from the credential — a pilot can only resize its own server, never another
@@ -564,7 +594,7 @@ def change_plan(plan: str | None = None) -> dict:
 		# The server is fixed by the credential; the conversion this can start runs as the system.
 		with _as_operator():
 			Trial.load(trial.site.name, for_update=True).choose_plan(plan)
-		return {"queued": False, "resized": False, "progress_url": None}
+		return ChangePlanResponse(queued=False, resized=False, progress_url=None)
 	if not subscription and is_conversion_starting(server):
 		frappe.throw(frappe._("This site is moving to its paid plan. Try again in a few minutes."))
 	if not subscription:
@@ -575,7 +605,9 @@ def change_plan(plan: str | None = None) -> dict:
 	with _as_operator():
 		result = begin_resize(subscription, plan=plan)
 
-	return {"subscription": subscription, **result, "progress_url": _plan_change_url(server, result)}
+	return ChangePlanResponse(
+		subscription=subscription, **result, progress_url=_plan_change_url(server, result)
+	)
 
 
 def _plan_change_url(server: str, result: dict) -> str | None:
@@ -600,7 +632,7 @@ def _plan_change_url(server: str, result: dict) -> str | None:
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def list_service_plans(cluster: str | None = None) -> dict:
+def list_service_plans(cluster: str | None = None) -> ServicePlanList:
 	"""Active team-level service plans (AI tokens, email, PDF, storage), priced for the
 	team's currency on `cluster`. Each entry carries the billing shape, family modes,
 	included allowance, and the resolved rate."""
@@ -608,12 +640,12 @@ def list_service_plans(cluster: str | None = None) -> dict:
 
 	team = _team()
 	currency = _team_currency(team)
-	return {"plans": _list(currency, cluster=cluster), "currency": currency}
+	return ServicePlanList(plans=_list(currency, cluster=cluster), currency=currency)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
-def subscribe_service(plan: str, cluster: str | None = None) -> dict:
+def subscribe_service(plan: str, cluster: str | None = None) -> ServiceSubscriptionResponse:
 	"""Subscribe the team to a team-level metered service. Mints a synthesized subject
 	(no VM) and opens the price-lock segment inline; idempotent per (team, plan, cluster).
 	Returns the subject + locked handles."""
@@ -621,22 +653,22 @@ def subscribe_service(plan: str, cluster: str | None = None) -> dict:
 
 	team = _team()
 	_require_billing_setup(team)
-	return provision_service_subscription(team, plan, cluster=cluster)
+	return ServiceSubscriptionResponse(**provision_service_subscription(team, plan, cluster=cluster))
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def get_service_subscription() -> dict:
+def get_service_subscription() -> TeamServiceList:
 	"""The team's active team-level service subscriptions: subject, plan, cluster, rate,
 	family modes, included allowance, and the current period's reported usage."""
 	from central.billing.catalog.services import team_service_subscriptions
 
-	return {"services": team_service_subscriptions(_team())}
+	return TeamServiceList(services=team_service_subscriptions(_team()))
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def check_service_allowance(service: str, cluster: str | None = None) -> dict:
+def check_service_allowance(service: str, cluster: str | None = None) -> ServiceAllowance:
 	"""Allowance state for edge enforcement, by the service the caller *is*: `{allowance,
 	used, remaining, blocked, settlement_mode}`. A Prepaid Pack service polls this and
 	degrades when `blocked`; a Postpaid Overage service never blocks. Central resolves the
@@ -647,8 +679,8 @@ def check_service_allowance(service: str, cluster: str | None = None) -> dict:
 	team = _team()
 	subject = resolve_service_subject(team, service, cluster=cluster)
 	if not subject:
-		return {"exists": False}
-	return service_allowance(team, subject)
+		return ServiceAllowance(exists=False)
+	return ServiceAllowance(**service_allowance(team, subject))
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -660,7 +692,7 @@ def report_usage(
 	cluster: str | None = None,
 	sequence: int = 0,
 	period: str | None = None,
-) -> dict:
+) -> RecordedUsage:
 	"""Report metered usage for a team-level service — the minimal call a consumer service
 	makes. It names the `service` it is (the metered Resource Type) and the `quantity`;
 	Central derives everything else from the credential:
@@ -710,7 +742,7 @@ def report_usage(
 		},
 		refuse_lower=True,
 	)
-	return {"recorded": bool(key), "service_subject": subject}
+	return RecordedUsage(recorded=bool(key), service_subject=subject)
 
 
 def _billing_period(period: str | None) -> tuple[str, str, str]:
@@ -727,11 +759,11 @@ def _billing_period(period: str | None) -> tuple[str, str, str]:
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def get_credit_balance() -> dict:
+def get_credit_balance() -> WalletBalance:
 	"""The team's current prepaid wallet balance: `{"balance", "currency"}`."""
 	from central.billing.revenue import credits
 
-	return credits.get_balance(_team())
+	return WalletBalance(**credits.get_balance(_team()))
 
 
 # ── Billing profile / address ────────────────────────────────────────────────
@@ -757,7 +789,7 @@ _PROFILE_FIELDS = (
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
 @require_in_app_billing
-def get_billing_profile() -> dict:
+def get_billing_profile() -> InAppBillingProfile:
 	"""The team's billing profile (stored fields plus derived setup state:
 	complete / missing / currency_locked / supported_currencies), plus the `countries`
 	and `india_states` the address form picks from."""
@@ -768,14 +800,16 @@ def get_billing_profile() -> dict:
 	# The delegated read gates on the session user's capability; act as operator (team
 	# is fixed from the verified credential).
 	with _as_operator():
-		return {**_get(team), **get_billing_geo()}
+		return InAppBillingProfile(
+			**_get(team).model_dump(exclude_unset=True), **get_billing_geo().model_dump()
+		)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
 @require_in_app_billing
-def save_billing_profile(**fields) -> dict:
+def save_billing_profile(**fields) -> InAppSaveBillingProfileResponse:
 	"""Create/update the team's billing identity + address. Only the profile fields
 	are accepted; the GSTIN is validated in the controller on save."""
 	from central.billing.payments import profile
@@ -786,7 +820,7 @@ def save_billing_profile(**fields) -> dict:
 	# act as operator — the team is fixed from the verified credential.
 	with _as_operator():
 		doc = profile.create_or_update_billing_profile(team, **values)
-	return {"saved": True, "team": team, "currency": doc.currency, "gstin": doc.gstin}
+	return InAppSaveBillingProfileResponse(saved=True, team=team, currency=doc.currency, gstin=doc.gstin)
 
 
 # ── In-app Billing tab (composed summary + plan options) ──────────────────────
@@ -795,7 +829,7 @@ def save_billing_profile(**fields) -> dict:
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def get_billing_summary(site: str | None = None) -> dict:
+def get_billing_summary(site: str | None = None) -> BillingSummary | ManagedBilling:
 	"""Everything the in-app Billing tab renders for this bench's server: current plan
 	(+ spec labels for the usage meters), the cycle estimate, the credit balance (with
 	an insufficient-balance flag), this server's next bill with its breakdown and what
@@ -812,7 +846,7 @@ def get_billing_summary(site: str | None = None) -> dict:
 	team, server = _team(), _server()
 	# The panel shows who manages billing instead of an error, so an app's billing action still lands somewhere.
 	if not is_in_app_billing_allowed():
-		return {"managed_by": frappe.db.get_value("Team", team, "team_name")}
+		return ManagedBilling(managed_by=frappe.db.get_value("Team", team, "team_name"))
 
 	with _as_operator():  # team + server fixed by credential
 		currency = _team_currency(team)
@@ -826,7 +860,7 @@ def get_billing_summary(site: str | None = None) -> dict:
 		plan_title = frappe.db.get_value("Plan", row.plan, "title") if row.plan else None
 
 		forecast = get_forecast(team)
-		projected = frappe.utils.flt(forecast.get("projected_total"))
+		projected = frappe.utils.flt(forecast.projected_total)
 		balance = frappe.utils.flt(credits.get_balance(team, currency)["balance"])
 		# Only an Active method counts as "set up" — a Pending Validation / Failed one
 		# must not masquerade as the team's payment method on the summary.
@@ -838,23 +872,23 @@ def get_billing_summary(site: str | None = None) -> dict:
 	if ai_credits := AITrialKey.get_server_credits(server):
 		ai_credits = {**ai_credits, "note": product.ai_credit_note if product else None}
 
-	return {
-		"currency": currency,
-		"plan": {"name": plan_title or row.plan, "subtitle": subtitle, "specs": specs},
-		"estimate": {"amount": _money(projected, currency), "note": _estimate_note(forecast)},
-		"credit": {
+	return BillingSummary(
+		currency=currency,
+		plan={"name": plan_title or row.plan, "subtitle": subtitle, "specs": specs},
+		estimate={"amount": _money(projected, currency), "note": _estimate_note(forecast)},
+		credit={
 			"amount": _money(balance, currency),
 			"note": frappe._("Insufficient balance") if balance < projected else frappe._("Available credit"),
 			"warning": balance < projected,
 			"available": balance > 0,
 		},
-		"next_bill": next_bill,
-		"payment_method": {"label": default["label"], "name": default["name"]} if default else None,
-		"profile_complete": _profile_complete(team),
-		"trial": get_trial_status(server, site),
-		"ai_credits": ai_credits,
-		"plan_change": _pending_plan_change(server),
-	}
+		next_bill=next_bill,
+		payment_method={"label": default["label"], "name": default["name"]} if default else None,
+		profile_complete=_profile_complete(team),
+		trial=get_trial_status(server, site),
+		ai_credits=ai_credits,
+		plan_change=_pending_plan_change(server),
+	)
 
 
 def _pending_plan_change(server: str) -> dict | None:
@@ -873,8 +907,8 @@ def _pending_plan_change(server: str) -> dict | None:
 	}
 
 
-def _estimate_note(forecast: dict) -> str | None:
-	end = forecast.get("period_end")
+def _estimate_note(forecast: Forecast) -> str | None:
+	end = forecast.period_end
 	if not end:
 		return None
 	days_left = frappe.utils.date_diff(end, frappe.utils.nowdate())
@@ -885,7 +919,7 @@ def _estimate_note(forecast: dict) -> str | None:
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
 @require_in_app_billing
-def get_plan_options() -> dict:
+def get_plan_options() -> PlanOptions:
 	"""Plans this bench's server can switch to, flattened + priced for the Change-plan
 	list, plus the provider/region header and an insufficient-headroom flag. On an open trial
 	they are the paid plans the site may move to, with `selected` the one it moves to. Each plan
@@ -905,7 +939,7 @@ def get_plan_options() -> dict:
 		if product and product.hide_plan_specs:
 			plan["subtitle"] = ""
 
-	return options
+	return PlanOptions(**options)
 
 
 def _paid_plan_options(team: str, server: str) -> dict:
@@ -1012,11 +1046,11 @@ def _trial_plan_options(trial) -> dict:
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
 @require_in_app_billing
-def list_payment_methods() -> list[dict]:
+def list_payment_methods() -> list[SavedPaymentMethod]:
 	"""The team's saved payment methods (label, type, default), default first."""
 	team = _team()
 	with _as_operator():
-		return _payment_method_rows(team)
+		return [SavedPaymentMethod(**row) for row in _payment_method_rows(team)]
 
 
 # ── Checkout (hosted URL + poll for status) ──────────────────────────────────
@@ -1032,7 +1066,7 @@ def list_payment_methods() -> list[dict]:
 @rate_limit(limit=30, seconds=60 * 60)
 @pilot_credential_auth
 @require_in_app_billing
-def create_topup_checkout(amount: float, redirect_url: str) -> dict:
+def create_topup_checkout(amount: float, redirect_url: str) -> HostedCheckout:
 	"""Start a wallet top-up via hosted checkout. Returns `{checkout_url, reference,
 	gateway}`; redirect the payer to `checkout_url`, then poll `get_checkout_status`."""
 	from central.billing.api.dashboard._shared import _gateway_for_currency
@@ -1065,11 +1099,11 @@ def create_topup_checkout(amount: float, redirect_url: str) -> dict:
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
 @require_in_app_billing
-def list_server_invoices() -> list[dict]:
+def list_server_invoices() -> list[ServerInvoice]:
 	"""This server's charges on each of the team's invoices, newest first."""
 	team, server = _team(), _server()
 	with _as_operator():  # team + server fixed by credential
-		return server_billing.get_server_invoices(team, server)
+		return [ServerInvoice(**invoice) for invoice in server_billing.get_server_invoices(team, server)]
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -1077,10 +1111,10 @@ def list_server_invoices() -> list[dict]:
 @rate_limit(limit=30, seconds=60 * 60)
 @pilot_credential_auth
 @require_in_app_billing
-def get_server_invoice_pdf(invoice: str) -> dict:
+def get_server_invoice_pdf(invoice: str) -> InvoicePdf:
 	"""The PDF of an invoice that covers this server only, as base64."""
 	_assert_owns(frappe.db.get_value("Invoice", invoice, "team"))
-	return server_billing.get_server_invoice_pdf(_team(), _server(), invoice)
+	return InvoicePdf(**server_billing.get_server_invoice_pdf(_team(), _server(), invoice))
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -1088,7 +1122,7 @@ def get_server_invoice_pdf(invoice: str) -> dict:
 @rate_limit(limit=30, seconds=60 * 60)
 @pilot_credential_auth
 @require_in_app_billing
-def create_invoice_checkout(invoice: str, redirect_url: str) -> dict:
+def create_invoice_checkout(invoice: str, redirect_url: str) -> HostedCheckout:
 	"""Start an on-session payment of an open invoice via hosted checkout. Returns
 	`{checkout_url, reference, gateway}`; the invoice settles on the capture, which
 	`get_checkout_status` reports."""
@@ -1143,15 +1177,15 @@ def _create_hosted_checkout(team, gateway, currency, amount, receipt, redirect_u
 	)
 
 
-def _checkout_handles(gateway, session, purpose, target, amount, currency) -> dict:
-	return {
-		"checkout_url": session["checkout_url"],
-		"reference": f"{gateway}|{session['session_id']}|{purpose}|{target}",
-		"gateway": gateway,
-		"adapter_key": frappe.db.get_value("Payment Gateway", gateway, "adapter_key"),
-		"amount": amount,
-		"currency": currency,
-	}
+def _checkout_handles(gateway, session, purpose, target, amount, currency) -> HostedCheckout:
+	return HostedCheckout(
+		checkout_url=session["checkout_url"],
+		reference=f"{gateway}|{session['session_id']}|{purpose}|{target}",
+		gateway=gateway,
+		adapter_key=frappe.db.get_value("Payment Gateway", gateway, "adapter_key"),
+		amount=amount,
+		currency=currency,
+	)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -1159,7 +1193,7 @@ def _checkout_handles(gateway, session, purpose, target, amount, currency) -> di
 @rate_limit(limit=300, seconds=60 * 60)
 @pilot_credential_auth
 @require_in_app_billing
-def get_checkout_status(reference: str) -> dict:
+def get_checkout_status(reference: str) -> CheckoutStatus:
 	"""Poll a hosted checkout. Returns `{status, success, message, ...}`.
 
 	Only the session id is read from `reference`; the record it settles is the one
@@ -1174,7 +1208,7 @@ def get_checkout_status(reference: str) -> dict:
 	gateway = frappe.db.get_value(doctype, record.name, "gateway")
 	payment = get_adapter(frappe.get_doc("Payment Gateway", gateway)).checkout_payment(session_id)
 	if not payment:
-		return {"status": "pending", "success": False, "message": "Awaiting payment."}
+		return CheckoutStatus(status="pending", success=False, message="Awaiting payment.")
 	if doctype == "Top-up Order":
 		return _credit_checkout_top_up(record, payment)
 	return _settle_checkout_invoice(record, payment)
@@ -1203,26 +1237,26 @@ def _checkout_record(session_id: str) -> tuple[str, dict]:
 	frappe.throw(_("No checkout found for this reference."), frappe.DoesNotExistError)
 
 
-def _credit_checkout_top_up(order, payment) -> dict:
+def _credit_checkout_top_up(order, payment) -> CheckoutStatus:
 	from central.billing.revenue import credits
 
 	frappe.get_doc("Top-up Order", order.name).credit_wallet(payment)
-	return {
-		"status": "paid",
-		"success": True,
-		"message": "Wallet topped up.",
-		"balance": credits.get_balance(order.team)["balance"],
-	}
+	return CheckoutStatus(
+		status="paid",
+		success=True,
+		message="Wallet topped up.",
+		balance=credits.get_balance(order.team)["balance"],
+	)
 
 
-def _settle_checkout_invoice(attempt, payment) -> dict:
+def _settle_checkout_invoice(attempt, payment) -> CheckoutStatus:
 	from central.billing.payments.charges import settle_checkout_attempt
 
 	settle_checkout_attempt(attempt.name, payment)
-	return {
-		"status": "paid",
-		"success": True,
-		"message": "Payment received; invoice settling.",
-		"invoice": attempt.invoice,
-		"invoice_status": frappe.db.get_value("Invoice", attempt.invoice, "status"),
-	}
+	return CheckoutStatus(
+		status="paid",
+		success=True,
+		message="Payment received; invoice settling.",
+		invoice=attempt.invoice,
+		invoice_status=frappe.db.get_value("Invoice", attempt.invoice, "status"),
+	)

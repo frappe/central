@@ -42,8 +42,8 @@ class TestGroveDatumToken(IntegrationTestCase):
 
 	def claims(self, region, resource_id):
 		answer = self.call(region, resource_id)
-		self.assertEqual(DATUM_TTL, answer["expires_in"])
-		return jwt.decode(answer["token"], options={"verify_signature": False})
+		self.assertEqual(DATUM_TTL, answer.expires_in)
+		return jwt.decode(answer.token, options={"verify_signature": False})
 
 	def test_groves_token_gets_a_write_token_for_its_box_in_its_region(self):
 		claims = self.claims(self.region, "grove:mc-1")

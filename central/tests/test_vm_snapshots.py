@@ -316,7 +316,7 @@ class TestSnapshotAccess(SnapshotTestCase):
 		other = self._snapshot("Manual", self._server("other", self._team("Other", {})))
 
 		frappe.set_user(self.viewer)
-		names = {row["name"] for row in api.list_snapshots(self.team)["snapshots"]}
+		names = {row.name for row in api.list_snapshots(self.team).snapshots}
 
 		self.assertIn(own.name, names)
 		self.assertNotIn(other.name, names)
@@ -375,8 +375,8 @@ class TestSnapshotAccess(SnapshotTestCase):
 		with patch.object(AtlasClient, "delete_image"):
 			result = api.delete_snapshots(self.team, [available.name, pending.name])
 
-		self.assertEqual(result["deleted"], [available.name])
-		self.assertIn(pending.name, result["failed"])
+		self.assertEqual(result.deleted, [available.name])
+		self.assertIn(pending.name, result.failed)
 
 	def test_a_snapshot_of_another_team_cannot_be_named(self):
 		other = self._snapshot("Manual", self._server("other", self._team("Other", {})))
@@ -397,7 +397,7 @@ class TestTerminateWithSnapshot(SnapshotTestCase):
 		frappe.set_user(self.owner)
 		status = submit_command("terminate", self.team, self.server.name, take_snapshot=True)
 		frappe.set_user("Administrator")
-		self.action = frappe.get_doc("Resource Action", status["action"])
+		self.action = frappe.get_doc("Resource Action", status.action)
 
 	def test_the_server_is_destroyed_only_after_its_snapshot_is_available(self):
 		process_command(self.action)

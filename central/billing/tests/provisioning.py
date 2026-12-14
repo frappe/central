@@ -45,6 +45,6 @@ def create_billed_server(team, region, plan, **overrides):
 		patch("frappe.db.commit"),
 	):
 		result = create_server(**values)
-		_process_locked(result["action"])
-		action = frappe.get_doc("Resource Action", result["action"])
+		_process_locked(result.action)
+		action = frappe.get_doc("Resource Action", result.action)
 		return action, client

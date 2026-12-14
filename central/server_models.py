@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from typing import Annotated, Literal, NotRequired, TypedDict
+from typing import Annotated, Literal
 
 from frappe import _
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints, model_validator
 
+from central.api.models.base import ResponseModel
 from central.billing.catalog.rate_card import COMPONENT_UNITS
 
 SSHKey = Annotated[str, Field(min_length=1, max_length=16_384)]
@@ -194,43 +195,49 @@ class ComputeSettings(BaseModel):
 	sliding_window_minutes: int = Field(ge=0)
 
 
-class AppInput(TypedDict):
+class CargoModel(ResponseModel):
+	"""Data that Cargo sends. A key that Cargo adds later is dropped, not refused."""
+
+	model_config = ConfigDict(extra="ignore")
+
+
+class AppInput(CargoModel):
 	"""One entry of `inputs` in an app's template.yaml, as Cargo sends it."""
 
 	name: str
-	label: NotRequired[str]
-	type: NotRequired[Literal["string", "email", "domain", "password"]]
-	required: NotRequired[bool]
-	max_length: NotRequired[int]
-	pattern: NotRequired[str]
-	description: NotRequired[str]
+	label: str | None = None
+	type: Literal["string", "email", "domain", "password"] = "string"
+	required: bool = False
+	max_length: int = 255
+	pattern: str | None = None
+	description: str | None = None
 
 
-class AppMinimumSize(TypedDict):
-	cpu_millicores: int
-	memory_mib: int
-	disk_mib: int
+class AppMinimumSize(CargoModel):
+	cpu_millicores: int = 0
+	memory_mib: int = 0
+	disk_mib: int = 0
 
 
-class AppPort(TypedDict):
+class AppPort(CargoModel):
 	port: int
 	protocol: Literal["tcp", "udp"]
 
 
-class AppRequirements(TypedDict):
+class AppRequirements(CargoModel):
 	"""What Cargo's `get_one_click_image_requirements` returns for an app."""
 
 	inputs: list[AppInput]
 	minimum_size: AppMinimumSize
 	ports: list[AppPort]
-	documentation: NotRequired[str | None]
+	documentation: str | None = None
 
 
 # The customer's answer to each app input, by input name.
 AppAnswers = dict[str, str]
 
 
-class ActionStatus(TypedDict):
+class ActionStatus(ResponseModel):
 	action: str
 	status: str
 	resource_id: str | None

@@ -57,37 +57,39 @@ class TestEligibilityComposed(IntegrationTestCase):
 
 	def test_returns_rate_card_profiles_available(self):
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
-		self.assertEqual(out["rate_card"]["Compute"], {"rate": 500, "unit": "vCPU"})
-		self.assertEqual(out["rate_card"]["Memory"], {"rate": 250, "unit": "GB"})
-		self.assertEqual(out["rate_card"]["Disk"], {"rate": 10, "unit": "GB"})
-		general = next(p for p in out["profiles"] if p["sub_category"] == "General")
-		self.assertEqual(general["ram_ratio"], 4)
-		self.assertEqual(general["vcpu_steps"][:5], [0.125, 0.25, 0.5, 1, 2])
+		self.assertEqual(
+			out.rate_card["Compute"].model_dump(exclude_unset=True), {"rate": 500, "unit": "vCPU"}
+		)
+		self.assertEqual(out.rate_card["Memory"].model_dump(exclude_unset=True), {"rate": 250, "unit": "GB"})
+		self.assertEqual(out.rate_card["Disk"].model_dump(exclude_unset=True), {"rate": 10, "unit": "GB"})
+		general = next(p for p in out.profiles if p.sub_category == "General")
+		self.assertEqual(general.ram_ratio, 4)
+		self.assertEqual(general.vcpu_steps[:5], [0.125, 0.25, 0.5, 1, 2])
 		# Storage ladder rungs within [disk_min, disk_max] (10..2000).
-		self.assertEqual(general["disk_steps"], [10, 20, 50, 100, 200, 500, 1000, 2000])
-		self.assertEqual(general["disk_min"], 10)
-		self.assertEqual(general["disk_max"], 2000)
-		self.assertEqual(out["available"], out["max_spend"])  # no usage yet
+		self.assertEqual(general.disk_steps, [10, 20, 50, 100, 200, 500, 1000, 2000])
+		self.assertEqual(general.disk_min, 10)
+		self.assertEqual(general.disk_max, 2000)
+		self.assertEqual(out.available, out.max_spend)  # no usage yet
 
 	def test_rate_card_regional_over_global(self):
 		set_catalog_rate("Resource Type", "Compute", "INR", 550, cluster=CLUSTER)
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
-		self.assertEqual(out["rate_card"]["Compute"]["rate"], 550)
+		self.assertEqual(out.rate_card["Compute"].rate, 550)
 		# A different cluster falls back to the global rate.
-		self.assertEqual(get_eligible_plans(cluster=OTHER, team=TEAM)["rate_card"]["Compute"]["rate"], 500)
+		self.assertEqual(get_eligible_plans(cluster=OTHER, team=TEAM).rate_card["Compute"].rate, 500)
 
 	def test_currency_without_component_rates_has_no_rate_card(self):
 		complete_billing_profile(TEAM, currency="JPY")  # no JPY component rates seeded
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
-		self.assertEqual(out["rate_card"], {})  # composed configs not offered, not zeros
+		self.assertEqual(out.rate_card, {})  # composed configs not offered, not zeros
 
 	def test_region_not_allowed_empties_presets_and_rate_card(self):
 		frappe.db.set_value("Trust Tier Level", "t1", "allowed_clusters", frappe.as_json([OTHER]))
 		self.addCleanup(frappe.db.set_value, "Trust Tier Level", "t1", "allowed_clusters", None)
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
-		self.assertEqual(out["plans"], {})
-		self.assertEqual(out["rate_card"], {})
-		self.assertEqual(out["profiles"], [])
+		self.assertEqual(out.plans, {})
+		self.assertEqual(out.rate_card, {})
+		self.assertEqual(out.profiles, [])
 
 	def test_run_rate_counts_a_composed_config(self):
 		from central.billing.catalog import subscriptions
@@ -95,8 +97,8 @@ class TestEligibilityComposed(IntegrationTestCase):
 		provisioned = subscriptions.provision_composed_subscription(TEAM, CLUSTER, GENERAL, "General")
 		frappe.db.set_value("Subscription", provisioned["subscription"], "enabled", 1)
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
-		self.assertEqual(out["current_spend"], 3400)
-		self.assertEqual(out["available"], out["max_spend"] - 3400)
+		self.assertEqual(out.current_spend, 3400)
+		self.assertEqual(out.available, out.max_spend - 3400)
 
 	def test_provision_just_over_headroom_refused(self):
 		set_team_tier(TEAM, max_spend=3000)  # below the 3400 config
@@ -106,7 +108,7 @@ class TestEligibilityComposed(IntegrationTestCase):
 	def test_provision_just_under_headroom_succeeds(self):
 		set_team_tier(TEAM, max_spend=3400)  # exactly covers the config
 		out = provision_composed_config(GENERAL, "General", CLUSTER, team=TEAM)
-		self.assertEqual(out["locked_rate"], 3400)
+		self.assertEqual(out.locked_rate, 3400)
 
 	def test_locked_headroom_check_locks_the_billing_profile_first(self):
 		from central.billing.catalog import subscriptions
@@ -124,10 +126,8 @@ class TestEligibilityComposed(IntegrationTestCase):
 		frappe.db.set_value("Subscription", provisioned["subscription"], "enabled", 1)
 
 		tier = get_trust_tier(TEAM)
-		self.assertEqual((tier["spending_limit"], tier["running_monthly"]), (5000, 3400))
-		self.assertEqual(
-			subscriptions.remaining_headroom(TEAM), tier["spending_limit"] - tier["running_monthly"]
-		)
+		self.assertEqual((tier.spending_limit, tier.running_monthly), (5000, 3400))
+		self.assertEqual(subscriptions.remaining_headroom(TEAM), tier.spending_limit - tier.running_monthly)
 
 	def test_a_refusal_names_the_server_the_limit_and_what_runs(self):
 		from central.billing.catalog import subscriptions
@@ -177,13 +177,13 @@ class TestEligibilityComposed(IntegrationTestCase):
 
 		out = subscriptions.provision_composed_subscription(TEAM, CLUSTER, GENERAL, "General")
 		got = get_composed_config(out["resource_id"], team=TEAM)
-		self.assertTrue(got["composed"])
-		self.assertEqual(got["subscription"], out["subscription"])
-		self.assertEqual((got["vcpus"], got["memory_gb"], got["disk_gb"]), (2, 8, 40))
+		self.assertTrue(got.composed)
+		self.assertEqual(got.subscription, out["subscription"])
+		self.assertEqual((got.vcpus, got.memory_gb, got.disk_gb), (2, 8, 40))
 		# Resize headroom excludes this config's own spend, so it has the full cap back.
 		self.assertEqual(
-			got["available"],
-			frappe.utils.flt(get_eligible_plans(cluster=CLUSTER, team=TEAM)["max_spend"]),
+			got.available,
+			frappe.utils.flt(get_eligible_plans(cluster=CLUSTER, team=TEAM).max_spend),
 		)
 
 	def test_get_composed_config_preset_returns_vm_shape_for_resize(self):
@@ -197,10 +197,10 @@ class TestEligibilityComposed(IntegrationTestCase):
 			"Virtual Machine", sub.server_id, {"vcpus": 2, "memory_megabytes": 4096, "disk_gigabytes": 25}
 		)
 		got = get_composed_config(sub.server_id, team=TEAM)
-		self.assertTrue(got["resizable"])
-		self.assertFalse(got["composed"])  # sliding it will make it composed
-		self.assertIsNone(got["sub_category"])  # designer defaults to the first profile
-		self.assertEqual((got["vcpus"], got["memory_gb"], got["disk_gb"]), (2, 4, 25))
+		self.assertTrue(got.resizable)
+		self.assertFalse(got.composed)  # sliding it will make it composed
+		self.assertIsNone(got.sub_category)  # designer defaults to the first profile
+		self.assertEqual((got.vcpus, got.memory_gb, got.disk_gb), (2, 4, 25))
 
 	def test_begin_resize_onto_preset_bundle(self):
 		from unittest.mock import patch

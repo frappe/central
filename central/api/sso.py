@@ -4,15 +4,17 @@ import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
 
+from central.api.models.integrations import LinkResponse
+
 
 @frappe.whitelist(methods=["GET"])
-def get_bench_link(server: str, team: str | None = None) -> dict:
+def get_bench_link(server: str, team: str | None = None) -> LinkResponse:
 	"""A one-click link into the bench of `server` (a VM resource_id), as ``{gateway}/?sid=<jwt>``."""
 	doc = frappe.get_doc("Virtual Machine", server)
 	if team and team != doc.team:
 		frappe.throw(_("That server isn't in this team."), frappe.PermissionError)
 
-	return {"url": doc.get_bench_login_url(frappe.session.user)}
+	return LinkResponse(url=doc.get_bench_login_url(frappe.session.user))
 
 
 # nosemgrep: guest-whitelisted-method -- a guest only gets the dashboard link, which signs them in first.

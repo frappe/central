@@ -12,4 +12,4 @@ from central.billing.catalog.plans import get_public_price_list
 @rate_limit(limit=3000, seconds=60, methods="GET")
 def get_price_list() -> PublicPriceList:
 	"""The list prices of the paid server plans and of a public IPv4, for the public pricing page."""
-	return get_public_price_list()
+	return PublicPriceList.model_validate(get_public_price_list())

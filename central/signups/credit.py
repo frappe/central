@@ -1,6 +1,7 @@
 import frappe
 from frappe import _
 
+from central.api.models.teams import GrantCreditResponse
 from central.billing import settings
 from central.billing.payments.provisioning import grant_welcome_credits, has_owner_received_welcome_credits
 from central.billing.revenue.credits import get_balance, grant_promotional_credits
@@ -37,7 +38,7 @@ def is_welcome_credit_due(team: str) -> bool:
 
 
 @frappe.whitelist(methods=["POST"])
-def grant_credit(team: str, amount: float, validity_days: int, note: str) -> dict:
+def grant_credit(team: str, amount: float, validity_days: int, note: str) -> GrantCreditResponse:
 	"""Operator action: grant promotional credit, such as a beta credit, to `team` now.
 
 	It counts as the owner's welcome credit, so the team gets no welcome credit later."""
@@ -50,7 +51,9 @@ def grant_credit(team: str, amount: float, validity_days: int, note: str) -> dic
 		frappe.throw(_("Team {0} has no billing currency yet.").format(team))
 
 	expires_on = frappe.utils.add_days(frappe.utils.nowdate(), validity_days)
-	return grant_promotional_credits(team, amount, currency, note=note, expires_on=expires_on)
+	return GrantCreditResponse(
+		**grant_promotional_credits(team, amount, currency, note=note, expires_on=expires_on)
+	)
 
 
 def get_purchase_state(team: str) -> dict:

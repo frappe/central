@@ -6,6 +6,7 @@ import typing
 from contextlib import contextmanager
 
 import frappe
+import pydantic
 
 
 def ensure_region(region: str) -> str:
@@ -88,7 +89,12 @@ def set_helpdesk_caller(test, user: str) -> None:
 
 def assert_matches_model(test, value: dict, model) -> None:
 	"""`value` has the keys of `model`, a response TypedDict, and its yes/no fields are booleans.
-	Frappe does not check return hints, so this keeps a model from drifting from its endpoint."""
+	Frappe does not check return hints, so this keeps a model from drifting from its endpoint.
+	A pydantic model already checks itself when the endpoint builds it, so its value is only re-validated."""
+	if isinstance(model, type) and issubclass(model, pydantic.BaseModel):
+		model.model_validate(value.model_dump() if isinstance(value, pydantic.BaseModel) else value)
+		return
+
 	hints = typing.get_type_hints(model)
 	test.assertLessEqual(set(model.__required_keys__), set(value), model.__name__)
 	test.assertLessEqual(set(value), set(hints), model.__name__)
