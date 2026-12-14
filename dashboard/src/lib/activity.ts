@@ -120,6 +120,11 @@ export function getSummaryDetails(event: ActivityEvent): ActivityDetail[] {
 	)
 }
 
+/** True when an event has an error or a detail to show when it opens. */
+export function hasEventDetails(event: ActivityEvent): boolean {
+	return Boolean(event.error) || getSummaryDetails(event).length > 0
+}
+
 /** Every item an event records, in order. */
 export function getEventItems(event: ActivityEvent): SummaryPart[] {
 	return getSummaryDetails(event).map(getDetailSummary)
