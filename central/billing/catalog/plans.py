@@ -124,12 +124,6 @@ def get_public_price_list() -> dict:
 	}
 
 
-def clear_public_price_list() -> None:
-	"""Drop the cached price list when a plan or a rate changes."""
-	# After commit, so a read that runs in between cannot cache the old prices for another day.
-	frappe.db.after_commit.add(get_public_price_list.clear_cache)
-
-
 def _public_plan(plan, includes: list, rates: list) -> dict:
 	quantities = composition_quantities(includes)
 	return {

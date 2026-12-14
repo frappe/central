@@ -81,14 +81,11 @@ class TestPublicPriceList(IntegrationTestCase):
 		self.assertNotIn("Trial Test Plan", plans)
 		self.assertNotIn("Retired Test Plan", plans)
 
-	def test_a_rate_change_clears_the_cached_list_after_commit(self):
+	def test_a_rate_change_clears_the_cached_list(self):
 		make_plan("bundle-test-cached", title="Cached Test Plan")
-		get_public_price_list()
-
-		set_catalog_rate("Plan", "bundle-test-cached", "USD", 99)
 		self.assertEqual(self._rates("Cached Test Plan")["USD"], 40)
 
-		frappe.db.after_commit.run()
+		set_catalog_rate("Plan", "bundle-test-cached", "USD", 99)
 		self.assertEqual(self._rates("Cached Test Plan")["USD"], 99)
 
 	def _rates(self, title: str) -> dict:

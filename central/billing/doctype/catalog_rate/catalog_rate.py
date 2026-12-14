@@ -14,7 +14,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from central.billing.catalog.plans import clear_public_price_list
+from central.billing.catalog.plans import get_public_price_list
 
 # `priced_doctype` is a Dynamic Link to DocType and otherwise unconstrained, so
 # validation pins it to the two things we price: a whole Plan (ADR 0008) and a
@@ -40,10 +40,10 @@ class CatalogRate(Document):
 			self.cluster = None
 
 	def on_update(self):
-		clear_public_price_list()
+		get_public_price_list.clear_cache()
 
 	def on_trash(self):
-		clear_public_price_list()
+		get_public_price_list.clear_cache()
 
 
 def on_doctype_update() -> None:
