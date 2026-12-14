@@ -50,6 +50,7 @@ class CentralMetrics:
 			self.add_emails,
 			self.add_webhooks,
 			self.add_jobs,
+			self.add_servers,
 		):
 			add()
 		return self.samples
@@ -273,6 +274,23 @@ class CentralMetrics:
 		"""Webhook deliveries of the last day by webhook and status. Failed ones retry, Exhausted ones gave up.
 		The creation filter keeps the read on its index."""
 		add_webhook_requests(self, self.now)
+
+	def add_servers(self) -> None:
+		"""The Central sites on each server. The Beacon Sites SLO counts only these servers, so a server where a
+		team runs its own sites does not count."""
+		sites = Counter(frappe.get_all("Site", filters={"server": ("is", "set")}, pluck="server"))
+		machines = frappe.get_all(
+			"Virtual Machine",
+			filters={"name": ("in", list(sites)), "status": "Running", "atlas_vm_id": ("is", "set")},
+			fields=["name", "atlas_vm_id", "region"],
+		)
+		for machine in machines:
+			self.add(
+				"central_server_sites",
+				sites[machine.name],
+				machine=machine.atlas_vm_id,
+				region=machine.region,
+			)
 
 	def add_jobs(self) -> None:
 		"""Queue backlogs, background jobs that failed in the last hour, scheduler runs by status, and how late
