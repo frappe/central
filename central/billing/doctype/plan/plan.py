@@ -6,6 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from central.billing.catalog.composition import COMPUTE, composition_quantities
+from central.billing.catalog.plans import get_public_price_list
 from central.billing.catalog.pricing import get_catalog_rates, resolve_rate
 from central.utils.units import vcpus_to_millicores
 
@@ -44,6 +45,12 @@ class Plan(Document):
 		self._validate_includes_against_category()
 		self._validate_unique_metered_resource()
 		self.validate_cpu_burst()
+
+	def on_update(self):
+		get_public_price_list.clear_cache()
+
+	def on_trash(self):
+		get_public_price_list.clear_cache()
 
 	def _validate_has_includes(self):
 		"""A Plan must declare what it bills: at least one `Plan Includes` row (#85).
