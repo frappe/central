@@ -40,6 +40,20 @@ The **Team ID**, such as `TEAM-00012`, shows next to the logo, under the team na
 
 Without a logo, the team shows the first letter of its name.
 
+## Let Compass make changes
+
+Compass, the console assistant, can change servers and snapshots for you. It asks you to approve each change before it runs it.
+
+Changes by Compass are off by default. Only the team Owner can turn them on. Open team settings and click **Let Compass make changes**.
+
+Turn the switch off at any time. Compass then stops making changes for every member of the team.
+
+When the switch is on, Compass can start, stop, restart, or rename a server. It can also take a snapshot or keep a snapshot.
+
+Compass cannot create or delete a server, change billing, or change SSH keys. Do those tasks in the console.
+
+Before each change, Compass shows an approval card. The card names the action, the server and the team. Compass makes the change only after you click Approve.
+
 ## Switch teams
 
 You can belong to more than one team. Each team has its own servers, members, and billing.

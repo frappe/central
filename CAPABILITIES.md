@@ -23,9 +23,9 @@ The distinction matters:
 - **The vocabulary** is the set of capability strings below. Central enforces it, and stored grants, fixtures, and the dashboard depend on it. It is small and changes rarely.
 - **Roles** (system roles and team-defined custom roles) are named subsets of that vocabulary. A custom role recombines existing capabilities. It never mints a new capability string. Teams can create as many custom roles as they like without an effect on this contract.
 
-## The 25 capabilities
+## The 26 capabilities
 
-### `central` plane (16)
+### `central` plane (17)
 
 | Capability | Meaning |
 | --- | --- |
@@ -34,6 +34,7 @@ The distinction matters:
 | `billing:view` | View billing data. |
 | `billing:manage` | Manage billing settings and payment operations. |
 | `team:edit` | Edit team metadata. |
+| `team:compass-actions` | Turn on or off changes made by Compass, the console assistant. |
 | `team:manage_members` | Invite, suspend, and change team members. |
 | `team:delete` | Archive a team. |
 | `service:view` | View managed service configuration. |
@@ -91,6 +92,7 @@ System roles are seeded from `fixtures/team_role.json` and are identical across 
 | Capability | Owner | Admin | Developer | Viewer | Billing |
 | --- | :-: | :-: | :-: | :-: | :-: |
 | `team:edit` | ✓ | ✓ | | | |
+| `team:compass-actions` | ✓ | | | | |
 | `team:manage_members` | ✓ | ✓ | | | |
 | `team:delete` | ✓ | | | | |
 | `billing:view` | ✓ | ✓ | | | ✓ |
@@ -116,7 +118,7 @@ System roles are seeded from `fixtures/team_role.json` and are identical across 
 | `app:view` | ✓ | ✓ | ✓ | ✓ | |
 | `trial:download` | ✓ | ✓ | | | |
 
-Totals: Owner 25, Admin 24, Developer 18, Viewer 6, Billing 9.
+Totals: Owner 26, Admin 24, Developer 18, Viewer 6, Billing 9.
 
 The ladder reads top to bottom: **Viewer** (look), **Billing** (look and pay), **Developer** (operate servers), **Admin** (Developer and run the team), **Owner** (Admin and delete the team). A team has exactly one Owner, transferable through Transfer Ownership. For a different mix, such as server operations without billing, create a custom role.
 

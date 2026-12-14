@@ -61,6 +61,40 @@ def require_staff_to_share() -> None:
 		frappe.throw(_("Only Frappe Cloud staff can share a chat."), frappe.PermissionError)
 
 
+# An Auto session lets the model approve its own changes, so an assistant chat always asks.
+@frappe.whitelist(methods=["POST"])
+def create_session(
+	agent: str | None = None,
+	model: str | None = None,
+	title: str | None = None,
+	approval_mode: str | None = None,
+) -> dict:
+	"""Flow's create_session, from hooks.py, in Ask mode for the console assistant."""
+	if is_assistant_agent(agent):
+		approval_mode = "Ask"
+
+	return flow_api.create_session(agent, model, title, approval_mode)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_approval_mode(session: str, mode: str) -> dict[str, str]:
+	"""Flow's set_approval_mode, from hooks.py: a console assistant chat stays in Ask mode."""
+	if mode != "Ask" and is_assistant_session(session):
+		frappe.throw(_("Compass always asks before it makes a change."), frappe.PermissionError)
+
+	return flow_api.set_approval_mode(session, mode)
+
+
+def is_assistant_agent(agent: str | None) -> bool:
+	"""Whether a new chat would use the console assistant; an unnamed agent is frappe/Flow."""
+	return agent == ASSISTANT_FLOW_AGENT
+
+
+def is_assistant_session(session: str) -> bool:
+	"""Whether an existing chat belongs to the console assistant."""
+	return is_assistant_agent(frappe.db.get_value("Flow Session", session, "agent"))
+
+
 def setup_customer_access() -> None:
 	"""after_migrate, after Flow syncs its agents. Rules, in order:
 	1. A customer gets Flow User's permissions on CUSTOMER_FLOW_DOCTYPES, without Flow User's Desk access.

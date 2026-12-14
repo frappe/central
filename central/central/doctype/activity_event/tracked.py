@@ -107,6 +107,7 @@ TRACKED: dict[str, Tracked] = {
 			"team_logo": N_("Logo"),
 			"owner_user": N_("Owner"),
 			"members": N_("Access"),
+			"compass_actions": N_("Changes by Compass"),
 		},
 		field_events={
 			"team_name": EventKind("renamed", "team", "team:edit"),
