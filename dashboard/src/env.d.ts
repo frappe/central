@@ -28,6 +28,8 @@ interface Window {
 	lang?: string
 	/** Changes when a translation changes, so the cached catalog URL changes. See lib/translate.ts. */
 	translations_version?: string
+	/** Inlined translation catalog when Frappe lacks `get_boot_translations`. See lib/translate.ts. */
+	translations?: Record<string, string>
 	/** Upload limit in bytes, from System Settings. */
 	max_file_size?: number
 	/** Help menu links from Central Settings. Null when an operator left one empty. */

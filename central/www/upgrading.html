@@ -214,6 +214,7 @@
 			data-query="{{ query | e }}"
 			data-preview="{{ 1 if preview else 0 }}"
 			data-translations-version="{{ translations_version | e }}"
+			data-translations="{{ (translations or '') | e }}"
 		>
 			<div class="card enter">
 				<div class="map" id="map" hidden>

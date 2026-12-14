@@ -1,9 +1,9 @@
 from urllib.parse import urlencode
 
 import frappe
-from frappe.translate import get_translation_version
 
 from central.infrastructure.doctype.site.plan_change import PlanChange
+from central.utils.translations import get_inline_translations, get_translations_version
 
 no_cache = 1
 
@@ -14,7 +14,9 @@ def get_context(context):
 	context.no_cache = 1
 	context.build_version = frappe.utils.get_build_version()
 	context.lang = frappe.local.lang
-	context.translations_version = get_translation_version()
+	context.translations_version = get_translations_version()
+	translations = get_inline_translations()
+	context.translations = frappe.as_json(translations) if translations is not None else ""
 	context.preview = bool(
 		(frappe.conf.developer_mode or frappe.conf.allow_tests) and frappe.form_dict.preview
 	)
