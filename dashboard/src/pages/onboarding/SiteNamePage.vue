@@ -11,7 +11,7 @@ import ConnectorSitePicker from '@/components/onboarding/ConnectorSitePicker.vue
 import OpenTrialCard from '@/components/onboarding/OpenTrialCard.vue'
 import { useOpenTrial } from '@/composables/useOpenTrial'
 import { useProduct } from '@/composables/useProduct'
-import { useSession } from '@/composables/useSession'
+import { sessionReady, useSession } from '@/composables/useSession'
 import { useTrialOnboarding } from '@/composables/useTrialOnboarding'
 import {
 	frappeErrorMessage,
@@ -65,7 +65,21 @@ const error = ref('')
 
 let debounce: ReturnType<typeof setTimeout> | undefined
 
+// The picker comes first and leaves the team alone; only a person with nothing to pick
+// goes on to a trial, which may pick or create a team it can start a site in.
 onMounted(async () => {
+	await sessionReady
+	if (returnTo) isCheckingTrial.value = false
+	else await startTrial()
+})
+
+async function startTrialInstead() {
+	hasNoConnectorSite.value = true
+	isCheckingTrial.value = true
+	await startTrial()
+}
+
+async function startTrial() {
 	try {
 		await prepareTeam()
 	} catch (exception) {
@@ -77,14 +91,6 @@ onMounted(async () => {
 		return
 	}
 	void loadDomain()
-	// The picker comes first; only a person with nothing to pick goes on to a trial.
-	if (returnTo) isCheckingTrial.value = false
-	else await checkTrial()
-})
-
-async function startTrialInstead() {
-	hasNoConnectorSite.value = true
-	isCheckingTrial.value = true
 	await checkTrial()
 }
 
