@@ -2,6 +2,7 @@
 title: Team settings
 description: Change the team name and logo, switch between teams, create a team, or archive a team.
 sidebar_position: 3
+console: /settings/team
 ---
 
 Change the team name and logo, switch between teams, create a team, or archive a team. Team settings are on the **Team** tab of the settings dialog.

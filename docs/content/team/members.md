@@ -2,6 +2,7 @@
 title: Members and invitations
 description: Invite people to your team, change what they can do, and remove them when they leave.
 sidebar_position: 1
+console: /team/members
 ---
 
 Invite people to your team, change what they can do, and remove them when they leave. Go to **Team** in the sidebar to see every member and every pending invitation.

@@ -190,6 +190,7 @@ sidebar_position: 1
 - `title` is the page title and the sidebar label. Do not repeat it as an H1 in the body.
 - `description` is one sentence about the page.
 - `sidebar_position` sets the order in the group. An `overview.md` has `0`.
+- `console` is the console path of the page's task, after `/dashboard`, such as `/servers/:server/snapshots`. Compass, the console assistant, links to it in its answers. Use `:server` for a server ID. Leave it out when no console page matches.
 - To add a group, add its folder to `.wiki.yml`.
 
 ### Visuals

@@ -2,6 +2,7 @@
 title: Server activity
 description: See who changed a server, its sites, its access, and its snapshots, and when.
 sidebar_position: 10
+console: /servers/:server/activity
 ---
 
 The **Activity** tab of a server lists each change to the server, its sites, and its snapshots, with the person who made it.

@@ -1,6 +1,8 @@
 import importlib
 import json
 import pkgutil
+import re
+from pathlib import Path
 from unittest.mock import patch
 
 import frappe
@@ -127,6 +129,33 @@ class TestAssistant(IntegrationTestCase):
 			text = self.read("Registry", {"team": self.team})
 		self.assertEqual(json.loads(text), {"ok": True})
 		self.assertEqual(frappe.db.get_value("Team", self.team, "team_name"), before)
+
+	def test_the_docs_give_the_page_and_where_to_open_it(self):
+		ctx = ToolContext(session_id="test", agent=CONSOLE_AGENT, user=self.viewer)
+		page = tools.read_docs(topic="help me add wireguard to my server", ctx=ctx)
+		self.assertEqual(page["docs"], "https://docs.frappe.io/cloud/new/servers/wireguard")
+		self.assertEqual(
+			page["links"],
+			"[Read the guide](https://docs.frappe.io/cloud/new/servers/wireguard)"
+			" · [Open in console](/dashboard/settings/wireguard)",
+		)
+		self.assertIn("Add device", page["text"])
+		self.assertNotIn("console:", page["text"])
+		self.assertIn("error", tools.read_docs(topic="zzqx", ctx=ctx))
+
+	def test_every_console_link_is_a_console_route(self):
+		router = Path(frappe.get_app_source_path("central"), "dashboard/src/router/index.ts").read_text()
+		routes = []
+		for path in re.findall(r"path: '([^']*)'", router):
+			pattern = re.sub(r"/:\w+\(([^)]*)\)\?", r"(?:/(\1))?", path.lstrip("/"))
+			pattern = re.sub(r"/:\w+\?", r"(?:/[^/]+)?", pattern)
+			routes.append(re.compile(re.sub(r":\w+", r"[^/]+", pattern)))
+
+		for page in tools.get_doc_pages().values():
+			if console := page["console"]:
+				path = console.removeprefix(tools.CONSOLE_PATH).lstrip("/").replace(":server", "vm-1")
+				with self.subTest(console=console):
+					self.assertTrue(any(route.fullmatch(path) for route in routes))
 
 	def test_a_customer_gets_the_console_agent_and_not_staff_agents(self):
 		model = frappe.get_doc(

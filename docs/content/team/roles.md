@@ -2,6 +2,7 @@
 title: Roles and permissions
 description: A role is a named set of permissions that you give to a team member.
 sidebar_position: 2
+console: /team/members
 ---
 
 A role is a named set of permissions that you give to a team member. Every team has 5 system roles. You can also create custom roles for your team.
