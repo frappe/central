@@ -170,6 +170,16 @@
   "resource": "service"
  },
  {
+  "capability": "team:compass-actions",
+  "description": "Turn on or off changes made by Compass, the console assistant.",
+  "docstatus": 0,
+  "doctype": "Capability",
+  "modified": "2026-12-14 12:00:00.000000",
+  "name": "team:compass-actions",
+  "plane": "central",
+  "resource": "team"
+ },
+ {
   "capability": "team:delete",
   "description": "Archive the team",
   "docstatus": 0,

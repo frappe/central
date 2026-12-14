@@ -53,10 +53,10 @@ class TestCentralIAM(IntegrationTestCase):
 		return team
 
 	def test_fixtures_create_capability_catalog_and_system_roles(self):
-		# 22 capabilities across two live planes: central (13) + atlas (9). v5 merges
+		# 23 capabilities across two live planes: central (14) + atlas (9). v5 merges
 		# server:open into server:view. The bench plane remains deferred.
-		self.assertEqual(frappe.db.count("Capability"), 22)
-		self.assertEqual(frappe.db.count("Capability", {"plane": "central"}), 13)
+		self.assertEqual(frappe.db.count("Capability"), 23)
+		self.assertEqual(frappe.db.count("Capability", {"plane": "central"}), 14)
 		self.assertEqual(frappe.db.count("Capability", {"plane": "atlas"}), 9)
 		self.assertEqual(frappe.db.count("Capability", {"plane": "bench"}), 0)
 		# The retired roles are gone; the five-rung ladder is all that remains.

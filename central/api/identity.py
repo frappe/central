@@ -81,6 +81,7 @@ def my_teams(view_as: str | None = None) -> list[TeamSummary]:
 			team.name,
 			team.team_name,
 			team.team_logo,
+			team.compass_actions,
 			team.owner_user,
 			owner.email.as_("owner_email"),
 			team.creation,
@@ -115,6 +116,7 @@ def my_teams(view_as: str | None = None) -> list[TeamSummary]:
 				"members": 0,
 				"created": r.creation,
 				"status": r.status,
+				"compass_actions": bool(r.compass_actions),
 			},
 		)
 		if _role_rank(r.role) < _role_rank(entry["role"]):
@@ -164,6 +166,7 @@ def _get_impersonated_team(name: str, is_read_only: bool) -> dict[str, Any]:
 		"members": 0,
 		"created": team.creation,
 		"status": team.status,
+		"compass_actions": bool(team.compass_actions),
 		"is_impersonated": True,
 		"is_read_only": is_read_only,
 	}

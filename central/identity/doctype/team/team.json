@@ -13,6 +13,7 @@
   "column_break_header",
   "tenant_id",
   "status",
+  "compass_actions",
   "is_staging_trial",
   "members",
   "onboarding_section",
@@ -73,6 +74,13 @@
    "label": "Status",
    "options": "Active\nSuspended\nArchived",
    "reqd": 1
+  },
+  {
+   "default": "0",
+   "description": "Compass, the console assistant, can make changes for team members after each person approves them. Off by default.",
+   "fieldname": "compass_actions",
+   "fieldtype": "Check",
+   "label": "Let Compass make changes"
   },
   {
    "default": "0",
@@ -323,7 +331,7 @@
    "link_fieldname": "team"
   }
  ],
- "modified": "2026-12-11 19:00:00.000000",
+ "modified": "2026-12-14 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Identity",
  "name": "Team",

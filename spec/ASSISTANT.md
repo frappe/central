@@ -2,11 +2,11 @@
 
 ## Purpose
 
-The console assistant answers a customer's questions about their teams, servers, images, snapshots, firewall rules, SSH keys and activity, and how to do a task in the console. It reads data and the user guide, and changes nothing.
+The console assistant answers a customer's questions about their teams, servers, images, snapshots, firewall rules, SSH keys and activity, and how to do a task in the console. It reads data and the user guide. It makes 6 changes, each after the user approves it and only when the team owner allows it.
 
 ## Design
 
-The assistant is a [Frappe Flow](https://github.com/frappe/frappe/tree/develop/frappe/flow) agent. Flow owns the chat panel, the model calls, the chat history and the flow server. Central owns the agent, its tools and who may open it. The code is in `central/assistant/`: `agents.py` declares the agent, `tools.py` holds the reads, and `access.py` the Flow overrides and permissions.
+The assistant is a [Frappe Flow](https://github.com/frappe/frappe/tree/develop/frappe/flow) agent. Flow owns the chat panel, the model calls, the chat history and the flow server. Central owns the agent, its tools and who may open it. The code is in `central/assistant/`: `agents.py` declares the agent, `tools.py` holds the reads, `actions.py` the changes, and `access.py` the Flow overrides and permissions.
 
 ```text
 /dashboard header "Compass" button (data-flow-toggle)
@@ -15,29 +15,91 @@ The assistant is a [Frappe Flow](https://github.com/frappe/frappe/tree/develop/f
 Flow chat panel ---> flow server ---> Flow Model
                         |  tool calls run as the signed-in customer
                         v
-"central/Compass": list_reads, read, read_docs
-                        |                       |
-                        v                       v
-OPERATIONS: the @public_api     docs/content: the user
-functions that allow GET        guide pages and their
-and not POST                    `console` frontmatter
+"central/Compass": list_reads, read, read_docs, list_actions, act
+                        |                       |              |
+                        v                       v              v
+OPERATIONS: the @public_api     docs/content: the user      ACTIONS: the fixed
+functions that allow GET        guide pages and their       write allowlist,
+and not POST                    `console` frontmatter       after approval
 ```
 
 A how-to answer comes from the user guide only. `read_docs` takes a topic and returns the page that matches it best: its text, public URL, console place, a Markdown `links` line for the end of the answer, and 3 other pages. A word of the topic in the page name, title or description counts 3, and in the text it counts 1. The `console` frontmatter field of a page is the console path for the task, such as `/settings/wireguard`. The answer links to both. `:server` in a path stands for a server ID.
 
+## Actions
+
+The agent changes data only through `act`, and only for a team whose owner turned on "Let Compass make changes". The switch is off by default.
+
+The model only names an operation and its arguments. Central resolves the target record, writes the Approve card, checks the request again, and calls the endpoint as the user.
+
+```text
+user: "restart e2e-server"
+   |
+   v
+list_actions: the actions for the team, only while the switch is on
+   |
+   v
+act(operation, arguments)  --->  Approve card, written by describe_action
+   |                             from the database: action, resource title,
+   |                             team, effect. Model text is not used.
+   v  the user clicks Approve
+checks, in order:
+   1. the operation is in ACTION_FUNCTIONS
+   2. the Flow Session is in Ask mode
+   3. the target record is found as the user
+   4. the target team has the switch on, read now
+   5. the user is under 20 actions this hour
+   6. the arguments are clean, as for a read
+   |
+   v
+the @public_api endpoint, as the user, through its own capability check
+   |
+   v
+Resource Action or Version row -> Activity Event, actor = user, via Compass
+```
+
+`ACTIONS` has 6 operations. Each one is low-risk and reversible. A test pins the list, so adding an action is a reviewed change.
+
+| Operation | Effect |
+|---|---|
+| `servers.start_server` | The server starts and bills while it runs. |
+| `servers.stop_server` | The server stops, and its sites are offline until it starts again. |
+| `servers.restart_server` | The server restarts and is unreachable for about a minute. |
+| `servers.rename_server` | The server gets the new name everywhere in the console. |
+| `snapshots.take_snapshot` | A paid snapshot of the server is taken. It bills per GB-month. |
+| `snapshots.keep_snapshot` | The daily snapshot is kept past its usual deletion time. |
+
+These operations are never actions. A customer does them in the console.
+
+| Operations | Reason |
+|---|---|
+| `servers.terminate_server`, `snapshots.delete_snapshots`, `firewall_rulesets.delete_firewall_ruleset` | They delete data. |
+| `servers.create_server` | It creates cost. |
+| `servers.set_server_public_ip`, `servers.set_server_ipv4_internet`, `servers.update_server_firewall`, `firewall_rulesets.save_firewall_ruleset` | They open a server to the internet. |
+| `ssh_keys.create_team_ssh_key`, `ssh_keys.rotate_team_ssh_key`, `ssh_keys.delete_team_ssh_key`, `servers.set_server_ssh_keys` | They touch credentials. |
+| `servers.set_termination_protection` | It removes protection from deletion. |
+
+The rest of the write API is not an action today.
+
+A server action is queued as a Resource Action. The job that moves the action on writes the Activity Event, and the queued row carries a note that Compass made it. The feed shows one event per change with the user as actor, marked "via Compass".
+
 ## Security rules
 
-1. The model only names an operation. The name is looked up in `OPERATIONS`. No model string reaches `frappe.get_attr`, `getattr`, `eval` or a shell.
+1. The model only names an operation. The name is looked up in `OPERATIONS` or `ACTIONS`. No model string reaches `frappe.get_attr`, `getattr`, `eval` or a shell.
 2. An operation is a `@public_api` function that allows GET and not POST. A function that changes data is never an operation.
 3. A read runs as the signed-in customer through the endpoint's own guard. A read for a team the customer is not in fails as text.
 4. Arguments are named parameters of the function, with scalar values of at most 200 characters.
 5. Flow commits a tool's writes. A read undoes its own writes with a savepoint.
 6. A result is cut to 8000 characters. A failed read returns one short sentence.
 7. `read_docs` reads only the pages under `docs/content`. The topic only ranks them, and it never becomes a path.
-8. The agent has only its 3 tools. It has no web search, no web fetch and no code execution.
+8. The agent has only its 5 tools. It has no web search, no web fetch and no code execution.
 9. A customer sees and changes only their own chats. Only staff can share a chat or search the users of the site. Central overrides Flow's `find_users`, `share_session` and `set_general_access` for this, because a chat holds team data.
 10. A user sends at most 60 messages an hour. Central overrides Flow's `run` with a rate limit, because each message spends tokens on the operator's model account.
 11. `test_flow_endpoints_are_the_reviewed_ones` lists every Flow endpoint. A Flow upgrade that adds an endpoint fails it until someone checks what a customer can do with the new endpoint.
+12. Compass changes nothing unless the team owner turned on "Let Compass make changes". It is off by default, and only a member with `team:compass-actions` (Owner) turns it on.
+13. An action is one of `ACTIONS`, a pinned allowlist. Delete, create, cost, public-network and credential actions are never actions. One resource per call, and at most 20 actions an hour for each user.
+14. Every action waits for the user's Approve in the chat. A Compass chat is always in Ask mode, and `act` refuses in any other mode.
+15. The Approve card is written by Central from the database, not by the model.
+16. An action runs as the user through the console's own endpoint and capability check. It appears in the team's activity feed with the user as actor, marked via Compass.
 
 ## Access
 
