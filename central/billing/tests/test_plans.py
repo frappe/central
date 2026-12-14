@@ -3,8 +3,8 @@
 
 import frappe
 
-from central.billing.catalog.plans import get_plan_pricing
-from central.billing.catalog.pricing import set_catalog_rates
+from central.billing.catalog.plans import get_plan_pricing, get_public_price_list
+from central.billing.catalog.pricing import set_catalog_rate, set_catalog_rates
 from central.billing.tests.utils import DEFAULT_INCLUDES, make_plan
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 
@@ -41,6 +41,56 @@ class TestGetPlanPricing(IntegrationTestCase):
 		# composition rows carry quantity/unit but no price/rate
 		self.assertNotIn("rate", includes[0])
 		self.assertNotIn("price_per_unit", includes[0])
+
+
+class TestPublicPriceList(IntegrationTestCase):
+	def setUp(self):
+		# The list is cached in Redis, which outlives the rolled back test data.
+		get_public_price_list.clear_cache()
+
+	def tearDown(self):
+		get_public_price_list.clear_cache()
+
+	def test_lists_active_paid_plans_at_global_rates(self):
+		make_plan(
+			"bundle-test-public",
+			title="Public Test Plan",
+			rates=[
+				{"cluster": "", "currency": "USD", "rate": 40},
+				{"cluster": "", "currency": "INR", "rate": 3200},
+				{"cluster": "ap-south-1", "currency": "INR", "rate": 3500},
+			],
+		)
+		make_plan("bundle-test-trial", title="Trial Test Plan")
+		frappe.db.set_value("Plan", "bundle-test-trial", "available_on_trial", 1)
+		make_plan("bundle-test-retired", title="Retired Test Plan", is_active=0)
+
+		plans = {plan["title"]: plan for plan in get_public_price_list()["plans"]}
+
+		self.assertEqual(
+			plans["Public Test Plan"],
+			{
+				"name": "bundle-test-public",
+				"title": "Public Test Plan",
+				"category": "VM Plans",
+				"vcpus": 2.0,
+				"memory_gigabytes": 4.0,
+				"disk_gigabytes": 80.0,
+				"rates": {"USD": 40, "INR": 3200},
+			},
+		)
+		self.assertNotIn("Trial Test Plan", plans)
+		self.assertNotIn("Retired Test Plan", plans)
+
+	def test_a_rate_change_clears_the_cached_list(self):
+		make_plan("bundle-test-cached", title="Cached Test Plan")
+		self.assertEqual(self._rates("Cached Test Plan")["USD"], 40)
+
+		set_catalog_rate("Plan", "bundle-test-cached", "USD", 99)
+		self.assertEqual(self._rates("Cached Test Plan")["USD"], 99)
+
+	def _rates(self, title: str) -> dict:
+		return next(plan["rates"] for plan in get_public_price_list()["plans"] if plan["title"] == title)
 
 
 class TestPlanIdentity(IntegrationTestCase):
