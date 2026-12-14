@@ -621,8 +621,22 @@ class TestSiteRoutes(SiteOnAMachine):
 
 		self.assertEqual(
 			connector_sites(self.team.name),
-			[{"name": site.name, "title": self.server.title, "url": site.primary_url, "region": "Paris"}],
+			[
+				{
+					"name": site.name,
+					"title": self.server.title,
+					"url": site.primary_url,
+					"region": "Paris",
+					"claimed": False,
+				}
+			],
 		)
+
+	def test_a_connector_sees_which_sites_were_claimed(self):
+		site = self.site()
+		site.db_set("claimed_at", frappe.utils.now_datetime())
+
+		self.assertTrue(connector_sites(self.team.name)[0]["claimed"])
 
 	def test_a_connector_does_not_list_a_terminated_site(self):
 		self.server.db_set("status", "Terminated")
