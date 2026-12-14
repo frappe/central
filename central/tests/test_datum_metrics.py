@@ -77,6 +77,25 @@ class TestCentralMetrics(IntegrationTestCase):
 			[(labels["resource"], labels["error"]) for labels in failed], [("acme.frappe.cloud", "Failed")]
 		)
 
+	def test_each_server_with_central_sites_reports_its_site_count(self) -> None:
+		with patch(
+			"central.integrations.metrics.frappe.get_all",
+			side_effect=[
+				["server-a", "server-a", "server-b"],
+				[
+					frappe._dict(name="server-a", atlas_vm_id="vm-1-0001", region="bom"),
+					frappe._dict(name="server-b", atlas_vm_id="vm-2-0001", region="bom"),
+				],
+			],
+		):
+			metrics = CentralMetrics()
+			metrics.add_servers()
+
+		self.assertEqual(
+			{sample["labels"]["machine"]: sample["value"] for sample in metrics.samples},
+			{"vm-1-0001": 2.0, "vm-2-0001": 1.0},
+		)
+
 	def test_succeeded_actions_count_in_every_bucket_they_fit(self) -> None:
 		finished = frappe.utils.now_datetime()
 		rows = [
