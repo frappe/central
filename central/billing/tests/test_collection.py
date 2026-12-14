@@ -3,7 +3,7 @@
 """Settlement fallback: primary -> backup payment methods (issue #28)."""
 
 import json
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from unittest.mock import MagicMock, patch
 
 import frappe
@@ -223,6 +223,36 @@ class TestMethodOrdering(FallbackTestBase):
 		payments.reorder_payment_methods(TEAM, json.dumps([self.backup, self.primary]))
 		self.assertEqual(frappe.db.get_value("Payment Method", self.backup, "priority"), 0)
 		self.assertEqual(frappe.db.get_value("Payment Method", self.primary, "priority"), 1)
+
+	def test_a_filter_in_place_of_a_name_leaves_other_teams_alone(self):
+		other_team = ensure_team("team-fallback-other")
+		self.addCleanup(frappe.db.delete, "Payment Method", {"team": other_team})
+		others = (
+			frappe.get_doc(
+				{
+					"doctype": "Payment Method",
+					"team": other_team,
+					"gateway": GATEWAY,
+					"method_type": "Card",
+					"status": "Active",
+					"display_label": "Visa ····0009",
+					"gateway_method_id": "pm_other_team",
+					"gateway_customer_id": "cus_2",
+					"priority": 1,
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+		# The caller's own card is the newest row, so a filter's first match passes the team check.
+		self._card("Visa ····0003", "pm_newest", priority=2)
+		ordered = json.dumps([{"name": ["is", "set"]}])
+
+		with suppress(frappe.ValidationError):
+			payments.reorder_payment_methods(TEAM, ordered)
+
+		self.assertEqual(frappe.db.get_value("Payment Method", others, "priority"), 1)
+		self.assertRaises(frappe.ValidationError, payments.reorder_payment_methods, TEAM, ordered)
 
 	def test_delete_redensifies(self):
 		payments.delete_payment_method(self.primary)

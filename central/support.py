@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import re
+from urllib.parse import urlencode
 
 import frappe
 from frappe import _
@@ -10,9 +11,9 @@ from rq import Retry
 
 from central.iam import (
 	can,
-	can_allow_site_access,
 	get_active_team_member_users,
 	get_user_team_names_with_capability,
+	is_support_access_approver,
 	user_has_operator_bypass,
 )
 from central.infrastructure.doctype.site.site import Site
@@ -142,6 +143,12 @@ def get_ticket_owner_filter(team: str) -> str | None:
 	return get_user_email()
 
 
+def get_customer_title(team: str) -> str:
+	"""How a Helpdesk link names the team's customer, such as `Acme (TEAM-00012)`.
+	The customer stays named by the team id, so filters and search keep working."""
+	return "{0} ({1})".format(frappe.db.get_value("Team", team, "team_name"), team)
+
+
 def get_customer_contacts(team: str) -> list[dict]:
 	"""The Active members of `team` as Helpdesk customer contacts, one per user.
 	A member who manages the team is a Helpdesk Customer Manager."""
@@ -170,7 +177,7 @@ def sync_helpdesk_customer(team: str) -> None:
 	client = HelpdeskClient.from_settings()
 	for _attempt in range(SYNC_ATTEMPTS):
 		started = now_datetime()
-		client.sync_customer(team, get_customer_contacts(team))
+		client.sync_customer(team, get_customer_title(team), get_customer_contacts(team))
 		modified = frappe.db.get_value("Team", team, "modified")
 		if not modified or modified <= started:
 			return
@@ -179,7 +186,7 @@ def sync_helpdesk_customer(team: str) -> None:
 def ensure_helpdesk_customer(team: str) -> None:
 	"""Create the team's customer when it is missing, so an opened ticket can name it.
 	The contacts stay with the queued sync, which a member change already starts."""
-	HelpdeskClient.from_settings().ensure_customer(team)
+	HelpdeskClient.from_settings().ensure_customer(team, get_customer_title(team))
 
 
 def enqueue_helpdesk_customer_sync(team: str) -> None:
@@ -257,6 +264,22 @@ def get_site(team: str, site: str) -> dict:
 	return rows[0]
 
 
+def resolve_ticket_targets(
+	team: str, server: str | None, site: str | None
+) -> tuple[dict | None, dict | None]:
+	"""The team's server and optional site for a console ticket, deriving the server from the site."""
+	server_row = get_server(team, server) if server else None
+	site_row = get_site(team, site) if site else None
+	if not site_row:
+		return server_row, None
+	if not server_row:
+		return get_server(team, site_row["server"]), site_row
+	if server_row["name"] != site_row["server"]:
+		frappe.throw(_("The site is not on the selected server."))
+
+	return server_row, site_row
+
+
 def get_portal_resources(email: str) -> dict:
 	"""The servers and sites that the enabled account with `email` may raise a ticket about, as Helpdesk options.
 	Only teams where the account holds `support:view` count, and the lists run under its grants, so a member
@@ -271,7 +294,7 @@ def get_portal_resources(email: str) -> dict:
 		dict(frappe.db.get_values("Team", {"name": ["in", teams]}, ["name", "team_name"])) if teams else {}
 	)
 	servers = get_portal_servers(user, team_titles)
-	sites = get_portal_sites(user, servers, team_titles)
+	sites = get_portal_sites(user, servers, team_titles) + get_portal_server_sites(user, servers)
 
 	return {"has_account": True, "servers": servers, "sites": sites}
 
@@ -302,6 +325,7 @@ def get_portal_servers(user: str, team_titles: dict[str, str]) -> list[dict]:
 			"team": row.team,
 			"team_title": team_titles[row.team],
 			"plan": plan_titles.get(row.plan),
+			"can_allow_access": is_support_access_approver(user, row.team, row.name),
 		}
 		for row in rows
 	]
@@ -332,10 +356,50 @@ def get_portal_sites(user: str, servers: list[dict], team_titles: dict[str, str]
 			"server": row.server,
 			"plan": plans[row.server],
 			"console_url": console_url(f"/servers/{row.server}", row.team),
-			"can_allow_access": can_allow_site_access(user, row.team, row.server),
+			"can_allow_access": is_support_access_approver(user, row.team, row.server),
 		}
 		for row in rows
 	]
+
+
+def get_portal_server_sites(user: str, servers: list[dict]) -> list[dict]:
+	"""The sites a customer made inside `servers` that `user` may view. Central keeps only their active route,
+	not a Site, so they give no Administrator login. `can_allow_access` covers the site's server."""
+	servers_by_name = {server["value"]: server for server in servers}
+	if not servers_by_name:
+		return []
+
+	routes = frappe.get_list(
+		"Site Domain",
+		filters={
+			"server": ["in", list(servers_by_name)],
+			"route_type": "Site",
+			"site": ["is", "not set"],
+			"status": "Active",
+		},
+		fields=["domain", "server"],
+		order_by="domain asc",
+		limit_page_length=0,
+		user=user,
+	)
+
+	sites = []
+	for route in routes:
+		server = servers_by_name[route.server]
+		sites.append(
+			{
+				"label": f"{route.domain} ({server['team_title']})",
+				"value": route.domain,
+				"team": server["team"],
+				"team_title": server["team_title"],
+				"server": route.server,
+				"plan": server["plan"],
+				"console_url": console_url(f"/servers/{route.server}", server["team"]),
+				"can_allow_access": is_support_access_approver(user, server["team"], route.server),
+			}
+		)
+
+	return sites
 
 
 def build_subject(category: str, issue_type: str, subject: str) -> str:
@@ -384,6 +448,13 @@ def central_links(team: str, server: dict | None, site: dict | None) -> str:
 		links.append(f'<a href="{base}/app/site/{html.escape(site["name"], quote=True)}">Site</a>')
 
 	return f"Open in Central: {' · '.join(links)}<br>"
+
+
+def add_console_note(ticket: str, team: str) -> None:
+	"""Background job: an agent note on a new ticket with the console link that names the ticket,
+	so a support session opened from it records the ticket in its reason."""
+	link = console_url("/servers?" + urlencode({"view_as": team, "ticket": ticket}))
+	HelpdeskClient.from_settings().add_ticket_comment(ticket, f"Open in the console: {link}")
 
 
 def describe_server(server: dict | None) -> list[tuple[str, str]]:

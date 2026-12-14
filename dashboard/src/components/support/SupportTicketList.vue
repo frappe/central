@@ -4,7 +4,8 @@ import { computed, ref } from 'vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import SupportSearchInput from '@/components/support/SupportSearchInput.vue'
 import type { SupportTicket } from '@/composables/useSupport'
-import { timeAgo } from '@/lib/datetime'
+import { useSupportAccess } from '@/composables/useSupportAccess'
+import { formatDateTime, timeAgo } from '@/lib/datetime'
 import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 
@@ -18,6 +19,11 @@ const props = defineProps<Props>()
 const emit = defineEmits<{ retry: []; create: [] }>()
 
 const filter = ref('')
+const supportAccess = useSupportAccess()
+const accessUntil = (ticket: string) =>
+	supportAccess.rows.value.find(
+		(access) => access.ticket === ticket && access.status === 'Accepted',
+	)?.access_allowed_till
 const tickets = computed(() => props.tickets ?? [])
 const rows = computed(() => {
 	const query = filter.value.trim().toLowerCase()
@@ -43,10 +49,7 @@ const ticketsLoadErrorTitle = __("Tickets couldn't load")
 			/>
 		</div>
 
-		<ScrollArea
-			class="-mx-2 min-h-0 flex-1"
-			viewport-class="overscroll-contain"
-		>
+		<ScrollArea class="min-h-0 flex-1" viewport-class="overscroll-contain">
 			<div v-if="loading && !tickets" class="space-y-2 px-2" aria-busy="true">
 				<Skeleton v-for="index in 3" :key="index" class="h-12 rounded-4" />
 			</div>
@@ -99,6 +102,10 @@ const ticketsLoadErrorTitle = __("Tickets couldn't load")
 								#{{ ticket.name }}
 								<template v-if="ticket.creation">
 									· {{ timeAgo(ticket.creation) }}</template
+								>
+								<template v-if="accessUntil(ticket.name)">
+									·
+									{{ __('Support can access this server until {0}', [formatDateTime(accessUntil(ticket.name))]) }}</template
 								>
 								<template v-if="!ticket.url && ticket.raised_by">
 									{{ __('· Raised by {0}', [ticket.raised_by]) }}</template

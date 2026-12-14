@@ -89,13 +89,15 @@
    "fieldname": "legal_name",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Legal Name"
+   "label": "Legal Name",
+   "permlevel": 1
   },
   {
    "fieldname": "email",
    "fieldtype": "Data",
    "label": "Billing Email",
-   "options": "Email"
+   "options": "Email",
+   "permlevel": 1
   },
   {
    "fieldname": "column_break_contact",
@@ -104,7 +106,8 @@
   {
    "fieldname": "phone",
    "fieldtype": "Data",
-   "label": "Phone"
+   "label": "Phone",
+   "permlevel": 1
   },
   {
    "fieldname": "section_break_addr",
@@ -114,17 +117,20 @@
   {
    "fieldname": "address_line1",
    "fieldtype": "Data",
-   "label": "Address Line 1"
+   "label": "Address Line 1",
+   "permlevel": 1
   },
   {
    "fieldname": "address_line2",
    "fieldtype": "Data",
-   "label": "Address Line 2"
+   "label": "Address Line 2",
+   "permlevel": 1
   },
   {
    "fieldname": "city",
    "fieldtype": "Data",
-   "label": "City"
+   "label": "City",
+   "permlevel": 1
   },
   {
    "fieldname": "column_break_addr",
@@ -146,7 +152,8 @@
   {
    "fieldname": "pincode",
    "fieldtype": "Data",
-   "label": "Pincode"
+   "label": "Pincode",
+   "permlevel": 1
   },
   {
    "fieldname": "section_break_tax",
@@ -157,7 +164,8 @@
    "description": "15-char GST identifier (India); validated on save against the selected state.",
    "fieldname": "gstin",
    "fieldtype": "Data",
-   "label": "GSTIN"
+   "label": "GSTIN",
+   "permlevel": 1
   },
   {
    "fieldname": "section_break_internal",
@@ -388,6 +396,16 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Staff Viewer"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
    "write": 1
   }
  ],

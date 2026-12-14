@@ -80,6 +80,8 @@ class TeamSSHKey(Document):
 	@frappe.whitelist(methods=["POST"])
 	def retry_sync(self) -> None:
 		"""Operator action: send this key to its servers again after a failed sync."""
+		# Desk posts the whole document, so check the stored record.
+		self.reload()
 		self.check_permission("write")
 		self.queue_sync()
 

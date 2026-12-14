@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { Alert, Button, ScrollArea, Textarea, useCall } from 'frappe-ui'
+import {
+	Alert,
+	Button,
+	Checkbox,
+	ScrollArea,
+	Textarea,
+	useCall,
+} from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import SupportTargetFields from '@/components/support/SupportTargetFields.vue'
 import SupportTopicFields from '@/components/support/SupportTopicFields.vue'
 import { useMyProfile } from '@/composables/useMyProfile'
+import { useServerMapData } from '@/composables/useServerMapData'
 import { useSession } from '@/composables/useSession'
 import type {
 	SupportCategoryKey,
@@ -37,6 +45,7 @@ interface CreateTicketParams {
 	description: string
 	server?: string
 	site?: string
+	allow_support_access?: boolean
 }
 
 const props = defineProps<Props>()
@@ -61,11 +70,33 @@ const issueType = ref('')
 const serverId = ref('')
 const siteName = ref('')
 const description = ref('')
+const allowSupportAccess = ref(false)
 const formError = ref('')
 const creating = ref(false)
 const selection = ref<{ server: SupportServer | null; site: string }>({
 	server: null,
 	site: '',
+})
+
+const { servers, sites } = useServerMapData()
+// The grant is server-wide, so the server (or the picked site's server) decides it.
+const targetServerId = computed(() => {
+	if (category.value !== 'server' && category.value !== 'site') return ''
+	if (serverId.value) return serverId.value
+	return sites.value.find((site) => site.name === siteName.value)?.server ?? ''
+})
+const canAllowSupportAccess = computed(
+	() =>
+		Boolean(targetServerId.value) &&
+		servers.value.some(
+			(server) =>
+				(server.resource_id === targetServerId.value ||
+					server.name === targetServerId.value) &&
+				Boolean(server.capabilities?.includes('server:console')),
+		),
+)
+watch(canAllowSupportAccess, (canAllow) => {
+	if (!canAllow) allowSupportAccess.value = false
 })
 
 const selectedCategory = computed(
@@ -100,6 +131,7 @@ function resetForm(): void {
 	issueType.value = props.preset?.issue ?? matchingIssue(props.context.Topic)
 	targets.value?.reset()
 	description.value = text
+	allowSupportAccess.value = false
 	formError.value = ''
 }
 
@@ -125,6 +157,7 @@ async function submit(): Promise<void> {
 			description: description.value.trim(),
 			server: serverId.value || undefined,
 			site: siteName.value || undefined,
+			allow_support_access: allowSupportAccess.value,
 		})
 		successToast(__('Support ticket created'))
 		resetForm()
@@ -190,6 +223,23 @@ watch(
 					@selection="selection = $event"
 				/>
 
+				<Checkbox
+					v-if="canAllowSupportAccess"
+					v-model="allowSupportAccess"
+					class="pt-1"
+					:label="__('Allow support to access this server for 7 days')"
+					:description="
+						siteName
+							? __(
+									'Includes sites, Pilot, root terminal, and {0} admin login. You can end access anytime on the server\'s Access tab.',
+									[siteName],
+								)
+							: __(
+									'Includes every site, Pilot, and a root terminal. You can end access anytime on the server\'s Access tab.',
+								)
+					"
+				/>
+
 				<Textarea
 					v-model="description"
 					:rows="4"
@@ -216,7 +266,6 @@ watch(
 			class="flex items-center justify-between gap-2 border-t border-outline-gray-2 pt-3"
 		>
 			<Button
-				class="-ml-2"
 				variant="ghost"
 				:label="__('Cancel')"
 				:disabled="creating"

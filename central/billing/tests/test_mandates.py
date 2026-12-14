@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 import frappe
 
 from central.billing.catalog.entitlements import recompute_trust_tier
+from central.billing.gateways.base import MandateState
 from central.billing.payments import mandates
 from central.billing.tests.test_entitlements import make_ladder
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
@@ -58,6 +59,7 @@ def stub_adapter(signature_ok=True, token="token_live", payment=None):
 	adapter.cancel_mandate.return_value = True
 	adapter.create_customer.return_value = "cust_created"
 	adapter.read_instrument_fingerprint.return_value = "upi:payer@razorpay"
+	adapter.get_token_state.return_value = (MandateState.CHARGEABLE, None)
 	with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 		yield adapter
 

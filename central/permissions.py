@@ -210,18 +210,22 @@ def wireguard_device_has_permission(doc, user: str | None = None, ptype: str | N
 
 def resource_action_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager sees every action.
-	2. A user sees the actions of a team where the user holds server:view team-wide.
-	3. A user sees the actions on each server that a scoped grant names. A creation has
+	2. A Staff Viewer or a Support Operator sees every action.
+	3. A user sees the actions of a team where the user holds server:view team-wide.
+	4. A user sees the actions on each server that a scoped grant names. A creation has
 	   no server yet, so only a team-wide grant sees it."""
-	return _server_scoped_query_conditions("Resource Action", "server", user)
+	return _staff_readable_query_conditions("Resource Action", "server", user)
 
 
 def resource_action_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. Operators can manage action records.
-	2. Customers can read an action with server:view team-wide or on its server.
-	3. Customers cannot create or change action records directly.
+	2. A Staff Viewer or a Support Operator may read every action.
+	3. Customers can read an action with server:view team-wide or on its server.
+	4. Customers cannot create or change action records directly.
 	"""
-	return _server_scoped_has_permission(doc, "server", user, ptype)
+	return is_staff_read(user or frappe.session.user, ptype) or _server_scoped_has_permission(
+		doc, "server", user, ptype
+	)
 
 
 def site_query_conditions(user: str | None = None) -> str:
@@ -244,18 +248,22 @@ def site_has_permission(doc, user: str | None = None, ptype: str | None = None, 
 
 def site_domain_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager sees every route.
-	2. A user sees the routes of each team where the user holds server:view team-wide.
-	3. A user sees the routes of each server that a scoped grant names.
-	4. A user without such a grant sees no route."""
-	return _server_scoped_query_conditions("Site Domain", "server", user)
+	2. A Staff Viewer or a Support Operator sees every route.
+	3. A user sees the routes of each team where the user holds server:view team-wide.
+	4. A user sees the routes of each server that a scoped grant names.
+	5. A user without such a grant sees no route."""
+	return _staff_readable_query_conditions("Site Domain", "server", user)
 
 
 def site_domain_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. A System Manager has every permission.
-	2. A route without a team is denied.
-	3. Read needs server:view team-wide or on the route's server.
-	4. Create, write, and delete are denied, because a route changes the regional proxy."""
-	return _server_scoped_has_permission(doc, "server", user, ptype)
+	2. A Staff Viewer or a Support Operator may read every route.
+	3. A route without a team is denied.
+	4. Read needs server:view team-wide or on the route's server.
+	5. Create, write, and delete are denied, because a route changes the regional proxy."""
+	return is_staff_read(user or frappe.session.user, ptype) or _server_scoped_has_permission(
+		doc, "server", user, ptype
+	)
 
 
 def deploy_app_query_conditions(user: str | None = None) -> str:
@@ -290,19 +298,23 @@ def deploy_request_has_permission(doc, user: str | None = None, ptype: str | Non
 
 def vm_snapshot_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager sees every snapshot.
-	2. A user sees the snapshots of each team where the user holds server:view team-wide.
-	3. A user sees the snapshots of each server that a scoped grant names.
-	4. A user without such a grant sees no snapshot."""
-	return _server_scoped_query_conditions("VM Snapshot", "server", user)
+	2. A Staff Viewer or a Support Operator sees every snapshot.
+	3. A user sees the snapshots of each team where the user holds server:view team-wide.
+	4. A user sees the snapshots of each server that a scoped grant names.
+	5. A user without such a grant sees no snapshot."""
+	return _staff_readable_query_conditions("VM Snapshot", "server", user)
 
 
 def vm_snapshot_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. A System Manager has every permission.
-	2. A snapshot without a team is denied.
-	3. Read needs server:view team-wide or on the snapshot's server.
-	4. Create, write, and delete are denied. Customers change snapshots through the API,
+	2. A Staff Viewer or a Support Operator may read every snapshot.
+	3. A snapshot without a team is denied.
+	4. Read needs server:view team-wide or on the snapshot's server.
+	5. Create, write, and delete are denied. Customers change snapshots through the API,
 	   which checks server:snapshot."""
-	return _server_scoped_has_permission(doc, "server", user, ptype)
+	return is_staff_read(user or frappe.session.user, ptype) or _server_scoped_has_permission(
+		doc, "server", user, ptype
+	)
 
 
 def _user_notification_setting_query_conditions(doctype: str, user: str | None = None) -> str:
@@ -465,25 +477,27 @@ def support_session_has_permission(doc, user: str | None = None, ptype: str | No
 
 def support_access_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager or a Support Operator sees every support access.
-	2. Any other user sees none. Customers answer through the signed email link.
+	2. A member sees the access of each team where they hold `server:view` team-wide.
+	3. A member sees the access of each server that a scoped grant names.
 	"""
 	user = user or frappe.session.user
-	if user_has_operator_bypass(user) or SUPPORT_OPERATOR_ROLE in frappe.get_roles(user):
+	if SUPPORT_OPERATOR_ROLE in frappe.get_roles(user):
 		return ""
 
-	return "1 = 0"
+	return _server_scoped_query_conditions("Support Access", "server", user)
 
 
 def support_access_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. A System Manager has every permission.
 	2. A Support Operator may read every support access.
-	3. Nobody else may read or change one. `SupportAccess` writes them.
+	3. A member may read the access with `server:view` team-wide or on the access's server.
+	4. Nobody else may change one. `SupportAccess` writes them.
 	"""
 	user = user or frappe.session.user
-	if user_has_operator_bypass(user):
+	if ptype not in MUTATING_PERMISSION_TYPES and SUPPORT_OPERATOR_ROLE in frappe.get_roles(user):
 		return True
 
-	return ptype not in MUTATING_PERMISSION_TYPES and SUPPORT_OPERATOR_ROLE in frappe.get_roles(user)
+	return _server_scoped_has_permission(doc, "server", user, ptype)
 
 
 def team_service_query_conditions(user: str | None = None) -> str:
@@ -516,15 +530,19 @@ def team_mail_tenant_has_permission(doc, user: str | None = None, ptype: str | N
 
 def billing_record_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager sees every billing record.
-	2. Everyone else sees none: customers reach billing data only through the billing API,
+	2. A Staff Viewer or a Support Operator sees every record of a DocType it may read.
+	3. Everyone else sees none: customers reach billing data only through the billing API,
 	   which checks billing:view or billing:manage on the record's team."""
-	return _operator_only_query_conditions(user)
+	user = user or frappe.session.user
+	return "" if is_staff_read(user, "read") else _operator_only_query_conditions(user)
 
 
 def billing_record_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. A System Manager has every permission.
-	2. Everyone else has none on the record itself; the billing API serves them."""
-	return user_has_operator_bypass(user or frappe.session.user)
+	2. A Staff Viewer or a Support Operator may read a record of a DocType it may read.
+	3. Everyone else has none on the record itself; the billing API serves them."""
+	user = user or frappe.session.user
+	return user_has_operator_bypass(user) or is_staff_read(user, ptype)
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep -- same surface as frappe.realtime.has_permission  # fmt: skip

@@ -503,6 +503,20 @@ export interface BillingSettings {
 	last_payment_day_with_retries: number
 }
 
+/** One group of the team's invoices in get_billing_standing. Amount and currency are null without `billing:view`. */
+export interface InvoiceGroup {
+	count: number
+	amount: number | null
+	currency: string | null
+	suspends_on: string | null
+}
+
+/** get_billing_standing — the app-wide banner feed: overdue invoices, and invoices held for billing details. */
+export interface BillingStanding {
+	overdue: InvoiceGroup | null
+	held: InvoiceGroup | null
+}
+
 /** get_collection_status — collection mode + the "Action Required" banner feed (ADR 0005). */
 export interface CollectionStatus {
 	mode?: string

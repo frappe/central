@@ -5,12 +5,14 @@ from collections.abc import Callable
 import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
+from frappe.utils import now_datetime
 
 from central import support
-from central.api.models.teams import RelatedHelp, TeamTicket, Ticket, TicketCategory
-from central.identity.doctype.support_access.support_access import Answer, SupportAccess
+from central.api.models.teams import RelatedHelp, TeamSupportAccess, TeamTicket, Ticket, TicketCategory
+from central.iam import is_support_access_approver
+from central.identity.doctype.support_access.support_access import REQUEST_LENGTH, Answer, SupportAccess
 from central.integrations.helpdesk import HelpdeskClient, HelpdeskUnavailable
-from central.utils.guards import require_support_team_member
+from central.utils.guards import require_support_team_member, require_team_member
 
 
 @frappe.whitelist(methods=["POST"])
@@ -24,22 +26,45 @@ def create_ticket(
 	description: str = "",
 	server: str | None = None,
 	site: str | None = None,
+	allow_support_access: bool = False,
 ) -> Ticket:
 	"""Open a support ticket for the caller's team.
 	`category` is a `key` and `issue_type` one of its issue labels from `get_ticket_options`.
-	A `server` or `site` is checked against the team first, then attached as context."""
+	A `server` or `site` is checked against the team first, then attached as context.
+	`allow_support_access` lets support access `server` for 7 days, when the caller may allow it.
+	A `site` is optional and only gives support the one-click Administrator login."""
 	support.validate_ticket(category, issue_type, description)
-	server_row = support.get_server(team, server) if server else None
-	site_row = support.get_site(team, site) if site else None
+	server_row, site_row = support.resolve_ticket_targets(team, server, site)
+	server_name = server_row["name"] if server_row else None
+	site_name = site_row["name"] if site_row else None
+	if allow_support_access:
+		SupportAccess.require_approver(team, server_name, frappe.session.user)
 	support.ensure_helpdesk_customer(team)
 
-	return HelpdeskClient.from_settings().create_ticket(
+	ticket = HelpdeskClient.from_settings().create_ticket(
 		subject=support.build_subject(category, issue_type, subject),
 		description=support.build_description(description, team, category, issue_type, server_row, site_row),
 		raised_by=support.get_user_email(),
 		customer=team,
 		priority=support.resolve_priority(issue_type),
+		server=server_name,
+		site=site_name,
 	)
+	if allow_support_access:
+		try:
+			SupportAccess.allow_from_console(ticket["name"], server_name, site_name, frappe.session.user)
+		except Exception:
+			# Helpdesk already has the ticket, so name it and do not let the customer send it again.
+			frappe.throw(
+				_(
+					"Support got ticket {0}, but access to {1} was not allowed. Support can ask you for it on the ticket."
+				).format(ticket["name"], server_row["title"] or server_name)
+			)
+	frappe.enqueue(
+		"central.support.add_console_note", ticket=ticket["name"], team=team, enqueue_after_commit=True
+	)
+
+	return ticket
 
 
 @frappe.whitelist(methods=["GET"])
@@ -98,17 +123,62 @@ def list_tickets(team: str | None = None) -> list[TeamTicket]:
 	return support.keep_own_ticket_links(tickets)
 
 
+@frappe.whitelist(methods=["GET"])
+@require_team_member
+def list_support_access(team: str | None = None) -> list[TeamSupportAccess]:
+	"""The team's open support requests, then its open access, soonest to end first.
+	Members without `server:view` on the access's server get none."""
+	now = now_datetime()
+	fields = ["name", "site", "server", "ticket", "status", "access_allowed_till", "answered_by"]
+	requests = frappe.get_list(
+		"Support Access",
+		filters={"team": team, "status": "Pending", "creation": (">", now - REQUEST_LENGTH)},
+		fields=fields,
+		order_by="creation asc",
+	)
+	accesses = frappe.get_list(
+		"Support Access",
+		filters={"team": team, "status": "Accepted", "access_allowed_till": (">", now)},
+		fields=fields,
+		order_by="access_allowed_till asc",
+	)
+	user = frappe.session.user
+	return [
+		{
+			"name": row.name,
+			"site": row.site,
+			"server": row.server,
+			"ticket": row.ticket,
+			"status": row.status,
+			"access_allowed_till": str(row.access_allowed_till) if row.access_allowed_till else None,
+			"can_answer": row.answered_by == user or is_support_access_approver(user, team, row.server),
+		}
+		for row in requests + accesses
+	]
+
+
+@frappe.whitelist(methods=["POST"])
+def answer_support_access(name: str, answer: Answer) -> None:
+	"""Allow, decline, or end a Support Access from the console. `SupportAccess.answer` decides who may."""
+	access = frappe.get_doc("Support Access", name, for_update=True)
+	access.check_permission("read")
+	access.answer(frappe.session.user, answer)
+
+
 @frappe.whitelist(methods=["POST"])
 def record_site_access_consent(ticket: str) -> dict:
 	"""Helpdesk calls this when a customer answers Allow Site Access: Yes on a new ticket.
-	Central reads the ticket itself before it gives access, so the caller cannot invent consent."""
-	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(frappe.session.user)
+	Central reads the ticket itself before it gives access, so the caller cannot invent consent.
+	Only Helpdesk may call it: support staff must ask the customer with `request_site_access`."""
+	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(
+		frappe.session.user, allow_support_staff=False
+	)
 	return _access_state(SupportAccess.record_consent(ticket))
 
 
 @frappe.whitelist(methods=["POST"])
 def request_site_access(ticket: str, reason: str, agent: str | None = None) -> dict:
-	"""Ask the customer by email to allow support to sign in to the ticket's site."""
+	"""Ask the customer by email to allow support to access the ticket's server."""
 	frappe.get_cached_doc("Central Settings").require_helpdesk_caller(frappe.session.user)
 	return _access_state(SupportAccess.request(ticket, reason, agent))
 

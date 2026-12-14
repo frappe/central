@@ -6,6 +6,7 @@ import ChoiceCards from '@/components/common/ChoiceCards.vue'
 import ContactSupportLink from '@/components/common/ContactSupportLink.vue'
 import AppInputs from '@/components/servers/AppInputs.vue'
 import AppSelector from '@/components/servers/AppSelector.vue'
+import CheckoutPaymentRow from '@/components/servers/CheckoutPaymentRow.vue'
 import CreateServerButton from '@/components/servers/CreateServerButton.vue'
 import CreationStatusPanel from '@/components/servers/CreationStatusPanel.vue'
 import ImageOfferingSelector from '@/components/servers/ImageOfferingSelector.vue'
@@ -96,6 +97,34 @@ const {
 } = useServerCreation()
 
 const paymentFlow = ref<InstanceType<typeof PaymentMethodFlow> | null>(null)
+const nameField = ref<HTMLElement | null>(null)
+const isPaymentHighlighted = ref(false)
+const hasJustAddedPaymentMethod = ref(false)
+
+function focusName(): void {
+	const input = nameField.value?.querySelector('input')
+	if (!input) return
+	const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+	input.scrollIntoView({
+		block: 'center',
+		behavior: reduceMotion.matches ? 'auto' : 'smooth',
+	})
+	input.focus({ preventScroll: true })
+}
+
+async function create(): Promise<void> {
+	const blocker = await submit()
+	if (blocker === 'name') focusName()
+	if (blocker === 'payment') {
+		isPaymentHighlighted.value = true
+		paymentFlow.value?.start()
+	}
+}
+
+function onPaymentMethodAdded(): void {
+	isPaymentHighlighted.value = false
+	hasJustAddedPaymentMethod.value = true
+}
 
 const { setBreadcrumbs } = useBreadcrumbs()
 setBreadcrumbs([
@@ -151,22 +180,7 @@ watch(
 				</p>
 
 				<div v-else class="space-y-8">
-					<Alert
-						v-if="paymentMethodRequired"
-						title="Add a payment method to create servers"
-						icon="lucide-credit-card"
-						:description="
-							welcomeCredit
-								? `Servers are billed monthly. Add a payment method to get ${welcomeCredit}.`
-								: 'Servers are billed monthly to your payment method.'
-						"
-						:primary-action="{
-							label: 'Add payment method',
-							onClick: () => paymentFlow?.start(),
-						}"
-					/>
-
-					<section class="grid gap-3 md:grid-cols-2">
+					<section ref="nameField" class="grid gap-3 md:grid-cols-2">
 						<TextInput
 							v-focus
 							v-model="name"
@@ -433,6 +447,13 @@ watch(
 				</div>
 				<ServerSummary class="vt-server-summary" v-bind="summary">
 					<div class="space-y-3">
+						<CheckoutPaymentRow
+							v-if="(paymentMethodRequired || hasJustAddedPaymentMethod) && !action"
+							:is-highlighted="isPaymentHighlighted"
+							:has-just-added="hasJustAddedPaymentMethod"
+							:welcome-credit="welcomeCredit"
+							@add="paymentFlow?.start()"
+						/>
 						<Alert
 							v-if="submitError && !action"
 							theme="red"
@@ -450,7 +471,7 @@ watch(
 									:region-label="selectedRegionName"
 									:submitting="submitting && !action"
 									:disabled="!canSubmit"
-									@create="submit"
+									@create="create"
 								/>
 							</Transition>
 							<CreationStatusPanel
@@ -469,6 +490,6 @@ watch(
 				</ServerSummary>
 			</div>
 		</div>
-		<PaymentMethodFlow ref="paymentFlow" />
+		<PaymentMethodFlow ref="paymentFlow" @done="onPaymentMethodAdded" />
 	</div>
 </template>

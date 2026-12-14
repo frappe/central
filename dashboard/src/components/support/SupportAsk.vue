@@ -78,7 +78,7 @@ defineExpose({ focus })
 		</div>
 
 		<ScrollArea
-			class="-mx-2 mt-2 min-h-0 flex-1"
+			class="mt-2 min-h-0 flex-1"
 			viewport-class="overscroll-contain py-2"
 		>
 			<SupportAnswers
@@ -95,7 +95,6 @@ defineExpose({ focus })
 			class="flex items-center justify-between gap-2 border-t border-outline-gray-2 pt-3"
 		>
 			<Button
-				class="-ml-2"
 				variant="ghost"
 				icon-left="lucide-siren"
 				:label="__('Report an outage')"

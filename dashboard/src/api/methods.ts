@@ -29,6 +29,8 @@ export const API = {
 
 	listTeamMembers: 'central.api.teams.list_team_members',
 	listTeamRoles: 'central.api.teams.list_team_roles',
+	listTeamInvitations: 'central.api.teams.list_team_invitations',
+	listCapabilities: 'central.api.teams.list_capabilities',
 	createTeam: 'central.api.teams.create_team',
 	setOnboardingStep: 'central.api.teams.set_onboarding_step',
 	renameTeam: 'central.api.teams.rename_team',
@@ -47,6 +49,7 @@ export const API = {
 	teamArchiveChecks: 'central.api.teams.get_team_archive_checks',
 	leaveTeam: 'central.api.teams.leave_team',
 	endSupportSession: 'central.api.teams.end_support_session',
+	impersonateTeamOwner: 'central.api.teams.impersonate_team_owner',
 	inviteTeamMember: 'central.api.teams.invite_team_member',
 	setTeamMemberRoles: 'central.api.teams.set_team_member_roles',
 	setTeamMemberStatus: 'central.api.teams.set_team_member_status',
@@ -206,6 +209,8 @@ export const API = {
 	getTicketOptions: 'central.api.support.get_ticket_options',
 	findRelated: 'central.api.support.find_related',
 	listSupportTickets: 'central.api.support.list_tickets',
+	listSupportAccess: 'central.api.support.list_support_access',
+	answerSupportAccess: 'central.api.support.answer_support_access',
 
 	eligiblePlans: 'central.billing.api.dashboard.catalog.get_eligible_plans',
 	composedConfig: 'central.billing.api.dashboard.catalog.get_composed_config',
@@ -238,6 +243,7 @@ export const API = {
 	billingGeo: 'central.billing.api.dashboard.get_billing_geo',
 	billingSettings: 'central.billing.api.dashboard.get_billing_settings',
 	collectionStatus: 'central.billing.api.dashboard.get_collection_status',
+	billingStanding: 'central.billing.api.dashboard.get_billing_standing',
 	notifications: 'central.notification.api.list_notifications',
 	notificationBadge: 'central.notification.api.notification_badge',
 	notificationPreferences: 'central.notification.api.get_user_preferences',

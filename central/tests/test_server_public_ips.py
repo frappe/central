@@ -81,6 +81,19 @@ class TestPublicIPActions(PublicIPTestCase):
 
 		self.client.attach_public_ip.assert_not_called()
 
+	def test_a_team_behind_on_payment_attaches_no_ipv4_but_may_detach_it(self):
+		frappe.set_user(self.developer)
+		with patch("central.billing.payments.settlement.is_behind_on_payment", return_value=True):
+			with self.assertRaises(frappe.ValidationError) as caught:
+				set_server_public_ip(self.team, self.server, version=4, is_attached=1)
+			self.assertEqual(caught.exception.envelope["code"], "PAYMENT_OVERDUE")
+
+			self.client.get_vm.return_value = {"network": {}}
+			set_server_public_ip(self.team, self.server, version=4, is_attached=0)
+
+		self.client.attach_public_ip.assert_not_called()
+		self.client.detach_public_ip.assert_called_once_with("vm-public-ip", 4)
+
 	def test_a_viewer_cannot_attach_an_address(self):
 		frappe.set_user(self.viewer)
 		with self.assertRaises(frappe.PermissionError):

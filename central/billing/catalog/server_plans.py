@@ -258,13 +258,12 @@ def _group_by_sub_category(rows: list[dict]) -> dict[str, list]:
 
 
 def _current_run_rate(team: str, exclude: str | None = None) -> float:
-	"""The team's committed monthly run-rate: the summed open-segment locked rate of
-	its subscriptions, off the Subscription Change ledger (ADR 0010). Counts presets and
-	composed configs alike; a team bills in one currency, so the rates are comparable.
-	`exclude` drops one subscription — used by resize to free the server's own spend."""
-	from central.billing.catalog.subscriptions import team_run_rate
+	"""The part of the team's monthly run rate that uses its spending limit, off the
+	Subscription Change ledger (ADR 0010, ADR 0031). `exclude` drops one subscription:
+	resize uses it to free the server's own spend."""
+	from central.billing.catalog.subscriptions import spending_limit_run_rate
 
-	return team_run_rate(team, exclude=exclude)
+	return spending_limit_run_rate(team, exclude=exclude)
 
 
 def _get_image_offering(offering: str | None, server: str | None):

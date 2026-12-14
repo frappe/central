@@ -601,7 +601,7 @@ class TestResizeComposed(IntegrationTestCase):
 			result = subscriptions.begin_resize(sub, includes=BIG, sub_category="General")
 
 		def record_target(_server, shape, _plan):
-			frappe.db.set_value("Virtual Machine", server, shape)
+			frappe.db.set_value("Virtual Machine", server, {**shape, "status": "Running"})
 			_server.reload()
 
 		self.resize_server.side_effect = record_target
@@ -629,7 +629,11 @@ class TestResizeComposed(IntegrationTestCase):
 			result = subscriptions.begin_resize(sub, includes=BIG, sub_category="General")
 		action = frappe.get_doc("Resource Action", result["action"])
 		action.db_set("status", "Dispatching")
-		frappe.db.set_value("Virtual Machine", server, action.get_resize_configuration().shape.model_dump())
+		frappe.db.set_value(
+			"Virtual Machine",
+			server,
+			{**action.get_resize_configuration().shape.model_dump(), "status": "Running"},
+		)
 
 		with patch("central.integrations.servers.observe_server") as observe:
 			_process_locked(action.name)

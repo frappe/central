@@ -30,6 +30,7 @@ orchestration.
 import hashlib
 
 import frappe
+from frappe.utils import get_user_by_email
 
 from central.billing.catalog import subscriptions
 from central.billing.demo._factory import (
@@ -214,7 +215,8 @@ def _ensure_billing_admin() -> None:
 	even on a site whose setup wizard was completed by someone else."""
 	from frappe.utils.password import update_password
 
-	if not frappe.db.exists("User", DEMO_ADMIN):
+	name = get_user_by_email(DEMO_ADMIN)
+	if not name:
 		user = frappe.get_doc(
 			{
 				"doctype": "User",
@@ -227,11 +229,11 @@ def _ensure_billing_admin() -> None:
 		user.append_roles("System Manager")
 		user.insert(ignore_permissions=True)
 	else:
-		user = frappe.get_doc("User", DEMO_ADMIN)
+		user = frappe.get_doc("User", name)
 		if "System Manager" not in {r.role for r in user.roles}:
 			user.append_roles("System Manager")
 			user.save(ignore_permissions=True)
-	update_password(DEMO_ADMIN, DEMO_ADMIN_PASSWORD)
+	update_password(user.name, DEMO_ADMIN_PASSWORD)
 
 
 def seed() -> dict:
@@ -421,7 +423,8 @@ def _sum(doctype: str, filters: dict, field: str = "amount") -> float:
 def _team_summary(slug: str, tier: str, currency: str, state: str) -> dict:
 	"""One team's scenario roll-up. Keyed by the readable demo slug and labelled with
 	its scenario `state`, so the demo data is legible without decoding TEAM-000N ids."""
-	team = frappe.db.get_value("Team", {"owner_user": f"owner-{slug}@example.com"}, "name")
+	owner = get_user_by_email(f"owner-{slug}@example.com")
+	team = owner and frappe.db.get_value("Team", {"owner_user": owner}, "name")
 	if not team:
 		return {"team": slug, "state": state, "seeded": False}
 

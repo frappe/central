@@ -7,15 +7,29 @@ from frappe.model.document import Document
 
 from central.billing.payments import decline
 
+# The signup funnel steps a method's status move sends.
+FUNNEL_EVENTS = {"Active": "payment_method_added", "Failed": "payment_method_failed"}
+
 
 class PaymentMethod(Document):
 	def validate(self):
 		self._reject_duplicate_card()
 
+	def after_insert(self):
+		self.capture_funnel_event("payment_setup_started")
+
 	def on_update(self):
 		from central.billing.payments import method_replacement
 
 		method_replacement.queue_replacement(self)
+		if self.has_value_changed("status") and self.status in FUNNEL_EVENTS:
+			failure = {"failure_code": self.failure_code} if self.status == "Failed" else {}
+			self.capture_funnel_event(FUNNEL_EVENTS[self.status], **failure)
+
+	def capture_funnel_event(self, event: str, **properties) -> None:
+		from central.signups.funnel import capture_team_event
+
+		capture_team_event(event, self.team, gateway=self.gateway, method_type=self.method_type, **properties)
 
 	def _reject_duplicate_card(self):
 		"""A team can't register the same card twice. Using one card as both the

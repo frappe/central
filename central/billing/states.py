@@ -196,6 +196,18 @@ USAGE_MONTH_CORRECTION = StateMachine(
 	},
 )
 
+PAYMENT_DISPUTE = StateMachine(
+	"Payment Dispute",
+	"status",
+	{
+		# The bank decides; a gateway may also close a dispute that was withdrawn.
+		"Open": {"Won", "Lost", "Closed"},
+		"Won": set(),  # terminal
+		"Lost": set(),  # terminal
+		"Closed": set(),  # terminal
+	},
+)
+
 _MACHINES = {
 	m.doctype: m
 	for m in (
@@ -203,6 +215,7 @@ _MACHINES = {
 		PAYMENT_ATTEMPT,
 		SUBSCRIPTION_STANDING,
 		REFUND,
+		PAYMENT_DISPUTE,
 		PAYMENT_METHOD,
 		WEBHOOK_EVENT,
 		TOP_UP_ORDER,

@@ -30,6 +30,7 @@
   "documentation_url",
   "skip_automatic_snapshot",
   "is_termination_protected",
+  "allow_in_app_billing",
   "access_tab",
   "network_section",
   "ipv6_address",
@@ -220,6 +221,14 @@
    "fieldname": "is_termination_protected",
    "fieldtype": "Check",
    "label": "Termination Protection",
+   "read_only": 1
+  },
+  {
+   "default": "1",
+   "description": "System Managers on this server's sites can change billing from in-app Cloud Settings. Turn this off when someone else, such as a partner, pays for this server.",
+   "fieldname": "allow_in_app_billing",
+   "fieldtype": "Check",
+   "label": "In-App Cloud Billing",
    "read_only": 1
   },
   {
@@ -432,7 +441,7 @@
    "link_fieldname": "server"
   }
  ],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-12 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Virtual Machine",

@@ -69,10 +69,17 @@
   "column_break_sign_in",
   "sign_in_codes_per_email",
   "new_accounts_per_ip_per_hour",
+  "disposable_emails_section",
+  "blocked_email_domains",
+  "column_break_disposable_emails",
+  "blocked_mail_servers",
   "trials_tab",
   "trial_clock_section",
   "trial_days",
   "trial_deletion_days",
+  "trial_backup_retention_days",
+  "pause_trial_backups",
+  "trial_deleted_page_days",
   "column_break_trial_clock",
   "trial_notice_days",
   "trial_limits_section",
@@ -81,8 +88,6 @@
   "trial_idle_shutdown_minutes",
   "trial_deep_sleep_after_idle_minutes",
   "trial_coma_after_idle_minutes",
-  "trial_baseline_cpu_millicores",
-  "trial_cpu_window_minutes",
   "affiliates_section",
   "affiliate_cookie_days",
   "github_tab",
@@ -487,6 +492,30 @@
    "non_negative": 1
   },
   {
+   "collapsible": 1,
+   "depends_on": "block_disposable_emails",
+   "fieldname": "disposable_emails_section",
+   "fieldtype": "Section Break",
+   "label": "Disposable Emails"
+  },
+  {
+   "description": "Refuse a new account from these domains and their subdomains, on top of the disposable list. One domain per line, such as jobkeeping.com.",
+   "fieldname": "blocked_email_domains",
+   "fieldtype": "Small Text",
+   "label": "Blocked Email Domains"
+  },
+  {
+   "fieldname": "column_break_disposable_emails",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "wabblywabble.com\nwallywatts.com\nerinn.biz\nmailna.in\ngenerator.email",
+   "description": "Refuse a new account from any domain whose mail servers are these hosts or under them. This catches new temporary domains that share a provider's servers. One host per line.",
+   "fieldname": "blocked_mail_servers",
+   "fieldtype": "Small Text",
+   "label": "Blocked Mail Servers"
+  },
+  {
    "fieldname": "trials_tab",
    "fieldtype": "Tab Break",
    "label": "Trials"
@@ -511,6 +540,27 @@
    "fieldname": "trial_deletion_days",
    "fieldtype": "Int",
    "label": "Trial Deletion Days",
+   "non_negative": 1
+  },
+  {
+   "description": "Days Central keeps the backup of a trial whose server it terminated. 0 uses 90.",
+   "fieldname": "trial_backup_retention_days",
+   "fieldtype": "Int",
+   "label": "Trial Backup Retention Days",
+   "non_negative": 1
+  },
+  {
+   "default": "0",
+   "description": "Stop keeping the backup of a trial that closes. Turn it off again, and the next daily run keeps the backup of every closed trial that has none. Keep Backup Now on the Site still works.",
+   "fieldname": "pause_trial_backups",
+   "fieldtype": "Check",
+   "label": "Pause Trial Backups"
+  },
+  {
+   "description": "Days the address of a deleted trial shows the deleted page and stays reserved. Then the name is free. 0 uses 7.",
+   "fieldname": "trial_deleted_page_days",
+   "fieldtype": "Int",
+   "label": "Trial Deleted Page Days",
    "non_negative": 1
   },
   {
@@ -567,23 +617,6 @@
    "fieldname": "trial_coma_after_idle_minutes",
    "fieldtype": "Int",
    "label": "Trial Coma After Idle (Minutes)",
-   "non_negative": 1
-  },
-  {
-   "default": "250",
-   "description": "CPU a new trial server can always use. It can burst to its full CPU for a short time. 0 gives the full CPU at all times.",
-   "fieldname": "trial_baseline_cpu_millicores",
-   "fieldtype": "Int",
-   "label": "Trial Baseline CPU (Millicores)",
-   "non_negative": 1
-  },
-  {
-   "default": "15",
-   "depends_on": "trial_baseline_cpu_millicores",
-   "description": "Minutes over which the region averages the CPU use of a trial server against its baseline.",
-   "fieldname": "trial_cpu_window_minutes",
-   "fieldtype": "Int",
-   "label": "Trial CPU Window (Minutes)",
    "non_negative": 1
   },
   {
@@ -671,7 +704,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-12 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

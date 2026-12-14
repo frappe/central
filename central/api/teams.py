@@ -10,9 +10,11 @@ from central.api.models.teams import (
 	AcceptInvitationResponse,
 	ArchiveChecks,
 	ArchiveTeamResponse,
+	CapabilityInfo,
 	CustomRole,
 	DeclineInvitationResponse,
 	DeleteCustomRoleResponse,
+	InvitationRow,
 	LeaveTeamResponse,
 	RemoveTeamMemberResponse,
 	ResendInvitationResponse,
@@ -27,7 +29,7 @@ from central.api.models.teams import (
 	TeamRole,
 	TransferTeamOwnershipResponse,
 )
-from central.iam import can, expand_capabilities, get_all_capabilities
+from central.iam import check_can_grant, expand_capabilities, get_all_capabilities
 from central.identity.doctype.support_session.support_session import SupportSession
 from central.identity.doctype.team.archive import get_archive_checks, get_credit_balances
 from central.identity.doctype.team.team import Team
@@ -112,6 +114,42 @@ def list_team_roles(team: str) -> list[TeamRole]:
 			entry["capabilities"].append(row.capability)
 
 	return list(roles.values())
+
+
+@frappe.whitelist(methods=["GET"])
+@require_capability(
+	"team:manage_members",
+	_lt("You can't see this team's invitations. Ask a team admin to review your access."),
+)
+def list_team_invitations(team: str) -> list[InvitationRow]:
+	"""The team's invitations, newest first. The join token stays on the server."""
+	return frappe.get_list(
+		"Team Invitation",
+		filters={"team": team},
+		fields=[
+			"name",
+			"email",
+			"role",
+			"resource_type",
+			"resource_name",
+			"status",
+			"invited_by",
+			"expires_on",
+			"accepted_by",
+			"accepted_at",
+			"creation",
+		],
+		order_by="creation desc",
+		limit=1000,
+	)
+
+
+@frappe.whitelist(methods=["GET"])
+def list_capabilities() -> list[CapabilityInfo]:
+	"""Every capability, for the role builder."""
+	return frappe.get_list(
+		"Capability", fields=["name", "plane", "resource", "description"], order_by="name asc"
+	)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -303,14 +341,7 @@ def create_custom_role(team: str, role_name: str, capabilities: list | str) -> C
 	# cluster:view), so the saved role is usable and matches what enforcement grants.
 	granted = [c for c in expand_capabilities(picked) if c in valid]
 	# A role cannot carry more than its creator holds, or it would hand out what they lack.
-	missing = [c for c in granted if not can(frappe.session.user, team, c)]
-	if missing:
-		frappe.throw(
-			_(
-				"You can't grant {0}, because you don't hold it. Ask a team admin to review your access."
-			).format(", ".join(missing)),
-			frappe.PermissionError,
-		)
+	check_can_grant(frappe.session.user, team, granted)
 
 	rows = [{"capability": c} for c in granted]
 	# Authorized by the decorator; Team Role grants create only to System Manager, so bypass doc perms.

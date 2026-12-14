@@ -15,6 +15,7 @@ the seed/teardown surface can never be reached off a test bench.
 
 import frappe
 from frappe import _
+from frappe.utils import get_user_by_email
 from frappe.utils.password import update_password
 
 from central.billing.tests.utils import complete_billing_profile, make_user
@@ -66,7 +67,8 @@ def seed(scenario: str = "profile_pending", currency: str = "INR") -> dict:
 	"""
 	_enter_test_mode()
 
-	member = make_user(f"e2e-{frappe.generate_hash(8)}@example.com")
+	email = f"e2e-{frappe.generate_hash(8)}@example.com"
+	member = make_user(email)
 	update_password(member, E2E_PASSWORD)
 	seeded_team = frappe.get_doc({"doctype": "Team", "team_name": "E2E Team", "owner_user": member}).insert()
 	seeded_team.skip_onboarding()
@@ -80,7 +82,8 @@ def seed(scenario: str = "profile_pending", currency: str = "INR") -> dict:
 	frappe.db.commit()
 	return {
 		"team": team,
-		"email": member,
+		"user": member,
+		"email": email,
 		"password": E2E_PASSWORD,
 		"currency": currency,
 		"scenario": scenario,
@@ -133,7 +136,7 @@ def teardown(team: str | None = None, email: str | None = None) -> dict:
 		_safe(frappe.delete_doc, "Team", team, force=True, ignore_permissions=True)
 		_delete_user(owner)
 
-	_delete_user(email)
+	_delete_user(get_user_by_email(email))
 	frappe.db.commit()
 	return {"ok": True}
 
@@ -605,10 +608,11 @@ def _safe(fn, *args, **kwargs) -> None:
 		frappe.db.rollback(save_point=sp)
 
 
-def _is_seeded_user(email: str | None) -> bool:
+def _is_seeded_user(user: str | None) -> bool:
+	email = user and frappe.db.get_value("User", user, "email")
 	return bool(email) and email.startswith("e2e-") and email.endswith("@example.com")
 
 
-def _delete_user(email: str | None) -> None:
-	if _is_seeded_user(email) and frappe.db.exists("User", email):
-		_safe(frappe.delete_doc, "User", email, force=True, ignore_permissions=True)
+def _delete_user(user: str | None) -> None:
+	if _is_seeded_user(user):
+		_safe(frappe.delete_doc, "User", user, force=True, ignore_permissions=True)

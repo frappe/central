@@ -158,7 +158,7 @@ With **Hide Plan Specs** on, `get_plan_options` and `get_billing_summary` return
 
 ## Signup funnel
 
-Central sends one Pulse event at each signup step with `frappe.utils.telemetry.capture`. A trial event goes through `central.signups.funnel.capture_trial_event`. It names the customer's Team, so events of one team can be joined, and it is queued only after the step commits, so a step that rolls back sends nothing. Each event goes to a Redis queue and is sent to Pulse later, so it adds no network call to the step. Events are sent only when Central has a Pulse key and telemetry is on. Pulse stores the user as a salted hash, so use Central records, not Pulse, to look up one customer.
+Central sends one Pulse event at each signup step with `frappe.utils.telemetry.capture`. A trial event goes through `central.signups.funnel.capture_trial_event`. It names the customer's Team, so events of one team can be joined, and it is queued only after the step commits, so a step that rolls back sends nothing. Each event goes to a Redis queue and is sent to Pulse later, so it adds no network call to the step. Events are sent only when Central has a Pulse key and telemetry is on. Every event names the user by email, not by user ID, because `signup_code_sent` happens before the account exists. Pulse stores the user as a salted hash, so use Central records, not Pulse, to look up one customer.
 
 | Event | Sent when | Properties |
 |---|---|---|

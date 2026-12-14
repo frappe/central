@@ -87,6 +87,8 @@ class WireGuardDevice(Document):
 	@frappe.whitelist(methods=["POST"])
 	def remove_device(self) -> bool:
 		"""Operator action: take a lost device off its gateway or retry one stuck in Removing."""
+		# Desk posts the whole document, so check and remove the stored device.
+		self.reload()
 		self.check_permission("delete")
 		return self.remove()
 

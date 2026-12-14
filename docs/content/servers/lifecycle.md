@@ -61,6 +61,21 @@ Termination protection stops anyone from terminating the server by mistake.
 
 To turn it off, click the lock button again. If the region does not confirm the change, the console shows **Termination protection wasn't changed** and the setting stays as it was.
 
+## Change the kernel
+
+A server boots the Linux kernel that you select. A change restarts the server.
+
+1. Open the server. Click **Settings**. Under **Kernel**, click **Change**.
+2. Select a kernel. The dialog shows the steps to install its kernel modules.
+3. Run the steps on the server, then select **I installed the kernel modules on the server**.
+4. Click **Change and restart**. The button stays disabled until you select the checkbox.
+
+::: warning
+Installing the kernel modules is required, not optional. Without them, the firewall on the server (`ufw`) does not start, and ports that it blocks can be reached from the internet. Docker, WireGuard, and eBPF tools also fail. Nothing on the server tells you that the firewall is off.
+:::
+
+If the dialog cannot name the modules before the restart, it shows the steps to run after the restart, and the checkbox reads **I will run these steps right after the restart**. The firewall stays off until you run them. It does not turn on again by itself. These steps also restart `ufw`.
+
 ## Terminate a server
 
 Terminate deletes the server and all data on its disk. The site addresses and custom domains that point to the server stop working. You cannot undo this.

@@ -11,7 +11,9 @@ from central.iam import (
 	OPERATOR_BYPASS_ROLE,
 	SUPPORT_OPERATOR_ROLE,
 	can,
+	check_can_grant,
 	clear_grants_cache,
+	get_role_capabilities,
 	user_has_operator_bypass,
 )
 from central.identity.doctype.team.lifecycle import TeamLifecycle
@@ -40,6 +42,7 @@ class Team(TeamLifecycle, Document):
 		from central.identity.doctype.team_onboarding_step.team_onboarding_step import TeamOnboardingStep
 
 		affiliate: DF.Link | None
+		agreed_to_partner_consent: DF.Check
 		is_staging_trial: DF.Check
 		landing_product: DF.Link | None
 		members: DF.Table[TeamMember]
@@ -172,7 +175,11 @@ class Team(TeamLifecycle, Document):
 		on_team_update(self)
 		remove_departed_devices(self)
 		remove_departed_api_keys(self)
-		if self.has_member_change() or self.has_value_changed("status"):
+		if (
+			self.has_member_change()
+			or self.has_value_changed("status")
+			or self.has_value_changed("team_name")
+		):
 			enqueue_helpdesk_customer_sync(self.name)
 
 	def has_member_change(self) -> bool:
@@ -540,6 +547,7 @@ class Team(TeamLifecycle, Document):
 		if self._members_changed(previous) and not self._is_self_removal(previous):
 			self._require_capability("team:manage_members")
 			self._validate_sensitive_member_changes(previous)
+			self._validate_new_grants(previous)
 
 	def _validate_tenant_id_unchangeable(self) -> None:
 		validate_tenant_id(self.tenant_id)
@@ -569,6 +577,11 @@ class Team(TeamLifecycle, Document):
 		before = self._grants_by_user(previous)
 		after = self._grants_by_user(self)
 
+		if set(after) - set(before):
+			frappe.throw(
+				_("A person can join a team only by accepting an invitation."), frappe.PermissionError
+			)
+
 		if self.owner_user != previous.owner_user or before.get(previous.owner_user) != after.get(
 			previous.owner_user
 		):
@@ -582,6 +595,16 @@ class Team(TeamLifecycle, Document):
 			after_roles = {grant[0] for grant in after.get(user, frozenset())}
 			if changed and ("Owner" in before_roles or "Owner" in after_roles):
 				self._require_current_owner(previous.owner_user)
+
+	def _validate_new_grants(self, previous) -> None:
+		"""A manager cannot hand out, or reactivate, a role with a capability they do not hold."""
+		saved = {self._grant_key(row) for row in self._effective_grants(previous) if row.status == "Active"}
+		roles = {
+			row.role
+			for row in self._effective_grants(self)
+			if row.status == "Active" and self._grant_key(row) not in saved
+		}
+		check_can_grant(frappe.session.user, self.name, get_role_capabilities(roles))
 
 	@staticmethod
 	def _grants_by_user(doc) -> dict[str, frozenset]:

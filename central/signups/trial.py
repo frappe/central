@@ -22,6 +22,7 @@ from central.infrastructure.doctype.resource_action.resource_action import PENDI
 from central.infrastructure.doctype.site.site import Site
 from central.notification.engine import queue_event
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
+from central.signups.backup import TrialBackup, keep_backup
 from central.signups.doctype.product.product import get_email_product
 from central.signups.eligibility import has_active_payment_method
 from central.signups.funnel import capture_trial_event
@@ -77,6 +78,8 @@ class TrialSettings:
 		self.days = cint(product_days.trial_days) or cint(settings.trial_days)
 		self.deletion_days = cint(product_days.trial_deletion_days) or cint(settings.trial_deletion_days)
 		self.notice_days = cint(settings.trial_notice_days)
+		self.backup_retention_days = cint(settings.trial_backup_retention_days) or 90
+		self.backups_paused = bool(settings.pause_trial_backups)
 		self.one_warning = bool(product_days.one_trial_warning)
 
 
@@ -188,6 +191,7 @@ class Trial:
 			frappe.throw(_("This plan is not available for this site. Choose a plan from the list."))
 
 		self.site.db_set({"conversion_plan": plan, "trial_error": None})
+		capture_trial_event("trial_plan_picked", self.site.team, self.site.product, plan=plan)
 		self.convert_if_paid()
 
 	def convert(self) -> None:
@@ -236,6 +240,7 @@ class Trial:
 			self.record_error(_("Another action is running on this server. The conversion retries tomorrow."))
 			return
 
+		TrialBackup(self).discard_on_conversion()
 		server = frappe.db.get_value("Virtual Machine", self.site.server, ["plan", "status"], as_dict=True)
 		try:
 			if is_trial_plan(server.plan):
@@ -245,6 +250,8 @@ class Trial:
 			else:
 				convert_trial_server(self.site.server, start=server.status == "Stopped")
 				self.open_site()
+				if server.status == "Stopped":
+					capture_trial_event("trial_server_started", self.site.team, self.site.product)
 		# This worker boundary records every failure, and the daily job runs the conversion again.
 		except Exception:
 			frappe.db.rollback()
@@ -320,6 +327,9 @@ class Trial:
 			self.delete()
 		elif not self.site.trial_site_closed:
 			self.enqueue_job(close_site, "trial-close")
+		# A trial that ended before Central kept backups gets none, so their servers do not all wake at once.
+		elif self.is_backup_due():
+			self.enqueue_job(keep_backup, "trial-keep-backup")
 
 		if 0 < days_left <= self.settings.notice_days:
 			self.notify("trial_deletion_soon", "deletion")
@@ -357,9 +367,9 @@ class Trial:
 
 	def close_site(self) -> None:
 		"""Close the ended trial's site, unless the team paid in the meantime: maintenance mode in the
-		site, and the proxy's own page at its address. The server is not stopped. It sleeps when idle,
+		site, and Central's closed page at its address. The server is not stopped. It sleeps when idle,
 		so operators and Central still reach it. A stopped server serves nothing and traffic does not
-		wake it, so its site gets only the proxy page. The team hears that the trial ended only once
+		wake it, so its site gets only the closed page. The team hears that the trial ended only once
 		the site is closed."""
 		from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
 		from central.integrations.pilot import update_site_configuration
@@ -387,6 +397,8 @@ class Trial:
 			return
 
 		self.notify("trial_ended", "ended")
+		if not self.settings.backups_paused:
+			self.enqueue_job(keep_backup, "trial-keep-backup")
 
 	def open_site(self) -> None:
 		"""Take the site that the ended trial closed out of maintenance mode, then route its address
@@ -563,9 +575,32 @@ class Trial:
 
 		# A trial that the customer terminated early costs only the days it ran.
 		until = min(get_datetime(self.site.trial_ends_on), now_datetime())
-		self.move_to("Deleted", trial_error=None, **self.get_cost(until))
+		values = {"trial_error": None, **self.get_cost(until)}
+		backup = TrialBackup(self)
+		if backup.is_kept:
+			# A customer who deleted the site chose to lose its data, so the next daily run deletes it.
+			# A bucket that Pilot uploaded nothing to holds no data either.
+			on_schedule = self.is_deleted_on_schedule()
+			keeps_data = on_schedule and backup.has_backup()
+			if on_schedule and not keeps_data:
+				frappe.log_error(
+					title="Trial backup missing",
+					message=_(
+						"Pilot uploaded no backup to the server's bucket, so the trial's data is deleted."
+					),
+					reference_doctype="Site",
+					reference_name=self.site.name,
+				)
+			days = self.settings.backup_retention_days if keeps_data else 0
+			values["trial_backup_deletes_on"] = add_days(nowdate(), days)
+		self.move_to("Deleted", **values)
 		capture_trial_event("trial_deleted", self.site.team, self.site.product)
 		self.notify("trial_deleted", "deleted")
+
+	def is_deleted_on_schedule(self) -> bool:
+		"""Whether Central deletes the ended trial on its deletion date, rather than the customer."""
+		deletes_on = self.site.trial_deletes_on
+		return self.state == "Ended" and bool(deletes_on) and getdate(deletes_on) <= getdate(nowdate())
 
 	def is_server_terminated(self) -> bool:
 		return frappe.db.get_value("Virtual Machine", self.site.server, "status") == "Terminated"
@@ -733,6 +768,7 @@ class Trial:
 
 	def get_notice_context(self) -> dict:
 		deletes_on = self.site.trial_deletes_on
+		backup_deletes_on = self.site.trial_backup_deletes_on
 		return {
 			"address": self.address,
 			"product": get_product_branding(self.site.product)["product_title"],
@@ -740,12 +776,23 @@ class Trial:
 			"deletes_on": formatdate(deletes_on, NOTICE_DATE_FORMAT) if deletes_on else "",
 			"days_left": date_diff(self.site.trial_ends_on, nowdate()),
 			"product_key": self.site.product,
+			"backup_deletes_on": formatdate(backup_deletes_on, NOTICE_DATE_FORMAT)
+			if backup_deletes_on and getdate(backup_deletes_on) > getdate(nowdate())
+			else "",
 		}
 
 	def queue_server_action(self, action: str) -> None:
 		"""Run a start or terminate on the trial's server through the normal action, as the system."""
 		server = frappe.get_doc("Virtual Machine", self.site.server)
 		server.queue_action(action, requested_by="Administrator")
+
+	def is_backup_due(self) -> bool:
+		"""The daily job keeps the backup of a closed trial that has none, unless an operator paused backups."""
+		if self.settings.backups_paused or TrialBackup(self).is_kept:
+			return False
+
+		# A trial that ended before Central kept backups gets none, so their servers do not all wake at once.
+		return getdate(self.site.trial_ends_on) >= getdate("2026-12-13")
 
 	def enqueue_job(self, job, prefix: str) -> None:
 		frappe.enqueue(
@@ -757,9 +804,9 @@ class Trial:
 			deduplicate=True,
 		)
 
-	def record_error(self, reason: str) -> None:
+	def record_error(self, reason: str, title: str = "Trial step failed") -> None:
 		"""Leave the reason on the Site, where the operator looks, and the traceback in an Error Log."""
-		frappe.log_error(title="Trial step failed", reference_doctype="Site", reference_name=self.site.name)
+		frappe.log_error(title=title, reference_doctype="Site", reference_name=self.site.name)
 		frappe.db.set_value("Site", self.site.name, "trial_error", reason)
 
 

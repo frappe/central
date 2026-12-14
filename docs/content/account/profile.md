@@ -23,7 +23,7 @@ Your email is shown but you cannot change it. It is the address you sign in with
 ## Change your photo
 
 1. Open **Settings > Profile**.
-2. Click your photo under **Photo**.
+2. Click your photo.
 3. Click **Upload a photo** and select an image. To remove the photo, click **Remove photo**.
 
 Your teammates see the new photo in the member list. Without a photo, the console shows the first letter of your name.

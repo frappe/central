@@ -35,10 +35,20 @@ def create_press_signup(
 	last_name: str | None = None,
 	phone: str | None = None,
 	aid: str | None = None,
+	agreed_to_partner_consent: bool = False,
 ) -> dict:
 	"""Frappe Cloud v1 hands over a signup whose email it verified. Returns `user` and a one-time
 	`login_url` for the browser."""
-	signup = PressSignup(email, first_name, last_name, country, product, phone or None, aid or None)
+	signup = PressSignup(
+		email,
+		first_name,
+		last_name,
+		country,
+		product,
+		phone or None,
+		aid or None,
+		bool(agreed_to_partner_consent),
+	)
 	return signup.complete()
 
 

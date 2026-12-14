@@ -62,12 +62,12 @@
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "Billing Ops",
+   "label": "Collections",
    "link_type": "URL",
    "open_in_new_tab": 0,
    "show_arrow": 0,
    "type": "Link",
-   "url": "/insights/dashboards/billing-billing-ops"
+   "url": "/insights/dashboards/billing-collections"
   },
   {
    "child": 1,
@@ -302,24 +302,12 @@
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "Business Summary",
+   "label": "Business",
    "link_type": "URL",
    "open_in_new_tab": 0,
    "show_arrow": 0,
    "type": "Link",
-   "url": "/insights/dashboards/billing-billing-summary"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "P&L",
-   "link_type": "URL",
-   "open_in_new_tab": 0,
-   "show_arrow": 0,
-   "type": "Link",
-   "url": "/insights/dashboards/billing-p-l"
+   "url": "/insights/dashboards/billing-business"
   },
   {
    "child": 1,
@@ -410,12 +398,12 @@
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "Customers & Growth",
+   "label": "Customers",
    "link_type": "URL",
    "open_in_new_tab": 0,
    "show_arrow": 0,
    "type": "Link",
-   "url": "/insights/dashboards/billing-customers-growth"
+   "url": "/insights/dashboards/billing-customers"
   },
   {
    "child": 1,
@@ -506,36 +494,12 @@
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "Unit Economics Dashboard",
+   "label": "Capacity",
    "link_type": "URL",
    "open_in_new_tab": 0,
    "show_arrow": 0,
    "type": "Link",
-   "url": "/insights/dashboards/billing-unit-economics"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Bare Metal Yield Dashboard",
-   "link_type": "URL",
-   "open_in_new_tab": 0,
-   "show_arrow": 0,
-   "type": "Link",
-   "url": "/insights/dashboards/billing-bare-metal-yield"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Bare Metal Utilisation Dashboard",
-   "link_type": "URL",
-   "open_in_new_tab": 0,
-   "show_arrow": 0,
-   "type": "Link",
-   "url": "/insights/dashboards/billing-bare-metal-utilisation"
+   "url": "/insights/dashboards/billing-capacity"
   },
   {
    "child": 1,

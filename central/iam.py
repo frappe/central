@@ -342,6 +342,9 @@ def resolve_user_grants(user: str) -> dict[str, list[dict[str, Any]]]:
 	for team in get_support_session_teams(user):
 		grants_by_team[team].append(get_support_session_grant())
 
+	for row in get_support_access_servers(user):
+		grants_by_team[row.team].append(get_support_access_grant(row.server))
+
 	return _narrow_to_api_key(user, dict(grants_by_team))
 
 
@@ -369,6 +372,51 @@ def get_support_session_grant() -> dict[str, Any]:
 		"source": "support",
 		"scope": ALL_SERVERS,
 		"caps": expand_capabilities([*caps, "support:manage"]),
+	}
+
+
+@request_cache
+def get_support_access_servers(user: str) -> list[dict[str, str]]:
+	"""The team and server of each server a customer lets support access now, when `user` is a
+	Support Operator in their own open support session on that team."""
+	if SUPPORT_OPERATOR_ROLE not in frappe.get_roles(user):
+		return []
+
+	access = frappe.qb.DocType("Support Access")
+	team = frappe.qb.DocType("Team")
+	machine = frappe.qb.DocType("Virtual Machine")
+	session = frappe.qb.DocType("Support Session")
+	now = now_datetime()
+	# A server that moved to another team or was terminated takes no access with it.
+	return (
+		frappe.qb.from_(access)
+		.join(team)
+		.on(team.name == access.team)
+		.join(machine)
+		.on(
+			(machine.name == access.server) & (machine.team == access.team) & (machine.status != "Terminated")
+		)
+		.join(session)
+		.on(
+			(session.team == access.team)
+			& (session.operator == user)
+			& session.ended_at.isnull()
+			& (session.expires_at > now)
+		)
+		.select(access.team, access.server)
+		.distinct()
+		.where((access.status == "Accepted") & (access.access_allowed_till > now) & (team.status == "Active"))
+	).run(as_dict=True)
+
+
+def get_support_access_grant(server: str) -> dict[str, Any]:
+	"""The grant of an open Support Access: console access to that server only, so support
+	opens every site, Pilot and the terminal as a member with `server:console` does."""
+	return {
+		"role": SUPPORT_OPERATOR_ROLE,
+		"source": "support_access",
+		"scope": server,
+		"caps": expand_capabilities(["server:console"]),
 	}
 
 
@@ -411,6 +459,33 @@ def can(user: str, team: str, capability: str, server: str | None = None) -> boo
 	return False
 
 
+def get_role_capabilities(roles: set[str]) -> list[str]:
+	"""Every capability the given Team Roles carry."""
+	if not roles:
+		return []
+
+	return frappe.get_all(
+		"Role Capability",
+		filters={"parenttype": "Team Role", "parent": ("in", list(roles))},
+		pluck="capability",
+		distinct=True,
+	)
+
+
+def check_can_grant(user: str, team: str, capabilities: list[str]) -> None:
+	"""Refuse a grant that carries a capability `user` does not hold team-wide in `team`."""
+	missing = [
+		capability for capability in expand_capabilities(capabilities) if not can(user, team, capability)
+	]
+	if missing:
+		frappe.throw(
+			_(
+				"You can't grant {0}, because you don't hold it. Ask a team admin to review your access."
+			).format(", ".join(missing)),
+			frappe.PermissionError,
+		)
+
+
 def can_on_any_server(user: str, team: str, capability: str) -> bool:
 	"""Whether `user` holds `capability` team-wide or on at least one server of `team`.
 	It gates a list, which the permission rules then narrow to the allowed servers. For a
@@ -448,10 +523,10 @@ def get_capability_gate(capability_field, server_field, team: str, user: str):
 	return gate
 
 
-def can_allow_site_access(user: str | None, team: str, server: str) -> bool:
-	"""Whether `user` may allow support to sign in as Administrator to a site on `server`.
+def is_support_access_approver(user: str | None, team: str, server: str) -> bool:
+	"""Whether `user` may allow support to access `server`.
 	1. An Active member of the Active `team`. The operator bypass or a support session alone does not count.
-	2. Who holds `server:console` on `server`, because the access signs in as Administrator."""
+	2. Who holds `server:console` on `server`, because support opens every site, Pilot and the terminal."""
 	return (
 		bool(user)
 		and team in _get_active_member_team_names(user)

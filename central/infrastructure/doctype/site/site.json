@@ -22,6 +22,8 @@
   "trial_state",
   "trial_ends_on",
   "trial_deletes_on",
+  "trial_backup_deletes_on",
+  "trial_backup_taken_on",
   "trial_last_notice",
   "trial_site_closed",
   "column_break_trial",
@@ -173,6 +175,20 @@
    "read_only": 1
   },
   {
+   "description": "The day Central deletes the backup it kept of a trial whose server it terminated, and frees the site's address.",
+   "fieldname": "trial_backup_deletes_on",
+   "fieldtype": "Date",
+   "label": "Backup Deletes On",
+   "read_only": 1
+  },
+  {
+   "description": "When Central gave the server its backup bucket and asked Pilot for the trial's backup. The owner downloads it from the Backups tab of the terminated server.",
+   "fieldname": "trial_backup_taken_on",
+   "fieldtype": "Datetime",
+   "label": "Backup Taken On",
+   "read_only": 1
+  },
+  {
    "description": "The last trial email sent for this site, so the daily job sends each one once.",
    "fieldname": "trial_last_notice",
    "fieldtype": "Data",
@@ -215,7 +231,7 @@
    "read_only": 1
   },
   {
-   "description": "Why the daily trial job could not close or open the site, or terminate the server. It retries the next day.",
+   "description": "Why the trial job could not close or open the site, keep its backup, or terminate the server. It retries the next day. The Error Log of the Site has the details.",
    "fieldname": "trial_error",
    "fieldtype": "Small Text",
    "label": "Trial Error",
@@ -234,7 +250,7 @@
    "link_fieldname": "site"
   }
  ],
- "modified": "2026-12-03 13:00:00.000000",
+ "modified": "2026-12-12 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Site",

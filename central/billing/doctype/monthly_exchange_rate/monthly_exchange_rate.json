@@ -91,6 +91,10 @@
    "role": "System Manager",
    "share": 0,
    "write": 0
+  },
+  {
+   "read": 1,
+   "role": "Staff Viewer"
   }
  ],
  "sort_field": "creation",

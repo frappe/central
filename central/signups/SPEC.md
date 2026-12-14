@@ -35,6 +35,7 @@ A Team has paid when it has a Subscription, or an Invoice that is not Draft or C
 | Trial Days | Central Settings (Trials tab), and Product | Days a trial site runs from when Central records it. A Product with 0 uses Central Settings. |
 | Trial Deletion Days | Central Settings (Trials tab), and Product | Days an ended trial site stays closed before its server is terminated. A Product with 0 uses Central Settings. |
 | Trial Notice Days | Central Settings (Trials tab) | Days before the end date, and before the deletion date, that the warning email goes out. |
+| Trial Backup Retention Days | Central Settings (Trials tab) | Days Central keeps the data of a trial that it deleted on its deletion date. 0 uses 90. See [Data after deletion](#data-after-deletion). |
 
 Example: Central Settings has Trial Days 7 and Trial Deletion Days 7. Product `raven` has Trial Days 14. A Raven trial runs 14 days, closes, and is terminated 7 days later.
 
@@ -61,11 +62,11 @@ The `Trial` class in `central/signups/trial.py` owns these states. Every change 
 | `trial_expiring` | Trial Notice Days before Trial Ends On, and again on the last day unless the Product has One Trial Ending Email on. |
 | `trial_ended` | When the close job has closed the site, not when the trial ends |
 | `trial_deletion_soon` | Trial Notice Days before Trial Deletes On |
-| `trial_deleted` | When the server is terminated. Its button opens the signup page of the same product. |
+| `trial_deleted` | When the server is terminated. Its button opens the signup page of the same product. With a kept backup, it says until when the backup is kept, and the email adds a second button, **View backups**, to the Backups tab of the terminated server (`/servers/<server>/backups`). |
 | `trial_converted` | When a payment method converts the trial |
 | `ai_key_handover_failed` | When the converted trial's AI key could not be handed to the team and is revoked. Its button opens the LLM page, where the team creates its own. |
 
-The `trial_expiring`, `trial_ended` and `trial_deletion_soon` emails link to the server's Upgrade dialog (`/servers/<server>?action=resize`). That dialog saves a plan and adds a payment method. For an Ended trial, the plan saved there is the choice to keep the site. See [Billing and conversion](#billing-and-conversion).
+The `trial_expiring`, `trial_ended` and `trial_deletion_soon` emails link to the server's Upgrade dialog (`/servers/<server>?action=resize`). They also say how to download the site's data and how to contact support. That dialog saves a plan and adds a payment method. For an Ended trial, the plan saved there is the choice to keep the site. See [Billing and conversion](#billing-and-conversion).
 
 A Product can add its own paragraph to each email and show its own logo and name. See [Product emails](doctype/product/SPEC.md#emails). These events are in the **Trial** notification category. A user can turn the email or the in-app notice for this category off in their notification settings. Each event goes to the Team members who hold `billing:view`.
 
@@ -79,7 +80,7 @@ When a trial ends, Central closes its site and keeps the server. Central does tw
 {"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
 ```
 
-2. It routes each site label of the Site (`Site Domain`, Route Type Site) to `-` on the regional proxy (`SiteDomain.get_site_address`). The proxy then answers the site address itself, at once, with its unavailable page and a **Go to Frappe Cloud** link. No request reaches the server, so it stays asleep.
+2. It routes each site label of the Site (`Site Domain`, Route Type Site) to the URL of Central's page `/site-unavailable?state=closed&site=<address>` (`SiteDomain.get_site_address`). The regional proxy then redirects every request of the site address to that page with `302`. The page says that the admin can keep the site or download its data, and links to Frappe Cloud and to support. No request reaches the server, so it stays asleep.
 
 Frappe refuses every web request to the site, including login, and stops its scheduler. This also covers the `site-` address that the region routes from its label, and a custom domain. Frappe v16 serves reads in maintenance mode by default, and a read-only site still refuses every login, so Central turns reads off too. The customer cannot change these keys, because Pilot refuses a site config change from a site token while the trial is open.
 
@@ -87,16 +88,27 @@ The server is not stopped. It sleeps when idle, as every trial server does, so i
 
 | Step | What Central does |
 |---|---|
-| Trial ends | Queues the close job. It sets the keys, sets Trial Site Closed, routes the site labels to `-` and sends `trial_ended`. On failure it sets Trial Error, and the daily job closes the site again. A failed route stays on its Site Domain, and `retry_failed` sends it again. |
+| Trial ends | Queues the close job. It sets the keys, sets Trial Site Closed, routes the site labels to the closed page and sends `trial_ended`. On failure it sets Trial Error, and the daily job closes the site again. A failed route stays on its Site Domain, and `retry_failed` sends it again. |
 | Trial converts | The conversion job removes both keys, clears Trial Site Closed and routes the site labels to the server again, before the server moves to its paid plan. On failure it sets Trial Error, and the daily job tries again. |
 | Operator extends an ended trial | Queues a job that removes both keys, clears Trial Site Closed and routes the site labels to the server again. The daily job tries again while the field is set. |
 | Trial Deletes On | Terminates the server, as for every trial. |
 
 When the server of an Ended trial is stopped, not asleep, it serves nothing and traffic does not wake it. The close job then sets only the proxy page and does not start the server. To open such a site again, Central starts the server first, because Pilot answers only on a running server. When an Ended trial with a stopped server is extended before it is closed, Central starts its server.
 
-A free trial server is burstable. It can always use the Trial Baseline CPU from Central Settings and can burst to its full CPU, averaged over the Trial CPU Window. The region places the server by its baseline, so trials take less host capacity. A Trial Baseline CPU of 0 gives the full CPU. The setting applies only to new trial servers.
+A free trial server is burstable when its plan sets Trial Baseline vCPUs. It can always use that baseline and can burst to the plan's Burst vCPUs, or else to the plan's vCPU, averaged over the plan's Burst Window. The region places the server by its baseline, so trials take less host capacity. A Trial Baseline vCPUs of 0 gives a trial server the same CPU as a paid server on the plan. The setting applies only to new trial servers.
 
 A free trial server sleeps after Trial Idle Shutdown. When Trial Deep Sleep After Idle is set, the region also moves the saved memory of the sleeping server to object storage after that time. When Trial Coma After Idle is set, it then moves the disk too. Both times count from the last request. Only a server with at most 4 GiB memory and 50 GiB disk gets them. A server wakes more slowly from deep sleep, and most slowly from coma. These settings apply only to new trial servers. Conversion turns all three off.
+
+### Data after deletion
+
+When Central closes an ended trial's site, the job `keep_backup` gives the server its backup bucket, as a paid plan with storage does (`create_bundled_bucket`, then Pilot's `s3` setting). Then it asks Pilot for a backup of the site and sets Backup Taken On on the Site. Pilot uploads the backup to the bucket itself, in the layout the Backups tab reads, so no backup file passes through Central. Pilot's scheduled backups also go to the bucket until the server is terminated. A failure sets Trial Error on the Site and leaves an Error Log titled "Trial backup keep failed" that links to the Site. The daily job tries again while the trial is Ended. When a retry finds a backup in the bucket, for example after Pilot finished the upload of a request that timed out, it counts that backup as kept. A trial that ended before 2026-12-13 gets no kept backup, so the servers of the trials that were already closed do not all wake at once. To stop new backups, an operator sets Pause Trial Backups in Central Settings. Trials then close and delete as before, without a kept backup. When the operator clears it, the next daily run keeps the backup of every closed trial that has none. When Central deletes a trial on schedule and the bucket holds no backup, it leaves an Error Log titled "Trial backup missing" that links to the Site, and deletes the empty bucket on the next daily run.
+
+When Central terminates an ended trial's server on Trial Deletes On and Pilot uploaded a backup to the bucket, Central sets Backup Deletes On on the Site to today plus Trial Backup Retention Days (90 when the value is 0). Until that day:
+
+- A team member with `server:snapshot` downloads the backup in the console: **Servers**, the **Terminated** tab, the server, then its **Backups** tab.
+- For **Trial Deleted Page Days** (Central Settings, 0 uses 7), the site labels stay on the regional proxy and redirect to Central's page `/site-unavailable?state=deleted&site=<address>`. No other team can take the name in that time. Then `release_held_routes` removes the labels, so the proxy keeps no entry for old sites. See [Site Domain](../infrastructure/doctype/site_domain/SPEC.md#operation).
+
+On Backup Deletes On, the daily job `delete_expired_backups` empties and deletes the bucket and clears Backup Taken On. When the customer deletes the site before Trial Deletes On, Backup Deletes On is today: the address is free at once, and the next daily run deletes the backup. A bucket that holds no backup is deleted on the next daily run. A trial without a kept backup holds nothing, and its address is free at once. When the trial converts, Central deletes the trial backup and takes the bucket out of Pilot's settings, before the paid plan attaches its own bucket.
 
 ### Limits
 
@@ -104,6 +116,7 @@ A free trial server sleeps after Trial Idle Shutdown. When Trial Deep Sleep Afte
 |---|---|
 | A trial site from the signup flow, Team that has no payment method and has never paid | The Team's owner has fewer open trial sites (Active or Ended), pending trial site creations, and provisioned trial servers whose site Central has not recorded yet, across all the owner's Teams, than Central Settings, Trial Servers Limit. A new Team gives no new trials. No credit is needed. Otherwise Central refuses with `TRIAL_IN_PROGRESS`, which names the open trial. |
 | Any other server | A Team with an overdue invoice, or a subscription that is Past Due or Suspended, is refused with `PAYMENT_OVERDUE`. Otherwise credit covers the server's monthly rate, or the billing profile is complete and the Team has an active payment method, or the Team pays by Manual Checkout and has already paid one invoice by gateway. Otherwise Central refuses with `PAYMENT_METHOD_REQUIRED`. With Central Settings, Require Payment Method for Servers off, a complete billing profile is enough. |
+| Other added spend | A Team that is refused with `PAYMENT_OVERDUE` for a server cannot attach a public IPv4 address, take a snapshot, keep a daily snapshot, turn on AI, create an AI key, raise an AI key cap, create a bucket, or raise a bucket quota. It can still detach an address and lower a cap or a quota. |
 | Start an Ended trial's server | Refused. The Team chooses a plan and adds a payment method in the Upgrade dialog, which converts the trial and starts the server. |
 | Resize a trial server | Not done. A trial server has no subscription. On an open trial, `central.api.servers.resize_server` (which also needs `billing:manage`) and `billing_api.change_plan` keep the plan in Conversion Plan on the Site and resize nothing. The plan must be one of the trial's plan choices. `get_composed_config` returns `trial` and `trial_plans`. |
 
@@ -167,7 +180,7 @@ A site becomes Converted in these steps:
 
 1. Central records Trial Cost: the server's plan's monthly rate, divided by 30, for each day since Central recorded the site.
 2. A running or sleeping server gets its subscription now. A stopped server gets it when it starts. A server on a trial plan gets it when it runs its paid plan, so the trial plan is never billed. Until then, `get_composed_config` returns `starting`, and the console resize dialog says the server is moving to its paid plan and checks again.
-3. A background job moves a server on a trial plan to its paid plan with a normal resize, which also turns idle sleep and CPU burst off and starts the server. The resize has no subscription to re-lock, so the server opens its subscription on the paid plan when the resize is done. Before either step, the job opens a site that the trial closed. For a server on any other plan, the job turns idle sleep and CPU burst off in Atlas, and starts the server when it is Stopped. When the team pays while the trial's close job runs, the close job queues this job again, so the site does not stay closed. When a resize of the server is pending, the job writes a Trial Error and stops, because both jobs change the server's power. The daily job sends the conversion again.
+3. A background job moves a server on a trial plan to its paid plan with a normal resize, which also turns idle sleep and CPU burst off and starts the server. The resize has no subscription to re-lock, so the server opens its subscription on the paid plan when the resize is done. Before either step, the job opens a site that the trial closed. For a server on any other plan, the job turns idle sleep off in Atlas, gives the server the CPU burst of a paid server on its plan, and starts the server when it is Stopped. When the team pays while the trial's close job runs, the close job queues this job again, so the site does not stay closed. When a resize of the server is pending, the job writes a Trial Error and stops, because both jobs change the server's power. The daily job sends the conversion again.
 
 A plan marked Available on Trial is a trial plan. Only a free trial site starts on one, and every paid plan list leaves it out (`get_server_plans`). A trial on a trial plan converts onto a paid plan: the Site's Conversion Plan, which the customer picks in the in-app billing panel or the console Upgrade dialog, or else the cheapest plan in the trial's plan choices (`Trial.get_conversion_plan`). The plan choices are the paid plans that the team may resize to, no smaller than the trial plan, cheapest first (`Trial.get_plan_choices`). A trial on any other plan converts on it.
 
@@ -227,7 +240,7 @@ Set the same random secret in Central Settings, **Press Signup Token**, and in p
 
 1. On its account setup step, press sends `POST /api/method/central.api.signups.create_press_signup` with the secret in the `X-Press-Token` header.
 2. Central makes the user, or uses the existing enabled user with that email, and returns a `login_url`.
-3. Press sends the browser to `login_url`. The link works once, for 2 minutes. It signs the user in and makes the trial team as that user (`create_trial_team`). A new team gets its billing currency from `country`, not from an IP address. The team has Landing Product `product` and UTM Source `frappe-cloud-v1`. The link then opens `/dashboard/onboarding/site?product=<product>`. A used or expired link opens the sign-in page, and the onboarding page makes the team after sign-in.
+3. Press sends the browser to `login_url`. The link works once, for 2 minutes. It signs the user in and makes the trial team as that user (`create_trial_team`). A new team gets its billing currency from `country`, not from an IP address. The team has Landing Product `product`, UTM Source `frappe-cloud-v1` and Agreed to Partner Consent from `agreed_to_partner_consent`. An existing team keeps its value. The link then opens `/dashboard/onboarding/site?product=<product>`. A used or expired link opens the sign-in page, and the onboarding page makes the team after sign-in.
 4. When `aid` is set, Central sends a Pulse alias in the background, so the visitor's browsing on the product website joins the Central team.
 
 | Field | Required | Example |
@@ -239,6 +252,7 @@ Set the same random secret in Central Settings, **Press Signup Token**, and in p
 | `product` | Yes | `erpnext`, an enabled Product |
 | `phone` | No | `+91-9876543210`, kept in the User's Phone field |
 | `aid` | No | `anon_80c8d84d7660c415`, the Pulse anonymous ID |
+| `agreed_to_partner_consent` | No | `true` when the user allowed Frappe to share their details with a local partner. Default `false`. |
 
 The response is `{"message": {"user": ..., "login_url": ...}}`.
 

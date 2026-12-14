@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 from typing import TYPE_CHECKING
+from urllib.parse import urlencode
 
 import dns.exception
 import dns.resolver
@@ -9,9 +10,13 @@ import frappe
 import httpx
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now_datetime
+from frappe.utils import add_days, cint, get_url, getdate, now_datetime, nowdate
 
-from central.infrastructure.doctype.blocked_domain.blocked_domain import BlockedDomain, normalize_domain
+from central.infrastructure.doctype.blocked_domain.blocked_domain import (
+	BlockedDomain,
+	normalize_domain,
+	validate_domain_name,
+)
 from central.infrastructure.doctype.region.atlas_connection import is_auto_routed_label
 from central.infrastructure.doctype.region.region import Region
 from central.integrations.proxy import ProxyError, get_pre_authorized_zone
@@ -22,8 +27,6 @@ if TYPE_CHECKING:
 MAXIMUM_ATTEMPTS = 5
 VERIFICATION_TTL_SECONDS = 24 * 60 * 60
 VERIFICATION_RECORD = "_frappe-verification"
-# The proxy answers a site with this address itself, with its unavailable page and a link to Frappe Cloud.
-CLOSED_SITE_ADDRESS = "-"
 
 
 class DomainNotVerifiedError(frappe.ValidationError):
@@ -109,9 +112,9 @@ class SiteDomain(Document):
 
 	def get_route_type(self) -> str:
 		"""Site for one label below the regional zone, Domain for anything outside it."""
+		# Pilot calls this before validate, so it is the first check a customer's name meets.
+		validate_domain_name(self.domain)
 		zone = Region.get_zone(self.region)
-		if self.domain.startswith("*"):
-			frappe.throw(_("A wildcard domain cannot be routed."))
 		if self.domain == zone:
 			frappe.throw(_("The regional zone {0} itself cannot be routed.").format(zone))
 		if not self.domain.endswith(f".{zone}"):
@@ -185,19 +188,23 @@ class SiteDomain(Document):
 
 	def apply(self) -> None:
 		"""Send this route to the regional proxy and record the outcome. Safe to repeat.
-		A terminated server's route is removed instead."""
+		A terminated server's route is removed instead, unless its name is held."""
 		address, status = frappe.db.get_value("Virtual Machine", self.server, ["ipv6_address", "status"])
-		if status == "Terminated":
+		is_held = self.is_held()
+		if status == "Terminated" and not is_held:
 			self.remove()
 			return
 
 		values = {"attempts": self.attempts + 1, "last_attempt_at": now_datetime()}
 		try:
-			if not address:
+			if not address and not is_held:
 				raise ProxyError(_("Server {0} has no IPv6 address yet.").format(self.server))
 			client = Region.get_proxy_client(self.region)
 			if self.route_type == "Site":
-				client.set_site(self.site_label, self.get_site_address(address))
+				client.set_site(
+					self.site_label,
+					self.get_page_url("deleted") if is_held else self.get_site_address(address),
+				)
 			else:
 				client.set_domain(self.domain, address)
 		# ProxyError and missing regional config are both ValidationErrors.
@@ -220,11 +227,33 @@ class SiteDomain(Document):
 		self.db_set(values)
 
 	def get_site_address(self, server_address: str) -> str:
-		"""The address the proxy routes this site label to. A closed trial's site does not reach its
-		server, so a visitor gets the proxy's page at once and the sleeping server stays asleep."""
+		"""The address the proxy routes this site label to. A closed trial's site redirects to Central's
+		page, so no request reaches its server and the sleeping server stays asleep."""
 		if self.site and frappe.db.get_value("Site", self.site, "trial_site_closed"):
-			return CLOSED_SITE_ADDRESS
+			return self.get_page_url("closed")
 		return server_address
+
+	def get_page_url(self, state: str) -> str:
+		"""Central's page for a closed or deleted trial site. The proxy redirects every request of the
+		site label to this URL."""
+		return get_url("/site-unavailable?" + urlencode({"state": state, "site": self.domain}))
+
+	def is_held(self) -> bool:
+		"""Whether this site label keeps its name, and redirects to Central's deleted page, after its
+		server is terminated. It does for a few days after Central deleted the trial on schedule, and
+		only while the trial's backup is kept. Then the proxy forgets the label, so its map stays small."""
+		if self.route_type != "Site" or not self.site:
+			return False
+
+		backup_deletes_on, trial_deletes_on = frappe.db.get_value(
+			"Site", self.site, ["trial_backup_deletes_on", "trial_deletes_on"]
+		)
+		if not (backup_deletes_on and trial_deletes_on):
+			return False
+
+		days = cint(frappe.db.get_single_value("Central Settings", "trial_deleted_page_days")) or 7
+		held_until = min(getdate(backup_deletes_on), getdate(add_days(trial_deletes_on, days)))
+		return held_until > getdate(nowdate())
 
 	@staticmethod
 	def apply_site_routes(site: str) -> None:
@@ -394,9 +423,27 @@ def retry_failed() -> None:
 
 
 def remove_server_routes(server: str) -> None:
-	"""Background job: remove every route of a terminated server."""
+	"""Background job: remove every route of a terminated server. A held site label stays, with the
+	proxy's deleted page."""
 	for name in frappe.get_all("Site Domain", filters={"server": server}, pluck="name"):
-		frappe.get_doc("Site Domain", name).remove()
+		frappe.get_doc("Site Domain", name).apply()
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each outcome if a later route crashes the job
+
+
+def release_held_routes() -> None:
+	"""Daily: remove the site labels of deleted trials that are no longer held, so their names are
+	free again. `apply` keeps a label that is still held."""
+	site = frappe.qb.DocType("Site")
+	route = frappe.qb.DocType("Site Domain")
+	names = (
+		frappe.qb.from_(route)
+		.join(site)
+		.on(site.name == route.site)
+		.select(route.name)
+		.where((route.route_type == "Site") & (site.trial_state == "Deleted"))
+	).run(pluck=True)
+	for name in names:
+		frappe.get_doc("Site Domain", name).apply()
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each outcome if a later route crashes the job
 
 

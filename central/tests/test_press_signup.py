@@ -73,6 +73,28 @@ class TestPressSignup(IntegrationTestCase):
 		self.assertEqual(self.enqueue.call_args.kwargs["previous_id"], "anon_123")
 		self.assertEqual(self.enqueue.call_args.kwargs["team"], team[0].name)
 
+	def test_a_new_team_keeps_the_partner_consent(self):
+		for consent in (True, False):
+			with self.subTest(consent=consent):
+				self.email = f"press.{frappe.generate_hash(length=8)}@example.test"
+				self._log_in(self._sign_up(agreed_to_partner_consent=consent))
+				frappe.set_user("Guest")
+
+				self.assertEqual(
+					frappe.db.get_value("Team", {"owner_user": self.email}, "agreed_to_partner_consent"),
+					int(consent),
+				)
+
+	def test_a_later_signup_does_not_change_the_partner_consent_of_an_existing_team(self):
+		self._log_in(self._sign_up())
+		frappe.set_user("Guest")
+
+		self._log_in(self._sign_up(agreed_to_partner_consent=True))
+
+		self.assertEqual(
+			frappe.db.get_value("Team", {"owner_user": self.email}, "agreed_to_partner_consent"), 0
+		)
+
 	def test_the_login_link_signs_in_once_and_opens_the_product_onboarding(self):
 		key = self._key(self._sign_up())
 

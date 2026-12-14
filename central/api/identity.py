@@ -19,6 +19,7 @@ from central.api.models.teams import (
 from central.iam import (
 	get_all_capabilities,
 	get_request_api_key,
+	get_support_access_servers,
 	has_support_session,
 	resolve_user_grants,
 	user_has_operator_bypass,
@@ -123,6 +124,7 @@ def my_teams(view_as: str | None = None) -> list[TeamSummary]:
 		teams[view_as] = _get_impersonated_team(view_as, is_read_only=False)
 	elif view_as and has_support_session(user, view_as):
 		teams[view_as] = _get_impersonated_team(view_as, is_read_only=True)
+		teams[view_as]["support_servers"] = _get_support_servers(user, view_as)
 
 	if not teams:
 		return []
@@ -165,6 +167,17 @@ def _get_impersonated_team(name: str, is_read_only: bool) -> dict[str, Any]:
 		"is_impersonated": True,
 		"is_read_only": is_read_only,
 	}
+
+
+def _get_support_servers(user: str, team: str) -> list[dict[str, str]]:
+	"""The servers a Support Operator may open in a read-only session, from the team's open Support Access."""
+	servers = [row.server for row in get_support_access_servers(user) if row.team == team]
+	if not servers:
+		return []
+
+	return frappe.get_list(
+		"Virtual Machine", filters={"name": ["in", servers]}, fields=["name", "title"], order_by="title asc"
+	)
 
 
 def _pending_onboarding_steps(teams: list[str]) -> list[dict[str, Any]]:

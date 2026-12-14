@@ -25,8 +25,10 @@ export interface Team {
 	status: 'Active' | 'Suspended'
 	/** Set when a System Manager or a Support Operator opened the console as this team. */
 	is_impersonated?: boolean
-	/** Set for a Support Operator's support session, which can change nothing. */
+	/** Set for a Support Operator's support session, which changes nothing except on `support_servers`. */
 	is_read_only?: boolean
+	/** Servers whose console a customer's Support Access lets this support session open. */
+	support_servers?: { name: string; title: string | null }[]
 }
 
 export type MemberStatus = 'Active' | 'Suspended'
@@ -67,7 +69,7 @@ export interface TeamRoleRow {
 	capabilities: string[]
 }
 
-/** Capability document used by the role builder. */
+/** central.api.teams.list_capabilities item, used by the role builder. */
 export interface CapabilityInfo {
 	name: string
 	plane: CapabilityPlane
@@ -92,7 +94,7 @@ export interface TeamRegistry {
 	}[]
 }
 
-/** Team Invitation document shown in the manager view. */
+/** central.api.teams.list_team_invitations item, shown in the manager view. */
 export interface InvitationRow {
 	name: string
 	email: string

@@ -13,6 +13,12 @@ as well.
 
 import frappe
 
+from central.billing.platform.records import save_billing_record
+from central.billing.states import transition
+
+DOCTYPE = "Payment Dispute"
+# The gateway's dispute status -> Payment Dispute status. Any other closing reason is Closed.
+DISPUTE_STATUS = {"open": "Open", "won": "Won", "lost": "Lost"}
 DISPUTE_EVENTS = (
 	"charge.dispute.created",
 	"charge.dispute.closed",
@@ -35,10 +41,11 @@ def apply_dispute(event, payload: dict) -> dict:
 
 	adapter_key = frappe.db.get_value("Payment Gateway", event.gateway, "adapter_key")
 	dispute = adapter_class(adapter_key).dispute_from_event(payload)
-	attempt = _attempt_for(dispute and dispute["payment_id"], event.gateway)
+	attempt = attempt_for(dispute and dispute["payment_id"], event.gateway)
 	if not attempt:
 		return {"handled": False, "reason": "no_matching_attempt"}
 	event.payment_attempt = attempt.name
+	record_dispute(dispute, attempt)
 	invoice = frappe.get_doc("Invoice", attempt.invoice)
 
 	if dispute["status"] == "open":
@@ -78,7 +85,47 @@ def apply_dispute(event, payload: dict) -> dict:
 	return {"handled": True, "result": "cancelled", "invoice": invoice.name}
 
 
-def _attempt_for(payment_id: str | None, gateway: str):
+def record_dispute(dispute: dict, attempt, at=None) -> None:
+	"""Keep one Payment Dispute per gateway dispute, at the latest status the gateway gave.
+	`at` is when the gateway sent it: now for a live webhook, the event's time for a backfill."""
+	at = at or frappe.utils.now_datetime()
+	status = DISPUTE_STATUS.get(dispute["status"], "Closed")
+	name = frappe.db.get_value(DOCTYPE, {"gateway": attempt.gateway, "dispute_id": dispute["id"]})
+	if not name:
+		_insert_dispute(dispute, attempt, status, at)
+		return
+
+	record = frappe.get_doc(DOCTYPE, name)
+	if record.status != "Open" or status == record.status:
+		return
+	transition(
+		record, status, reason=dispute["reason"], correlation=attempt.invoice, amount=dispute["amount"]
+	)
+	record.closed_at = at
+	save_billing_record(record)
+
+
+def _insert_dispute(dispute: dict, attempt, status: str, at) -> None:
+	# A webhook runs as Guest, and no role may create a dispute by hand.
+	frappe.get_doc(
+		{
+			"doctype": DOCTYPE,
+			"dispute_id": dispute["id"],
+			"status": status,
+			"team": attempt.team,
+			"invoice": attempt.invoice,
+			"payment_attempt": attempt.name,
+			"gateway": attempt.gateway,
+			"amount": dispute["amount"],
+			"currency": attempt.currency,
+			"reason": dispute["reason"],
+			"opened_at": at,
+			"closed_at": None if status == "Open" else at,
+		}
+	).insert(ignore_permissions=True)
+
+
+def attempt_for(payment_id: str | None, gateway: str):
 	"""The attempt the disputed payment belongs to. An attempt on another gateway is not found."""
 	if not payment_id:
 		return None

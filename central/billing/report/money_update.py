@@ -92,7 +92,9 @@ def _header(snapshot) -> str:
 
 def _the_month(snapshot, previous) -> str:
 	billed = _("Billed {0}, cash collected {1}").format(_inr(snapshot.billed), _inr(snapshot.cash_collected))
-	mrr = _("MRR at month end {0}").format(_inr(snapshot.mrr))
+	mrr = _("MRR at month end {0}, run rate at list price {1}").format(
+		_inr(snapshot.mrr), _inr(snapshot.run_rate)
+	)
 	if previous and previous.has_month_figures:
 		billed += " " + _("({0}: {1} and {2})").format(
 			_month_name(previous.month, "%B"), _inr(previous.billed), _inr(previous.cash_collected)
@@ -145,10 +147,9 @@ def _has_payment_attempts(month) -> bool:
 
 
 def _attention_line(level, status: str, value: float) -> str:
-	field = FIGURE_FIELDS[level.figure]
 	limit = level.act_at if status == ACT else level.watch_at
 	return _("**{0}** {1}: {2} ({0} at {3})").format(
-		_(status), _(level.figure), _figure(field, value), _figure(field, limit)
+		_(status), _(level.figure), format_figure(level.figure, value), format_figure(level.figure, limit)
 	)
 
 
@@ -159,8 +160,11 @@ def _customers(snapshot, movers: list) -> str:
 		_("{0} new, {1} churned{2}").format(len(new), len(churned), _churn_reasons(churned)),
 		*_largest_movers(movers),
 		_retention(movers),
-		_("{0} customers pay, {1} teams have a payment method").format(
-			snapshot.customers_who_pay, snapshot.with_payment_method
+		_("{0} teams pay with money, {1} owe, {2} are not charged yet, {3} have free credit only").format(
+			snapshot.teams_paying,
+			snapshot.teams_owing,
+			snapshot.teams_not_charged_yet,
+			snapshot.teams_free_credit_only,
 		),
 	]
 	return _section(_("Customers"), lines)
@@ -288,7 +292,9 @@ def _section(heading: str, lines: list[str]) -> str:
 	return "## {0}\n\n{1}".format(heading, "\n".join(f"- {line}" for line in lines))
 
 
-def _figure(field: str, value) -> str:
+def format_figure(figure: str, value) -> str:
+	"""A threshold figure's value, as the money update and the operator alerts show it."""
+	field = FIGURE_FIELDS[figure]
 	if field in PERCENT_FIELDS:
 		return f"{flt(value, 1)}%"
 	if field in MONEY_FIELDS:

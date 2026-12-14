@@ -24,6 +24,7 @@ from central.api.models.servers import (
 	ServerOverview,
 	SetServerPublicIpResponse,
 )
+from central.billing.payments.settlement import require_good_standing
 from central.errors import handle_resource_operation
 from central.iam import can, get_server_capabilities, user_has_operator_bypass
 from central.infrastructure.doctype.resource_action.resource_action import (
@@ -680,6 +681,19 @@ def set_termination_protection(
 	server.set_termination_protection(bool(frappe.utils.cint(enabled)))
 
 
+@frappe.whitelist(methods=["POST"])
+@handle_resource_operation
+@require_capability(
+	"billing:manage",
+	_lt("You can't change billing for this team. Ask a team admin to review your access."),
+)
+def set_in_app_billing(
+	team: str | None = None, resource_id: str | None = None, enabled: bool | int | str = False
+) -> None:
+	"""Turn in-app cloud billing on or off for the server's sites. Gated on `billing:manage`."""
+	get_team_server(team, resource_id).set_in_app_billing(bool(frappe.utils.cint(enabled)))
+
+
 @frappe.whitelist(methods=["GET"])
 @require_capability(
 	"server:view", _lt("You can't view this team's servers. Ask a team admin to review your access.")
@@ -707,13 +721,17 @@ def set_server_public_ip(
 	is_attached: bool | int | str = True,
 ) -> SetServerPublicIpResponse:
 	"""Attach or detach the public IPv4 or IPv6 address. Gated on `server:network`. Returns
-	`is_pending` when Atlas is still applying the change."""
+	`is_pending` when Atlas is still applying the change. A public IPv4 is billed, so attaching
+	one is refused while the team is behind on payment."""
 	version = frappe.utils.cint(version)
 	if version not in (4, 6):
 		frappe.throw(_("Choose IPv4 or IPv6."))
 
 	server = get_team_server(team, resource_id)
-	is_done = server.set_public_ip(version, bool(frappe.utils.cint(is_attached)))
+	is_attached = bool(frappe.utils.cint(is_attached))
+	if is_attached and version == 4:
+		require_good_standing(team)
+	is_done = server.set_public_ip(version, is_attached)
 	return {"is_pending": not is_done}
 
 

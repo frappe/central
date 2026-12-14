@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import frappe
+from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
 from central.api.activity import server_activity
@@ -14,6 +15,7 @@ from central.api.servers import (
 	rename_server,
 	resize_server,
 	set_idle_sleep,
+	set_in_app_billing,
 	set_rescue_mode,
 	set_termination_protection,
 	set_usage_alert_limits,
@@ -24,7 +26,9 @@ from central.api.ssh_keys import (
 	rotate_team_ssh_key,
 	set_server_ssh_keys,
 )
+from central.billing.api import billing_api
 from central.errors import AtlasConnectionError, AtlasRejected
+from central.infrastructure.doctype.team_ssh_key.team_ssh_key import TeamSSHKey
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
 from central.resource_actions import submit_command
 from central.tests.test_iam import ensure_user
@@ -45,7 +49,10 @@ class TestServerAccess(IntegrationTestCase):
 
 		self.developer = ensure_user("access.developer@example.test")
 		self.viewer = ensure_user("access.viewer@example.test")
-		self.team = self._team("Access A", {self.developer: "Developer", self.viewer: "Viewer"})
+		self.billing = ensure_user("access.billing@example.test")
+		self.team = self._team(
+			"Access A", {self.developer: "Developer", self.viewer: "Viewer", self.billing: "Billing"}
+		)
 		self.other_team = self._team("Access B", {})
 		region = ensure_atlas_instance("test-access")
 		self.server = frappe.get_doc(
@@ -119,6 +126,20 @@ class TestServerAccess(IntegrationTestCase):
 
 		rotate_team_ssh_key(self.team, self.first_key.name, make_public_key())
 
+	def test_desk_retry_checks_the_stored_key_not_the_posted_one(self):
+		posted = frappe.as_json(self.foreign_key.as_dict() | {"team": self.team, "owner": self.developer})
+
+		frappe.set_user(self.developer)
+		# A test has no HTTP request, and the method check reads it.
+		with (
+			patch("frappe.handler.is_valid_http_method"),
+			patch.object(TeamSSHKey, "queue_sync") as queue_sync,
+			self.assertRaises(frappe.PermissionError),
+		):
+			run_doc_method(method="retry_sync", docs=posted)
+
+		queue_sync.assert_not_called()
+
 	def test_the_key_list_says_which_keys_the_caller_can_change(self):
 		admin_key = self._key(self.team, "Admin laptop")
 		frappe.set_user(self.developer)
@@ -161,6 +182,38 @@ class TestServerAccess(IntegrationTestCase):
 
 		self.server_client.set_termination_protection.assert_called_once_with("vm-access", True)
 		self.assertTrue(frappe.db.get_value("Virtual Machine", self.server.name, "is_termination_protected"))
+
+	def test_a_billing_member_stops_billing_from_sites(self):
+		frappe.set_user(self.billing)
+
+		set_in_app_billing(self.team, self.server.name, enabled=0)
+
+		self.assertFalse(frappe.db.get_value("Virtual Machine", self.server.name, "allow_in_app_billing"))
+
+	def test_a_member_without_billing_access_cannot_change_billing_from_sites(self):
+		frappe.set_user(self.developer)
+
+		with self.assertRaises(frappe.PermissionError):
+			set_in_app_billing(self.team, self.server.name, enabled=0)
+
+		self.assertTrue(frappe.db.get_value("Virtual Machine", self.server.name, "allow_in_app_billing"))
+
+	def test_sites_see_who_manages_billing_and_cannot_reach_it(self):
+		self.server.set_in_app_billing(False)
+		frappe.local.pilot_credential = frappe._dict(team=self.team, server=self.server.name)
+		self.addCleanup(setattr, frappe.local, "pilot_credential", None)
+
+		# The Pilot token check is the endpoint's edge; the credential above stands in for it.
+		self.enterContext(patch("central.api.pilot.frappe.get_request_header", return_value="token"))
+		self.enterContext(
+			patch("central.api.pilot.PilotCredential.verify", return_value=frappe.local.pilot_credential)
+		)
+
+		summary = billing_api.get_billing_summary()
+		with self.assertRaises(frappe.PermissionError):
+			billing_api.get_plan_options()
+
+		self.assertEqual(summary, {"managed_by": "Access A"})
 
 	def test_a_protection_change_shows_in_the_server_activity(self):
 		self.server_client.set_termination_protection.return_value = {"is_termination_protected": True}

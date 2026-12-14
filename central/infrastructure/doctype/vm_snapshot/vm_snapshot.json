@@ -227,6 +227,10 @@
    "permlevel": 1,
    "read": 1,
    "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "role": "Staff Viewer"
   }
  ],
  "row_format": "Dynamic",

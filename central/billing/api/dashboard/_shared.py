@@ -24,14 +24,16 @@ from central.billing.doctype.billing_profile.billing_profile import (
 	get_team_currency as _team_currency,
 )
 from central.billing.doctype.billing_profile.billing_profile import (
+	has_money_activity as _has_money_activity,
+)
+from central.billing.doctype.billing_profile.billing_profile import (
 	is_complete as _profile_complete,
 )
 from central.billing.doctype.billing_profile.billing_profile import (
 	require_billing_profile,
 )
-from central.billing.doctype.payment_method.payment_method import held_method_filters
 from central.billing.gateways import capabilities
-from central.iam import can
+from central.iam import can, has_team_console_access, resolve_team, user_has_operator_bypass
 
 # Tier caps (max_spend) are stored in INR; convert to the team's billing currency
 # so a USD team sees a coherent cap-vs-spend comparison.
@@ -65,6 +67,16 @@ def _resolve_resize_team(team: str | None, server: str | None) -> str:
 	if team and server and can(frappe.session.user, team, "server:resize", server=server):
 		return team
 	return _resolve_team(team)
+
+
+def _resolve_member_team(team: str | None) -> str:
+	"""The team for a read that every member needs, such as the billing banner: a user who
+	may open the team in the console, or the operator bypass. Anyone else is refused."""
+	user = frappe.session.user
+	team = resolve_team(user, team)
+	if not (has_team_console_access(user, team) or user_has_operator_bypass(user)):
+		frappe.throw(_("You are not a member of this team."), frappe.PermissionError)
+	return team
 
 
 def _require_view(team: str) -> str:
@@ -114,17 +126,6 @@ def currency_for_country(country: str | None) -> str:
 def _require_billing_setup(team: str):
 	"""Server-side backstop: refuse money movement until the profile is complete."""
 	require_billing_profile(team, "add credits or a payment method")
-
-
-def _has_money_activity(team: str) -> bool:
-	"""True once anything denominated in the team's currency exists — a credit
-	ledger entry, a payment method, or an invoice. Currency is locked thereafter,
-	so a wallet can't end up holding mixed-currency value."""
-	return bool(
-		frappe.db.exists("Credit Ledger Entry", {"team": team})
-		or frappe.get_all("Payment Method", filters={"team": team}, or_filters=held_method_filters(), limit=1)
-		or frappe.db.exists("Invoice", {"team": team})
-	)
 
 
 def _gateway_for_currency(currency: str) -> str:
@@ -277,14 +278,8 @@ def _describe_line(team: str, li, period: tuple) -> dict:
 		title = frappe.db.get_value("Plan", li.plan, "title") if li.plan else None
 		row["item"] = title or li.plan or "Subscription plan"
 		row["kind"] = "Plan"
-		# Which machine this line belongs to. A team running three VMs gets three
-		# sets of lines, and on the same plan they are otherwise indistinguishable —
-		# the plan title alone says what was billed but never what it was billed for.
-		row["server"] = _server_name(li.subscription_resource)
-		# The machine's technical id — what a Virtual Machine is actually named by, and what
-		# support and the cluster logs know it as. A friendly name is optional and
-		# may be absent or duplicated; this never is.
-		row["server_id"] = li.subscription_resource
+		# Name the server, as the plan title alone does not tell a team's servers apart.
+		row["server"], row["server_id"] = _plan_line_server(li)
 		# Hourly lines come from a start, plan-change or stop day: they're
 		# tied to one calendar date, so name it. Daily lines span a range within the
 		# period — the invoice already carries the period dates, so no suffix.
@@ -365,11 +360,13 @@ def _rollup_allowance(team: str, li, period: tuple) -> float:
 	)
 
 
-def _server_name(resource_id: str | None) -> str | None:
-	"""The server's own name, falling back to the id metering keys it by."""
-	if not resource_id:
-		return None
-	return frappe.db.get_value("Virtual Machine", resource_id, "title") or resource_id
+def _plan_line_server(li) -> tuple[str | None, str | None]:
+	"""The server's name and its Virtual Machine id for a plan line. Both are None when the
+	resource is not a server, as for a service plan, which bills a service subject (ADR 0031)."""
+	name = _metered_server(li.subscription_resource)
+	if not name:
+		return None, None
+	return name, li.subscription_resource
 
 
 def _metered_server(resource_id: str | None) -> str | None:

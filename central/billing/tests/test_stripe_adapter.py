@@ -248,6 +248,19 @@ class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
 		with patch.object(stripe.Mandate, "retrieve", return_value=frappe._dict(status="Active")):
 			self.assertEqual(adapter.get_mandate_status("mandate_x"), "Active")
 
+	def test_a_mandate_event_names_the_mandate_and_its_state(self):
+		from central.billing.gateways import base
+
+		expected = {
+			"active": base.MandateState.CHARGEABLE,
+			"pending": base.MandateState.WAITING,
+			"inactive": base.MandateState.REVOKED,
+			"canceled": base.MandateState.REVOKED,
+		}
+		for status, state in expected.items():
+			payload = {"data": {"object": {"id": "mandate_x", "status": status}}}
+			self.assertEqual(StripeAdapter.mandate_from_event(payload), ("mandate_x", state))
+
 	def test_verify_payment_signature_is_unsupported(self):
 		adapter = self.make_adapter()
 		with self.assertRaises(GatewayUnsupported):
@@ -337,13 +350,17 @@ class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
 		intent = stripe.SetupIntent.construct_from(
 			{"id": "seti_x", "status": "succeeded", "payment_method": "pm_x", "customer": "cus_x"}, "sk_test"
 		)
-		card = stripe.PaymentMethod.construct_from({"id": "pm_x", "card": {"last4": "4242"}}, "sk_test")
+		card = stripe.PaymentMethod.construct_from(
+			{"id": "pm_x", "card": {"last4": "4242", "country": "IN"}}, "sk_test"
+		)
 		with (
 			patch.object(stripe.SetupIntent, "retrieve", return_value=intent),
 			patch.object(stripe.PaymentMethod, "retrieve", return_value=card),
 		):
 			saved = adapter.read_finished_setup("seti_x")
-		self.assertEqual((saved["payment_method"], saved["customer"]), ("pm_x", "cus_x"))
+		self.assertEqual(
+			(saved["payment_method"], saved["customer"], saved["country"]), ("pm_x", "cus_x", "IN")
+		)
 
 	def test_a_failed_setup_read_is_a_gateway_error(self):
 		from central.billing.gateways.base import GatewayTimeout

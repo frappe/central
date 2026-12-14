@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+import dns.exception
+import dns.resolver
 import frappe
 from disposable_email_domains import blocklist
 from frappe import _
@@ -49,9 +51,37 @@ def send_sign_in_code(email: str, full_name: str | None = None, product: str | N
 
 
 def is_disposable_email(email: str) -> bool:
-	"""True when the domain or a parent domain is on the disposable list."""
-	labels = email.rsplit("@", 1)[-1].lower().split(".")
-	return any(".".join(labels[index:]) in blocklist for index in range(len(labels) - 1))
+	"""True when the domain or a parent domain is on the disposable list or in Blocked Email Domains,
+	or when the domain takes its mail on a Blocked Mail Server."""
+	domain = email.rsplit("@", 1)[-1]
+	parents = get_parent_domains(domain)
+	if parents & blocklist or parents & get_listed_domains("blocked_email_domains"):
+		return True
+
+	servers = get_listed_domains("blocked_mail_servers")
+	return bool(servers) and any(get_parent_domains(host) & servers for host in get_mail_servers(domain))
+
+
+def get_mail_servers(domain: str) -> list[str]:
+	"""The domain's MX hosts. A failed lookup returns none, so DNS trouble never stops a signup."""
+	try:
+		answer = dns.resolver.resolve(domain, "MX", lifetime=2)
+	except dns.exception.DNSException:
+		return []
+
+	return [record.exchange.to_text(omit_final_dot=True) for record in answer]
+
+
+def get_parent_domains(name: str) -> set[str]:
+	"""The name and each parent domain above its top-level domain, in lower case."""
+	labels = name.lower().strip(".").split(".")
+	return {".".join(labels[index:]) for index in range(len(labels) - 1)}
+
+
+def get_listed_domains(fieldname: str) -> set[str]:
+	"""The domains of a Central Settings list, one per line."""
+	value = frappe.get_cached_value("Central Settings", "Central Settings", fieldname) or ""
+	return {line.strip(" @.").lower() for line in value.splitlines() if line.strip(" @.")}
 
 
 def get_code_email(
@@ -97,7 +127,7 @@ def sign_in_with_code(
 
 	frappe.local.login_manager.login_as(name)
 	if not user:
-		capture("signup_verified", "central", user=name, properties={"product": product})
+		capture("signup_verified", "central", user=email, properties={"product": product})
 		for invitation in get_pending_invitations(email):
 			frappe.get_doc("Team Invitation", invitation).accept()
 
@@ -130,7 +160,6 @@ def create_user(email: str, full_name: str, phone: str | None = None):
 	An invited email skips the hourly cap, because a team admin asked for it."""
 	if not get_pending_invitations(email):
 		_enforce_signup_limit()
-	roles = {CENTRAL_USER_ROLE, frappe.get_single_value("Portal Settings", "default_role")}
 	user = frappe.get_doc(
 		{
 			"doctype": "User",
@@ -140,7 +169,7 @@ def create_user(email: str, full_name: str, phone: str | None = None):
 			"enabled": 1,
 			"new_password": random_string(10),
 			"user_type": "Website User",
-			"roles": [{"role": role} for role in roles if role],
+			"roles": [{"role": CENTRAL_USER_ROLE}],
 		}
 	)
 	user.flags.ignore_password_policy = True

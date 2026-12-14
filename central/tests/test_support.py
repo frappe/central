@@ -14,7 +14,8 @@ from central.api.support import (
 )
 from central.iam import clear_grants_cache
 from central.integrations.helpdesk import HelpdeskUnavailable
-from central.support import team_context_line
+from central.sso import console_url
+from central.support import add_console_note, team_context_line
 from central.tests.test_iam import ensure_user
 from central.tests.test_staff_viewer import ensure_staff_viewer
 from central.tests.utils import ensure_server, set_helpdesk_caller
@@ -98,6 +99,23 @@ class SupportTestCase(IntegrationTestCase):
 
 		return site_name
 
+	def _route(self, label: str, server: str, **values) -> str:
+		"""A site route without its hooks, which would call the regional proxy."""
+		domain = f"{label}-{self.suffix}.example.test"
+		route = {"route_type": "Site", "status": "Active"} | values
+		frappe.get_doc(
+			{
+				"doctype": "Site Domain",
+				"domain": domain,
+				"team": self.team,
+				"server": server,
+				"region": "test",
+			}
+			| route
+		).db_insert()
+
+		return domain
+
 
 class TestSupportTickets(SupportTestCase):
 	def test_a_non_member_cannot_create_or_list_tickets(self):
@@ -157,6 +175,81 @@ class TestSupportTickets(SupportTestCase):
 			create_ticket(self.team, "server", SERVER_ISSUE, description="   ")
 		self.helpdesk.create_ticket.assert_not_called()
 
+	def test_a_member_who_may_allow_access_allows_it_on_the_console_form(self):
+		frappe.set_user(self.owner)
+		with patch("central.identity.doctype.support_access.support_access.frappe.sendmail"):
+			create_ticket(
+				self.team,
+				"site",
+				SITE_ISSUE,
+				description="It broke.",
+				server=self.server,
+				site=self.site,
+				allow_support_access=True,
+			)
+
+		kwargs = self.helpdesk.create_ticket.call_args.kwargs
+		self.assertEqual((kwargs["server"], kwargs["site"]), (self.server, self.site))
+		access = frappe.get_doc("Support Access", {"ticket": "HD-1"})
+		self.assertEqual(
+			(access.status, access.answered_by, access.server, access.site),
+			("Accepted", self.owner, self.server, self.site),
+		)
+
+	def test_a_member_who_may_allow_access_allows_a_server_without_a_site(self):
+		frappe.set_user(self.owner)
+		with patch("central.identity.doctype.support_access.support_access.frappe.sendmail"):
+			create_ticket(
+				self.team,
+				"server",
+				SERVER_ISSUE,
+				description="It broke.",
+				server=self.server,
+				allow_support_access=True,
+			)
+
+		kwargs = self.helpdesk.create_ticket.call_args.kwargs
+		self.assertEqual((kwargs["server"], kwargs["site"]), (self.server, None))
+		access = frappe.get_doc("Support Access", {"ticket": "HD-1"})
+		self.assertEqual((access.status, access.server, access.site), ("Accepted", self.server, None))
+
+	def test_a_failed_allow_tells_the_customer_which_ticket_was_sent(self):
+		frappe.set_user(self.owner)
+		with (
+			patch("central.api.support.SupportAccess.allow_from_console", side_effect=frappe.ValidationError),
+			self.assertRaisesRegex(frappe.ValidationError, "ticket HD-1, but access"),
+		):
+			create_ticket(
+				self.team,
+				"site",
+				SITE_ISSUE,
+				description="It broke.",
+				server=self.server,
+				site=self.site,
+				allow_support_access=True,
+			)
+
+	def test_only_a_member_who_may_allow_access_allows_it_on_the_console_form(self):
+		member = ensure_user("support.member@example.test")
+		self._add_member(member, self._custom_role("support:view"))
+		clear_grants_cache()
+
+		frappe.set_user(member)
+		with self.assertRaises(frappe.PermissionError):
+			create_ticket(
+				self.team,
+				"site",
+				SITE_ISSUE,
+				description="It broke.",
+				server=self.server,
+				site=self.site,
+				allow_support_access=True,
+			)
+		frappe.set_user(self.owner)
+		with self.assertRaises(frappe.PermissionError):
+			create_ticket(self.team, "site", SITE_ISSUE, description="It broke.", allow_support_access=True)
+		self.helpdesk.create_ticket.assert_not_called()
+
 	def test_a_ticket_carries_the_team_and_server_context(self):
 		frappe.set_user(self.owner)
 
@@ -174,6 +267,7 @@ class TestSupportTickets(SupportTestCase):
 		self.assertEqual(kwargs["subject"], f"[Server · {SERVER_ISSUE}] Slow at noon")
 		self.assertEqual(kwargs["raised_by"], self.owner)
 		self.assertEqual(kwargs["customer"], self.team)
+		self.assertEqual((kwargs["server"], kwargs["site"]), (self.server, None))
 		self.assertEqual(self.customer_helpdesk.ensure_customer.call_args.args[0], self.team)
 		self.customer_helpdesk.sync_customer.assert_not_called()
 		self.assertIn("It lags &lt;badly&gt;<br>since today.", kwargs["description"])
@@ -184,6 +278,7 @@ class TestSupportTickets(SupportTestCase):
 
 	def test_a_ticket_context_links_to_the_team_and_the_server(self):
 		frappe.set_user(self.owner)
+		enqueue = self.enterContext(patch("frappe.enqueue"))
 
 		create_ticket(self.team, "server", SERVER_ISSUE, description="It broke.", server=self.server)
 
@@ -192,6 +287,13 @@ class TestSupportTickets(SupportTestCase):
 		self.assertIn(f'Open in Central: <a href="{base}/app/team/{self.team}">Team</a>', description)
 		self.assertIn(f'<a href="{base}/app/virtual-machine/{self.server}">Server</a>', description)
 		self.assertNotIn("/app/site/", description)
+		self.assertNotIn("view_as", description)
+
+		self.assertEqual(enqueue.call_args.args[0], "central.support.add_console_note")
+		add_console_note(enqueue.call_args.kwargs["ticket"], enqueue.call_args.kwargs["team"])
+		self.customer_helpdesk.add_ticket_comment.assert_called_once_with(
+			"HD-1", f"Open in the console: {console_url(f'/servers?view_as={self.team}&ticket=HD-1')}"
+		)
 
 	def test_an_operator_raises_the_ticket_under_their_email(self):
 		frappe.set_user("Administrator")
@@ -206,9 +308,27 @@ class TestSupportTickets(SupportTestCase):
 
 		create_ticket(self.team, "site", SITE_ISSUE, description="The certificate expired.", site=self.site)
 
-		description = self.helpdesk.create_ticket.call_args.kwargs["description"]
+		kwargs = self.helpdesk.create_ticket.call_args.kwargs
+		self.assertEqual((kwargs["server"], kwargs["site"]), (self.server, self.site))
+		description = kwargs["description"]
 		self.assertIn(f"Site: {self.site}", description)
 		self.assertIn(f'<a href="{frappe.utils.get_url()}/app/site/{self.site}">Site</a>', description)
+
+	def test_a_site_on_another_server_is_refused_on_the_console_form(self):
+		other_server = ensure_server(f"support-other-{self.suffix}", self.team, title="web-3")
+		other_site = self._site("other", self.team, other_server)
+		frappe.set_user(self.owner)
+
+		with self.assertRaises(frappe.ValidationError):
+			create_ticket(
+				self.team,
+				"site",
+				SITE_ISSUE,
+				description="It broke.",
+				server=self.server,
+				site=other_site,
+			)
+		self.helpdesk.create_ticket.assert_not_called()
 
 	def test_a_long_subject_keeps_the_room_the_label_leaves(self):
 		frappe.set_user(self.owner)
@@ -431,6 +551,7 @@ class TestPortalResources(SupportTestCase):
 			(servers[self.server]["label"], servers[self.server]["team"], servers[self.server]["team_title"]),
 			(f"web-1 ({team_title})", self.team, team_title),
 		)
+		self.assertTrue(servers[self.server]["can_allow_access"])
 		sites = {site["value"]: site for site in resources["sites"]}
 		self.assertEqual(set(sites), {self.site, self.foreign_site})
 		site = sites[self.site]
@@ -439,7 +560,26 @@ class TestPortalResources(SupportTestCase):
 		self.assertTrue(site["console_url"].endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
 		self.assertTrue(site["can_allow_access"])
 
-	def test_only_a_member_with_console_access_can_allow_site_access(self):
+	def test_a_site_made_inside_a_server_is_listed_from_its_active_route(self):
+		inside = self._route("inside", self.server)
+		self._route("pending", self.server, status="Pending")
+		self._route("chat", self.server, site=self.site)
+		self._route("shop", self.server, route_type="Domain")
+
+		resources = self._resources_as_staff(self.owner)
+
+		sites = {site["value"]: site for site in resources["sites"]}
+		self.assertEqual(set(sites), {self.site, self.foreign_site, inside})
+		site = sites[inside]
+		team_title = f"Support {self.suffix}"
+		self.assertEqual(site["label"], f"{inside} ({team_title})")
+		self.assertEqual(
+			(site["team"], site["team_title"], site["server"]), (self.team, team_title, self.server)
+		)
+		self.assertTrue(site["console_url"].endswith(f"/dashboard/servers/{self.server}?team={self.team}"))
+		self.assertTrue(site["can_allow_access"])
+
+	def test_only_a_member_with_console_access_can_allow_support_access(self):
 		billing = ensure_user("support.portal.billing@example.test")
 		self._add_member(billing, "Billing")
 		clear_grants_cache()
@@ -449,6 +589,7 @@ class TestPortalResources(SupportTestCase):
 		self.assertEqual(
 			[server["label"] for server in resources["servers"]], [f"web-1 (Support {self.suffix})"]
 		)
+		self.assertFalse(resources["servers"][0]["can_allow_access"])
 		self.assertEqual([site["value"] for site in resources["sites"]], [self.site])
 		self.assertFalse(resources["sites"][0]["can_allow_access"])
 
@@ -465,6 +606,7 @@ class TestPortalResources(SupportTestCase):
 		scoped = ensure_user("support.portal.scoped@example.test")
 		second_server = ensure_server(f"support-portal-second-{self.suffix}", self.team, title="web-3")
 		self._site("portal-second", self.team, second_server)
+		self._route("portal-inside", second_server)
 		self._grant_server(scoped, self.server)
 		self._add_member(scoped, self._custom_role("support:view"))
 		clear_grants_cache()

@@ -22,6 +22,7 @@ from frappe import _
 
 from central.billing import settings
 from central.billing.revenue import credits
+from central.errors import throw_action_error
 
 AUTOPAY_METHODS = ("Card", "UPI Autopay")
 
@@ -183,6 +184,13 @@ def is_behind_on_payment(team: str) -> bool:
 			"Subscription", {"team": team, "account_standing": ["in", ["Past Due", "Suspended"]]}
 		)
 	)
+
+
+def require_good_standing(team: str) -> None:
+	"""Refuse added spend while the team is behind on payment (`is_behind_on_payment`).
+	Spend that falls, such as a downgrade or a lower cap, is the caller's to let through."""
+	if is_behind_on_payment(team):
+		throw_action_error("PAYMENT_OVERDUE")
 
 
 def has_paid_by_hand(team: str) -> bool:

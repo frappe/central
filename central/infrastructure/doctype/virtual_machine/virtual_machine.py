@@ -73,6 +73,7 @@ class VirtualMachine(SystemRecord):
 		admin_domain_diagnostic: DF.Code | None
 		admin_domain_error: DF.SmallText | None
 		admin_domain_task: DF.Data | None
+		allow_in_app_billing: DF.Check
 		application: DF.Data | None
 		atlas_image_id: DF.Data | None
 		atlas_host_id: DF.Data | None
@@ -195,9 +196,17 @@ class VirtualMachine(SystemRecord):
 		return document.insert(ignore_permissions=True)
 
 	def settle_pending_action(self, observed_status: str) -> None:
-		"""Complete the action waiting on this server when the region reports its goal state."""
-		if pending := self.get_pending_action():
-			pending.record_observed_status(observed_status)
+		"""Complete the action waiting on this server when the region reports its goal state. A
+		resize stops and starts the server, so any report runs it again to take its next step."""
+		pending = self.get_pending_action()
+		if not pending:
+			return
+
+		if pending.action == "resize":
+			pending.enqueue()
+			return
+
+		pending.record_observed_status(observed_status)
 
 	def before_validate(self) -> None:
 		self.title = (self.title or "").strip() or None
@@ -771,6 +780,11 @@ class VirtualMachine(SystemRecord):
 		from central.integrations.servers import set_termination_protection
 
 		self.is_termination_protected = set_termination_protection(self, enabled)
+		self.save_as_system()
+
+	def set_in_app_billing(self, enabled: bool) -> None:
+		"""Turn in-app cloud billing on or off for this server's sites."""
+		self.allow_in_app_billing = enabled
 		self.save_as_system()
 
 	@requires_live

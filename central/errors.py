@@ -34,6 +34,8 @@ class AtlasRejected(AtlasConnectionError):
 
 # Atlas codes for "no host has room for this shape".
 ATLAS_CAPACITY_CODES = frozenset({"out_of_capacity", "affinity_unsatisfied", "insufficient_capacity"})
+# Atlas code for "a host sent no recent capacity sample", for example while Atlas updates. The region may have room.
+ATLAS_CAPACITY_UNKNOWN = "capacity_unknown"
 
 
 class AtlasResourceGone(AtlasConnectionError):
@@ -290,6 +292,8 @@ def to_error_response(exc: Exception) -> dict:
 	if isinstance(exc, AtlasResourceGone):
 		return build_envelope("RESOURCE_GONE")
 	if isinstance(exc, AtlasRejected):
+		if exc.code == ATLAS_CAPACITY_UNKNOWN:
+			return build_envelope("REGION_UNAVAILABLE")
 		return build_envelope("REGION_AT_CAPACITY" if exc.code in ATLAS_CAPACITY_CODES else "ATLAS_REJECTED")
 	if isinstance(exc, AtlasConnectionError):
 		return build_envelope("REGION_UNAVAILABLE")

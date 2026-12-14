@@ -13,8 +13,9 @@ fixtures = [
 	{"dt": "Team Role", "filters": [["is_system", "=", 1]]},
 	# Warpgate signs in through the Central OpenID Connect provider and checks the Atlas roles.
 	# Product Operators create and edit products; only System Managers delete them.
-	# Staff Viewers read Team, Site and Virtual Machine in Desk, and manage Product and
-	# Email OAuth Provider. Support Operators read the same, and open support sessions.
+	# Staff Viewers read Team, Site, Virtual Machine and the records the product dashboards use,
+	# and manage Product and Email OAuth Provider. Support Operators read Team, Site and
+	# Virtual Machine, and open support sessions.
 	{
 		"dt": "Role",
 		"filters": [
@@ -232,6 +233,7 @@ doc_events = {
 			"Invoice",
 			"Payment Attempt",
 			"Refund",
+			"Payment Dispute",
 			"Credit Ledger Entry",
 			"Credit Wallet",
 			"Usage Day",
@@ -284,9 +286,9 @@ doc_events = {
 # ---------------
 
 scheduler_events = {
-	"all": ["central.integrations.resource_actions.recover_requests"],
 	"cron": {
 		"* * * * *": [
+			"central.integrations.resource_actions.recover_requests",
 			"central.infrastructure.doctype.warpgate_access.warpgate_access.revoke_ended_access",
 			"central.integrations.datum.publish_error_logs",
 			"central.integrations.metrics.publish_metrics",
@@ -335,8 +337,11 @@ scheduler_events = {
 		"central.billing.ingester.gst_state_backfill.record_missing_gst_states",
 	],
 	"daily": [
+		"central.billing.payments.mandate_status.recheck_mandate_tokens",
 		"central.identity.doctype.team_invitation.team_invitation.expire_pending_invitations",
 		"central.signups.trial.run_trials",
+		"central.signups.backup.delete_expired_backups",
+		"central.infrastructure.doctype.site_domain.site_domain.release_held_routes",
 		"central.billing.revenue.dunning.run_dunning",
 		"central.billing.payments.charges.cleanup_payment_logs",
 		"central.billing.projection.batch.prune",
@@ -503,6 +508,7 @@ _BILLING_TEAM_RECORDS = (
 	"Gateway Customer",
 	"Invoice",
 	"Payment Attempt",
+	"Payment Dispute",
 	"Payment Method",
 	"Project",
 	"Refund",
@@ -571,8 +577,12 @@ has_permission = {
 
 # --------------------------------
 
-# Narrows a request signed with an API Key to its team, scopes and methods.
-auth_hooks = ["central.identity.doctype.api_key.api_key.authenticate"]
+# Narrows a request signed with an API Key to its team, scopes and methods, then keeps
+# customers and guests on Central's own API methods.
+auth_hooks = [
+	"central.identity.doctype.api_key.api_key.authenticate",
+	"central.identity.api_access.validate_request",
+]
 
 # Automatically update python controller files with type annotations for this app.
 export_python_type_annotations = True

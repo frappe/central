@@ -3297,7 +3297,7 @@
   "/api/method/central.api.servers.set_server_public_ip": {
    "post": {
     "deprecated": false,
-    "description": "Attach or detach the public IPv4 or IPv6 address. Gated on `server:network`. Returns\n`is_pending` when Atlas is still applying the change.\n\nChanges data.",
+    "description": "Attach or detach the public IPv4 or IPv6 address. Gated on `server:network`. Returns\n`is_pending` when Atlas is still applying the change. A public IPv4 is billed, so attaching\none is refused while the team is behind on payment.\n\nChanges data.",
     "operationId": "servers.set_server_public_ip",
     "requestBody": {
      "content": {
@@ -3610,7 +3610,7 @@
   "/api/method/central.api.snapshots.keep_snapshot": {
    "post": {
     "deprecated": false,
-    "description": "Keep a daily snapshot past its deletion time. Gated on `server:snapshot`.\n\nChanges data.",
+    "description": "Keep a daily snapshot past its deletion time. Gated on `server:snapshot`. Refused while the\nteam is behind on payment, because a kept snapshot is billed.\n\nChanges data.",
     "operationId": "snapshots.keep_snapshot",
     "requestBody": {
      "content": {
@@ -3763,7 +3763,7 @@
   "/api/method/central.api.snapshots.take_snapshot": {
    "post": {
     "deprecated": false,
-    "description": "Take a paid snapshot of a server now. Gated on `server:snapshot`. A free trial has none,\nbecause a server made from it gives server access.\n\nChanges data.",
+    "description": "Take a paid snapshot of a server now. Gated on `server:snapshot`. A free trial has none,\nbecause a server made from it gives server access. Refused while the team is behind on payment.\n\nChanges data.",
     "operationId": "snapshots.take_snapshot",
     "requestBody": {
      "content": {

@@ -14,7 +14,7 @@ const props = withDefaults(
 		message?: string
 		confirmLabel?: string
 		/** Set 'red' for a destructive action; omit for a neutral solid confirm. */
-		theme?: 'red'
+		theme?: 'red' | 'amber'
 		loading?: boolean
 		/** Keep the confirm button off, with the reason in the body. */
 		disabled?: boolean
@@ -70,7 +70,13 @@ function confirm(): void {
 		:message="message"
 		:size="size"
 		:theme="theme"
-		:icon="theme === 'red' ? 'lucide-alert-triangle' : undefined"
+		:icon="
+			theme === 'red'
+				? 'lucide-alert-triangle'
+				: theme === 'amber'
+					? 'lucide-shield-alert'
+					: undefined
+		"
 		@after-leave="emit('after-leave')"
 	>
 		<slot />
@@ -94,7 +100,7 @@ function confirm(): void {
 			<div class="flex flex-row-reverse gap-2">
 				<Button
 					variant="solid"
-					:theme="theme"
+					:theme="theme === 'red' ? 'red' : undefined"
 					:label="confirmLabel"
 					:loading="loading"
 					:disabled="isBlocked"

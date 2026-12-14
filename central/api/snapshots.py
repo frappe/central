@@ -13,6 +13,7 @@ from central.api.models.servers import (
 )
 from central.billing.catalog.snapshots import get_snapshot_rate
 from central.billing.doctype.billing_profile.billing_profile import get_team_currency
+from central.billing.payments.settlement import require_good_standing
 from central.billing.settings import daily_snapshot_retention_hours, free_snapshots_per_server
 from central.iam import can, get_server_capabilities
 from central.infrastructure.doctype.virtual_machine.virtual_machine import get_team_server
@@ -99,9 +100,10 @@ def take_snapshot(
 	team: str | None = None, resource_id: str | None = None, title: str | None = None
 ) -> SnapshotName:
 	"""Take a paid snapshot of a server now. Gated on `server:snapshot`. A free trial has none,
-	because a server made from it gives server access."""
+	because a server made from it gives server access. Refused while the team is behind on payment."""
 	server = _team_server(team, resource_id)
 	server.require_server_access()
+	require_good_standing(team)
 	snapshot = frappe.get_doc(
 		{
 			"doctype": "VM Snapshot",
@@ -123,8 +125,11 @@ def take_snapshot(
 	"server:snapshot", _lt("You can't manage this team's snapshots. Ask a team admin to review your access.")
 )
 def keep_snapshot(team: str | None = None, name: str | None = None) -> SnapshotName:
-	"""Keep a daily snapshot past its deletion time. Gated on `server:snapshot`."""
-	_team_snapshot(team, name).keep()
+	"""Keep a daily snapshot past its deletion time. Gated on `server:snapshot`. Refused while the
+	team is behind on payment, because a kept snapshot is billed."""
+	snapshot = _team_snapshot(team, name)
+	require_good_standing(team)
+	snapshot.keep()
 	return {"name": name}
 
 

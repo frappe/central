@@ -463,6 +463,32 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 				c.token.cancel.side_effect = razorpay.errors.BadRequestError(message)
 				adapter.remove_saved_method("token_2", customer_reference="cust_2")
 
+	def test_the_token_state_is_its_recurring_status_in_central_words(self):
+		from central.billing.gateways import base
+
+		adapter = self.make_adapter()
+		expected = {
+			"Confirmed": base.MandateState.CHARGEABLE,
+			"initiated": base.MandateState.WAITING,
+			"paused": base.MandateState.PAUSED,
+			"Rejected": base.MandateState.REFUSED,
+			"cancelled": base.MandateState.REVOKED,
+		}
+		with self._client() as c:
+			for status, state in expected.items():
+				with self.subTest(status=status):
+					token = {"id": "token_2", "recurring_details": {"status": status, "failure_reason": "No"}}
+					c.token.fetch.return_value = token
+					self.assertEqual(adapter.get_token_state("cust_2", "token_2"), (state, "No"))
+					# A token webhook carries the same entity.
+					payload = {"payload": {"token": {"entity": token}}}
+					self.assertEqual(RazorpayAdapter.mandate_from_event(payload), ("token_2", state))
+			c.token.fetch.assert_called_with("cust_2", "token_2")
+
+			c.token.fetch.side_effect = razorpay.errors.BadRequestError("The id provided does not exist")
+			with self.assertRaises(base.GatewayError):
+				adapter.get_token_state("cust_2", "token_2")
+
 	def test_another_refusal_to_cancel_a_token_raises(self):
 		adapter = self.make_adapter()
 		with self._client() as c:

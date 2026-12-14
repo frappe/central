@@ -53,6 +53,8 @@ There are no per-user capability overrides. A Team owner is an active
 
 A member can hold several role grants in a Team. Each grant is team-wide or scoped to one server or site. Create a custom Team role when a member needs a combination such as administration and billing.
 
+A member gives only what they hold. A custom role, a new role grant on a member, a reactivated grant, and a new invitation are refused when the role carries a capability that the member who saves it does not hold team-wide. `iam.check_can_grant` makes this check. Operators are not limited.
+
 Server is the atomic unit (capability model v6). Role capabilities live at the team and server level only. Server capabilities are `server:view`, `server:create`, `server:power`, `server:network`, `server:resize`, `server:snapshot`, `server:terminate`, `server:ssh-key`, and `server:console`, plus `cluster:view` for placement. `server:console` also permits signing in to a server's bench or site, because that session is Administrator. There are no site-level (bench-plane) capabilities. See [`CAPABILITIES.md`](../CAPABILITIES.md) for the full taxonomy.
 
 ## Resource Scope
@@ -82,22 +84,25 @@ Desk is for Frappe staff. Customers use the console. Desk access uses Frappe rol
 | Who | Setup | Desk access |
 |---|---|---|
 | Frappe Cloud staff | Role `System Manager` | Every DocType. Full operator bypass in Central IAM. |
-| Other Frappe employees | Role profile `Frappe Employee`, which holds `Central User` and `Staff Viewer` | Read only: Team, Site, and Virtual Machine of every team. Full access: Product and Email OAuth Provider. Preview Trial Images on a Product. Console access to their own teams. |
+| Other Frappe employees | Role profile `Frappe Employee`, which holds `Central User` and `Staff Viewer` | Read only: Team, Site, Virtual Machine, and the billing and server records the product dashboards read, of every team. Full access: Product. Email OAuth Provider: edit the client ID and secret, and read the rest. Preview Trial Images on a Product. Console access to their own teams. |
 | Support staff | Role `Support Operator` | Read only: Team, Site, and Virtual Machine of every team, with Team members. Activity Event and Billing Lookup of a team with an open support session. Read-only console access to that team. See [Support Sessions](#support-sessions). |
 | Product owners | Role `Product Operator` | Read, write, and create on Product. |
 | Customers | Role `Central User`, without desk access | None. They use the console. |
 
 - `Staff Viewer` has read permission at permission level 0 on Team, Site, and Virtual Machine. On Team it also reads permission level 1, which holds `affiliate`, `utm_content`, and `is_staging_trial`. It has no write, create, delete, report, export, print, or share permission on them.
-- `Staff Viewer` has read, write, create, and delete permission on Product and Email OAuth Provider. These DocTypes hold no customer data. The Email OAuth Provider client secret is a Password field, so a `Staff Viewer` can replace it but cannot read it.
+- `Staff Viewer` has read permission at permission level 0 on Billing Profile, Payment Method, Subscription, Subscription Change, Invoice, Customer Month, Credit Ledger Entry, Credit Wallet, AI Trial Key, Monthly Exchange Rate, Resource Action, Site Domain, and VM Snapshot. The Insights product dashboards read these DocTypes. Other billing DocTypes stay for `System Manager` only.
+- Customer identity fields of these DocTypes are at permission level 1, and only `System Manager` reads them: Billing Profile `legal_name`, `email`, `phone`, `address_line1`, `address_line2`, `city`, `pincode`, and `gstin`, Invoice `customer_gstin` and `pdf_url`, Payment Method `display_label`, `expiry_month`, `expiry_year`, and `instrument_fingerprint`, Credit Ledger Entry `instrument_fingerprint` and `receipt_url`, and Resource Action `request_payload`.
+- `Staff Viewer` has read, write, create, and delete permission on Product. This DocType holds no customer data.
+- `Staff Viewer` has read and write permission on Email OAuth Provider, but no create or delete permission. The client secret is a Password field, so a `Staff Viewer` can replace it but cannot read it. `authorize_url`, `token_url`, `scopes`, and `query_parameters` are at permission level 1. `Staff Viewer` reads them, and only `System Manager` changes them, because they decide where a mailbox sign-in sends its code.
 - `Staff Viewer` can use Preview Trial Images on a Product. It has select permission on Region, so it can pick a region in a Link field. It cannot open a Region record.
 - Customer data fields are at permission level 2: Team `owner_user`, `members`, `utm_source`, `utm_medium`, `utm_campaign`, and `referrer`, and Virtual Machine `firewall_rules` and `ssh_keys`. `System Manager` and `Central User` read them. `Staff Viewer` alone does not.
-- The `has_permission` and `permission_query_conditions` rules of Team, Site, and Virtual Machine let a `Staff Viewer` read every record. All other permission types follow the normal rules, so a `Staff Viewer` cannot change these records.
+- The `has_permission` and `permission_query_conditions` rules of Team, Site, Virtual Machine, Resource Action, Site Domain, VM Snapshot, and the billing records let a `Staff Viewer` read every record. All other permission types follow the normal rules, so a `Staff Viewer` cannot change these records.
 - `iam.can` and the API guards do not know `Staff Viewer`. A `Staff Viewer` that is not a team member gets no console access to other teams.
 - The `Frappe Employee` role profile holds `Central User`, so a staff member keeps console access to their own teams. `Central User` reads the customer data fields, so a staff member on the profile reads them on every team.
 - `users.ensure_staff_role_profile` creates the `Frappe Employee` role profile after migrate when it does not exist. It does not change an existing profile, so a change in Desk stays.
 - A role profile replaces all other roles of its users. Do not give a role profile to a user that needs roles that code adds, such as the Atlas roles from Warpgate access.
 - `Support Operator` has the same reads on Team, Site, and Virtual Machine as `Staff Viewer`, through the same `iam.is_staff_read` rule. It also reads Team permission level 2, so it sees the members of every team, because a permission level applies to all records of a DocType. It does not read Virtual Machine permission level 2.
-- `Support Operator` has no access to Product or Email OAuth Provider.
+- `Support Operator` has no access to Product, Email OAuth Provider, or billing records. It passes the same row rules, but it has no read permission on these DocTypes.
 - To add a DocType for staff, add a `Staff Viewer` read permission to the DocType and add the `Staff Viewer` rule to its permission functions.
 
 ## Support Sessions
@@ -106,9 +111,9 @@ A support session lets a `Support Operator` see one customer team in the console
 
 | Step | Where | Result |
 |---|---|---|
-| Open | **Impersonate Team Owner** on the Team form, `central.api.teams.impersonate_team_owner` | `Team.get_impersonation_url` inserts a `Support Session` for the operator. It ends the operator's open session on the same team first. The team must be `Active`. The reason, the owner email, the comment, and the `team.impersonated` Activity Event are the same as for a System Manager. |
+| Open | **Impersonate Team Owner** on the Team form, or the console link in a note on a Helpdesk ticket, `central.api.teams.impersonate_team_owner` | `Team.get_impersonation_url` inserts a `Support Session` for the operator. It ends the operator's open session on the same team first. The team must be `Active`. The reason, the owner email, the comment, and the `team.impersonated` Activity Event are the same as for a System Manager. |
 | Access | `iam.resolve_user_grants` | Each open session adds one team-wide grant with the source `support`. It holds every capability that ends in `:view` and `support:manage`. It holds no write capability. |
-| Console | `my_teams(view_as)` | It adds the team with `is_read_only` set. The banner says that the operator cannot change anything. |
+| Console | `my_teams(view_as)` | It adds the team with `is_read_only` set, and `support_servers`: the servers of the team's open Support Access for this operator. The banner names those servers, whose site, Pilot and terminal the operator can open. Without them, it says that the operator cannot change anything. |
 | End | **Exit** on the console banner, `central.api.teams.end_support_session`, or **End Session** on the Support Session form | It sets `ended_at`. The grant stops at once. |
 | Expire | `expires_at`, two hours after the start | An expired session grants nothing. No job is necessary. |
 
@@ -116,27 +121,33 @@ A support session lets a `Support Operator` see one customer team in the console
 - The grant goes through `iam.can`, `iam.get_allowed_servers`, and the permission rules. The operator bypass checks in `permissions.py` do not know support sessions.
 - `iam.has_team_console_access` lets a session pass the membership gates: `require_team_member`, `require_support_team_member`, and the notification feed. Actions that need a real membership, such as leave team or transfer ownership, still fail.
 - `support:manage` lets the operator see and raise tickets for the team, to test the support flow.
+- When Central opens a ticket, a background job adds an agent note to it with the link `/dashboard/servers?view_as=<team>&ticket=<ticket>`. The ticket number exists only after Helpdesk creates the ticket, so the link is not in the description. When `my_teams` does not return the team, the console calls `impersonate_team_owner` once with the reason `Investigating ticket <ticket>` and no owner email, then loads again. A link without a numeric `ticket` gives the reason `Opened from a support link`. When the call is refused, the console drops `view_as`. Only a link does this, so a team that is still missing after the reload is dropped and not tried again.
 - A System Manager that opens a team gets no session. It keeps the operator bypass and can change the team.
 - Only `SupportSession.start` creates a session. No role can create or change one in Desk. A System Manager reads every session. A `Support Operator` reads only their own sessions.
 
 ## Support Access
 
-A `Support Access` is a customer's permission for support to sign in to one site as Administrator. It always belongs to a Helpdesk ticket. Central reads the ticket itself, so a Helpdesk script can ask for access but cannot invent the customer's answer. Only the **Helpdesk Caller** user in Central Settings, a `System Manager` or a `Support Operator` can call the consent and request endpoints. `Staff Viewer` alone cannot, so an employee cannot make Central email a customer. The Helpdesk calls are in [Integrations](INTEGRATIONS.md#how-does-support-get-access-to-a-customer-site).
+A `Support Access` is a customer's permission for support to access one server: every site on it, Pilot, and a root terminal. The optional site only gives the one-click Administrator login. It always belongs to a Helpdesk ticket. Central reads the ticket itself, so a Helpdesk script can ask for access but cannot invent the customer's answer. Only the **Helpdesk Caller** user in Central Settings can call the consent endpoint. That user, a `System Manager` or a `Support Operator` can call the request endpoint. `Staff Viewer` alone cannot, so an employee cannot make Central email a customer. The Helpdesk calls are in [Integrations](INTEGRATIONS.md#how-does-support-get-access-to-a-customer-server).
 
 | Step | Where | Result |
 |---|---|---|
-| Consent on the ticket | `central.api.support.record_site_access_consent(ticket)` | The ticket must say **Allow Site Access: Yes**, its `owner` must be its `raised_by`, and the raiser must be an approver. Central creates the access as `Accepted` for 7 days and emails the raiser a link to revoke it. A ticket gives access once. A second call returns the access the ticket already has, in any state and for any site. |
-| Request | `central.api.support.request_site_access(ticket, reason, agent)` | The ticket's raiser must be an Active member of the site's team. Central creates a `Pending` access for the ticket's site and emails a signed link to each approver among the raiser and the team owner. It returns the open access of the ticket and site when one exists. |
+| Consent on the ticket | `central.api.support.record_site_access_consent(ticket)` | The ticket must say **Allow Site Access: Yes**, its `owner` must be its `raised_by`, and the raiser must be an approver. Nobody may have changed **Allow Site Access**, **Server Name**, or **Site Name** after the ticket was created: Central reads the ticket's `Version` rows in Helpdesk, and refuses when it cannot read them. Central creates the access for the ticket's server, and for its site when Central knows that site, as `Accepted` for 7 days. It ends the server's other open access as `Revoked` and its open request as `Expired`, then emails the raiser a link to revoke it. A ticket gives access once. A second call returns the access the ticket already has, in any state and for any server. |
+| Allow on the console form | `central.api.support.create_ticket(..., server, site, allow_support_access=True)` | The caller must be an approver of the picked server. The site is optional. Central creates the ticket with the server in **Server Name** and the site in **Site Name**, then creates the access as `Accepted` for 7 days for that ticket. It does not set the ticket's **Allow Site Access** field. |
+| Request | `central.api.support.request_site_access(ticket, reason, agent)` | The ticket's raiser must be an Active member of the server's team. Central creates a `Pending` access for the ticket's server and emails a signed link to each approver among the raiser and the team owner. It also adds a `support_access_requested` notification in the console for members who hold `server:console` on that server. It returns the server's open request or access when one exists, so a server never has two. |
 | Answer | `/support-access?access=<name>&email=<email>&_signature=<hmac>`, `central.api.support.answer_site_access` | The person the link was sent to allows or declines a `Pending` request, or ends an `Accepted` access. To allow, that person must be signed in to Central as the link's email, because anyone who has the link could otherwise allow it. A Guest sees **Sign in to allow**, which opens `/dashboard/login` and returns to the same link. Decline and end need only the link. Central checks the approver rule again when the person answers. The person who allowed the access can always end it. |
-| Sign in | **Log in as Administrator** on the Support Access form, `SupportAccess.open_site` | A `System Manager` or a `Support Operator` gets a one-time Administrator login while the access is `Accepted` and not past `access_allowed_till`. |
-| End | **Revoke** on the form, the emailed link, or the hourly `expire_support_access` job | `Revoked` or `Expired`. A `Pending` request expires after 7 days. |
+| Sign in | **Log in as Administrator** on the Support Access form, `SupportAccess.open_site` | A `System Manager` or a `Support Operator` gets a one-time Administrator login while the access is `Accepted`, has a site, and is not past `access_allowed_till`. |
+| See and answer in the console | `central.api.support.list_support_access(team)`, `central.api.support.answer_support_access(name, answer)` | **Your tickets** shows **Support can access this server until <date>** on the ticket that gave the access. The **Access** tab of the server shows each `Pending` request with **Allow** and **Decline**, and each open access with **Revoke**. A member reads the requests and access of each server where they hold `server:view`, team-wide or through a scoped grant. Each button calls `SupportAccess.answer`, so only an approver, or the person who allowed the access, can answer. |
+| End | **Revoke** on the form, the emailed link, the console, or the hourly `expire_support_access` job | `Revoked` or `Expired`. A `Pending` request expires after 7 days. |
+| Console | `iam.get_support_access_grant` | While the access is `Accepted` and not past `access_allowed_till`, a `Support Operator` with their own open support session on the team holds `server:console` on the ticket's server, in a grant with the source `support_access`. Without that session, the operator holds nothing, also through the API. In the console, the operator opens every site on that server, Pilot, and a root terminal on the server. The grant needs the server to stay on that team and to stay out of `Terminated`. It names no other server and no team-wide capability. |
 
-- An approver is an Active member of the site's team who holds `server:console` on the site's server, because the access signs in as Administrator. `iam.can_allow_site_access` holds this rule. The Helpdesk portal reads it for each site through `get_portal_resources`.
+- An approver is an Active member of the server's team who holds `server:console` on that server, because support opens every site, Pilot and the terminal. `iam.is_support_access_approver` holds this rule. The Helpdesk portal reads it for each server through `get_portal_resources`.
 - Any `Support Operator` can sign in while the access is active. The access is not bound to one agent, because the ticket can move between agents.
-- Each allow, revoke and sign in adds an Activity Event on the site: `site.support_access_allowed`, `site.support_access_revoked` and `site.support_signed_in`. Members who hold `server:view` on the site see them. Each sign in also adds a comment on the access.
-- After an answer, a background job adds a comment for the agents on the ticket. Central never writes the ticket's **Allow Site Access** field, so that field always holds the customer's own answer. A failed comment leaves a comment on the access.
-- Helpdesk lets an agent edit **Allow Site Access**, so Central cannot prove that the raiser set it. The raiser gets the confirmation email and the team sees the activity event, so a wrong `Yes` is visible and can be revoked. To close this gap, Helpdesk can put the field on a permission level that customers write and agents only read.
-- Only `SupportAccess` creates or changes an access. A `System Manager` and a `Support Operator` read every access in Desk. Customers have no Desk access to it.
+- Each allow and revoke adds an Activity Event on the server: `server.support_access_allowed` and `server.support_access_revoked`. A sign in adds `site.support_signed_in` on the site. Members who hold `server:view` on the server see the server events, and members who hold it on the site see the sign in. Each sign in also adds a comment on the access.
+- After an answer, a background job adds a comment for the agents on the ticket. This also tells the agents about access allowed on the console form. Central never writes the ticket's **Allow Site Access** field, so that field always holds the customer's own answer. A failed comment leaves a comment on the access.
+- Helpdesk lets an agent edit **Allow Site Access**, **Server Name** and **Site Name**. Helpdesk records each edit in a `Version` row, so Central accepts only a ticket where all three fields still hold the values the customer gave. For an edited ticket, support uses the request instead.
+- An older ticket that has no **Server Name** field uses **Site Name** to find the server. A site that Central does not manage gives no server. A site in the ticket that Central does not manage is ignored, so the access still covers the server but has no Administrator login.
+- No data backfill is necessary. Every existing `Support Access` already stores its server. Existing rows keep their site for the login.
+- Only `SupportAccess` creates or changes an access. A `System Manager` and a `Support Operator` read every access in Desk. A member reads the access of each server where they hold `server:view`, team-wide or through a scoped grant, which the console lists. Nobody else reads it.
 
 ## User And Invitation Flow
 
@@ -151,7 +162,7 @@ Sign-in and signup use the same emailed 6-digit code. There is no password.
 - `central.identity.email_code.EmailCode` owns the code. It holds one cache entry per email, checks and spends a code under a lock, and expires it ten minutes after the last send or incorrect attempt.
 - An email permits five incorrect codes in total, including after a new code is sent. After that, send and verify refuse until the entry expires.
 - Central limits code sends to five per email and 20 per IP in ten minutes, and verifies to ten per email and 20 per IP. New accounts also follow System Settings, Max Signups Allowed Per Hour.
-- Central refuses a new signup from a disposable email domain or its subdomain before it sends a code. The list comes from the `disposable-email-domains` package. Central Settings, Block Disposable Emails, turns this off. An existing account on such a domain still signs in.
+- Central refuses a new signup from a disposable email domain or its subdomain before it sends a code. The list comes from the `disposable-email-domains` package and from Central Settings, **Blocked Email Domains**. Central also refuses a domain whose MX hosts are on, or under, a host in **Blocked Mail Servers**. This catches a new temporary domain that the package does not list yet. A failed MX lookup does not stop the signup. Central Settings, Block Disposable Emails, turns all of this off. An existing account on such a domain still signs in.
 - Website Settings, Disable Signup, does not apply. It turns off Frappe's own signup page, not Central's.
 
 ```mermaid
@@ -170,6 +181,7 @@ flowchart TD
 - The email code signup accepts every pending invitation for the email. The invitation link signup accepts only the invitation in the link. The others stay pending until the user answers them.
 - A user who is a member of no Team creates one in console onboarding. The trial-site funnel creates the Team itself, named after the user, before it asks for a site name.
 - Existing users must explicitly accept invitations.
+- A person joins a Team only by accepting an invitation. A direct edit of Team `members` cannot add a new user. An ownership transfer and role changes on existing members still work, and operators are not limited.
 - Invitations cannot grant the `Owner` role.
 - `invite_team_member` invites one person, or up to 10 people in one request with `invitations`, because each invitation sends an email. It invites each row on its own: a refused row returns its error, and the other rows are still invited.
 - An invitation stays open for the days set in Central Settings, Invitation Expiry (Days). The default is 14. Resending an invitation starts the count again and issues a new link, so the link in the earlier email stops working.
@@ -196,7 +208,7 @@ The owner answers each step with `set_onboarding_step` (`Done` or `Skipped`). Th
 
 ### Invitation email and join link
 
-Central sends the invitation email directly, not through notification preferences, because the invitee is not a member yet. The email names the inviter, the Team, and the role. It links to `/dashboard/join/<token>`. The token is a random value on the Team Invitation, and it is the only key the join page reads.
+Central sends the invitation email directly, not through notification preferences, because the invitee is not a member yet. The email names the inviter, the Team, and the role. It links to `/dashboard/join/<token>`. The token is a random value, and it is the only key the join page reads. The Team Invitation keeps only its SHA-256 hash in `token_hash`, so a person who can read the invitation cannot read the link. The email is the only copy of the token.
 
 | Visitor | Join page action |
 |---|---|
@@ -290,6 +302,50 @@ The controller checks the scopes, the team and the expiry limit, so a key insert
 A key stops existing when its user stops being an Active member of its team. `Team.on_update` calls `remove_departed_api_keys`, which deletes the keys of every user who was removed, left, or was suspended. An archived team loses all its keys, and deleting a team deletes them. A suspended team keeps its keys, but they can do nothing, because a suspended team holds no grants.
 
 In maintenance mode Central serves reads from a read-only transaction. A key still works there, but `last_used_at` is not updated.
+
+## Customer API Access
+
+### Purpose
+
+Customers and guests call only Central's own API methods. Team access is decided in `central.*` methods, so the generic Frappe API is not open to them. A Website User or a Guest cannot use `/api/resource`, `/api/v2/document`, `run_doc_method`, `frappe.client.*` or `frappe.desk.*`.
+
+### Operation
+
+`central.identity.api_access.validate_request` runs in `auth_hooks`, after `api_key.authenticate`. It applies these steps in order:
+
+1. A System User passes. Desk users, staff and integration users are System Users.
+2. A CORS preflight (`OPTIONS`) passes.
+3. A Website User or a Guest cannot open the Frappe print pages `/printview` and `/printpreview`. These pages show any document that the user can read, and the console does not use them.
+4. A request whose path is not under `/api/` passes. Pages, assets and files are not under `/api/`.
+5. A Website User or a Guest can call a method under `central.` through `/api/method/<name>`, `/api/v1/method/<name>` or `/api/v2/method/<name>`.
+6. A Website User or a Guest can call a Frappe method in `CUSTOMER_FRAPPE_METHODS`, or a method under `frappe.integrations.oauth2.`.
+7. Central refuses the print pages and every other `/api/` request with `PermissionError` (HTTP 403). It writes a warning with the HTTP method, path, user and user type to the `central.api_access` log, in `logs/central.api_access.log`.
+
+The Frappe methods that customers and guests can call:
+
+| Method | Caller |
+| --- | --- |
+| `login`, `logout`, `ping` | Sign-in pages, the console, uptime checks. |
+| `upload_file` | The console file uploader, for a team logo or a profile photo. |
+| `frappe.translate.get_boot_translations` | The console and Central pages, for translations. |
+| `frappe.realtime.get_user_info`, `frappe.realtime.has_permission` | The Socket.IO server. Central overrides `has_permission`. |
+| `frappe.www.login.send_login_link`, `frappe.www.login.login_via_key` | Sign in with an email link. |
+| `frappe.core.doctype.user.user.reset_password`, `update_password`, `test_password_strength` | Password reset. |
+| `frappe.email.queue.unsubscribe` | The unsubscribe link in Central's emails. |
+| `frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.confirm_deletion` | The link in the account deletion email. |
+| `frappe.integrations.oauth2.*` | OAuth clients, for example Warpgate and command-line tools. |
+
+### Adding a method
+
+Put a new endpoint for customers under `central.api`. Website Users can then call it without a change here, and the endpoint's own checks still apply. Add a Frappe method to `CUSTOMER_FRAPPE_METHODS` only when a customer page or an email link calls it and Central has no method of its own for it. Add a test for it in `central/tests/test_api_access.py`.
+
+### Configuration
+
+Set `api_allowlist_report_only` to a true value in the site config to log refused requests and let them through. Use it for a first deploy, read the `central.api_access` log, then remove the key.
+
+```bash
+pilot frappe --site central.localhost set-config api_allowlist_report_only 1 --parse
+```
 
 ## Console Login
 

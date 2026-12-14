@@ -2,6 +2,7 @@ import json
 from unittest.mock import patch
 
 import frappe
+from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
 from central.api.firewall_rulesets import (
@@ -85,6 +86,23 @@ class TestFirewallRulesets(IntegrationTestCase):
 			[base, web],
 		)
 		self.assertEqual([row["server_count"] for row in list_firewall_rulesets(self.team)], [1, 1])
+
+	def test_desk_retry_checks_the_stored_ruleset_not_the_posted_one(self):
+		ruleset = frappe.get_doc("Firewall Ruleset", save_firewall_ruleset(self.team, "Base", RULES))
+		frappe.set_user("Administrator")
+		own_team = self._team("Viewer own", [(self.viewer, "Developer")])
+		posted = frappe.as_json(ruleset.as_dict() | {"team": own_team})
+
+		frappe.set_user(self.viewer)
+		# A test has no HTTP request, and the method check reads it.
+		with (
+			patch("frappe.handler.is_valid_http_method"),
+			patch("frappe.enqueue_doc") as enqueue_doc,
+			self.assertRaises(frappe.PermissionError),
+		):
+			run_doc_method(method="retry_sync", docs=posted)
+
+		enqueue_doc.assert_not_called()
 
 	def test_rulesets_with_too_many_addresses_together_are_refused(self):
 		ranges = [f"198.51.{number}.0/24" for number in range(26)]

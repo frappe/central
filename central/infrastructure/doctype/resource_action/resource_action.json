@@ -239,7 +239,8 @@
    "fieldname": "request_payload",
    "fieldtype": "JSON",
    "label": "Validated Request",
-   "read_only": 1
+   "read_only": 1,
+   "permlevel": 1
   },
   {
    "description": "The cloud-init user data the server boots with. It can hold the passwords a customer typed, so Central keeps it encrypted. Only the dispatch job and a System Manager read it.",
@@ -340,6 +341,10 @@
   {
    "read": 1,
    "role": "Central User"
+  },
+  {
+   "read": 1,
+   "role": "Staff Viewer"
   }
  ],
  "row_format": "Dynamic",

@@ -30,7 +30,7 @@ from central.billing.doctype.billing_profile.billing_profile import (
 	is_complete,
 	require_billing_profile,
 )
-from central.billing.payments.settlement import has_paid_by_hand, is_behind_on_payment, wallet_funds
+from central.billing.payments.settlement import has_paid_by_hand, require_good_standing, wallet_funds
 from central.billing.revenue.tax import is_internal_team
 from central.errors import RequestKeyReusedError, throw_action_error
 from central.iam import can, resolve_team
@@ -540,8 +540,7 @@ def require_payment_method_or_credit(team: str, rate: float) -> None:
 	3. With Central Settings' payment method requirement off, a complete profile is enough.
 	4. Otherwise the billing profile must be complete, and the team needs an active payment
 	   method, or must be on Manual Checkout with one invoice already paid."""
-	if is_behind_on_payment(team):
-		throw_action_error("PAYMENT_OVERDUE")
+	require_good_standing(team)
 
 	if wallet_funds(team, rate):
 		return

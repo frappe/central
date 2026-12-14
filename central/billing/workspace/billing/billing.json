@@ -1,7 +1,7 @@
 {
  "app": "central",
  "charts": [],
- "content": "[{\"id\": \"setup-needed\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Billing Setup Needed\", \"col\": 12}}, {\"id\": \"at-a-glance-h\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>At a glance</b></span>\", \"col\": 12}}, {\"id\": \"nc-open\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Invoices\", \"col\": 3}}, {\"id\": \"nc-overdue\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Overdue Invoices\", \"col\": 3}}, {\"id\": \"nc-subs\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Active Subscriptions\", \"col\": 3}}, {\"id\": \"nc-failed\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Failed Payments (24h)\", \"col\": 3}}, {\"id\": \"sp-1\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"catalog-h\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Manage catalog</b></span>\", \"col\": 12}}, {\"id\": \"catalog-p\", \"type\": \"paragraph\", \"data\": {\"text\": \"Plans, add-ons and their prices are authored through the <b>Plan Configurator</b> \\u2014 one guided form. You never edit the raw tables; pick a verb. Everything else lives in the sidebar.\", \"col\": 12}}, {\"id\": \"sc-launch-plan\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Launch a plan\", \"col\": 3}}, {\"id\": \"sc-launch-addon\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Launch an add-on (metered)\", \"col\": 3}}, {\"id\": \"sc-update-prices\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Update prices\", \"col\": 3}}, {\"id\": \"sc-retire\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Retire a plan / add-on\", \"col\": 3}}, {\"id\": \"sp-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"dash-h\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Dashboards</b></span>\", \"col\": 12}}, {\"id\": \"dash-summary\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Business Summary\", \"col\": 3}}, {\"id\": \"dash-ops\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Billing Ops\", \"col\": 3}}, {\"id\": \"dash-growth\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Customers & Growth\", \"col\": 3}}, {\"id\": \"dash-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"P&L\", \"col\": 3}}, {\"id\": \"dash-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Unit Economics\", \"col\": 3}}, {\"id\": \"dash-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bare Metal Yield\", \"col\": 3}}, {\"id\": \"reports-h\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Reports</b></span>\", \"col\": 12}}, {\"id\": \"screen-card-0\", \"type\": \"card\", \"data\": {\"card_name\": \"Billing Ops\", \"col\": 4}}, {\"id\": \"screen-card-1\", \"type\": \"card\", \"data\": {\"card_name\": \"Revenue & Margin\", \"col\": 4}}, {\"id\": \"screen-card-2\", \"type\": \"card\", \"data\": {\"card_name\": \"Customers & Growth\", \"col\": 4}}, {\"id\": \"screen-card-3\", \"type\": \"card\", \"data\": {\"card_name\": \"Capacity & Unit Economics\", \"col\": 4}}]",
+ "content": "[{\"id\": \"setup-needed\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Billing Setup Needed\", \"col\": 12}}, {\"id\": \"at-a-glance-h\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>At a glance</b></span>\", \"col\": 12}}, {\"id\": \"nc-open\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Invoices\", \"col\": 3}}, {\"id\": \"nc-overdue\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Overdue Invoices\", \"col\": 3}}, {\"id\": \"nc-subs\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Active Subscriptions\", \"col\": 3}}, {\"id\": \"nc-failed\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Failed Payments (24h)\", \"col\": 3}}, {\"id\": \"sp-1\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"catalog-h\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Manage catalog</b></span>\", \"col\": 12}}, {\"id\": \"catalog-p\", \"type\": \"paragraph\", \"data\": {\"text\": \"Plans, add-ons and their prices are authored through the <b>Plan Configurator</b> \\u2014 one guided form. You never edit the raw tables; pick a verb. Everything else lives in the sidebar.\", \"col\": 12}}, {\"id\": \"sc-launch-plan\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Launch a plan\", \"col\": 3}}, {\"id\": \"sc-launch-addon\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Launch an add-on (metered)\", \"col\": 3}}, {\"id\": \"sc-update-prices\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Update prices\", \"col\": 3}}, {\"id\": \"sc-retire\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Retire a plan / add-on\", \"col\": 3}}, {\"id\": \"sp-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"dash-h\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Dashboards</b></span>\", \"col\": 12}}, {\"id\": \"dash-summary\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Business\", \"col\": 3}}, {\"id\": \"dash-ops\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Collections\", \"col\": 3}}, {\"id\": \"dash-growth\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Customers\", \"col\": 3}}, {\"id\": \"dash-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Capacity\", \"col\": 3}}, {\"id\": \"reports-h\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Reports</b></span>\", \"col\": 12}}, {\"id\": \"screen-card-0\", \"type\": \"card\", \"data\": {\"card_name\": \"Billing Ops\", \"col\": 4}}, {\"id\": \"screen-card-1\", \"type\": \"card\", \"data\": {\"card_name\": \"Revenue & Margin\", \"col\": 4}}, {\"id\": \"screen-card-2\", \"type\": \"card\", \"data\": {\"card_name\": \"Customers & Growth\", \"col\": 4}}, {\"id\": \"screen-card-3\", \"type\": \"card\", \"data\": {\"card_name\": \"Capacity & Unit Economics\", \"col\": 4}}]",
  "creation": "2026-06-03 12:27:21.372328",
  "custom_blocks": [
   {
@@ -603,50 +603,34 @@
   {
    "color": "Blue",
    "doc_view": "",
-   "label": "Business Summary",
+   "label": "Business",
    "link_to": "",
    "type": "URL",
-   "url": "/insights/dashboards/billing-billing-summary"
+   "url": "/insights/dashboards/billing-business"
   },
   {
    "color": "Blue",
    "doc_view": "",
-   "label": "Billing Ops",
+   "label": "Collections",
    "link_to": "",
    "type": "URL",
-   "url": "/insights/dashboards/billing-billing-ops"
+   "url": "/insights/dashboards/billing-collections"
   },
   {
    "color": "Blue",
    "doc_view": "",
-   "label": "Customers & Growth",
+   "label": "Customers",
    "link_to": "",
    "type": "URL",
-   "url": "/insights/dashboards/billing-customers-growth"
+   "url": "/insights/dashboards/billing-customers"
   },
   {
    "color": "Blue",
    "doc_view": "",
-   "label": "P&L",
+   "label": "Capacity",
    "link_to": "",
    "type": "URL",
-   "url": "/insights/dashboards/billing-p-l"
-  },
-  {
-   "color": "Blue",
-   "doc_view": "",
-   "label": "Unit Economics",
-   "link_to": "",
-   "type": "URL",
-   "url": "/insights/dashboards/billing-unit-economics"
-  },
-  {
-   "color": "Blue",
-   "doc_view": "",
-   "label": "Bare Metal Yield",
-   "link_to": "",
-   "type": "URL",
-   "url": "/insights/dashboards/billing-bare-metal-yield"
+   "url": "/insights/dashboards/billing-capacity"
   }
  ],
  "title": "Billing",

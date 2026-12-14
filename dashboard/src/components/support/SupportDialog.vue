@@ -12,6 +12,7 @@ import {
 	type SupportTicket,
 	useSupport,
 } from '@/composables/useSupport'
+import { useSupportAccess } from '@/composables/useSupportAccess'
 import {
 	contactAction,
 	getOutageIssue,
@@ -30,6 +31,7 @@ const open = defineModel<boolean>('open', { required: true })
 const tab = defineModel<'new' | 'open'>('tab', { required: true })
 
 const { activeTeam } = useSession()
+const supportAccess = useSupportAccess()
 // Without help articles there is nothing to search first, so the dialog starts on the form.
 const startStage = useSupport().isAnswersFirst ? 'ask' : 'contact'
 const creating = ref(false)
@@ -106,6 +108,7 @@ function goBack(): void {
 function onCreated(): void {
 	tab.value = 'open'
 	loadTickets()
+	supportAccess.reload()
 }
 
 watch(askQuery, () => related.refresh(askQuery.value))

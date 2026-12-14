@@ -124,7 +124,7 @@ def get_composed_config(server: str, team: str | None = None) -> dict:
 			"starting": is_conversion_starting(server),
 		}
 
-	from central.billing.catalog.subscriptions import team_run_rate
+	from central.billing.catalog.subscriptions import spending_limit_run_rate
 
 	composed = sub.pricing_mode == "Composed"
 	if composed:
@@ -159,7 +159,7 @@ def get_composed_config(server: str, team: str | None = None) -> dict:
 		# Atlas reports MiB, so a disk can be fractional GB. Resize takes whole GB, and
 		# rounding up keeps the current disk without asking for a shrink.
 		"disk_gb": frappe.utils.ceil(disk_gb),
-		"available": max(0.0, cap - team_run_rate(team, exclude=sub.name)),
+		"available": max(0.0, cap - spending_limit_run_rate(team, exclude=sub.name)),
 		# What the resize would cost this server in price terms, so the picker can
 		# say it before the customer commits rather than after.
 		"lock": _lock_disclosure(team, sub.name, _team_currency(team)),

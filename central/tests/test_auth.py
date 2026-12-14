@@ -1,5 +1,8 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
+import dns.exception
+import dns.name
 import frappe
 from frappe.tests import IntegrationTestCase
 
@@ -11,6 +14,7 @@ from central.users import count_new_account_from_ip
 from central.www.dashboard import build_auth_context
 
 SENDMAIL = "central.identity.email_code.frappe.sendmail"
+RESOLVE_MX = "central.users.dns.resolver.resolve"
 
 
 class TestAuth(IntegrationTestCase):
@@ -119,11 +123,22 @@ class TestAuth(IntegrationTestCase):
 		self.assertIn("Contact support to restore access.", html)
 
 	def test_a_temporary_email_gets_no_code_and_no_account(self):
-		"""A disposable domain or its subdomain gets no code."""
-		for email in ("new@mailinator.com", "new@inbox.mailinator.com"):
+		"""A disposable domain, a Blocked Email Domain, their subdomains and a domain on a Blocked Mail
+		Server get no code."""
+		mail_server = [SimpleNamespace(exchange=dns.name.from_text("mx1.mail.wabblywabble.com."))]
+		for email, mail_servers in (
+			("new@mailinator.com", []),
+			("new@inbox.mailinator.com", []),
+			("new@jobkeeping.com", []),
+			("new@hr.burner.example", []),
+			("new@fresh-temp.example", mail_server),
+		):
 			with (
 				self.subTest(email=email),
 				central_limit("block_disposable_emails", 1),
+				central_limit("blocked_email_domains", "Burner.example\n"),
+				central_limit("blocked_mail_servers", "wabblywabble.com"),
+				patch(RESOLVE_MX, return_value=mail_servers),
 				patch(SENDMAIL) as sendmail,
 				self.assertRaises(frappe.ValidationError),
 			):
@@ -138,6 +153,19 @@ class TestAuth(IntegrationTestCase):
 		self.addCleanup(EmailCode(email).discard)
 		with central_limit("block_disposable_emails", 0), patch(SENDMAIL) as sendmail:
 			send_code(email, "Temporary")
+
+		sendmail.assert_called_once()
+
+	def test_a_failed_mail_server_lookup_lets_the_signup_through(self):
+		"""DNS trouble never stops a signup."""
+		email = f"auth.{frappe.generate_hash(length=8)}@example.com"
+		self.addCleanup(EmailCode(email).discard)
+		with (
+			central_limit("blocked_mail_servers", "wabblywabble.com"),
+			patch(RESOLVE_MX, side_effect=dns.exception.Timeout),
+			patch(SENDMAIL) as sendmail,
+		):
+			send_code(email, "Timeout")
 
 		sendmail.assert_called_once()
 

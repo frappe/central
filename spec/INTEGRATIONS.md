@@ -301,6 +301,14 @@ An app on a site, such as Raven, asks Central for a token through Pilot's Centra
 
 The service gets Central's public keys from `central.api.jwks.get_jwks` and verifies the signature, `iss`, `aud`, `exp` and `scope`. Then the service decides what access the team gets, for example a team account and its API keys. The Pilot credential names the team and its server, so a site cannot get a token for another team or for a hostname that the team does not serve. A service uses `hosts` to accept a site's hostname as the team's. A Pilot refuses a `team-identity` token as a login token.
 
+## Who may change billing from in-app cloud?
+
+A site's Cloud Settings shows a Billing panel. It calls `central.billing.api.billing_api` through Pilot's Central proxy, and the Pilot credential fixes the team and the server. Frappe shows Cloud Settings only to site users with the System Manager role, so every System Manager on the server's sites can change the plan, the payment methods and the billing profile. Give System Manager on a site only to people who may manage its billing.
+
+The **In-App Cloud Billing** checkbox on a Virtual Machine controls this. It is on by default. Turn it off when someone else, such as a partner, pays for the server. Then `get_billing_summary` returns only `managed_by`, the paying team's name, and the panel shows who manages billing. Every other in-app billing call refuses. The metered-service calls, such as `report_usage` and `check_service_allowance`, do not depend on this checkbox.
+
+An operator changes it with the **Enable In-App Cloud Billing** or **Disable In-App Cloud Billing** action on the Virtual Machine form. The action calls `central.api.servers.set_in_app_billing`, which needs `billing:manage` on the team.
+
 ## How does a Pilot read private GitHub repositories?
 
 Central owns one GitHub App, set on the GitHub tab of Central Settings. Pilot grants and push-to-deploy use the same App. The App private key and secrets stay in Central. A Pilot gets only a token for one repository, with `contents: read`, that expires in about an hour. Only a deploy asks GitHub for `statuses: write`, to show its status on a commit, and for `deployments: write`, to record a live deploy in the `production` environment. GitHub then shows the app's domain in the repository's Deployments section.
@@ -496,6 +504,7 @@ Each minute, `central.integrations.metrics.publish_metrics` sends gauges to the 
 | `central_jobs_failed_last_hour{queue,method}`, `central_scheduled_job_runs_last_hour{job,status}` | Background jobs that failed in the last hour, read from the newest 100 entries of each queue's failed registry. A job that ran again under the same id and did not fail, or that Frappe refused in maintenance mode, does not count. Scheduler runs are counted by Scheduled Job Log status. |
 | `central_resource_actions_finished_within_last_hour{region,resource_type,action,le}`, `central_signup_ready_within_last_hour{region,le}` | Succeeded actions, and trial sites that became ready, within each latency bucket of 30, 60, 120, 300 and 600 seconds. The counts are cumulative: an action of 40 seconds counts in the 60, 120, 300 and 600 buckets. |
 | `frappe_webhook_requests_last_day{webhook,status}` | Webhook Request Logs of the last day. `Exhausted` means Frappe gave up after its retries. |
+| `*_failed_last_5_minutes`, `frappe_webhook_requests_exhausted_last_5_minutes` | The failures of the last 5 minutes for each failure count of the last hour or day, with the label that the rule groups by. `CentralMetrics.add_recent` counts them. A rule alerts on a count of the last hour or day only while this gauge is sent, so the alert resolves about 5 minutes after the last failure. |
 
 The rules in `beacon/rules/` read these gauges, and the runbooks in `beacon/runbooks/` tell the responder what to do.
 
@@ -570,7 +579,7 @@ Central calls a Frappe Helpdesk site through `central/integrations/helpdesk.py`.
 
 A request to Helpdesk carries `Authorization: token <key>:<secret>`. Frappe reads the key, finds the service user and runs the request as that user. No customer session and no Central token reaches Helpdesk. The service user is the actor that Helpdesk records as `owner` and `modified_by`.
 
-Central sends stock `HD Ticket` fields only. It does not change the Helpdesk schema or its forms. For site access, Central also reads the existing custom fields `custom_allow_database_access` and `custom_site_name`.
+Central sends stock `HD Ticket` fields only. It does not change the Helpdesk schema or its forms. For support access, Central also reads the existing custom fields `custom_allow_database_access`, `custom_server_name`, and `custom_site_name`. A console ticket sets `custom_server_name`, and `custom_site_name` when the customer picked a site.
 
 | Field | Value |
 | --- | --- |
@@ -582,11 +591,11 @@ Central sends stock `HD Ticket` fields only. It does not change the Helpdesk sch
 
 A critical issue is `Unreachable or down`, `Site setup or provisioning failed`, or `Payment method or failed charge`. A ticket for one of these is `Critical`, a priority that must exist in Helpdesk. Every other ticket gets the Helpdesk default priority. The client cannot set a priority.
 
-Each Context block ends with an `Open in Central` line. It links the Team, and the Server or Site when the ticket names one, to the Desk record. An agent opens the record from the ticket.
+Each Context block ends with an `Open in Central` line. It links the Team, and the Server or Site when the ticket names one, to the Desk record. An agent opens the record from the ticket. After Helpdesk creates the ticket, Central adds an agent note with a console link that names the team and the ticket. A Support Operator gets a support session from it, with the ticket in the reason, as described in [Support Sessions](IAM.md#support-sessions).
 
-Each Central Team is one `HD Customer`, named by the team id, such as `TEAM-00012`. Helpdesk names a customer by its `customer_name`, so Central creates the customer once and reuses it. Every Active member of the team is a `Contact` of that customer, one Contact per member email. A member who holds `support:manage` in the team is a Customer Manager, with `is_manager` set to `1`. Every other member has `is_manager` set to `0`. Helpdesk grants and removes the `HD Customer` and `HD Customer Manager` roles from these rows itself, so Central writes only the rows.
+Each Central Team is one `HD Customer`, named by the team id, such as `TEAM-00012`. Helpdesk names a customer by its `customer_name`, so Central creates the customer once and reuses it. Central also writes the title `<team name> (<team id>)`, such as `Acme (TEAM-00012)`, to the HD Customer custom field `custom_display_name`. On the Helpdesk site, an operator adds that field with Customize Form, sets it as the Title Field, and turns on Show Title in Link Fields. A customer link then shows the title, and the ticket still stores the team id. A Helpdesk site without the field ignores the value. Every Active member of the team is a `Contact` of that customer, one Contact per member email. A member who holds `support:manage` in the team is a Customer Manager, with `is_manager` set to `1`. Every other member has `is_manager` set to `0`. Helpdesk grants and removes the `HD Customer` and `HD Customer Manager` roles from these rows itself, so Central writes only the rows.
 
-Central writes the customer's contact table from the team's Active members. It does this in a background job when a team is created, its members change, or its status changes. Before it opens a ticket, Central creates the customer only when Helpdesk does not have it. The job is deduplicated per team and runs after the commit. A System Manager or a Support Operator can also run the sync by hand with Sync to Helpdesk on the Team form. The sync creates only the Contacts that Helpdesk does not have, then replaces the customer's contact table with the full list. A member who leaves the team loses the customer role at the next sync.
+Central writes the customer's contact table from the team's Active members. It does this in a background job when a team is created, or its members, status or name change. Before it opens a ticket, Central creates the customer only when Helpdesk does not have it. The job is deduplicated per team and runs after the commit. A System Manager or a Support Operator can also run the sync by hand with Sync to Helpdesk on the Team form. The sync creates only the Contacts that Helpdesk does not have, then replaces the customer's contact table with the full list. A member who leaves the team loses the customer role at the next sync.
 
 Every ticket Central opens carries `customer` set to the team id. The Context block still starts with `<hr><p><strong>Context</strong><br>Team: <team><br>`, which names the team for an agent. A list request asks for the tickets of the team's customer where `status_category` is not `Resolved`. A member without `support:manage` gets only the tickets they raised, because Central adds a `raised_by` filter to the request. Related-ticket search uses the same rule. Helpdesk indexes `HD Ticket.customer`, so the list is one indexed filter and does not read descriptions. A ticket that waits on the customer is `Paused`, not `Resolved`, and stays in the list. When Helpdesk is unreachable, the list fails at once and does not try again.
 
@@ -604,7 +613,7 @@ A member needs `support:view` in an Active team to open or list tickets. Owner, 
 
 ### Helpdesk portal ticket form
 
-A customer can also open a ticket in the Helpdesk portal. The portal's Server Name and Site Name fields ask Central for their options. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints: `get_portal_resources`, `record_site_access_consent` and `request_site_access`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
+A customer can also open a ticket in the Helpdesk portal. The portal's Server and Site fields ask Central for their options. The Site field is optional. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints `get_portal_resources` and `request_site_access`. Only that user can call `record_site_access_consent`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
 
 Central finds the enabled user with that email and reads the lists as that user, so the same grants as the console apply. Only teams where the user holds `support:view` are in the lists, because the console refuses a ticket in any other team. A member scoped to one server gets only that server and its sites. A terminated server, a site on it, and a deleted trial site are not in the lists.
 
@@ -612,7 +621,7 @@ Central finds the enabled user with that email and reads the lists as that user,
 {
   "has_account": true,
   "servers": [
-    {"label": "web-1 (Acme Retail)", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB"}
+    {"label": "web-1 (Acme Retail)", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB", "can_allow_access": true}
   ],
   "sites": [
     {
@@ -637,20 +646,20 @@ Central finds the enabled user with that email and reads the lists as that user,
 | `server` | The site's server. |
 | `plan` | The title of the server's plan, which the console shows for the server and its sites. |
 | `console_url` | The console page that shows the site. The console has no page for one site, so this is the page of its server, opened on its team. |
-| `can_allow_access` | Whether the user may allow support to sign in to the site as Administrator. It uses the approver rule of [IAM: Support Access](IAM.md#support-access), through `iam.can_allow_site_access`. |
+| `can_allow_access` | Whether the user may allow support to access the server. On a site row, this is the site's server. It uses the approver rule of [IAM: Support Access](IAM.md#support-access), through `iam.is_support_access_approver`. A site that Central does not manage has no Administrator login, but its server access still uses this rule. |
 
 `has_account` is `false` when no enabled user has the email, and both lists are then empty.
 
-## How does support get access to a customer site?
+## How does support get access to a customer server?
 
-Helpdesk server scripts call Central with the same **Helpdesk Caller** key that the portal ticket form uses. The key cannot give access, because Central checks the ticket, and it cannot sign in to a site, because only a `Support Operator` or a `System Manager` can. Central then reads the ticket from Helpdesk with its own key. The rules and states are in [IAM: Support Access](IAM.md#support-access).
+Helpdesk server scripts call Central with the same **Helpdesk Caller** key that the portal ticket form uses. To check a consent, Central reads the ticket's `Version` rows in Helpdesk, so the Helpdesk user of Central's own API key must read `Version`, for example as a `System Manager` on Helpdesk. When Central cannot read them, it gives no access. The key cannot give access, because Central checks the ticket, and it cannot sign in to a site, because only a `Support Operator` or a `System Manager` can. Central then reads the ticket from Helpdesk with its own key. The rules and states are in [IAM: Support Access](IAM.md#support-access).
 
 | When | Helpdesk calls | Body |
 |---|---|---|
 | A customer creates a ticket in the portal with **Allow Site Access: Yes** | `POST /api/method/central.api.support.record_site_access_consent` | `{"ticket": "<HD Ticket name>"}` |
 | An agent asks for access on a ticket | `POST /api/method/central.api.support.request_site_access` | `{"ticket": "<name>", "reason": "<text>", "agent": "<agent email>"}` |
 
-Both return `{"name", "status", "site", "access_allowed_till"}`. Central reads `owner`, `raised_by`, `custom_allow_database_access` and `custom_site_name` from the ticket. `custom_site_name` holds the Central site name, which the portal form stores from `get_portal_resources`. After the customer answers, Central adds an internal comment for the agents through `HD Ticket.new_comment`. Helpdesk accepts it only from an agent, so the Central service user on Helpdesk must be an active agent.
+Both return `{"name", "status", "site", "access_allowed_till"}`. Central reads `owner`, `raised_by`, `customer`, `custom_allow_database_access`, `custom_server_name`, and `custom_site_name` from the ticket. `custom_server_name` holds the server name. `custom_site_name` holds the Central site name when the customer picked one. An older ticket without `custom_server_name` uses `custom_site_name` to find the server. After the customer answers, Central adds an internal comment for the agents through `HD Ticket.new_comment`. Helpdesk accepts it only from an agent, so the Central service user on Helpdesk must be an active agent.
 
 ## Validation
 

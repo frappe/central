@@ -20,10 +20,14 @@ You need the Owner or Admin role to change the name or the logo. Only the Owner 
 
 The new name shows in the team switcher and on the **Team** page for every member.
 
+## Find the team ID
+
+The **Team ID**, such as `TEAM-00012`, shows next to the logo, under the team name. You cannot change it. Click it to copy it. Support uses this ID to find your team, and the support portal shows it after the team name.
+
 ## Change the logo
 
 1. Open team settings.
-2. Click the logo under **Logo**.
+2. Click the logo.
 3. Click **Upload a logo** and select an image. To remove the logo, click **Remove logo**.
 
 Without a logo, the team shows the first letter of its name.

@@ -6,7 +6,7 @@ from frappe.utils import add_months, flt, get_first_day, get_last_day, getdate
 
 from central.billing.report._inventory import cost_per_vcpu, region_capacity
 from central.billing.report._revenue import is_revenue
-from central.billing.revenue.exchange_rates import report_usd_to_inr
+from central.billing.revenue.exchange_rates import to_inr
 from central.billing.revenue.tax import internal_teams
 
 VM_SERVICE = "VM Plans"
@@ -16,14 +16,6 @@ def billing_month(filters: dict) -> tuple:
 	"""The month a report reads: `filters.month`, else the last closed month."""
 	month = getdate(filters.get("month")) if filters.get("month") else add_months(getdate(), -1)
 	return get_first_day(month), get_last_day(month)
-
-
-def to_inr(amount: float, currency: str | None, on=None) -> float | None:
-	"""`amount` in INR at the report rate of the month of `on`, or None when there is no rate."""
-	if not amount or currency in (None, "INR"):
-		return flt(amount)
-	rate = report_usd_to_inr(on) if currency == "USD" else 0
-	return flt(amount) * rate if rate else None
 
 
 class BilledMonth:

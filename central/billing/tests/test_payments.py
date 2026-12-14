@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import frappe
 
 from central.billing.gateways.base import PaymentResult
-from central.billing.payments import payments
+from central.billing.payments import decline, payments
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import complete_billing_profile, ensure_team
@@ -201,6 +201,26 @@ class TestSetupAndConfirm(CardTestBase):
 
 		self.assertTrue(str(raised.exception).startswith("We couldn't add this card."))
 		self.assertNotIn("some_new_code", str(raised.exception))
+
+	def test_a_card_issued_in_india_fails_before_any_charge_unless_the_team_pays_in_inr(self):
+		for currency, status in (("USD", "Failed"), ("INR", "Active")):
+			with self.subTest(currency=currency):
+				complete_billing_profile(TEAM, currency=currency)
+				with stub_adapter(card=saved_card(country="IN")) as adapter:
+					setup = payments.initiate_payment_method_setup(TEAM, GATEWAY)
+					method = payments.confirm_payment_method(setup["payment_method"])
+
+				self.assertEqual(method.status, status)
+				self.assertEqual(adapter.validate_payment_method.called, status == "Active")
+				if status == "Failed":
+					self.assertTrue(
+						method.get_confirmation()["message"].startswith(
+							"Cards issued in India can pay only in INR."
+						)
+					)
+
+		# The bank did not refuse the card, so the failure does not count toward the setup lockout.
+		self.assertFalse(decline.is_bank_refusal(decline.CARD_COUNTRY_REFUSED))
 
 	def test_a_card_saved_to_another_customer_fails(self):
 		with stub_adapter(card=saved_card(customer="cus_someone_else")) as adapter:

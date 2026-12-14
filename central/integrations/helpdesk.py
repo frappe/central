@@ -25,6 +25,8 @@ TEAM_TICKET_LIMIT = 500
 # `frappe.client.insert_many` refuses more than 200 documents in one request.
 CONTACT_INSERT_LIMIT = 200
 SERVICE_USER_CACHE_SECONDS = 24 * 60 * 60
+# A Custom Field on the Helpdesk site, set there as the HD Customer title field.
+CUSTOMER_TITLE_FIELD = "custom_display_name"
 
 TICKET_FIELDS = [
 	"name",
@@ -81,9 +83,11 @@ class HelpdeskClient:
 		raised_by: str,
 		customer: str,
 		priority: str | None = None,
+		server: str | None = None,
+		site: str | None = None,
 	) -> dict:
-		"""Open a ticket in the customer portal on behalf of `raised_by`.
-		→ its `name`, `subject`, `status`, `priority`, `creation` and portal `url`."""
+		"""Open a ticket in the customer portal on behalf of `raised_by`, about `server` and its
+		optional `site`. → its `name`, `subject`, `status`, `priority`, `creation` and portal `url`."""
 		doc = {
 			"doctype": "HD Ticket",
 			"subject": subject,
@@ -96,6 +100,10 @@ class HelpdeskClient:
 		}
 		if priority:
 			doc["priority"] = priority
+		if server:
+			doc["custom_server_name"] = server
+		if site:
+			doc["custom_site_name"] = site
 
 		ticket = self.call("frappe.client.insert", timeout=WRITE_TIMEOUT, doc=doc)
 
@@ -108,18 +116,18 @@ class HelpdeskClient:
 			"url": self.ticket_portal_url(ticket["name"]),
 		}
 
-	def ensure_customer(self, team: str) -> None:
+	def ensure_customer(self, team: str, title: str) -> None:
 		"""Create the team's HD Customer when Helpdesk does not have it yet."""
 		if not self.call("frappe.client.get_list", doctype="HD Customer", filters={"name": team}):
 			self.call(
 				"frappe.client.insert",
 				timeout=WRITE_TIMEOUT,
-				doc={"doctype": "HD Customer", "customer_name": team},
+				doc={"doctype": "HD Customer", "customer_name": team, CUSTOMER_TITLE_FIELD: title},
 			)
 
-	def sync_customer(self, team: str, contacts: list[dict]) -> None:
-		"""Make `team` an HD Customer whose Contacts are exactly `contacts`, in their order."""
-		self.ensure_customer(team)
+	def sync_customer(self, team: str, title: str, contacts: list[dict]) -> None:
+		"""Make `team` an HD Customer named `title` whose Contacts are exactly `contacts`, in their order."""
+		self.ensure_customer(team, title)
 		contact_names = self.ensure_contacts(contacts)
 
 		rows = [
@@ -134,7 +142,7 @@ class HelpdeskClient:
 			timeout=WRITE_TIMEOUT,
 			doctype="HD Customer",
 			name=team,
-			fieldname={"contacts": rows},
+			fieldname={"contacts": rows, CUSTOMER_TITLE_FIELD: title},
 		)
 
 	def ensure_contacts(self, contacts: list[dict]) -> dict[str, str]:
@@ -290,13 +298,21 @@ class HelpdeskClient:
 			)
 
 	def get_ticket(self, ticket: str) -> dict:
-		"""The ticket fields that decide site access: who raised it, who created it, its answer
-		to Allow Site Access, and the site the customer picked."""
+		"""The ticket fields that decide support access: who raised it, who created it, its answer
+		to Allow Site Access, and the server and optional site the customer picked."""
 		row = self.call(
 			"frappe.client.get_value",
 			doctype="HD Ticket",
 			filters={"name": ticket},
-			fieldname=["name", "owner", "raised_by", "custom_allow_database_access", "custom_site_name"],
+			fieldname=[
+				"name",
+				"owner",
+				"raised_by",
+				"customer",
+				"custom_allow_database_access",
+				"custom_server_name",
+				"custom_site_name",
+			],
 		)
 		if not row:
 			frappe.throw(_("Helpdesk ticket {0} was not found.").format(ticket), frappe.DoesNotExistError)
@@ -343,6 +359,24 @@ class HelpdeskClient:
 			return []
 
 		return result.get("results") or []
+
+	def has_ticket_field_changes(self, ticket: str, fields: tuple[str, ...]) -> bool:
+		"""Whether anyone changed one of `fields` on the ticket after it was created.
+		Helpdesk tracks HD Ticket changes, so each edit is a Version row with the changed fields."""
+		versions = self.call(
+			"frappe.client.get_list",
+			doctype="Version",
+			filters={"ref_doctype": "HD Ticket", "docname": str(ticket)},
+			fields=["data"],
+			limit_page_length=0,
+		)
+		if not isinstance(versions, list):
+			frappe.throw(_("Something went wrong with support. Try again later."), HelpdeskRequestFailed)
+		for version in versions:
+			changed = json.loads(version.get("data") or "{}").get("changed") or []
+			if any(row[0] in fields for row in changed):
+				return True
+		return False
 
 	def call(self, method: str, timeout: tuple[int, int] = SEARCH_TIMEOUT, **body) -> dict | list:
 		return self.read_request(requests.post, method, timeout, json=body)

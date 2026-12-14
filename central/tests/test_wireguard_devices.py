@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 import jwt
+from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
 from central.api.wireguard import delete_wireguard_device, list_wireguard_devices
@@ -183,6 +184,19 @@ class TestWireGuardDevices(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			delete_wireguard_device(team=other_team.name, name=owners.name)
 
+		self.gateway.remove_peer.assert_not_called()
+
+	def test_desk_removal_checks_the_stored_device_not_the_posted_one(self) -> None:
+		owners = self.add_device(self.owner)
+		posted = frappe.as_json(owners.as_dict() | {"added_by": self.member})
+
+		frappe.set_user(self.member)
+		self.addCleanup(frappe.set_user, "Administrator")
+		# A test has no HTTP request, and the method check reads it.
+		with patch("frappe.handler.is_valid_http_method"), self.assertRaises(frappe.PermissionError):
+			run_doc_method(method="remove_device", docs=posted)
+
+		self.assertTrue(frappe.db.exists("WireGuard Device", owners.name))
 		self.gateway.remove_peer.assert_not_called()
 
 	@patch("central.infrastructure.doctype.wireguard_device.wireguard_device.frappe.enqueue")

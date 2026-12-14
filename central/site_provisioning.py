@@ -77,6 +77,7 @@ def first_touch(
 	utm_campaign: str | None = None,
 	referrer: str | None = None,
 	product: str | None = None,
+	agreed_to_partner_consent: bool = False,
 ) -> dict:
 	"""How the signup first found us, trimmed to fit the team. It only labels the team,
 	so a bad value is dropped instead of refusing the signup."""
@@ -86,6 +87,7 @@ def first_touch(
 		"utm_campaign": _clip(utm_campaign, 140),
 		"referrer": _clip(referrer, 1000),
 		"landing_product": product if product and frappe.db.exists("Product", product) else None,
+		"agreed_to_partner_consent": int(bool(agreed_to_partner_consent)),
 	}
 
 

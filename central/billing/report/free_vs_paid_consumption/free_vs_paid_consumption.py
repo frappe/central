@@ -6,7 +6,6 @@ from frappe import _
 from frappe.utils import flt
 
 from central.billing.report._columns import column, inr
-from central.billing.report._economics import to_inr
 from central.billing.report._inventory import FUNDING_CLASSES, PAID, Inventory
 from central.billing.report._telemetry import Telemetry
 
@@ -61,7 +60,7 @@ def _add(row: dict, server, measured: dict | None) -> None:
 	row["memory_gib"] += server.memory_gib
 	row["cost"] += server.cost
 	if server.funding == PAID:
-		row["revenue"] += flt(to_inr(server.list_rate, server.currency))
+		row["revenue"] += flt(server.list_rate_inr)
 	if measured:
 		row["used_vcpus"] = flt(row["used_vcpus"]) + server.vcpus * measured["cpu_percent"] / 100
 		row["used_memory_gib"] = flt(row["used_memory_gib"]) + measured["memory_used_gib"]

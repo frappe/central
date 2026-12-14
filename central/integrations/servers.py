@@ -33,6 +33,8 @@ from central.utils.units import (
 # A resize may move the VM to another host, so the wait is generous enough to cover a migration.
 POWER_WAIT_SECONDS = 15 * 60
 POWER_POLL_SECONDS = 5
+# Atlas refuses about 1 read in 200, so a wait reads again before it gives up.
+POWER_READ_RETRIES = 3
 # Atlas attaches or detaches a public address in seconds; a slower change shows on the next read.
 ADDRESS_WAIT_SECONDS = 30
 ADDRESS_POLL_SECONDS = 2
@@ -124,10 +126,10 @@ def observe_server(server: VirtualMachine, plan: str | None = None) -> str:
 
 
 def get_plan_cpu_millicores(compute: dict, plan: str | None) -> int | None:
-	"""The CPU the server's plan sells. A server on a burst plan runs at its burst on Atlas,
-	but Central records its baseline."""
+	"""The CPU the server's plan sells. A burstable server runs at its burst on Atlas, and a free
+	trial server's baseline is below the plan's vCPU, so Central records the plan's vCPU."""
 	if compute.get("is_burstable") and plan and frappe.get_cached_value("Plan", plan, "burst_vcpus"):
-		return compute.get("baseline_cpu_millicores")
+		return vcpus_to_millicores(frappe.get_cached_doc("Plan", plan).vcpus)
 
 	return compute.get("cpu_millicores")
 
@@ -279,11 +281,12 @@ def start_server(server: str) -> None:
 
 
 def convert_trial_server(server: str, start: bool) -> None:
-	"""Background job: turn sleep and CPU burst off on a converted trial server, and start it
-	when the trial had stopped it. Safe to repeat."""
+	"""Background job: turn sleep off on a converted trial server and give it the CPU burst of a
+	paid server on its plan, and start it when the trial had stopped it. Safe to repeat."""
 	document = frappe.get_doc("Virtual Machine", server)
+	burst = frappe.get_cached_doc("Plan", document.plan).get_cpu_burst() if document.plan else {}
 	client = get_client(document)
-	client.set_compute_settings(document.atlas_vm_id, TRIAL_END_SETTINGS)
+	client.set_compute_settings(document.atlas_vm_id, {**TRIAL_END_SETTINGS, **burst})
 	if start:
 		wait_for_power_state(client, document.atlas_vm_id, "start", "running")
 
@@ -293,11 +296,24 @@ def convert_trial_server(server: str, start: bool) -> None:
 def wait_for_power_state(client: AtlasClient, vm_id: str, action: str, state: str) -> None:
 	"""Wait until Atlas observes the VM in `state`, sending the power action once the VM is in
 	a stable state. A `migrating` or `pending` VM is left to settle first — Atlas may be moving
-	it to another host during a resize — and is never told to change power mid-transition."""
+	it to another host during a resize — and is never told to change power mid-transition.
+	A failed read is safe to repeat, so it is tried again up to `POWER_READ_RETRIES` times in a row."""
 	deadline = time.monotonic() + POWER_WAIT_SECONDS
+	failed_reads = 0
 	acted = False
 	while True:
-		remote = client.get_vm(vm_id)
+		try:
+			remote = client.get_vm(vm_id)
+		except AtlasResourceGone:
+			raise
+		except AtlasConnectionError:
+			failed_reads += 1
+			if failed_reads > POWER_READ_RETRIES:
+				raise
+			time.sleep(POWER_POLL_SECONDS)
+			continue
+
+		failed_reads = 0
 		current = remote.get("current_state")
 		# A sleeping VM reports `stopped` but keeps a checkpoint and wakes on traffic. A stop
 		# ends sleep only after Metal discards the checkpoint, bringing back a coma VM's disk first.

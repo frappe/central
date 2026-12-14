@@ -3,8 +3,8 @@
 
 import frappe
 
-from central.billing.catalog.plans import get_plan_pricing
-from central.billing.catalog.pricing import set_catalog_rates
+from central.billing.catalog.plans import get_plan_pricing, get_public_price_list
+from central.billing.catalog.pricing import set_catalog_rate, set_catalog_rates
 from central.billing.tests.utils import DEFAULT_INCLUDES, make_plan
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 
@@ -43,6 +43,56 @@ class TestGetPlanPricing(IntegrationTestCase):
 		self.assertNotIn("price_per_unit", includes[0])
 
 
+class TestPublicPriceList(IntegrationTestCase):
+	def setUp(self):
+		# The list is cached in Redis, which outlives the rolled back test data.
+		get_public_price_list.clear_cache()
+
+	def tearDown(self):
+		get_public_price_list.clear_cache()
+
+	def test_lists_active_paid_plans_at_global_rates(self):
+		make_plan(
+			"bundle-test-public",
+			title="Public Test Plan",
+			rates=[
+				{"cluster": "", "currency": "USD", "rate": 40},
+				{"cluster": "", "currency": "INR", "rate": 3200},
+				{"cluster": "ap-south-1", "currency": "INR", "rate": 3500},
+			],
+		)
+		make_plan("bundle-test-trial", title="Trial Test Plan")
+		frappe.db.set_value("Plan", "bundle-test-trial", "available_on_trial", 1)
+		make_plan("bundle-test-retired", title="Retired Test Plan", is_active=0)
+
+		plans = {plan["title"]: plan for plan in get_public_price_list()["plans"]}
+
+		self.assertEqual(
+			plans["Public Test Plan"],
+			{
+				"name": "bundle-test-public",
+				"title": "Public Test Plan",
+				"category": "VM Plans",
+				"vcpus": 2.0,
+				"memory_gigabytes": 4.0,
+				"disk_gigabytes": 80.0,
+				"rates": {"USD": 40, "INR": 3200},
+			},
+		)
+		self.assertNotIn("Trial Test Plan", plans)
+		self.assertNotIn("Retired Test Plan", plans)
+
+	def test_a_rate_change_clears_the_cached_list(self):
+		make_plan("bundle-test-cached", title="Cached Test Plan")
+		self.assertEqual(self._rates("Cached Test Plan")["USD"], 40)
+
+		set_catalog_rate("Plan", "bundle-test-cached", "USD", 99)
+		self.assertEqual(self._rates("Cached Test Plan")["USD"], 99)
+
+	def _rates(self, title: str) -> dict:
+		return next(plan["rates"] for plan in get_public_price_list()["plans"] if plan["title"] == title)
+
+
 class TestPlanIdentity(IntegrationTestCase):
 	def test_rate_edit_does_not_fork_a_new_plan(self):
 		name = make_plan("bundle-test-rate-edit")
@@ -68,7 +118,9 @@ class TestPlanCpuBurst(IntegrationTestCase):
 			({"burst_vcpus": 2}, "more than the plan's"),
 			({"burst_vcpus": 64}, "at most"),
 			({"burst_vcpus": 4, "burst_window_minutes": 0}, "Burst Window"),
-			({"burst_vcpus": 4, "available_on_trial": 1}, "trial plan"),
+			({"trial_baseline_vcpus": 2}, "Trial Baseline"),
+			({"burst_vcpus": 4, "trial_baseline_vcpus": 4}, "Trial Baseline"),
+			({"trial_baseline_vcpus": 1, "burst_window_minutes": 0}, "Burst Window"),
 		]
 		for values, message in cases:
 			with self.subTest(**values):
@@ -89,6 +141,25 @@ class TestPlanCpuBurst(IntegrationTestCase):
 			plan.get_cpu_burst(),
 			{"is_burstable": True, "baseline_cpu_millicores": 2000, "sliding_window_minutes": 15},
 		)
+
+	def test_a_free_trial_server_uses_the_trial_baseline_and_a_paid_one_the_plan_vcpu(self):
+		cases = [
+			({"burst_vcpus": 4, "trial_baseline_vcpus": 0.25}, 4000, 250, 2000),
+			({"trial_baseline_vcpus": 0.25}, 2000, 250, None),
+			({"burst_vcpus": 4}, 4000, 2000, 2000),
+			({}, 2000, None, None),
+		]
+		for values, cpu_millicores, trial_baseline, paid_baseline in cases:
+			with self.subTest(**values):
+				plan = frappe.get_doc(
+					{"doctype": "Plan", "includes": DEFAULT_INCLUDES, "burst_window_minutes": 15, **values}
+				)
+				plan.validate_cpu_burst()
+				self.assertEqual(plan.server_cpu_millicores, cpu_millicores)
+				self.assertEqual(
+					plan.get_cpu_burst(is_free_trial=True).get("baseline_cpu_millicores"), trial_baseline
+				)
+				self.assertEqual(plan.get_cpu_burst().get("baseline_cpu_millicores"), paid_baseline)
 
 
 class TestPlanRequiresIncludes(IntegrationTestCase):

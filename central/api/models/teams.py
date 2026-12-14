@@ -69,6 +69,29 @@ class TeamRole(TypedDict):
 	capabilities: list[str]
 
 
+class InvitationRow(TypedDict):
+	"""An invitation of a team, as its member managers see it."""
+
+	name: str
+	email: str
+	role: str
+	resource_type: str
+	resource_name: str | None
+	status: str
+	invited_by: str | None
+	expires_on: str | None
+	accepted_by: str | None
+	accepted_at: str | None
+	creation: str
+
+
+class CapabilityInfo(TypedDict):
+	name: str
+	plane: str
+	resource: str | None
+	description: str | None
+
+
 class TeamName(TypedDict):
 	name: str
 	team_name: str
@@ -247,6 +270,19 @@ class RelatedTicket(TypedDict):
 class RelatedHelp(TypedDict):
 	articles: list[HelpArticle]
 	tickets: list[RelatedTicket]
+
+
+class TeamSupportAccess(TypedDict):
+	"""An open support request or access of the team. `can_answer` is true for who may
+	allow or decline the request, or end the access."""
+
+	name: str
+	site: str | None
+	server: str
+	ticket: str
+	status: str
+	access_allowed_till: str | None
+	can_answer: bool
 
 
 class TeamTicket(TypedDict):

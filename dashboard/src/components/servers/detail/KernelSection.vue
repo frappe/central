@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Button, Select } from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { Alert, Button, Checkbox, Select } from 'frappe-ui'
+import { computed, ref, watch } from 'vue'
 import CodeBlock from '@/components/common/CodeBlock.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
@@ -23,6 +23,8 @@ const { state, loading, error, saving, saveError, refresh, change } =
 
 const isDialogOpen = ref<true | null>(null)
 const selectedKernel = ref('')
+const hasModules = ref(false)
+watch(selectedKernel, () => (hasModules.value = false))
 
 const currentTitle = computed(() => {
 	if (!state.value) return ''
@@ -65,18 +67,27 @@ const recoverySteps = [
 	'sudo apt-get install -y --no-install-recommends "linux-modules-$(uname -r)"',
 	'sudo apt-mark hold "linux-modules-$(uname -r)"',
 	'sudo depmod -a',
+	'sudo systemctl restart ufw',
 	'sudo systemctl restart docker',
 ].join('\n')
 
 const steps = computed(() => modulesSteps.value || recoverySteps)
+const isAfterRestart = computed(
+	() => !!selectedKernel.value && !modulesSteps.value,
+)
 const stepsHint = computed(() =>
-	modulesSteps.value
+	isAfterRestart.value
 		? __(
-				'Install the kernel modules on the server first. Docker, WireGuard, and eBPF tools need them.',
+				'The modules for this kernel can only be installed after the restart. Run these steps as soon as the server is up. Until then, the firewall (ufw) stays off and ports it blocks can be reached from the internet. Docker, WireGuard, and eBPF tools also fail.',
 			)
 		: __(
-				'After the restart, install the kernel modules on the server. Docker, WireGuard, and eBPF tools need them.',
+				'Install the modules for the new kernel on the server before you change it. Without them, the firewall (ufw) does not start after the restart and stays off, so ports it blocks can be reached from the internet. Docker, WireGuard, and eBPF tools also fail.',
 			),
+)
+const modulesLabel = computed(() =>
+	isAfterRestart.value
+		? __('I will run these steps right after the restart')
+		: __('I installed the kernel modules on the server'),
 )
 
 const blockedReason = computed(() => {
@@ -96,6 +107,7 @@ const isChangeDisabled = computed(
 
 function openDialog(): void {
 	selectedKernel.value = ''
+	hasModules.value = false
 	saveError.value = ''
 	isDialogOpen.value = true
 }
@@ -140,7 +152,9 @@ async function confirmChange(): Promise<void> {
 		size="2xl"
 		:loading="saving"
 		:error="saveError"
-		:disabled="!selectedKernel || selectedKernel === state?.kernel_id"
+		:disabled="
+			!selectedKernel || selectedKernel === state?.kernel_id || !hasModules
+		"
 		@confirm="confirmChange"
 	>
 		<div class="space-y-4">
@@ -152,10 +166,15 @@ async function confirmChange(): Promise<void> {
 				side="bottom"
 				:disabled="saving"
 			/>
-			<div v-if="selectedKernel" class="space-y-2">
-				<p class="text-p-sm text-ink-gray-7">{{ stepsHint }}</p>
+			<Alert
+				theme="red"
+				:title="__('Without the kernel modules, the firewall stays off')"
+				:description="stepsHint"
+			/>
+			<template v-if="selectedKernel">
 				<CodeBlock :code="steps" />
-			</div>
+				<Checkbox v-model="hasModules" :label="modulesLabel" />
+			</template>
 			<p class="text-p-base text-ink-gray-7">
 				{{ __('Sites on this server go offline during the restart.') }}
 			</p>
