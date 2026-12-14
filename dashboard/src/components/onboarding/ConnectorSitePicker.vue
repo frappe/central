@@ -50,6 +50,8 @@ const opening = ref<ConnectorSite | null>(null)
 const error = ref('')
 let retries = 0
 let loadId = 0
+// A team switched mid sign in drops it, so a site waking late never opens.
+let signInId = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 onScopeDispose(() => clearTimeout(timer))
 
@@ -103,10 +105,14 @@ watch(matches, (list) => {
 		selected.value = list[0]?.name ?? ''
 })
 watch(team, () => {
+	signInId++
+	clearTimeout(timer)
+	connecting.value = false
 	query.value = ''
 	void loadSites()
 })
 onMounted(async () => {
+	if (!team.value) return emit('empty')
 	const loaded = await loadSites()
 	if (loaded && !sites.value.length && teams.value.length <= 1) emit('empty')
 })
@@ -150,21 +156,23 @@ function connect() {
 	connecting.value = true
 	error.value = ''
 	retries = 0
-	void signIn(chosen.value)
+	void signIn(chosen.value, ++signInId)
 }
 
-async function signIn(site: ConnectorSite) {
+// A trial nobody opened yet is claimed, which also schedules its rename.
+async function signIn(site: ConnectorSite, id: number) {
 	try {
-		const state = await postFrappe<TrialSiteState>(methodUrl(API.loginSite), {
-			name: site.name,
-			product: props.product,
-			return_to: props.returnTo,
-		})
+		const state = await postFrappe<TrialSiteState>(
+			methodUrl(site.claimed ? API.loginSite : API.claimSite),
+			{ name: site.name, product: props.product, return_to: props.returnTo },
+		)
+		if (id !== signInId) return
 		if (state.login_url) return open(site, state.login_url)
 		if (state.login_pending && retries++ < LOGIN_RETRIES)
-			return void (timer = setTimeout(() => signIn(site), LOGIN_RETRY_MS))
+			return void (timer = setTimeout(() => signIn(site, id), LOGIN_RETRY_MS))
 		fail(__('We could not sign you in to {0}. Try again.', [address(site)]))
 	} catch (exception) {
+		if (id !== signInId) return
 		fail(
 			frappeErrorMessage(exception, __('Could not sign you in to this site.')),
 		)
@@ -225,7 +233,8 @@ function fail(message: string) {
 			<Dropdown v-if="teams.length > 1" :options="teamOptions">
 				<button
 					type="button"
-					class="inline-flex items-center gap-1.5 text-sm text-ink-gray-7 hover:text-ink-gray-9"
+					class="inline-flex items-center gap-1.5 text-sm text-ink-gray-7 hover:text-ink-gray-9 disabled:opacity-50"
+					:disabled="connecting"
 				>
 					<span class="lucide-users size-3.5 text-ink-gray-5" />
 					{{ teamLabel }}
