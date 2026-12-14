@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Alert, Button, SettingsRow, TextInput } from 'frappe-ui'
+import { Alert, Button, SettingsRow, Switch, TextInput } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CopyableValue from '@/components/common/CopyableValue.vue'
 import ImageUpload from '@/components/common/ImageUpload.vue'
 import ArchiveTeamDialog from '@/components/team/ArchiveTeamDialog.vue'
 import { useCapabilities } from '@/composables/useCapabilities'
+import { useCompassActions } from '@/composables/useCompassActions'
 import { useSession } from '@/composables/useSession'
 import { settingsOpen } from '@/composables/useSettings'
 import { useTeamSettings } from '@/composables/useTeamSettings'
@@ -16,7 +17,7 @@ const { activeTeam, activeTeamLabel, activeTeamLogo } = useSession()
 const { saving, error, clearError, rename, setLogo, archiveTeam } =
 	useTeamSettings()
 
-const { canEditTeam, canDeleteTeam } = useCapabilities()
+const { canEditTeam, canDeleteTeam, canSetCompassActions } = useCapabilities()
 
 const name = ref(activeTeamLabel.value)
 watch(activeTeamLabel, (label) => {
@@ -42,6 +43,17 @@ async function onArchive(): Promise<void> {
 		router.push('/servers')
 	}
 }
+
+const compassActions = useCompassActions()
+
+const compassActionsDescription = computed(() => {
+	const description = __(
+		'Compass, the console assistant, can make changes for team members after each person approves them. Off by default.',
+	)
+	return canSetCompassActions.value
+		? description
+		: `${description} ${__('Only the team owner can change this.')}`
+})
 
 const updateTeamErrorTitle = __("Couldn't update the team")
 </script>
@@ -98,6 +110,24 @@ const updateTeamErrorTitle = __("Couldn't update the team")
 			<p v-if="!canEditTeam" class="text-p-sm text-ink-gray-5">
 				{{ __('Editing the team requires the Admin or Owner role.') }}
 			</p>
+		</div>
+
+		<div class="mt-8 border-t border-outline-gray-1">
+			<SettingsRow
+				:title="__('Let Compass make changes')"
+				:description="compassActionsDescription"
+			>
+				<Switch
+					:aria-label="__('Let Compass make changes')"
+					:model-value="compassActions.enabled.value"
+					:disabled="
+						!canSetCompassActions ||
+						!compassActions.loaded.value ||
+						compassActions.saving.value
+					"
+					@update:model-value="compassActions.setEnabled"
+				/>
+			</SettingsRow>
 		</div>
 
 		<div v-if="canDeleteTeam" class="mt-8 border-t border-outline-gray-1">

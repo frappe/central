@@ -20,6 +20,7 @@ from central.api.models.teams import (
 	ResendInvitationResponse,
 	RevokeInvitationResponse,
 	SentInvitation,
+	SetCompassActionsResponse,
 	SetOnboardingStepResponse,
 	SetTeamLogoResponse,
 	SetTeamMemberRolesResponse,
@@ -188,6 +189,20 @@ def set_team_logo(team: str, file_url: str | None = None) -> SetTeamLogoResponse
 	doc.save()
 
 	return {"team_logo": doc.team_logo}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_capability(
+	"team:compass-actions",
+	_lt("Only the team owner can turn changes by Compass on or off."),
+)
+def set_compass_actions(team: str, enabled: bool) -> SetCompassActionsResponse:
+	"""Let Compass make approved changes for this team, or stop it. Owner only."""
+	doc = frappe.get_doc("Team", team)
+	doc.compass_actions = frappe.utils.cint(enabled)
+	doc.save()
+
+	return {"compass_actions": bool(doc.compass_actions)}
 
 
 @frappe.whitelist(methods=["POST"])

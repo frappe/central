@@ -1850,6 +1850,9 @@
    "TeamSummary": {
     "description": "A team the signed-in user can switch to.",
     "properties": {
+     "compass_actions": {
+      "type": "boolean"
+     },
      "created": {
       "type": "string"
      },
@@ -1891,6 +1894,7 @@
      }
     },
     "required": [
+     "compass_actions",
      "created",
      "label",
      "logo",

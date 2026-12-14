@@ -9,6 +9,7 @@ from frappe.model.document import Document
 from frappe.query_builder import Order
 from frappe.utils import add_days, cint, now_datetime
 
+from central.central.doctype.activity_event.compass import get_compass_events
 from central.central.doctype.activity_event.tracked import (
 	ACTION_EVENTS,
 	SHAPE_DETAILS,
@@ -76,13 +77,13 @@ class ActivityEvent(Document):
 		"""Record the end state of a server action on its server."""
 		if action.server and action.action in ACTION_EVENTS:
 			server = frappe.get_doc("Virtual Machine", action.server)
-			ActivityEvent.insert_events([get_action_event(action, server)])
+			ActivityEvent.insert_events([get_action_event(action, server)], action.name)
 
 	@staticmethod
-	def insert_events(events: list[dict | None]) -> None:
+	def insert_events(events: list[dict | None], action: str | None = None) -> None:
 		"""Write live events. Each team's feed cache clears, and its members hear of it, once
 		the change commits."""
-		events = [event for event in events if event]
+		events = get_compass_events([event for event in events if event], action)
 		for event in events:
 			# The system writes the ledger for every user. Customers read it through the activity API.
 			# An event can describe a resource that is already deleted, so links are not checked.

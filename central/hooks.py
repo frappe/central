@@ -459,6 +459,10 @@ override_whitelisted_methods = {
 	"frappe.flow.api.api.share_session": "central.assistant.access.share_session",
 	"frappe.flow.api.set_general_access": "central.assistant.access.set_general_access",
 	"frappe.flow.api.api.set_general_access": "central.assistant.access.set_general_access",
+	"frappe.flow.api.create_session": "central.assistant.access.create_session",
+	"frappe.flow.api.api.create_session": "central.assistant.access.create_session",
+	"frappe.flow.api.set_approval_mode": "central.assistant.access.set_approval_mode",
+	"frappe.flow.api.api.set_approval_mode": "central.assistant.access.set_approval_mode",
 }
 #
 # each overriding function accepts a `data` argument;
