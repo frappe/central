@@ -155,7 +155,7 @@ class TestCentralMetrics(IntegrationTestCase):
 
 		self.assertEqual(failed, {"recent": 2})
 
-	def test_a_billing_run_held_only_for_billing_details_is_not_open(self) -> None:
+	def test_a_billing_run_that_waits_only_for_billing_details_is_not_open(self) -> None:
 		frappe.get_doc(
 			{
 				"doctype": "Billing Run",
@@ -166,6 +166,15 @@ class TestCentralMetrics(IntegrationTestCase):
 			}
 		).insert(ignore_permissions=True)
 		self.make_unissued_invoice(ensure_team("team-metrics-held"), hold_reason="Billing Details")
+		frappe.get_doc(
+			{
+				"doctype": "Billing Run Team",
+				"team": ensure_team("team-metrics-no-profile"),
+				"period_end": "2099-01-31",
+				"outcome": "Failed",
+				"reason": "Team team-metrics-no-profile has no billing currency.",
+			}
+		).insert(ignore_permissions=True)
 
 		self.assertEqual(CentralMetrics().get_billing_run_open_seconds(), 0)
 
