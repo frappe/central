@@ -18,6 +18,17 @@ app.directive('focus', vFocus)
 app.config.globalProperties.__ = __
 
 if (window.system_timezone) setConfig('systemTimezone', window.system_timezone)
+
+// Flow adds its chat launcher only to Desk and apps-screen pages, so the console loads it here.
+if (window.flow_launcher) {
+	const script = document.createElement('script')
+	script.src = window.flow_launcher.src
+	script.defer = true
+	script.dataset.island = window.flow_launcher.island
+	script.dataset.islandCss = window.flow_launcher.island_css
+	document.body.append(script)
+
+}
 if (window.max_file_size) setConfig('maxFileSize', window.max_file_size)
 
 // Where Socket.IO listens: what Frappe put on the page when it served it, else the
