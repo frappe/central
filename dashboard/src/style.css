@@ -29,6 +29,11 @@ body {
 	@apply bg-surface-base;
 }
 
+/* A Select placed with `side`, `align` or `offset` otherwise grows past the window. */
+[data-reka-select-viewport] {
+	max-height: calc(var(--reka-select-content-available-height) - 0.5rem);
+}
+
 :root {
 	--route-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 	--route-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
