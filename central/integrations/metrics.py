@@ -341,11 +341,15 @@ def get_failed_jobs(queue: Queue, since: datetime) -> Counter:
 
 
 def has_billing_work(period_end: str) -> bool:
-	"""Whether the run of the period has an invoice that Central can issue, or a team that failed to draft."""
+	"""Whether the run of the period has an invoice that Central can issue, or a team that failed to draft. A team
+	without a billing currency waits for the customer's billing details, as a held invoice does."""
 	waiting = [*unissued_filters(), ["period_end", "=", period_end], ["hold_reason", "!=", "Billing Details"]]
+	failed = frappe.get_all(
+		"Billing Run Team", filters={"period_end": period_end, "outcome": FAILED}, pluck="team"
+	)
 	return bool(
 		frappe.db.exists("Invoice", waiting)
-		or frappe.db.exists("Billing Run Team", {"period_end": period_end, "outcome": FAILED})
+		or any(frappe.db.get_value("Billing Profile", team, "currency") for team in failed)
 	)
 
 
