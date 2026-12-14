@@ -7,7 +7,7 @@
 -- interval: 60
 -- pending_for: 120
 -- resolve_after: 300
--- Customers use the Central API and dashboard. More than 5% 5xx in 10 min (at least 50 requests) pages. More than 1% in 1 h is Medium. One group with 10 errors and more than 10% of its requests is Medium.
+-- Customers use the Central API and dashboard. More than 5% 5xx in 10 min (at least 50 requests) pages. More than 1% in 1 h is Medium while 5xx errors still come in the last 5 min. One group with 10 errors and more than 10% of its requests is Medium.
 SELECT {region:String} AS resource_id, alert_key, value, detail, severity
 FROM (
     SELECT 'all' AS alert_key, errors_10m / requests_10m AS value,
@@ -23,11 +23,12 @@ FROM (
     UNION ALL
     SELECT 'hourly', errors / requests, concat(toString(errors), ' of ', toString(requests), ' API requests failed in 1 h (limit 1%)'), 'Medium'
     FROM (
-        SELECT sumIf(value, labels['status_class'] = '5xx') AS errors, sum(value) AS requests
+        SELECT sumIf(value, labels['status_class'] = '5xx') AS errors, sum(value) AS requests,
+               sumIf(value, labels['status_class'] = '5xx' AND ts > now() - INTERVAL 5 MINUTE) AS recent_errors
         FROM datum.samples_recent
         WHERE resource_id = 'central' AND metric = 'central_requests' AND ts > now() - INTERVAL 1 HOUR
     )
-    WHERE requests >= 200 AND errors > 0.01 * requests
+    WHERE requests >= 200 AND errors > 0.01 * requests AND recent_errors >= 1
     UNION ALL
     SELECT concat('group:', api_group), errors / requests, concat(toString(errors), ' of ', toString(requests), ' requests to ', api_group, ' failed in 10 min (limit 10%)'), 'Medium'
     FROM (
