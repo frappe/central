@@ -91,8 +91,8 @@ def get_plan_pricing(plan: str, currency: str | None = None, cluster: str | None
 def get_public_price_list() -> dict:
 	"""The list prices of every active paid server plan and of one public IPv4.
 
-	Serves the public pricing page, so it returns only global rates (a regional rate is
-	not a list price), leaves out trial plans, and keeps plan names on the server.
+	Serves the public pricing pages, so it returns only global rates (a regional rate is
+	not a list price) and leaves out trial plans. A page picks its plans by name.
 	"""
 	plans = frappe.get_all(
 		"Plan",
@@ -127,6 +127,7 @@ def get_public_price_list() -> dict:
 def _public_plan(plan, includes: list, rates: list) -> dict:
 	quantities = composition_quantities(includes)
 	return {
+		"name": plan.name,
 		"title": plan.title,
 		"category": plan.category,
 		"vcpus": quantities.get(COMPUTE, 0.0),

@@ -70,6 +70,7 @@ class TestPublicPriceList(IntegrationTestCase):
 		self.assertEqual(
 			plans["Public Test Plan"],
 			{
+				"name": "bundle-test-public",
 				"title": "Public Test Plan",
 				"category": "VM Plans",
 				"vcpus": 2.0,

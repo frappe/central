@@ -171,6 +171,7 @@ class PublicIpv4Price(TypedDict):
 
 
 class PublicPlanPrice(TypedDict):
+	name: str
 	title: str
 	category: str
 	vcpus: float
