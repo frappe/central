@@ -22,6 +22,9 @@ CUSTOMER_PATHS = (
 	"/api/method/frappe.realtime.has_permission",
 	"/api/method/frappe.integrations.oauth2.authorize",
 	"/api/method/frappe.email.queue.unsubscribe",
+	"/api/method/frappe.flow.api.run",
+	"/api/method/frappe.flow.api.list_sessions",
+	"/api/method/frappe.flow.daemon.callback.callback",
 )
 REFUSED_PATHS = (
 	"/api/resource/Team",
@@ -38,6 +41,10 @@ REFUSED_PATHS = (
 	"/api/method/central.api.identity.my_teams/frappe.client.get_list",
 	"/printview",
 	"/printpreview",
+	"/api/method/frappe.flow.api.setup.connect",
+	"/api/method/frappe.flow.api.save_secret",
+	"/api/method/frappe.flow.api.set_model",
+	"/api/method/frappe.flow.api.system_prompt",
 )
 
 
