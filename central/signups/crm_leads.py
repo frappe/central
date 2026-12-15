@@ -3,11 +3,12 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import frappe
+from frappe import _
 from frappe.query_builder import DocType
 from frappe.utils import add_days, now_datetime
 from pypika.terms import Criterion, Field
 
-from central.integrations.crm import CRMClient
+from central.integrations.crm import CRMClient, CRMRequestFailed
 
 LOOKBACK_DAYS = 7
 # Sites before this were never sent; the backfill starts here.
@@ -16,11 +17,11 @@ BATCH_SIZE = 100
 INTERNAL_DOMAINS = ("@frappe.io", "@frappecloud.com", "@erpnext.com")
 NO_LEAD = ("Error", "Skipped")
 
-# The same names as Frappe Cloud v1, so CRM views and drips match. Other products go in as "Frappe Cloud".
+# The app names CRM Deal accepts. Other products go in as "Frappe Cloud".
 APPS = {
 	"erpnext": "ERPNext",
 	"hrms": "Frappe HR",
-	"lms": "Frappe LMS",
+	"lms": "Frappe Learning",
 	"crm": "Frappe CRM",
 	"helpdesk": "Frappe Helpdesk",
 	"insights": "Frappe Insights",
@@ -28,7 +29,6 @@ APPS = {
 	"gameplan": "Gameplan",
 	"lending": "Frappe Lending",
 	"raven": "Raven",
-	"wiki": "Frappe Wiki",
 }
 
 SITE = DocType("Site")
@@ -118,7 +118,11 @@ class CRMLeadSync:
 		return sites
 
 	def update_paid(self, site: frappe._dict) -> str:
-		"""Mark the site's CRM deal Won, or its lead Converted when it has no deal. → the outcome."""
+		"""Mark the site's CRM deal Won, or its lead Converted when it has no deal. → the outcome.
+		A site with no owner email stops here: finding a deal by an empty email could match another customer's."""
+		if not site.email:
+			raise CRMRequestFailed(_("Site {0} has no team owner email.").format(site.name))
+
 		deal = self.client.find_deal(site.crm_lead, site.email)
 		if deal:
 			values = {
