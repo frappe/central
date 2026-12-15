@@ -68,7 +68,7 @@ function onChange(value: string): void {
 }
 
 // The browser's time zone is a good first guess for India, the one country with its own
-// currency. The field shows the guess; it is saved only when the user goes on.
+// currency. The guess is saved at once so the welcome credit shows in that currency.
 function guessCountry(): string {
 	if (currencyLocked.value) return ''
 	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -82,6 +82,7 @@ watch(
 	(loaded) => {
 		if (!loaded || picked) return
 		country.value = loaded.country || guessCountry()
+		if (!loaded.country && country.value) saveOnce(country.value)
 	},
 	{ immediate: true },
 )

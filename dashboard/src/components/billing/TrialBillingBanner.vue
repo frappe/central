@@ -12,11 +12,14 @@ interface Props {
 	linkToUpgrade?: boolean
 	/** Show only an ended trial, for a page whose work is not billing. */
 	endedOnly?: boolean
+	/** Show only an active trial, for a page where adding a payment method converts it. */
+	activeOnly?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
 	linkToUpgrade: true,
 	endedOnly: false,
+	activeOnly: false,
 })
 const emit = defineEmits<{ upgrade: [server: string] }>()
 
@@ -29,7 +32,7 @@ const backupSite = ref<string | null>(null)
 const trial = computed(() => profile.value?.open_trial ?? null)
 const isEnded = computed(() => trial.value?.state === 'Ended')
 const isShown = computed(
-	() => !!trial.value && (isEnded.value || !props.endedOnly),
+	() => !!trial.value && (isEnded.value ? !props.activeOnly : !props.endedOnly),
 )
 
 const siteName = computed(() =>
