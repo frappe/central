@@ -6,10 +6,11 @@ import frappe
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from frappe.tests import IntegrationTestCase
-from frappe.utils import get_system_timezone
+from frappe.utils import add_days, get_system_timezone, nowdate
 
 from central.api.models.servers import ServerDetails
 from central.api.servers import _metrics_window, server_metrics, server_overview
+from central.billing.tests.utils import make_plan
 from central.errors import AtlasConnectionError
 from central.integrations.servers import get_cached_metrics, get_metric_points
 from central.tests.test_iam import ensure_user
@@ -82,6 +83,27 @@ class TestServerOverview(IntegrationTestCase):
 		self.assertEqual(result["server"]["plan_currency"], "INR")
 		self.assertIsNone(result["server"]["created_by"])
 		self.assertNotIn("monitoring", result)
+
+	def test_a_free_trial_server_shows_its_plan_without_a_rate(self):
+		plan = make_plan("overview-trial-plan", title="Trial", rates=[{"currency": "INR", "rate": 1500}])
+		self.addCleanup(frappe.delete_doc, "Plan", plan, force=True)
+		self.server.db_set("plan", plan)
+		site = frappe.get_doc(
+			{
+				"doctype": "Site",
+				"site_name": f"overview-trial-{frappe.generate_hash(length=6)}.example.test",
+				"team": self.team.name,
+				"server": self.server.name,
+				"trial_state": "Active",
+				"trial_ends_on": add_days(nowdate(), 3),
+			}
+		).insert()
+		self.addCleanup(site.delete, ignore_permissions=True, force=True)
+
+		server = server_overview(team=self.team.name, resource_id=self.server.name)["server"]
+
+		self.assertEqual(server["plan_title"], "Trial")
+		self.assertIsNone(server["plan_rate"])
 
 	def test_overview_names_the_user_who_created_the_server(self):
 		action = frappe.get_doc(
