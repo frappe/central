@@ -175,16 +175,15 @@ def save_billing_profile(team: str | None = None, **fields) -> dict:
 	_validate_currency(team, values.get("currency"))
 
 	from central.billing.payments import profile
+	from central.billing.payments.provisioning import assign_entry_tier, provision_billing_profile
 
 	profile = profile.create_or_update_billing_profile(team, **values)
 
-	# Once the profile is complete the team is a real customer: assign its entry
-	# trust tier, a tax profile, and welcome credits (idempotent — a no-op once
-	# each has happened).
+	# The entry tier comes with any profile, so a later team sees the plans it can buy. The
+	# tax profile waits for a complete profile, when the team is a real customer.
+	assign_entry_tier(team)
 	setup_complete = _profile_complete(team)
 	if setup_complete:
-		from central.billing.payments.provisioning import provision_billing_profile
-
 		provision_billing_profile(team)
 
 	return {

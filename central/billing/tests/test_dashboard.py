@@ -6,6 +6,7 @@ import frappe
 
 from central.billing import settings
 from central.billing.api import dashboard
+from central.billing.catalog import entitlements
 from central.billing.gateways.base import VerifiedPayment
 from central.billing.revenue import credits
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
@@ -14,6 +15,7 @@ from central.billing.tests.utils import (
 	complete_billing_profile,
 	ensure_atlas_instance,
 	ensure_team,
+	ensure_trust_tier_level,
 	make_billing_subscription,
 	make_billing_team,
 	make_custom_role_team,
@@ -457,6 +459,15 @@ class TestCustomerActions(CustomerDataBase):
 			dashboard.save_billing_profile(
 				TEAM, legal_name="Acme", country="India", state="Karnataka", gstin="27AAPFU0939F1ZV"
 			)
+
+	def test_an_incomplete_profile_gets_the_entry_tier(self):
+		ensure_trust_tier_level()
+		dashboard.save_billing_profile(TEAM, country="India")
+
+		self.assertFalse(dashboard.get_billing_profile(TEAM)["complete"])
+		self.assertEqual(
+			frappe.db.get_value("Billing Profile", TEAM, "trust_tier_level"), entitlements.entry_level().name
+		)
 
 	def test_money_movement_blocked_until_profile_complete(self):
 		from unittest.mock import MagicMock, patch
