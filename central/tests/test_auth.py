@@ -9,7 +9,7 @@ from frappe.tests import IntegrationTestCase
 from central.api.auth import send_code, verify_code
 from central.identity.email_code import EmailCode, EmailCodeError
 from central.tests.test_team_management import _ensure_event_type, create_user
-from central.tests.utils import central_limit
+from central.tests.utils import central_limit, set_policy_versions
 from central.users import count_new_account_from_ip
 from central.www.dashboard import build_auth_context
 
@@ -22,6 +22,7 @@ class TestAuth(IntegrationTestCase):
 		frappe.set_user("Guest")
 		self.email = f"auth.{frappe.generate_hash(length=8)}@example.test"
 		self.addCleanup(EmailCode(self.email).discard)
+		set_policy_versions(self)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -41,6 +42,7 @@ class TestAuth(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("User", self.email, "full_name"), "New Person")
 		self.assertIn("Central User", frappe.get_roles(self.email))
 		self.assertIsNone(EmailCode(self.email).pending)
+		self.assertEqual(self._consent_sources(), ["Email Code"])
 
 	def test_a_new_email_without_a_name_keeps_its_code_until_the_name_arrives(self):
 		with patch(SENDMAIL):
@@ -69,6 +71,32 @@ class TestAuth(IntegrationTestCase):
 		self.assertEqual(signed_in["csrf_token"], frappe.local.session.data.csrf_token)
 		self.assertEqual(frappe.db.get_value("User", self.email, "first_name"), self.email.split("@")[0])
 		self.assertEqual(response, {"message": f"We sent a code to {self.email}."})
+
+	def test_a_sign_in_logs_consent_once_for_each_policy_version(self):
+		frappe.set_user("Administrator")
+		create_user(self.email)
+		frappe.set_user("Guest")
+
+		for _attempt in range(2):
+			self._sign_in()
+		self.assertEqual(self._consent_sources(), ["Sign In"])
+
+		set_policy_versions(self, terms_version="terms-v2")
+		self._sign_in()
+		self.assertEqual(self._consent_sources(), ["Sign In", "Sign In"])
+
+	def test_unset_policy_versions_do_not_stop_a_signup(self):
+		set_policy_versions(self, terms_version=None, privacy_version=None)
+		with patch(SENDMAIL):
+			send_code(self.email, "New Person")
+		self.assertEqual(self._verify(self._code())["user"], self.email)
+		self.assertEqual(
+			frappe.db.get_value("Consent Log", {"email": self.email}, ["source", "terms_version"]),
+			("Email Code", ""),
+		)
+
+		self._sign_in()
+		self.assertEqual(self._consent_sources(), ["Email Code"])
 
 	def test_a_code_signs_in_once(self):
 		with patch(SENDMAIL):
@@ -387,6 +415,16 @@ class TestAuth(IntegrationTestCase):
 		context = build_auth_context()
 
 		self.assertEqual(context["user"], "Guest")
+
+	def _sign_in(self) -> dict:
+		with patch(SENDMAIL):
+			send_code(self.email)
+		return self._verify(self._code())
+
+	def _consent_sources(self) -> list[str]:
+		return frappe.get_all(
+			"Consent Log", filters={"email": self.email}, order_by="creation asc", pluck="source"
+		)
 
 	def _code(self) -> str:
 		return EmailCode(self.email).pending["code"]
