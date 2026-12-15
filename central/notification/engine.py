@@ -34,7 +34,7 @@ def queue_event(
 		reference_doctype=reference_doctype,
 		reference_name=reference_name,
 		affected_user=affected_user,
-		queue="short",
+		queue="default",
 		enqueue_after_commit=True,
 		job_id=f"notification:{event_type}:{identity}",
 		deduplicate=True,
@@ -353,7 +353,7 @@ def _fan_out_emails(
 		# After commit only: a rollback drops the job, so no mail goes out for a change that never happened.
 		frappe.enqueue(
 			send_notification_emails,
-			queue="short",
+			queue="default",
 			enqueue_after_commit=True,
 			recipients=recipients,
 			event_type=event.name,

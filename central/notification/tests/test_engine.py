@@ -130,7 +130,7 @@ class TestDispatchCreatesFeedEntry(EngineTestBase):
 			reference_doctype="Site",
 			reference_name="my-site",
 			affected_user=None,
-			queue="short",
+			queue="default",
 			enqueue_after_commit=True,
 			job_id="notification:backup_failure:my-site",
 			deduplicate=True,
