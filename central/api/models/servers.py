@@ -144,6 +144,14 @@ class RefreshServersResponse(TypedDict):
 	queued: int
 
 
+class ServerOwner(TypedDict):
+	"""The team that owns a server. `is_read_only` is true for a Support Operator."""
+
+	team: str
+	label: str
+	is_read_only: bool
+
+
 class OpenConsoleResponse(TypedDict):
 	url: str
 

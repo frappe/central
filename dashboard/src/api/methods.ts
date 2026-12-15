@@ -96,6 +96,7 @@ export const API = {
 	publicIpv4Pricing: 'central.api.servers.public_ipv4_pricing',
 	terminateServer: 'central.api.servers.terminate_server',
 	serverOverview: 'central.api.servers.server_overview',
+	getServerOwner: 'central.api.servers.get_server_owner',
 	serverActivity: 'central.api.activity.server_activity',
 	teamActivity: 'central.api.activity.team_activity',
 	serverMetrics: 'central.api.servers.server_metrics',
