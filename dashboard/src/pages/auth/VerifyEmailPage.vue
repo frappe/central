@@ -122,17 +122,19 @@ onBeforeUnmount(() => clearInterval(resendTimer))
 					:message="error"
 					page="Set up your profile"
 				/>
-				<Button
-					type="submit"
-					variant="solid"
-					size="md"
-					class="w-full"
-					:loading="loading"
-				>
-					Continue
-				</Button>
+				<div class="space-y-3">
+					<Button
+						type="submit"
+						variant="solid"
+						size="md"
+						class="w-full"
+						:loading="loading"
+					>
+						Continue
+					</Button>
+					<TermsNotice />
+				</div>
 			</form>
-			<TermsNotice class="mt-6" />
 		</template>
 
 		<template v-else>

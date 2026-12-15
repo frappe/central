@@ -57,6 +57,7 @@ class CentralSettings(Document):
 		invitation_resend_cooldown_minutes: DF.Int
 		invitations_per_hour: DF.Int
 		press_signup_token: DF.Password | None
+		privacy_version: DF.Data | None
 		private_network_throughput_mibps: DF.Int
 		public_network_throughput_mibps: DF.Int
 		require_payment_method: DF.Check
@@ -66,6 +67,7 @@ class CentralSettings(Document):
 		signup_image_minimum_age_minutes: DF.Int
 		support_ticket_url: DF.Data | None
 		pause_trial_backups: DF.Check
+		terms_version: DF.Data | None
 		trial_backup_retention_days: DF.Int
 		trial_coma_after_idle_minutes: DF.Int
 		trial_days: DF.Int
@@ -75,6 +77,7 @@ class CentralSettings(Document):
 		trial_idle_shutdown_minutes: DF.Int
 		trial_notice_days: DF.Int
 		trial_servers_per_team: DF.Int
+		updates_email_group: DF.Link | None
 		wildcard_domain: DF.Data | None
 	# end: auto-generated types
 

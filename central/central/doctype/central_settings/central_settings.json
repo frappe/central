@@ -27,6 +27,11 @@
   "articles_enabled",
   "press_signup_section",
   "press_signup_token",
+  "signup_consent_section",
+  "terms_version",
+  "privacy_version",
+  "column_break_signup_consent",
+  "updates_email_group",
   "feature_flags_tab",
   "addons_section",
   "enable_addons",
@@ -232,6 +237,34 @@
    "fieldname": "press_signup_token",
    "fieldtype": "Password",
    "label": "Press Signup Token"
+  },
+  {
+   "fieldname": "signup_consent_section",
+   "fieldtype": "Section Break",
+   "label": "Signup Consent"
+  },
+  {
+   "description": "Content hash of the Terms of Service page on docs.frappe.io. Change it when legal publishes new Terms.",
+   "fieldname": "terms_version",
+   "fieldtype": "Data",
+   "label": "Terms Version"
+  },
+  {
+   "description": "Content hash of the Privacy Policy page on docs.frappe.io. Change it when legal publishes a new Privacy Policy.",
+   "fieldname": "privacy_version",
+   "fieldtype": "Data",
+   "label": "Privacy Version"
+  },
+  {
+   "fieldname": "column_break_signup_consent",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "New users join this group when they accept the notice. Leave it empty to add nobody.",
+   "fieldname": "updates_email_group",
+   "fieldtype": "Link",
+   "label": "Updates Email Group",
+   "options": "Email Group"
   },
   {
    "fieldname": "feature_flags_tab",
@@ -704,7 +737,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-12 14:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",
