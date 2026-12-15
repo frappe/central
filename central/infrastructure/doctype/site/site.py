@@ -37,6 +37,8 @@ class Site(Document):
 
 		claimed_at: DF.Datetime | None
 		conversion_plan: DF.Link | None
+		crm_lead: DF.Data | None
+		crm_paid_update: DF.Data | None
 		product: DF.Link | None
 		ready_at: DF.Datetime | None
 		rename_completed_at: DF.Datetime | None

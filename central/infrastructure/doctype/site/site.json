@@ -9,6 +9,8 @@
   "subdomain",
   "team",
   "product",
+  "crm_lead",
+  "crm_paid_update",
   "server",
   "ready_at",
   "claimed_at",
@@ -145,6 +147,24 @@
    "read_only": 1
   },
   {
+   "description": "Lead on crm.frappe.io. Skipped: an internal team, a staging team, or a team that already pays. Error: the call failed.",
+   "fieldname": "crm_lead",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "CRM Lead",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "Won: the CRM Deal is Won. Lead Converted: no Deal, the CRM Lead is Converted. Error: the call failed.",
+   "fieldname": "crm_paid_update",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "CRM Paid Update",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "trial_section",
    "fieldtype": "Section Break",
    "label": "Trial"
@@ -250,7 +270,7 @@
    "link_fieldname": "site"
   }
  ],
- "modified": "2026-12-12 12:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Site",
