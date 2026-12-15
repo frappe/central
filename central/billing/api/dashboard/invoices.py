@@ -398,6 +398,8 @@ def get_invoice(name: str) -> dict:
 		"period_end": str(doc.period_end),
 		"currency": doc.currency,
 		"subtotal": doc.subtotal,
+		"partner_discount_percent": doc.partner_discount_percent,
+		"partner_discount": doc.partner_discount,
 		"output_tax_type": doc.output_tax_type,
 		"output_tax_rate": doc.output_tax_rate,
 		"output_tax_amount": doc.output_tax_amount,

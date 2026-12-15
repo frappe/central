@@ -46,6 +46,49 @@ def get_partner_team(connect_partner_id: str) -> frappe._dict | None:
 	)
 
 
+def store_partner_discount(connect_partner_id: str, discount_percent: float) -> dict:
+	"""Store the discount of a partner's tier on its team. Connect owns the tier, so Central
+	keeps only the percentage that Connect sends."""
+	team = get_partner_team(connect_partner_id)
+	if not team:
+		frappe.throw(_("Partner {0} is not registered on Frappe Cloud.").format(connect_partner_id))
+
+	discount_percent = flt(discount_percent)
+	if not 0 <= discount_percent <= 100:
+		frappe.throw(_("A partner discount must be between 0 and 100 percent."))
+
+	frappe.db.set_value("Team", team.name, "partner_discount_percent", discount_percent)
+	return {"team": team.name, "discount_percent": discount_percent}
+
+
+def get_partner_discount_terms(team: str) -> frappe._dict | None:
+	"""What the team's own invoice discounts, or None for no discount. The rules, in order:
+	1. Central Settings has Apply Partner Discount on, so that v2 can stop it apart from v1.
+	2. The team is a partner, and an operator has not cleared Give Partner Discount on it.
+	3. The percentage from Connect is above 0.
+	`is_plan_lines_only` and `is_paid_customer_usage_discounted` come from Central Settings."""
+	settings = frappe.get_cached_doc("Central Settings")
+	if not settings.apply_partner_discount:
+		return None
+
+	partner = frappe.db.get_value(
+		"Team",
+		team,
+		["connect_partner_id", "is_partner_discount_allowed", "partner_discount_percent"],
+		as_dict=True,
+	)
+	if not partner or not partner.connect_partner_id or not partner.is_partner_discount_allowed:
+		return None
+	if flt(partner.partner_discount_percent) <= 0:
+		return None
+
+	return frappe._dict(
+		percent=flt(partner.partner_discount_percent),
+		is_plan_lines_only=settings.partner_discount_lines == "Plan Lines Only",
+		is_paid_customer_usage_discounted=bool(settings.is_paid_customer_usage_discounted),
+	)
+
+
 def require_partners_enabled() -> None:
 	"""Refuse to start a new partner or partner link while Central Settings has partners off.
 	Partners and links that exist keep working."""

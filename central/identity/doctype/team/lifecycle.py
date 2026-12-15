@@ -50,6 +50,7 @@ class TeamLifecycle:
 		end_team_links(self.name, reason.strip())
 		self.connect_partner_id = None
 		self.partner_code = None
+		self.partner_discount_percent = 0
 		self.save()
 
 	# Internal; the HTTP surface is central.api.teams.restore_team.

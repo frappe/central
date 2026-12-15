@@ -489,7 +489,7 @@ flowchart TD
     GTI --> LINES["lines.compute_line_items<br/>day-weighted from Sub Change segments"]
     GTI --> MET["+ metering.metered_line_items<br/>max(0, qty−allowance)×rate"]
     GTI --> TAG["_tag_projects: stamp each line's Project, if any"]
-    GTI --> DISC["+ commitments discount"]
+    GTI --> DISC["+ commitments discount<br/>+ partner tier discount"]
     GTI --> TAX["+ tax.resolve_tax<br/>GST / SEZ / TDS"]
     LINES & MET & DISC & TAX --> DRAFT[["Invoice: Outstanding, no due date"]]
 
@@ -517,7 +517,8 @@ flowchart TD
       → lines.compute_line_items  (day-weighted, from Subscription Change rate-snapshot segments)
       → + metering.metered_line_items   (max(0, qty−allowance) × rate)
       → _rate → _tag_projects stamps each line's Project (if its resource is tagged
-        into one that's enabled, §2.1), then + commitments discount, + tax.resolve_tax
+        into one that's enabled, §2.1), then + commitments discount, + partner tier discount
+        (`_partner_discount`, a partner team's own invoice only, spec/CONNECT.md), + tax.resolve_tax
         (GST additive / SEZ zero / TDS withhold)
   → Invoice (Outstanding, no due date), one per team, same period, `period_key` keyed on (team, period)
 
@@ -770,7 +771,7 @@ The team and the signed-in user are counted apart, and either one can lock. A us
 | Lock wait timeouts during the run | check the per-unit `frappe.db.commit()` in `draft_team_page`/`settle_draft_page` is still there — without it the `tabSeries` lock is held for a whole page; then check nothing new writes a shared row inside the unit |
 | Run is far too slow | `background_workers` on the billing queue is the only throughput dial — but it is also the gateway concurrency cap; check for 429s (`Billing Run Failure` Error Logs, `dunning_starts_on` deferrals) before raising it |
 | Customer dunned during a backlog | should be impossible: `dunning_starts_on` is pushed by `dunning.defer_dunning` on every failure of ours. If it happened, find the collection path that failed without calling it |
-| Invoice wrong amount | `lines.compute_line_items` (day-weighting), `metering.metered_line_items`, `commitments` discount, `tax.resolve_tax`; verify Subscription Change `locked_rate` segments |
+| Invoice wrong amount | `lines.compute_line_items` (day-weighting), `metering.metered_line_items`, `commitments` discount, `Invoice.partner_discount_percent` and `Team.partner_discount_percent`, `tax.resolve_tax`; verify Subscription Change `locked_rate` segments |
 | Charge stuck Outstanding/unpaid | `payments/webhooks.py` (signature failed? Webhook Event row?), `charges.apply_webhook`, `collection.collect_invoice` fallback chain |
 | Webhook ignored | `webhooks.process_webhook` signature check; gateway `verify_webhook_signature`; dedupe against existing Webhook Event |
 | Money movement blocked | `settlement.can_accept_spend` / `effective_spend_cap`; Billing Profile complete? Credits can fund a create without a profile; otherwise a payment method is needed (`resource_actions.require_payment_method_or_credit`); currency set? `collection_mode.is_within_off_session_limit` (INR ₹15k gate; a bill trips Action Required in `charges`/`emandate`, a forecast never does) |

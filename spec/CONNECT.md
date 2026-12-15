@@ -47,6 +47,9 @@ Connect keeps the secret in its Integration Settings (`cloud_site_url`, `cloud_a
 | Connect URL (`connect_url`) | Central Settings, Frappe Connect section | Central accepts a `return_url` only when its host is this host. This stops an open redirect. |
 | Invitation Expiry (Days) (`invitation_expiry_days`) | Central Settings | A registration link expires after this many days. Connect sends a new link after 14 days. |
 | Enable Partners (`enable_partners`) | Central Settings, Feature Flags tab, Partners section | Off by default. While it is off, Central refuses `register_partner` for a new partner, the completion of a registration link, and a new Partner Link, with `PartnersDisabledError`. The console hides Add partner. Partners and links that exist keep working, so it is not a kill switch. |
+| Apply Partner Discount (`apply_partner_discount`) | Central Settings, Feature Flags tab, Partners section | Off by default. While it is on, a partner team's invoice gets the discount of its tier. See [Tier discount](#tier-discount). Turn it off to stop the discount on Central without a change on Press. |
+| Partner Discount Lines (`partner_discount_lines`) | Central Settings, Partners section | `All Lines` (default) or `Plan Lines Only`. `Plan Lines Only` bills metered usage at the full rate. |
+| Discount Customers the Partner Pays For (`is_paid_customer_usage_discounted`) | Central Settings, Partners section | On by default. Clear it to bill the usage of paid customers at the full rate. |
 
 ## Records
 
@@ -56,6 +59,8 @@ Connect keeps the secret in its Integration Settings (`cloud_site_url`, `cloud_a
 |---|---|
 | `connect_partner_id` | Connect's partner ID. Unique. Set only by a completed registration link or by the Press migration. Read-only in desk. |
 | `partner_code` | The code a customer enters to add this partner. Unique. Central generates it when `connect_partner_id` is set. A partner that comes from Press keeps its Press `partner_referral_code`. |
+| `partner_discount_percent` | The discount of the partner's tier, from 0 to 100. Set only by `set_partner_discount`. Read-only in desk. |
+| `is_partner_discount_allowed` | Give Partner Discount. On by default. An operator clears it in desk to give one partner no discount, whatever Connect sends. |
 
 A team is a partner team when `connect_partner_id` is set. One Connect partner maps to one team.
 
@@ -101,6 +106,8 @@ Rules:
 | Field | Value |
 |---|---|
 | `partner_team` | The partner team of the customer's `Active` link when the customer's own invoice is generated. Empty when there is none. |
+
+| `partner_discount_percent`, `partner_discount` | The tier discount on a partner team's own invoice. 0 on every other invoice. See [Tier discount](#tier-discount). |
 
 Each line of a partner's invoice also has `customer_team` and `customer_title`, set when the line belongs to a customer the partner pays for. All three are a snapshot. A later change to the link does not change an existing invoice.
 
@@ -182,7 +189,22 @@ List the paid invoices that count for one partner. Connect uses it for the tier.
 }]}
 ```
 
-`amount` is the invoice amount after discount and before tax. The list has every `Paid`, `Billable` invoice where `partner_team` is the partner's team, and every invoice of the partner's own team, which includes the customers it pays for. `paid_by_partner` is true on the partner's own invoices. They all count toward the tier.
+`amount` is the invoice amount after the commitment discount and the partner discount, and before tax. The list has every `Paid`, `Billable` invoice where `partner_team` is the partner's team, and every invoice of the partner's own team, which includes the customers it pays for. `paid_by_partner` is true on the partner's own invoices. They all count toward the tier.
+
+### `central.api.connect.set_partner_discount`
+
+Set the discount of a partner's tier. Connect calls it when the tier changes, and once for each partner when the discount starts.
+
+| Argument | Required | Value |
+|---|---|---|
+| `connect_partner_id` | Yes | Connect's partner ID of a registered partner |
+| `discount_percent` | Yes | A number from 0 to 100. Send 0 to stop the discount for the partner. |
+
+```json
+{"message": {"team": "TEAM-00042", "discount_percent": 20.0}}
+```
+
+The next invoice of the partner team uses the new value. An invoice that exists keeps its discount.
 
 ### `central.api.connect.end_partner_link`
 
@@ -322,7 +344,7 @@ The customer keeps its own wallet and payment methods. They are not used while t
 
 ## What ending a link does
 
-Either side can end a link: the customer on the Partner page, the partner on the Customers page, and Connect with `end_partner_link`. Central ends the links of a team that is archived, and an operator ends a partner's links with Remove from Partner Program on the Team in desk, which also clears its `connect_partner_id` and `partner_code`.
+Either side can end a link: the customer on the Partner page, the partner on the Customers page, and Connect with `end_partner_link`. Central ends the links of a team that is archived, and an operator ends a partner's links with Remove from Partner Program on the Team in desk, which also clears its `connect_partner_id`, `partner_code`, and `partner_discount_percent`.
 
 | Area | Result |
 |---|---|
@@ -361,9 +383,20 @@ Before step 5, read `central/billing/revenue/invoicing/` to confirm how an invoi
 
 Connect owns the tier. Until Press closes, Connect reads paid invoices from both clouds, stores one row per source and invoice, and computes the tier from their sum. The basis is paid invoices, after discount, before tax. When Press closes, Connect removes that source.
 
-## Open decisions
+## Tier discount
 
-- A tier discount on the partner's invoice, as in v1. It is a separate issue. It must be configurable, so that the discount on v1 and v2 can stop at different times.
+A partner team gets the discount of its tier on its own invoice. Connect decides the percentage, because Connect owns the tier and its rules, and sends it with `set_partner_discount`.
+
+| Item | Rule |
+|---|---|
+| Which invoice | Only the invoice of a team with `connect_partner_id` set and Give Partner Discount on. A customer that pays for itself gets no discount, also when its invoice counts for a partner. |
+| Which lines | Every line, or only the plan lines when Partner Discount Lines is `Plan Lines Only`. The lines of the customers that the partner pays for, unless Discount Customers the Partner Pays For is off. |
+| Base | The covered lines, less the part of the commitment discount on them. A commitment clawback gets no discount. |
+| Tax | Central computes tax on the amount after the discount. |
+| Credit purchase | No discount. A team buys credit at the full amount. The invoice uses credit to pay its discounted total. |
+| Switch | Apply Partner Discount in Central Settings. While it is off, a new invoice gets no discount. A change to a setting applies to the next invoice. |
+
+Example: a partner on a 20 percent tier has a subtotal of 1,000. The invoice shows a partner discount of 200 and computes tax on 800.
 
 ## Not in this contract
 

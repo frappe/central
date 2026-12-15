@@ -21,6 +21,7 @@ class CentralSettings(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		apply_partner_discount: DF.Check
 		articles_enabled: DF.Check
 		central_id: DF.Int
 		common_site_config: DF.JSON | None
@@ -50,6 +51,8 @@ class CentralSettings(Document):
 		invitation_expiry_days: DF.Int
 		invitation_resend_cooldown_minutes: DF.Int
 		invitations_per_hour: DF.Int
+		is_paid_customer_usage_discounted: DF.Check
+		partner_discount_lines: DF.Literal["All Lines", "Plan Lines Only"]
 		private_network_throughput_mibps: DF.Int
 		public_network_throughput_mibps: DF.Int
 		require_payment_method: DF.Check

@@ -258,6 +258,17 @@ const eventDate = (at: string | null): string => String(at ?? '').split(',')[0]
 							</dd>
 						</div>
 						<div
+							v-if="detail.data.partner_discount"
+							class="flex justify-between gap-3"
+						>
+							<dt class="text-ink-gray-5">
+								{{ __('Partner discount ({0}%)', [detail.data.partner_discount_percent]) }}
+							</dt>
+							<dd class="tabular-nums text-ink-gray-8">
+								−{{ money(detail.data.partner_discount, detail.data.currency) }}
+							</dd>
+						</div>
+						<div
 							v-if="detail.data.output_tax_amount || detail.data.tax_label"
 							class="flex justify-between gap-3"
 						>

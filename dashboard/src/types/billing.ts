@@ -280,6 +280,10 @@ export interface InvoiceDetail {
 	period_end: string
 	currency: Currency
 	subtotal: number
+	/** The partner tier discount, as a percentage. 0 when the team is not a partner. */
+	partner_discount_percent: number
+	/** The partner tier discount on the invoice. It reduces the taxable amount. */
+	partner_discount: number
 	output_tax_type: string | null
 	output_tax_rate: number | null
 	output_tax_amount: number
