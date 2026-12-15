@@ -61,6 +61,6 @@ class CRMClient:
 			response.raise_for_status()
 			body = response.json()
 		except (requests.RequestException, ValueError) as e:
-			raise CRMRequestFailed(_("CRM request {0} {1} failed: {2}").format(method, path, e)) from e
+			raise CRMRequestFailed(_("CRM request {0} {1} failed: {2}").format(method, path, str(e))) from e
 
 		return body if isinstance(body, dict) else {}
