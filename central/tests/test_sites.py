@@ -245,8 +245,8 @@ class TestSiteRoutes(SiteOnAMachine):
 			state = get_site(self.site().name)
 
 		reachable.assert_called_once_with("https://site-1z141z4.par-2.example.test")
-		self.assertFalse(state["ready"])
-		self.assertIsNone(state["login_url"])
+		self.assertFalse(state.ready)
+		self.assertIsNone(state.login_url)
 
 	def test_a_read_reports_readiness_without_recording_it(self):
 		site = self.site()
@@ -254,7 +254,7 @@ class TestSiteRoutes(SiteOnAMachine):
 			patch("central.api.sites.is_site_reachable", return_value=True),
 			patch("central.notification.engine.queue_event") as queue_event,
 		):
-			self.assertTrue(get_site(site.name)["ready"])
+			self.assertTrue(get_site(site.name).ready)
 
 		self.assertIsNone(site.reload().ready_at)
 		queue_event.assert_not_called()
@@ -304,8 +304,8 @@ class TestSiteRoutes(SiteOnAMachine):
 		):
 			state = get_site(self.site().name)
 
-		self.assertTrue(state["ready"])
-		self.assertIsNone(state["login_url"])
+		self.assertTrue(state.ready)
+		self.assertIsNone(state.login_url)
 		login.assert_not_called()
 
 	def test_explicit_login_hands_back_a_sign_in_url(self):
@@ -319,7 +319,7 @@ class TestSiteRoutes(SiteOnAMachine):
 			state = login_site(self.site().name)
 
 		self.assertEqual(login.call_args.args[2], "site.local")
-		self.assertEqual(state["login_url"], "https://site-1z141z4.par-2.example.test/desk?sid=abc")
+		self.assertEqual(state.login_url, "https://site-1z141z4.par-2.example.test/desk?sid=abc")
 
 	def test_a_product_site_lands_on_the_products_page(self):
 		product = frappe.get_doc(
@@ -341,7 +341,7 @@ class TestSiteRoutes(SiteOnAMachine):
 		):
 			state = login_site(self.site().name)
 
-		self.assertEqual(state["login_url"], "https://site-1z141z4.par-2.example.test/raven?sid=abc")
+		self.assertEqual(state.login_url, "https://site-1z141z4.par-2.example.test/raven?sid=abc")
 
 	def connector_product(self) -> str:
 		product = frappe.get_doc(
@@ -370,7 +370,7 @@ class TestSiteRoutes(SiteOnAMachine):
 			state = login_site(self.site().name, return_to="https://connect.example.test/connect/return")
 
 		self.assertEqual(
-			state["login_url"],
+			state.login_url,
 			"https://site-1z141z4.par-2.example.test/api/method/crm.api.connector.return_to_connector"
 			"?sid=abc&return_to=https%3A%2F%2Fconnect.example.test%2Fconnect%2Freturn",
 		)
@@ -385,7 +385,7 @@ class TestSiteRoutes(SiteOnAMachine):
 
 		login.assert_not_called()
 		self.assertEqual(
-			state["login_url"],
+			state.login_url,
 			"https://connect.example.test/connect/return?site=site-1z141z4.par-2.example.test",
 		)
 
@@ -424,7 +424,7 @@ class TestSiteRoutes(SiteOnAMachine):
 			state = login_site(self.site().name, return_to="https://connect.example.test/connect/return")
 
 		self.assertEqual(
-			state["login_url"],
+			state.login_url,
 			"https://connect.example.test/connect/return?site=site-1z141z4.par-2.example.test",
 		)
 
@@ -447,7 +447,7 @@ class TestSiteRoutes(SiteOnAMachine):
 		with patch("central.api.sites.is_site_reachable", return_value=True):
 			state = claim_site(self.site().name, return_to="https://connect.example.test/connect/return")
 
-		self.assertTrue(state["login_url"])
+		self.assertTrue(state.login_url)
 		self.assertIsNone(self.site().claimed_at)
 		self.enqueue_doc.assert_not_called()
 
@@ -464,7 +464,7 @@ class TestSiteRoutes(SiteOnAMachine):
 		):
 			state = claim_site(self.site().name, return_to="https://connect.example.test/connect/return")
 
-		self.assertTrue(state["login_url"])
+		self.assertTrue(state.login_url)
 		self.assertTrue(self.site().claimed_at)
 		self.enqueue_doc.assert_called_once()
 
@@ -480,9 +480,9 @@ class TestSiteRoutes(SiteOnAMachine):
 		):
 			state = login_site(self.site().name)
 
-		self.assertEqual(state["status"], "Provisioning")
-		self.assertTrue(state["ready"])
-		self.assertEqual(state["login_url"], "https://site-1z141z4.par-2.example.test/desk?sid=abc")
+		self.assertEqual(state.status, "Provisioning")
+		self.assertTrue(state.ready)
+		self.assertEqual(state.login_url, "https://site-1z141z4.par-2.example.test/desk?sid=abc")
 
 	def test_a_successful_claim_returns_before_the_rename_runs(self):
 		self.site().db_set("subdomain", "acme")
@@ -496,7 +496,7 @@ class TestSiteRoutes(SiteOnAMachine):
 		):
 			state = claim_site(self.site().name)
 
-		self.assertTrue(state["login_url"])
+		self.assertTrue(state.login_url)
 		self.assertTrue(self.site().claimed_at)
 		self.enqueue_doc.assert_called_once()
 		rename.assert_not_called()
@@ -509,8 +509,8 @@ class TestSiteRoutes(SiteOnAMachine):
 		):
 			state = claim_site(self.site().name)
 
-		self.assertIsNone(state["login_url"])
-		self.assertFalse(state["login_pending"])
+		self.assertIsNone(state.login_url)
+		self.assertFalse(state.login_pending)
 		self.assertIsNone(self.site().claimed_at)
 		self.enqueue_doc.assert_not_called()
 
@@ -525,8 +525,8 @@ class TestSiteRoutes(SiteOnAMachine):
 		):
 			state = claim_site(self.site().name)
 
-		self.assertIsNone(state["login_url"])
-		self.assertTrue(state["login_pending"])
+		self.assertIsNone(state.login_url)
+		self.assertTrue(state.login_pending)
 		self.assertIsNone(self.site().claimed_at)
 		self.enqueue_doc.assert_not_called()
 
@@ -537,14 +537,14 @@ class TestSiteRoutes(SiteOnAMachine):
 		):
 			state = claim_site(self.site().name)
 
-		self.assertTrue(state["login_pending"])
+		self.assertTrue(state.login_pending)
 		self.assertIsNone(self.site().claimed_at)
 		login.assert_not_called()
 
 	def test_terminating_a_site_terminates_the_machine_it_is(self):
 		result = terminate_site(self.site().name)
 
-		action = frappe.get_doc("Resource Action", result["action"])
+		action = frappe.get_doc("Resource Action", result.action)
 		self.assertEqual(action.action, "terminate")
 		self.assertEqual(action.server, self.server.name)
 
@@ -566,7 +566,7 @@ class TestSiteRoutes(SiteOnAMachine):
 		frappe.set_user(viewer)
 
 		with patch("central.api.sites.is_site_reachable", return_value=False):
-			self.assertEqual(get_site(self.site().name)["name"], self.site().name)
+			self.assertEqual(get_site(self.site().name).name, self.site().name)
 		with self.assertRaises(frappe.PermissionError):
 			login_site(self.site().name)
 		with self.assertRaises(frappe.PermissionError):
@@ -619,8 +619,8 @@ class TestSiteRoutes(SiteOnAMachine):
 		site_action = self.creation_action("Site")
 		state = onboarding_status(self.team.name)
 
-		self.assertEqual(state["site"]["name"], self.site().name)
-		self.assertIsNone(state["creation"])
+		self.assertEqual(state.site.name, self.site().name)
+		self.assertIsNone(state.creation)
 		self.assertNotEqual(server_action, site_action)
 
 	def test_the_journey_names_the_chosen_address_and_its_request(self):
@@ -628,11 +628,11 @@ class TestSiteRoutes(SiteOnAMachine):
 		frappe.db.set_value("Resource Action", action, {"subdomain": "raven", "region": self.region.name})
 
 		with patch("central.api.sites.is_site_reachable", return_value=False):
-			journey = onboarding_status(self.team.name)["journey"]
+			journey = onboarding_status(self.team.name).journey
 
-		self.assertEqual(journey["subdomain"], "raven")
-		self.assertEqual(journey["domain"], "par-2.example.test")
-		self.assertEqual(journey["reference"], action)
+		self.assertEqual(journey.subdomain, "raven")
+		self.assertEqual(journey.domain, "par-2.example.test")
+		self.assertEqual(journey.reference, action)
 
 	def test_the_journey_moves_only_when_each_record_reaches_its_milestone(self):
 		def phase(status: str, server: str | None = None, is_ready: bool = False) -> str:
@@ -666,11 +666,11 @@ class TestSiteRoutes(SiteOnAMachine):
 		action.db_set({"status": "Timed Out", "error_message": None})
 		self.site().db_set("ready_at", None)
 
-		steps = {step["label"]: step for step in action.get_setup_timeline()}
+		steps = {step.label: step for step in action.get_setup_timeline()}
 
-		self.assertEqual(steps["Server created"]["error"], "Timed Out")
-		self.assertIsNotNone(steps["Site addressable"]["at"])
-		self.assertIsNone(steps["Site answered"]["at"])
+		self.assertEqual(steps["Server created"].error, "Timed Out")
+		self.assertIsNotNone(steps["Site addressable"].at)
+		self.assertIsNone(steps["Site answered"].at)
 
 	def test_another_product_does_not_resume_the_existing_site(self):
 		raven = self.signup_product("raven-return")
@@ -686,9 +686,9 @@ class TestSiteRoutes(SiteOnAMachine):
 		with patch("central.api.sites.is_site_reachable", return_value=False):
 			state = onboarding_status(self.team.name, product)
 
-		self.assertEqual(state["site"]["name"], self.site().name)
-		self.assertTrue(state["site"]["claimed"])
-		self.assertIsNone(state["site"]["login_url"])
+		self.assertEqual(state.site.name, self.site().name)
+		self.assertTrue(state.site.claimed)
+		self.assertIsNone(state.site.login_url)
 
 	def test_a_product_resumes_its_pending_action_before_a_site_exists(self):
 		product = self.signup_product("crm-return")
@@ -698,8 +698,8 @@ class TestSiteRoutes(SiteOnAMachine):
 
 		state = onboarding_status(self.team.name, product)
 
-		self.assertIsNone(state["site"])
-		self.assertEqual(state["creation"]["action"], action)
+		self.assertIsNone(state.site)
+		self.assertEqual(state.creation.action, action)
 
 	def test_a_plain_signup_does_not_resume_a_product_trial(self):
 		self.creation_action("Site", self.signup_product("raven-return"))
@@ -729,9 +729,9 @@ class TestSiteRoutes(SiteOnAMachine):
 		product = self.signup_product("raven-terms")
 
 		with patch("central.signups.eligibility.has_active_payment_method", return_value=False):
-			self.assertTrue(onboarding_status(self.team.name, product)["is_free_trial"])
+			self.assertTrue(onboarding_status(self.team.name, product).is_free_trial)
 		with patch("central.signups.eligibility.has_active_payment_method", return_value=True):
-			self.assertFalse(onboarding_status(self.team.name, product)["is_free_trial"])
+			self.assertFalse(onboarding_status(self.team.name, product).is_free_trial)
 
 	def test_a_disabled_product_refuses_a_new_site_but_resumes_a_started_one(self):
 		product = self.signup_product("raven-disabled")
@@ -743,7 +743,7 @@ class TestSiteRoutes(SiteOnAMachine):
 		self.site().db_set("product", product)
 		self.creation_action("Site", product)
 		with patch("central.api.sites.is_site_reachable", return_value=False):
-			self.assertEqual(onboarding_status(self.team.name, product)["site"]["name"], self.site().name)
+			self.assertEqual(onboarding_status(self.team.name, product).site.name, self.site().name)
 
 	def test_the_patch_records_the_product_of_existing_trial_actions(self):
 		from central.patches.v0_0.record_trial_action_product import execute
@@ -759,7 +759,7 @@ class TestSiteRoutes(SiteOnAMachine):
 		self.assertEqual(frappe.db.get_value("Resource Action", action, "product"), product)
 
 	def assert_nothing_to_resume(self, status: dict) -> None:
-		self.assertEqual((status["site"], status["creation"], status["journey"]), (None, None, None))
+		self.assertEqual((status.site, status.creation, status.journey), (None, None, None))
 
 	def signup_product(self, key: str) -> str:
 		return (
@@ -1504,8 +1504,8 @@ class TestTrialCreationIsQueued(IntegrationTestCase):
 	def test_creation_returns_the_queued_action(self):
 		status = self.start()
 
-		self.assertEqual(status["status"], "Queued")
-		self.assertEqual(status["action"], self.action.name)
+		self.assertEqual(status.status, "Queued")
+		self.assertEqual(status.action, self.action.name)
 
 	def test_site_and_server_requests_use_the_same_queue(self):
 		team = frappe.get_doc(

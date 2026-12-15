@@ -6,6 +6,16 @@ import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
 
+from central.api.models.integrations import (
+	CompleteGitHubConnectionResponse,
+	ConnectionAttemptState,
+	GitHubAppManifestForm,
+	GitHubConnectionSummary,
+	GitHubInstallationToken,
+	GitHubRepository,
+	GitHubStatus,
+	LinkResponse,
+)
 from central.api.pilot import pilot_credential_auth
 from central.deploy.api import finish_github_sign_in, queue_push_deploys
 from central.deploy.connection import DeployConnectionAttempt
@@ -29,44 +39,44 @@ INSTALLATION_ACTIONS = {
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def status() -> dict:
+def status() -> GitHubStatus:
 	"""Whether this Central offers GitHub App access, and the Pilot's active connections."""
 	if not GitHubApp.is_configured():
-		return {"available": False, "connections": []}
+		return GitHubStatus(available=False, connections=[])
 
-	return {
-		"available": True,
-		"connections": [
-			{
-				"account": connection.account,
-				"repositories": [repository.full_name for repository in connection.repositories],
-			}
+	return GitHubStatus(
+		available=True,
+		connections=[
+			GitHubConnectionSummary(
+				account=connection.account,
+				repositories=[repository.full_name for repository in connection.repositories],
+			)
 			for connection in GitHubConnection.get_active(frappe.local.pilot_credential)
 		],
-	}
+	)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
-def start_connection(return_url: str) -> dict:
+def start_connection(return_url: str) -> LinkResponse:
 	"""A Central link where a user with console access to this server connects GitHub."""
 	GitHubApp()
 	if urllib.parse.urlsplit(return_url).scheme not in ("http", "https"):
 		frappe.throw(_("The return URL must start with http:// or https://."), frappe.ValidationError)
 
 	attempt = GitHubConnectionAttempt.start(frappe.local.pilot_credential, return_url)
-	return {"url": f"{central_url()}/dashboard/github/connect/{attempt.attempt_id}"}
+	return LinkResponse(url=f"{central_url()}/dashboard/github/connect/{attempt.attempt_id}")
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @pilot_credential_auth
-def repositories() -> list[dict]:
+def repositories() -> list[GitHubRepository]:
 	"""The repositories granted to this Pilot, with no credentials."""
 	app = GitHubApp()
 	return [
-		repository
+		GitHubRepository(**repository)
 		for connection in GitHubConnection.get_active(frappe.local.pilot_credential)
 		for repository in app.get_installation_repositories(connection.get_installation_id())
 		if repository["repository_id"] in {granted.repository_id for granted in connection.repositories}
@@ -76,7 +86,7 @@ def repositories() -> list[dict]:
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
-def repository_token(repository: str) -> dict:
+def repository_token(repository: str) -> GitHubInstallationToken:
 	"""A read-only token for one granted repository (`owner/name`). It expires in about an hour."""
 	connection, repository_id = GitHubConnection.find_repository(frappe.local.pilot_credential, repository)
 	version = connection.version
@@ -87,7 +97,7 @@ def repository_token(repository: str) -> dict:
 		frappe.throw(_("The GitHub grant changed. Try again."), frappe.PermissionError)
 
 	frappe.local.response_headers["Cache-Control"] = "no-store"
-	return token
+	return GitHubInstallationToken(**token)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -100,46 +110,47 @@ def disconnect() -> None:
 
 
 @frappe.whitelist(methods=["GET"])
-def get_connection_attempt(attempt: str) -> dict:
+def get_connection_attempt(attempt: str) -> ConnectionAttemptState:
 	"""What the connect page shows: the server, and the user's installations once GitHub authorized."""
 	return_url = GitHubConnectionAttempt.find_return_url(attempt)
 	connection_attempt = GitHubConnectionAttempt.find(attempt)
 	if not connection_attempt:
-		return {"is_expired": True, "return_url": return_url}
+		return ConnectionAttemptState(is_expired=True, return_url=return_url)
 
 	credential = connection_attempt.bind(frappe.session.user)
 	app = GitHubApp()
 
 	user_token = connection_attempt.user_token
-	return {
-		"is_expired": False,
-		"return_url": return_url,
-		"server": frappe.db.get_value("Virtual Machine", credential.server, "title")
+	return ConnectionAttemptState(
+		is_expired=False,
+		return_url=return_url,
+		server=frappe.db.get_value("Virtual Machine", credential.server, "title")
 		if credential.server
 		else "",
-		"team": frappe.db.get_value("Team", credential.team, "team_name"),
-		"is_authorized": bool(user_token),
-		"authorize_url": app.get_authorize_url(connection_attempt.state, connection_attempt.code_challenge),
-		"install_url": app.get_install_url(connection_attempt.state),
-		"installations": app.get_user_installations(user_token) if user_token else [],
-		"granted_repository_ids": [
+		team=frappe.db.get_value("Team", credential.team, "team_name"),
+		is_authorized=bool(user_token),
+		authorize_url=app.get_authorize_url(connection_attempt.state, connection_attempt.code_challenge),
+		install_url=app.get_install_url(connection_attempt.state),
+		installations=app.get_user_installations(user_token) if user_token else [],
+		granted_repository_ids=[
 			repository.repository_id
 			for connection in GitHubConnection.get_active(credential)
 			for repository in connection.repositories
 		],
-	}
+	)
 
 
 @frappe.whitelist(methods=["GET"])
-def get_installation_repositories(attempt: str, installation_id: str) -> list[dict]:
+def get_installation_repositories(attempt: str, installation_id: str) -> list[GitHubRepository]:
 	"""The repositories of one installation the user can see. Only an admin repository can be granted."""
 	connection_attempt = GitHubConnectionAttempt.load(attempt)
 	connection_attempt.bind(frappe.session.user)
-	return GitHubApp().get_user_repositories(connection_attempt.require_user_token(), installation_id)
+	repositories = GitHubApp().get_user_repositories(connection_attempt.require_user_token(), installation_id)
+	return [GitHubRepository(**repository) for repository in repositories]
 
 
 @frappe.whitelist(methods=["POST"])
-def complete_connection(attempt: str, grants: dict[str, list[str]] | str) -> dict:
+def complete_connection(attempt: str, grants: dict[str, list[str]] | str) -> CompleteGitHubConnectionResponse:
 	"""Grant the selected repositories of each installation. An installation sent empty loses its grant."""
 	grants = json.loads(grants) if isinstance(grants, str) else grants
 	if not isinstance(grants, dict) or not all(isinstance(ids, list) for ids in grants.values()):
@@ -148,7 +159,7 @@ def complete_connection(attempt: str, grants: dict[str, list[str]] | str) -> dic
 	connection_attempt = GitHubConnectionAttempt.load(attempt)
 	connection_attempt.bind(frappe.session.user)
 	connection_attempt.complete(grants)
-	return {"return_url": GitHubConnectionAttempt.find_return_url(attempt)}
+	return CompleteGitHubConnectionResponse(return_url=GitHubConnectionAttempt.find_return_url(attempt))
 
 
 # nosemgrep: guest-whitelisted-method -- the OAuth state binds the callback to the attempt and its user.
@@ -199,7 +210,7 @@ def webhook() -> None:
 
 
 @frappe.whitelist(methods=["POST"])
-def create_app_manifest(app_name: str, organization: str | None = None) -> dict:
+def create_app_manifest(app_name: str, organization: str | None = None) -> GitHubAppManifestForm:
 	"""The form GitHub needs to create the App from a manifest. System Manager only."""
 	frappe.only_for("System Manager")
 
@@ -228,7 +239,9 @@ def create_app_manifest(app_name: str, organization: str | None = None) -> dict:
 		"default_events": ["repository", "push"],
 	}
 	owner = f"organizations/{urllib.parse.quote(organization)}/" if organization else ""
-	return {"action": f"{WEB_URL}/{owner}settings/apps/new?state={state}", "manifest": json.dumps(manifest)}
+	return GitHubAppManifestForm(
+		action=f"{WEB_URL}/{owner}settings/apps/new?state={state}", manifest=json.dumps(manifest)
+	)
 
 
 @frappe.whitelist(methods=["GET"])

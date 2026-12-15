@@ -7,6 +7,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.types import DF
 
+from central.api.models.infrastructure import BlockedDomainConflict
 from central.iam import user_has_operator_bypass
 from central.server_models import DNS_LABEL
 
@@ -71,7 +72,7 @@ class BlockedDomain(Document):
 			)
 
 	@frappe.whitelist()
-	def find_conflicts(self) -> list[dict]:
+	def find_conflicts(self) -> list[BlockedDomainConflict]:
 		"""List existing assignments for operator review without changing them."""
 		if not user_has_operator_bypass():
 			frappe.throw(_("Only a System Manager can review blocked domains."), frappe.PermissionError)
@@ -89,7 +90,7 @@ class BlockedDomain(Document):
 					conflicts.append(
 						{"doctype": "Site", "name": row.name, "domain": domain, "team": row.team}
 					)
-		return conflicts + self.get_pending_conflicts()
+		return [BlockedDomainConflict(**row) for row in conflicts + self.get_pending_conflicts()]
 
 	def get_pending_conflicts(self) -> list[dict]:
 		from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES

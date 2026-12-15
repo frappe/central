@@ -4,6 +4,7 @@ import inspect
 
 import frappe
 
+from central.api.models.billing import BillingLine, Forecast
 from central.billing.api import billing_api, server_billing
 from central.billing.tests.utils import (
 	BillingTestCase,
@@ -95,16 +96,21 @@ class TestServerBilling(BillingTestCase):
 			inspect.unwrap(billing_api.get_server_invoice_pdf)(invoice=invoice)
 
 	def test_the_next_bill_counts_only_this_servers_lines_and_its_tax_share(self):
-		forecast = {
-			"subtotal": 4000,
-			"tax_amount": 720,
-			"tax_type": "GST",
-			"days_remaining": 12,
-			"line_items": [
-				{"subscription_resource": OWN, "item": "Starter", "detail": None, "amount": 1000},
-				{"subscription_resource": OTHER, "item": "Pro", "detail": None, "amount": 3000},
+		# Only the fields the next bill reads; the rest of a forecast does not matter here.
+		forecast = Forecast.model_construct(
+			subtotal=4000,
+			tax_amount=720,
+			tax_type="GST",
+			days_remaining=12,
+			line_items=[
+				BillingLine.model_construct(
+					subscription_resource=OWN, item="Starter", detail=None, amount=1000
+				),
+				BillingLine.model_construct(
+					subscription_resource=OTHER, item="Pro", detail=None, amount=3000
+				),
 			],
-		}
+		)
 
 		bill = server_billing.get_next_bill(TEAM, OWN, forecast, "INR")
 

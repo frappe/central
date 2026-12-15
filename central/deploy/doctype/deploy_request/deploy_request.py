@@ -285,7 +285,7 @@ class DeployRequest(PipelineBuilder):
 		if action.status in PENDING_STATES:
 			return True
 		if action.status != "Succeeded":
-			error = action.customer_status()["error"]
+			error = action.customer_status().error
 			frappe.throw(error["message"] if error else _("Resizing {0} failed.").format(server))
 		return False
 

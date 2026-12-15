@@ -53,7 +53,7 @@ class TestPressSignup(IntegrationTestCase):
 	def test_a_new_signup_gets_a_user_and_no_session(self):
 		result = self._sign_up(phone="+91-9876543210")
 
-		self.assertEqual(result["user"], self.email)
+		self.assertEqual(result.user, self.email)
 		self.assertEqual(frappe.db.get_value("User", self.email, "full_name"), "Asha Rao")
 		self.assertEqual(frappe.db.get_value("User", self.email, "phone"), "+91-9876543210")
 		self.assertEqual(frappe.session.user, "Guest")
@@ -129,7 +129,7 @@ class TestPressSignup(IntegrationTestCase):
 			self._sign_up()
 
 	def _key(self, signup: dict) -> str:
-		return parse_qs(urlparse(signup["login_url"]).query)["key"][0]
+		return parse_qs(urlparse(signup.login_url).query)["key"][0]
 
 	def _log_in(self, signup: dict) -> None:
 		login_press_signup(self._key(signup))

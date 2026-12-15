@@ -49,7 +49,7 @@ class TestTeamLifecycle(IntegrationTestCase):
 
 	def blockers(self) -> dict[str, int]:
 		frappe.set_user(self.owner)
-		return {check["key"]: check["count"] for check in get_team_archive_checks(self.team.name)["checks"]}
+		return {check.key: check.count for check in get_team_archive_checks(self.team.name).checks}
 
 	def add_invoice(
 		self, status: str, period_end: str, total: float = 0, due_date: str | None = None
@@ -86,7 +86,7 @@ class TestTeamLifecycle(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Team", self.team.name, "status"), "Archived")
 		self.assertEqual(frappe.db.get_value("Team Invitation", invitation, "status"), "Revoked")
 		self.assertFalse(can(self.admin, self.team.name, "team:edit"))
-		self.assertNotIn(self.team.name, [team["name"] for team in my_teams()])
+		self.assertNotIn(self.team.name, [team.name for team in my_teams()])
 		self.assertTrue(
 			frappe.db.exists("Comment", {"reference_name": self.team.name, "content": ("like", "%archived%")})
 		)
@@ -151,7 +151,7 @@ class TestTeamLifecycle(IntegrationTestCase):
 		).db_insert()
 
 		frappe.set_user(self.owner)
-		balances = get_team_archive_checks(self.team.name)["credit_balances"]
+		balances = get_team_archive_checks(self.team.name).credit_balances
 		self.assertEqual([(row.currency, row.balance) for row in balances], [("USD", 25)])
 
 	def test_an_operator_restores_an_archived_team(self):
@@ -186,9 +186,9 @@ class TestTeamLifecycle(IntegrationTestCase):
 	def test_an_operator_opens_the_console_as_the_team_and_can_skip_the_email(self):
 		frappe.set_user(self.operator)
 		with patch("central.notification.engine.dispatch") as dispatch:
-			url = impersonate_team_owner(self.team.name, "Customer asked for help with DNS", notify_owner=0)[
-				"url"
-			]
+			url = impersonate_team_owner(
+				self.team.name, "Customer asked for help with DNS", notify_owner=0
+			).url
 
 		self.assertTrue(url.endswith(f"view_as={self.team.name}"))
 		dispatch.assert_not_called()
@@ -198,8 +198,8 @@ class TestTeamLifecycle(IntegrationTestCase):
 				{"reference_name": self.team.name, "content": ("like", "%Customer asked for help%")},
 			)
 		)
-		team = next(team for team in my_teams(view_as=self.team.name) if team["name"] == self.team.name)
-		self.assertTrue(team["is_impersonated"])
+		team = next(team for team in my_teams(view_as=self.team.name) if team.name == self.team.name)
+		self.assertTrue(team.is_impersonated)
 
 	def test_an_operator_emails_the_owner_by_default_but_must_give_a_reason(self):
 		frappe.set_user(self.operator)
@@ -266,8 +266,8 @@ class TestTeamLifecycle(IntegrationTestCase):
 		)
 
 		frappe.set_user(self.admin)
-		listed = next(team for team in my_teams() if team["name"] == self.team.name)
-		self.assertEqual(listed["status"], "Suspended")
+		listed = next(team for team in my_teams() if team.name == self.team.name)
+		self.assertEqual(listed.status, "Suspended")
 
 	def test_an_operator_unsuspends_a_team_and_its_servers_stay_stopped(self):
 		frappe.set_user(self.operator)

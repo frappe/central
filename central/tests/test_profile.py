@@ -26,9 +26,9 @@ class TestProfile(IntegrationTestCase):
 
 	def test_my_profile_returns_the_session_user(self):
 		profile = my_profile()
-		self.assertEqual(profile["user"], self.user)
-		self.assertEqual(profile["email"], self.user)
-		self.assertEqual(profile["full_name"], "Profile User")
+		self.assertEqual(profile.user, self.user)
+		self.assertEqual(profile.email, self.user)
+		self.assertEqual(profile.full_name, "Profile User")
 
 	def test_guest_is_rejected(self):
 		frappe.set_user("Guest")
@@ -40,15 +40,15 @@ class TestProfile(IntegrationTestCase):
 		# Same write-time escaping as the signup path: full_name reaches HTML
 		# contexts outside the SPA (frappe emails, desk).
 		result = update_profile("North<b>wind</b>")
-		self.assertNotIn("<b>", result["full_name"])
+		self.assertNotIn("<b>", result.full_name)
 		self.assertIn("&lt;b&gt;", frappe.db.get_value("User", self.user, "first_name"))
 
 	def test_photo_is_set_from_an_upload_and_cleared(self):
 		file_url = upload_test_image("User", self.user, "user_image")
 
-		self.assertEqual(set_profile_photo(file_url)["user_image"], file_url)
+		self.assertEqual(set_profile_photo(file_url).user_image, file_url)
 		self.assertEqual(frappe.db.get_value("User", self.user, "user_image"), file_url)
-		self.assertIsNone(set_profile_photo(None)["user_image"])
+		self.assertIsNone(set_profile_photo(None).user_image)
 
 	def test_photo_refuses_a_file_not_uploaded_to_the_users_photo(self):
 		frappe.set_user("Administrator")

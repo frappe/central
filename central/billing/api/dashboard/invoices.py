@@ -10,6 +10,24 @@ import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
 
+from central.api.models.billing import (
+	CreditLedgerEntry,
+	FallbackOffer,
+	Forecast,
+	InvoiceCharge,
+	InvoiceCheckoutConfirmation,
+	InvoiceCheckoutOrder,
+	InvoiceDetail,
+	InvoiceSummary,
+	PaymentAttemptRow,
+	SubscriptionBillingState,
+	SubscriptionProject,
+	TeamCreditBalance,
+	TeamSubscription,
+	TopUpCredit,
+	TopUpOptions,
+	TopUpOrderResponse,
+)
 from central.billing import authz
 from central.billing.api.dashboard._shared import (
 	_describe_line,
@@ -34,7 +52,7 @@ from central.billing.revenue.invoicing import wallet_draw
 
 
 @frappe.whitelist()
-def get_forecast(team: str | None = None) -> dict:
+def get_forecast(team: str | None = None) -> Forecast:
 	"""Current-month forecast: projected month-end bill vs credit balance.
 
 	Driven by the same engine billing uses — fixed accrual from the price-lock
@@ -68,35 +86,39 @@ def get_forecast(team: str | None = None) -> dict:
 	pay_on = get_payment_date(team, frappe.utils.add_days(month_end, 1))
 	shortfall = wallet_draw.get_wallet_shortfall(team, currency, collectable, tax_amount, pay_on)
 
-	return {
-		"period_start": str(month_start),
-		"period_end": str(month_end),
-		"projected_total": projected_total,
-		"subtotal": subtotal,
-		# Never quote the projection as a bare number: the engine already knows which
-		# part of it is owed and which is inferred, and the customer is owed the split
-		# (projection/basis.py).
-		# Last month's bill, so the projection can be read as a change rather than a
-		# number in isolation — "is this going up" is what the figure is looked at
-		# for, and it cannot be answered from one month alone.
-		**_previous_month(team, month_start),
-		"measured": frappe.utils.flt(invoice.get("measured")),
-		"estimated": frappe.utils.flt(invoice.get("estimated")),
-		"has_estimates": bool(invoice.get("has_estimates")),
-		"tax_amount": tax_amount,
-		"tax_type": invoice.get("output_tax_type"),
-		**_tax_names(team, projection["invoice"]),
-		"credit_balance": credit_balance,
-		# What is collected after TDS, the amount the shortfall is measured against.
-		"expected_collection": collectable,
-		"shortfall": shortfall,
-		"days_remaining": (month_end - today).days,
-		"currency": currency,
-		# Warn when the projected bill outruns the wallet (a top-up may be due).
-		"credit_alert": shortfall > 0,
-		# Spell out each service/plan + metered overage driving the projection.
-		"line_items": [_describe_line(team, frappe._dict(li), (month_start, month_end)) for li in line_items],
-	}
+	return Forecast.model_validate(
+		{
+			"period_start": str(month_start),
+			"period_end": str(month_end),
+			"projected_total": projected_total,
+			"subtotal": subtotal,
+			# Never quote the projection as a bare number: the engine already knows which
+			# part of it is owed and which is inferred, and the customer is owed the split
+			# (projection/basis.py).
+			# Last month's bill, so the projection can be read as a change rather than a
+			# number in isolation — "is this going up" is what the figure is looked at
+			# for, and it cannot be answered from one month alone.
+			**_previous_month(team, month_start),
+			"measured": frappe.utils.flt(invoice.get("measured")),
+			"estimated": frappe.utils.flt(invoice.get("estimated")),
+			"has_estimates": bool(invoice.get("has_estimates")),
+			"tax_amount": tax_amount,
+			"tax_type": invoice.get("output_tax_type"),
+			**_tax_names(team, projection["invoice"]),
+			"credit_balance": credit_balance,
+			# What is collected after TDS, the amount the shortfall is measured against.
+			"expected_collection": collectable,
+			"shortfall": shortfall,
+			"days_remaining": (month_end - today).days,
+			"currency": currency,
+			# Warn when the projected bill outruns the wallet (a top-up may be due).
+			"credit_alert": shortfall > 0,
+			# Spell out each service/plan + metered overage driving the projection.
+			"line_items": [
+				_describe_line(team, frappe._dict(li), (month_start, month_end)) for li in line_items
+			],
+		}
+	)
 
 
 def _tax_names(team: str, invoice: dict | None) -> dict:
@@ -138,7 +160,7 @@ def _previous_month(team: str, month_start) -> dict:
 
 
 @frappe.whitelist()
-def list_subscriptions(team: str | None = None) -> list[dict]:
+def list_subscriptions(team: str | None = None) -> list[TeamSubscription]:
 	"""Active per-server subscriptions, enriched for display: the server's friendly
 	name, its plan title, a human region label, and the resolved monthly price — the
 	fields the dashboard renders instead of the raw hashes."""
@@ -212,32 +234,34 @@ def list_subscriptions(team: str | None = None) -> list[dict]:
 			if monthly_rate is None:
 				monthly_rate = rate_cache.get(key)
 		out.append(
-			{
-				"name": r.name,
-				# What metering and the cycle-cost read key on: a Virtual Machine-backed
-				# subscription by its server, a team-level service by its synthesized
-				# subject (ADR 0013). Lets the card join a row to what it cost.
-				"resource_id": r.server_id or r.service_subject,
-				"server": server.title or None,
-				# VirtualMachine-backed = a real server; a subscription without one is a
-				# team-level metered service (the dashboard lists those separately).
-				"has_server": bool(r.server_id),
-				"gateway_url": server.gateway_url or None,
-				# The VM's operational state (Running/Stopped/Terminated/…) — the list shows
-				# it distinctly from the billing-paused flag, and gates resume on it.
-				"status": server.status or None,
-				"plan": r.plan,
-				"plan_title": plan_title,
-				"cluster": r.cluster,
-				"region": region_label(r.cluster),
-				"billing_cycle": r.billing_cycle,
-				"account_standing": r.account_standing,
-				"enabled": r.enabled,
-				"monthly_rate": monthly_rate,
-				"currency": currency,
-				"project": r.project,
-				"project_title": project_titles.get(r.project),
-			}
+			TeamSubscription.model_validate(
+				{
+					"name": r.name,
+					# What metering and the cycle-cost read key on: a Virtual Machine-backed
+					# subscription by its server, a team-level service by its synthesized
+					# subject (ADR 0013). Lets the card join a row to what it cost.
+					"resource_id": r.server_id or r.service_subject,
+					"server": server.title or None,
+					# VirtualMachine-backed = a real server; a subscription without one is a
+					# team-level metered service (the dashboard lists those separately).
+					"has_server": bool(r.server_id),
+					"gateway_url": server.gateway_url or None,
+					# The VM's operational state (Running/Stopped/Terminated/…) — the list shows
+					# it distinctly from the billing-paused flag, and gates resume on it.
+					"status": server.status or None,
+					"plan": r.plan,
+					"plan_title": plan_title,
+					"cluster": r.cluster,
+					"region": region_label(r.cluster),
+					"billing_cycle": r.billing_cycle,
+					"account_standing": r.account_standing,
+					"enabled": r.enabled,
+					"monthly_rate": monthly_rate,
+					"currency": currency,
+					"project": r.project,
+					"project_title": project_titles.get(r.project),
+				}
+			)
 		)
 	return out
 
@@ -277,29 +301,29 @@ def _composed_label(sub_category: str | None, includes: list) -> str:
 
 
 @frappe.whitelist(methods=["POST"])
-def pause_subscription(subscription: str, team: str | None = None) -> dict:
+def pause_subscription(subscription: str, team: str | None = None) -> SubscriptionBillingState:
 	"""Pause billing for a subscription (records intent + disables it, ADR 0006)."""
 	owner = frappe.db.get_value("Subscription", subscription, "team")
 	_require_manage(owner)
 	from central.billing.catalog import subscriptions
 
 	doc = subscriptions.pause_billing(subscription)
-	return {"name": doc.name, "enabled": doc.enabled}
+	return SubscriptionBillingState(name=doc.name, enabled=doc.enabled)
 
 
 @frappe.whitelist(methods=["POST"])
-def resume_subscription(subscription: str, team: str | None = None) -> dict:
+def resume_subscription(subscription: str, team: str | None = None) -> SubscriptionBillingState:
 	"""Resume billing for a paused subscription."""
 	owner = frappe.db.get_value("Subscription", subscription, "team")
 	_require_manage(owner)
 	from central.billing.catalog import subscriptions
 
 	doc = subscriptions.resume_billing(subscription)
-	return {"name": doc.name, "enabled": doc.enabled}
+	return SubscriptionBillingState(name=doc.name, enabled=doc.enabled)
 
 
 @frappe.whitelist(methods=["POST"])
-def set_subscription_project(subscription: str, project: str | None = None) -> dict:
+def set_subscription_project(subscription: str, project: str | None = None) -> SubscriptionProject:
 	"""Tag a subscription into a Project, or clear it (`project=None`) back to
 	untagged. `Subscription.validate_project` is the authority on same-team /
 	enabled / spending-limit headroom — this only gates who may call it."""
@@ -308,11 +332,11 @@ def set_subscription_project(subscription: str, project: str | None = None) -> d
 	doc = frappe.get_doc("Subscription", subscription)
 	doc.project = project or None
 	doc.save(ignore_permissions=True)
-	return {"name": doc.name, "project": doc.project}
+	return SubscriptionProject(name=doc.name, project=doc.project)
 
 
 @frappe.whitelist()
-def list_invoices(team: str | None = None) -> list[dict]:
+def list_invoices(team: str | None = None) -> list[InvoiceSummary]:
 	"""Invoice history — summary only (no internal/admin fields)."""
 	team = _resolve_team(team)
 	rows = frappe.get_all(
@@ -337,7 +361,7 @@ def list_invoices(team: str | None = None) -> list[dict]:
 	for row in rows:
 		row["has_pdf"] = bool(row.pop("erpnext_invoice"))
 		row["tax_note"] = names.note(row)
-	return rows
+	return [InvoiceSummary(**row) for row in rows]
 
 
 @frappe.whitelist(methods=["GET"])
@@ -360,7 +384,7 @@ def download_invoice_pdf(name: str) -> None:
 
 
 @frappe.whitelist()
-def get_invoice(name: str) -> dict:
+def get_invoice(name: str) -> InvoiceDetail:
 	"""One invoice with line items + tax block, scoped to the caller's team."""
 	team = frappe.db.get_value("Invoice", name, "team")
 	_require_view(team)
@@ -391,36 +415,38 @@ def get_invoice(name: str) -> dict:
 		if pm:
 			paid_with = {"label": pm.display_label, "method_type": pm.method_type}
 
-	return {
-		"name": doc.name,
-		"team": doc.team,
-		"status": doc.status,
-		"invoice_type": doc.invoice_type,
-		"period_start": str(doc.period_start),
-		"period_end": str(doc.period_end),
-		"currency": doc.currency,
-		"subtotal": doc.subtotal,
-		"output_tax_type": doc.output_tax_type,
-		"output_tax_rate": doc.output_tax_rate,
-		"output_tax_amount": doc.output_tax_amount,
-		"zero_rating_reason": doc.zero_rating_reason,
-		# Named from the invoice's own rate and zero-rating, so an issued invoice keeps its tax.
-		"tax_label": tax.TaxNames(doc.team).label(doc),
-		"tax_reason": tax.TaxNames.reason(doc),
-		"total": doc.total,
-		"credit_applied": doc.credit_applied,
-		"advance_tax_applied": doc.advance_tax_applied,
-		"expected_collection": doc.expected_collection,
-		"amount_paid": doc.amount_paid,
-		"due_date": str(doc.due_date) if doc.due_date else None,
-		"hold_reason": doc.hold_reason,
-		"is_issued": is_issued(doc),
-		"has_pdf": bool(doc.erpnext_invoice),
-		"payment_in_progress": payment_in_progress,
-		"paid_with": paid_with,
-		"items": [_describe_line(doc.team, li, (doc.period_start, doc.period_end)) for li in doc.items],
-		"activity": _invoice_activity(doc),
-	}
+	return InvoiceDetail.model_validate(
+		{
+			"name": doc.name,
+			"team": doc.team,
+			"status": doc.status,
+			"invoice_type": doc.invoice_type,
+			"period_start": str(doc.period_start),
+			"period_end": str(doc.period_end),
+			"currency": doc.currency,
+			"subtotal": doc.subtotal,
+			"output_tax_type": doc.output_tax_type,
+			"output_tax_rate": doc.output_tax_rate,
+			"output_tax_amount": doc.output_tax_amount,
+			"zero_rating_reason": doc.zero_rating_reason,
+			# Named from the invoice's own rate and zero-rating, so an issued invoice keeps its tax.
+			"tax_label": tax.TaxNames(doc.team).label(doc),
+			"tax_reason": tax.TaxNames.reason(doc),
+			"total": doc.total,
+			"credit_applied": doc.credit_applied,
+			"advance_tax_applied": doc.advance_tax_applied,
+			"expected_collection": doc.expected_collection,
+			"amount_paid": doc.amount_paid,
+			"due_date": str(doc.due_date) if doc.due_date else None,
+			"hold_reason": doc.hold_reason,
+			"is_issued": is_issued(doc),
+			"has_pdf": bool(doc.erpnext_invoice),
+			"payment_in_progress": payment_in_progress,
+			"paid_with": paid_with,
+			"items": [_describe_line(doc.team, li, (doc.period_start, doc.period_end)) for li in doc.items],
+			"activity": _invoice_activity(doc),
+		}
+	)
 
 
 _PAYMENT_TITLES = {
@@ -537,7 +563,7 @@ def _fmt_when(dt) -> str | None:
 
 
 @frappe.whitelist()
-def list_payment_attempts(team: str | None = None, limit: int = 100) -> list[dict]:
+def list_payment_attempts(team: str | None = None, limit: int = 100) -> list[PaymentAttemptRow]:
 	"""Payment attempt history — every charge against the team's card/mandate,
 	including the failed dunning retries that lead to suspension. This is the
 	customer's record of WHY a card-on-file team can still be past_due/suspended.
@@ -577,11 +603,11 @@ def list_payment_attempts(team: str | None = None, limit: int = 100) -> list[dic
 	# Sorted on that same resolved time — ordering by `creation` put a backfilled
 	# year of attempts in whatever order they happened to be inserted.
 	rows.sort(key=lambda r: r["at"], reverse=True)
-	return rows
+	return [PaymentAttemptRow(**row) for row in rows]
 
 
 @frappe.whitelist()
-def get_credit_balance(team: str | None = None) -> dict:
+def get_credit_balance(team: str | None = None) -> TeamCreditBalance:
 	"""The wallet balance, and how much of it is promotional credit on a clock.
 
 	`expiring` is one row per grant that still has an expiry ahead of it, soonest
@@ -589,15 +615,15 @@ def get_credit_balance(team: str | None = None) -> dict:
 	credit never appears there — it doesn't expire."""
 	team = _resolve_team(team)
 	currency = _team_currency(team)
-	return {
-		"balance": frappe.utils.flt(credits.get_balance(team)["balance"]),
-		"currency": currency,
-		"expiring": credits.expiring_credits(team, currency),
-	}
+	return TeamCreditBalance(
+		balance=frappe.utils.flt(credits.get_balance(team)["balance"]),
+		currency=currency,
+		expiring=credits.expiring_credits(team, currency),
+	)
 
 
 @frappe.whitelist()
-def credit_ledger(team: str | None = None, limit: int = 50) -> list[dict]:
+def credit_ledger(team: str | None = None, limit: int = 50) -> list[CreditLedgerEntry]:
 	team = _resolve_team(team)
 	rows = frappe.get_all(
 		"Credit Ledger Entry",
@@ -628,7 +654,7 @@ def credit_ledger(team: str | None = None, limit: int = 50) -> list[dict]:
 		# credit carries back a share of GST whose ratio is not a rate.
 		is_top_up = bool(row.pop("gateway_payment_id"))
 		row["tax_label"] = names.paid_label(row.amount, row.tax_amount) if is_top_up else None
-	return rows
+	return [CreditLedgerEntry(**row) for row in rows]
 
 
 @frappe.whitelist(methods=["GET"])
@@ -655,7 +681,7 @@ def download_topup_receipt(name: str) -> None:
 
 @frappe.whitelist(methods=["POST"])
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
-def pay_invoice(invoice: str | None = None) -> dict:
+def pay_invoice(invoice: str | None = None) -> InvoiceCharge:
 	"""Postpaid one-off settlement of an outstanding invoice (team-scoped)."""
 	# The payment date holds back automatic charges only. A customer who clicks Pay may pay early.
 	team = frappe.db.get_value("Invoice", invoice, "team")
@@ -663,11 +689,11 @@ def pay_invoice(invoice: str | None = None) -> dict:
 	from central.billing.payments import charges
 
 	# Over the silent ceiling the customer is sent to checkout; the team keeps its mode.
-	return charges.pay_invoice(invoice, on_session=True)
+	return InvoiceCharge(**charges.pay_invoice(invoice, on_session=True))
 
 
 @frappe.whitelist()
-def get_fallback_offer(invoice: str | None = None) -> dict:
+def get_fallback_offer(invoice: str | None = None) -> FallbackOffer:
 	"""The other rail to offer after a card was finally refused (ADR 0022).
 
 	Returns the instrument to put one tap away, with the amount already filled in,
@@ -688,21 +714,17 @@ def get_fallback_offer(invoice: str | None = None) -> dict:
 		limit=1,
 	)
 	if not last or last[0].status != "Failed" or not decline.is_terminal(last[0].failure_code):
-		return {"offer": None}
+		return FallbackOffer(offer=None)
 
 	tile = decline.alternate_rail(team, inv.currency, last[0].gateway)
 	if not tile:
-		return {"offer": None}
-	return {
-		"offer": tile,
-		"amount": frappe.utils.flt(inv.expected_collection),
-		"currency": inv.currency,
-	}
+		return FallbackOffer(offer=None)
+	return FallbackOffer(offer=tile, amount=frappe.utils.flt(inv.expected_collection), currency=inv.currency)
 
 
 @frappe.whitelist(methods=["POST"])
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
-def pay_invoice_checkout(invoice: str | None = None) -> dict:
+def pay_invoice_checkout(invoice: str | None = None) -> InvoiceCheckoutOrder:
 	"""Open an on-session gateway checkout to pay an invoice yourself
 	(collection_mode = manual_checkout). Any amount — on-session has no ₹15k limit."""
 	# The payment date holds back automatic charges only. A customer who clicks Pay may pay early.
@@ -710,7 +732,7 @@ def pay_invoice_checkout(invoice: str | None = None) -> dict:
 	_require_manage(team)
 	from central.billing.payments import charges
 
-	return charges.create_invoice_payment_order(invoice)
+	return InvoiceCheckoutOrder(**charges.create_invoice_payment_order(invoice))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -720,22 +742,24 @@ def confirm_invoice_checkout(
 	razorpay_order_id: str | None = None,
 	razorpay_payment_id: str | None = None,
 	razorpay_signature: str | None = None,
-) -> dict:
+) -> InvoiceCheckoutConfirmation:
 	"""Verify the on-session checkout callback; the invoice settles on the webhook."""
 	team = frappe.db.get_value("Payment Attempt", attempt, "team")
 	_require_manage(team)
 	from central.billing.payments import charges
 
-	return charges.confirm_invoice_payment(
-		attempt,
-		razorpay_order_id=razorpay_order_id,
-		razorpay_payment_id=razorpay_payment_id,
-		razorpay_signature=razorpay_signature,
+	return InvoiceCheckoutConfirmation(
+		**charges.confirm_invoice_payment(
+			attempt,
+			razorpay_order_id=razorpay_order_id,
+			razorpay_payment_id=razorpay_payment_id,
+			razorpay_signature=razorpay_signature,
+		)
 	)
 
 
 @frappe.whitelist()
-def get_topup_options(team: str | None = None) -> dict:
+def get_topup_options(team: str | None = None) -> TopUpOptions:
 	"""The instruments a wallet recharge can be paid with (ADR 0023).
 
 	A different list from the mandate surface: this one pays once with the customer
@@ -747,14 +771,16 @@ def get_topup_options(team: str | None = None) -> dict:
 	from central.billing.payments import instruments as instrument_catalogue
 
 	tiles = instrument_catalogue.available(currency, instrument_catalogue.RECHARGE)
-	return {
-		"currency": currency,
-		"instruments": tiles,
-		# GST charged on top of a top-up, as a percentage. 0 where none applies.
-		"gst_rate": frappe.utils.flt(credits.top_up_gst_rate(team) * 100, 2),
-		# The GST named as invoices name it ("IGST 18%", "No GST (SEZ)"); None with no GST.
-		"tax_label": tax.get_tax_names(team)["tax_label"],
-	}
+	return TopUpOptions.model_validate(
+		{
+			"currency": currency,
+			"instruments": tiles,
+			# GST charged on top of a top-up, as a percentage. 0 where none applies.
+			"gst_rate": frappe.utils.flt(credits.top_up_gst_rate(team) * 100, 2),
+			# The GST named as invoices name it ("IGST 18%", "No GST (SEZ)"); None with no GST.
+			"tax_label": tax.get_tax_names(team)["tax_label"],
+		}
+	)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -765,7 +791,7 @@ def create_topup_order(
 	gateway: str | None = None,
 	method: str | None = None,
 	instrument: str | None = None,
-) -> dict:
+) -> TopUpOrderResponse:
 	"""Start a wallet top-up by creating a real gateway order. The UI opens the
 	gateway's checkout against it; the wallet is credited only after the gateway
 	confirms (verify in confirm_topup) — never magically.
@@ -819,17 +845,19 @@ def create_topup_order(
 	# sheet, Paypal → PayPal Buttons against the returned order_id (ADR 0007). For a
 	# Via-Razorpay PayPal top-up the adapter_key is Razorpay (settlement runs there) and
 	# display_paypal asks the sheet to surface the PayPal block.
-	return {
-		"gateway": gw,
-		"adapter_key": gw_doc.adapter_key,
-		"display_paypal": display_paypal,
-		"amount": amount,
-		"gst": gst,
-		"total": total,
-		"currency": currency,
-		"receipt": receipt,
-		**handles,
-	}
+	return TopUpOrderResponse.model_validate(
+		{
+			"gateway": gw,
+			"adapter_key": gw_doc.adapter_key,
+			"display_paypal": display_paypal,
+			"amount": amount,
+			"gst": gst,
+			"total": total,
+			"currency": currency,
+			"receipt": receipt,
+			**handles,
+		}
+	)
 
 
 def _top_up_gateway(
@@ -876,7 +904,7 @@ def confirm_topup(
 	razorpay_signature: str | None = None,
 	payment_intent: str | None = None,
 	paypal_order_id: str | None = None,
-) -> dict:
+) -> TopUpCredit:
 	"""Credit the wallet once the gateway confirms the payment for a top-up we stored.
 
 	The payment is read back from the gateway, matched to the team's own Top-up Order by
@@ -906,7 +934,7 @@ def confirm_topup(
 	else:
 		order = _team_top_up_order(team, gw_doc.name, payment_intent)
 		payment = adapter.verify_payment(payment_intent)
-	return order.credit_wallet(payment)
+	return TopUpCredit(**order.credit_wallet(payment))
 
 
 def _team_top_up_order(team: str, gateway: str, gateway_order_id: str | None) -> TopupOrder:

@@ -1,6 +1,7 @@
 import frappe
 from frappe import _
 
+from central.api.models.infrastructure import SetupStep
 from central.billing.catalog.trials import is_trial_plan
 from central.central.doctype.activity_event.activity_event import ActivityEvent
 from central.errors import AtlasConnectionError, AtlasRequestUncertain, build_envelope, to_error_response
@@ -60,13 +61,13 @@ STATUS_FIELDS = (
 
 def action_status(row) -> ActionStatus:
 	"""The one shape a console reads an action in, built from a document or a query row."""
-	return {
-		"action": row.name,
-		"status": row.status,
-		"resource_id": row.resource_id,
-		"title": row.title or row.resource_id or row.action,
-		"error": get_error(row),
-	}
+	return ActionStatus(
+		action=row.name,
+		status=row.status,
+		resource_id=row.resource_id,
+		title=row.title or row.resource_id or row.action,
+		error=get_error(row),
+	)
 
 
 def get_error(row) -> dict | None:
@@ -484,7 +485,7 @@ class ResourceAction(SystemRecord):
 		self.set_onload("error", get_error(self))
 
 	@frappe.whitelist(methods=["GET"])
-	def get_setup_timeline(self) -> list[dict]:
+	def get_setup_timeline(self) -> list[SetupStep]:
 		"""Each step a new site takes, with when it happened, so an operator sees where a signup
 		stopped. The page a customer waits on reads the same records."""
 		self.reload()
@@ -496,17 +497,17 @@ class ResourceAction(SystemRecord):
 		failed = self.status in ("Failed", "Timed Out")
 
 		return [
-			{"label": _("Requested"), "at": self.creation},
-			{"label": _("Sent to region"), "at": self.dispatched_at},
-			{
-				"label": _("Server created"),
-				"at": self.completed_at if self.status == "Succeeded" else None,
-				"error": ((get_error(self) or {}).get("message") or self.status) if failed else None,
-			},
-			{"label": _("Site addressable"), "at": site.creation},
-			{"label": _("Site answered"), "at": site.ready_at},
-			{"label": _("Signed in"), "at": site.claimed_at},
-			{"label": _("Name applied"), "at": site.renamed_at, "error": site.rename_error},
+			SetupStep(label=_("Requested"), at=self.creation),
+			SetupStep(label=_("Sent to region"), at=self.dispatched_at),
+			SetupStep(
+				label=_("Server created"),
+				at=self.completed_at if self.status == "Succeeded" else None,
+				error=((get_error(self) or {}).get("message") or self.status) if failed else None,
+			),
+			SetupStep(label=_("Site addressable"), at=site.creation),
+			SetupStep(label=_("Site answered"), at=site.ready_at),
+			SetupStep(label=_("Signed in"), at=site.claimed_at),
+			SetupStep(label=_("Name applied"), at=site.renamed_at, error=site.rename_error),
 		]
 
 	@frappe.whitelist(methods=["POST"])
@@ -567,7 +568,7 @@ def get_open_creations(team: str) -> list[dict]:
 		order_by="creation asc",
 		limit=0,
 	)
-	return [{**action_status(row), "requested_by": row.requested_by} for row in rows]
+	return [{**action_status(row).model_dump(), "requested_by": row.requested_by} for row in rows]
 
 
 def get_pending_labels(team: str) -> dict[str, str]:

@@ -166,6 +166,7 @@ The console serves customers. Desk serves the operator who has to answer a page 
 - Keep domain behavior in the DocType controller, service module, or task that owns it. Keep `central/api/` routes and `hooks.py` entries thin.
 - Do not add a second API for a variant of an operation that an existing API does. Add an argument to the existing API, for example `invite_team_member(team, invitations=[...])` for many people, not a new `invite_team_members`. The functions behind the one API can differ.
 - Use type hints for public functions and important data structures.
+- Return a pydantic `ResponseModel` from every whitelisted endpoint that answers JSON, and build it where the endpoint returns. Do not hint `dict`, `list[dict]` or `Any`. See [Central API](spec/API.md#request-and-response-models).
 - Raise specific exceptions. Handle only errors that the code can recover from. Use `central/errors.py` for a failure that a person reads.
 - Prefer standard Frappe APIs and built-in DocTypes over custom machinery. Use `frappe.db` and `frappe.qb` instead of raw SQL.
 - Wrap every user-facing string in `_()`. Pass values with `.format()`, for example `_("Server {0} is stopped.").format(name)`. Do not put an f-string, a concatenation, or a variable inside `_()`.
@@ -264,7 +265,7 @@ The public API is opt in: an endpoint is public only when it carries `@public_ap
 
 | You change | Also do |
 | --- | --- |
-| The answer of a public endpoint, such as a new or removed key | Update its TypedDict in `central/api/models/`. Use `bool` for a yes or no field, and convert the value with `bool()` at the endpoint. |
+| The answer of any whitelisted endpoint, such as a new or removed key | Update its `ResponseModel` in `central/api/models/` and build the model where the endpoint returns. Use `bool` for a yes or no field, and convert the value with `bool()` at the endpoint. |
 | The arguments of a public endpoint | Keep the type hints exact. The request model comes from them. |
 | A new endpoint that customers use | Decide whether an API key user needs it. Add `@public_api` and a named response model only on purpose. Keep console-only flows, support and staff actions out. A new module also needs its group in `API_GROUPS` in `central/api/openapi.py`. |
 | Any public endpoint | Run `../../env/bin/python scripts/generate_openapi.py` and commit `central/public/openapi.json`. `test_openapi` fails on a stale file. |

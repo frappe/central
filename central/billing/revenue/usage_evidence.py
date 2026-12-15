@@ -3,13 +3,15 @@
 """What set a stored usage day and how its service worked the value out, for a dispute."""
 
 import json
-from typing import Literal, NotRequired, Required, TypedDict
+from datetime import datetime
+from typing import Any, Literal
 
 import frappe
 from frappe import _
 from frappe.query_builder import CustomFunction
 from frappe.query_builder.functions import Count, GroupConcat, Sum
 
+from central.api.models.base import ResponseModel
 from central.billing.platform.invariants import Violation
 from central.billing.revenue import usage_reports
 from central.billing.revenue.usage_month import DAY_FIELDS, bit, slots_of
@@ -38,34 +40,38 @@ EXAMPLE_SUBJECTS = 5
 BitCount = CustomFunction("BIT_COUNT", ["value"])
 
 
-class Derivation(TypedDict):
-	"""How a value was worked out, tagged by kind; None means it arrived without a derivation."""
+class Derivation(ResponseModel):
+	"""How a value was worked out, tagged by kind; None means it arrived without a derivation.
 
-	kind: Required[Literal["Evidence", "Segment", "Migrated", "Unrecorded", "None"]]
-	evidence: NotRequired[dict]
-	segment: NotRequired[str]
+	`evidence` is the service's own evidence object, so its keys are open."""
+
+	kind: Literal["Evidence", "Segment", "Migrated", "Unrecorded", "None"]
+	evidence: dict[str, Any] | None = None
+	segment: str | None = None
 
 
-class ReportEvidence(TypedDict):
+class ReportEvidence(ResponseModel):
 	"""A kept report, its body hash, and whether the body is still kept, intact and signed."""
 
 	name: str
 	service: str
 	kind: str
-	received_at: str
-	as_of: str | None
+	received_at: datetime
+	as_of: datetime | None
 	sha256: str
 	is_kept: bool
 	is_intact: bool
 	has_valid_signature: bool
 
 
-class ValueEvidence(TypedDict):
-	"""What set one value. `derived` is the verdict kept on receipt; a value stored before it was kept reads Unrecorded."""
+class ValueEvidence(ResponseModel):
+	"""What set one value. `derived` is the verdict kept on receipt; a value stored before it was kept reads Unrecorded.
+
+	`line` is the report body's line as the service sent it, so its keys are open."""
 
 	derived: bool
 	report: ReportEvidence | None
-	line: dict | None
+	line: dict[str, Any] | None
 	derivation: Derivation
 
 
@@ -105,36 +111,39 @@ class DayEvidence:
 		slot = slots_of(self.month.slots).get(str(day), {})
 		value = frappe.utils.flt(self.month[DAY_FIELDS[day - 1]])
 		derived = not frappe.utils.cint(self.month.underived) & bit(day)
-		return {
-			"month_row": self.month.name,
-			"day": str(self.month.month.replace(day=day)),
-			"value": value,
-			"source": slot.get("source"),
-			"invoice": slot.get("invoice"),
-			**self._evidence(derived, slot.get("report"), slot.get("segment"), day, value),
-			"corrections": [
-				{
-					"value": correction.value,
-					"billed_value": correction.billed_value,
-					"status": correction.status,
-					**self._evidence(
-						bool(correction.derived), correction.report, correction.segment, day, correction.value
+		return DayAnswer(
+			month_row=self.month.name,
+			day=str(self.month.month.replace(day=day)),
+			value=value,
+			source=slot.get("source"),
+			invoice=slot.get("invoice"),
+			**dict(self._evidence(derived, slot.get("report"), slot.get("segment"), day, value)),
+			corrections=[
+				CorrectionEvidence(
+					value=correction.value,
+					billed_value=correction.billed_value,
+					status=correction.status,
+					**dict(
+						self._evidence(
+							bool(correction.derived),
+							correction.report,
+							correction.segment,
+							day,
+							correction.value,
+						)
 					),
-				}
+				)
 				for correction in _corrections(self.month.name, day)
 			],
-		}
+		)
 
 	def _evidence(self, derived: bool, report: str | None, segment: str | None, day, value) -> ValueEvidence:
 		"""The report that set a value, the line in its body, and the derivation recorded for it."""
 		kept = self._report(report)
 		line = self._line(report, day, value) if kept else None
-		return {
-			"derived": derived,
-			"report": kept,
-			"line": line,
-			"derivation": _derivation(derived, kept, line, segment),
-		}
+		return ValueEvidence(
+			derived=derived, report=kept, line=line, derivation=_derivation(derived, kept, line, segment)
+		)
 
 	def _report(self, name: str | None) -> ReportEvidence | None:
 		if not name:
@@ -151,12 +160,12 @@ class DayEvidence:
 		body = usage_reports.get_body(name)
 		self.lines[name] = _indexed(body)
 		is_kept = body is not None
-		return {
+		return ReportEvidence(
 			**report,
-			"is_kept": is_kept,
-			"is_intact": is_kept and usage_reports.is_intact(name, body),
-			"has_valid_signature": is_kept and usage_reports.has_valid_signature(name, body),
-		}
+			is_kept=is_kept,
+			is_intact=is_kept and usage_reports.is_intact(name, body),
+			has_valid_signature=is_kept and usage_reports.has_valid_signature(name, body),
+		)
 
 	def _line(self, report: str, day: int, value: float) -> dict | None:
 		"""The body's line for the day; of two for the same day, the one whose value the day holds."""
@@ -179,15 +188,15 @@ class DayEvidence:
 def _derivation(derived: bool, report: ReportEvidence | None, line: dict | None, segment) -> Derivation:
 	"""The recorded derivation of a value, tagged by kind, with the evidence found in its report body."""
 	if not derived:
-		return {"kind": NO_DERIVATION}
+		return Derivation(kind=NO_DERIVATION)
 	if segment:
-		return {"kind": SEGMENT, "segment": segment}
-	if report and report["kind"] == usage_reports.MIGRATED:
-		return {"kind": MIGRATED}
+		return Derivation(kind=SEGMENT, segment=segment)
+	if report and report.kind == usage_reports.MIGRATED:
+		return Derivation(kind=MIGRATED)
 	if line and isinstance(line.get("evidence"), dict):
-		return {"kind": EVIDENCE, "evidence": line["evidence"]}
+		return Derivation(kind=EVIDENCE, evidence=line["evidence"])
 	# Derived, yet the kept body shows nothing: stored before the verdict was kept, or the body is gone.
-	return {"kind": UNRECORDED}
+	return Derivation(kind=UNRECORDED)
 
 
 def check_days_carry_a_derivation(today=None) -> list[Violation]:

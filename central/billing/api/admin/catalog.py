@@ -7,12 +7,24 @@ cluster/plan run-rate consumption, and trial→paid conversion analysis.
 import frappe
 from frappe import _
 
+from central.api.models.billing_admin import (
+	AdminCatalog,
+	AdminCatalogCluster,
+	AdminCatalogPlan,
+	ClusterConsumption,
+	ConfiguredPlanResponse,
+	PlanConsumption,
+	PlanRateResponse,
+	TrialConversion,
+	TrialCosts,
+	TrialDetail,
+)
 from central.billing.api.admin._shared import _active_segments, _plan_monthly_inr, _to_inr
 from central.billing.authz import require_operator
 
 
 @frappe.whitelist()
-def get_catalog() -> dict:
+def get_catalog() -> AdminCatalog:
 	"""Products & infrastructure: plans (with INR base rate) and the clusters teams
 	run in (with active resource counts). Metered overage plans are Plans too now
 	(ADR 0008), so they appear in the plan list rather than a separate add-on list."""
@@ -27,11 +39,11 @@ def get_catalog() -> dict:
 		"Plan", fields=["name", "title", "billing_cycle", "is_active"], order_by="name asc"
 	):
 		plans.append(
-			{
+			AdminCatalogPlan(
 				**p,
-				"inr_rate": _plan_monthly_inr(p.name, None),
-				"active_resources": resources_by_plan.get(p.name, 0),
-			}
+				inr_rate=_plan_monthly_inr(p.name, None),
+				active_resources=resources_by_plan.get(p.name, 0),
+			)
 		)
 	clusters = {}
 	for seg in segments:
@@ -42,13 +54,13 @@ def get_catalog() -> dict:
 		c["teams"].add(seg.team)
 	cluster_rows = sorted(
 		(
-			{"cluster": c["cluster"], "resources": c["resources"], "teams": len(c["teams"])}
+			AdminCatalogCluster(cluster=c["cluster"], resources=c["resources"], teams=len(c["teams"]))
 			for c in clusters.values()
 		),
-		key=lambda r: r["resources"],
+		key=lambda r: r.resources,
 		reverse=True,
 	)
-	return {"plans": plans, "clusters": cluster_rows}
+	return AdminCatalog(plans=plans, clusters=cluster_rows)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -61,7 +73,7 @@ def create_configured_plan(
 	billing_cycle: str = "Monthly",
 	category: str = "VM Plans",
 	sub_category: str | None = None,
-) -> dict:
+) -> ConfiguredPlanResponse:
 	"""Author a bundle Plan from configurator inputs — operator only. The one HTTP
 	door to `plans.create_configured_plan`; the primitive itself is not whitelisted."""
 	require_operator()
@@ -77,11 +89,11 @@ def create_configured_plan(
 		category=category,
 		sub_category=sub_category,
 	)
-	return {"plan": name}
+	return ConfiguredPlanResponse(plan=name)
 
 
 @frappe.whitelist(methods=["POST"])
-def update_plan_rate(plan: str, currency: str, rate: int, cluster: str = "") -> dict:
+def update_plan_rate(plan: str, currency: str, rate: int, cluster: str = "") -> PlanRateResponse:
 	"""Price management: change a plan's Catalog Rate. Existing price-locks are
 	untouched (they copied the rate at provision) — only new provisions lock the
 	new rate. Zero new plans."""
@@ -110,12 +122,9 @@ def update_plan_rate(plan: str, currency: str, rate: int, cluster: str = "") -> 
 				"rate": rate,
 			}
 		).insert(ignore_permissions=True)
-	return {
-		"plan": plan,
-		"currency": currency,
-		"cluster": cluster or "global",
-		"rate": frappe.utils.flt(rate),
-	}
+	return PlanRateResponse(
+		plan=plan, currency=currency, cluster=cluster or "global", rate=frappe.utils.flt(rate)
+	)
 
 
 def _require_plan_rate(plan: str, rate) -> None:
@@ -139,7 +148,7 @@ def update_component_rate(resource_type: str, currency: str, rate: int, cluster:
 
 
 @frappe.whitelist()
-def get_cluster_consumption() -> list[dict]:
+def get_cluster_consumption() -> list[ClusterConsumption]:
 	"""Cluster-wise resource consumption (active price-locks) + monthly run-rate.
 
 	Run-rate is normalised to INR (via each plan's INR catalog rate) so regions
@@ -154,11 +163,13 @@ def get_cluster_consumption() -> list[dict]:
 		)
 		c["resources"] += 1
 		c["monthly"] = frappe.utils.flt(c["monthly"] + _segment_monthly_inr(seg), 2)
-	return sorted(out.values(), key=lambda r: r["monthly"], reverse=True)
+	return [
+		ClusterConsumption(**row) for row in sorted(out.values(), key=lambda r: r["monthly"], reverse=True)
+	]
 
 
 @frappe.whitelist()
-def get_plan_consumption() -> list[dict]:
+def get_plan_consumption() -> list[PlanConsumption]:
 	"""Plan-wise consumption analysis (INR-normalised monthly run-rate)."""
 	require_operator()
 	out = {}
@@ -167,7 +178,7 @@ def get_plan_consumption() -> list[dict]:
 		p = out.setdefault(key, {"plan": key, "resources": 0, "monthly": 0.0, "currency": "INR"})
 		p["resources"] += 1
 		p["monthly"] = frappe.utils.flt(p["monthly"] + _segment_monthly_inr(seg), 2)
-	return sorted(out.values(), key=lambda r: r["monthly"], reverse=True)
+	return [PlanConsumption(**row) for row in sorted(out.values(), key=lambda r: r["monthly"], reverse=True)]
 
 
 def _segment_monthly_inr(seg) -> float:
@@ -180,7 +191,7 @@ def _segment_monthly_inr(seg) -> float:
 
 
 @frappe.whitelist()
-def get_conversion() -> dict:
+def get_conversion() -> TrialConversion:
 	"""Trial → paid conversion."""
 	require_operator()
 	from central.billing.catalog.trials import entry_tier
@@ -195,17 +206,17 @@ def get_conversion() -> dict:
 	trial = sum(1 for t in tiers if t.tier == entry)
 	paid = total - trial
 	converted = sum(1 for t in tiers if (t.promotion_basis or "").startswith("converted"))
-	return {
-		"total_teams": total,
-		"trial": trial,
-		"paid": paid,
-		"converted": converted,
-		"conversion_rate": round(paid / total, 3) if total else 0,
-	}
+	return TrialConversion(
+		total_teams=total,
+		trial=trial,
+		paid=paid,
+		converted=converted,
+		conversion_rate=round(paid / total, 3) if total else 0,
+	)
 
 
 @frappe.whitelist()
-def get_trial_detail() -> dict:
+def get_trial_detail() -> TrialDetail:
 	"""Trial subsidy analysis with full provenance: how many teams are still on
 	trial, the per-team subsidy, and the exact cost_report invoices the total is
 	summed from (so 'where does ₹X come from?' is answerable)."""
@@ -250,19 +261,19 @@ def get_trial_detail() -> dict:
 		else:
 			converted_subsidy += inr
 	teams = sorted(by_team.values(), key=lambda r: r["subsidy"], reverse=True)
-	return {
-		"entry_tier": entry,
-		"still_on_trial": sum(1 for t in teams if t["on_trial"]),
-		"converted": sum(1 for t in teams if not t["on_trial"]),
-		"trial_subsidy_inr": frappe.utils.flt(trial_subsidy, 2),
-		"converted_subsidy_inr": frappe.utils.flt(converted_subsidy, 2),
-		"total_subsidy_inr": frappe.utils.flt(trial_subsidy + converted_subsidy, 2),
-		"teams": teams,
-	}
+	return TrialDetail(
+		entry_tier=entry,
+		still_on_trial=sum(1 for t in teams if t["on_trial"]),
+		converted=sum(1 for t in teams if not t["on_trial"]),
+		trial_subsidy_inr=frappe.utils.flt(trial_subsidy, 2),
+		converted_subsidy_inr=frappe.utils.flt(converted_subsidy, 2),
+		total_subsidy_inr=frappe.utils.flt(trial_subsidy + converted_subsidy, 2),
+		teams=teams,
+	)
 
 
 @frappe.whitelist()
-def get_trial_costs_detail() -> dict:
+def get_trial_costs_detail() -> TrialCosts:
 	"""Trial subsidy split: still-on-trial (unconverted) vs converted-to-paid."""
 	require_operator()
 	from central.billing.catalog.trials import entry_tier
@@ -277,8 +288,8 @@ def get_trial_costs_detail() -> dict:
 			unconverted += frappe.utils.flt(inv.subtotal)
 		else:
 			converted += frappe.utils.flt(inv.subtotal)
-	return {
-		"unconverted_subsidy": frappe.utils.flt(unconverted, 2),
-		"converted_cost": frappe.utils.flt(converted, 2),
-		"total": frappe.utils.flt(unconverted + converted, 2),
-	}
+	return TrialCosts(
+		unconverted_subsidy=frappe.utils.flt(unconverted, 2),
+		converted_cost=frappe.utils.flt(converted, 2),
+		total=frappe.utils.flt(unconverted + converted, 2),
+	)

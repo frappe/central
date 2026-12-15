@@ -12,7 +12,7 @@ from central.identity.doctype.team.team import Team
 from central.infrastructure.doctype.blocked_domain.blocked_domain import BlockedDomain, normalize_domain
 from central.integrations.images import list_images
 from central.resource_actions import submit_request
-from central.server_models import DNS_LABEL, SiteCreation
+from central.server_models import DNS_LABEL, ActionStatus, SiteCreation
 from central.signups.doctype.product.product import Product, get_signup_product
 
 SIGNUP_FLOW = "Signup"
@@ -26,7 +26,7 @@ SIGNUP_IMAGE_TAGS = {"has_site": "1", "frappe_version": "version-16-hotfix"}
 SIGNUP_APP_TAG = "app"
 
 
-def create_trial_site(team: str | None, subdomain: str, request_key: str, product: str) -> dict:
+def create_trial_site(team: str | None, subdomain: str, request_key: str, product: str) -> ActionStatus:
 	"""Start the machine for a product's new trial site, under the name the customer chose. It takes
 	the same creation path as a bought server, so a trial gets the same record, retry and errors."""
 

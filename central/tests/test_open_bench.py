@@ -114,11 +114,11 @@ class TestOpenBench(IntegrationTestCase):
 		the bench's audience id (its pilot_credential_id) — verifiable against the JWKS, with
 		no Atlas call."""
 		link = self._open(self.dev, server="vm-open-1")
-		self.assertTrue(link["url"].startswith(f"{GATEWAY}/?sid="))
+		self.assertTrue(link.url.startswith(f"{GATEWAY}/?sid="))
 
 		public_key = jwt.PyJWK.from_dict(jwks_document()["keys"][0]).key
 		claims = jwt.decode(
-			link["url"].split("sid=", 1)[1],
+			link.url.split("sid=", 1)[1],
 			public_key,
 			algorithms=[ALGORITHM],
 			audience=self.pcid,
@@ -161,11 +161,11 @@ class TestOpenBench(IntegrationTestCase):
 	def test_local_gateway_uses_the_servers_pilot_audience(self):
 		self._server("vm-open-1", "Running", gateway="http://localhost:3030")
 		link = self._open(self.dev, server="vm-open-1")
-		self.assertTrue(link["url"].startswith("http://localhost:3030/?sid="))
+		self.assertTrue(link.url.startswith("http://localhost:3030/?sid="))
 
 		public_key = jwt.PyJWK.from_dict(jwks_document()["keys"][0]).key
 		claims = jwt.decode(
-			link["url"].split("sid=", 1)[1],
+			link.url.split("sid=", 1)[1],
 			public_key,
 			algorithms=[ALGORITHM],
 			audience=self.pcid,
@@ -186,7 +186,7 @@ class TestOpenBench(IntegrationTestCase):
 			with self.assertRaises(PilotStarting):
 				self._open(self.dev, server="vm-open-1")
 
-		self.assertTrue(self._open(self.dev, server="vm-open-1")["url"].startswith(f"{GATEWAY}/?sid="))
+		self.assertTrue(self._open(self.dev, server="vm-open-1").url.startswith(f"{GATEWAY}/?sid="))
 
 	def test_missing_gateway_refused(self):
 		self._server("vm-open-1", "Running", gateway=None)

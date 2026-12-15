@@ -63,7 +63,7 @@ class TestStripeInrCardReplacement(IntegrationTestCase):
 	def test_a_razorpay_method_retires_the_stripe_card_and_becomes_primary(self):
 		from central.billing.api.dashboard import methods
 
-		self.assertEqual([row["needs_replacing"] for row in methods.list_payment_methods(TEAM)], [True])
+		self.assertEqual([row.needs_replacing for row in methods.list_payment_methods(TEAM)], [True])
 		razorpay, enqueue = self._activate_razorpay()
 		[queued] = [
 			c
@@ -80,7 +80,7 @@ class TestStripeInrCardReplacement(IntegrationTestCase):
 		)
 		self.assertEqual(frappe.db.get_value("Payment Method", razorpay, "is_default"), 1)
 		listed = methods.list_payment_methods(TEAM)
-		self.assertEqual([(row["name"], row["needs_replacing"]) for row in listed], [(razorpay, False)])
+		self.assertEqual([(row.name, row.needs_replacing) for row in listed], [(razorpay, False)])
 
 	def _refuse_detach(self):
 		self._activate_razorpay()

@@ -99,20 +99,20 @@ class TestSupportOperator(IntegrationTestCase):
 			impersonate_team_owner(self.team.name, "Testing")
 
 		self.assertFalse(frappe.db.exists("Support Session", {"team": self.team.name}))
-		team = next(team for team in my_teams(view_as=self.team.name) if team["name"] == self.team.name)
-		self.assertEqual((team["role"], team["is_read_only"]), ("Owner", False))
+		team = next(team for team in my_teams(view_as=self.team.name) if team.name == self.team.name)
+		self.assertEqual((team.role, team.is_read_only), ("Owner", False))
 
 	def test_a_session_opens_the_console_read_only(self):
 		self._open_session()
 
 		self.assertEqual(
 			[
-				(team["name"], team["is_read_only"], team["support_servers"])
+				(team.name, team.is_read_only, team.support_servers)
 				for team in my_teams(view_as=self.team.name)
 			],
 			[(self.team.name, True, [])],
 		)
-		self.assertEqual([member["user"] for member in list_team_members(self.team.name)], [self.owner])
+		self.assertEqual([member.user for member in list_team_members(self.team.name)], [self.owner])
 		with self.assertRaises(frappe.PermissionError):
 			list_team_members(self.other_team.name)
 

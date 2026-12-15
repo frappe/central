@@ -46,7 +46,7 @@ class TestAPIKeys(IntegrationTestCase):
 		frappe.set_user("Administrator")
 
 	def create(self, scopes: dict[str, str], team: str | None = None) -> str:
-		return create_api_key(team or self.team, "deploy bot", 30, scopes)["token"]
+		return create_api_key(team or self.team, "deploy bot", 30, scopes).token
 
 	def sign_in(self, token: str, path: str = "/api/method/central.api.servers.registry", **headers):
 		"""Authenticate the way a real request does, through Frappe and then the Central hook."""
@@ -93,7 +93,7 @@ class TestAPIKeys(IntegrationTestCase):
 	def test_a_key_lists_only_its_own_team(self):
 		self.sign_in(self.create({"Servers": "Read"}))
 
-		self.assertEqual([team["name"] for team in my_teams()], [self.team])
+		self.assertEqual([team.name for team in my_teams()], [self.team])
 
 	def test_an_expired_or_disabled_key_is_refused(self):
 		token = self.create({"Servers": "Read"})
@@ -129,10 +129,10 @@ class TestAPIKeys(IntegrationTestCase):
 		api_key, secret = token.split(":")
 		name = frappe.db.get_value("API Key", {"api_key": api_key})
 
-		[key] = [key for key in list_api_keys()["keys"] if key.name == name]
+		[key] = [key for key in list_api_keys().keys if key.name == name]
 
 		self.assertEqual(get_decrypted_password("API Key", name, "api_secret"), secret)
-		self.assertEqual(set(key), set(APIKeyRow.__annotations__))
+		self.assertEqual(set(key.model_dump()), set(APIKeyRow.__annotations__))
 		self.assertIs(key.enabled, True)
 		self.assertEqual(key.key_prefix, api_key[:8])
 		self.assertNotIn("api_key", key)
@@ -144,7 +144,7 @@ class TestAPIKeys(IntegrationTestCase):
 		name = frappe.db.get_value("API Key", {"api_key": token.split(":")[0]})
 
 		frappe.set_user(self.viewer)
-		self.assertNotIn(name, [key.name for key in list_api_keys()["keys"]])
+		self.assertNotIn(name, [key.name for key in list_api_keys().keys])
 		with self.assertRaises(frappe.PermissionError):
 			revoke_api_key(name)
 

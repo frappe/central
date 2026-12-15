@@ -451,7 +451,7 @@ def begin_resize(
 		return {"queued": False, "resized": False}
 	server = _locked_server(doc.server_id)
 	if server and (pending := frappe.get_doc("Virtual Machine", doc.server_id).get_pending_action("resize")):
-		return {"queued": True, "resized": True, **pending.customer_status()}
+		return {"queued": True, "resized": True, **pending.customer_status().model_dump()}
 
 	is_live = _is_live_for_resize(server)
 	_require_resize_target(doc, server, plan, includes, sub_category)
@@ -469,7 +469,7 @@ def begin_resize(
 		return {"queued": False, "resized": True}
 
 	action = _queue_resize(doc, server, target, shape, changed_by)
-	return {"queued": True, "resized": True, **action.customer_status()}
+	return {"queued": True, "resized": True, **action.customer_status().model_dump()}
 
 
 def _locked_server(server_id: str | None):

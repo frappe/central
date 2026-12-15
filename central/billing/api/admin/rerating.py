@@ -5,15 +5,16 @@
 import frappe
 from frappe import _
 
+from central.api.models.billing_admin import ReratingPreview
 from central.billing.authz import require_operator
 from central.billing.revenue import rerating, rollup_updates
 
 
 @frappe.whitelist()
-def preview_rerating(resource_type: str, period_start: str, period_end: str) -> dict:
+def preview_rerating(resource_type: str, period_start: str, period_end: str) -> ReratingPreview:
 	"""What re-issuing this period would change. Changes nothing."""
 	require_operator()
-	return rerating.preview(resource_type, period_start, period_end)
+	return ReratingPreview(**rerating.preview(resource_type, period_start, period_end))
 
 
 @frappe.whitelist(methods=["POST"])

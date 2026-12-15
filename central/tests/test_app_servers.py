@@ -8,6 +8,7 @@ import yaml
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
 from central.integrations.images import get_app_subdomain, get_minimum_shape, is_shape_enough, list_apps
 from central.resource_actions import _get_user_data, _validate_minimum_size
+from central.server_models import AppRequirements
 
 SHAPE = {"cpu_millicores": 1000, "memory_mib": 1024, "disk_mib": 10240}
 APP_IMAGE = {"tags": {"purpose": "one-click", "application": "redis"}, "rootfs_size_mib": 4096}
@@ -22,12 +23,14 @@ APP_INPUTS = [
 EMAIL = {"admin_email": "me@example.com"}
 
 
-def requirements(inputs: list[dict] | None = None, **minimum: int) -> dict:
-	return {
-		"inputs": inputs or [],
-		"minimum_size": {"cpu_millicores": 500, "memory_mib": 512, "disk_mib": 5120, **minimum},
-		"ports": [],
-	}
+def requirements(inputs: list[dict] | None = None, **minimum: int) -> AppRequirements:
+	return AppRequirements.model_validate(
+		{
+			"inputs": inputs or [],
+			"minimum_size": {"cpu_millicores": 500, "memory_mib": 512, "disk_mib": 5120, **minimum},
+			"ports": [],
+		}
+	)
 
 
 def server_input(**values) -> SimpleNamespace:

@@ -19,6 +19,9 @@ EXTRA_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
 IGNORE_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
 
 
+EMPTY_PAGE = {"items": [], "next_offset": None}
+
+
 class IntegrationTestProduct(IntegrationTestCase):
 	"""A product names the app its trial starts with, and only an enabled one takes signups."""
 
@@ -83,7 +86,7 @@ class IntegrationTestProduct(IntegrationTestCase):
 
 		with (
 			patch("central.site_provisioning.signup_offering", return_value="pilot"),
-			patch("central.integrations.images.preview_images") as preview,
+			patch("central.integrations.images.preview_images", return_value=EMPTY_PAGE) as preview,
 		):
 			product.preview_images("par-2")
 
@@ -221,7 +224,7 @@ class TestProductEmailSettings(IntegrationTestCase):
 			{"event_type": "site_ready", "note_format": "HTML", "note": "Plain", "note_html": note_html},
 		)
 
-		html = product.preview_email("site_ready")["html"]
+		html = product.preview_email("site_ready").html
 
 		self.assertNotIn("steal()", html)
 		self.assertEqual(product.email_notes[0].note, "Plain")
@@ -256,7 +259,7 @@ class TestProductEmailSettings(IntegrationTestCase):
 		frappe.set_user(self.operator())
 
 		with (
-			patch("central.integrations.images.preview_images") as preview,
+			patch("central.integrations.images.preview_images", return_value=EMPTY_PAGE) as preview,
 			self.assertRaises(frappe.PermissionError),
 		):
 			product.preview_images("par-2")
@@ -279,10 +282,10 @@ class TestProductEmailSettings(IntegrationTestCase):
 		with patch("frappe.sendmail") as sendmail:
 			mine.send_test_email("site_ready")
 
-		self.assertEqual(ready["subject"], "Your Raven site is ready")
-		self.assertIn("Invite your team.", ready["html"])
-		self.assertIn("https://raven.example.test/start", ready["html"])
-		self.assertEqual(code["subject"], "123456 is your Raven signup code")
+		self.assertEqual(ready.subject, "Your Raven site is ready")
+		self.assertIn("Invite your team.", ready.html)
+		self.assertIn("https://raven.example.test/start", ready.html)
+		self.assertEqual(code.subject, "123456 is your Raven signup code")
 		self.assertEqual(sendmail.call_args.kwargs["recipients"], ["product.operator@example.test"])
 
 
@@ -421,7 +424,7 @@ class TestProductLifecycleEmails(SiteOnAMachine):
 					self.assertIn(upgrade, html)
 					self.assertNotIn(f'href="{self.site().url}', html)
 					self.assertIn(
-						"/dashboard/servers/acme?action=resize", product.preview_email(event_type)["html"]
+						"/dashboard/servers/acme?action=resize", product.preview_email(event_type).html
 					)
 			self.event = engine.get_event_type("trial_converted")
 			html = self.email_for(product)
@@ -435,7 +438,7 @@ class TestProductLifecycleEmails(SiteOnAMachine):
 		address = product.get_preview_context()["context"]["address"]
 		for event_type in ("site_ready", "trial_unopened"):
 			with self.subTest(event_type=event_type):
-				html = product.preview_email(event_type)["html"]
+				html = product.preview_email(event_type).html
 				self.assertIn(f'href="https://{address}/raven"', html)
 
 	def test_a_pilot_message_is_escaped_in_the_email(self):

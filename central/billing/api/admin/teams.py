@@ -7,6 +7,18 @@ rollups, the team table, and the delinquency / payment-failure drill-downs.
 import frappe
 from frappe import _
 
+from central.api.models.billing_admin import (
+	BillingMetrics,
+	CreditAdjustmentResponse,
+	DelinquentTeam,
+	MandateAuthorisationRefund,
+	PaymentFailure,
+	Retention,
+	SetupLockClearedResponse,
+	TeamBilling,
+	TeamRollup,
+	TeamStanding,
+)
 from central.billing.api.admin._shared import (
 	_STANDING_RANK,
 	_active_segments,
@@ -30,7 +42,7 @@ def _with_cluster(subs: list[dict]) -> list[dict]:
 
 
 @frappe.whitelist()
-def get_team_billing(team: str) -> dict:
+def get_team_billing(team: str) -> TeamBilling:
 	"""Team lookup — any team's full billing picture (admin only).
 
 	Amounts here are in the team's OWN billing currency (not INR-normalised) —
@@ -38,49 +50,51 @@ def get_team_billing(team: str) -> dict:
 	"""
 	require_operator()
 	currency = _team_currency(team)
-	return {
-		"team": team,
-		"currency": currency,
-		"tier": frappe.db.get_value("Billing Profile", team, "trust_tier") or "—",
-		"subscriptions": _with_cluster(
+	return TeamBilling(
+		team=team,
+		currency=currency,
+		tier=frappe.db.get_value("Billing Profile", team, "trust_tier") or "—",
+		subscriptions=_with_cluster(
 			frappe.get_all(
 				"Subscription",
 				filters={"team": team},
 				fields=["name", "plan", "server_id", "account_standing"],
 			)
 		),
-		"invoices": frappe.get_all(
+		invoices=frappe.get_all(
 			"Invoice",
 			filters={"team": team},
 			fields=["name", "status", "total", "amount_paid", "currency", "period_end"],
 			order_by="period_start desc",
 		),
-		"payment_attempts": frappe.get_all(
+		payment_attempts=frappe.get_all(
 			"Payment Attempt",
 			filters={"team": team},
 			fields=["name", "status", "amount", "currency", "gateway", "failure_code", "resolved_by"],
 			order_by="creation desc",
 		),
-		"credit_balance": frappe.utils.flt(credits.get_balance(team)["balance"]),
-	}
+		credit_balance=frappe.utils.flt(credits.get_balance(team)["balance"]),
+	)
 
 
 @frappe.whitelist(methods=["POST"])
 def adjust_team_credits(
 	team: str, amount: float, entry_type: str, currency: str | None = None, note: str | None = None
-) -> dict:
+) -> CreditAdjustmentResponse:
 	"""Manual wallet correction for any team — operator only. The one HTTP door to
 	`credits.adjust_credits`; the primitive itself is not whitelisted."""
 	require_operator()
 	try:
-		return credits.adjust_credits(team, amount, entry_type, currency=currency, note=note)
+		return CreditAdjustmentResponse(
+			**credits.adjust_credits(team, amount, entry_type, currency=currency, note=note)
+		)
 	except credits.InsufficientCredits as error:
 		# The ledger raises this without a message, so Desk would show nothing.
 		frappe.throw(str(error), credits.InsufficientCredits, title=_("Not enough credit"))
 
 
 @frappe.whitelist()
-def get_retention() -> dict:
+def get_retention() -> Retention:
 	"""Customer retention snapshot: active vs at-risk vs churned, and a retention
 	rate. A team is churned when its only standing is suspended; at-risk when
 	past_due; retained otherwise."""
@@ -97,20 +111,19 @@ def get_retention() -> dict:
 	active = sum(1 for v in standing.values() if v == "Current")
 	at_risk = sum(1 for v in standing.values() if v == "Past Due")
 	churned = sum(1 for v in standing.values() if v == "Suspended")
-	rows = [{"team": t, "standing": v} for t, v in sorted(standing.items())]
-	return {
-		"total_teams": total,
-		"active": active,
-		"at_risk": at_risk,
-		"churned": churned,
-		"retention_rate": round((total - churned) / total, 3) if total else 0,
-		"active_rate": round(active / total, 3) if total else 0,
-		"teams": rows,
-	}
+	return Retention(
+		total_teams=total,
+		active=active,
+		at_risk=at_risk,
+		churned=churned,
+		retention_rate=round((total - churned) / total, 3) if total else 0,
+		active_rate=round(active / total, 3) if total else 0,
+		teams=[TeamStanding(team=t, standing=v) for t, v in sorted(standing.items())],
+	)
 
 
 @frappe.whitelist()
-def get_metrics() -> dict:
+def get_metrics() -> BillingMetrics:
 	"""Headline reports: team counts, on-time vs delinquent, failures, MRR."""
 	require_operator()
 	subs = _with_cluster(
@@ -131,19 +144,19 @@ def get_metrics() -> dict:
 
 	on_time = sum(1 for st in teams.values() if st == "Current")
 	team_count = len(teams)
-	return {
-		"team_count": team_count,
-		"paying_on_time": on_time,
-		"delinquent": team_count - on_time,  # past_due or suspended
-		"suspended": sum(1 for st in teams.values() if st == "Suspended"),
-		"payment_failures": frappe.db.count("Payment Attempt", {"status": "Failed"}),
-		"mrr": frappe.utils.flt(mrr, 2),
-		"active_subscriptions": len(subs),
-	}
+	return BillingMetrics(
+		team_count=team_count,
+		paying_on_time=on_time,
+		delinquent=team_count - on_time,  # past_due or suspended
+		suspended=sum(1 for st in teams.values() if st == "Suspended"),
+		payment_failures=frappe.db.count("Payment Attempt", {"status": "Failed"}),
+		mrr=frappe.utils.flt(mrr, 2),
+		active_subscriptions=len(subs),
+	)
 
 
 @frappe.whitelist()
-def list_teams() -> list[dict]:
+def list_teams() -> list[TeamRollup]:
 	"""Per-team rollup: standing, tier, MRR, resources, open invoices, credit."""
 	require_operator()
 	teams = {}
@@ -175,15 +188,15 @@ def list_teams() -> list[dict]:
 			_to_inr(credits.get_balance(t["team"])["balance"], currency), 2
 		)
 		t["currency"] = currency
-		rows.append(t)
-	return sorted(rows, key=lambda r: r["mrr"], reverse=True)
+		rows.append(TeamRollup(**t))
+	return sorted(rows, key=lambda r: r.mrr, reverse=True)
 
 
 @frappe.whitelist()
-def get_payment_failures(limit: int = 50) -> list[dict]:
+def get_payment_failures(limit: int = 50) -> list[PaymentFailure]:
 	"""Drill-down: which charges are failing and why."""
 	require_operator()
-	return frappe.get_all(
+	rows = frappe.get_all(
 		"Payment Attempt",
 		filters={"status": "Failed"},
 		fields=[
@@ -200,10 +213,11 @@ def get_payment_failures(limit: int = 50) -> list[dict]:
 		order_by="creation desc",
 		limit=limit,
 	)
+	return [PaymentFailure(**row) for row in rows]
 
 
 @frappe.whitelist()
-def get_delinquent_teams() -> list[dict]:
+def get_delinquent_teams() -> list[DelinquentTeam]:
 	"""Drill-down: who is past_due/suspended + their outstanding invoices."""
 	require_operator()
 	seen, rows = set(), []
@@ -222,38 +236,42 @@ def get_delinquent_teams() -> list[dict]:
 			order_by="due_date asc",
 		)
 		rows.append(
-			{
-				"team": s.team,
-				"standing": s.account_standing,
-				"outstanding": frappe.utils.flt(
+			DelinquentTeam(
+				team=s.team,
+				standing=s.account_standing,
+				outstanding=frappe.utils.flt(
 					sum(frappe.utils.flt(i.total) - frappe.utils.flt(i.amount_paid) for i in overdue), 2
 				),
-				"invoices": overdue,
-			}
+				invoices=overdue,
+			)
 		)
 	return rows
 
 
 @frappe.whitelist(methods=["POST"])
-def clear_setup_lock(team: str) -> dict:
+def clear_setup_lock(team: str) -> SetupLockClearedResponse:
 	"""Let a team that failed too many setups or top-ups try again now (operator only)."""
 	require_operator()
 	from central.billing.payments import setup_lockout
 
 	setup_lockout.clear(team)
-	return {"team": team, "cleared_at": frappe.db.get_value("Billing Profile", team, "setup_lock_cleared_at")}
+	return SetupLockClearedResponse(
+		team=team, cleared_at=frappe.db.get_value("Billing Profile", team, "setup_lock_cleared_at")
+	)
 
 
 @frappe.whitelist(methods=["POST"])
-def refund_mandate_authorisation(payment_method: str) -> dict:
+def refund_mandate_authorisation(payment_method: str) -> MandateAuthorisationRefund:
 	"""Refund a mandate's authorisation payment now, when it is still owed (operator only)."""
 	require_operator()
 	from central.billing.payments import mandate_refunds
 
 	mandate_refunds.refund_owed_authorisation(payment_method)
-	return frappe.db.get_value(
-		"Payment Method",
-		payment_method,
-		["authorisation_refunded_at", "authorisation_refund_error"],
-		as_dict=True,
+	return MandateAuthorisationRefund(
+		**frappe.db.get_value(
+			"Payment Method",
+			payment_method,
+			["authorisation_refunded_at", "authorisation_refund_error"],
+			as_dict=True,
+		)
 	)

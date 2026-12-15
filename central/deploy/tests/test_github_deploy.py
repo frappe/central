@@ -67,7 +67,7 @@ class IntegrationTestGitHubDeploy(IntegrationTestCase):
 			patch("central.api.integrations.github.central_url", return_value=url),
 			patch("central.integrations.github.central_url", return_value=url),
 		):
-			manifest = json.loads(create_app_manifest("Frappe Cloud")["manifest"])
+			manifest = json.loads(create_app_manifest("Frappe Cloud").manifest)
 		self.assertEqual(manifest["default_permissions"]["statuses"], "write")
 		self.assertEqual(manifest["default_permissions"]["deployments"], "write")
 		self.assertIn("push", manifest["default_events"])

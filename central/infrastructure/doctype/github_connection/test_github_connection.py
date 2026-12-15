@@ -127,7 +127,7 @@ class IntegrationTestGitHubConnection(IntegrationTestCase):
 
 		frappe.set_user(self.owner)
 		self.assertEqual(
-			get_connection_attempt(attempt.attempt_id),
+			get_connection_attempt(attempt.attempt_id).model_dump(exclude_unset=True),
 			{"is_expired": True, "return_url": "https://bench.example.test/settings"},
 		)
 
@@ -141,7 +141,7 @@ class IntegrationTestGitHubConnection(IntegrationTestCase):
 			patch("central.api.integrations.github.GitHubApp") as app,
 		):
 			app.return_value.create_installation_token.return_value = minted
-			self.assertEqual(repository_token(PRIVATE["full_name"]), minted)
+			self.assertEqual(repository_token(PRIVATE["full_name"]).model_dump(exclude_unset=True), minted)
 			app.return_value.create_installation_token.assert_called_once_with(
 				"101", PRIVATE["repository_id"]
 			)

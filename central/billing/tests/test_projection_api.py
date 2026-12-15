@@ -57,21 +57,21 @@ class TestGating(ProjectionApiTestBase):
 
 	def test_an_operator_gets_a_projection(self):
 		out = api.project_team(TEAM, period_start="2026-09-01", period_end="2026-09-30")
-		self.assertEqual(out["team"], TEAM)
-		self.assertEqual(out["invoice"]["subtotal"], 9000.0)
+		self.assertEqual(out.team, TEAM)
+		self.assertEqual(out.invoice["subtotal"], 9000.0)
 
 
 class TestDefaults(ProjectionApiTestBase):
 	def test_it_defaults_to_the_month_in_flight(self):
 		out = api.project_team(TEAM, today="2026-09-15")
-		self.assertEqual(out["period_start"], "2026-09-01")
-		self.assertEqual(out["period_end"], "2026-09-30")
-		self.assertEqual(out["as_of"], "2026-09-15")
+		self.assertEqual(out.period_start, "2026-09-01")
+		self.assertEqual(out.period_end, "2026-09-30")
+		self.assertEqual(out.as_of, "2026-09-15")
 
 	def test_an_explicit_period_wins(self):
 		out = api.project_team(TEAM, period_start="2026-11-01", today="2026-09-15")
-		self.assertEqual(out["period_start"], "2026-11-01")
-		self.assertEqual(out["period_end"], "2026-11-30")
+		self.assertEqual(out.period_start, "2026-11-01")
+		self.assertEqual(out.period_end, "2026-11-30")
 
 	def test_projecting_through_the_api_still_writes_nothing(self):
 		before = frappe.db.count("Invoice", {"team": TEAM})

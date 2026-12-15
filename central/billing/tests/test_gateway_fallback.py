@@ -116,22 +116,22 @@ class TestTheOffer(IntegrationTestCase):
 
 		inv = self._invoice_with_attempt()
 		out = invoices.get_fallback_offer(inv)
-		self.assertIsNotNone(out["offer"])
-		self.assertEqual(out["offer"]["adapter_key"], "Razorpay")
-		self.assertEqual(out["amount"], 5000.0)
+		self.assertIsNotNone(out.offer)
+		self.assertEqual(out.offer.adapter_key, "Razorpay")
+		self.assertEqual(out.amount, 5000.0)
 
 	def test_a_timeout_offers_nothing(self):
 		from central.billing.api.dashboard import invoices
 
 		inv = self._invoice_with_attempt(failure_code="gateway_timeout")
-		self.assertIsNone(invoices.get_fallback_offer(inv)["offer"])
+		self.assertIsNone(invoices.get_fallback_offer(inv).offer)
 
 	def test_nothing_is_offered_when_the_switch_is_off(self):
 		from central.billing.api.dashboard import invoices
 
 		frappe.db.set_single_value("Billing Settings", "enable_gateway_fallback", 0)
 		inv = self._invoice_with_attempt()
-		self.assertIsNone(invoices.get_fallback_offer(inv)["offer"])
+		self.assertIsNone(invoices.get_fallback_offer(inv).offer)
 
 
 class TestMandateFailuresAreNotCardDeclines(IntegrationTestCase):
@@ -482,7 +482,7 @@ class TestWhereAMethodSaysItCameFrom(IntegrationTestCase):
 		# make one — the fixture keys are dummies and CI has no real ones.
 		with stub_adapter():
 			out = methods.setup_payment_method_order(TEAM, instrument="Card", after_decline=after_decline)
-		return frappe.get_doc("Payment Method", out["payment_method"])
+		return frappe.get_doc("Payment Method", out.payment_method)
 
 	def test_a_real_decline_is_recorded_as_one(self):
 		self._failed_attempt("card_declined")

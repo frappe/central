@@ -665,7 +665,7 @@ class TestSaveUserPreferences(EngineTestBase):
 			NotificationDigestSetting,
 		)
 
-		self.assertEqual(get_user_preferences(TEAM)["digest_hour"], NotificationDigestSetting.default_hour())
+		self.assertEqual(get_user_preferences(TEAM).digest_hour, NotificationDigestSetting.default_hour())
 
 	def test_get_returns_catalog_and_event_overrides(self):
 		from central.notification.api import get_user_preferences, save_user_preferences
@@ -684,7 +684,7 @@ class TestSaveUserPreferences(EngineTestBase):
 			digest_hour=9,
 		)
 
-		out = get_user_preferences(TEAM)
+		out = get_user_preferences(TEAM).model_dump()
 		billing = next(pref for pref in out["preferences"] if pref["category"] == "Billing")
 		self.assertEqual(billing["frequency"], "Weekly")
 		self.assertEqual(out["digest_hour"], 9)
@@ -950,9 +950,9 @@ class TestSaveUserPreferences(EngineTestBase):
 			team=TEAM,
 			preferences=[{"category": "Billing", "email_enabled": 1, "in_app_enabled": 0}],
 		)
-		self.assertTrue(out["saved"])
-		self.assertEqual(len(out["preferences"]), 1)
-		self.assertEqual(out["preferences"][0]["category"], "Billing")
+		self.assertTrue(out.saved)
+		self.assertEqual(len(out.preferences), 1)
+		self.assertEqual(out.preferences[0].category, "Billing")
 
 	def test_rejects_an_unsupported_category(self):
 		from central.notification.api import save_user_preferences
@@ -1057,7 +1057,7 @@ class TestReportPilotEvent(EngineTestBase):
 				reference_name="my-site",
 				context={"error_code": "DISK_FULL"},
 			)
-		self.assertTrue(out["created"])
+		self.assertTrue(out.created)
 
 		rows = frappe.get_all(
 			"Team Notification",
@@ -1135,7 +1135,7 @@ class TestReportPilotEvent(EngineTestBase):
 				message="my-bench: cpu_usage_limit at 95.0%",
 				context={"bench": "my-bench", "breached_limits": []},
 			)
-		self.assertTrue(out["created"])
+		self.assertTrue(out.created)
 
 		row = frappe.get_all(
 			"Team Notification",
@@ -1174,7 +1174,7 @@ class TestReportPilotEvent(EngineTestBase):
 						message="The certificate for a.example.com, b.example.com expired and has not renewed.",
 						context={"bench": "my-bench", "domains": ["a.example.com", "b.example.com"]},
 					)
-				self.assertTrue(out["created"])
+				self.assertTrue(out.created)
 				row = frappe.get_all(
 					"Team Notification", {"team": TEAM, "event_type": event_type}, ["title", "action_route"]
 				)[0]

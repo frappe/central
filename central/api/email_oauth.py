@@ -9,6 +9,7 @@ import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
 
+from central.api.models.integrations import EmailSignInStart, OAuthToken
 from central.api.pilot import pilot_credential_auth
 from central.iam import can
 from central.integrations.email_oauth.email_oauth import (
@@ -30,11 +31,13 @@ LOGIN_PATH = "/dashboard/login"
 @pilot_credential_auth
 def start(
 	provider: str, state: str, code_challenge: str, return_url: str, login_hint: str | None = None
-) -> dict:
+) -> EmailSignInStart:
 	"""Called by a site through its Pilot: remember where to send the browser back, return the provider's sign-in link."""
 	credential = frappe.local.pilot_credential
-	return start_sign_in(
-		provider, state, code_challenge, return_url, credential.team, credential.server, login_hint
+	return EmailSignInStart(
+		**start_sign_in(
+			provider, state, code_challenge, return_url, credential.team, credential.server, login_hint
+		)
 	)
 
 
@@ -114,16 +117,18 @@ def relay_token(
 	code_verifier: str | None = None,
 	refresh_token: str | None = None,
 	scope: str | None = None,
-) -> dict:
+) -> OAuthToken:
 	"""Called by a site through its Pilot: swap a code or refresh token at the provider using Frappe Cloud's app secret."""
 	if grant_type == "authorization_code":  # initial exchange of the authorization code for a token
 		credential = frappe.local.pilot_credential
 		claim_code(code, credential.team, credential.server)
-	return exchange_token(
-		provider,
-		grant_type,
-		code=code,
-		code_verifier=code_verifier,
-		refresh_token=refresh_token,
-		scope=scope,
+	return OAuthToken(
+		**exchange_token(
+			provider,
+			grant_type,
+			code=code,
+			code_verifier=code_verifier,
+			refresh_token=refresh_token,
+			scope=scope,
+		)
 	)

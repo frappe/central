@@ -76,7 +76,7 @@ class TestAffiliatePerformance(IntegrationTestCase):
 		performance = self.performance()
 
 		self.assertEqual(
-			performance["totals"],
+			performance.totals.model_dump(exclude_unset=True),
 			{
 				"signups": 3,
 				"paying": 1,
@@ -87,20 +87,20 @@ class TestAffiliatePerformance(IntegrationTestCase):
 			},
 		)
 		self.assertEqual(
-			performance["funnel"],
+			performance.funnel.model_dump(exclude_unset=True),
 			{"signed_up": 3, "started_site": 2, "added_card": 2, "paying": 1},
 		)
-		self.assertEqual(sum(week["signups"] for week in performance["weekly"]), 3)
+		self.assertEqual(sum(week.signups for week in performance.weekly), 3)
 		# Products group by ID, so two products with one title stay apart.
 		self.assertEqual(
-			performance["by_product"],
+			[row.model_dump(exclude_unset=True) for row in performance.by_product],
 			[
 				{"product": None, "signups": 2, "paying": 0},
 				{"product": "test-crm", "signups": 1, "paying": 1},
 			],
 		)
 		self.assertEqual(
-			performance["campaigns"][0],
+			performance.campaigns[0].model_dump(exclude_unset=True),
 			{
 				"campaign": "demo",
 				"source": "YouTube",
@@ -112,15 +112,15 @@ class TestAffiliatePerformance(IntegrationTestCase):
 		)
 
 	def test_campaigns_link_only_to_web_pages(self):
-		post_urls = {row["post_url"] for row in self.performance()["campaigns"]}
+		post_urls = {row.post_url for row in self.performance().campaigns}
 
 		self.assertEqual(post_urls, {"https://www.youtube.com/watch?v=1", None})
 
 	def test_frappe_cloud_filter_counts_teams_without_a_product(self):
-		self.assertEqual(self.performance(product="frappe-cloud")["totals"]["signups"], 2)
+		self.assertEqual(self.performance(product="frappe-cloud").totals.signups, 2)
 
 	def test_all_time_includes_older_teams_but_never_another_affiliates(self):
-		self.assertEqual(self.performance("all")["totals"]["signups"], 4)
+		self.assertEqual(self.performance("all").totals.signups, 4)
 
 	def test_only_an_affiliate_sees_performance(self):
 		frappe.set_user(ensure_user("stranger@example.com"))

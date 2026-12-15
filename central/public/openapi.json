@@ -1,85 +1,155 @@
 {
  "components": {
   "schemas": {
+   "ActionError": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "remediation": {
+      "title": "Remediation",
+      "type": "string"
+     },
+     "retriable": {
+      "title": "Retriable",
+      "type": "boolean"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "title",
+     "message",
+     "remediation",
+     "retriable"
+    ],
+    "title": "ActionError",
+    "type": "object"
+   },
    "ActionStatus": {
+    "additionalProperties": false,
     "properties": {
      "action": {
+      "title": "Action",
       "type": "string"
      },
      "error": {
-      "type": [
-       "object",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
      },
      "resource_id": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resource Id"
      },
      "status": {
+      "title": "Status",
       "type": "string"
      },
      "title": {
+      "title": "Title",
       "type": "string"
      }
     },
     "required": [
      "action",
-     "error",
-     "resource_id",
      "status",
-     "title"
+     "resource_id",
+     "title",
+     "error"
     ],
+    "title": "ActionStatus",
     "type": "object"
    },
    "ActivityActor": {
+    "additionalProperties": false,
     "properties": {
      "image": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image"
      },
      "kind": {
+      "title": "Kind",
       "type": "string"
      },
      "label": {
+      "title": "Label",
       "type": "string"
      }
     },
     "required": [
-     "image",
+     "label",
      "kind",
-     "label"
+     "image"
     ],
+    "title": "ActivityActor",
     "type": "object"
    },
    "ActivityEvent": {
+    "additionalProperties": false,
     "properties": {
      "actor": {
       "$ref": "#/components/schemas/ActivityActor"
      },
      "category": {
+      "title": "Category",
       "type": "string"
      },
      "details": {
       "items": {
+       "additionalProperties": true,
        "type": "object"
       },
+      "title": "Details",
       "type": "array"
      },
      "error": {
-      "type": [
-       "object",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
      },
      "event": {
+      "title": "Event",
       "type": "string"
      },
      "id": {
+      "title": "Id",
       "type": "string"
      },
      "initiator": {
@@ -93,141 +163,194 @@
       ]
      },
      "occurred_at": {
+      "title": "Occurred At",
       "type": "string"
      },
      "resource": {
       "$ref": "#/components/schemas/ActivityResource"
      },
      "sentence": {
+      "title": "Sentence",
       "type": "string"
      },
      "status": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
      }
     },
     "required": [
-     "actor",
-     "category",
-     "details",
-     "error",
-     "event",
      "id",
-     "initiator",
+     "event",
+     "category",
      "occurred_at",
-     "resource",
+     "actor",
      "sentence",
-     "status"
+     "initiator",
+     "resource",
+     "status",
+     "details",
+     "error"
     ],
+    "title": "ActivityEvent",
     "type": "object"
    },
    "ActivityFeed": {
+    "additionalProperties": false,
     "description": "Newest first. Pass `next_cursor` as `cursor` for the next page while it is set.",
     "properties": {
      "events": {
       "items": {
        "$ref": "#/components/schemas/ActivityEvent"
       },
+      "title": "Events",
       "type": "array"
      },
      "next_cursor": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Cursor"
      }
     },
     "required": [
      "events",
      "next_cursor"
     ],
+    "title": "ActivityFeed",
     "type": "object"
    },
    "ActivityResource": {
+    "additionalProperties": false,
     "properties": {
      "label": {
+      "title": "Label",
       "type": "string"
      },
      "name": {
+      "title": "Name",
       "type": "string"
      },
      "type": {
+      "title": "Type",
       "type": "string"
      }
     },
     "required": [
-     "label",
+     "type",
      "name",
-     "type"
+     "label"
     ],
+    "title": "ActivityResource",
     "type": "object"
    },
    "AppInput": {
     "description": "One entry of `inputs` in an app's template.yaml, as Cargo sends it.",
     "properties": {
      "description": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Description"
      },
      "label": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Label"
      },
      "max_length": {
+      "default": 255,
+      "title": "Max Length",
       "type": "integer"
      },
      "name": {
+      "title": "Name",
       "type": "string"
      },
      "pattern": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Pattern"
      },
      "required": {
+      "default": false,
+      "title": "Required",
       "type": "boolean"
      },
      "type": {
+      "default": "string",
       "enum": [
        "string",
        "email",
        "domain",
        "password"
       ],
+      "title": "Type",
       "type": "string"
      }
     },
     "required": [
-     "description",
-     "label",
-     "max_length",
-     "name",
-     "pattern",
-     "required",
-     "type"
+     "name"
     ],
+    "title": "AppInput",
     "type": "object"
    },
    "AppMinimumSize": {
     "properties": {
      "cpu_millicores": {
+      "default": 0,
+      "title": "Cpu Millicores",
       "type": "integer"
      },
      "disk_mib": {
+      "default": 0,
+      "title": "Disk Mib",
       "type": "integer"
      },
      "memory_mib": {
+      "default": 0,
+      "title": "Memory Mib",
       "type": "integer"
      }
     },
-    "required": [
-     "cpu_millicores",
-     "disk_mib",
-     "memory_mib"
-    ],
+    "title": "AppMinimumSize",
     "type": "object"
    },
    "AppPort": {
     "properties": {
      "port": {
+      "title": "Port",
       "type": "integer"
      },
      "protocol": {
@@ -235,6 +358,7 @@
        "tcp",
        "udp"
       ],
+      "title": "Protocol",
       "type": "string"
      }
     },
@@ -242,21 +366,29 @@
      "port",
      "protocol"
     ],
+    "title": "AppPort",
     "type": "object"
    },
    "AppRequirements": {
     "description": "What Cargo's `get_one_click_image_requirements` returns for an app.",
     "properties": {
      "documentation": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Documentation"
      },
      "inputs": {
       "items": {
        "$ref": "#/components/schemas/AppInput"
       },
+      "title": "Inputs",
       "type": "array"
      },
      "minimum_size": {
@@ -266,34 +398,141 @@
       "items": {
        "$ref": "#/components/schemas/AppPort"
       },
+      "title": "Ports",
       "type": "array"
      }
     },
     "required": [
-     "documentation",
      "inputs",
      "minimum_size",
      "ports"
     ],
+    "title": "AppRequirements",
     "type": "object"
    },
-   "AutomaticSnapshots": {
+   "AtlasImage": {
+    "description": "A system image as Atlas reports it. A key Atlas adds later is dropped.",
     "properties": {
-     "automatic": {
-      "type": "boolean"
+     "architecture": {
+      "title": "Architecture",
+      "type": "string"
      },
-     "region_automatic": {
-      "type": "boolean"
+     "created_at": {
+      "title": "Created At",
+      "type": "integer"
      },
-     "resource_id": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "rootfs_size_mib": {
+      "title": "Rootfs Size Mib",
+      "type": "integer"
+     },
+     "tags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Tags",
+      "type": "object"
+     },
+     "title": {
+      "title": "Title",
       "type": "string"
      }
     },
     "required": [
-     "automatic",
-     "region_automatic",
-     "resource_id"
+     "id",
+     "title",
+     "architecture",
+     "rootfs_size_mib",
+     "created_at",
+     "tags"
     ],
+    "title": "AtlasImage",
+    "type": "object"
+   },
+   "AutomaticSnapshots": {
+    "additionalProperties": false,
+    "properties": {
+     "automatic": {
+      "title": "Automatic",
+      "type": "boolean"
+     },
+     "region_automatic": {
+      "title": "Region Automatic",
+      "type": "boolean"
+     },
+     "resource_id": {
+      "title": "Resource Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "resource_id",
+     "automatic",
+     "region_automatic"
+    ],
+    "title": "AutomaticSnapshots",
+    "type": "object"
+   },
+   "CatalogPlan": {
+    "additionalProperties": false,
+    "properties": {
+     "billing_cycle": {
+      "title": "Billing Cycle",
+      "type": "string"
+     },
+     "cluster": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cluster"
+     },
+     "currency": {
+      "title": "Currency",
+      "type": "string"
+     },
+     "includes": {
+      "items": {
+       "$ref": "#/components/schemas/PlanInclude"
+      },
+      "title": "Includes",
+      "type": "array"
+     },
+     "plan": {
+      "title": "Plan",
+      "type": "string"
+     },
+     "rate": {
+      "title": "Rate",
+      "type": "number"
+     },
+     "sub_category": {
+      "title": "Sub Category",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "plan",
+     "title",
+     "sub_category",
+     "billing_cycle",
+     "currency",
+     "cluster",
+     "rate",
+     "includes"
+    ],
+    "title": "CatalogPlan",
     "type": "object"
    },
    "CreateServerRequest": {
@@ -399,6 +638,68 @@
     ],
     "type": "object"
    },
+   "Creation": {
+    "additionalProperties": false,
+    "description": "A server creation the region has not accepted yet.",
+    "properties": {
+     "action": {
+      "title": "Action",
+      "type": "string"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "requested_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Requested By"
+     },
+     "resource_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resource Id"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "action",
+     "status",
+     "resource_id",
+     "title",
+     "error",
+     "requested_by"
+    ],
+    "title": "Creation",
+    "type": "object"
+   },
    "DeleteFirewallRulesetRequest": {
     "properties": {
      "name": {
@@ -435,18 +736,21 @@
     "type": "object"
    },
    "DeleteSnapshotsResponse": {
+    "additionalProperties": false,
     "description": "`failed` maps each snapshot that was not deleted to the reason.",
     "properties": {
      "deleted": {
       "items": {
        "type": "string"
       },
+      "title": "Deleted",
       "type": "array"
      },
      "failed": {
       "additionalProperties": {
        "type": "string"
       },
+      "title": "Failed",
       "type": "object"
      }
     },
@@ -454,6 +758,7 @@
      "deleted",
      "failed"
     ],
+    "title": "DeleteSnapshotsResponse",
     "type": "object"
    },
    "DeleteTeamSshKeyRequest": {
@@ -471,89 +776,189 @@
     ],
     "type": "object"
    },
+   "FirewallRuleEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "cidrs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Cidrs",
+      "type": "array"
+     },
+     "ports": {
+      "title": "Ports",
+      "type": "string"
+     },
+     "protocol": {
+      "title": "Protocol",
+      "type": "string"
+     }
+    },
+    "required": [
+     "protocol",
+     "ports",
+     "cidrs"
+    ],
+    "title": "FirewallRuleEntry",
+    "type": "object"
+   },
+   "FirewallRules": {
+    "additionalProperties": false,
+    "description": "Stored allow rules. A ruleset saved without one direction keeps it as None.",
+    "properties": {
+     "inbound": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FirewallRuleEntry"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Inbound"
+     },
+     "outbound": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FirewallRuleEntry"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outbound"
+     }
+    },
+    "required": [
+     "inbound",
+     "outbound"
+    ],
+    "title": "FirewallRules",
+    "type": "object"
+   },
    "FirewallRulesetSummary": {
+    "additionalProperties": false,
     "properties": {
      "last_sync_error": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Sync Error"
      },
      "name": {
+      "title": "Name",
       "type": "string"
      },
      "rules": {
-      "type": "object"
+      "$ref": "#/components/schemas/FirewallRules"
      },
      "server_count": {
+      "title": "Server Count",
       "type": "integer"
      },
      "title": {
+      "title": "Title",
       "type": "string"
      }
     },
     "required": [
-     "last_sync_error",
      "name",
+     "title",
      "rules",
-     "server_count",
-     "title"
+     "last_sync_error",
+     "server_count"
     ],
+    "title": "FirewallRulesetSummary",
     "type": "object"
    },
    "ImageOffering": {
+    "additionalProperties": false,
     "properties": {
      "available_in": {
+      "title": "Available In",
       "type": "string"
      },
      "description": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
      },
      "logo": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Logo"
      },
      "name": {
+      "title": "Name",
       "type": "string"
      },
      "title": {
+      "title": "Title",
       "type": "string"
      }
     },
     "required": [
-     "available_in",
-     "description",
-     "logo",
      "name",
-     "title"
+     "title",
+     "logo",
+     "description",
+     "available_in"
     ],
+    "title": "ImageOffering",
     "type": "object"
    },
    "ImagePage": {
+    "additionalProperties": false,
     "description": "One page of a region's images. Ask again with `next_offset` while it is set.",
     "properties": {
      "items": {
       "items": {
-       "type": "object"
+       "$ref": "#/components/schemas/AtlasImage"
       },
+      "title": "Items",
       "type": "array"
      },
      "next_offset": {
-      "type": [
-       "integer",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Offset"
      }
     },
     "required": [
      "items",
      "next_offset"
     ],
+    "title": "ImagePage",
     "type": "object"
    },
    "KeepSnapshotRequest": {
@@ -573,438 +978,949 @@
     },
     "type": "object"
    },
+   "LargestVm": {
+    "additionalProperties": false,
+    "properties": {
+     "disk_gigabytes": {
+      "title": "Disk Gigabytes",
+      "type": "number"
+     },
+     "memory_megabytes": {
+      "title": "Memory Megabytes",
+      "type": "integer"
+     },
+     "vcpus": {
+      "title": "Vcpus",
+      "type": "number"
+     }
+    },
+    "required": [
+     "vcpus",
+     "memory_megabytes",
+     "disk_gigabytes"
+    ],
+    "title": "LargestVm",
+    "type": "object"
+   },
+   "MetricPoint": {
+    "additionalProperties": false,
+    "description": "Rates are None across a down sample or a reboot.",
+    "properties": {
+     "cpu_percent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cpu Percent"
+     },
+     "disk_read_bytes_per_second": {
+      "title": "Disk Read Bytes Per Second",
+      "type": "number"
+     },
+     "disk_total_bytes": {
+      "title": "Disk Total Bytes",
+      "type": "integer"
+     },
+     "disk_used_bytes": {
+      "title": "Disk Used Bytes",
+      "type": "integer"
+     },
+     "disk_write_bytes_per_second": {
+      "title": "Disk Write Bytes Per Second",
+      "type": "number"
+     },
+     "is_up": {
+      "title": "Is Up",
+      "type": "boolean"
+     },
+     "memory_bytes": {
+      "title": "Memory Bytes",
+      "type": "integer"
+     },
+     "received_bytes_per_second": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Received Bytes Per Second"
+     },
+     "sent_bytes_per_second": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sent Bytes Per Second"
+     },
+     "time": {
+      "title": "Time",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "time",
+     "is_up",
+     "cpu_percent",
+     "memory_bytes",
+     "disk_used_bytes",
+     "disk_total_bytes",
+     "disk_read_bytes_per_second",
+     "disk_write_bytes_per_second",
+     "received_bytes_per_second",
+     "sent_bytes_per_second"
+    ],
+    "title": "MetricPoint",
+    "type": "object"
+   },
    "OperatorLinks": {
+    "additionalProperties": false,
     "description": "Desk and Atlas form links, shown to operators only.",
     "properties": {
      "atlas_url": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Atlas Url"
      },
      "desk_url": {
+      "title": "Desk Url",
       "type": "string"
      }
     },
     "required": [
-     "atlas_url",
-     "desk_url"
+     "desk_url",
+     "atlas_url"
     ],
+    "title": "OperatorLinks",
+    "type": "object"
+   },
+   "PlanCapacity": {
+    "additionalProperties": false,
+    "properties": {
+     "available": {
+      "title": "Available",
+      "type": "boolean"
+     },
+     "gated": {
+      "title": "Gated",
+      "type": "boolean"
+     },
+     "largest_vm": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LargestVm"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "unmeasured": {
+      "title": "Unmeasured",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "gated",
+     "available",
+     "unmeasured",
+     "largest_vm"
+    ],
+    "title": "PlanCapacity",
     "type": "object"
    },
    "PlanCatalog": {
-    "description": "The plans a new server can take, grouped by plan family, with the image they apply to.",
+    "additionalProperties": false,
+    "description": "The plans a new server can take, grouped by sub-category, with the team's spend headroom and\nthe image they apply to. `rate_card` is keyed by resource type.",
     "properties": {
+     "available": {
+      "title": "Available",
+      "type": "number"
+     },
+     "capacity": {
+      "$ref": "#/components/schemas/PlanCapacity"
+     },
+     "cluster": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cluster"
+     },
      "currency": {
+      "title": "Currency",
       "type": "string"
      },
+     "current_spend": {
+      "title": "Current Spend",
+      "type": "number"
+     },
      "image_id": {
+      "title": "Image Id",
       "type": "string"
+     },
+     "included_transfer_gb": {
+      "title": "Included Transfer Gb",
+      "type": "integer"
+     },
+     "max_spend": {
+      "title": "Max Spend",
+      "type": "number"
      },
      "plans": {
       "additionalProperties": {
        "items": {
-        "type": "object"
+        "$ref": "#/components/schemas/CatalogPlan"
        },
        "type": "array"
       },
+      "title": "Plans",
       "type": "object"
      },
      "profiles": {
       "items": {
-       "type": "object"
+       "$ref": "#/components/schemas/PlanProfile"
       },
+      "title": "Profiles",
       "type": "array"
      },
      "rate_card": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/RateCardEntry"
+      },
+      "title": "Rate Card",
       "type": "object"
+     },
+     "spend_limit_enforced": {
+      "title": "Spend Limit Enforced",
+      "type": "boolean"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     },
+     "tier": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tier"
      }
     },
     "required": [
+     "team",
+     "cluster",
      "currency",
-     "image_id",
+     "tier",
+     "max_spend",
+     "current_spend",
+     "available",
+     "spend_limit_enforced",
+     "included_transfer_gb",
+     "capacity",
      "plans",
+     "rate_card",
      "profiles",
-     "rate_card"
+     "image_id"
     ],
+    "title": "PlanCatalog",
+    "type": "object"
+   },
+   "PlanInclude": {
+    "additionalProperties": false,
+    "properties": {
+     "quantity": {
+      "title": "Quantity",
+      "type": "number"
+     },
+     "resource_type": {
+      "title": "Resource Type",
+      "type": "string"
+     },
+     "unit": {
+      "title": "Unit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "resource_type",
+     "quantity",
+     "unit"
+    ],
+    "title": "PlanInclude",
+    "type": "object"
+   },
+   "PlanProfile": {
+    "additionalProperties": false,
+    "description": "The bounds of a design-your-own server for one plan sub-category.",
+    "properties": {
+     "disk_max": {
+      "title": "Disk Max",
+      "type": "integer"
+     },
+     "disk_min": {
+      "title": "Disk Min",
+      "type": "integer"
+     },
+     "disk_steps": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Disk Steps",
+      "type": "array"
+     },
+     "ram_ratio": {
+      "title": "Ram Ratio",
+      "type": "integer"
+     },
+     "sub_category": {
+      "title": "Sub Category",
+      "type": "string"
+     },
+     "vcpu_steps": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Vcpu Steps",
+      "type": "array"
+     }
+    },
+    "required": [
+     "sub_category",
+     "ram_ratio",
+     "vcpu_steps",
+     "disk_steps",
+     "disk_min",
+     "disk_max"
+    ],
+    "title": "PlanProfile",
+    "type": "object"
+   },
+   "RateCardEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "rate": {
+      "title": "Rate",
+      "type": "number"
+     },
+     "unit": {
+      "title": "Unit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "rate",
+     "unit"
+    ],
+    "title": "RateCardEntry",
     "type": "object"
    },
    "ReadyApp": {
     "description": "A ready-to-run application the region's Cargo has built an image of.",
     "properties": {
      "application": {
+      "title": "Application",
       "type": "string"
      },
      "documentation": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Documentation"
      },
      "information": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Information"
      },
      "logo": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Logo"
      },
      "os_version": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Os Version"
      },
      "snapshot_id": {
+      "title": "Snapshot Id",
       "type": "string"
      },
      "title": {
+      "title": "Title",
       "type": "string"
      }
     },
     "required": [
      "application",
-     "documentation",
+     "title",
+     "os_version",
      "information",
      "logo",
-     "os_version",
-     "snapshot_id",
-     "title"
+     "documentation",
+     "snapshot_id"
     ],
+    "title": "ReadyApp",
     "type": "object"
    },
    "Region": {
+    "additionalProperties": false,
     "properties": {
      "country_code": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country Code"
      },
      "display_name": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display Name"
      },
      "latitude": {
+      "title": "Latitude",
       "type": "number"
      },
      "longitude": {
+      "title": "Longitude",
       "type": "number"
      },
      "provider": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider"
      },
      "reachable": {
+      "title": "Reachable",
       "type": "boolean"
      },
      "region": {
+      "title": "Region",
       "type": "string"
      },
      "status": {
+      "title": "Status",
       "type": "string"
      }
     },
     "required": [
-     "country_code",
-     "display_name",
-     "latitude",
-     "longitude",
-     "provider",
-     "reachable",
      "region",
-     "status"
+     "status",
+     "reachable",
+     "display_name",
+     "provider",
+     "country_code",
+     "latitude",
+     "longitude"
     ],
+    "title": "Region",
     "type": "object"
    },
    "RegionDetails": {
+    "additionalProperties": false,
     "properties": {
      "country_code": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country Code"
      },
      "display_name": {
+      "title": "Display Name",
       "type": "string"
      },
      "has_wireguard_gateway": {
+      "title": "Has Wireguard Gateway",
       "type": "boolean"
      },
      "provider": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider"
      }
     },
     "required": [
-     "country_code",
      "display_name",
-     "has_wireguard_gateway",
-     "provider"
+     "provider",
+     "country_code",
+     "has_wireguard_gateway"
     ],
+    "title": "RegionDetails",
     "type": "object"
    },
    "Registry": {
+    "additionalProperties": false,
     "description": "A team's servers, self-serve sites and unfinished creations.",
     "properties": {
      "creations": {
       "items": {
-       "type": "object"
+       "$ref": "#/components/schemas/Creation"
       },
+      "title": "Creations",
       "type": "array"
      },
      "servers": {
       "items": {
        "$ref": "#/components/schemas/RegistryServer"
       },
+      "title": "Servers",
       "type": "array"
      },
      "sites": {
       "items": {
        "$ref": "#/components/schemas/RegistrySite"
       },
+      "title": "Sites",
       "type": "array"
      },
      "team": {
+      "title": "Team",
       "type": "string"
      }
     },
     "required": [
-     "creations",
+     "team",
      "servers",
      "sites",
-     "team"
+     "creations"
     ],
+    "title": "Registry",
     "type": "object"
    },
    "RegistryServer": {
+    "additionalProperties": false,
     "properties": {
      "atlas_vm_id": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Atlas Vm Id"
      },
      "capabilities": {
       "items": {
        "type": "string"
       },
+      "title": "Capabilities",
       "type": "array"
      },
      "created_by": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created By"
      },
      "created_by_email": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created By Email"
      },
      "created_by_name": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created By Name"
      },
      "creation": {
+      "format": "date-time",
+      "title": "Creation",
       "type": "string"
      },
      "disk_gigabytes": {
+      "title": "Disk Gigabytes",
       "type": "number"
      },
      "frappe_version": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Frappe Version"
      },
      "gateway_url": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gateway Url"
      },
      "has_wireguard_access": {
+      "title": "Has Wireguard Access",
       "type": "boolean"
      },
      "image_description": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Description"
      },
      "image_offering": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Offering"
      },
      "image_title": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Title"
      },
      "ipv6_address": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ipv6 Address"
      },
      "is_access_locked": {
+      "title": "Is Access Locked",
       "type": "boolean"
      },
      "is_idle_sleep_available": {
+      "title": "Is Idle Sleep Available",
       "type": "boolean"
      },
      "memory_megabytes": {
+      "title": "Memory Megabytes",
       "type": "integer"
      },
      "name": {
+      "title": "Name",
       "type": "string"
      },
      "pending_action": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pending Action"
      },
      "pilot_audience": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pilot Audience"
      },
      "plan": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan"
      },
      "plan_title": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan Title"
      },
      "public_ipv4": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Public Ipv4"
      },
      "public_ipv6": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Public Ipv6"
      },
      "region": {
+      "title": "Region",
       "type": "string"
      },
      "resource_id": {
+      "title": "Resource Id",
       "type": "string"
      },
      "sleep_state": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sleep State"
      },
      "state_observed_at": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State Observed At"
      },
      "status": {
+      "title": "Status",
       "type": "string"
      },
      "title": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
      },
      "vcpus": {
+      "title": "Vcpus",
       "type": "number"
      }
     },
     "required": [
-     "atlas_vm_id",
-     "capabilities",
-     "created_by",
-     "created_by_email",
-     "created_by_name",
-     "creation",
-     "disk_gigabytes",
-     "frappe_version",
-     "gateway_url",
-     "has_wireguard_access",
-     "image_description",
-     "image_offering",
-     "image_title",
-     "ipv6_address",
-     "is_access_locked",
-     "is_idle_sleep_available",
-     "memory_megabytes",
      "name",
-     "pending_action",
-     "pilot_audience",
+     "resource_id",
+     "atlas_vm_id",
+     "title",
+     "region",
+     "status",
      "plan",
      "plan_title",
+     "frappe_version",
+     "vcpus",
+     "memory_megabytes",
+     "disk_gigabytes",
+     "ipv6_address",
      "public_ipv4",
      "public_ipv6",
-     "region",
-     "resource_id",
-     "sleep_state",
+     "image_offering",
+     "image_title",
+     "image_description",
+     "gateway_url",
      "state_observed_at",
-     "status",
-     "title",
-     "vcpus"
+     "has_wireguard_access",
+     "pending_action",
+     "pilot_audience",
+     "capabilities",
+     "is_access_locked",
+     "is_idle_sleep_available",
+     "sleep_state",
+     "creation",
+     "created_by",
+     "created_by_name",
+     "created_by_email"
     ],
+    "title": "RegistryServer",
     "type": "object"
    },
    "RegistrySite": {
+    "additionalProperties": false,
     "properties": {
      "name": {
+      "title": "Name",
       "type": "string"
      },
      "pending_action": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pending Action"
      },
      "region": {
+      "title": "Region",
       "type": "string"
      },
      "server": {
+      "title": "Server",
       "type": "string"
      },
      "status": {
+      "title": "Status",
       "type": "string"
      },
      "subdomain": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subdomain"
      },
      "url": {
+      "title": "Url",
       "type": "string"
      }
     },
     "required": [
      "name",
-     "pending_action",
-     "region",
-     "server",
-     "status",
      "subdomain",
-     "url"
+     "server",
+     "url",
+     "status",
+     "region",
+     "pending_action"
     ],
+    "title": "RegistrySite",
     "type": "object"
    },
    "RenameServerRequest": {
@@ -1028,14 +1944,17 @@
     "type": "object"
    },
    "RenameServerResponse": {
+    "additionalProperties": false,
     "properties": {
      "title": {
+      "title": "Title",
       "type": "string"
      }
     },
     "required": [
      "title"
     ],
+    "title": "RenameServerResponse",
     "type": "object"
    },
    "ResizeServerRequest": {
@@ -1080,46 +1999,94 @@
     "type": "object"
    },
    "ResizeServerResponse": {
+    "additionalProperties": false,
     "description": "`queued` is false when nothing had to change. The action fields come with a queued resize.",
     "properties": {
      "action": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Action"
      },
      "error": {
-      "type": [
-       "object",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ActionError"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
      },
      "queued": {
+      "title": "Queued",
       "type": "boolean"
      },
      "resized": {
+      "title": "Resized",
       "type": "boolean"
      },
      "resource_id": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Resource Id"
      },
      "status": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Status"
      },
      "subscription": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Subscription"
      },
      "title": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Title"
      }
     },
     "required": [
      "queued",
      "resized"
     ],
+    "title": "ResizeServerResponse",
     "type": "object"
    },
    "RestartServerRequest": {
@@ -1159,18 +2126,22 @@
     "type": "object"
    },
    "RotateTeamSshKeyResponse": {
+    "additionalProperties": false,
     "properties": {
      "fingerprint": {
+      "title": "Fingerprint",
       "type": "string"
      },
      "name": {
+      "title": "Name",
       "type": "string"
      }
     },
     "required": [
-     "fingerprint",
-     "name"
+     "name",
+     "fingerprint"
     ],
+    "title": "RotateTeamSshKeyResponse",
     "type": "object"
    },
    "SaveFirewallRulesetRequest": {
@@ -1199,99 +2170,167 @@
     "type": "object"
    },
    "ServerDetails": {
+    "additionalProperties": false,
     "description": "One server as its page shows it. `operator_links` is set only for staff.",
     "properties": {
      "application": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Application"
      },
      "atlas_vm_id": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Atlas Vm Id"
      },
      "created_by": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created By"
      },
      "created_by_email": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created By Email"
      },
      "created_by_name": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created By Name"
      },
      "creation": {
+      "format": "date-time",
+      "title": "Creation",
       "type": "string"
      },
      "disk_gigabytes": {
+      "title": "Disk Gigabytes",
       "type": "number"
      },
      "documentation_url": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Documentation Url"
      },
      "firewall_rules": {
-      "type": "object"
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FirewallRules"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "firewall_rulesets": {
       "items": {
        "type": "string"
       },
+      "title": "Firewall Rulesets",
       "type": "array"
      },
      "frappe_version": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Frappe Version"
      },
      "gateway_url": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gateway Url"
      },
      "has_ipv4_internet": {
+      "title": "Has Ipv4 Internet",
       "type": "boolean"
      },
      "has_public_ipv6": {
+      "title": "Has Public Ipv6",
       "type": "boolean"
      },
      "has_wireguard_access": {
+      "title": "Has Wireguard Access",
       "type": "boolean"
      },
      "image_offering": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Offering"
      },
      "ipv6_address": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ipv6 Address"
      },
      "is_firewall_enabled": {
+      "title": "Is Firewall Enabled",
       "type": "boolean"
      },
      "is_termination_protected": {
+      "title": "Is Termination Protected",
       "type": "boolean"
      },
      "memory_megabytes": {
+      "title": "Memory Megabytes",
       "type": "integer"
      },
      "operator_links": {
@@ -1305,144 +2344,221 @@
       ]
      },
      "plan": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan"
      },
      "plan_billing_cycle": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan Billing Cycle"
      },
      "plan_currency": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan Currency"
      },
      "plan_rate": {
-      "type": [
-       "number",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan Rate"
      },
      "plan_title": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan Title"
      },
      "public_ipv4": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Public Ipv4"
      },
      "public_ipv6": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Public Ipv6"
      },
      "region": {
+      "title": "Region",
       "type": "string"
      },
      "region_details": {
       "$ref": "#/components/schemas/RegionDetails"
      },
      "resource_id": {
+      "title": "Resource Id",
       "type": "string"
      },
      "ssh_command": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ssh Command"
      },
      "ssh_keys": {
       "items": {
-       "type": "object"
+       "$ref": "#/components/schemas/ServerSshKey"
       },
+      "title": "Ssh Keys",
       "type": "array"
      },
      "status": {
+      "title": "Status",
       "type": "string"
      },
      "team_name": {
+      "title": "Team Name",
       "type": "string"
      },
      "title": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
      },
      "vcpus": {
+      "title": "Vcpus",
       "type": "number"
      }
     },
     "required": [
-     "application",
+     "resource_id",
      "atlas_vm_id",
-     "created_by",
-     "created_by_email",
-     "created_by_name",
-     "creation",
-     "disk_gigabytes",
-     "documentation_url",
-     "firewall_rules",
-     "firewall_rulesets",
-     "frappe_version",
-     "gateway_url",
-     "has_ipv4_internet",
-     "has_public_ipv6",
-     "has_wireguard_access",
-     "image_offering",
-     "ipv6_address",
-     "is_firewall_enabled",
-     "is_termination_protected",
-     "memory_megabytes",
-     "operator_links",
+     "title",
+     "region",
+     "status",
      "plan",
-     "plan_billing_cycle",
-     "plan_currency",
-     "plan_rate",
      "plan_title",
+     "plan_rate",
+     "plan_currency",
+     "plan_billing_cycle",
+     "frappe_version",
+     "image_offering",
+     "application",
+     "documentation_url",
+     "vcpus",
+     "memory_megabytes",
+     "disk_gigabytes",
+     "ipv6_address",
      "public_ipv4",
      "public_ipv6",
-     "region",
-     "region_details",
-     "resource_id",
+     "has_public_ipv6",
+     "is_firewall_enabled",
+     "firewall_rulesets",
+     "firewall_rules",
+     "is_termination_protected",
+     "has_ipv4_internet",
+     "has_wireguard_access",
      "ssh_command",
      "ssh_keys",
-     "status",
+     "gateway_url",
+     "creation",
+     "created_by",
+     "created_by_name",
+     "created_by_email",
      "team_name",
-     "title",
-     "vcpus"
+     "operator_links",
+     "region_details"
     ],
+    "title": "ServerDetails",
     "type": "object"
    },
    "ServerMetrics": {
+    "additionalProperties": false,
     "description": "Usage samples. `points` and `sample_interval_seconds` are present only when `available`.",
     "properties": {
      "available": {
+      "title": "Available",
       "type": "boolean"
      },
      "points": {
-      "items": {
-       "type": "object"
-      },
-      "type": "array"
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/MetricPoint"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Points"
      },
      "sample_interval_seconds": {
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Sample Interval Seconds"
      }
     },
     "required": [
      "available"
     ],
+    "title": "ServerMetrics",
     "type": "object"
    },
    "ServerOverview": {
+    "additionalProperties": false,
     "properties": {
      "server": {
       "$ref": "#/components/schemas/ServerDetails"
@@ -1451,6 +2567,38 @@
     "required": [
      "server"
     ],
+    "title": "ServerOverview",
+    "type": "object"
+   },
+   "ServerSshKey": {
+    "additionalProperties": false,
+    "properties": {
+     "fingerprint": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fingerprint"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "title",
+     "fingerprint"
+    ],
+    "title": "ServerSshKey",
     "type": "object"
    },
    "SetAutomaticSnapshotsRequest": {
@@ -1543,14 +2691,17 @@
     "type": "object"
    },
    "SetServerPublicIpResponse": {
+    "additionalProperties": false,
     "properties": {
      "is_pending": {
+      "title": "Is Pending",
       "type": "boolean"
      }
     },
     "required": [
      "is_pending"
     ],
+    "title": "SetServerPublicIpResponse",
     "type": "object"
    },
    "SetServerSshKeysRequest": {
@@ -1596,161 +2747,241 @@
     "type": "object"
    },
    "Snapshot": {
+    "additionalProperties": false,
     "properties": {
      "atlas_image_id": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Atlas Image Id"
      },
      "capabilities": {
       "items": {
        "type": "string"
       },
+      "title": "Capabilities",
       "type": "array"
      },
      "creation": {
+      "format": "date-time",
+      "title": "Creation",
       "type": "string"
      },
      "error_detail": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Detail"
      },
      "expires_at": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
      },
      "image_offering": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Offering"
      },
      "is_billed": {
+      "title": "Is Billed",
       "type": "boolean"
      },
      "is_free": {
+      "title": "Is Free",
       "type": "boolean"
      },
      "is_restorable": {
+      "title": "Is Restorable",
       "type": "boolean"
      },
      "monthly_cost": {
-      "type": [
-       "number",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Cost"
      },
      "name": {
+      "title": "Name",
       "type": "string"
      },
      "region": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Region"
      },
      "server": {
+      "title": "Server",
       "type": "string"
      },
      "server_title": {
+      "title": "Server Title",
       "type": "string"
      },
      "size_gib": {
+      "title": "Size Gib",
       "type": "integer"
      },
      "size_mib": {
-      "type": [
-       "integer",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size Mib"
      },
      "snapshot_type": {
+      "title": "Snapshot Type",
       "type": "string"
      },
      "status": {
+      "title": "Status",
       "type": "string"
      },
      "title": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
      }
     },
     "required": [
-     "atlas_image_id",
-     "capabilities",
-     "creation",
-     "error_detail",
-     "expires_at",
-     "image_offering",
-     "is_billed",
-     "is_free",
-     "is_restorable",
-     "monthly_cost",
      "name",
-     "region",
+     "title",
      "server",
      "server_title",
-     "size_gib",
-     "size_mib",
+     "region",
      "snapshot_type",
      "status",
-     "title"
+     "size_mib",
+     "size_gib",
+     "creation",
+     "expires_at",
+     "is_free",
+     "is_billed",
+     "is_restorable",
+     "monthly_cost",
+     "image_offering",
+     "atlas_image_id",
+     "error_detail",
+     "capabilities"
     ],
+    "title": "Snapshot",
     "type": "object"
    },
    "SnapshotList": {
+    "additionalProperties": false,
     "description": "`server` is set when the list is for one server.",
     "properties": {
      "currency": {
+      "title": "Currency",
       "type": "string"
      },
      "daily_retention_hours": {
+      "title": "Daily Retention Hours",
       "type": "integer"
      },
      "free_per_server": {
+      "title": "Free Per Server",
       "type": "integer"
      },
      "rates": {
       "additionalProperties": {
-       "type": [
-        "number",
-        "null"
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
        ]
       },
+      "title": "Rates",
       "type": "object"
      },
      "server": {
-      "$ref": "#/components/schemas/AutomaticSnapshots"
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AutomaticSnapshots"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
      },
      "snapshots": {
       "items": {
        "$ref": "#/components/schemas/Snapshot"
       },
+      "title": "Snapshots",
       "type": "array"
      }
     },
     "required": [
+     "snapshots",
      "currency",
-     "daily_retention_hours",
-     "free_per_server",
      "rates",
-     "snapshots"
+     "free_per_server",
+     "daily_retention_hours"
     ],
+    "title": "SnapshotList",
     "type": "object"
    },
    "SnapshotName": {
+    "additionalProperties": false,
     "properties": {
      "name": {
+      "title": "Name",
       "type": "string"
      }
     },
     "required": [
      "name"
     ],
+    "title": "SnapshotName",
     "type": "object"
    },
    "StartServerRequest": {
@@ -1787,6 +3018,32 @@
     },
     "type": "object"
    },
+   "SupportServer": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "required": [
+     "name",
+     "title"
+    ],
+    "title": "SupportServer",
+    "type": "object"
+   },
    "TakeSnapshotRequest": {
     "properties": {
      "resource_id": {
@@ -1811,97 +3068,178 @@
     "type": "object"
    },
    "TeamSshKey": {
+    "additionalProperties": false,
     "properties": {
      "can_change": {
+      "title": "Can Change",
       "type": "boolean"
      },
      "fingerprint": {
+      "title": "Fingerprint",
       "type": "string"
      },
      "last_sync_error": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Last Sync Error"
      },
      "name": {
+      "title": "Name",
       "type": "string"
      },
      "public_key": {
+      "title": "Public Key",
       "type": "string"
      },
      "server_count": {
+      "title": "Server Count",
       "type": "integer"
      },
      "title": {
+      "title": "Title",
       "type": "string"
      }
     },
     "required": [
-     "can_change",
-     "fingerprint",
      "name",
+     "title",
      "public_key",
+     "fingerprint",
      "server_count",
-     "title"
+     "can_change"
     ],
+    "title": "TeamSshKey",
     "type": "object"
    },
    "TeamSummary": {
-    "description": "A team the signed-in user can switch to.",
+    "additionalProperties": false,
+    "description": "A team the signed-in user can switch to. An operator's impersonated team has `is_impersonated`\nand `is_read_only`, and no `role` while read-only; a support session adds `support_servers`.",
     "properties": {
      "created": {
+      "format": "date-time",
+      "title": "Created",
       "type": "string"
      },
+     "is_impersonated": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Is Impersonated"
+     },
+     "is_read_only": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Is Read Only"
+     },
      "label": {
+      "title": "Label",
       "type": "string"
      },
      "logo": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Logo"
      },
      "members": {
+      "title": "Members",
       "type": "integer"
      },
      "name": {
+      "title": "Name",
       "type": "string"
      },
      "onboarding": {
       "items": {
        "type": "string"
       },
+      "title": "Onboarding",
       "type": "array"
      },
      "owner": {
+      "title": "Owner",
       "type": "string"
      },
      "owner_email": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner Email"
      },
      "role": {
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Role"
      },
      "status": {
+      "title": "Status",
       "type": "string"
+     },
+     "support_servers": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/SupportServer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Support Servers"
      }
     },
     "required": [
-     "created",
+     "name",
      "label",
      "logo",
-     "members",
-     "name",
-     "onboarding",
      "owner",
      "owner_email",
      "role",
-     "status"
+     "members",
+     "created",
+     "status",
+     "onboarding"
     ],
+    "title": "TeamSummary",
     "type": "object"
    },
    "TerminateServerRequest": {

@@ -67,7 +67,7 @@ class TestPublicIPActions(PublicIPTestCase):
 
 		result = set_server_public_ip(self.team, self.server, version=4, is_attached=1)
 
-		self.assertEqual(result, {"is_pending": False})
+		self.assertEqual(result.model_dump(), {"is_pending": False})
 		self.client.update_network.assert_called_once_with("vm-public-ip", {"ipv4_internet_access": True})
 		self.client.attach_public_ip.assert_called_once_with("vm-public-ip", 4)
 

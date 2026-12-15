@@ -2,6 +2,14 @@ import frappe
 from frappe import _
 from frappe.utils import now_datetime
 
+from central.api.models.deploy import (
+	BuildPayload,
+	BuildReportResponse,
+	ConnectedDeployApp,
+	DeployAppSummary,
+	DeployRequestDetails,
+	RepositoryConnection,
+)
 from central.deploy.connection import DeployConnectionAttempt
 from central.deploy.doctype.deploy_app.deploy_app import DeployApp
 from central.deploy.doctype.deploy_request.deploy_request import FINISHED_STATES, DeployRequest
@@ -16,34 +24,37 @@ RELEASE_REPORT_STATES = ("Releasing", "Live", "Failed")
 
 # Frist Step
 @frappe.whitelist(methods=["POST"])
-def connect_repository(team: str, repository: str, region: str, branch: str | None = None) -> dict:
+def connect_repository(
+	team: str, repository: str, region: str, branch: str | None = None
+) -> RepositoryConnection:
 	"""Start deploying `repository` (owner/name) for `team`. The user signs in to GitHub at `sign_in_url`, and
 	installs the App there when it can't reach the repository yet, then finishes with
 	complete_repository_connection and the same `state`."""
 	state = DeployConnectionAttempt.start(team, frappe.session.user, repository, region, branch)
-	return {
-		"state": state,
-		"sign_in_url": DeployConnectionAttempt.get_sign_in_url(state, frappe.session.user),
-	}
+	return RepositoryConnection(
+		state=state,
+		sign_in_url=DeployConnectionAttempt.get_sign_in_url(state, frappe.session.user),
+	)
 
 
 # Finally finish the connection and create the deploy app
 @frappe.whitelist(methods=["POST"])
-def complete_repository_connection(state: str) -> dict:
+def complete_repository_connection(state: str) -> ConnectedDeployApp:
 	"""Create the Deploy App once GitHub returned from the install; pushes to its branch deploy from then on."""
 	app = DeployConnectionAttempt.complete(state, frappe.session.user)
-	return {"name": app.name, "repository": app.repository, "branch": app.branch, "domain": app.domain}
+	return ConnectedDeployApp(name=app.name, repository=app.repository, branch=app.branch, domain=app.domain)
 
 
 @frappe.whitelist(methods=["GET"])
-def get_apps(team: str) -> list[dict]:
+def get_apps(team: str) -> list[DeployAppSummary]:
 	"""The team's deploy apps, newest first. The user sees them with app:view."""
-	return frappe.get_list(
+	apps = frappe.get_list(
 		"Deploy App",
 		filters={"team": team},
 		fields=["name", "repository", "branch", "status", "region", "domain", "virtual_machine", "creation"],
 		order_by="creation desc",
 	)
+	return [DeployAppSummary(**app) for app in apps]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -79,7 +90,7 @@ def update_app_secrets(name: str, secrets: dict | None = None, unset: list | Non
 
 
 @frappe.whitelist(methods=["GET"])
-def get_deploy_request(name: str) -> dict:
+def get_deploy_request(name: str) -> DeployRequestDetails:
 	"""One deploy with its pipeline tasks, and the build and release output. The console polls it while the
 	deploy runs; a failed task's message is the deploy's `error`."""
 	request: DeployRequest = frappe.get_doc("Deploy Request", name)
@@ -87,22 +98,22 @@ def get_deploy_request(name: str) -> dict:
 	pipelines = frappe.get_all(
 		"Pipeline", filters={"linked_doctype": request.doctype, "linked_docname": request.name}, pluck="name"
 	)
-	return {
-		"name": request.name,
-		"deploy_app": request.deploy_app,
-		"commit": request.commit,
-		"status": request.status,
-		"error": request.error,
-		"creation": request.creation,
-		"tasks": frappe.get_all(
+	return DeployRequestDetails(
+		name=request.name,
+		deploy_app=request.deploy_app,
+		commit=request.commit,
+		status=request.status,
+		error=request.error,
+		creation=request.creation,
+		tasks=frappe.get_all(
 			"Pipeline Task",
 			filters={"pipeline": ["in", pipelines]},
 			fields=["method_title", "status", "start", "end"],
 			order_by="creation asc",
 		),
-		"build_log": request.get_log("build_log"),
-		"release_log": request.get_log("release_log"),
-	}
+		build_log=request.get_log("build_log"),
+		release_log=request.get_log("release_log"),
+	)
 
 
 # Called via callback
@@ -156,7 +167,7 @@ def get_deploy_apps(push: dict) -> list[str]:
 
 # nosemgrep: guest-whitelisted-method -- the app's agent token authenticates the deploy agent.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def get_build() -> dict | None:
+def get_build() -> BuildPayload | None:
 	"""The app's newest build the agent hasn't reported on yet. Changes nothing; only report_build sets the build status."""
 	app = DeployApp.get_for_agent(frappe.get_request_header(AGENT_TOKEN_HEADER) or "")
 	name = frappe.db.get_value(
@@ -168,12 +179,12 @@ def get_build() -> dict | None:
 		return None
 
 	request: DeployRequest = frappe.get_doc("Deploy Request", name)
-	return request.get_build_payload()
+	return BuildPayload(**request.get_build_payload())
 
 
 # nosemgrep: guest-whitelisted-method -- the app's agent token authenticates the deploy agent.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def report_build(deploy_request: str, status: str, log: str = "") -> dict:
+def report_build(deploy_request: str, status: str, log: str = "") -> BuildReportResponse:
 	"""Save what the agent says about a build it got from get_build, and add the log lines it sent since its last
 	report. `cancel` tells it a newer push replaced the build."""
 	app = DeployApp.get_for_agent(frappe.get_request_header(AGENT_TOKEN_HEADER) or "")
@@ -184,14 +195,14 @@ def report_build(deploy_request: str, status: str, log: str = "") -> dict:
 	if request.deploy_app != app.name:
 		frappe.throw(_("This build belongs to another app."), frappe.PermissionError)
 	if request.status != "Building":
-		return {"cancel": True}
+		return BuildReportResponse(cancel=True)
 
 	request.build_status = status
 	request.build_reported_at = now_datetime()
 	request.append_log("build_log", log)
 	# The agent reports on the team's build; no Desk user owns it.
 	request.save(ignore_permissions=True)
-	return {"cancel": False}
+	return BuildReportResponse(cancel=False)
 
 
 # nosemgrep: guest-whitelisted-method -- the app's agent token authenticates the deploy agent.

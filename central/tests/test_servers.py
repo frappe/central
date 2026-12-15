@@ -54,19 +54,19 @@ class TestRegistry(IntegrationTestCase):
 	def test_a_site_lists_with_the_state_of_the_machine_it_is(self):
 		name = self.make_site("zz-registry-test", "Running")
 
-		sites = {row["name"]: row for row in servers.registry(self.team)["sites"]}
+		sites = {row.name: row for row in servers.registry(self.team).sites}
 
-		self.assertEqual(sites[name]["status"], "Running")
-		self.assertEqual(sites[name]["region"], self.cluster)
-		self.assertEqual(sites[name]["url"], f"https://{name}")
-		self.assertEqual(sites[name]["subdomain"], "zz-registry-test")
+		self.assertEqual(sites[name].status, "Running")
+		self.assertEqual(sites[name].region, self.cluster)
+		self.assertEqual(sites[name].url, f"https://{name}")
+		self.assertEqual(sites[name].subdomain, "zz-registry-test")
 
 	def test_a_terminated_machine_keeps_its_site_in_the_fleet(self):
 		name = self.make_site("zz-registry-terminated", "Terminated")
 
-		sites = {row["name"]: row for row in servers.registry(self.team)["sites"]}
+		sites = {row.name: row for row in servers.registry(self.team).sites}
 
-		self.assertEqual(sites[name]["status"], "Terminated")
+		self.assertEqual(sites[name].status, "Terminated")
 
 	def test_a_server_lists_with_its_plan_title(self):
 		plan = make_plan("zz-registry-plan", title="Growth")
@@ -81,9 +81,9 @@ class TestRegistry(IntegrationTestCase):
 			}
 		).insert()
 
-		rows = {row["resource_id"]: row for row in servers.registry(self.team)["servers"]}
+		rows = {row.resource_id: row for row in servers.registry(self.team).servers}
 
-		self.assertEqual(rows["server-zz-registry-plan"]["plan_title"], "Growth")
+		self.assertEqual(rows["server-zz-registry-plan"].plan_title, "Growth")
 
 
 class TestServerHostnames(IntegrationTestCase):
@@ -135,7 +135,7 @@ class TestServerHostnames(IntegrationTestCase):
 		hostnames = servers.server_hostnames(self.team, self.server.resource_id)
 
 		self.assertEqual(
-			hostnames,
+			[h.model_dump(exclude_unset=True) for h in hostnames],
 			[
 				{"hostname": site.name, "kind": "Site"},
 				{"hostname": "shop.example.com", "kind": "Custom domain"},
@@ -167,7 +167,10 @@ class TestServerHostnames(IntegrationTestCase):
 
 		hostnames = servers.server_hostnames(self.team, self.server.resource_id)
 
-		self.assertEqual(hostnames, [{"hostname": f"acme.{self.zone}", "kind": "Site"}])
+		self.assertEqual(
+			[h.model_dump(exclude_unset=True) for h in hostnames],
+			[{"hostname": f"acme.{self.zone}", "kind": "Site"}],
+		)
 
 	def test_a_user_outside_the_team_is_refused(self):
 		frappe.set_user(ensure_user("hostnames.outsider@example.test"))

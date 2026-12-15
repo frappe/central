@@ -35,13 +35,18 @@ NONE = {"kind": "None"}
 UNRECORDED = {"kind": "Unrecorded"}
 
 
+def day_evidence(month_row: str, day: int) -> dict:
+	"""The answer as the endpoint sends it."""
+	return DayEvidence.of(month_row, day).model_dump(exclude_unset=True)
+
+
 class TestDayEvidence(EvidenceCase):
 	def month_row(self) -> str:
 		return frappe.db.get_value("Usage Month", {"team": TEAM}, "name")
 
 	def test_a_day_names_its_signed_report_and_derivation(self):
 		self.send([derived("2026-06-20", 10)])
-		found = DayEvidence.of(self.month_row(), 20)
+		found = day_evidence(self.month_row(), 20)
 		[day] = usage_days(team=TEAM)
 		report = found["report"]
 		self.assertEqual(set(report), REPORT_KEYS)
@@ -56,13 +61,13 @@ class TestDayEvidence(EvidenceCase):
 
 	def test_a_day_without_evidence_has_no_derivation(self):
 		self.send([line("2026-06-20", 10)])
-		found = DayEvidence.of(self.month_row(), 20)
+		found = day_evidence(self.month_row(), 20)
 		self.assertEqual(found["line"]["value"], 10 * 1_000_000_000)
 		self.assertEqual((found["derived"], found["derivation"]), (False, NONE))
 
 	def test_evidence_that_was_refused_is_not_shown_as_a_derivation(self):
 		self.send([{**line("2026-06-20", 10), "evidence": {"v": 1}}])
-		found = DayEvidence.of(self.month_row(), 20)
+		found = day_evidence(self.month_row(), 20)
 		self.assertEqual((found["derived"], found["derivation"]), (False, NONE))
 		self.assertEqual(found["line"]["evidence"], {"v": 1})
 
@@ -71,19 +76,19 @@ class TestDayEvidence(EvidenceCase):
 		self.send([line("2026-06-21", 10)])
 		filters = {"parent": "storage", "meter_key": "bytes_stored"}
 		frappe.db.set_value("Service Meter", filters, "evidence_keys", "peak,missing")
-		self.assertEqual(DayEvidence.of(self.month_row(), 20)["derivation"]["kind"], "Evidence")
-		self.assertEqual(DayEvidence.of(self.month_row(), 21)["derivation"], NONE)
+		self.assertEqual(day_evidence(self.month_row(), 20)["derivation"]["kind"], "Evidence")
+		self.assertEqual(day_evidence(self.month_row(), 21)["derivation"], NONE)
 
 	def test_of_two_lines_for_a_day_the_one_the_day_holds_is_found(self):
 		self.send([derived("2026-06-20", 12), derived("2026-06-20", 10)])
-		found = DayEvidence.of(self.month_row(), 20)
+		found = day_evidence(self.month_row(), 20)
 		self.assertEqual((found["value"], found["derivation"]["evidence"]["peak"]), (12, 12 * 1_000_000_000))
 
 	def test_a_correction_names_the_report_that_corrected_the_day(self):
 		self.send([derived("2026-06-20", 10)])
 		usage_month.stamp_days({self.month_row(): bit(20)}, "invoice-evidence")
 		self.send([derived("2026-06-20", 14)], as_of="2026-06-20T06:32:00Z")
-		found = DayEvidence.of(self.month_row(), 20)
+		found = day_evidence(self.month_row(), 20)
 		[correction] = found["corrections"]
 		self.assertEqual((found["value"], correction["value"], correction["status"]), (10, 14, "Open"))
 		self.assertNotEqual(correction["report"]["name"], found["report"]["name"])
@@ -95,7 +100,7 @@ class TestDayEvidence(EvidenceCase):
 		self.send([derived("2026-06-20", 10)])
 		usage_month.stamp_days({self.month_row(): bit(20)}, "invoice-evidence")
 		self.send([line("2026-06-20", 14)], as_of="2026-06-20T06:32:00Z")
-		[correction] = DayEvidence.of(self.month_row(), 20)["corrections"]
+		[correction] = day_evidence(self.month_row(), 20)["corrections"]
 		self.assertEqual((correction["derived"], correction["derivation"]), (False, NONE))
 		self.assertEqual(
 			frappe.db.get_value("Usage Month Correction", {"parent": self.month_row()}, "derived"), 0
@@ -106,20 +111,20 @@ class TestDayEvidence(EvidenceCase):
 		usage_month.stamp_days({self.month_row(): bit(20)}, "invoice-evidence")
 		self.send([line("2026-06-20", 14)], as_of="2026-06-20T06:32:00Z")
 		mark_derived_usage_corrections.execute()
-		[correction] = DayEvidence.of(self.month_row(), 20)["corrections"]
+		[correction] = day_evidence(self.month_row(), 20)["corrections"]
 		self.assertEqual((correction["derived"], correction["derivation"]), (True, UNRECORDED))
 
 	def test_a_day_stored_before_the_verdict_reads_unrecorded(self):
 		self.send([line("2026-06-20", 10)])
 		count_underived_days_from_now.execute()
-		found = DayEvidence.of(self.month_row(), 20)
+		found = day_evidence(self.month_row(), 20)
 		self.assertEqual((found["derived"], found["derivation"]), (True, UNRECORDED))
 
 	def test_a_day_whose_body_is_no_longer_kept_reads_unrecorded(self):
 		self.send([derived("2026-06-20", 10)])
 		[day] = usage_days(team=TEAM)
 		frappe.db.set_value("Usage Report", day.report, "body", None)
-		found = DayEvidence.of(self.month_row(), 20)
+		found = day_evidence(self.month_row(), 20)
 		self.assertFalse(found["report"]["is_kept"])
 		self.assertEqual((found["line"], found["derived"], found["derivation"]), (None, True, UNRECORDED))
 
@@ -127,14 +132,14 @@ class TestDayEvidence(EvidenceCase):
 		self.send([derived("2026-06-20", 10)])
 		# Patched, not deleted: saving the Service in teardown would keep a deleted meter deleted.
 		with patch.object(Service, "get_meter", return_value=None):
-			found = get_usage_day_evidence(self.month_row(), 20)
+			found = get_usage_day_evidence(self.month_row(), 20).model_dump(exclude_unset=True)
 		self.assertEqual(found["line"]["value"], 10 * 1_000_000_000)
 		self.assertEqual(found["derivation"], {"kind": "Evidence", "evidence": evidence(10)})
 
 	def test_a_day_with_no_value_is_refused(self):
 		self.send([line("2026-06-20", 10)])
 		with self.assertRaises(frappe.ValidationError):
-			DayEvidence.of(self.month_row(), 19)
+			day_evidence(self.month_row(), 19)
 
 	def test_only_an_operator_may_read_the_evidence(self):
 		self.send([line("2026-06-20", 10)])
@@ -144,7 +149,7 @@ class TestDayEvidence(EvidenceCase):
 		with self.assertRaises(frappe.PermissionError):
 			get_usage_day_evidence(name, 20)
 		frappe.set_user("Administrator")
-		self.assertEqual(get_usage_day_evidence(name, 20)["value"], 10)
+		self.assertEqual(get_usage_day_evidence(name, 20).value, 10)
 
 
 class TestSegmentDayEvidence(BillingTestCase):
@@ -154,7 +159,7 @@ class TestSegmentDayEvidence(BillingTestCase):
 	def test_a_segment_day_names_its_segment(self):
 		usage_month.write_lines([test_usage_month.line(3, 1, segment="segment-1")], None, "Segment")
 		name = frappe.db.get_value("Usage Month", {"subject": test_usage_month.SUBJECT}, "name")
-		found = DayEvidence.of(name, 3)
+		found = day_evidence(name, 3)
 		self.assertEqual(
 			(found["report"], found["derivation"]), (None, {"kind": "Segment", "segment": "segment-1"})
 		)

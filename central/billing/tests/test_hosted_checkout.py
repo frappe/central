@@ -60,7 +60,7 @@ class TestHostedCheckout(BillingTestCase):
 
 	def test_a_paid_top_up_credits_the_teams_own_wallet(self):
 		self._session("cs_top")
-		reference = self.create_topup(amount=500, redirect_url="https://site")["reference"]
+		reference = self.create_topup(amount=500, redirect_url="https://site").reference
 		self.assertEqual(
 			self.adapter.create_checkout_session.call_args.args[2],
 			frappe.db.get_value("Top-up Order", {"gateway_order_id": "cs_top"}, "name"),
@@ -69,19 +69,19 @@ class TestHostedCheckout(BillingTestCase):
 
 		out = self.status(reference=reference)
 
-		self.assertEqual(out["status"], "paid")
+		self.assertEqual(out.status, "paid")
 		self.assertEqual(credits.get_balance(TEAM)["balance"], 500)
 
 	def test_an_unpaid_checkout_is_pending(self):
 		self._session("cs_wait")
-		reference = self.create_topup(amount=500, redirect_url="https://site")["reference"]
+		reference = self.create_topup(amount=500, redirect_url="https://site").reference
 		self.adapter.checkout_payment.return_value = None
 
-		self.assertEqual(self.status(reference=reference)["status"], "pending")
+		self.assertEqual(self.status(reference=reference).status, "pending")
 
 	def test_another_teams_session_is_refused(self):
 		self._session("cs_theirs")
-		reference = self.create_topup(amount=500, redirect_url="https://site")["reference"]
+		reference = self.create_topup(amount=500, redirect_url="https://site").reference
 		self._paid("cs_theirs", 500)
 
 		self._act_as(OTHER)
@@ -117,7 +117,7 @@ class TestHostedCheckout(BillingTestCase):
 		)
 		self.adapter.create_checkout_session.side_effect = None
 		self._session("cs_again")
-		self.assertTrue(self.create_invoice(invoice=invoice.name, redirect_url="https://site")["reference"])
+		self.assertTrue(self.create_invoice(invoice=invoice.name, redirect_url="https://site").reference)
 
 	def _open_invoice(self):
 		return frappe.get_doc(
@@ -155,12 +155,12 @@ class TestHostedCheckout(BillingTestCase):
 			}
 		).insert(ignore_permissions=True)
 		self._session("cs_inv")
-		reference = self.create_invoice(invoice=invoice.name, redirect_url="https://site")["reference"]
+		reference = self.create_invoice(invoice=invoice.name, redirect_url="https://site").reference
 		self._paid("cs_inv", 800)
 
 		out = self.status(reference=reference)
 
-		self.assertEqual(out["invoice_status"], "Paid")
+		self.assertEqual(out.invoice_status, "Paid")
 		attempt = frappe.db.get_value(
 			"Payment Attempt", {"gateway_order_id": "cs_inv"}, "gateway_transaction_id"
 		)
@@ -215,7 +215,7 @@ class TestHostedCardSetupInRegulatedCurrency(BillingTestCase):
 	def test_an_inr_team_is_offered_razorpay_only(self):
 		self._act_as("INR")
 
-		self.assertEqual([gateway["adapter_key"] for gateway in self.gateways()], ["Razorpay"])
+		self.assertEqual([gateway.adapter_key for gateway in self.gateways()], ["Razorpay"])
 
 	def test_an_inr_team_cannot_open_a_hosted_stripe_card_setup(self):
 		self._act_as("INR")
@@ -237,21 +237,21 @@ class TestHostedCardSetupInRegulatedCurrency(BillingTestCase):
 	def test_a_usd_team_still_gets_hosted_stripe_card_setup(self):
 		checkout = self._open_usd_card_setup()
 
-		self.assertEqual([gateway["adapter_key"] for gateway in self.gateways()], ["Stripe"])
-		self.assertEqual(checkout["checkout_url"], "https://setup")
+		self.assertEqual([gateway.adapter_key for gateway in self.gateways()], ["Stripe"])
+		self.assertEqual(checkout.checkout_url, "https://setup")
 
 	def test_a_card_that_fails_verification_says_so(self):
 		from central.billing.tests.test_payments import card_check, saved_card
 
-		reference = self._open_usd_card_setup()["reference"]
+		reference = self._open_usd_card_setup().reference
 		self.adapter.read_saved_card.return_value = saved_card(customer="cus_usd")
 		self.adapter.validate_payment_method.return_value = card_check(False)
 
 		result = inspect.unwrap(billing_api.confirm_payment_method_checkout)(reference=reference)
 
-		self.assertEqual(result["status"], "Failed")
+		self.assertEqual(result.status, "Failed")
 		self.assertEqual(
-			result["message"],
+			result.message,
 			"There wasn't enough balance. Try another card, or add credit to your account instead.",
 		)
 
@@ -271,7 +271,7 @@ class TestHostedCardSetupInRegulatedCurrency(BillingTestCase):
 		return event.name
 
 	def test_a_declined_hosted_card_setup_is_kept_on_its_card(self):
-		method = self._open_usd_card_setup()["reference"].split("|")[-1]
+		method = self._open_usd_card_setup().reference.split("|")[-1]
 		failure = {"code": "card_declined", "message": "Your card was declined."}
 
 		self._receive_setup_event(
@@ -293,7 +293,7 @@ class TestHostedCardSetupInRegulatedCurrency(BillingTestCase):
 		)
 
 	def test_a_setup_event_that_is_not_a_failure_leaves_the_card_alone(self):
-		method = self._open_usd_card_setup()["reference"].split("|")[-1]
+		method = self._open_usd_card_setup().reference.split("|")[-1]
 
 		events = [
 			self._receive_setup_event(event_type, {"id": "seti_usd"})
@@ -313,7 +313,7 @@ class TestHostedCardSetupInRegulatedCurrency(BillingTestCase):
 	def test_a_card_saved_after_the_customer_left_is_confirmed_once(self):
 		from central.billing.tests.test_payments import card_check, saved_card
 
-		method = self._open_usd_card_setup()["reference"].split("|")[-1]
+		method = self._open_usd_card_setup().reference.split("|")[-1]
 		self.adapter.read_saved_card.return_value = saved_card(customer="cus_usd")
 		self.adapter.validate_payment_method.return_value = card_check(True)
 
@@ -329,7 +329,7 @@ class TestHostedCardSetupInRegulatedCurrency(BillingTestCase):
 	def test_a_saved_card_that_fails_the_card_check_fails(self):
 		from central.billing.tests.test_payments import card_check, saved_card
 
-		method = self._open_usd_card_setup()["reference"].split("|")[-1]
+		method = self._open_usd_card_setup().reference.split("|")[-1]
 		self.adapter.read_saved_card.return_value = saved_card(customer="cus_usd")
 		self.adapter.validate_payment_method.return_value = card_check(False)
 
@@ -351,6 +351,6 @@ class TestInAppBillingProfile(BillingTestCase):
 
 		profile = inspect.unwrap(billing_api.get_billing_profile)()
 
-		self.assertEqual(profile["legal_name"], f"{team} Ltd")
-		self.assertIn("India", profile["countries"])
-		self.assertEqual(profile["india_states"], india_state_options())
+		self.assertEqual(profile.legal_name, f"{team} Ltd")
+		self.assertIn("India", profile.countries)
+		self.assertEqual(profile.india_states, india_state_options())

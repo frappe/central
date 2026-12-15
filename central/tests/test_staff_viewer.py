@@ -26,6 +26,9 @@ def ensure_staff_viewer(email: str) -> str:
 	return email
 
 
+EMPTY_PAGE = {"items": [], "next_offset": None}
+
+
 class TestStaffViewer(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -142,7 +145,7 @@ class TestStaffViewer(IntegrationTestCase):
 		self.assertFalse(frappe.has_permission("Region", "read"))
 		with (
 			patch("central.site_provisioning.signup_offering", return_value="pilot"),
-			patch("central.integrations.images.preview_images") as preview,
+			patch("central.integrations.images.preview_images", return_value=EMPTY_PAGE) as preview,
 		):
 			product.preview_images("par-2")
 		preview.assert_called_once()

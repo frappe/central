@@ -4,6 +4,11 @@ from frappe.rate_limiter import rate_limit
 from frappe.sessions import get_csrf_token
 from frappe.utils import validate_email_address
 
+from central.api.models.integrations import (
+	SendCodeResponse,
+	SignUpWithInvitationResponse,
+	VerifyCodeResponse,
+)
 from central.identity.doctype.team_invitation.team_invitation import get_invitation_by_token
 from central.identity.email_code import EmailCode
 from central.users import create_user, send_sign_in_code, sign_in_with_code
@@ -24,12 +29,12 @@ RATE_LIMIT_WINDOW_SECONDS = 10 * 60
 	seconds=RATE_LIMIT_WINDOW_SECONDS,
 	methods="POST",
 )
-def send_code(email: str, full_name: str | None = None, product: str | None = None) -> dict:
+def send_code(email: str, full_name: str | None = None, product: str | None = None) -> SendCodeResponse:
 	"""Email a sign-in code. A new email gets a code too, and the account is made on verify."""
 	email = _validated_email(email)
 	send_sign_in_code(email, _optional_full_name(full_name), _known_product(product))
 
-	return {"message": _("We sent a code to {0}.").format(email)}
+	return SendCodeResponse(message=_("We sent a code to {0}.").format(email))
 
 
 # nosemgrep: guest-whitelisted-method -- a short-lived code and an attempt limit authenticate the user.
@@ -43,7 +48,9 @@ def send_code(email: str, full_name: str | None = None, product: str | None = No
 	seconds=RATE_LIMIT_WINDOW_SECONDS,
 	methods="POST",
 )
-def verify_code(email: str, code: str, full_name: str | None = None, product: str | None = None) -> dict:
+def verify_code(
+	email: str, code: str, full_name: str | None = None, product: str | None = None
+) -> VerifyCodeResponse:
 	"""Sign in with an emailed code. Returns `needs_name` when a new account has no name yet, and
 	the new session's CSRF token once signed in."""
 	email = _validated_email(email)
@@ -53,13 +60,13 @@ def verify_code(email: str, code: str, full_name: str | None = None, product: st
 	result = sign_in_with_code(email, code, _optional_full_name(full_name), _known_product(product))
 	if "user" in result:
 		result["csrf_token"] = get_csrf_token()
-	return result
+	return VerifyCodeResponse(**result)
 
 
 # nosemgrep: guest-whitelisted-method -- the emailed token verifies the address, and the IP rate limit applies.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=10, seconds=RATE_LIMIT_WINDOW_SECONDS, methods="POST")
-def sign_up_with_invitation(token: str, full_name: str) -> dict:
+def sign_up_with_invitation(token: str, full_name: str) -> SignUpWithInvitationResponse:
 	"""Create the invited user's account and join the team.
 
 	The emailed token verifies the address. An existing account must sign in instead."""
@@ -80,7 +87,7 @@ def sign_up_with_invitation(token: str, full_name: str) -> dict:
 	# Only this invitation: the others for the email stay pending for the user to answer.
 	invitation.accept()
 
-	return {"user": user.name, "team": invitation.team}
+	return SignUpWithInvitationResponse(user=user.name, team=invitation.team)
 
 
 def _validated_email(email: str) -> str:

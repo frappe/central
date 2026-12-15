@@ -251,7 +251,7 @@ class TestBlockedDomainAssignments(SiteOnAMachine):
 			}
 		).insert(ignore_permissions=True)
 		reservation = block("legacy", self.region.proxy_domain)
-		conflicts = reservation.find_conflicts()
+		conflicts = [conflict.model_dump() for conflict in reservation.find_conflicts()]
 
 		self.assertEqual({row["team"] for row in conflicts}, {self.team.name, other_team.name})
 		self.assertEqual({row["name"] for row in conflicts}, {site.name, action.name})
@@ -271,7 +271,7 @@ class TestBlockedDomainAssignments(SiteOnAMachine):
 			}
 		).insert()
 		reservation = block("central", zone)
-		conflicts = reservation.find_conflicts()
+		conflicts = [conflict.model_dump() for conflict in reservation.find_conflicts()]
 		self.assertIn(
 			{"doctype": "Site Domain", "name": route.name, "domain": route.domain, "team": self.team.name},
 			conflicts,

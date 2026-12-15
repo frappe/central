@@ -9,11 +9,12 @@ gateways with their currency rows, and a read-only effective routing table
 
 import frappe
 
+from central.api.models.billing_admin import AdminGateway, DefaultGatewayResponse, GatewayRoute
 from central.billing import authz
 
 
 @frappe.whitelist()
-def get_gateways() -> list[dict]:
+def get_gateways() -> list[AdminGateway]:
 	"""All configured gateways with their currencies child rows.
 
 	Secrets (api_key, api_secret, webhook_secret) are never included.
@@ -31,18 +32,22 @@ def get_gateways() -> list[dict]:
 		],
 		order_by="adapter_key asc",
 	)
-	for gw in gateways:
-		gw["currencies"] = frappe.get_all(
-			"Payment Gateway Currency",
-			filters={"parent": gw.name},
-			fields=["name", "currency", "is_default"],
-			order_by="idx asc",
+	return [
+		AdminGateway(
+			**gw,
+			currencies=frappe.get_all(
+				"Payment Gateway Currency",
+				filters={"parent": gw.name},
+				fields=["name", "currency", "is_default"],
+				order_by="idx asc",
+			),
 		)
-	return gateways
+		for gw in gateways
+	]
 
 
 @frappe.whitelist()
-def get_effective_routing() -> list[dict]:
+def get_effective_routing() -> list[GatewayRoute]:
 	"""Read-only summary: for each configured currency, which gateway wins.
 
 	A currency appears in this table only when at least one enabled gateway has
@@ -70,18 +75,12 @@ def get_effective_routing() -> list[dict]:
 		]
 		gateway = default_rows[0].parent if default_rows else None
 		adapter_key = frappe.db.get_value("Payment Gateway", gateway, "adapter_key") if gateway else None
-		routing.append(
-			{
-				"currency": currency,
-				"gateway": gateway,
-				"adapter_key": adapter_key,
-			}
-		)
+		routing.append(GatewayRoute(currency=currency, gateway=gateway, adapter_key=adapter_key))
 	return routing
 
 
 @frappe.whitelist(methods=["POST"])
-def set_default_gateway(gateway: str, currency: str) -> dict:
+def set_default_gateway(gateway: str, currency: str) -> DefaultGatewayResponse:
 	"""Make `gateway` the default handler for `currency`.
 
 	Finds (or creates) the currency row on the gateway and sets is_default = True.
@@ -97,4 +96,4 @@ def set_default_gateway(gateway: str, currency: str) -> dict:
 	else:
 		gw_doc.append("currencies", {"currency": currency, "is_default": 1})
 	gw_doc.save(ignore_permissions=True)
-	return {"gateway": gateway, "currency": currency, "is_default": 1}
+	return DefaultGatewayResponse(gateway=gateway, currency=currency, is_default=1)

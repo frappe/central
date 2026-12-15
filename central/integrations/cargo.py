@@ -7,11 +7,11 @@ import requests
 from frappe import _
 
 from central.errors import CargoConnectionError
+from central.server_models import AppRequirements
 from central.sso import central_url, mint_cargo_token
 
 if TYPE_CHECKING:
 	from central.infrastructure.doctype.region.region import Region
-	from central.server_models import AppRequirements
 
 PING_PATH = "/api/method/ping"
 CONFIGURE_WEBHOOKS_PATH = "/api/method/cargo.api.webhooks.configure"
@@ -75,7 +75,9 @@ class CargoClient:
 
 	def get_app_requirements(self, application: str) -> AppRequirements:
 		"""The inputs, smallest machine and ports one app needs."""
-		return self._get_one_click("get_one_click_image_requirements", application=application)
+		return AppRequirements.model_validate(
+			self._get_one_click("get_one_click_image_requirements", application=application)
+		)
 
 	def _one_click_headers(self) -> dict[str, str]:
 		return {

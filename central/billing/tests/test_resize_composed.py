@@ -426,7 +426,7 @@ class TestResizeComposed(IntegrationTestCase):
 		server = self._ready(sub)
 		frappe.db.set_value("Virtual Machine", server, "disk_gigabytes", 12.5)
 
-		self.assertEqual(get_composed_config(server, team=TEAM)["disk_gb"], 13)
+		self.assertEqual(get_composed_config(server, team=TEAM).disk_gb, 13)
 
 	def test_begin_resize_onto_a_smaller_preset_keeps_the_larger_disk(self):
 		"""CPU and memory only: a plan with less disk than the server still fits, because

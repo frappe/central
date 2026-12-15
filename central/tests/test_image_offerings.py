@@ -99,7 +99,7 @@ class TestImageOfferings(IntegrationTestCase):
 
 		self.assertEqual([image["id"] for image in self.discover()["items"]], ["pilot-nightly"])
 		self.assertEqual(len(self.discover(flow="Signup")["items"]), 2)
-		self.assertTrue(self.offering.preview_images(self.instance.name)["items"][0]["hidden"])
+		self.assertTrue(self.offering.preview_images(self.instance.name).items[0].hidden)
 
 		with (
 			patch("central.integrations.atlas.AtlasClient.get_image", return_value=self.image()),

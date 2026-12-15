@@ -4,6 +4,8 @@ import math
 import re
 from collections import Counter
 
+from pydantic import BaseModel
+
 REDACTED = "[REDACTED]"
 SECRET_NAMES = r"password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|privatekey|presharedkey|credential"
 
@@ -48,6 +50,8 @@ def scrub_value(value: object) -> object:
 	"""Scrub every string in a JSON-like value. A secret-like key hides its whole value."""
 	if isinstance(value, str):
 		return scrub(value)
+	if isinstance(value, BaseModel):
+		return scrub_value(value.model_dump(exclude_unset=True))
 	if isinstance(value, dict):
 		return {
 			key: REDACTED

@@ -12,12 +12,15 @@ prices", which the resize disclosure needs to say what a resize gives up.
 
 import frappe
 
+from central.api.models.billing import (
+	CycleCosts,
+)
 from central.billing.api.dashboard._shared import _resolve_team, _team_currency
 from central.billing.catalog.subscriptions import team_active_segments
 
 
 @frappe.whitelist()
-def get_cycle_costs(team: str | None = None) -> dict:
+def get_cycle_costs(team: str | None = None) -> CycleCosts:
 	"""Everything being billed this cycle, with its month-to-date cost.
 
 	Servers and team-level metered services in one list, because a customer asking
@@ -51,11 +54,9 @@ def get_cycle_costs(team: str | None = None) -> dict:
 		)
 
 	items.sort(key=lambda i: i["amount"], reverse=True)
-	return {
-		"currency": currency,
-		"items": items,
-		"total": frappe.utils.flt(sum(i["amount"] for i in items), 2),
-	}
+	return CycleCosts(
+		currency=currency, items=items, total=frappe.utils.flt(sum(i["amount"] for i in items), 2)
+	)
 
 
 def _projected_lines(team: str, today) -> list:

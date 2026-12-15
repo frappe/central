@@ -205,12 +205,12 @@ class TestServerConsole(IntegrationTestCase):
 	def team_events_for(self, user: str) -> list[str]:
 		frappe.set_user(user)
 		try:
-			return [event["sentence"] for event in team_activity(team=self.team.name)["events"]]
+			return [event["sentence"] for event in team_activity(team=self.team.name).model_dump()["events"]]
 		finally:
 			frappe.set_user("Administrator")
 
 	def test_owner_gets_a_single_use_ssh_console_url(self):
-		self.assertEqual(self.open_as(self.owner), {"url": CONSOLE_URL})
+		self.assertEqual(self.open_as(self.owner).model_dump(exclude_unset=True), {"url": CONSOLE_URL})
 		self.get_console_url.assert_called_once_with("vm-00001", mode="ssh")
 		self.assertEqual(self.console_events(), [("server.ssh_console_opened", self.owner)])
 
@@ -226,7 +226,9 @@ class TestServerConsole(IntegrationTestCase):
 		)
 
 	def test_owner_gets_a_single_use_tty_console_url(self):
-		self.assertEqual(self.open_as(self.owner, mode="tty"), {"url": CONSOLE_URL})
+		self.assertEqual(
+			self.open_as(self.owner, mode="tty").model_dump(exclude_unset=True), {"url": CONSOLE_URL}
+		)
 		self.get_console_url.assert_called_once_with("vm-00001", mode="tty")
 		self.assertEqual(self.console_events(), [("server.tty_console_opened", self.owner)])
 
@@ -304,30 +306,30 @@ class TestServerConsole(IntegrationTestCase):
 	def test_pilot_server_opens_the_console(self):
 		self.server.db_set("image_offering", "pilot")
 
-		self.assertEqual(self.open_as(self.owner), {"url": CONSOLE_URL})
+		self.assertEqual(self.open_as(self.owner).model_dump(exclude_unset=True), {"url": CONSOLE_URL})
 
 	def test_overview_signs_in_over_public_ipv6_first(self):
 		frappe.set_user(self.viewer)
 		try:
-			server = server_overview(team=self.team.name, resource_id=self.server.name)["server"]
+			server = server_overview(team=self.team.name, resource_id=self.server.name).server
 		finally:
 			frappe.set_user("Administrator")
 
-		self.assertEqual(server["public_ipv6"], "2001:db8:5::7")
-		self.assertEqual(server["ssh_command"], "ssh root@2001:db8:5::7")
+		self.assertEqual(server.public_ipv6, "2001:db8:5::7")
+		self.assertEqual(server.ssh_command, "ssh root@2001:db8:5::7")
 
 	def test_overview_gives_an_operator_desk_and_atlas_links(self):
-		links = server_overview(team=self.team.name, resource_id=self.server.name)["server"]["operator_links"]
+		links = server_overview(team=self.team.name, resource_id=self.server.name).server.operator_links
 
-		self.assertTrue(links["desk_url"].endswith(f"/desk/virtual-machine/{self.server.name}"))
+		self.assertTrue(links.desk_url.endswith(f"/desk/virtual-machine/{self.server.name}"))
 		base_url = frappe.db.get_value("Region", self.region, "base_url").rstrip("/")
-		self.assertEqual(links["atlas_url"], f"{base_url}/desk/virtual-machine/vm-00001")
+		self.assertEqual(links.atlas_url, f"{base_url}/desk/virtual-machine/vm-00001")
 
 	def test_overview_hides_operator_links_from_a_team_owner(self):
 		frappe.set_user(self.owner)
 		try:
-			server = server_overview(team=self.team.name, resource_id=self.server.name)["server"]
+			server = server_overview(team=self.team.name, resource_id=self.server.name).server
 		finally:
 			frappe.set_user("Administrator")
 
-		self.assertIsNone(server["operator_links"])
+		self.assertIsNone(server.operator_links)

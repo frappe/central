@@ -53,7 +53,7 @@ def list_firewall_rulesets(team: str) -> list[FirewallRulesetSummary]:
 		ruleset["rules"] = frappe.parse_json(ruleset["rules"])
 		ruleset["server_count"] = counts.get(ruleset["name"], 0)
 
-	return rulesets
+	return [FirewallRulesetSummary(**ruleset) for ruleset in rulesets]
 
 
 @frappe.whitelist(methods=["POST"])

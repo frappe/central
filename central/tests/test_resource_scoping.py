@@ -35,6 +35,23 @@ SERVER_CAPABILITIES = [
 ]
 
 
+EMPTY_CATALOG = {
+	"team": "",
+	"cluster": None,
+	"currency": "USD",
+	"tier": None,
+	"max_spend": 0,
+	"current_spend": 0,
+	"available": 0,
+	"spend_limit_enforced": False,
+	"included_transfer_gb": 0,
+	"capacity": {"gated": False, "available": True, "unmeasured": True, "largest_vm": None},
+	"plans": {},
+	"rate_card": {},
+	"profiles": [],
+}
+
+
 class ResourceScopingTestCase(IntegrationTestCase):
 	"""A team with two servers, a member scoped to one of them, and a second team."""
 
@@ -213,7 +230,7 @@ class TestScopedRecords(ResourceScopingTestCase):
 class TestScopedRoutes(ResourceScopingTestCase):
 	def test_registry_lists_only_the_scoped_server_with_its_capabilities(self):
 		frappe.set_user(self.scoped)
-		servers = registry(self.team)["servers"]
+		servers = registry(self.team).model_dump()["servers"]
 
 		self.assertEqual([server["name"] for server in servers], [self.mine])
 		self.assertEqual(servers[0]["capabilities"], SERVER_CAPABILITIES)
@@ -235,7 +252,7 @@ class TestScopedRoutes(ResourceScopingTestCase):
 				}
 			)
 
-		servers = {server["name"]: server for server in registry(self.team)["servers"]}
+		servers = {server["name"]: server for server in registry(self.team).model_dump()["servers"]}
 
 		self.assertEqual(servers[self.mine]["pilot_audience"], f"pilot-mine-{self.suffix}")
 		self.assertIsNone(servers[self.theirs]["pilot_audience"])
@@ -243,9 +260,9 @@ class TestScopedRoutes(ResourceScopingTestCase):
 	def test_one_server_routes_refuse_another_server(self):
 		frappe.set_user(self.scoped)
 		for call in (
-			lambda: server_overview(self.team, self.theirs),
-			lambda: resize_server(self.team, self.theirs, plan="any"),
-			lambda: take_snapshot(self.team, self.theirs),
+			lambda: server_overview(self.team, self.theirs).model_dump(),
+			lambda: resize_server(self.team, self.theirs, plan="any").model_dump(),
+			lambda: take_snapshot(self.team, self.theirs).model_dump(),
 			lambda: submit_command("stop", self.team, self.theirs),
 			lambda: get_bench_link(server=self.theirs),
 		):
@@ -285,10 +302,10 @@ class TestScopedRoutes(ResourceScopingTestCase):
 
 		frappe.set_user(self.scoped)
 		with self.assertRaises(frappe.PermissionError):
-			keep_snapshot(self.team, theirs)
+			keep_snapshot(self.team, theirs).model_dump()
 		with self.assertRaisesRegex(frappe.ValidationError, "available snapshot"):
-			keep_snapshot(self.team, mine)
-		self.assertEqual([row["name"] for row in list_snapshots(self.team)["snapshots"]], [mine])
+			keep_snapshot(self.team, mine).model_dump()
+		self.assertEqual([row["name"] for row in list_snapshots(self.team).model_dump()["snapshots"]], [mine])
 
 	def test_a_site_on_another_server_is_refused(self):
 		site = self._insert(
@@ -431,25 +448,25 @@ class TestScopedNotifications(ResourceScopingTestCase):
 	def test_a_pilot_event_without_a_reference_reaches_members_scoped_to_its_server(self):
 		out = self._report_pilot_event(self.mine, "scope_pilot_event", None)
 
-		self.assertEqual(frappe.db.get_value("Team Notification", out["notification"], "server"), self.mine)
-		self.assertIn(out["notification"], self._feed(self.scoped))
+		self.assertEqual(frappe.db.get_value("Team Notification", out.notification, "server"), self.mine)
+		self.assertIn(out.notification, self._feed(self.scoped))
 
 	def test_a_pilot_reference_is_kept_and_deduplicated_per_server(self):
 		mine = self._report_pilot_event(self.mine, "scope_pilot_event", "main")
 		theirs = self._report_pilot_event(self.theirs, "scope_pilot_event", "main")
-		self.assertTrue(theirs["created"], "the same bench name on another server is not a duplicate")
+		self.assertTrue(theirs.created, "the same bench name on another server is not a duplicate")
 
 		row = frappe.db.get_value(
-			"Team Notification", mine["notification"], ["server", "reference_name"], as_dict=True
+			"Team Notification", mine.notification, ["server", "reference_name"], as_dict=True
 		)
 		self.assertEqual((row.server, row.reference_name), (self.mine, "main"))
 		feed = self._feed(self.scoped)
-		self.assertIn(mine["notification"], feed)
-		self.assertNotIn(theirs["notification"], feed)
+		self.assertIn(mine.notification, feed)
+		self.assertNotIn(theirs.notification, feed)
 
 		self._report_pilot_event(self.theirs, "scope_pilot_recovered", "main")
 		repeat = self._report_pilot_event(self.mine, "scope_pilot_event", "main")
-		self.assertFalse(repeat["created"], "another server's state change does not reopen this one")
+		self.assertFalse(repeat.created, "another server's state change does not reopen this one")
 
 
 class TestScopedDispatch(ResourceScopingTestCase):
@@ -500,7 +517,7 @@ class TestScopedResizePricing(ResourceScopingTestCase):
 
 	def test_the_resize_config_follows_server_resize(self):
 		frappe.set_user(self.scoped)
-		self.assertIn("resizable", get_composed_config(self.mine, self.team))
+		self.assertIn("resizable", get_composed_config(self.mine, self.team).model_dump(exclude_unset=True))
 		with self.assertRaises(frappe.PermissionError):
 			get_composed_config(self.theirs, self.team)
 
@@ -512,7 +529,9 @@ class TestScopedResizePricing(ResourceScopingTestCase):
 		mine, theirs = self._subscription(self.mine), self._subscription(self.theirs)
 
 		frappe.set_user(self.scoped)
-		with patch("central.billing.catalog.server_plans.get_server_plans", return_value={}) as plans:
+		with patch(
+			"central.billing.catalog.server_plans.get_server_plans", return_value=EMPTY_CATALOG
+		) as plans:
 			get_eligible_plans(team=self.team, exclude_subscription=mine, for_resize=1)
 			with self.assertRaises(frappe.PermissionError):
 				get_eligible_plans(team=self.team, exclude_subscription=theirs, for_resize=1)
@@ -527,6 +546,6 @@ class TestScopedResizePricing(ResourceScopingTestCase):
 		subscription = self._subscription(self.theirs)
 
 		frappe.set_user(developer)
-		with patch("central.billing.catalog.server_plans.get_server_plans", return_value={}):
+		with patch("central.billing.catalog.server_plans.get_server_plans", return_value=EMPTY_CATALOG):
 			get_eligible_plans(team=self.team, exclude_subscription=subscription, for_resize=1)
 		get_composed_config(self.theirs, self.team)

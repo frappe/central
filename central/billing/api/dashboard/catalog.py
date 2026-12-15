@@ -5,6 +5,12 @@
 import frappe
 from frappe import _
 
+from central.api.models.billing import (
+	ComposedConfig,
+	ComposedSubscription,
+	ServerPlanCatalog,
+	UnresizableConfig,
+)
 from central.billing import authz
 from central.billing.api.dashboard._shared import _resolve_resize_team, _resolve_team, _team_currency
 from central.billing.catalog.composition import (
@@ -22,7 +28,7 @@ def get_eligible_plans(
 	team: str | None = None,
 	exclude_subscription: str | None = None,
 	for_resize: int | str | None = None,
-) -> dict:
+) -> ServerPlanCatalog:
 	"""Return the server catalog available to the authorized Team."""
 	from central.billing.catalog.server_plans import get_server_plans
 
@@ -33,18 +39,20 @@ def get_eligible_plans(
 			"Subscription", {"name": exclude_subscription, "team": team}, "server_id"
 		)
 
-	return get_server_plans(
-		_resolve_resize_team(team, server),
-		cluster=cluster,
-		exclude_subscription=exclude_subscription,
-		for_resize=for_resize,
+	return ServerPlanCatalog(
+		**get_server_plans(
+			_resolve_resize_team(team, server),
+			cluster=cluster,
+			exclude_subscription=exclude_subscription,
+			for_resize=for_resize,
+		)
 	)
 
 
 @frappe.whitelist(methods=["POST"])
 def provision_composed_config(
 	includes: list | str, sub_category: str, cluster: str, team: str | None = None
-) -> dict:
+) -> ComposedSubscription:
 	"""Provision a design-your-own config from the slider (#84). The server is the
 	gate: it re-validates composition, ratio, steps, bounds (#81) and that the config
 	fits current headroom (#83) before anything is created — a request that slips past
@@ -54,7 +62,7 @@ def provision_composed_config(
 		includes = frappe.parse_json(includes)
 	from central.billing.catalog.subscriptions import provision_composed_subscription
 
-	return provision_composed_subscription(team, cluster, includes, sub_category)
+	return ComposedSubscription(**provision_composed_subscription(team, cluster, includes, sub_category))
 
 
 def _lock_disclosure(team: str, subscription: str, currency: str) -> dict | None:
@@ -93,7 +101,7 @@ def _lock_disclosure(team: str, subscription: str, currency: str) -> dict | None
 
 
 @frappe.whitelist()
-def get_composed_config(server: str, team: str | None = None) -> dict:
+def get_composed_config(server: str, team: str | None = None) -> ComposedConfig | UnresizableConfig:
 	"""The config running on `server`, pre-filling the resize slider (#84): its
 	subscription, current shape, and the resize headroom — the cap minus the team's
 	*other* run-rate, so the running config's own spend is available to it.
@@ -116,13 +124,13 @@ def get_composed_config(server: str, team: str | None = None) -> dict:
 	)
 	if not sub:
 		trial = Trial.find_open(server)
-		return {
-			"resizable": False,
-			"composed": False,
-			"trial": get_trial_status(server),
-			"trial_plans": trial.get_plan_choices() if trial else [],
-			"starting": is_conversion_starting(server),
-		}
+		return UnresizableConfig(
+			resizable=False,
+			composed=False,
+			trial=get_trial_status(server),
+			trial_plans=trial.get_plan_choices() if trial else [],
+			starting=is_conversion_starting(server),
+		)
 
 	from central.billing.catalog.subscriptions import spending_limit_run_rate
 
@@ -148,19 +156,19 @@ def get_composed_config(server: str, team: str | None = None) -> dict:
 		disk_gb = shape.disk_gigabytes or 0
 
 	cap = frappe.utils.flt(get_team_caps(team).max_spend)
-	return {
-		"resizable": True,
-		"composed": composed,
-		"subscription": sub.name,
-		"sub_category": sub.sub_category,
-		"plan": sub.plan,  # the current preset, so the picker can pre-select it
-		"vcpus": vcpus,
-		"memory_gb": memory_gb,
+	return ComposedConfig(
+		resizable=True,
+		composed=composed,
+		subscription=sub.name,
+		sub_category=sub.sub_category,
+		plan=sub.plan,  # the current preset, so the picker can pre-select it
+		vcpus=vcpus,
+		memory_gb=memory_gb,
 		# Atlas reports MiB, so a disk can be fractional GB. Resize takes whole GB, and
 		# rounding up keeps the current disk without asking for a shrink.
-		"disk_gb": frappe.utils.ceil(disk_gb),
-		"available": max(0.0, cap - spending_limit_run_rate(team, exclude=sub.name)),
+		disk_gb=frappe.utils.ceil(disk_gb),
+		available=max(0.0, cap - spending_limit_run_rate(team, exclude=sub.name)),
 		# What the resize would cost this server in price terms, so the picker can
 		# say it before the customer commits rather than after.
-		"lock": _lock_disclosure(team, sub.name, _team_currency(team)),
-	}
+		lock=_lock_disclosure(team, sub.name, _team_currency(team)),
+	)

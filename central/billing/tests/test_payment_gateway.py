@@ -251,7 +251,7 @@ class TestWebhookEventActions(IntegrationTestCase):
 		self.assertEqual(states["payment_intent.succeeded"], "OK")
 		self.assertEqual(states["customer.created"], "Not Used")
 		self.assertEqual(states["payment_intent.canceled"], "Missing")
-		self.assertIn("payment_intent.canceled", report["missing"])
+		self.assertIn("payment_intent.canceled", report.missing)
 		self.assertTrue(self.doc.webhook_events_pulled_at)
 
 	def test_update_subscribes_every_needed_event_and_reads_it_back(self):
@@ -262,7 +262,7 @@ class TestWebhookEventActions(IntegrationTestCase):
 			report = self.doc.update_webhook_events()
 
 		self.assertEqual(update.call_args.args[2], list(STRIPE_WEBHOOK_EVENTS))
-		self.assertEqual(report["missing"], [])
+		self.assertEqual(report.missing, [])
 
 	def test_pull_explains_an_endpoint_from_another_account(self):
 		with patch.object(StripeAdapter, "get_webhook", side_effect=WebhookNotFound("we_1")):
@@ -321,7 +321,9 @@ class TestReregisterWebhook(IntegrationTestCase):
 		with patch(f"{_CONTROLLER}.get_url", return_value="https://billing.example.com"):
 			result = self.doc.revalidate_and_register_webhook()
 
-		self.assertEqual(result, {"registered": True, "webhook_endpoint_id": "we_new", "previous": "we_old"})
+		self.assertEqual(
+			result.model_dump(), {"registered": True, "webhook_endpoint_id": "we_new", "previous": "we_old"}
+		)
 		self.assertEqual(frappe.db.get_value("Payment Gateway", "Stripe", "webhook_endpoint_id"), "we_new")
 		self.assertEqual(self.doc.get_password("webhook_secret"), "whsec_new")
 
@@ -330,7 +332,7 @@ class TestReregisterWebhook(IntegrationTestCase):
 		with patch(f"{_CONTROLLER}.get_url", return_value="http://central.local"):
 			result = self.doc.revalidate_and_register_webhook()
 
-		self.assertFalse(result["registered"])
+		self.assertFalse(result.registered)
 		self.register.assert_not_called()
 		self.assertEqual(frappe.db.get_value("Payment Gateway", "Stripe", "webhook_endpoint_id"), "we_old")
 		self.assertEqual(self.doc.get_password("webhook_secret"), "whsec_test_123")

@@ -25,8 +25,8 @@ class TestIndianState(CustomerDataBase):
 	def test_an_indian_address_with_a_state_is_saved(self):
 		dashboard.save_billing_profile(TEAM, country="India", state="Maharashtra", **ADDRESS)
 		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "state"), "Maharashtra")
-		self.assertFalse(self._profile()["gst_state_missing"])
-		self.assertIsNone(self._profile()["igst_rate"])
+		self.assertFalse(self._profile().gst_state_missing)
+		self.assertIsNone(self._profile().igst_rate)
 
 	def test_the_country_alone_is_saved_before_the_address(self):
 		dashboard.save_billing_profile(TEAM, country="India")
@@ -34,7 +34,7 @@ class TestIndianState(CustomerDataBase):
 
 	def test_a_foreign_address_needs_no_state(self):
 		dashboard.save_billing_profile(TEAM, country="Germany", **ADDRESS)
-		self.assertFalse(self._profile()["gst_state_missing"])
+		self.assertFalse(self._profile().gst_state_missing)
 
 	def test_a_profile_saved_without_a_state_still_saves_outside_the_form(self):
 		complete_billing_profile(TEAM)
@@ -43,8 +43,8 @@ class TestIndianState(CustomerDataBase):
 
 		frappe.get_doc("Billing Profile", TEAM).save(ignore_permissions=True)
 
-		self.assertTrue(self._profile()["gst_state_missing"])
-		self.assertEqual(self._profile()["igst_rate"], 18)
+		self.assertTrue(self._profile().gst_state_missing)
+		self.assertEqual(self._profile().igst_rate, 18)
 
 	def test_a_zero_rated_team_without_a_state_is_shown_no_igst(self):
 		complete_billing_profile(TEAM)
@@ -53,7 +53,7 @@ class TestIndianState(CustomerDataBase):
 			"Tax Profile", TEAM, {"output_tax_rate": 18, "zero_rated": 1, "zero_rating_reason": "SEZ"}
 		)
 
-		self.assertIsNone(self._profile()["igst_rate"])
+		self.assertIsNone(self._profile().igst_rate)
 
 
 class TestPilotIndianState(CustomerDataBase):
@@ -73,5 +73,5 @@ class TestPilotIndianState(CustomerDataBase):
 			self.save(country="India", **ADDRESS)
 
 	def test_an_indian_address_with_a_state_is_saved(self):
-		self.assertTrue(self.save(country="India", state="Maharashtra", **ADDRESS)["saved"])
+		self.assertTrue(self.save(country="India", state="Maharashtra", **ADDRESS).saved)
 		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "state"), "Maharashtra")

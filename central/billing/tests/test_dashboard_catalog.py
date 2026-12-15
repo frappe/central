@@ -56,7 +56,7 @@ def _rates(global_inr, cluster=None, cluster_inr=None):
 
 def _flat(out):
 	"""All plan rows across the grouped `{sub_category: [rows]}` menu."""
-	return [p for rows in out["plans"].values() for p in rows]
+	return [p for rows in out.plans.values() for p in rows]
 
 
 class TestEligiblePlans(IntegrationTestCase):
@@ -79,7 +79,7 @@ class TestEligiblePlans(IntegrationTestCase):
 
 	def _titles(self, cluster=CLUSTER):
 		out = get_eligible_plans(cluster=cluster, team=TEAM)
-		return {p["plan"] for p in _flat(out)}, out
+		return {p.plan for p in _flat(out)}, out
 
 	def test_fractional_cpu_plan_is_offered(self):
 		make_plan(
@@ -138,7 +138,7 @@ class TestEligiblePlans(IntegrationTestCase):
 	def test_spend_cap_hides_plans_above_the_ceiling(self):
 		set_team_tier(TEAM, max_spend=2000)  # admits CHEAP (1000) + MID (2000), not PRICEY
 		plans, out = self._titles()
-		self.assertEqual(out["max_spend"], 2000)
+		self.assertEqual(out.max_spend, 2000)
 		self.assertIn(CHEAP, plans)
 		self.assertIn(MID, plans)
 		self.assertNotIn(PRICEY, plans)
@@ -149,9 +149,9 @@ class TestEligiblePlans(IntegrationTestCase):
 		set_team_tier(TEAM, max_spend=4000)
 		self._provision(CHEAP, 1000)
 		plans, out = self._titles()
-		self.assertEqual(out["max_spend"], 4000)
-		self.assertEqual(out["current_spend"], 1000)
-		self.assertEqual(out["available"], 3000)
+		self.assertEqual(out.max_spend, 4000)
+		self.assertEqual(out.current_spend, 1000)
+		self.assertEqual(out.available, 3000)
 		self.assertIn(MID, plans)
 		self.assertNotIn(PRICEY, plans)
 
@@ -159,7 +159,7 @@ class TestEligiblePlans(IntegrationTestCase):
 		set_team_tier(TEAM, max_spend=2000)
 		self._provision(MID, 2000)  # consumes the whole cap
 		plans, out = self._titles()
-		self.assertEqual(out["available"], 0)
+		self.assertEqual(out.available, 0)
 		self.assertEqual({CHEAP, MID, PRICEY} & plans, set())
 
 	def test_higher_cap_reveals_more_plans(self):
@@ -170,8 +170,8 @@ class TestEligiblePlans(IntegrationTestCase):
 	def test_plans_are_ordered_cheapest_first(self):
 		set_team_tier(TEAM, max_spend=6000)
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
-		for rows in out["plans"].values():
-			rates = [p["rate"] for p in rows]
+		for rows in out.plans.values():
+			rates = [p.rate for p in rows]
 			self.assertEqual(rates, sorted(rates))
 
 	def test_plans_are_grouped_by_sub_category(self):
@@ -184,12 +184,12 @@ class TestEligiblePlans(IntegrationTestCase):
 		# Keys come in canonical order, whatever subset of sub-categories the catalog has
 		# (other suites seed plans of their own — don't assume a closed world).
 		canonical = ["General", "CPU Optimised", "Memory Optimised", "Storage Optimised", "Custom"]
-		keys = list(out["plans"])
+		keys = list(out.plans)
 		self.assertEqual(keys, [c for c in canonical if c in keys])
 		# Each plan lands in its own sub-category; an unset sub-category stays General.
-		self.assertIn(CHEAP, {p["plan"] for p in out["plans"]["General"]})
-		self.assertIn(MID, {p["plan"] for p in out["plans"]["CPU Optimised"]})
-		self.assertIn(PRICEY, {p["plan"] for p in out["plans"]["Memory Optimised"]})
+		self.assertIn(CHEAP, {p.plan for p in out.plans["General"]})
+		self.assertIn(MID, {p.plan for p in out.plans["CPU Optimised"]})
+		self.assertIn(PRICEY, {p.plan for p in out.plans["Memory Optimised"]})
 
 	def test_regional_plan_only_on_its_cluster(self):
 		set_team_tier(TEAM, max_spend=6000)
@@ -203,8 +203,8 @@ class TestEligiblePlans(IntegrationTestCase):
 		# Re-price CHEAP cheaper on CLUSTER; the menu must show the regional rate.
 		make_plan(CHEAP, rates=_rates(1000, cluster=CLUSTER, cluster_inr=800))
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
-		row = next(p for p in _flat(out) if p["plan"] == CHEAP)
-		self.assertEqual(row["rate"], 800)
+		row = next(p for p in _flat(out) if p.plan == CHEAP)
+		self.assertEqual(row.rate, 800)
 
 	def test_allowed_plans_allowlist_restricts_menu(self):
 		set_team_tier(TEAM, max_spend=6000)
@@ -223,7 +223,7 @@ class TestEligiblePlans(IntegrationTestCase):
 	def test_untiered_team_has_no_headroom(self):
 		# No tier pinned → 0 cap → no paid plan fits (only free plans, if any).
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
-		self.assertEqual(out["max_spend"], 0)
+		self.assertEqual(out.max_spend, 0)
 		plans = _flat(out)
 		self.assertTrue(all(p["rate"] == 0 for p in plans))
 		self.assertEqual({CHEAP, MID, PRICEY} & {p["plan"] for p in plans}, set())
@@ -235,7 +235,7 @@ class TestEligiblePlans(IntegrationTestCase):
 
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
 
-		self.assertEqual(out["included_transfer_gb"], 2048)
+		self.assertEqual(out.included_transfer_gb, 2048)
 
 	def test_inactive_plan_is_excluded(self):
 		set_team_tier(TEAM, max_spend=6000)
@@ -268,9 +268,9 @@ class TestTrialPlanMenu(IntegrationTestCase):
 	def test_trial_is_held_to_its_tier_headroom(self):
 		set_team_tier(TEAM, max_spend=2500)
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
-		self.assertEqual({p["plan"] for p in _flat(out)} & {CHEAP, MID, PRICEY}, {CHEAP, MID})
-		self.assertEqual(out["profiles"], [])  # composed still suppressed for a trial
-		self.assertTrue(out["spend_limit_enforced"])
+		self.assertEqual({p.plan for p in _flat(out)} & {CHEAP, MID, PRICEY}, {CHEAP, MID})
+		self.assertEqual(out.profiles, [])  # composed still suppressed for a trial
+		self.assertTrue(out.spend_limit_enforced)
 
 	def test_internal_team_sees_plans_despite_zero_headroom(self):
 		clear_team_tier(TEAM)
@@ -278,8 +278,8 @@ class TestTrialPlanMenu(IntegrationTestCase):
 
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
 
-		self.assertTrue({CHEAP, MID, PRICEY}.issubset({p["plan"] for p in _flat(out)}))
-		self.assertFalse(out["spend_limit_enforced"])
+		self.assertTrue({CHEAP, MID, PRICEY}.issubset({p.plan for p in _flat(out)}))
+		self.assertFalse(out.spend_limit_enforced)
 
 	def test_menu_limited_to_configured_trial_plans(self):
 		for name in (CHEAP, MID):
@@ -287,14 +287,14 @@ class TestTrialPlanMenu(IntegrationTestCase):
 			self.addCleanup(frappe.db.set_value, "Plan", name, "available_on_trial", 0)
 
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
-		plans = {p["plan"] for p in _flat(out)}
+		plans = {p.plan for p in _flat(out)}
 		self.assertEqual(plans, {CHEAP, MID})  # PRICEY excluded by the allow-list
-		self.assertEqual(out["profiles"], [])  # no design-your-own for a trial
-		self.assertEqual(out["rate_card"], {})
+		self.assertEqual(out.profiles, [])  # no design-your-own for a trial
+		self.assertEqual(out.rate_card, {})
 
 	def test_non_trial_untiered_team_still_sees_nothing(self):
 		clear_team_tier(TEAM)
 		frappe.db.set_value("Team", TEAM, "is_staging_trial", 0)
 		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
 		self.assertEqual({CHEAP, MID, PRICEY} & {p["plan"] for p in _flat(out)}, set())
-		self.assertTrue(out["spend_limit_enforced"])
+		self.assertTrue(out.spend_limit_enforced)
