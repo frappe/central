@@ -58,7 +58,7 @@ class ConsentLog(Document):
 		if source != ConsentSource.FRAPPE_CLOUD_V1:
 			log.set_request_details()
 
-		# A guest signs up, and no role can create a consent record.
+		# This runs before login, as Guest. No role may create a record, so nobody can forge consent through the API.
 		log.insert(ignore_permissions=True)
 		return log
 
@@ -110,7 +110,3 @@ def read_policy_versions() -> tuple[str | None, str | None]:
 		frappe.db.get_single_value("Central Settings", "terms_version"),
 		frappe.db.get_single_value("Central Settings", "privacy_version"),
 	)
-
-
-def on_doctype_update() -> None:
-	frappe.db.add_index("Consent Log", ["user", "terms_version", "privacy_version"])
