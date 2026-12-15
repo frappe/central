@@ -5,7 +5,7 @@ from central.billing import settings
 from central.billing.payments.provisioning import grant_welcome_credits, has_owner_received_welcome_credits
 from central.billing.revenue.credits import get_balance, grant_promotional_credits
 from central.billing.revenue.tax import is_internal_team
-from central.signups.eligibility import get_team_open_trial, has_active_payment_method
+from central.signups.eligibility import get_owner_team_names, get_team_open_trial, has_active_payment_method
 
 
 def on_payment_method_update(doc, method: str | None = None) -> None:
@@ -31,9 +31,21 @@ def on_payment_method_update(doc, method: str | None = None) -> None:
 
 
 def is_welcome_credit_due(team: str) -> bool:
-	"""A team earns the welcome credit with its first payment method, unless it had a free trial:
-	the trial site is that team's free start."""
-	return not frappe.db.exists("Site", {"team": team, "trial_state": ["is", "set"]})
+	"""A team earns the welcome credit with its first payment method, unless its owner started a
+	free trial on any team: the trial is the owner's free start. A trial counts from its creation
+	request, before Central records its site. A failed creation gave nothing, so it does not count."""
+	teams = get_owner_team_names(team)
+	has_trial_site = frappe.db.exists("Site", {"team": ["in", teams], "trial_state": ["is", "set"]})
+	has_trial_creation = frappe.db.exists(
+		"Resource Action",
+		{
+			"team": ["in", teams],
+			"action": "create",
+			"is_free_trial": 1,
+			"status": ["not in", ("Failed", "Timed Out")],
+		},
+	)
+	return not (has_trial_site or has_trial_creation)
 
 
 @frappe.whitelist(methods=["POST"])

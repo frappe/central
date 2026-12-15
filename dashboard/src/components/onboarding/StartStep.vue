@@ -41,7 +41,6 @@ const creditsNote = computed(() => {
 
 const MAP_GUIDE = [
 	{ icon: 'lucide-circle-dot', text: 'Each dot on the map is a region.' },
-	{ icon: 'lucide-plus', text: 'A + means you can create a server there.' },
 	{
 		icon: 'lucide-mouse-pointer-click',
 		text: 'Click a server to open it.',
