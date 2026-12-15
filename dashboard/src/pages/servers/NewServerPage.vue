@@ -2,6 +2,7 @@
 import { Alert, Button, Select, TabButtons, Tabs, TextInput } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import PaymentMethodFlow from '@/components/billing/PaymentMethodFlow.vue'
+import TrialBillingBanner from '@/components/billing/TrialBillingBanner.vue'
 import ChoiceCards from '@/components/common/ChoiceCards.vue'
 import ContactSupportLink from '@/components/common/ContactSupportLink.vue'
 import AppInputs from '@/components/servers/AppInputs.vue'
@@ -447,6 +448,11 @@ watch(
 				</div>
 				<ServerSummary class="vt-server-summary" v-bind="summary">
 					<div class="space-y-3">
+						<TrialBillingBanner
+							v-if="!action"
+							active-only
+							:link-to-upgrade="false"
+						/>
 						<CheckoutPaymentRow
 							v-if="(paymentMethodRequired || hasJustAddedPaymentMethod) && !action"
 							:is-highlighted="isPaymentHighlighted"
