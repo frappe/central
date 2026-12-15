@@ -10,6 +10,7 @@ from central.api.teams import get_invitation, invite_team_member, resend_invitat
 from central.iam import can, get_user_team_names
 from central.identity.email_code import EmailCode
 from central.tests.test_team_management import _age_invitation, create_user
+from central.tests.utils import set_policy_versions
 
 SENDMAIL = "central.identity.doctype.team_invitation.team_invitation.frappe.sendmail"
 
@@ -28,6 +29,7 @@ class TestInvitationJoin(IntegrationTestCase):
 		).insert()
 		self.email = f"join.new.{frappe.generate_hash(length=8)}@example.test"
 		self.invitation = self._invite(self.email)
+		set_policy_versions(self)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -58,6 +60,7 @@ class TestInvitationJoin(IntegrationTestCase):
 		self.assertEqual(frappe.session.user, self.email)
 		self.assertEqual(result["team"], self.team.name)
 		self.assertEqual(get_user_team_names(self.email), [self.team.name])
+		self.assertEqual(frappe.db.get_value("Consent Log", {"email": self.email}, "source"), "Invitation")
 		self.assertTrue(can(self.email, self.team.name, "server:create"))
 		self.assertEqual(frappe.db.get_value("Team Invitation", self.invitation.name, "status"), "Accepted")
 

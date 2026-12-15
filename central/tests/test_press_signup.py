@@ -7,6 +7,7 @@ from frappe.utils.password import set_encrypted_password
 
 from central.api.signups import create_press_signup, login_press_signup
 from central.tests.test_team_management import create_user
+from central.tests.utils import set_policy_versions
 
 TOKEN = "press-token-for-tests"
 
@@ -33,6 +34,7 @@ class TestPressSignup(IntegrationTestCase):
 		# A test has no HTTP request, so it has no login manager to sign the user in with.
 		login_manager = self.enterContext(patch("frappe.local.login_manager", create=True))
 		login_manager.login_as.side_effect = frappe.set_user
+		set_policy_versions(self)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -57,6 +59,11 @@ class TestPressSignup(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("User", self.email, "full_name"), "Asha Rao")
 		self.assertEqual(frappe.db.get_value("User", self.email, "phone"), "+91-9876543210")
 		self.assertEqual(frappe.session.user, "Guest")
+		# The handover request comes from the v1 server, so its IP is not the user's.
+		self.assertEqual(
+			frappe.db.get_value("Consent Log", {"email": self.email}, ["source", "ip_address"]),
+			("Frappe Cloud v1", None),
+		)
 
 	def test_the_login_link_makes_a_trial_team_billed_in_the_declared_country(self):
 		self._log_in(self._sign_up(aid="anon_123"))

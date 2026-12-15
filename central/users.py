@@ -14,6 +14,7 @@ from frappe.utils.telemetry import capture
 
 from central.geo import warm_country_cache
 from central.iam import STAFF_VIEWER_ROLE
+from central.identity.doctype.consent_log.consent_log import ConsentLog, ConsentSource
 from central.identity.email_code import EmailCode
 
 if TYPE_CHECKING:
@@ -123,6 +124,8 @@ def sign_in_with_code(
 			return {"needs_name": True}
 
 		name = user.name if user else create_account_from_code(email, full_name)
+		if user:
+			ConsentLog.record_sign_in(name)
 		email_code.discard()
 
 	frappe.local.login_manager.login_as(name)
@@ -139,7 +142,7 @@ def create_account_from_code(email: str, full_name: str) -> str:
 	if not get_pending_invitations(email):
 		count_new_account_from_ip()
 
-	return create_user(email, full_name).name
+	return create_user(email, full_name, source=ConsentSource.EMAIL_CODE).name
 
 
 def get_new_account_limit() -> int:
@@ -154,8 +157,8 @@ def count_new_account_from_ip() -> None:
 	"""Count one new account against the caller's IP. Frappe refuses the IP past the limit."""
 
 
-def create_user(email: str, full_name: str, phone: str | None = None):
-	"""Create a Website User whose email is already verified.
+def create_user(email: str, full_name: str, phone: str | None = None, *, source: ConsentSource):
+	"""Create a Website User whose email is already verified, and log the notice it accepted.
 
 	An invited email skips the hourly cap, because a team admin asked for it."""
 	if not get_pending_invitations(email):
@@ -176,6 +179,7 @@ def create_user(email: str, full_name: str, phone: str | None = None):
 	user.flags.no_welcome_mail = True
 	# A guest creates the account, and a guest has no User create permission.
 	user.insert(ignore_permissions=True)
+	ConsentLog.record(user.name, source)
 
 	return user
 

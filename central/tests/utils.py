@@ -80,6 +80,16 @@ def central_limit(fieldname: str, value: int | str):
 		frappe.clear_document_cache("Central Settings", "Central Settings")
 
 
+def set_policy_versions(
+	test, terms_version: str | None = "terms-v1", privacy_version: str | None = "privacy-v1"
+):
+	"""Set the Terms and Privacy Policy versions a signup logs, until the test ends."""
+	for fieldname, value in (("terms_version", terms_version), ("privacy_version", privacy_version)):
+		previous = frappe.db.get_single_value("Central Settings", fieldname)
+		frappe.db.set_single_value("Central Settings", fieldname, value)
+		test.addCleanup(frappe.db.set_single_value, "Central Settings", fieldname, previous)
+
+
 def set_helpdesk_caller(test, user: str) -> None:
 	"""Name the user Helpdesk calls Central as, until the test ends."""
 	frappe.db.set_single_value("Central Settings", "helpdesk_caller", user)
