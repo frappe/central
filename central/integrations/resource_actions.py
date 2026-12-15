@@ -235,6 +235,7 @@ def _create_payload(request) -> dict:
 		"ssh_keys": configuration.ssh_keys,
 		"user_data": configuration.user_data,
 		"firewall": firewall.get_new_server_firewall(configuration.is_firewall_enabled),
+		"ipv4_internet_access": True,
 		"sleep_after_idle_seconds": idle_shutdown_seconds(request),
 		"metadata": {"central_action_id": request.name},
 	}

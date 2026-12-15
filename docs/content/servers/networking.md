@@ -39,7 +39,7 @@ A detached IPv4 address goes back to the region and its billing stops after that
 
 ### IPv4 internet access
 
-A server without a public IPv4 address cannot reach sites that have only IPv4 addresses. Turn on **IPv4 internet access** to let it reach them. The switch stays on while the server has a public IPv4 address.
+**IPv4 internet access** lets a server without a public IPv4 address reach sites that have only IPv4 addresses, such as GitHub. It is on for every new server. Turn it off to keep the server off the IPv4 internet. The switch stays on while the server has a public IPv4 address.
 
 ## Firewall
 
