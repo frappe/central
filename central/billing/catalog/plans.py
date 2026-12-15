@@ -92,11 +92,16 @@ def get_public_price_list() -> dict:
 	"""The list prices of every active paid server plan and of one public IPv4.
 
 	Serves the public pricing pages, so it returns only global rates (a regional rate is
-	not a list price) and leaves out trial plans. A page picks its plans by name.
+	not a list price) and leaves out trial plans and plans not shown on the pricing page.
 	"""
 	plans = frappe.get_all(
 		"Plan",
-		filters={"is_active": 1, "available_on_trial": 0, "category": ["in", ["Plain VMs", "VM Plans"]]},
+		filters={
+			"is_active": 1,
+			"available_on_trial": 0,
+			"show_on_pricing_page": 1,
+			"category": ["in", ["Plain VMs", "VM Plans"]],
+		},
 		fields=["name", "title", "category"],
 	)
 	names = [plan.name for plan in plans]
@@ -140,3 +145,8 @@ def _public_plan(plan, includes: list, rates: list) -> dict:
 def get_global_rates(rate_rows) -> dict[str, float]:
 	"""`{currency: rate}` from the rate rows that apply in every region."""
 	return {row.currency: row.rate for row in rate_rows if not row.cluster}
+
+
+def is_idle_sleep_plan(plan: str | None) -> bool:
+	"""Whether a server on `plan` sleeps when idle. The plan alone decides it."""
+	return bool(plan and frappe.get_cached_value("Plan", plan, "sleeps_when_idle"))
