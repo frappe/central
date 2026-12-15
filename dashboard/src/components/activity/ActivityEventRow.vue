@@ -12,6 +12,7 @@ import {
 	getSentenceParts,
 	getStatusTheme,
 	getSummaryDetails,
+	hasEventDetails,
 } from '@/lib/activity'
 import { timeAgo } from '@/lib/datetime'
 import type { ActivityEvent } from '@/types/activity'
@@ -52,9 +53,10 @@ const isFailed = computed(
 	() => Boolean(event.value.error) || statusTheme.value === 'red',
 )
 
-// A single change detail fits inline on line 1; expanding would only repeat it.
-// Open as an accordion only when several items or several repeats exist.
-const canExpand = computed(() => isRun.value || changeCount.value > 1)
+// Open only when several changes, or repeats with something to show, exist.
+const canExpand = computed(() =>
+	isRun.value ? props.events.some(hasEventDetails) : changeCount.value > 1,
+)
 
 const visibleRun = computed(() => props.events.slice(0, runLimit.value))
 const hiddenCount = computed(() => props.events.length - runLimit.value)
