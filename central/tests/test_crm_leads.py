@@ -211,6 +211,15 @@ class TestCRMLeadSync(IntegrationTestCase):
 				self.assertEqual(values["status"], "Won" if deal else "Converted")
 				self.assertEqual(values["custom_plan"], "Starter")
 
+	def test_a_site_without_an_owner_email_is_not_marked_paid(self):
+		site = self.add_site(team="team-crm-leads-gone", trial_state="Converted", crm_lead="CRM-LEAD-1")
+
+		self.sync.run()
+
+		self.assertEqual(frappe.db.get_value("Site", site.name, "crm_paid_update"), "Error")
+		self.client.find_deal.assert_not_called()
+		self.client.update.assert_not_called()
+
 	def test_a_crm_failure_records_error_and_logs_it_on_the_site(self):
 		site = self.add_site()
 		self.client.create_lead.side_effect = CRMRequestFailed("POST /api/method/create_lead_from_fc: 500")
