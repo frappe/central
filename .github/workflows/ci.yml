@@ -33,12 +33,19 @@ jobs:
       - name: Pick the test groups this change needs
         id: groups
         run: |
+          # Paths no server test reads. Any other path runs the tests, so a new folder never skips them.
+          # The dashboard's index.html, vite config and lockfile build the page the server tests load.
+          no_server='^(beacon|dashboard/(src|tests)|docs|e2e|llm|spec|\.claude)/|^[^/]+\.md$|^playwright\.config\.ts$|^\.github/workflows/(assets|docs|e2e|linter|weekly-release)\.yml$'
           # Billing tests never run these modules. A link from billing to one of them makes billing run anyway.
           skippable='investigator|www|oidc|support|geo'
-          unrelated="^(dashboard|docs|e2e|llm|\.claude)/|\.md\$|^central/($skippable)(/|\.py\$)"
-          if [ "${{ github.event_name }}" = pull_request ] \
-            && ! git grep -qE "central[./]($skippable)([^a-z_]|$)" -- central/billing \
-            && ! git diff --name-only HEAD^1 HEAD | grep -qvE "$unrelated"; then
+          no_billing="$no_server|^dashboard/|\.md\$|^central/($skippable)(/|\.py\$)"
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo 'groups=["core", "billing"]' >> "$GITHUB_OUTPUT"
+          elif ! printf '%s\n' "$changed" | grep -qvE "$no_server"; then
+            echo 'groups=[]' >> "$GITHUB_OUTPUT"
+          elif ! git grep -qE "central[./]($skippable)([^a-z_]|$)" -- central/billing \
+            && ! printf '%s\n' "$changed" | grep -qvE "$no_billing"; then
             echo 'groups=["core"]' >> "$GITHUB_OUTPUT"
           else
             echo 'groups=["core", "billing"]' >> "$GITHUB_OUTPUT"
@@ -47,11 +54,12 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     needs: changes
+    if: needs.changes.outputs.groups != '[]'
     strategy:
       fail-fast: false
       matrix:
         group: ${{ fromJSON(needs.changes.outputs.groups) }}
-    name: Server tests (${{ matrix.group }})
+    name: Server tests
 
     services:
       redis-cache:
@@ -73,11 +81,6 @@ jobs:
     steps:
       - name: Clone
         uses: actions/checkout@v6
-
-      - name: Find tests
-        run: |
-          echo "Finding tests"
-          grep -rn "def test" > /dev/null
 
       - name: Setup Python
         uses: actions/setup-python@v6
@@ -145,8 +148,11 @@ jobs:
   server:
     runs-on: ubuntu-latest
     name: Server
-    needs: tests
+    needs: [changes, tests]
     if: always()
     steps:
+      # The tests are skipped only when the change touches no path they read.
       - name: Every server test build passed
-        run: test "${{ needs.tests.result }}" = "success"
+        run: |
+          test "${{ needs.changes.result }}" = success
+          test "${{ needs.tests.result }}" = success || test "${{ needs.tests.result }}" = skipped
