@@ -84,6 +84,8 @@ Server creation has three network options. Central sends an option to Atlas only
 
 Each option has a flag in Central Settings > Feature Flags > Networking: Enable Public IPv4, Enable Public IPv6, and Enable Firewall. Each flag is off by default. When a flag is off, the New server page hides that option, and Central refuses a creation request that selects it.
 
+Every creation sends `ipv4_internet_access: true`, so a new server reaches sites that have only IPv4 addresses, such as GitHub, without a public IPv4. Atlas has the same default, but Central sends the value so that a change of the Atlas default does not change new servers. The customer can turn it off later on the Networking tab.
+
 Every creation also sends the disk IOPS, disk throughput, and private and public network throughput from Central Settings > Servers > Server Limits. A change applies to servers created after it.
 
 Every new server gets the default rules in [Firewall](#firewall): inbound all traffic from the private network, ICMP, and TCP ports 22, 80, and 443, and all outbound traffic. The option only sets `firewall.enabled`. A disabled firewall permits all traffic and keeps the rules for when the customer turns it on.
