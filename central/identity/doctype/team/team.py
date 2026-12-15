@@ -42,6 +42,7 @@ class Team(TeamLifecycle, Document):
 		onboarding_steps: DF.Table[TeamOnboardingStep]
 		owner_user: DF.Link
 		partner_code: DF.Data | None
+		partner_discount_percent: DF.Percent
 		referrer: DF.SmallText | None
 		status: DF.Literal["Active", "Suspended", "Archived"]
 		team_logo: DF.AttachImage | None

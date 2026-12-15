@@ -7,6 +7,7 @@ from central.identity.doctype.team.partner import (
 	get_partner_team,
 	get_registration_status,
 	request_registration,
+	store_partner_discount,
 )
 from central.partners.doctype.partner_link.partner_link import LINK_FIELDS, summarize_links
 
@@ -27,6 +28,14 @@ def get_partner_registration(connect_partner_id: str) -> dict:
 	"""Whether a team represents the partner, with the team and its partner code once it does."""
 	frappe.only_for(CONNECT_INTEGRATION_ROLE)
 	return get_registration_status(connect_partner_id)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_partner_discount(connect_partner_id: str, discount_percent: float) -> dict:
+	"""Set the discount of a partner's tier. Connect calls it when the tier changes. The next
+	invoice of the partner team uses it; an invoice that exists keeps its discount."""
+	frappe.only_for(CONNECT_INTEGRATION_ROLE)
+	return store_partner_discount(connect_partner_id, discount_percent)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -104,7 +113,12 @@ def get_partner_invoices(connect_partner_id: str, paid_after: str | None = None)
 			invoice.period_end,
 			invoice.paid_at,
 			invoice.currency,
-			(invoice.subtotal - invoice.commitment_discount + invoice.commitment_clawback).as_("amount"),
+			(
+				invoice.subtotal
+				- invoice.commitment_discount
+				- invoice.partner_discount
+				+ invoice.commitment_clawback
+			).as_("amount"),
 		)
 		.where(
 			(invoice.status == "Paid")

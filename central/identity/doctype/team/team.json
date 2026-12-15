@@ -21,6 +21,7 @@
   "connect_partner_id",
   "column_break_partner",
   "partner_code",
+  "partner_discount_percent",
   "attribution_section",
   "utm_source",
   "utm_medium",
@@ -193,6 +194,15 @@
    "permlevel": 1,
    "read_only": 1,
    "unique": 1
+  },
+  {
+   "description": "The discount on this partner team's invoices, from its partner tier. Frappe Connect sets it. It applies only when Apply Partner Discount is on in Central Settings.",
+   "fieldname": "partner_discount_percent",
+   "fieldtype": "Percent",
+   "label": "Partner Discount (%)",
+   "no_copy": 1,
+   "permlevel": 1,
+   "read_only": 1
   }
  ],
  "links": [
@@ -322,7 +332,7 @@
    "link_fieldname": "customer_team"
   }
  ],
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Identity",
  "name": "Team",

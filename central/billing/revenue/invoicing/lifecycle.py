@@ -291,6 +291,7 @@ def _retax(doc) -> None:
 	base = frappe.utils.flt(
 		frappe.utils.flt(doc.subtotal)
 		- frappe.utils.flt(doc.commitment_discount)
+		- frappe.utils.flt(doc.partner_discount)
 		+ frappe.utils.flt(doc.commitment_clawback),
 		2,
 	)

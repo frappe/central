@@ -201,7 +201,8 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 	commitment = commitments.resolve_commitment(team, lines, period_start)
 	discount = commitment["discount"]
 	clawback = commitment["clawback"]
-	taxable_base = frappe.utils.flt(subtotal - discount + clawback, 2)
+	partner_discount_percent, partner_discount = _partner_discount(team, subtotal - discount)
+	taxable_base = frappe.utils.flt(subtotal - discount - partner_discount + clawback, 2)
 	currency = get_billing_currency(team, period_start)
 	tax = resolve_tax(team, taxable_base)
 	total = frappe.utils.flt(taxable_base + tax["output_tax_amount"], 2)
@@ -224,6 +225,8 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 			"subtotal": subtotal,
 			"commitment_discount": discount,
 			"commitment_clawback": clawback,
+			"partner_discount_percent": partner_discount_percent,
+			"partner_discount": partner_discount,
 			"output_tax_type": tax["output_tax_type"],
 			"output_tax_rate": tax["output_tax_rate"],
 			"output_tax_amount": tax["output_tax_amount"],
@@ -238,6 +241,15 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 			"amount_paid": 0,
 		},
 	)
+
+
+def _partner_discount(team: str, base: float) -> tuple[float, float]:
+	"""The tier discount of a partner team on its own invoice, as (percent, amount). It covers
+	every line, with the customers the partner pays for. A credit purchase never comes here."""
+	from central.identity.doctype.team.partner import get_partner_discount_percent
+
+	percent = get_partner_discount_percent(team)
+	return percent, frappe.utils.flt(base * percent / 100, 2)
 
 
 def rate_subscription_period(subscription: str, period_start, period_end, explain: bool = False):

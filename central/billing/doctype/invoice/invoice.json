@@ -28,6 +28,8 @@
   "subtotal",
   "commitment_discount",
   "commitment_clawback",
+  "partner_discount_percent",
+  "partner_discount",
   "output_tax_type",
   "output_tax_rate",
   "output_tax_amount",
@@ -184,6 +186,21 @@
    "fieldtype": "Currency",
    "label": "Commitment Clawback",
    "description": "Discount repaid when the team fell below its Commitment floor (#31); 0 otherwise."
+  },
+  {
+   "description": "The partner tier discount, as a percentage of the subtotal after the commitment discount. 0 when the team is not a partner.",
+   "fieldname": "partner_discount_percent",
+   "fieldtype": "Percent",
+   "label": "Partner Discount (%)",
+   "read_only": 1
+  },
+  {
+   "description": "The partner tier discount on this invoice. It reduces the taxable amount.",
+   "fieldname": "partner_discount",
+   "fieldtype": "Currency",
+   "label": "Partner Discount",
+   "options": "currency",
+   "read_only": 1
   },
   {
    "default": "None",
@@ -433,7 +450,7 @@
    "link_fieldname": "invoice"
   }
  ],
- "modified": "2026-11-13 12:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Invoice",

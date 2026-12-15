@@ -139,6 +139,8 @@ def _invoice(rated, is_paid_by_partner: bool = False) -> dict | None:
 		"subtotal": payload["subtotal"],
 		"commitment_discount": payload["commitment_discount"],
 		"commitment_clawback": payload["commitment_clawback"],
+		"partner_discount_percent": payload["partner_discount_percent"],
+		"partner_discount": payload["partner_discount"],
 		"output_tax_type": payload["output_tax_type"],
 		"output_tax_rate": payload["output_tax_rate"],
 		"output_tax_amount": payload["output_tax_amount"],

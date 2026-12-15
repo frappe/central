@@ -43,6 +43,7 @@
   "enable_firewall",
   "partners_section",
   "enable_partners",
+  "apply_partner_discount",
   "servers_tab",
   "server_creation_section",
   "require_payment_method",
@@ -290,6 +291,13 @@
    "fieldname": "enable_partners",
    "fieldtype": "Check",
    "label": "Enable Partners"
+  },
+  {
+   "default": "0",
+   "description": "Gives a partner team the discount of its tier on its invoices. A credit purchase gets no discount. Turn it off to stop the discount on Frappe Cloud v2 only.",
+   "fieldname": "apply_partner_discount",
+   "fieldtype": "Check",
+   "label": "Apply Partner Discount"
   },
   {
    "fieldname": "servers_tab",
@@ -578,7 +586,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-14 12:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

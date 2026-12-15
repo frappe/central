@@ -109,12 +109,15 @@ class TestPartnerAccess(IntegrationTestCase):
 
 	def test_removing_a_partner_from_the_program_ends_its_links(self):
 		frappe.set_user("Administrator")
+		frappe.db.set_value("Team", self.partner_team, "partner_discount_percent", 20)
 		frappe.get_doc("Team", self.partner_team).remove_from_partner_program("Left the program")
 
 		self.assertEqual(frappe.db.get_value("Partner Link", self.link, "status"), "Ended")
 		self.assertEqual(
-			frappe.db.get_value("Team", self.partner_team, ["connect_partner_id", "partner_code"]),
-			(None, None),
+			frappe.db.get_value(
+				"Team", self.partner_team, ["connect_partner_id", "partner_code", "partner_discount_percent"]
+			),
+			(None, None, 0),
 		)
 
 	def test_partner_staff_see_customers_but_only_managers_accept_paying(self):

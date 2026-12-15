@@ -17,6 +17,7 @@ from central.billing.tests.utils import (
 	make_plan,
 	make_user,
 )
+from central.tests.utils import central_limit
 
 CUSTOMER = "team-paid-customer"
 PARTNER = "team-paying-partner"
@@ -70,9 +71,31 @@ class TestPartnerPays(BillingTestCase):
 		self.assertEqual({line.customer_title for line in invoice.items if line.customer_team}, {CUSTOMER})
 
 	def test_a_customer_that_pays_itself_records_its_partner(self):
-		invoice = frappe.get_doc("Invoice", generate_team_invoice(CUSTOMER, *JUNE))
+		frappe.db.set_value("Team", PARTNER, "partner_discount_percent", 20)
+		with central_limit("apply_partner_discount", 1):
+			invoice = frappe.get_doc("Invoice", generate_team_invoice(CUSTOMER, *JUNE))
+
 		self.assertEqual(invoice.partner_team, PARTNER)
 		self.assertFalse(any(line.customer_team for line in invoice.items))
+		# The tier discount is the partner's: a customer that pays for itself pays the full amount.
+		self.assertEqual(invoice.partner_discount, 0)
+
+	def test_a_partner_gets_its_tier_discount_on_every_line_of_its_invoice(self):
+		self._partner_pays(from_day=JUNE[0])
+		partner_sub = make_billing_subscription(PARTNER, CLUSTER, PLAN)
+		add_segment(partner_sub, "Created", 1500, "2026-06-01 00:00:00", plan=PLAN)
+		frappe.db.set_value("Team", PARTNER, "partner_discount_percent", 20)
+
+		with central_limit("apply_partner_discount", 1):
+			june = frappe.get_doc("Invoice", generate_team_invoice(PARTNER, *JUNE))
+		self.assertEqual(
+			(june.subtotal, june.partner_discount_percent, june.partner_discount), (4500, 20, 900)
+		)
+		self.assertEqual(june.total - june.output_tax_amount, 3600)
+
+		# With the switch off, the next invoice bills the full amount.
+		july = frappe.get_doc("Invoice", generate_team_invoice(PARTNER, "2026-07-01", "2026-07-31"))
+		self.assertEqual(july.partner_discount, 0)
 
 	def test_a_partner_pays_from_the_first_of_the_next_month_and_stops_at_month_end(self):
 		today = getdate()
@@ -160,6 +183,31 @@ class TestPartnerPays(BillingTestCase):
 		self.assertEqual(
 			(row.invoice, row.customer_team, row.amount, row.paid_by_partner), (own, CUSTOMER, 3000, False)
 		)
+
+	def test_connect_sets_the_tier_discount_and_reads_the_amount_after_it(self):
+		connect_partner_id = frappe.db.get_value("Team", PARTNER, "connect_partner_id")
+		integration = make_user("partner.pays.integration@example.test")
+		frappe.get_doc("User", integration).add_roles("Connect Integration")
+
+		frappe.set_user(self.partner_owner)
+		with self.assertRaises(frappe.PermissionError):
+			connect.set_partner_discount(connect_partner_id, 50)
+
+		frappe.set_user(integration)
+		with self.assertRaises(frappe.ValidationError):
+			connect.set_partner_discount(connect_partner_id, 120)
+		connect.set_partner_discount(connect_partner_id, 20)
+		self.assertEqual(frappe.db.get_value("Team", PARTNER, "partner_discount_percent"), 20)
+
+		frappe.set_user("Administrator")
+		self._partner_pays(from_day=JUNE[0])
+		with central_limit("apply_partner_discount", 1):
+			invoice = generate_team_invoice(PARTNER, *JUNE)
+		frappe.db.set_value("Invoice", invoice, {"status": "Paid", "paid_at": "2026-07-03 10:00:00"})
+
+		frappe.set_user(integration)
+		(row,) = connect.get_partner_invoices(connect_partner_id)
+		self.assertEqual((row.invoice, row.amount, row.paid_by_partner), (invoice, 2400, True))
 
 	def test_a_paid_customer_sees_its_forecast_but_owes_nothing(self):
 		self._partner_pays(from_day=JUNE[0])

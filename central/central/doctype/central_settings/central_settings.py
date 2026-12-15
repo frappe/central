@@ -21,6 +21,7 @@ class CentralSettings(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		apply_partner_discount: DF.Check
 		articles_enabled: DF.Check
 		central_id: DF.Int
 		common_site_config: DF.JSON | None

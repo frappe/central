@@ -46,6 +46,35 @@ def get_partner_team(connect_partner_id: str) -> frappe._dict | None:
 	)
 
 
+def store_partner_discount(connect_partner_id: str, discount_percent: float) -> dict:
+	"""Store the discount of a partner's tier on its team. Connect owns the tier, so Central
+	keeps only the percentage that Connect sends."""
+	team = get_partner_team(connect_partner_id)
+	if not team:
+		frappe.throw(_("Partner {0} is not registered on Frappe Cloud.").format(connect_partner_id))
+
+	discount_percent = flt(discount_percent)
+	if not 0 <= discount_percent <= 100:
+		frappe.throw(_("A partner discount must be between 0 and 100 percent."))
+
+	frappe.db.set_value("Team", team.name, "partner_discount_percent", discount_percent)
+	return {"team": team.name, "discount_percent": discount_percent}
+
+
+def get_partner_discount_percent(team: str) -> float:
+	"""The discount on the team's own invoice. 0 when the team is not a partner or when Central
+	Settings has the partner discount off, so that v2 can stop the discount apart from v1."""
+	if not frappe.db.get_single_value("Central Settings", "apply_partner_discount"):
+		return 0.0
+
+	partner = frappe.db.get_value(
+		"Team", team, ["connect_partner_id", "partner_discount_percent"], as_dict=True
+	)
+	if not partner or not partner.connect_partner_id:
+		return 0.0
+	return flt(partner.partner_discount_percent)
+
+
 def require_partners_enabled() -> None:
 	"""Refuse to start a new partner or partner link while Central Settings has partners off.
 	Partners and links that exist keep working."""
