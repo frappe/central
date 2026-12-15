@@ -60,10 +60,10 @@ class TestBillingProfileProvisioning(IntegrationTestCase):
 		# Welcome credits wait for an active payment method.
 		self.assertEqual(credits.get_balance(TEAM)["balance"], 0)
 
-	def test_incomplete_profile_provisions_nothing(self):
-		# currency + legal name only (no address) → not complete → no side effects.
+	def test_incomplete_profile_gets_only_the_entry_tier(self):
+		# currency + legal name only (no address) → not complete → entry tier, nothing else.
 		account.save_billing_profile(TEAM, currency="INR", legal_name="Prov Ltd")
-		self.assertIsNone(frappe.db.get_value("Billing Profile", TEAM, "trust_tier_level"))
+		self.assertEqual(frappe.db.get_value("Billing Profile", TEAM, "trust_tier_level"), "t0")
 		self.assertFalse(frappe.db.exists("Tax Profile", TEAM))
 
 	def test_provisioning_is_idempotent(self):
