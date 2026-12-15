@@ -6,7 +6,7 @@
 -- sort_order: 9
 -- page_on_burn: 0
 -- Set Query Region in Beacon to the Central Telemetry Region of Central. Central is in no resource list, so the reporter is the region resource.
--- The time runs from the trial request to the site that answers. A trial site that failed counts as bad. The central-signups rule alerts on the same failures, so a burn does not page.
+-- The time runs from the trial request to the site that answers. A team left without a trial counts as bad. A failed attempt that the team retried with success does not. The central-signups rule alerts on the same failures, so a burn does not page.
 -- Central counts the sites of the last hour ready within each bucket of 30, 60, 120, 300 and 600 s. Change the target here to another bucket. It needs no Central release.
 SELECT {region:String} AS resource_id, toInt64(good) AS good, toInt64(valid) AS valid, last_ts
 FROM (

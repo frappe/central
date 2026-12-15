@@ -15,11 +15,14 @@ if TYPE_CHECKING:
 	from central.integrations.metrics import CentralMetrics
 
 FAILED_ACTION_STATUSES = ("Failed", "Timed Out")
+# A customer who gets a trial on a retry within this time is not a lost signup.
+RETRY_GRACE = timedelta(minutes=5)
 
 
 def add_signup_metrics(metrics: CentralMetrics) -> None:
 	"""The signup funnel of the last hour by product, the time from a trial request to a ready site,
-	and the trial that waits longest for its site. A trial is a Site create action."""
+	and the trial that waits longest for its site. A trial is a Site create action. A failed attempt
+	that the team retried with success is counted as an attempt, not as a lost signup."""
 	hour_ago = metrics.now - timedelta(hours=1)
 	verified = frappe.db.count("User", {"creation": (">", hour_ago)})
 	metrics.add("central_signup_steps_last_hour", verified, step="verified", product="none")
@@ -37,23 +40,36 @@ def add_signup_metrics(metrics: CentralMetrics) -> None:
 			"status": ("in", FAILED_ACTION_STATUSES),
 			"completed_at": (">", hour_ago),
 		},
-		fields=["product", "title", "subdomain", "error_code", "status", "completed_at"],
+		fields=[
+			"name",
+			"team",
+			"product",
+			"title",
+			"subdomain",
+			"error_code",
+			"status",
+			"creation",
+			"completed_at",
+		],
 		order_by="completed_at desc",
 	)
+	lost = get_lost_signups(failed, metrics.now)
 	ready = get_ready_signups(hour_ago)
 	for step, products in (
 		("requested", requested),
 		("ready", [row.product for row in ready]),
-		("failed", [row.product for row in failed]),
+		("failed_attempt", [row.product for row in failed]),
+		("failed", [row.product for row in lost]),
 	):
 		for product, count in Counter(product or "none" for product in products).items():
 			metrics.add("central_signup_steps_last_hour", count, step=step, product=product)
 
+	# A signup is lost once the grace ends, so the alert counts it as recent from then.
 	metrics.add_recent(
 		"central_signups_failed_last_5_minutes",
-		((row.completed_at, {"product": row.product or "none"}) for row in failed),
+		((get_datetime(row.completed_at) + RETRY_GRACE, {"product": row.product or "none"}) for row in lost),
 	)
-	for row in failed[:FAILURES_NAMED]:
+	for row in lost[:FAILURES_NAMED]:
 		site = row.title or row.subdomain or "none"
 		metrics.add(
 			"central_signup_failed",
@@ -67,6 +83,38 @@ def add_signup_metrics(metrics: CentralMetrics) -> None:
 	for row in get_waiting_signups(metrics.now - timedelta(days=1)):
 		age = metrics.get_age(row.oldest)
 		metrics.add("central_signup_oldest_waiting_seconds", age, region=row.region or "none")
+
+
+def get_lost_signups(failed: list[frappe._dict], now: datetime) -> list[frappe._dict]:
+	"""The newest failed trial request of each team that is left without a trial: the failure is
+	older than RETRY_GRACE, and the team made no later request that runs or succeeded. `failed` is
+	ordered newest first."""
+	newest: dict[str, frappe._dict] = {}
+	for row in failed:
+		newest.setdefault(row.team or row.name, row)
+	settled = [row for row in newest.values() if get_datetime(row.completed_at) <= now - RETRY_GRACE]
+	if not settled:
+		return []
+
+	retries = frappe.get_all(
+		"Resource Action",
+		filters={
+			"resource_type": "Site",
+			"action": "create",
+			"team": ("in", [row.team for row in settled if row.team]),
+			"status": ("not in", FAILED_ACTION_STATUSES),
+			"creation": (">", min(row.creation for row in settled)),
+		},
+		fields=["team", "creation"],
+	)
+	return [
+		row
+		for row in settled
+		if not any(
+			retry.team == row.team and get_datetime(retry.creation) > get_datetime(row.creation)
+			for retry in retries
+		)
+	]
 
 
 def add_signup_setup_times(metrics: CentralMetrics, ready: list[frappe._dict]) -> None:
