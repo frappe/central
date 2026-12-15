@@ -65,7 +65,11 @@ Support can sign in to a site only when you allow it. You can allow it in two wa
 
 ## End support access
 
+<<<<<<< HEAD
 When you allow support to sign in to a site, support can sign in to that site and open its server for 7 days: every site on the server, Pilot, and a root terminal. The ticket in **Your tickets** shows **Support can sign in until <date>**. The **Access** tab of the server shows the site and the same date.
+=======
+When you allow support access, support can open the server for 7 days: every site on it, Pilot, and a root terminal. If you picked a site, support can also sign in to that site as Administrator. The ticket in **Your tickets** shows **Support can access this server until &lt;date&gt;**. The **Access** tab of the server shows the server and the same date.
+>>>>>>> 504f5e2 (chore(ci): skip server tests when a change touches no path they read (#1206))
 
 To end the access before that date, open the **Access** tab of the server, click **Revoke**, then click **Revoke** again to confirm. You see **Revoke** when you can allow support access to the site, or when you allowed this access yourself.
 
