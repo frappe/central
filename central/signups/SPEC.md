@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The Signups module holds what a new customer gets: the [Product](doctype/product/SPEC.md) they sign up for, the free trial, the welcome credit and affiliate referrals. Operators start with the [Trials operator guide](../../spec/TRIALS_OPERATOR_GUIDE.md).
+The Signups module holds what a new customer gets: the [Product](doctype/product/SPEC.md) they sign up for, the free trial, the welcome credit, the record of consent and affiliate referrals. Operators start with the [Trials operator guide](../../spec/TRIALS_OPERATOR_GUIDE.md).
 
 ## Welcome credit
 
@@ -227,6 +227,45 @@ When a close, an open, a terminate, or the conversion job fails, Central writes 
 ### Operator alerts
 
 `central.signups.alerts.alert_failed_signups` runs every hour. When a signup site creation became Failed or Timed Out in the last hour, it sends one message that lists them, through the operator alert channel in Billing Settings (Raven, or email as a fallback). A signup should never fail, so one failure is enough. The check adds nothing to the signup path.
+
+## Consent
+
+The sign-in, signup, code and join-team pages show this notice: "By continuing, you agree to our Terms and Privacy Policy, and to receive periodic emails with updates." "Terms" opens the Frappe Cloud Terms of Service and "Privacy Policy" opens the Privacy Policy, both on docs.frappe.io. `TermsNotice.vue` holds the text and the links, so its git history shows the wording on each date.
+
+Central writes a Consent Log record each time a user accepts the notice. A record cannot change, and only a System Manager can read it.
+
+| Field | Value |
+|---|---|
+| User, Email | The user who continued |
+| Consented At | The server time |
+| Source | `Email Code` or `Invitation` for a new account from the console, `Frappe Cloud v1` for a press handover, `Sign In` for an existing user |
+| Terms Version, Privacy Version | The versions in Central Settings at that time |
+| IP Address, User Agent | From the request. Empty for `Frappe Cloud v1`, because the v1 server makes that request. |
+
+### When Central writes a record
+
+- `create_user` writes one for each new account. All three signup paths use it.
+- A sign-in writes one when the user has no record for the current versions. So an existing user accepts new versions at the next sign-in.
+
+### Configuration
+
+| Central Settings field | Value |
+|---|---|
+| Terms Version | The content hash of the Terms of Service page in the docs.frappe.io Legal wiki |
+| Privacy Version | The content hash of the Privacy Policy page in the same wiki |
+| Updates Email Group | The Email Group that a user joins when they accept the notice. Leave it empty to add nobody. |
+
+A missing version never stops a signup. While a version is empty, a new account still gets a record, with the empty version. A sign-in writes no record.
+
+To publish new Terms or a new Privacy Policy, merge the change in the wiki, then put the page's new content hash in Central Settings. No code change is necessary. The first command lists the recent content hashes of the Terms page. The Privacy Policy page key is `7ba4981d1637`. Use the newest hash whose revision has `is_working` 0. A revision with `is_working` 1 is an unmerged draft.
+
+```bash
+frappectl -s docs.frappe.io doc list "Wiki Revision Item" -f doc_key=7c0ed2dac1f7 \
+  --fields content_blob,revision --order-by 'creation desc' --limit 5
+frappectl -s docs.frappe.io doc get "Wiki Revision" <revision>
+```
+
+The updates group does not add an email that has a global Email Unsubscribe or that is already in the group. An unsubscribe link in an email to the group marks the member as unsubscribed.
 
 ## Signups from Frappe Cloud v1
 
