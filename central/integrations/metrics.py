@@ -129,6 +129,7 @@ class CentralMetrics:
 				"subdomain",
 				"resource_id",
 				"error_code",
+				"owner",
 				"creation",
 				"completed_at",
 			],
@@ -164,8 +165,9 @@ class CentralMetrics:
 				if row.status != "Succeeded"
 			),
 		)
-		for (region, resource_type, action, status), count in Counter(
-			(row.region or "none", row.resource_type, row.action, row.status) for row in finished
+		for (region, resource_type, action, status, requested_by), count in Counter(
+			(row.region or "none", row.resource_type, row.action, row.status, get_requester(row))
+			for row in finished
 		).items():
 			self.add(
 				"central_resource_actions_finished_last_hour",
@@ -174,6 +176,7 @@ class CentralMetrics:
 				resource_type=resource_type,
 				action=action,
 				status=status,
+				requested_by=requested_by,
 			)
 		self.add_action_durations([row for row in finished if row.status == "Succeeded"])
 
@@ -183,10 +186,15 @@ class CentralMetrics:
 		for row in succeeded:
 			seconds = (get_datetime(row.completed_at) - get_datetime(row.creation)).total_seconds()
 			for bucket in get_buckets_within(seconds):
-				within[(row.region or "none", row.resource_type, row.action, bucket)] += 1
-		for (region, resource_type, action, bucket), count in within.items():
+				within[(row.region or "none", row.resource_type, row.action, get_requester(row), bucket)] += 1
+		for (region, resource_type, action, requested_by, bucket), count in within.items():
 			labels = {"region": region, "resource_type": resource_type, "action": action, "le": str(bucket)}
-			self.add("central_resource_actions_finished_within_last_hour", count, **labels)
+			self.add(
+				"central_resource_actions_finished_within_last_hour",
+				count,
+				requested_by=requested_by,
+				**labels,
+			)
 
 	def add_payments(self) -> None:
 		"""Payment attempts of the last hour, the age of the newest capture, and gateway webhooks not processed yet."""
@@ -375,6 +383,12 @@ class CentralMetrics:
 			job = frappe.get_doc("Scheduled Job Type", name)
 			late = (self.now - job.get_next_execution()).total_seconds() if job.last_execution else 0
 			self.add("central_scheduled_job_late_seconds", max(late, 0), job=job.method)
+
+
+def get_requester(action: frappe._dict) -> str:
+	"""`system` for an action that Central started on its own, such as a dunning stop, which runs as
+	Administrator. No customer waits for it, so the action speed target leaves it out."""
+	return "system" if action.owner == "Administrator" else "customer"
 
 
 def get_buckets_within(seconds: float) -> list[int]:

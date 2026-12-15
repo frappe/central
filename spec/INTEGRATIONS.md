@@ -438,9 +438,9 @@ Each minute, `central.integrations.metrics.publish_metrics` sends gauges to the 
 | Gauge | Meaning |
 | --- | --- |
 | `central_requests{group,status_class}` | API requests since the last accepted push, by `central.api` module and status class. The `after_request` hook `count_request` counts them in Redis. The minute job reads and resets the counts, and puts them back when the push fails. |
-| `central_signup_steps_last_hour{step,product}`, `central_signup_failed{product,site,error}` | The signup funnel of the last hour: new accounts (`verified`), and trial sites `requested`, `ready` and `failed`. A trial site is a Site create Resource Action. The first 20 failed ones are named. |
+| `central_signup_steps_last_hour{step,product}`, `central_signup_failed{product,site,error}` | The signup funnel of the last hour: new accounts (`verified`), trial sites `requested` and `ready`, every failed trial site (`failed_attempt`), and teams left without a trial (`failed`). A trial site is a Site create Resource Action. A team is left without a trial when its newest trial site failed more than 5 minutes ago and it has no later trial site that runs or succeeded. `central_signup_failed` names the newest failed trial site of the first 20 such teams. |
 | `central_signup_setup_seconds{region,quantile}`, `central_signup_oldest_waiting_seconds{region}` | The median (`p50`) and the longest (`max`) time from a trial request to a ready site in the last hour, and the oldest trial request of the last day that has no ready site, did not fail, and whose server is not terminated. |
-| `central_resource_action_oldest_open_seconds{region,resource_type,action}`, `central_resource_actions_finished_last_hour{...,status}` | Open and finished Resource Actions. |
+| `central_resource_action_oldest_open_seconds{region,resource_type,action}`, `central_resource_actions_finished_last_hour{...,status,requested_by}` | Open and finished Resource Actions. `requested_by` is `system` for an action that Central started on its own as Administrator, such as a dunning stop, and `customer` for every other action. |
 | `central_payment_attempts_last_hour{gateway,status}`, `central_payment_last_capture_seconds{gateway}` | Payment Attempts and the newest capture. |
 | `central_gateway_webhooks_unprocessed{gateway}`, `central_gateway_webhook_oldest_unprocessed_seconds{gateway}`, `central_gateway_webhooks_failed_last_hour{gateway}` | Webhook Events that wait or failed. |
 | `central_billing_run_oldest_open_seconds`, `central_invoices_sync_failed` | The oldest Billing Run that did not complete and still has an invoice to issue or a team that failed to draft, and invoices that failed to sync to accounting. An invoice held for the customer's billing details does not keep a run open. |
@@ -452,7 +452,7 @@ Each minute, `central.integrations.metrics.publish_metrics` sends gauges to the 
 | `central_emails_failed_last_hour`, `central_email_oldest_unsent_seconds` | The Email Queue. An email with a later `send_after` waits from that time. |
 | `central_job_queue_length{queue}`, `central_scheduled_job_late_seconds{job}` | Queues, and how late each scheduled Central job is. |
 | `central_jobs_failed_last_hour{queue,method}`, `central_scheduled_job_runs_last_hour{job,status}` | Background jobs that failed in the last hour, read from the newest 100 entries of each queue's failed registry. A job that ran again under the same id and did not fail, or that Frappe refused in maintenance mode, does not count. Scheduler runs are counted by Scheduled Job Log status. |
-| `central_resource_actions_finished_within_last_hour{region,resource_type,action,le}`, `central_signup_ready_within_last_hour{region,le}` | Succeeded actions, and trial sites that became ready, within each latency bucket of 30, 60, 120, 300 and 600 seconds. The counts are cumulative: an action of 40 seconds counts in the 60, 120, 300 and 600 buckets. |
+| `central_resource_actions_finished_within_last_hour{region,resource_type,action,requested_by,le}`, `central_signup_ready_within_last_hour{region,le}` | Succeeded actions, and trial sites that became ready, within each latency bucket of 30, 60, 120, 300 and 600 seconds. The counts are cumulative: an action of 40 seconds counts in the 60, 120, 300 and 600 buckets. |
 | `frappe_webhook_requests_last_day{webhook,status}` | Webhook Request Logs of the last day. `Exhausted` means Frappe gave up after its retries. |
 | `*_failed_last_5_minutes`, `frappe_webhook_requests_exhausted_last_5_minutes` | The failures of the last 5 minutes for each failure count of the last hour or day, with the label that the rule groups by. `CentralMetrics.add_recent` counts them. A rule alerts on a count of the last hour or day only while this gauge is sent, so the alert resolves about 5 minutes after the last failure. |
 
@@ -464,8 +464,8 @@ The SLOs in `beacon/services/` read the same data. All are global, so in Beacon 
 |---|---|---|---|
 | `dashboard-api` | Requests that did not fail with 5xx | 99.9% | Shown |
 | `server-actions` | Finished create, start, stop, restart and resize actions that succeeded | 99% | Shown |
-| `server-action-latency` | Succeeded server actions within their target: create, start and restart 60 s, stop 30 s, resize 120 s | 99% | Hidden |
-| `signups` | Trial sites ready within 120 s of the request. A failed trial site counts as bad. | 99% | Hidden |
+| `server-action-latency` | Succeeded server actions that a customer requested, within their target: create, start and restart 60 s, stop 30 s, resize 120 s | 99% | Hidden |
+| `signups` | Trial sites ready within 120 s of the request. A team left without a trial counts as bad. | 99% | Hidden |
 | `scheduled-jobs` | Scheduler runs that completed | 99.9% | Hidden |
 
 `billing` is a declared service with no query: a published incident in Beacon sets its status.
