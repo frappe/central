@@ -246,7 +246,7 @@ def server_overview(team: str | None = None, resource_id: str | None = None) -> 
 	return {
 		"server": {
 			**server,
-			**_overview_plan(server, team),
+			**_overview_plan(server, team, row.name),
 			"team_name": row.team_name or team,
 			"operator_links": _operator_links(row),
 			"region_details": {
@@ -400,6 +400,7 @@ def _overview_server_row(resource_id: str, team: str):
 		.left_join(creator)
 		.on(creator.name == creation_action.requested_by)
 		.select(
+			server.name,
 			server.resource_id,
 			server.atlas_vm_id,
 			server.title,
@@ -466,10 +467,12 @@ def _ssh_command(row) -> str | None:
 	return f"ssh root@{address}"
 
 
-def _overview_plan(server: dict, team: str) -> dict:
+def _overview_plan(server: dict, team: str, machine: str) -> dict:
 	"""The server's plan name and billed rate, read from its open priced segment through the
-	billing module, which owns how a segment resolves."""
+	billing module, which owns how a segment resolves. A free trial server shows no rate,
+	because it is not billed."""
 	from central.billing.catalog.subscriptions import active_segment_for_resource
+	from central.signups.trial import is_billing_deferred
 
 	currency = frappe.db.get_value("Billing Profile", team, "currency") or "INR"
 	billing_cycle = "Monthly"
@@ -495,7 +498,7 @@ def _overview_plan(server: dict, team: str) -> dict:
 		if plan:
 			title = plan.title
 			billing_cycle = plan.billing_cycle or "Monthly"
-			if rate is None:
+			if rate is None and not is_billing_deferred(machine):
 				rate = frappe.get_cached_doc("Plan", plan_name).get_rate(currency, server.region)
 	else:
 		# VirtualMachine bootstrap may open a Subscription before a plan is attached — no rate to show.

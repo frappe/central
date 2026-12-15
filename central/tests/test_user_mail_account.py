@@ -97,8 +97,7 @@ class TestServerMailbox(IntegrationTestCase):
 			("POST", f"{MAILROOM_URL}/api/v2/method/mailroom.api.mail.accounts.create_app_password"),
 		)
 		self.assertEqual(
-			(create_app_password.kwargs["json"]["email"], create_app_password.kwargs["json"]["description"]),
-			(mailbox.email, "Frappe Cloud"),
+			create_app_password.kwargs["json"], {"email": mailbox.email, "description": "Frappe Cloud"}
 		)
 		self.assertEqual(mailbox.get_password(), "app-secret")
 		self.assertEqual(frappe.db.get_value("User Mail Account", mailbox.name, "status"), "Available")

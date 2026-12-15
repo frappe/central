@@ -28,7 +28,7 @@ class TestWelcomeCredit(IntegrationTestCase):
 		ensure_team(OTHER_TEAM, owner=make_user(OTHER_OWNER))
 		complete_billing_profile(OTHER_TEAM, currency="USD")
 		self.gateway = make_stripe_gateway().name
-		for doctype in ("Credit Ledger Entry", "Credit Wallet", "Payment Method", "Site"):
+		for doctype in ("Credit Ledger Entry", "Credit Wallet", "Payment Method", "Site", "Resource Action"):
 			frappe.db.delete(doctype, {"team": ["in", TEAMS]})
 
 	def activate_payment_method(self, team: str, card_fingerprint: str | None = None):
@@ -60,6 +60,19 @@ class TestWelcomeCredit(IntegrationTestCase):
 				"trial_ends_on": add_days(nowdate(), 3),
 			}
 		).db_insert()
+
+	def add_trial_creation(self, team: str, status: str):
+		"""A free trial creation request whose site Central has not recorded."""
+		frappe.get_doc(
+			{
+				"doctype": "Resource Action",
+				"team": team,
+				"action": "create",
+				"resource_type": "Site",
+				"is_free_trial": 1,
+				"status": status,
+			}
+		).insert()
 
 	def promotion_count(self, team: str) -> int:
 		return frappe.db.count("Credit Ledger Entry", {"team": team, "reference_type": "Promotion"})
@@ -205,3 +218,16 @@ class TestWelcomeCredit(IntegrationTestCase):
 					self.activate_payment_method(TEAM)
 
 				self.assertEqual(self.promotion_count(TEAM), 0)
+
+	def test_a_trial_on_any_team_of_the_owner_withholds_the_welcome_credit(self):
+		with billing_settings(grant_welcome_credits=1, welcome_credit_amounts=AMOUNTS):
+			self.add_trial(SECOND_TEAM, "Deleted")
+			self.assertIsNone(get_purchase_state(TEAM)["welcome_credit"])
+
+	def test_a_trial_creation_withholds_the_welcome_credit_unless_it_failed(self):
+		for status, is_offered in (("In Progress", False), ("Failed", True)):
+			with self.subTest(status=status):
+				frappe.db.delete("Resource Action", {"team": SECOND_TEAM})
+				self.add_trial_creation(SECOND_TEAM, status)
+				with billing_settings(grant_welcome_credits=1, welcome_credit_amounts=AMOUNTS):
+					self.assertEqual(bool(get_purchase_state(TEAM)["welcome_credit"]), is_offered)

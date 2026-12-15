@@ -214,6 +214,17 @@ class TestServerConsole(IntegrationTestCase):
 		self.get_console_url.assert_called_once_with("vm-00001", mode="ssh")
 		self.assertEqual(self.console_events(), [("server.ssh_console_opened", self.owner)])
 
+	def test_console_event_records_the_caller_ip_address(self):
+		frappe.local.request_ip = "203.0.113.7"
+		self.addCleanup(setattr, frappe.local, "request_ip", None)
+
+		self.open_as(self.owner)
+
+		details = frappe.db.get_value("Activity Event", {"server": self.server.name}, "details")
+		self.assertEqual(
+			frappe.parse_json(details), [{"label": "IP address", "from": None, "to": "203.0.113.7"}]
+		)
+
 	def test_owner_gets_a_single_use_tty_console_url(self):
 		self.assertEqual(self.open_as(self.owner, mode="tty"), {"url": CONSOLE_URL})
 		self.get_console_url.assert_called_once_with("vm-00001", mode="tty")
