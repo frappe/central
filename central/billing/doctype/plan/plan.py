@@ -34,6 +34,7 @@ class Plan(Document):
 		category: DF.Link
 		includes: DF.Table[PlanIncludes]
 		is_active: DF.Check
+		show_on_pricing_page: DF.Check
 		sleeps_when_idle: DF.Check
 		sub_category: DF.Link | None
 		title: DF.Data

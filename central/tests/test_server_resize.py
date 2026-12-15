@@ -20,7 +20,7 @@ class TestServerResize(UnitTestCase):
 	def setUp(self):
 		self.server = SimpleNamespace(atlas_vm_id="vm-00001", plan="paid-plan")
 		self.is_idle_sleep_plan = self.enterContext(
-			patch("central.billing.catalog.trials.is_idle_sleep_plan", return_value=False)
+			patch("central.billing.catalog.plans.is_idle_sleep_plan", return_value=False)
 		)
 		self.client = MagicMock()
 		self.enterContext(patch("central.integrations.servers.get_client", return_value=self.client))

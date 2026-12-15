@@ -98,6 +98,10 @@ class TestResourceActions(IntegrationTestCase):
 			).insert()
 		return SiteCreation(product="raven-trial")
 
+	def make_plan_sleep_when_idle(self):
+		frappe.db.set_value("Plan", self.plan, "sleeps_when_idle", 1)
+		frappe.clear_document_cache("Plan", self.plan)
+
 	def submit(self, **changes):
 		values = dict(
 			team=self.team.name,
@@ -229,6 +233,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.client.return_value.create_vm.assert_not_called()
 
 	def test_a_trial_server_sleeps_after_the_configured_idle_time(self):
+		self.make_plan_sleep_when_idle()
 		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 45)
 		frappe.clear_cache(doctype="Central Settings")
@@ -241,14 +246,14 @@ class TestResourceActions(IntegrationTestCase):
 	def test_a_server_sleeps_when_its_plan_sleeps_when_idle(self):
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 45)
 		frappe.clear_cache(doctype="Central Settings")
-		frappe.db.set_value("Plan", self.plan, "sleeps_when_idle", 1)
-		frappe.clear_document_cache("Plan", self.plan)
+		self.make_plan_sleep_when_idle()
 		_process_locked(self.submit()["action"])
 
 		payload = self.client.return_value.create_vm.call_args.args[0]
 		self.assertEqual(payload["sleep_after_idle_seconds"], 45 * 60)
 
 	def test_a_trial_server_gets_the_configured_deep_sleep_and_coma(self):
+		self.make_plan_sleep_when_idle()
 		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
 		for fieldname, minutes in (
 			("trial_idle_shutdown_minutes", 10),
@@ -280,6 +285,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertFalse(frappe.db.get_value("Resource Action", name, "is_free_trial"))
 
 	def test_a_free_trial_site_sleeps_in_production(self):
+		self.make_plan_sleep_when_idle()
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 10)
 		frappe.clear_cache(doctype="Central Settings")
 		name = self.submit(resource_type="Site", subdomain="sleepy", site=self.trial_site())["action"]
@@ -299,6 +305,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertEqual(self.client.return_value.create_vm.call_args.args[0]["sleep_after_idle_seconds"], 0)
 
 	def test_a_zero_idle_time_keeps_a_trial_server_awake(self):
+		self.make_plan_sleep_when_idle()
 		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 0)
 		frappe.clear_cache(doctype="Central Settings")

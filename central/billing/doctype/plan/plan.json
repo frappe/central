@@ -14,6 +14,7 @@
   "is_active",
   "available_on_trial",
   "sleeps_when_idle",
+  "show_on_pricing_page",
   "billing_cycle",
   "annual_discount_pct",
   "section_break_includes",
@@ -55,7 +56,14 @@
    "fieldname": "sleeps_when_idle",
    "fieldtype": "Check",
    "label": "Sleeps When Idle",
-   "description": "A new server on this plan sleeps after the trial idle time in Central Settings, like a free trial server. It stops sleeping when it moves to another plan."
+   "description": "A new server on this plan sleeps after the idle time in Central Settings. It stops sleeping when it moves to another plan. Only a plan with this check puts its servers to sleep."
+  },
+  {
+   "default": "1",
+   "fieldname": "show_on_pricing_page",
+   "fieldtype": "Check",
+   "label": "Show on Pricing Page",
+   "description": "List this plan in the public price list that the pricing page reads. A trial plan is never listed."
   },
   {
    "default": "Monthly",

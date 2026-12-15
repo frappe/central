@@ -31,11 +31,6 @@ def is_trial_plan(plan: str | None) -> bool:
 	return bool(plan) and plan in (trial_plan_names() or ())
 
 
-def is_idle_sleep_plan(plan: str | None) -> bool:
-	"""Whether a server on `plan` sleeps when idle: a trial plan, or a plan set to sleep when idle."""
-	return is_trial_plan(plan) or bool(plan and frappe.get_cached_value("Plan", plan, "sleeps_when_idle"))
-
-
 def entry_tier() -> str | None:
 	"""The entry/trial rung of the ladder: the default level, else lowest sequence."""
 	default = frappe.get_all("Trust Tier Level", filters={"is_default": 1}, pluck="tier")
