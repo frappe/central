@@ -155,7 +155,7 @@ def get_deploy_apps(push: dict) -> list[str]:
 
 
 # nosemgrep: guest-whitelisted-method -- the app's agent token authenticates the deploy agent.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def get_build() -> dict | None:
 	"""The app's newest build the agent hasn't reported on yet. Changes nothing; only report_build sets the build status."""
 	app = DeployApp.get_for_agent(frappe.get_request_header(AGENT_TOKEN_HEADER) or "")
@@ -172,7 +172,7 @@ def get_build() -> dict | None:
 
 
 # nosemgrep: guest-whitelisted-method -- the app's agent token authenticates the deploy agent.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def report_build(deploy_request: str, status: str, log: str = "") -> dict:
 	"""Save what the agent says about a build it got from get_build, and add the log lines it sent since its last
 	report. `cancel` tells it a newer push replaced the build."""
@@ -195,7 +195,7 @@ def report_build(deploy_request: str, status: str, log: str = "") -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- the app's agent token authenticates the deploy agent.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def report_deployment_status(deploy_request: str, status: str, logs: str = "") -> None:
 	"""Save what the agent says about a release it started after the build. Nothing cancels a release; when the new
 	container fails its health check, the agent removes it, keeps its logs, and the old one keeps serving."""

@@ -27,7 +27,7 @@ INSTALLATION_ACTIONS = {
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def status() -> dict:
 	"""Whether this Central offers GitHub App access, and the Pilot's active connections."""
@@ -47,7 +47,7 @@ def status() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def start_connection(return_url: str) -> dict:
 	"""A Central link where a user with console access to this server connects GitHub."""
@@ -60,7 +60,7 @@ def start_connection(return_url: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def repositories() -> list[dict]:
 	"""The repositories granted to this Pilot, with no credentials."""
@@ -74,7 +74,7 @@ def repositories() -> list[dict]:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def repository_token(repository: str) -> dict:
 	"""A read-only token for one granted repository (`owner/name`). It expires in about an hour."""
@@ -91,7 +91,7 @@ def repository_token(repository: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def disconnect() -> None:
 	"""Remove every GitHub grant of this Pilot. Tokens already issued stay valid until they expire."""
@@ -173,7 +173,7 @@ def oauth_callback(state: str, code: str | None = None, installation_id: str | N
 
 
 # nosemgrep: guest-whitelisted-method -- the HMAC signature authenticates GitHub.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def webhook() -> None:
 	"""Disable or narrow grants when an installation is removed or loses repositories, and deploy pushes."""
 	app = GitHubApp()

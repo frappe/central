@@ -186,7 +186,7 @@ def _catalog_entry(event: frappe._dict) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def report_pilot_event(
 	event_type: str,

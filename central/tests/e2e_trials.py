@@ -12,7 +12,7 @@ from central.signups.trial import convert_team
 from central.site_provisioning import get_cheapest_trial_plan, signup_offering, trial_regions
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def seed_server(team: str, trial_state: str = "Active", days_left: int = 5, status: str = "Running") -> dict:
 	"""Test-only, gated on `allow_tests`: give `team` a running server with one site, the way a
 	signup trial leaves it. `trial_state` is Active, Ended, or empty for a server the team bought
@@ -42,7 +42,7 @@ def seed_server(team: str, trial_state: str = "Active", days_left: int = 5, stat
 	return {"server": server.name, "site": site, "audience": audience, "region": region, "plan": plan}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def add_payment_method(team: str) -> dict:
 	"""Activate a card for `team`, as a gateway confirmation does. The real hook grants the welcome
 	credit, and the conversion job it queues runs here. The conversion's power job is not sent,
@@ -68,7 +68,7 @@ def add_payment_method(team: str) -> dict:
 	return {"balance": credits.get_balance(team)["balance"]}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def queue_plan_change(team: str, server: str, site: str, status: str = "In Progress") -> dict:
 	"""A resize of the site's server in `status`, and the signed link to its progress page."""
 	_enter_test_mode()
@@ -105,7 +105,7 @@ def queue_plan_change(team: str, server: str, site: str, status: str = "In Progr
 	return {"action": action.name, "url": PlanChange(frappe.get_doc("Site", site), action).url}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def set_action_status(action: str, status: str) -> dict:
 	_enter_test_mode()
 
@@ -114,7 +114,7 @@ def set_action_status(action: str, status: str) -> dict:
 	return {"status": status}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def teardown_servers(team: str) -> dict:
 	"""Delete what `seed_server` and `queue_plan_change` made. Safe to repeat."""
 	_enter_test_mode()
