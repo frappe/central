@@ -44,6 +44,8 @@
   "partners_section",
   "enable_partners",
   "apply_partner_discount",
+  "partner_discount_lines",
+  "is_paid_customer_usage_discounted",
   "servers_tab",
   "server_creation_section",
   "require_payment_method",
@@ -298,6 +300,23 @@
    "fieldname": "apply_partner_discount",
    "fieldtype": "Check",
    "label": "Apply Partner Discount"
+  },
+  {
+   "default": "All Lines",
+   "depends_on": "apply_partner_discount",
+   "description": "Plan Lines Only leaves metered usage, such as AI tokens, email and storage, at the full rate.",
+   "fieldname": "partner_discount_lines",
+   "fieldtype": "Select",
+   "label": "Partner Discount Lines",
+   "options": "All Lines\nPlan Lines Only"
+  },
+  {
+   "default": "1",
+   "depends_on": "apply_partner_discount",
+   "description": "Clear it to bill the usage of the customers a partner pays for at the full rate. The partner's own usage keeps the discount.",
+   "fieldname": "is_paid_customer_usage_discounted",
+   "fieldtype": "Check",
+   "label": "Discount Customers the Partner Pays For"
   },
   {
    "fieldname": "servers_tab",
@@ -586,7 +605,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-15 12:00:00.000000",
+ "modified": "2026-12-15 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

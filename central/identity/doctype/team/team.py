@@ -35,6 +35,7 @@ class Team(TeamLifecycle, Document):
 		from central.identity.doctype.team_onboarding_step.team_onboarding_step import TeamOnboardingStep
 
 		connect_partner_id: DF.Data | None
+		is_partner_discount_allowed: DF.Check
 		is_staging_trial: DF.Check
 		landing_product: DF.Link | None
 		members: DF.Table[TeamMember]

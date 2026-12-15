@@ -51,6 +51,8 @@ class CentralSettings(Document):
 		invitation_expiry_days: DF.Int
 		invitation_resend_cooldown_minutes: DF.Int
 		invitations_per_hour: DF.Int
+		is_paid_customer_usage_discounted: DF.Check
+		partner_discount_lines: DF.Literal["All Lines", "Plan Lines Only"]
 		private_network_throughput_mibps: DF.Int
 		public_network_throughput_mibps: DF.Int
 		require_payment_method: DF.Check

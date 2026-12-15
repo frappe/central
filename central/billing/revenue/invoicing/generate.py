@@ -201,7 +201,7 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 	commitment = commitments.resolve_commitment(team, lines, period_start)
 	discount = commitment["discount"]
 	clawback = commitment["clawback"]
-	partner_discount_percent, partner_discount = _partner_discount(team, subtotal - discount)
+	partner_discount_percent, partner_discount = _partner_discount(team, lines, discount)
 	taxable_base = frappe.utils.flt(subtotal - discount - partner_discount + clawback, 2)
 	currency = get_billing_currency(team, period_start)
 	tax = resolve_tax(team, taxable_base)
@@ -243,13 +243,33 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 	)
 
 
-def _partner_discount(team: str, base: float) -> tuple[float, float]:
-	"""The tier discount of a partner team on its own invoice, as (percent, amount). It covers
-	every line, with the customers the partner pays for. A credit purchase never comes here."""
-	from central.identity.doctype.team.partner import get_partner_discount_percent
+def _partner_discount(team: str, lines: list[dict], commitment_discount: float) -> tuple[float, float]:
+	"""The tier discount of a partner team on its own invoice, as (percent, amount). Central
+	Settings decides which lines it covers. A credit purchase never comes here."""
+	from central.identity.doctype.team.partner import get_partner_discount_terms
 
-	percent = get_partner_discount_percent(team)
-	return percent, frappe.utils.flt(base * percent / 100, 2)
+	terms = get_partner_discount_terms(team)
+	if not terms:
+		return 0.0, 0.0
+
+	covered = [line for line in lines if _is_partner_discounted(line, terms)]
+	base = sum(line["amount"] for line in covered) - _commitment_share(lines, covered, commitment_discount)
+	return terms.percent, frappe.utils.flt(base * terms.percent / 100, 2)
+
+
+def _is_partner_discounted(line: dict, terms) -> bool:
+	if terms.is_plan_lines_only and line.get("resource_type") != commitments.BUNDLE:
+		return False
+	return terms.is_paid_customer_usage_discounted or not line.get("customer_team")
+
+
+def _commitment_share(lines: list[dict], covered: list[dict], commitment_discount: float) -> float:
+	"""The part of the commitment discount that falls on the covered lines. The commitment
+	discounts plan lines at one rate, so a line is never discounted on the full amount twice."""
+	plan_spend = commitments.fixed_bundle_spend(lines)
+	if not plan_spend:
+		return 0.0
+	return commitment_discount * commitments.fixed_bundle_spend(covered) / plan_spend
 
 
 def rate_subscription_period(subscription: str, period_start, period_end, explain: bool = False):

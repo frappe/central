@@ -7,7 +7,7 @@ from central.billing.catalog.subscriptions import active_segments, reprice_team
 from central.billing.doctype.billing_profile.billing_profile import get_billing_team, get_pricing_currency
 from central.billing.payments.top_up_reminders import get_forecast_total
 from central.billing.projection import engine
-from central.billing.revenue.invoicing.generate import generate_team_invoice
+from central.billing.revenue.invoicing.generate import _partner_discount, generate_team_invoice
 from central.billing.tests.utils import (
 	BillingTestCase,
 	add_segment,
@@ -39,7 +39,13 @@ class TestPartnerPays(BillingTestCase):
 		complete_billing_profile(CUSTOMER, currency="INR")
 		complete_billing_profile(PARTNER, currency="INR")
 		frappe.db.set_value(
-			"Team", PARTNER, "connect_partner_id", f"PARTNER-{frappe.generate_hash(length=6)}"
+			"Team",
+			PARTNER,
+			{
+				"connect_partner_id": f"PARTNER-{frappe.generate_hash(length=6)}",
+				"partner_discount_percent": 0,
+				"is_partner_discount_allowed": 1,
+			},
 		)
 		# BillingTestCase sweeps only billing records, so each test starts from no link.
 		frappe.db.delete("Partner Link", {"customer_team": CUSTOMER})
@@ -96,6 +102,32 @@ class TestPartnerPays(BillingTestCase):
 		# With the switch off, the next invoice bills the full amount.
 		july = frappe.get_doc("Invoice", generate_team_invoice(PARTNER, "2026-07-01", "2026-07-31"))
 		self.assertEqual(july.partner_discount, 0)
+
+	def test_the_settings_choose_which_lines_get_the_partner_discount(self):
+		frappe.db.set_value("Team", PARTNER, "partner_discount_percent", 10)
+		lines = [
+			{"resource_type": "bundle", "amount": 1000},
+			{"resource_type": "Tokens", "amount": 500},
+			{"resource_type": "bundle", "amount": 2000, "customer_team": CUSTOMER},
+		]
+		cases = [
+			("All Lines", 1, 0, 350),
+			("Plan Lines Only", 1, 0, 300),
+			("All Lines", 0, 0, 150),
+			# The commitment took 10 percent off the plan lines, so the covered 1000 is 900.
+			("Plan Lines Only", 0, 300, 90),
+		]
+		with central_limit("apply_partner_discount", 1):
+			for scope, is_paid_customer_usage_discounted, commitment_discount, expected in cases:
+				with (
+					self.subTest(scope=scope, paid=is_paid_customer_usage_discounted),
+					central_limit("partner_discount_lines", scope),
+					central_limit("is_paid_customer_usage_discounted", is_paid_customer_usage_discounted),
+				):
+					self.assertEqual(_partner_discount(PARTNER, lines, commitment_discount), (10, expected))
+
+			frappe.db.set_value("Team", PARTNER, "is_partner_discount_allowed", 0)
+			self.assertEqual(_partner_discount(PARTNER, lines, 0), (0, 0))
 
 	def test_a_partner_pays_from_the_first_of_the_next_month_and_stops_at_month_end(self):
 		today = getdate()

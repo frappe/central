@@ -61,18 +61,32 @@ def store_partner_discount(connect_partner_id: str, discount_percent: float) -> 
 	return {"team": team.name, "discount_percent": discount_percent}
 
 
-def get_partner_discount_percent(team: str) -> float:
-	"""The discount on the team's own invoice. 0 when the team is not a partner or when Central
-	Settings has the partner discount off, so that v2 can stop the discount apart from v1."""
-	if not frappe.db.get_single_value("Central Settings", "apply_partner_discount"):
-		return 0.0
+def get_partner_discount_terms(team: str) -> frappe._dict | None:
+	"""What the team's own invoice discounts, or None for no discount. The rules, in order:
+	1. Central Settings has Apply Partner Discount on, so that v2 can stop it apart from v1.
+	2. The team is a partner, and an operator has not cleared Give Partner Discount on it.
+	3. The percentage from Connect is above 0.
+	`is_plan_lines_only` and `is_paid_customer_usage_discounted` come from Central Settings."""
+	settings = frappe.get_cached_doc("Central Settings")
+	if not settings.apply_partner_discount:
+		return None
 
 	partner = frappe.db.get_value(
-		"Team", team, ["connect_partner_id", "partner_discount_percent"], as_dict=True
+		"Team",
+		team,
+		["connect_partner_id", "is_partner_discount_allowed", "partner_discount_percent"],
+		as_dict=True,
 	)
-	if not partner or not partner.connect_partner_id:
-		return 0.0
-	return flt(partner.partner_discount_percent)
+	if not partner or not partner.connect_partner_id or not partner.is_partner_discount_allowed:
+		return None
+	if flt(partner.partner_discount_percent) <= 0:
+		return None
+
+	return frappe._dict(
+		percent=flt(partner.partner_discount_percent),
+		is_plan_lines_only=settings.partner_discount_lines == "Plan Lines Only",
+		is_paid_customer_usage_discounted=bool(settings.is_paid_customer_usage_discounted),
+	)
 
 
 def require_partners_enabled() -> None:

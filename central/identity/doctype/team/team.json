@@ -22,6 +22,7 @@
   "column_break_partner",
   "partner_code",
   "partner_discount_percent",
+  "is_partner_discount_allowed",
   "attribution_section",
   "utm_source",
   "utm_medium",
@@ -203,6 +204,15 @@
    "no_copy": 1,
    "permlevel": 1,
    "read_only": 1
+  },
+  {
+   "default": "1",
+   "depends_on": "connect_partner_id",
+   "description": "Clear it to give this partner no tier discount, whatever Frappe Connect sends. Other partners keep theirs.",
+   "fieldname": "is_partner_discount_allowed",
+   "fieldtype": "Check",
+   "label": "Give Partner Discount",
+   "permlevel": 1
   }
  ],
  "links": [
@@ -332,7 +342,7 @@
    "link_fieldname": "customer_team"
   }
  ],
- "modified": "2026-12-15 12:00:00.000000",
+ "modified": "2026-12-15 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Identity",
  "name": "Team",
