@@ -30,6 +30,11 @@ class CentralSettings(Document):
 		blocked_mail_servers: DF.SmallText | None
 		central_id: DF.Int
 		common_site_config: DF.JSON | None
+		crm_api_key: DF.Data | None
+		crm_api_secret: DF.Password | None
+		crm_lead_sync_enabled: DF.Check
+		crm_lead_sync_products: DF.Literal["All Products", "ERPNext Only"]
+		crm_url: DF.Data | None
 		disk_iops: DF.Int
 		disk_throughput_mibps: DF.Int
 		enable_addons: DF.Check

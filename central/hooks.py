@@ -326,6 +326,7 @@ scheduler_events = {
 			"central.infrastructure.doctype.frappemail_service.frappemail_service.refill_mailboxes",
 			"central.services.doctype.ai_trial_key.ai_trial_key.refill_trial_keys",
 			"central.infrastructure.doctype.wireguard_device.wireguard_device.remove_pending_devices",
+			"central.signups.crm_leads.sync_crm_leads",
 		],
 	},
 	# Maintenance jobs run once per period at a time Frappe spreads across sites.

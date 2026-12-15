@@ -263,6 +263,34 @@ The response is `{"message": {"user": ..., "login_url": ...}}`.
 | Disabled user | `ValidationError`: "This account is disabled. Contact support to restore access." |
 | A failed Pulse alias | Nothing for the customer. An Error Log "Pulse alias for press signup failed". |
 
+## CRM lead sync
+
+Central tells the sales team's Frappe CRM about product trial sites. A new trial site becomes a CRM Lead. When the trial converts, Central marks the lead's CRM Deal Won, or the CRM Lead Converted when it has no deal. `central.signups.crm_leads.sync_crm_leads` does this every 5 minutes, and `central.integrations.crm.CRMClient` makes the calls.
+
+### Configuration
+
+| Central Settings field | Meaning |
+|---|---|
+| Create CRM Leads | Turns the sync on. When it is off, the job does nothing. |
+| Products | All Products, or ERPNext Only to send only `erpnext` sites as leads. |
+| CRM URL | The CRM site, such as `https://crm.frappe.io`. |
+| CRM API Key, CRM API Secret | The CRM user that creates leads and updates deals. |
+
+When Create CRM Leads is on and the URL, key or secret is empty, the job fails before it reads a site, and the Scheduled Job Log shows the failure.
+
+### Operation
+
+Each run handles up to 100 sites for each step, oldest first. The outcome goes on the Site, and a site with an outcome is not sent again.
+
+1. Lead. A Site with a Product, no CRM Lead, created in the last 7 days and after 2026-12-10, goes to the CRM method `create_lead_from_fc`. CRM Lead keeps the CRM Lead name. It keeps Skipped for a team that already pays (Converted with no trial end date), a staging team, or an owner email at `frappe.io`, `frappecloud.com` or `erpnext.com`.
+2. Paid. A Converted Site with a CRM Lead and no CRM Paid Update gets its CRM Deal found by lead, then by owner email. CRM Paid Update keeps Won when Central set the deal Won, or Lead Converted when Central set the CRM Lead Converted. The plan is the server's enabled Subscription plan, or the Site's Conversion Plan.
+
+The lead's `app` is the v1 product name, such as `Frappe HR` for `hrms`, so CRM views and emails match v1. A product with no v1 name goes in as `Frappe Cloud`.
+
+### Failure
+
+When a call fails, the Site's CRM Lead or CRM Paid Update keeps Error, and an Error Log with the title "CRM Lead Creation from Central Error" or "CRM Paid Update from Central Error" refers to the Site. Central does not send an Error site again.
+
 ## Affiliates
 
 An affiliate is a user who shares a link to Frappe Cloud. A user joins with the switch in Settings, and gets an Affiliate with the ID `AFF-.#####` and a random Code that never changes. The link is `/r/<code>`. An operator stops an Affiliate in Desk by setting its Status to Disabled: the link counts no clicks, and the user cannot turn it on or off. The operator lifts it by setting Paused, and the user turns the link on again. An Affiliate cannot be deleted.
