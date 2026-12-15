@@ -52,7 +52,7 @@
 	"src/components/onboarding/BillingStep.vue": 13,
 	"src/components/onboarding/OpenTrialCard.vue": 21,
 	"src/components/onboarding/SetupJourney.vue": 5,
-	"src/components/onboarding/StartStep.vue": 3,
+	"src/components/onboarding/StartStep.vue": 2,
 	"src/components/onboarding/steps.ts": 8,
 	"src/components/search/SearchDialog.vue": 7,
 	"src/components/search/index.ts": 3,
