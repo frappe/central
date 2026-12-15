@@ -73,6 +73,7 @@ class VirtualMachine(SystemRecord):
 		admin_domain_diagnostic: DF.Code | None
 		admin_domain_error: DF.SmallText | None
 		admin_domain_task: DF.Data | None
+		ai_key: DF.Data | None
 		allow_in_app_billing: DF.Check
 		application: DF.Data | None
 		atlas_image_id: DF.Data | None
@@ -138,6 +139,7 @@ class VirtualMachine(SystemRecord):
 				"atlas_image_id": configuration.image_id,
 				"image_offering": configuration.offering,
 				"plan": configuration.plan,
+				"ai_key": action.ai_key,
 				"vcpus": millicores_to_vcpus(configuration.cpu_millicores),
 				"memory_megabytes": configuration.memory_mib,
 				"disk_gigabytes": mebibytes_to_gigabytes(configuration.disk_mib),

@@ -3,7 +3,7 @@ from __future__ import annotations
 import frappe
 import requests
 from frappe import _
-from frappe.utils import flt, nowdate
+from frappe.utils import cint, flt, nowdate
 from frappe.utils.translations import N_
 
 from central.central.doctype.activity_event.activity_event import ActivityEvent, get_detail, truncate
@@ -13,6 +13,8 @@ from central.services.doctype.team_service.team_service import AI_SERVICE
 
 # The top share a team can set, so a key at its alert still has room before the cap stops it.
 KEY_CAP_ALERT_MAXIMUM = 95
+# Connect, read. A paid creation waits this long on Grove for its key, then boots without one.
+BUNDLED_MINT_TIMEOUT_SECONDS = (30, 30)
 
 
 def get_ai_service(team: str) -> str | None:
@@ -46,6 +48,107 @@ def create_key(team: str, label: str, geography: str, cap: int) -> dict:
 	]
 	record_event(team, "ai.key_created", label, details)
 	return key
+
+
+def get_bundled_credits(plan: str | None) -> int:
+	"""The whole US dollars of AI usage a month that come with a server on `plan`, 0 for none."""
+	return cint(frappe.db.get_value("Plan", plan, "ai_credits")) if plan else 0
+
+
+def get_team_bundled_credits(team: str) -> int:
+	"""The AI credits a month, in whole US dollars, of the plans of every server the team is
+	billed for."""
+	from central.billing.catalog.subscriptions import active_segments
+
+	segments = active_segments({"team": team, "server_id": ["is", "set"]})
+	plans = [segment.plan for segment in segments if segment.plan]
+	if not plans:
+		return 0
+
+	credits = dict(frappe.get_all("Plan", {"name": ["in", plans]}, ["name", "ai_credits"], as_list=True))
+	return sum(cint(credits.get(plan)) for plan in plans)
+
+
+def create_bundled_key(action) -> dict | None:
+	"""Mint the key a paid server boots with: the team's own, in Grove's default geography, with
+	the AI credits of the server's plan as its monthly cap, and AI turned on for the team first.
+	None for a free trial, a plan that bundles none and a Central not enrolled at Grove, and when
+	Grove refuses or is slow, which is logged against the creation: the server boots without a
+	key and the team creates one on the LLM page. A crash after the mint leaves a capped key that
+	no record names; the team's keys list shows it."""
+	credits = get_bundled_credits(action.get_configuration().plan)
+	if action.is_free_trial or not credits or not frappe.get_cached_doc("AI Settings").is_enrolled:
+		return None
+
+	try:
+		enable(action.team)
+		key = GroveClient.from_settings().provision_key(
+			action.team, get_server_key_title(action.title), cap=credits, timeout=BUNDLED_MINT_TIMEOUT_SECONDS
+		)
+	except Exception:
+		frappe.log_error(
+			title="Bundled AI key mint failed",
+			reference_doctype="Resource Action",
+			reference_name=action.name,
+		)
+		return None
+
+	action.db_set("ai_key", key["name"])
+	return key
+
+
+def revoke_bundled_key(team: str, key: str) -> None:
+	"""The queued revoke of the key a failed creation minted: no server holds its secret."""
+	# ponytail: one try, a failure is the job's error; retry like a trial key's revoke if keys are left live.
+	GroveClient.from_settings().revoke_key(team, key)
+
+
+def get_server_key_title(title: str) -> str:
+	"""A server's title with a suffix: Grove uses a title once per team, revoked keys included, so
+	a retried creation and a key that replaces a revoked one each need their own."""
+	return f"{title[:130]} ({frappe.generate_hash(length=6)})"
+
+
+def can_add_server_key(team: str, server: str) -> bool:
+	"""Whether a site may create an AI key for its server: the server is billed, Central is
+	enrolled at Grove, no converted trial's key is on its way to the team, and the server has no
+	live key of its team. A key the team revoked counts as none."""
+	from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
+
+	if not frappe.get_cached_doc("AI Settings").is_enrolled or AITrialKey.is_handover_pending(team):
+		return False
+	if not frappe.db.exists("Subscription", {"team": team, "server_id": server}):
+		return False
+	if not AITrialKey.get_team_key(server):
+		return True
+
+	return (AITrialKey.get_server_credits(server) or {}).get("state") == "Ended"
+
+
+def lock_server_key(server: str) -> None:
+	"""Hold the server's row until the request ends, so two calls that give the server a key run
+	one after the other, and refuse the second. A locking read sees the key that the first call
+	wrote. A plain read of a transaction that began before it may not."""
+	locked = frappe.db.get_value("Virtual Machine", server, "ai_key", for_update=True)
+	if locked != frappe.db.get_value("Virtual Machine", server, "ai_key"):
+		frappe.throw(_("This server just got an AI key. Refresh the page."))
+
+
+def create_server_key(server: str, cap: int) -> dict:
+	"""Mint a key of the server's team in Grove's default geography, with `cap` whole USD a month,
+	titled by the server, and make it the server's AI key, with AI turned on for the team first.
+	→ the key as Grove answers the mint, secret included."""
+	team, title = frappe.db.get_value("Virtual Machine", server, ["team", "title"])
+	enable(team)
+	key = create_key(team, get_server_key_title(title or server), None, cap)
+	frappe.db.set_value("Virtual Machine", server, "ai_key", key["name"])
+	return key
+
+
+def get_key_site_config(gateway_url: str, api_key: str) -> dict:
+	"""The common_site_config entry a site's apps read a Grove key from: the shape Pilot writes
+	for a team's own keys."""
+	return {"ai_keys": [{"gateway_url": gateway_url, "api_key": api_key}]}
 
 
 def revoke_key(team: str, key: str) -> None:
@@ -211,9 +314,10 @@ def on_level_update(doc, method: str | None = None) -> None:
 
 def get_overview(team: str) -> dict:
 	"""The team's AI at a glance: `spend` (this month's, and the keys' caps against the tier's
-	spend limit), this month's `usage`, `awaiting_first_request` (no usage of the team has landed yet) and
-	the `geographies` a key may be minted in. What a key may call and how fast is the key's own:
-	see `list_api_keys`."""
+	spend limit), this month's `usage`, `awaiting_first_request` (no usage of the team has landed yet),
+	the `geographies` a key may be minted in and `bundled_credits`, the AI credits a month that
+	come with its servers' plans. What a key may call and how fast is the key's own: see
+	`list_api_keys`."""
 	client = GroveClient.from_settings()
 	figures = client.get_figures(team)
 	return {
@@ -222,6 +326,7 @@ def get_overview(team: str) -> dict:
 		"awaiting_first_request": figures["awaiting_first_request"],
 		"geographies": client.list_geographies(),
 		"billing_rate": get_billing_rate(team),
+		"bundled_credits": get_team_bundled_credits(team),
 	}
 
 

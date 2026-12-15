@@ -88,6 +88,8 @@ export interface AIState {
 	geographies?: AIGeography[]
 	// The rate this month's usage is billed at in the team's currency; null for a USD team.
 	billing_rate?: AIBillingRate | null
+	// Whole USD of AI credits a month that come with the plans of the team's billed servers.
+	bundled_credits?: number
 }
 
 export interface AIBillingRate {

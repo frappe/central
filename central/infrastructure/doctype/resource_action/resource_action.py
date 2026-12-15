@@ -94,6 +94,7 @@ class ResourceAction(SystemRecord):
 		from frappe.types import DF
 
 		action: DF.Literal["create", "start", "stop", "restart", "terminate", "resize"]
+		ai_key: DF.Data | None
 		completed_at: DF.Datetime | None
 		correlation_id: DF.Data
 		credential: DF.Link | None
@@ -244,7 +245,7 @@ class ResourceAction(SystemRecord):
 
 	def release_creation_resources(self) -> None:
 		"""Release what a failed creation reserved. No server will link the mailbox, trial key or
-		bucket, so termination would not release them."""
+		bucket, so termination would not release them, and none holds the secret of its bundled AI key."""
 		# A creation the region never accepted leaves no machine to use its credential.
 		if not self.remote_vm_id:
 			PilotCredential.revoke_by_id(self.credential)
@@ -257,6 +258,13 @@ class ResourceAction(SystemRecord):
 				action=self.name,
 				enqueue_after_commit=True,
 			)
+			if self.ai_key:
+				frappe.enqueue(
+					"central.services.ai.revoke_bundled_key",
+					team=self.team,
+					key=self.ai_key,
+					enqueue_after_commit=True,
+				)
 
 	def publish_status_change(self) -> None:
 		"""Tell the team's consoles that an action moved, so a pending label changes without

@@ -167,20 +167,16 @@ class AITrialKey(Document):
 	def get_site_config(self) -> dict:
 		"""The common_site_config entry a site's apps read a Grove key from: the shape Pilot
 		writes for a team's own keys."""
-		return {
-			"ai_keys": [
-				{
-					"gateway_url": self.gateway_url,
-					"api_key": self.get_password("api_key"),
-				}
-			]
-		}
+		from central.services.ai import get_key_site_config
+
+		return get_key_site_config(self.gateway_url, self.get_password("api_key"))
 
 	@classmethod
 	def get_server_credits(cls, server: str) -> dict | None:
-		"""The AI credit of the server's trial key, or None without a key or an answer. Kept a
-		minute, so a busy Billing panel or an outage costs one call a minute."""
-		key = frappe.db.get_value(
+		"""The AI credit of the key of its team that the server uses, else of its trial key; None
+		without a key or an answer. Kept a minute, so a busy Billing panel or an outage costs one
+		call a minute."""
+		key = cls.get_server_key(server) or frappe.db.get_value(
 			"AI Trial Key",
 			{"server": server},
 			["name", "status", "cap", "grove_key", "gateway_url", "team"],
@@ -197,6 +193,23 @@ class AITrialKey(Document):
 			frappe.cache.set_value(credits_cache_key(key.grove_key), credits, expires_in_sec=60)
 		return credits or None
 
+	@classmethod
+	def get_team_key(cls, server: str) -> str | None:
+		"""The name at Grove of the key of its team that `server` uses: the one on its record, else
+		its converted trial key. None for a running trial, whose cap is the operator's to raise."""
+		if key := cls.get_server_key(server):
+			return key.grove_key
+		return frappe.db.get_value("AI Trial Key", {"server": server, "status": "Converted"}, "grove_key")
+
+	@staticmethod
+	def get_server_key(server: str) -> frappe._dict | None:
+		"""The key on the server's record (AI Key): minted by its paid creation, or created from its
+		site. Read as a converted key is: the team's own, with no secret held here."""
+		row = frappe.db.get_value("Virtual Machine", server, ["team", "ai_key"], as_dict=True)
+		if not row or not row.ai_key:
+			return None
+		return frappe._dict(name=server, status="Converted", grove_key=row.ai_key, team=row.team)
+
 	@staticmethod
 	def read_credits(key: frappe._dict) -> dict:
 		"""During the trial, the gateway's live count under the key's own secret. Once converted,
@@ -208,7 +221,7 @@ class AITrialKey(Document):
 				row = next(row for row in figures["keys"] if row["name"] == key.grove_key)
 				# Grove refuses a hand-over between teams of one cap window, and the trial team's is Total.
 				return {
-					"state": "Active",
+					"state": "Ended" if row.get("status") == "revoked" else "Active",
 					"window": "Monthly",
 					"cap": flt(row["cap"]),
 					"spent": flt(row["month_spent"]),
@@ -254,8 +267,8 @@ class AITrialKey(Document):
 
 	def convert_at_grove(self) -> None:
 		"""Hand the key to the team whose trial converted: AI on for the team, which registers it at
-		Grove, then Grove moves the key, titled by the site. Safe to repeat: Grove answers a key the
-		team already holds as it is."""
+		Grove, then Grove moves the key, titled by the site, and it takes the AI credits of the paid
+		plan as its monthly cap. Safe to repeat: Grove answers a key the team already holds as it is."""
 		from central.services.ai import enable
 
 		site = self.converted_site()
@@ -266,11 +279,36 @@ class AITrialKey(Document):
 		self.db_set(
 			{"status": "Converted", "team": site.team, "last_error": None, "api_key": None}, commit=True
 		)
+		self.set_bundled_cap(site)
+
+	def set_bundled_cap(self, site: frappe._dict) -> None:
+		"""Cap the handed-over key a month at the AI credits of the plan the trial converted to; a
+		plan that bundles none leaves the trial's cap. The key is the team's by now, so a refusal
+		does not undo the hand-over: it is kept as `last_error` and the team sets the cap itself."""
+		from central.services.ai import get_bundled_credits
+
+		credits = get_bundled_credits(site.conversion_plan)
+		if not credits:
+			return
+
+		try:
+			GroveClient.from_settings().update_caps(site.team, {self.grove_key: credits})
+		except Exception as error:
+			frappe.log_error(title=f"Trial key cap failed for {self.name}")
+			self.db_set("last_error", str(error) or type(error).__name__)
+			return
+
+		self.db_set("cap", credits)
+		frappe.cache.delete_value(credits_cache_key(self.grove_key))
 
 	def converted_site(self) -> frappe._dict:
-		"""The converted trial site on this key's server: its name is the key's title at Grove."""
+		"""The converted trial site on this key's server: its name is the key's title at Grove, and
+		its conversion plan the one whose AI credits the key is capped at."""
 		return frappe.db.get_value(
-			"Site", {"server": self.server, "trial_state": "Converted"}, ["name", "team"], as_dict=True
+			"Site",
+			{"server": self.server, "trial_state": "Converted"},
+			["name", "team", "conversion_plan"],
+			as_dict=True,
 		)
 
 	def try_at_grove(self) -> None:
