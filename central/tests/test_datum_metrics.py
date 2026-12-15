@@ -96,27 +96,41 @@ class TestCentralMetrics(IntegrationTestCase):
 			{"vm-1-0001": 2.0, "vm-2-0001": 1.0},
 		)
 
-	def test_succeeded_actions_count_in_every_bucket_they_fit(self) -> None:
+	def test_succeeded_actions_count_in_every_bucket_they_fit_by_requester(self) -> None:
 		finished = frappe.utils.now_datetime()
-		rows = [
-			frappe._dict(
+
+		def action(seconds: int, owner: str) -> frappe._dict:
+			return frappe._dict(
 				region="bom",
 				resource_type="Server",
 				action="create",
+				owner=owner,
 				creation=finished - timedelta(seconds=seconds),
 				completed_at=finished,
 			)
-			for seconds in (20, 45, 400)
-		]
+
+		rows = [action(seconds, "customer@example.com") for seconds in (20, 45, 400)]
 		metrics = CentralMetrics()
-		metrics.add_action_durations(rows)
+		metrics.add_action_durations([*rows, action(90, "Administrator")])
 
 		within = {
-			sample["labels"]["le"]: sample["value"]
+			(sample["labels"]["requested_by"], sample["labels"]["le"]): sample["value"]
 			for sample in metrics.samples
 			if sample["metric"] == "central_resource_actions_finished_within_last_hour"
 		}
-		self.assertEqual(within, {"30": 1.0, "60": 2.0, "120": 2.0, "300": 2.0, "600": 3.0})
+		self.assertEqual(
+			within,
+			{
+				("customer", "30"): 1.0,
+				("customer", "60"): 2.0,
+				("customer", "120"): 2.0,
+				("customer", "300"): 2.0,
+				("customer", "600"): 3.0,
+				("system", "120"): 1.0,
+				("system", "300"): 1.0,
+				("system", "600"): 1.0,
+			},
+		)
 
 	def test_failed_jobs_count_only_real_failures_of_the_last_hour_by_job_name(self) -> None:
 		now = datetime.now(UTC)

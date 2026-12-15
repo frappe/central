@@ -7,19 +7,20 @@
 -- interval: 60
 -- pending_for: 60
 -- resolve_after: 300
--- A signup must not fail, so 1 failed trial site in 1 h is Medium and 3 page. A trial site that waits 5 min is Medium and 15 min pages, because a ready site usually takes under 1 min.
+-- A signup must not fail, so 1 team left without a trial in 1 h is Medium and 3 page. A team counts once its trial request failed and it made no request that ran or succeeded in the 5 min after, so a retry that works does not alert. Failed attempts are on the funnel chart. A trial site that waits 5 min is Medium and 15 min pages, because a ready site usually takes under 1 min.
 -- A median setup time over 2 min for 30 min is Medium, so a slow rise shows before a customer waits. A trial app install that failed in 5 min is Medium.
--- affected names the newest failed trial sites with their error code, from central_signup_failed.
+-- affected names the newest trial site of each team left without a trial, with its error code, from central_signup_failed.
 -- Central sends all gauges of one collection with one timestamp. The rule reads only the newest collection, so a series that Central stopped sending, because its problem cleared, does not keep the alert. A count of the last hour or day alerts only while failures still come: Central sends the failures of the last 5 min as *_last_5_minutes, so the alert resolves soon after the last one.
 WITH (SELECT max(ts) FROM datum.samples_recent WHERE metric = 'central_job_queue_length' AND resource_id = 'central' AND ts > now() - INTERVAL 10 MINUTE) AS snapshot
 SELECT {region:String} AS resource_id, a.alert_key AS alert_key, a.value AS value, a.detail AS detail, a.severity AS severity, f.affected AS affected
 FROM (
     SELECT 'failed' AS alert_key, failed AS value,
-           concat(toString(failed), ' trial sites failed in 1 h, ', toString(recent), ' in the last 5 min (limit 1)') AS detail,
+           concat(toString(failed), ' signups left without a trial in 1 h, ', toString(recent), ' in the last 5 min, ', toString(attempts), ' failed attempts (limit 1)') AS detail,
            if(failed >= 3, 'High', 'Medium') AS severity
     FROM (
         SELECT sumIf(value, metric = 'central_signup_steps_last_hour' AND labels['step'] = 'failed') AS failed,
-               sumIf(value, metric = 'central_signups_failed_last_5_minutes') AS recent
+               sumIf(value, metric = 'central_signups_failed_last_5_minutes') AS recent,
+               sumIf(value, metric = 'central_signup_steps_last_hour' AND labels['step'] = 'failed_attempt') AS attempts
         FROM datum.samples_recent
         WHERE metric IN ('central_signup_steps_last_hour', 'central_signups_failed_last_5_minutes') AND resource_id = 'central' AND ts = snapshot
     )
