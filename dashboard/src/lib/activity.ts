@@ -81,9 +81,7 @@ const STATUS_THEMES: Record<string, StatusTheme> = {
 }
 
 const DETAIL_UNITS: Record<string, (value: string) => string> = {
-	Memory: (value) => formatMemory(Number(value)),
 	Size: (value) => formatMemory(Number.parseFloat(value)),
-	Disk: (value) => `${Number(value)} GB`,
 }
 
 // the row title already names these, so the summary carries the value alone
@@ -120,6 +118,11 @@ export function getSummaryDetails(event: ActivityEvent): ActivityDetail[] {
 	return event.details.filter(
 		(detail) => detail.from || detail.to !== event.resource.label,
 	)
+}
+
+/** True when an event has an error or a detail to show when it opens. */
+export function hasEventDetails(event: ActivityEvent): boolean {
+	return Boolean(event.error) || getSummaryDetails(event).length > 0
 }
 
 /** Every item an event records, in order. */

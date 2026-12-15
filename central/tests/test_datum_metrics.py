@@ -224,7 +224,7 @@ class TestCentralMetrics(IntegrationTestCase):
 		row = frappe._dict(creation=created, send_after=send_after)
 		with (
 			patch("central.integrations.metrics.frappe.db.count", return_value=0),
-			patch("central.integrations.metrics.frappe.get_all", return_value=[row]),
+			patch("central.integrations.metrics.frappe.get_all", side_effect=[[], [row]]),
 		):
 			metrics = CentralMetrics()
 			metrics.add_emails()
