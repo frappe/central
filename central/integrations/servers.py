@@ -201,9 +201,9 @@ def set_rescue_mode(server: VirtualMachine, enabled: bool) -> None:
 def resize_server(server: VirtualMachine, shape: dict, plan: str | None = None) -> None:
 	"""Apply a new size on Atlas, start the server, then set CPU burst. Safe to repeat: every call
 	sets absolute values. A CPU or memory change stops the server first; a disk-only grow does not.
-	Sleep stays as the owner set it, and ends when the server leaves its trial plan. Deep sleep
+	Sleep stays as the owner set it, and ends when the server leaves a plan that sleeps when idle. Deep sleep
 	and coma go off when the new size is too large. CPU burst follows the target `plan`."""
-	from central.billing.catalog.trials import is_trial_plan
+	from central.billing.catalog.trials import is_idle_sleep_plan
 
 	client = get_client(server)
 	remote = client.get_vm(server.atlas_vm_id)
@@ -228,12 +228,12 @@ def resize_server(server: VirtualMachine, shape: dict, plan: str | None = None) 
 		)
 		raise error
 
-	# The server keeps its trial plan until billing confirms the resize, so a resize from a trial plan
-	# is the move off the trial: the server stops sleeping and stops bursting. Otherwise sleep stays, but Atlas
+	# The server keeps its plan until billing confirms the resize, so a resize from a trial plan or a plan
+	# that sleeps when idle is the move off it: the server stops sleeping and stops bursting. Otherwise sleep stays, but Atlas
 	# checks the deep sleep and coma size limit against the new size, so those go off first when it is too large.
 	is_offloading = any(compute.get(field) for field in OFFLOAD_OFF_SETTINGS)
 	is_burstable = bool(compute.get("is_burstable"))
-	if is_trial_plan(server.plan) and (is_sleepy or is_burstable):
+	if is_idle_sleep_plan(server.plan) and (is_sleepy or is_burstable):
 		client.set_compute_settings(server.atlas_vm_id, TRIAL_END_SETTINGS)
 		is_burstable = False
 	elif is_offloading and not is_offload_allowed(memory_mib, disk_mib):

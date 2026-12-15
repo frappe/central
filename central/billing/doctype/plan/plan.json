@@ -13,6 +13,7 @@
   "column_break_head",
   "is_active",
   "available_on_trial",
+  "sleeps_when_idle",
   "billing_cycle",
   "annual_discount_pct",
   "section_break_includes",
@@ -48,6 +49,13 @@
    "fieldtype": "Check",
    "label": "Available on Trial",
    "description": "A trial plan: a free trial site starts on it, and no paid server is created on it or resized to it. A trial on it moves to a paid plan when it converts. If no plan is flagged, trials are not narrowed and every otherwise-eligible plan qualifies."
+  },
+  {
+   "default": "0",
+   "fieldname": "sleeps_when_idle",
+   "fieldtype": "Check",
+   "label": "Sleeps When Idle",
+   "description": "A new server on this plan sleeps after the trial idle time in Central Settings, like a free trial server. It stops sleeping when it moves to another plan."
   },
   {
    "default": "Monthly",

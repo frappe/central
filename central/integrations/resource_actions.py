@@ -255,8 +255,16 @@ def _create_payload(request) -> dict:
 
 
 def idle_shutdown_seconds(request) -> int:
-	"""How long a free trial or staging machine may sit idle before its region puts it to sleep. A paid server sleeps only when its owner turns sleep on."""
-	if not request.is_free_trial and not frappe.db.get_value("Team", request.team, "is_staging_trial"):
+	"""How long a free trial, a staging machine, or a server on a plan that sleeps when idle may sit
+	idle before its region puts it to sleep. Any other paid server sleeps only when its owner turns
+	sleep on."""
+	from central.billing.catalog.trials import is_idle_sleep_plan
+
+	if (
+		not request.is_free_trial
+		and not frappe.db.get_value("Team", request.team, "is_staging_trial")
+		and not is_idle_sleep_plan(request.get_configuration().plan)
+	):
 		return 0
 
 	minutes = frappe.get_cached_value("Central Settings", "Central Settings", "trial_idle_shutdown_minutes")

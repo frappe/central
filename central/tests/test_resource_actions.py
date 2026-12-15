@@ -238,6 +238,16 @@ class TestResourceActions(IntegrationTestCase):
 		payload = self.client.return_value.create_vm.call_args.args[0]
 		self.assertEqual(payload["sleep_after_idle_seconds"], 45 * 60)
 
+	def test_a_server_sleeps_when_its_plan_sleeps_when_idle(self):
+		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 45)
+		frappe.clear_cache(doctype="Central Settings")
+		frappe.db.set_value("Plan", self.plan, "sleeps_when_idle", 1)
+		frappe.clear_document_cache("Plan", self.plan)
+		_process_locked(self.submit()["action"])
+
+		payload = self.client.return_value.create_vm.call_args.args[0]
+		self.assertEqual(payload["sleep_after_idle_seconds"], 45 * 60)
+
 	def test_a_trial_server_gets_the_configured_deep_sleep_and_coma(self):
 		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
 		for fieldname, minutes in (
