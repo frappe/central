@@ -279,7 +279,7 @@ def _payment_method_rows(team: str) -> list[dict]:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def get_payment_gateways() -> list[dict]:
@@ -471,7 +471,7 @@ def confirm_payment_method_checkout(reference: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def remove_payment_method(payment_method: str) -> dict:
@@ -486,7 +486,7 @@ def remove_payment_method(payment_method: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def reconcile_payment_setup() -> dict:
@@ -521,7 +521,7 @@ def reconcile_payment_setup() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def get_available_plans() -> dict:
@@ -543,7 +543,7 @@ def get_available_plans() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def change_plan(plan: str | None = None) -> dict:
@@ -598,7 +598,7 @@ def _plan_change_url(server: str, result: dict) -> str | None:
 # own team's consumption.
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def list_service_plans(cluster: str | None = None) -> dict:
 	"""Active team-level service plans (AI tokens, email, PDF, storage), priced for the
@@ -611,7 +611,7 @@ def list_service_plans(cluster: str | None = None) -> dict:
 	return {"plans": _list(currency, cluster=cluster), "currency": currency}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def subscribe_service(plan: str, cluster: str | None = None) -> dict:
 	"""Subscribe the team to a team-level metered service. Mints a synthesized subject
@@ -624,7 +624,7 @@ def subscribe_service(plan: str, cluster: str | None = None) -> dict:
 	return provision_service_subscription(team, plan, cluster=cluster)
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def get_service_subscription() -> dict:
 	"""The team's active team-level service subscriptions: subject, plan, cluster, rate,
@@ -634,7 +634,7 @@ def get_service_subscription() -> dict:
 	return {"services": team_service_subscriptions(_team())}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def check_service_allowance(service: str, cluster: str | None = None) -> dict:
 	"""Allowance state for edge enforcement, by the service the caller *is*: `{allowance,
@@ -652,7 +652,7 @@ def check_service_allowance(service: str, cluster: str | None = None) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def report_usage(
 	service: str,
@@ -725,7 +725,7 @@ def _billing_period(period: str | None) -> tuple[str, str, str]:
 # ── Credits ──────────────────────────────────────────────────────────────────
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def get_credit_balance() -> dict:
 	"""The team's current prepaid wallet balance: `{"balance", "currency"}`."""
@@ -754,7 +754,7 @@ _PROFILE_FIELDS = (
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def get_billing_profile() -> dict:
@@ -772,7 +772,7 @@ def get_billing_profile() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def save_billing_profile(**fields) -> dict:
@@ -793,7 +793,7 @@ def save_billing_profile(**fields) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def get_billing_summary(site: str | None = None) -> dict:
 	"""Everything the in-app Billing tab renders for this bench's server: current plan
@@ -882,7 +882,7 @@ def _estimate_note(forecast: dict) -> str | None:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def get_plan_options() -> dict:
@@ -1009,7 +1009,7 @@ def _trial_plan_options(trial) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def list_payment_methods() -> list[dict]:
@@ -1062,7 +1062,7 @@ def create_topup_checkout(amount: float, redirect_url: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def list_server_invoices() -> list[dict]:
