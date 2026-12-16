@@ -1,9 +1,8 @@
 ---
 title: Domains and SSL
 description: Serve a site from your own domain. Pilot shows the DNS records, verifies them, and serves the domain over HTTPS.
+sidebar_position: 5
 ---
-
-# Domains and SSL
 
 Every site gets an address in its region, such as `erp.bom.frappe.cloud`. You can also serve the site from a domain that you own, such as `erp.contrail.example`.
 
@@ -31,7 +30,10 @@ The site name is always one of its domains. Pilot marks it **Included** in the d
 6. Add the records at your domain provider. Keep the dialog open.
 7. Click **Verify DNS**.
 
-<Screenshot name="pilot/add-domain-records" alt="The Use your own domain dialog with a CNAME record from erp.contrail.example to proxy.bom.frappe.cloud and a TXT verification record." />
+<picture>
+  <source srcset="../media/dark/pilot/add-domain-records.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/add-domain-records.webp" alt="The Use your own domain dialog with a CNAME record from erp.contrail.example to proxy.bom.frappe.cloud and a TXT verification record.">
+</picture>
 
 The dialog shows two records. Add both:
 
@@ -48,7 +50,10 @@ After the domain is verified, Pilot gets the certificate. The domain shows **Cer
 
 ## Make a domain primary
 
-<Screenshot name="pilot/domains" alt="The Settings tab of erp.bom.frappe.cloud. Domains lists erp.bom.frappe.cloud and the primary domain erp.contrail.example." />
+<picture>
+  <source srcset="../media/dark/pilot/domains.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/domains.webp" alt="The Settings tab of erp.bom.frappe.cloud. Domains lists erp.bom.frappe.cloud and the primary domain erp.contrail.example.">
+</picture>
 
 The primary domain is the main address of the site. Pilot redirects the other domains of the site to it.
 

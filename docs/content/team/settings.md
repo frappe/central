@@ -1,4 +1,8 @@
-# Team settings
+---
+title: Team settings
+description: Change the team name and logo, switch between teams, create a team, or archive a team.
+sidebar_position: 3
+---
 
 Change the team name and logo, switch between teams, create a team, or archive a team. Team settings are on the **Team** tab of the settings dialog.
 
@@ -6,9 +10,12 @@ Change the team name and logo, switch between teams, create a team, or archive a
 
 Go to **Team**. Click the pencil icon next to the team name. The settings dialog opens on the **Team** tab.
 
-<Screenshot name="team/settings" alt="The Team tab of the settings dialog with the logo, the team name, and the Archive team section" />
+<picture>
+  <source srcset="../media/dark/team/settings.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/team/settings.webp" alt="The Team tab of the settings dialog with the logo, the team name, and the Archive team section">
+</picture>
 
-::: info
+:::note
 You need the Owner or Admin role to change the name or the logo. Only the Owner can archive the team.
 :::
 
@@ -48,7 +55,10 @@ The console reloads on that team. When you belong to more than 6 teams, the list
 3. Type a **Team name**.
 4. Click **Create team**.
 
-<Screenshot name="team/create" alt="The Create a team dialog with a Team name field" />
+<picture>
+  <source srcset="../media/dark/team/create.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/team/create.webp" alt="The Create a team dialog with a Team name field">
+</picture>
 
 You are the Owner of the team you create. The new team has its own billing, so add billing details before you create servers in it. See [Payment methods](/billing/payment-methods).
 
@@ -64,7 +74,10 @@ Before you can archive, the dialog checks that:
 - No invoices are unpaid.
 - This month's charges can be collected, so the team has a payment method if it owes money.
 
-<Screenshot name="team/archive" alt="The Archive team dialog with a checklist: 12 servers not terminated and 2 bucket subscriptions still billing" />
+<picture>
+  <source srcset="../media/dark/team/archive.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/team/archive.webp" alt="The Archive team dialog with a checklist: 12 servers not terminated and 2 bucket subscriptions still billing">
+</picture>
 
 Each failed check has a button that opens the page where you fix it.
 
@@ -74,7 +87,7 @@ Each failed check has a button that opens the page where you fix it.
 4. Type the team name to confirm.
 5. Click **Archive team**.
 
-::: warning
+:::caution
 Archiving forfeits any credit left in the team's wallet. The dialog shows the amount. To use an archived team again, contact support.
 :::
 
@@ -82,5 +95,5 @@ Archiving forfeits any credit left in the team's wallet. The dialog shows the am
 
 - [Members and invitations](/team/members)
 - [Roles and permissions](/team/roles)
-- [How billing works](/billing/)
+- [How billing works](/billing/overview)
 - [Resize, stop, and terminate](/servers/lifecycle)

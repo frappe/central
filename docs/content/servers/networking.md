@@ -1,17 +1,22 @@
 ---
 title: Networking and firewall
 description: Server addresses, public IPv4 and IPv6, IPv4 internet access, and firewall rules.
+sidebar_position: 7
 ---
-
-# Networking and firewall
 
 The **Networking** tab of a server shows its addresses, its firewall, and the domains that point to it. Go to **Servers**, click a server, then click **Networking**.
 
-<Screenshot name="servers/networking" alt="The Networking tab of erp-production. The Addresses table lists a public IPv4, a public IPv6, and a private IPv6 address. Below it is the Firewall section." />
+<picture>
+  <source srcset="../media/dark/servers/networking.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/networking.webp" alt="The Networking tab of erp-production. The Addresses table lists a public IPv4, a public IPv6, and a private IPv6 address. Below it is the Firewall section.">
+</picture>
 
 ## Addresses
 
-<Screenshot name="servers/addresses" alt="The Addresses section. Three rows: Public IPv4 203.0.113.24, Public IPv6, and Private IPv6, each with who can reach it." />
+<picture>
+  <source srcset="../media/dark/servers/addresses.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/addresses.webp" alt="The Addresses section. Three rows: Public IPv4 203.0.113.24, Public IPv6, and Private IPv6, each with who can reach it.">
+</picture>
 
 | Type | Reachable by | Price |
 | --- | --- | --- |
@@ -33,7 +38,7 @@ The IPv4 address is billed for each UTC day it is attached, at the monthly price
 1. Open the row menu of the address. Click **Detach**.
 2. Click **Detach** to confirm.
 
-::: warning
+:::caution
 A detached IPv4 address goes back to the region and its billing stops after that day. The day you detach it is still billed. You cannot get the same address back. A new IPv6 address can also be different from the old one.
 :::
 
@@ -45,7 +50,10 @@ A detached IPv4 address goes back to the region and its billing stops after that
 
 The firewall controls who can connect to the server and where the server can connect. The region filters the traffic before it reaches the server.
 
-<Screenshot name="servers/firewall" alt="The Firewall section of erp-production. Incoming rules allow SSH from 198.51.100.0/24 and ports 80 and 443 from anyone. The outgoing rule allows all traffic." />
+<picture>
+  <source srcset="../media/dark/servers/firewall.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/firewall.webp" alt="The Firewall section of erp-production. Incoming rules allow SSH from 198.51.100.0/24 and ports 80 and 443 from anyone. The outgoing rule allows all traffic.">
+</picture>
 
 When the firewall is off, every port is open to the internet. When you turn it on, it uses your saved rules. A new server starts with these incoming rules, and all connections out:
 
@@ -90,12 +98,18 @@ A server can use more than one ruleset. The server then allows what any of its r
 1. Open **Settings**, then click **Firewall rulesets**.
 2. Click **Add ruleset**. Type a **Name**, change the rules, then click **Create ruleset**.
 
-<Screenshot name="servers/firewall-rulesets" alt="The Firewall rulesets page in Settings. The rulesets Base and Monitoring show their number of rules and the number of servers that use them." />
+<picture>
+  <source srcset="../media/dark/servers/firewall-rulesets.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/firewall-rulesets.webp" alt="The Firewall rulesets page in Settings. The rulesets Base and Monitoring show their number of rules and the number of servers that use them.">
+</picture>
 
 3. Open the **Networking** tab of a server. In **Firewall**, click **Apply ruleset**.
 4. Select the checkbox of each ruleset the server must use. Click a name to see its rules. Then click **Apply**.
 
-<Screenshot name="servers/apply-ruleset" alt="The Apply rulesets dialog. The Base ruleset is selected in the list of rulesets and built-in rules. The right side shows the incoming and outgoing rules that the server gets." />
+<picture>
+  <source srcset="../media/dark/servers/apply-ruleset.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/apply-ruleset.webp" alt="The Apply rulesets dialog. The Base ruleset is selected in the list of rulesets and built-in rules. The right side shows the incoming and outgoing rules that the server gets.">
+</picture>
 
 The server now shows the rules of its rulesets, and each rule shows the ruleset it comes from. You cannot change these rules on the server.
 
@@ -123,7 +137,7 @@ If the server uses rulesets, the console removes them first.
 
 The **Domains** section lists the site domains and custom domains that point to the server. Click the arrow next to a domain to open it. To add a domain, see [Domains and SSL](/pilot/domains).
 
-::: info
+:::note
 Changing addresses and the firewall needs the **Owner**, **Admin**, or **Developer** role.
 :::
 
