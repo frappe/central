@@ -6,6 +6,7 @@
 frappe.provide("central.billing");
 
 central.billing.ACCOUNTING_API = "central.billing.api.admin.accounting";
+const ERROR_PREVIEW_LENGTH = 160;
 
 central.billing.add_accounting_sync_actions = function (frm) {
 	// The server offers it to operators only, and only while the sync is not Off.
@@ -157,6 +158,13 @@ function accounting_status_html({ customer, top_ups, invoices, refunds }, team) 
 		return `<h5>${escape(title)}</h5><table class="table table-bordered"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 	};
 	const money = (amount, currency) => escape(format_currency(amount, currency));
+	// A raw error from the accounting system can be long JSON: show its start, and all of it on hover.
+	const error_text = (error) =>
+		error
+			? `<span class="text-break" title="${escape(error)}">${escape(
+					error.length > ERROR_PREVIEW_LENGTH ? `${error.slice(0, ERROR_PREVIEW_LENGTH)}…` : error
+			  )}</span>`
+			: "";
 
 	let customer_state = customer.is_sent ? __("Sent as {0}", [customer.customer]) : __("Not sent");
 	if (!customer.is_sent && !customer.is_sync_allowed) customer_state = __("Not sent: billing details are incomplete, or the team is internal or a staging trial");
@@ -181,7 +189,7 @@ function accounting_status_html({ customer, top_ups, invoices, refunds }, team) 
 				link("Invoice", row.name),
 				escape(`${frappe.datetime.str_to_user(row.period_start)} - ${frappe.datetime.str_to_user(row.period_end)}`),
 				money(row.total, row.currency),
-				escape(row.erpnext_sync_error || ""),
+				error_text(row.erpnext_sync_error),
 				send("Invoice", row.name),
 			])
 		),
