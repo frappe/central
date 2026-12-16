@@ -139,7 +139,7 @@ function getViewItems(
 			...lockable(allowed, !opensSite, {
 				...entry(
 					'open',
-					opensSite ? 'Visit site' : 'Open server',
+					opensSite ? 'Visit site' : 'Open Pilot',
 					opensSite ? 'lucide-globe' : 'lucide-server',
 				),
 				disabled: !isOpenable || !(opensSite || server.gateway_url),
@@ -150,7 +150,7 @@ function getViewItems(
 	if (canOpen && opensSite)
 		items.push(
 			...lockable(allowed, true, {
-				...entry('pilot', 'Open server', 'lucide-server'),
+				...entry('pilot', 'Open Pilot', 'lucide-server'),
 				disabled: !isOpenable || !server.gateway_url,
 			}),
 		)
