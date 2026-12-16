@@ -52,7 +52,7 @@ A free-trial server also boots with a Grove key from the pool [AI Settings](../s
 | Ended | Trial Ends On is reached | Closes the site and sets Trial Deletes On. The server keeps running. See [Closed site](#closed-site). |
 | Deleted | The server is Terminated: on Trial Deletes On, or when the customer terminates it earlier | On Trial Deletes On, asks for a normal terminate action each day until the server is Terminated. A server with termination protection on is kept, and Trial Error says why. Sets the state when the server is Terminated, so the owner can start a new trial at once. |
 
-The `Trial` class in `central/signups/trial.py` owns these states. Every change goes through `Trial.move_to`, which refuses a change that its transition table does not allow. The daily job `central.signups.trial.run_trials` moves each site. It sends each email once and records the last one in Trial Last Notice.
+The `Trial` class in `central/signups/trial.py` owns these states. Every change goes through `Trial.move_to`, which refuses a change that its transition table does not allow. The daily job `central.signups.trial.run_trials` moves each site. It sends each email once and records the last one in Trial Last Notice. It sends its emails in background jobs of 50, so a busy night does not fill the job queue. An email that fails leaves an Error Log titled "Trial email failed" and does not stop the others.
 
 | Event | Sent |
 |---|---|

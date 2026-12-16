@@ -63,7 +63,7 @@ class TrialOnAMachine(SiteOnAMachine):
 		return self.site()
 
 	def sent_events(self) -> list[str]:
-		return [call.args[1] for call in self.notices.call_args_list]
+		return [call.kwargs["event_type"] for call in self.notices.call_args_list]
 
 	def funnel_events(self) -> list[str]:
 		return [call.args[0] for call in self.funnel.call_args_list]
@@ -228,6 +228,42 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		self.assertEqual(self.sent_events(), ["trial_expiring", "trial_expiring"])
 		self.assertEqual(self.site().trial_last_notice, "last day")
+
+	def test_the_daily_job_sends_its_emails_in_batch_jobs(self):
+		self.site().db_set("trial_ends_on", add_days(nowdate(), 2))
+		with patch("frappe.enqueue") as enqueue:
+			trial.run_trials()
+
+		batches = [
+			call.kwargs["notices"] for call in enqueue.call_args_list if call.args == (trial.send_notices,)
+		]
+		self.assertEqual(
+			[[event["event_type"] for event in batch] for batch in batches], [["trial_expiring"]]
+		)
+		self.assertEqual(self.sent_events(), [])
+		self.assertEqual(self.site().trial_last_notice, "ending")
+
+	def test_a_full_job_queue_does_not_stop_a_batch_of_trial_emails(self):
+		event = {
+			"team": self.team.name,
+			"event_type": "trial_expiring",
+			"context": trial.Trial(self.site()).get_notice_context(),
+			"reference_doctype": "Site",
+			"reference_name": self.site().name,
+		}
+		with (
+			patch("frappe.enqueue", side_effect=frappe.QueueOverloaded),
+			patch("central.notification.engine.frappe.sendmail") as sendmail,
+		):
+			trial.send_notices([event])
+
+		self.assertTrue(
+			frappe.db.exists(
+				"Team Notification",
+				{"team": self.team.name, "event_type": "trial_expiring", "reference_name": self.site().name},
+			)
+		)
+		sendmail.assert_called_once()
 
 	def test_a_product_with_one_trial_ending_email_skips_the_last_day(self):
 		product = frappe.get_doc(
