@@ -4,11 +4,13 @@
 
 import frappe
 
+from central.billing.api.dashboard import methods
 from central.billing.doctype.payment_method.payment_method import WAITING_FOR_BANK
 from central.billing.payments import mandates, payments, setup_expiry
 from central.billing.tests.test_mandates import TEAM as MANDATE_TEAM
 from central.billing.tests.test_mandates import MandateTestBase, stub_adapter
 from central.billing.tests.test_setup_expiry import NOW, RazorpaySetupBase, setup_payment
+from central.billing.tests.utils import make_billing_team, make_user
 
 CANCELLED = {
 	"failure_code": "BAD_REQUEST_ERROR",
@@ -29,10 +31,12 @@ class TestClosedCheckout(RazorpaySetupBase):
 	def test_a_closed_checkout_after_a_failed_try_fails_the_setup(self):
 		setup = self.make_mandate_setup(started=NOW)
 		payments.record_setup_failure(setup, CANCELLED)
+		self.adapter.read_finished_setup.return_value = {"failure": CANCELLED}
 
 		method = self.close(setup)
 
 		self.assertEqual(method.status, "Failed")
+		self.assertEqual(method.failed_attempts, 1)
 		self.assertIsNone(method.pending_reason)
 		self.assertEqual(frappe.parse_json(method.gateway_response)["error_source"], "customer")
 		self.assertTrue(frappe.db.exists("Billing Event", {"subject": setup, "reason": "checkout closed"}))
@@ -52,16 +56,6 @@ class TestClosedCheckout(RazorpaySetupBase):
 		}
 
 		self.assertEqual(self.close(setup).status, "Active")
-
-	def test_a_failure_razorpay_reports_is_recorded_once(self):
-		setup = self.make_mandate_setup(started=NOW)
-		payments.record_setup_failure(setup, CANCELLED)
-		self.adapter.read_finished_setup.return_value = {"failure": CANCELLED}
-
-		method = self.close(setup)
-
-		self.assertEqual(method.status, "Failed")
-		self.assertEqual(method.failed_attempts, 1)
 
 	def test_a_failure_whose_webhooks_came_out_of_order_is_recorded_once(self):
 		setup = self.make_mandate_setup(started=NOW)
@@ -184,3 +178,46 @@ class TestNewSetupSettlesTheOldOne(MandateTestBase):
 		self.assertTrue(
 			frappe.db.exists("Billing Event", {"subject": old, "reason": "replaced by a new setup"})
 		)
+
+
+class TestClosedCheckoutRoute(RazorpaySetupBase):
+	def setUp(self):
+		super().setUp()
+		self.adapter.read_finished_setup.return_value = {}
+		self.users: list[str] = []
+		self.member, team = self.make_member()
+		self.setup = self.make_mandate_setup(team=team, started=NOW)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def tearDown(self):
+		# A new User leaves its role, share, contact and comment rows, and the sweep deletes only the User.
+		contacts = frappe.get_all("Contact", filters={"user": ["in", self.users]}, pluck="name") or [""]
+		for doctype, filters in (
+			("Comment", {"reference_doctype": "User", "reference_name": ["in", self.users]}),
+			("DocShare", {"share_doctype": "User", "share_name": ["in", self.users]}),
+			("Has Role", {"parenttype": "User", "parent": ["in", self.users]}),
+			("Contact Email", {"parent": ["in", contacts]}),
+			("Contact", {"name": ["in", contacts]}),
+		):
+			frappe.db.delete(doctype, filters)
+		super().tearDown()
+
+	def make_member(self) -> tuple[str, str]:
+		user = make_user()
+		team = make_billing_team(user)
+		self.users += [user, team.owner_user]
+		return user, team.name
+
+	def close_as(self, user: str) -> dict:
+		frappe.set_user(user)
+		return methods.confirm_payment_method_order(self.setup, is_checkout_closed=1)
+
+	def test_a_member_of_another_team_cannot_close_the_setup(self):
+		outsider, _team = self.make_member()
+
+		with self.assertRaises(frappe.PermissionError):
+			self.close_as(outsider)
+		self.assertEqual(self.status(self.setup), "Pending Validation")
+
+	def test_the_team_closes_its_own_setup(self):
+		self.assertEqual(self.close_as(self.member)["status"], "Expired")
