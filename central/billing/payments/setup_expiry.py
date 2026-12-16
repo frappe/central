@@ -23,8 +23,9 @@ EXPIRED_REASON = "setup not finished in time"
 # Card and UPI setups only. PayPal setups are not offered in the console.
 SETUP_METHOD_TYPES = ("Card", "UPI Autopay")
 PAYPAL_GATEWAY = "Paypal"
-# A failed UPI setup is released too: its approval can still land later. A failed card is not released.
-FAILED_RELEASE_METHOD_TYPE = "UPI Autopay"
+# Only a UPI setup ends Failed after a failed try, and is released then: its approval can still
+# land later. A card setup ends Expired with its notice, and a failed card is not released.
+FAILING_SETUP_METHOD_TYPE = "UPI Autopay"
 # Each due setup with a reference costs one gateway read, so one run reads at most this many.
 # Oldest first: a row the gateway cannot read reaches the release age and leaves the queue.
 SETUPS_PER_RUN = 500
@@ -93,7 +94,7 @@ def _expired_since(expired: list, release_before) -> list:
 def _settle_setup(name: str, release_before, reason: str = EXPIRED_REASON, actor: str = "scheduler"):
 	"""The setup, if it ended now. A Razorpay setup the gateway proves finished is
 	activated. A Stripe card the gateway saved is confirmed, card check included. Any other
-	setup ends: Failed after a failed try, else Expired."""
+	setup ends: a UPI setup Failed after a failed try, else Expired."""
 	from central.billing.payments import mandates
 
 	row = frappe.db.get_value(
@@ -176,7 +177,7 @@ def expire_and_release(name: str, reason: str, actor: str = "scheduler"):
 
 
 def _end_setup(name: str, failure: dict | None, reason: str, actor: str):
-	"""The setup, now Failed when a try failed and Expired when none did. A failed try the
+	"""The setup, now Failed when a UPI try failed and Expired otherwise. A failed try the
 	gateway reports and Central has not recorded is recorded first. None when the setup
 	finished or failed meanwhile."""
 	from central.billing.payments import payments
@@ -187,7 +188,7 @@ def _end_setup(name: str, failure: dict | None, reason: str, actor: str):
 
 
 def _end_pending_setup(name: str, reason: str, actor: str, status: str | None = None):
-	"""Move a Pending Validation setup to `status`, or to the end its failed tries give.
+	"""Move a Pending Validation setup to `status`, or to the end its method and failed tries give.
 	None when it finished or failed meanwhile."""
 	method = frappe.get_doc("Payment Method", name, for_update=True)
 	if method.status != "Pending Validation":
@@ -201,7 +202,8 @@ def _end_pending_setup(name: str, reason: str, actor: str, status: str | None = 
 
 
 def _ended_status(method) -> str:
-	return "Failed" if method.failed_attempts else "Expired"
+	is_failed = method.failed_attempts and method.method_type == FAILING_SETUP_METHOD_TYPE
+	return "Failed" if is_failed else "Expired"
 
 
 def queue_late_release(method) -> None:
@@ -280,7 +282,7 @@ def _unreleased_setups(condition) -> list[str]:
 		.select(method.name)
 		.where(
 			method.status.isin(["Expired", "Cancelled"])
-			| ((method.status == "Failed") & (method.method_type == FAILED_RELEASE_METHOD_TYPE))
+			| ((method.status == "Failed") & (method.method_type == FAILING_SETUP_METHOD_TYPE))
 		)
 		.where(method.validated_at.isnull())
 		.where(method.setup_reference.notnull() & (method.setup_reference != ""))
@@ -324,7 +326,7 @@ def is_released_setup(method) -> bool:
 	have saved something for: one that expired or was cancelled, or a UPI setup that failed.
 	A UPI approval can still land after its setup failed."""
 	is_ended = method.status in ("Expired", "Cancelled") or (
-		method.status == "Failed" and method.method_type == FAILED_RELEASE_METHOD_TYPE
+		method.status == "Failed" and method.method_type == FAILING_SETUP_METHOD_TYPE
 	)
 	return is_ended and not method.validated_at and bool(method.setup_reference)
 
