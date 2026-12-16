@@ -32,6 +32,7 @@ class Plan(Document):
 		burst_vcpus: DF.Float
 		burst_window_minutes: DF.Int
 		category: DF.Link
+		console_only: DF.Check
 		includes: DF.Table[PlanIncludes]
 		is_active: DF.Check
 		show_on_pricing_page: DF.Check

@@ -264,6 +264,18 @@ class TestTrialLifecycle(TrialOnAMachine):
 		clear_plans_of_ended_trials.execute()
 		self.assertEqual(self.site().conversion_plan, "trial-lifecycle-plan")
 
+	def test_the_patch_clears_a_console_only_plan_that_an_active_trial_chose(self):
+		from central.billing.tests.utils import make_plan
+		from central.patches.v0_0 import keep_early_bird_plan_in_console
+
+		plan = make_plan("trial-lifecycle-console-only")
+		frappe.db.set_value("Plan", plan, "console_only", 1)
+		self.site().db_set({"trial_state": "Active", "conversion_plan": plan})
+
+		keep_early_bird_plan_in_console.execute()
+
+		self.assertIsNone(self.site().conversion_plan)
+
 	def test_a_ready_site_that_nobody_opened_gets_one_reminder_the_next_day(self):
 		self.site().db_set("ready_at", now_datetime())
 		self.run_on(0)
@@ -654,6 +666,24 @@ class TestTrialLifecycle(TrialOnAMachine):
 		VirtualMachine.ensure_subscription_enabled.assert_called_once()
 		self.assertEqual(frappe.db.get_value("Virtual Machine", self.server.name, "plan"), large)
 		self.assertFalse(trial.is_billing_deferred(self.server.name))
+
+	def test_a_trial_never_converts_onto_a_console_only_plan(self):
+		from central.billing.tests.utils import make_plan
+
+		self.price_trial(15)
+		frappe.db.set_value("Plan", "trial-lifecycle-plan", "available_on_trial", 1)
+		console_only, paid = (
+			make_plan(name, rates=[{"cluster": "", "currency": "USD", "rate": rate}])
+			for name, rate in (("trial-lifecycle-console-only", 15), ("trial-lifecycle-paid", 25))
+		)
+		frappe.db.set_value("Plan", console_only, "console_only", 1)
+		caps = frappe._dict(
+			max_spend=1000, allowed_plans=[console_only, paid], allowed_clusters=None, tier="Entry"
+		)
+		self.enterContext(patch("central.billing.catalog.server_plans.get_team_caps", return_value=caps))
+		self.server.db_set("disk_gigabytes", 0)
+
+		self.assertEqual(trial.Trial(self.site()).get_conversion_plan(), paid)
 
 	def test_a_chosen_plan_that_is_no_longer_offered_holds_the_trial(self):
 		self.price_trial(15)
