@@ -37,7 +37,7 @@ from central.identity.doctype.team_invitation.team_invitation import get_invitat
 from central.utils.guards import require_capability, require_team_member
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_team_member
 def list_team_members(team: str) -> list[TeamMember]:
 	"""Roster of the team the caller belongs to (user, full name, email, role grants, status,
@@ -74,7 +74,7 @@ def list_team_members(team: str) -> list[TeamMember]:
 	return list(roster.values())
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_team_member
 def list_team_roles(team: str) -> list[TeamRole]:
 	"""System roles plus this team's custom roles, each with its capabilities —
@@ -116,7 +116,7 @@ def list_team_roles(team: str) -> list[TeamRole]:
 	return list(roles.values())
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability(
 	"team:manage_members",
 	_lt("You can't see this team's invitations. Ask a team admin to review your access."),
@@ -144,7 +144,7 @@ def list_team_invitations(team: str) -> list[InvitationRow]:
 	)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def list_capabilities() -> list[CapabilityInfo]:
 	"""Every capability, for the role builder."""
 	return frappe.get_list(
@@ -152,21 +152,21 @@ def list_capabilities() -> list[CapabilityInfo]:
 	)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def create_team(team_name: str) -> TeamName:
 	"""Create a new team owned by the caller, with the caller as its active Owner."""
 	team = Team.create_for_current_user(team_name)
 	return {"name": team.name, "team_name": team.team_name}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_onboarding_step(team: str, step: str, status: str) -> SetOnboardingStepResponse:
 	"""Record that the owner finished or skipped one onboarding step. Owner only."""
 	frappe.get_doc("Team", team).set_onboarding_step(step, status)
 	return {"step": step, "status": status}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("team:edit", _lt("You can't rename this team. Ask a team admin to review your access."))
 def rename_team(team: str, team_name: str) -> TeamName:
 	"""Rename a team. Team.validate re-checks team:edit on save."""
@@ -177,7 +177,7 @@ def rename_team(team: str, team_name: str) -> TeamName:
 	return {"name": doc.name, "team_name": doc.team_name}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability(
 	"team:edit", _lt("You can't change this team's logo. Ask a team admin to review your access.")
 )
@@ -190,7 +190,7 @@ def set_team_logo(team: str, file_url: str | None = None) -> SetTeamLogoResponse
 	return {"team_logo": doc.team_logo}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_team_member
 def transfer_team_ownership(team: str, user: str) -> TransferTeamOwnershipResponse:
 	"""Hand the Owner role to another active member. Current-owner only."""
@@ -198,14 +198,14 @@ def transfer_team_ownership(team: str, user: str) -> TransferTeamOwnershipRespon
 	return {"team": team, "owner": user}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("team:delete", _lt("Only the team owner can archive this team."))
 def get_team_archive_checks(team: str) -> ArchiveChecks:
 	"""What still stops the team from being archived, and the credit that archiving forfeits."""
 	return {"checks": get_archive_checks(team), "credit_balances": get_credit_balances(team)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("team:delete", _lt("Only the team owner can archive this team."))
 def archive_team(team: str) -> ArchiveTeamResponse:
 	frappe.get_doc("Team", team).archive()
@@ -233,21 +233,21 @@ def unsuspend_team(team: str) -> dict[str, Any]:
 	return {"team": team, "status": "Active"}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def impersonate_team_owner(team: str, reason: str, notify_owner: bool | int = 1) -> dict[str, str]:
 	"""Operator action: the console address that opens as this team."""
 	url = frappe.get_doc("Team", team).get_impersonation_url(reason, bool(frappe.utils.cint(notify_owner)))
 	return {"url": url}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def end_support_session(team: str) -> dict[str, Any]:
 	"""End the caller's open support session on the team. Nothing happens when there is none."""
 	SupportSession.end_open_sessions(frappe.session.user, team)
 	return {"team": team, "ended": True}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def invite_team_member(
 	team: str,
 	email: str | None = None,
@@ -275,29 +275,29 @@ def get_invitation(token: str) -> dict[str, Any]:
 	return get_invitation_by_token(token).get_summary()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def resend_invitation(invitation: str) -> ResendInvitationResponse:
 	return frappe.get_doc("Team Invitation", invitation).resend()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def revoke_invitation(invitation: str) -> RevokeInvitationResponse:
 	revoked = frappe.get_doc("Team Invitation", invitation).revoke()
 	return {"invitation": invitation, "revoked": revoked}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def accept_invitation(invitation: str) -> AcceptInvitationResponse:
 	return frappe.get_doc("Team Invitation", invitation).accept()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def decline_invitation(invitation: str) -> DeclineInvitationResponse:
 	declined = frappe.get_doc("Team Invitation", invitation).decline()
 	return {"invitation": invitation, "declined": declined}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_team_member_roles(team: str, user: str, roles: list[dict] | str) -> SetTeamMemberRolesResponse:
 	roles = frappe.parse_json(roles)
 	frappe.get_doc("Team", team).set_member_roles(user, roles)
@@ -305,26 +305,26 @@ def set_team_member_roles(team: str, user: str, roles: list[dict] | str) -> SetT
 	return {"team": team, "user": user, "roles": roles}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_team_member_status(team: str, user: str, status: str) -> SetTeamMemberStatusResponse:
 	frappe.get_doc("Team", team).set_member_status(user, status)
 	return {"team": team, "user": user, "status": status}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def remove_team_member(team: str, user: str) -> RemoveTeamMemberResponse:
 	frappe.get_doc("Team", team).remove_member(user)
 	return {"team": team, "user": user, "removed": True}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_team_member
 def leave_team(team: str) -> LeaveTeamResponse:
 	frappe.get_doc("Team", team).leave()
 	return {"team": team, "left": True}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability(
 	"team:manage_members",
 	_lt("You can't manage roles for this team. Ask a team admin to review your access."),
@@ -358,7 +358,7 @@ def create_custom_role(team: str, role_name: str, capabilities: list | str) -> C
 	return {"role": role.name, "role_name": role.role_name}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def delete_custom_role(role: str) -> DeleteCustomRoleResponse:
 	"""Delete a team-scoped custom role through its controller rules."""
 	doc = frappe.get_doc("Team Role", role)

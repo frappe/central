@@ -67,7 +67,7 @@ _BLOCKER_COPY = {
 }
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_next_payment(team: str | None = None) -> dict:
 	"""The next debit: when, how much, from which instrument — and what would stop it.
 
@@ -109,7 +109,7 @@ def get_next_payment(team: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_payment_schedule(team: str | None = None) -> dict:
 	"""The tray behind the next-payment card: the debit, the notices we sent, and
 	what happens if it goes unpaid."""

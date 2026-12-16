@@ -33,7 +33,7 @@ from central.billing.revenue import credits, tax
 from central.billing.revenue.invoicing import wallet_draw
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_forecast(team: str | None = None) -> dict:
 	"""Current-month forecast: projected month-end bill vs credit balance.
 
@@ -137,7 +137,7 @@ def _previous_month(team: str, month_start) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def list_subscriptions(team: str | None = None) -> list[dict]:
 	"""Active per-server subscriptions, enriched for display: the server's friendly
 	name, its plan title, a human region label, and the resolved monthly price — the
@@ -276,7 +276,7 @@ def _composed_label(sub_category: str | None, includes: list) -> str:
 	return summary or "Custom config"
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def pause_subscription(subscription: str, team: str | None = None) -> dict:
 	"""Pause billing for a subscription (records intent + disables it, ADR 0006)."""
 	owner = frappe.db.get_value("Subscription", subscription, "team")
@@ -287,7 +287,7 @@ def pause_subscription(subscription: str, team: str | None = None) -> dict:
 	return {"name": doc.name, "enabled": doc.enabled}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def resume_subscription(subscription: str, team: str | None = None) -> dict:
 	"""Resume billing for a paused subscription."""
 	owner = frappe.db.get_value("Subscription", subscription, "team")
@@ -298,7 +298,7 @@ def resume_subscription(subscription: str, team: str | None = None) -> dict:
 	return {"name": doc.name, "enabled": doc.enabled}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_subscription_project(subscription: str, project: str | None = None) -> dict:
 	"""Tag a subscription into a Project, or clear it (`project=None`) back to
 	untagged. `Subscription.validate_project` is the authority on same-team /
@@ -311,7 +311,7 @@ def set_subscription_project(subscription: str, project: str | None = None) -> d
 	return {"name": doc.name, "project": doc.project}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def list_invoices(team: str | None = None) -> list[dict]:
 	"""Invoice history — summary only (no internal/admin fields)."""
 	team = _resolve_team(team)
@@ -340,7 +340,7 @@ def list_invoices(team: str | None = None) -> list[dict]:
 	return rows
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def download_invoice_pdf(name: str) -> None:
 	"""The customer's copy of the statutory invoice, as ERPNext renders it the first time."""
@@ -359,7 +359,7 @@ def download_invoice_pdf(name: str) -> None:
 	frappe.local.response.type = "download"
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_invoice(name: str) -> dict:
 	"""One invoice with line items + tax block, scoped to the caller's team."""
 	team = frappe.db.get_value("Invoice", name, "team")
@@ -536,7 +536,7 @@ def _fmt_when(dt) -> str | None:
 		return str(dt)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def list_payment_attempts(team: str | None = None, limit: int = 100) -> list[dict]:
 	"""Payment attempt history — every charge against the team's card/mandate,
 	including the failed dunning retries that lead to suspension. This is the
@@ -580,7 +580,7 @@ def list_payment_attempts(team: str | None = None, limit: int = 100) -> list[dic
 	return rows
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_credit_balance(team: str | None = None) -> dict:
 	"""The wallet balance, and how much of it is promotional credit on a clock.
 
@@ -596,7 +596,7 @@ def get_credit_balance(team: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def credit_ledger(team: str | None = None, limit: int = 50) -> list[dict]:
 	team = _resolve_team(team)
 	rows = frappe.get_all(
@@ -631,7 +631,7 @@ def credit_ledger(team: str | None = None, limit: int = 50) -> list[dict]:
 	return rows
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def download_topup_receipt(name: str) -> None:
 	"""The receipt voucher for a wallet top-up, as the accounting system renders it the first time."""
@@ -653,7 +653,7 @@ def download_topup_receipt(name: str) -> None:
 	frappe.local.response.type = "download"
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def pay_invoice(invoice: str | None = None) -> dict:
 	"""Postpaid one-off settlement of an outstanding invoice (team-scoped)."""
@@ -700,7 +700,7 @@ def get_fallback_offer(invoice: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def pay_invoice_checkout(invoice: str | None = None) -> dict:
 	"""Open an on-session gateway checkout to pay an invoice yourself
@@ -713,7 +713,7 @@ def pay_invoice_checkout(invoice: str | None = None) -> dict:
 	return charges.create_invoice_payment_order(invoice)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def confirm_invoice_checkout(
 	attempt: str | None = None,
@@ -734,7 +734,7 @@ def confirm_invoice_checkout(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_topup_options(team: str | None = None) -> dict:
 	"""The instruments a wallet recharge can be paid with (ADR 0023).
 
@@ -757,7 +757,7 @@ def get_topup_options(team: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def create_topup_order(
 	team: str | None = None,
@@ -865,7 +865,7 @@ def _top_up_gateway(
 	return gw, False
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def confirm_topup(
 	team: str | None = None,

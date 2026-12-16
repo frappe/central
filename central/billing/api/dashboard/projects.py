@@ -25,7 +25,7 @@ from central.billing.api.dashboard._shared import _require_manage, _resolve_team
 from central.billing.catalog.subscriptions import anchor_subscription, project_run_rate
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def list_projects(team: str | None = None) -> list[dict]:
 	"""The team's Projects, enriched with what the dashboard needs to show a
 	project row: how many active resources it holds, the account standing of the
@@ -70,7 +70,7 @@ def _project_standing(team: str, project: str) -> str | None:
 	return frappe.db.get_value("Subscription", anchor, "account_standing") if anchor else None
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def create_project(title: str, team: str | None = None, spending_limit: float = 0) -> dict:
 	"""Create a new Project for the team, enabled by default."""
 	team = _resolve_team(team, authz.MANAGE)
@@ -93,7 +93,7 @@ def create_project(title: str, team: str | None = None, spending_limit: float = 
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def rename_project(name: str, title: str) -> dict:
 	"""Rename a Project. Purely cosmetic — renaming never changes what it bills."""
 	team = frappe.db.get_value("Project", name, "team")
@@ -107,7 +107,7 @@ def rename_project(name: str, title: str) -> dict:
 	return {"name": doc.name, "title": doc.title}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_project_enabled(name: str, enabled: bool | int) -> dict:
 	"""Enable/disable a Project. Disabling stops new servers from being tagged into
 	it (`Subscription.validate_project`); it does not untag existing ones, so
@@ -120,7 +120,7 @@ def set_project_enabled(name: str, enabled: bool | int) -> dict:
 	return {"name": doc.name, "enabled": doc.enabled}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_project_spending_limit(name: str, spending_limit: float) -> dict:
 	"""Set a Project's monthly committed-run-rate spending limit (0 = unlimited).
 

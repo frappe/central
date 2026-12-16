@@ -19,7 +19,7 @@ def require_ruleset_manager(team: str) -> None:
 		)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @public_api
 def list_firewall_rulesets(team: str) -> list[FirewallRulesetSummary]:
 	"""Return the team's rulesets, each with the number of servers that use it."""
@@ -56,7 +56,7 @@ def list_firewall_rulesets(team: str) -> list[FirewallRulesetSummary]:
 	return rulesets
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 def save_firewall_ruleset(team: str, title: str, rules: dict | str, name: str | None = None) -> str:
 	"""Create a ruleset, or change the one in `name`. A change goes to every server that uses it."""
@@ -68,7 +68,7 @@ def save_firewall_ruleset(team: str, title: str, rules: dict | str, name: str | 
 	return ruleset.name
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 def delete_firewall_ruleset(team: str, name: str) -> None:
 	"""Delete a ruleset that no server uses."""
@@ -76,7 +76,7 @@ def delete_firewall_ruleset(team: str, name: str) -> None:
 	_get_team_ruleset(team, name).delete()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 @handle_resource_operation
 @require_capability(
