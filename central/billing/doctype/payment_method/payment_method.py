@@ -9,11 +9,20 @@ from central.billing.payments import decline
 
 # The signup funnel steps a method's status move sends.
 FUNNEL_EVENTS = {"Active": "payment_method_added", "Failed": "payment_method_failed"}
+PENDING = "Pending Validation"
+# Kept in English: the reason is stored for operators, not shown to the customer.
+WAITING_FOR_CUSTOMER = "Waiting for the customer to finish the setup."
+WAITING_FOR_BANK = "The customer approved the mandate. Waiting for the bank to confirm it."
+LAST_TRY_FAILED = "Last try failed: {0}. The customer can try again in the open checkout."
+ENDS_AT = " The setup ends by {0} if it is not finished."
 
 
 class PaymentMethod(Document):
 	def validate(self):
 		self._reject_duplicate_card()
+
+	def before_save(self):
+		self.pending_reason = self.get_pending_reason()
 
 	def after_insert(self):
 		self.capture_funnel_event("payment_setup_started")
@@ -61,10 +70,41 @@ class PaymentMethod(Document):
 		self.instrument_fingerprint = f"{self.gateway}:{gateway_fingerprint}" if gateway_fingerprint else None
 
 	def record_failure(self, failure: decline.Failure) -> None:
-		"""Keep the gateway's reason for the latest failed setup or check of this method."""
+		"""Keep the gateway's reason and its full answer for the latest failed setup or check
+		of this method."""
 		self.failed_attempts = frappe.utils.cint(self.failed_attempts) + 1
 		self.last_failed_at = frappe.utils.now_datetime()
 		self.update(decline.failure_fields(failure))
+		self.gateway_response = frappe.as_json(failure["raw"]) if failure.get("raw") else None
+
+	def has_recorded_failure(self, failure: decline.Failure) -> bool:
+		"""Whether the latest recorded failure is this one, by the gateway's payment id."""
+		payment_id = (failure.get("raw") or {}).get("id")
+		recorded = frappe.parse_json(self.gateway_response) if self.gateway_response else {}
+		return bool(payment_id) and (recorded or {}).get("id") == payment_id
+
+	def get_pending_reason(self) -> str | None:
+		"""Why the setup is still pending, for an operator. None once it is not pending."""
+		from central.billing.payments import mandates
+
+		if self.status != PENDING:
+			return None
+		if mandates.has_stored_setup_proof(self):
+			return WAITING_FOR_BANK
+		reason = WAITING_FOR_CUSTOMER
+		if self.failed_attempts:
+			reason = LAST_TRY_FAILED.format(self.failure_reason or self.decline_code or self.failure_code)
+		ends_at = self._get_setup_ends_at()
+		return reason + ENDS_AT.format(ends_at.strftime("%Y-%m-%d %H:%M")) if ends_at else reason
+
+	def _get_setup_ends_at(self):
+		"""When the hourly job settles this setup, or None when no job does."""
+		from central.billing.payments import setup_expiry
+
+		if not setup_expiry.is_expiring_setup(self):
+			return None
+		started = frappe.utils.get_datetime(self.creation or frappe.utils.now_datetime())
+		return frappe.utils.add_to_date(started, hours=setup_expiry.SETUP_EXPIRES_HOURS + 1)
 
 	def get_confirmation(self) -> dict:
 		"""What a confirm route answers. A failed or expired setup says why, in words for the customer."""

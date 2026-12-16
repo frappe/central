@@ -514,14 +514,14 @@ class TestNotice(SetupExpiryTestBase):
 	def test_one_failing_team_does_not_stop_the_others(self):
 		broken = self.make_method()
 		other = self.make_method(team=OTHER_TEAM)
-		expire_setup = setup_expiry._expire_setup
+		end_setup = setup_expiry._end_setup
 
-		def fail_on_broken(name, **kwargs):
+		def fail_on_broken(name, *args):
 			if name == broken:
 				raise frappe.ValidationError("broken row")
-			return expire_setup(name, **kwargs)
+			return end_setup(name, *args)
 
-		with patch.object(setup_expiry, "_expire_setup", side_effect=fail_on_broken):
+		with patch.object(setup_expiry, "_end_setup", side_effect=fail_on_broken):
 			result = setup_expiry.expire_unfinished_setups(now=NOW)
 
 		self.assertEqual(self.status(broken), "Pending Validation")

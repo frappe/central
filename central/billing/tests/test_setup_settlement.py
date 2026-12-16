@@ -1,0 +1,144 @@
+# Copyright (c) 2026, Frappe and contributors
+# For license information, please see license.txt
+"""A UPI setup ends as soon as its checkout cannot finish, and says why it is pending."""
+
+import frappe
+
+from central.billing.doctype.payment_method.payment_method import WAITING_FOR_BANK
+from central.billing.payments import mandates, payments, setup_expiry
+from central.billing.tests.test_mandates import TEAM as MANDATE_TEAM
+from central.billing.tests.test_mandates import MandateTestBase, stub_adapter
+from central.billing.tests.test_setup_expiry import NOW, RazorpaySetupBase, setup_payment
+
+CANCELLED = {
+	"failure_code": "BAD_REQUEST_ERROR",
+	"decline_code": "payment_cancelled",
+	"failure_reason": "Payment was unsuccessful as you could not complete it in time.",
+	"raw": {"id": "pay_cancelled", "error_source": "customer", "error_step": "payment_authentication"},
+}
+
+
+class TestClosedCheckout(RazorpaySetupBase):
+	def setUp(self):
+		super().setUp()
+		self.adapter.read_finished_setup.return_value = {}
+
+	def close(self, name: str):
+		return mandates.settle_closed_checkout(name)
+
+	def test_a_closed_checkout_after_a_failed_try_fails_the_setup(self):
+		setup = self.make_mandate_setup(started=NOW)
+		payments.record_setup_failure(setup, CANCELLED)
+
+		method = self.close(setup)
+
+		self.assertEqual(method.status, "Failed")
+		self.assertIsNone(method.pending_reason)
+		self.assertEqual(frappe.parse_json(method.gateway_response)["error_source"], "customer")
+		self.assertTrue(frappe.db.exists("Billing Event", {"subject": setup, "reason": "checkout closed"}))
+
+	def test_a_closed_checkout_with_no_try_expires_the_setup_without_a_notice(self):
+		setup = self.make_mandate_setup(started=NOW)
+
+		self.assertEqual(self.close(setup).status, "Expired")
+		self.assertEqual(self.notices(), [])
+
+	def test_a_closed_checkout_razorpay_shows_approved_activates_the_mandate(self):
+		setup = self.make_mandate_setup(started=NOW)
+		self.adapter.read_finished_setup.return_value = {
+			"payment_method": "token_setup",
+			"customer": "cust_setup",
+			"payment": setup_payment(),
+		}
+
+		self.assertEqual(self.close(setup).status, "Active")
+
+	def test_a_failure_razorpay_reports_is_recorded_once(self):
+		setup = self.make_mandate_setup(started=NOW)
+		payments.record_setup_failure(setup, CANCELLED)
+		self.adapter.read_finished_setup.return_value = {"failure": CANCELLED}
+
+		method = self.close(setup)
+
+		self.assertEqual(method.status, "Failed")
+		self.assertEqual(method.failed_attempts, 1)
+
+	def test_a_failure_whose_webhook_never_came_is_recorded_from_the_read(self):
+		setup = self.make_mandate_setup(started=NOW)
+		self.adapter.read_finished_setup.return_value = {"failure": CANCELLED}
+
+		method = self.close(setup)
+
+		self.assertEqual(method.status, "Failed")
+		self.assertEqual(method.decline_code, "payment_cancelled")
+
+	def test_a_closed_card_checkout_is_left_to_the_hourly_job(self):
+		setup = self.make_method(gateway="Razorpay", method_type="Card", setup_reference="order_card")
+
+		self.assertEqual(self.close(setup).status, "Pending Validation")
+		self.adapter.read_finished_setup.assert_not_called()
+
+	def test_a_capture_after_the_setup_failed_is_released(self):
+		setup = self.make_mandate_setup(status="Failed")
+		self.adapter.read_finished_setup.return_value = {
+			"payment_method": "token_setup",
+			"customer": "cust_setup",
+			"payment": setup_payment(),
+		}
+
+		mandates.activate_proven_mandate(setup, setup_payment(), actor="webhook")
+
+		self.assertEqual(self.status(setup), "Failed")
+		self.assertEqual(self.refunds, ["pay_setup"])
+		self.adapter.remove_saved_method.assert_called_once_with(
+			"token_setup", customer_reference="cust_setup"
+		)
+
+
+class TestHourlyJob(RazorpaySetupBase):
+	def test_an_unfinished_setup_with_a_failed_try_fails_without_a_notice(self):
+		setup = self.make_mandate_setup()
+		payments.record_setup_failure(setup, CANCELLED)
+		self.adapter.read_finished_setup.return_value = {}
+
+		setup_expiry.expire_unfinished_setups(now=NOW)
+
+		self.assertEqual(self.status(setup), "Failed")
+		self.assertEqual(self.notices(), [])
+
+
+class TestPendingReason(RazorpaySetupBase):
+	def reason(self, name: str) -> str:
+		return frappe.db.get_value("Payment Method", name, "pending_reason")
+
+	def test_a_new_setup_waits_for_the_customer_and_says_when_it_ends(self):
+		setup = self.make_mandate_setup()
+
+		self.assertTrue(self.reason(setup).startswith("Waiting for the customer to finish the setup."))
+		self.assertIn("The setup ends by", self.reason(setup))
+
+	def test_a_failed_try_gives_the_gateway_reason(self):
+		setup = self.make_mandate_setup()
+
+		payments.record_setup_failure(setup, CANCELLED)
+
+		self.assertTrue(self.reason(setup).startswith(f"Last try failed: {CANCELLED['failure_reason']}"))
+
+	def test_an_approved_mandate_waits_for_the_bank(self):
+		setup = self.make_mandate_setup(gateway_method_id="token_setup", authorisation_payment_id="pay_setup")
+
+		self.assertEqual(self.reason(setup), WAITING_FOR_BANK)
+
+
+class TestNewSetupSettlesTheOldOne(MandateTestBase):
+	def test_a_new_upi_setup_ends_the_unfinished_one(self):
+		with stub_adapter() as adapter:
+			adapter.read_finished_setup.return_value = {}
+			old = mandates.setup_mandate(MANDATE_TEAM, "Razorpay", customer_id="cust_x")["payment_method"]
+			new = mandates.setup_mandate(MANDATE_TEAM, "Razorpay", customer_id="cust_x")["payment_method"]
+
+		self.assertEqual(frappe.db.get_value("Payment Method", old, "status"), "Expired")
+		self.assertEqual(frappe.db.get_value("Payment Method", new, "status"), "Pending Validation")
+		self.assertTrue(
+			frappe.db.exists("Billing Event", {"subject": old, "reason": "replaced by a new setup"})
+		)
