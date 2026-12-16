@@ -1,9 +1,8 @@
 ---
 title: SSH keys and code editor
 description: Add SSH keys for the bench user in Pilot, and edit app code in the browser with the code editor.
+sidebar_position: 10
 ---
-
-# SSH keys and code editor
 
 Pilot has two tools for developers. SSH keys give shell access to the server. The code editor lets you change app code in the browser.
 
@@ -24,7 +23,10 @@ You can add SSH keys in two places. Each place gives access as a different serve
 4. Paste the **Public key**, such as `ssh-ed25519 AAAA… zara@laptop`.
 5. Click **Add key**.
 
-<Screenshot name="pilot/ssh-keys" alt="The SSH keys page in Pilot Settings with two keys and their fingerprints." />
+<picture>
+  <source srcset="../media/dark/pilot/ssh-keys.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/ssh-keys.webp" alt="The SSH keys page in Pilot Settings with two keys and their fingerprints.">
+</picture>
 
 The holder of the matching private key can now sign in as the bench user. Use the public address of the server from the console:
 
@@ -57,7 +59,10 @@ The code editor shows only when developer mode is allowed on the bench.
 
 You can also open an app from the site page. On the **Apps** tab, click the actions menu on the app card. Click **Open in editor**.
 
-<Screenshot name="pilot/code-editor" alt="The code editor with the ERPNext app open, the file explorer on the left, and hooks.py in the editor." />
+<picture>
+  <source srcset="../media/dark/pilot/code-editor.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/code-editor.webp" alt="The code editor with the ERPNext app open, the file explorer on the left, and hooks.py in the editor.">
+</picture>
 
 The editor has three panels in the activity bar:
 
@@ -67,7 +72,7 @@ The editor has three panels in the activity bar:
 | **Search** | Find text in the files of the app. |
 | **Git** | Stage and commit changes, create a branch, and pull or push to the app repository. |
 
-::: warning
+:::caution
 The bench holds one copy of each app. A change to the app code affects every site that uses the app. An app update can conflict with your local changes, so commit and push them to the app repository.
 :::
 

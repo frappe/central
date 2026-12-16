@@ -6,6 +6,9 @@ export function atlasFixtures() {
 	return {
 		'central.api.images.list_images': (url) => ({ items: getImages(url.searchParams.get('offering')), next_offset: null }),
 		'central.api.servers.server_metrics': (url) => getMetrics(url.searchParams.get('period') || '1h'),
+		// Pilot owns the limits and turns each alert on at 90 percent.
+		'central.api.servers.get_usage_alert_limits': () => ({ cpu_usage_limit: 90, memory_usage_limit: 90, disk_space_limit: 90 }),
+		'central.api.server_backups.list_backups': (url) => getBackups(url.searchParams.get('prefix') || ''),
 	}
 }
 
@@ -21,6 +24,32 @@ function getImages(offering) {
 		{ id: `img-frappe-v${version}`, title: `Frappe v${version}`, architecture: 'x86_64', rootfs_size_mib: 12288, created_at: now - 3 * DAY, tags: { frappe_version: `version-${version}`, has_site: '0' } },
 		{ id: `img-frappe-v${version}-site`, title: `Frappe v${version} with a site`, architecture: 'x86_64', rootfs_size_mib: 14336, created_at: now - 3 * DAY, tags: { frappe_version: `version-${version}`, has_site: '1' } },
 	])
+}
+
+const BACKUP_SITE = 'erp-legacy.bom.frappe.cloud'
+const BACKUP_RUNS = ['20261214_020011', '20261215_020009', '20261216_020014']
+const BACKUP_FILES = [['database.sql.gz', 184 * 1024 ** 2], ['files.tar', 1.2 * GIB], ['private-files.tar', 342 * 1024 ** 2], ['site_config_backup.json', 2048]]
+
+/** The offsite backups of a terminated server, in the key layout that Pilot uploads. */
+function getBackupKeys() {
+	const site = BACKUP_SITE.replaceAll('.', '_')
+	return BACKUP_RUNS.flatMap((run) => {
+		const [date, time] = run.split('_')
+		const modified = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}Z`
+		return BACKUP_FILES.map(([name, size]) => ({ key: `sites/${BACKUP_SITE}/backups/${date}/${time}/${run}-${site}-${name}`, size_bytes: Math.round(size), last_modified: modified, etag: '' }))
+	})
+}
+
+/** One folder level of the backup keys under `prefix`, as a bucket listing with a delimiter. */
+function getBackups(prefix) {
+	const folders = new Set()
+	const objects = []
+	for (const object of getBackupKeys().filter(({ key }) => key.startsWith(prefix))) {
+		const rest = object.key.slice(prefix.length)
+		if (rest.includes('/')) folders.add(prefix + rest.slice(0, rest.indexOf('/') + 1))
+		else objects.push(object)
+	}
+	return { folders: [...folders].sort(), objects, next_offset: null, has_bucket: true }
 }
 
 const PERIOD_SECONDS = { '1h': 3600, '6h': 6 * 3600, '24h': DAY, '7d': 7 * DAY, '30d': 30 * DAY }
@@ -40,8 +69,8 @@ function getMetrics(period) {
 			is_up: true,
 			cpu_percent: 24 + rhythm * 12 + noise * 6,
 			memory_bytes: (2.6 + rhythm * 0.3 + noise * 0.08) * GIB,
-			disk_used_bytes: 31.4 * GIB,
-			disk_total_bytes: 100 * GIB,
+			disk_used_bytes: 118.6 * GIB,
+			disk_total_bytes: 400 * GIB,
 			disk_read_bytes_per_second: (1.8 + noise) * 1024 ** 2,
 			disk_write_bytes_per_second: (0.9 + rhythm * 0.4) * 1024 ** 2,
 			received_bytes_per_second: (420 + rhythm * 160 + noise * 60) * 1024,
@@ -70,7 +99,7 @@ export const pilotRoutes = [
 			const databaseBytes = databases.reduce((total, row) => total + row.bytes, 0) + coreBytes
 			const database = { ...storage.database, databases, core_bytes: coreBytes, used_bytes: databaseBytes }
 			const diskUsed = storage.bench.used_bytes + databaseBytes + 5.6 * GIB
-			return route.fulfill({ json: { ...storage, database, disk_total: 100 * GIB, disk_used: diskUsed } })
+			return route.fulfill({ json: { ...storage, database, disk_total: 400 * GIB, disk_used: diskUsed } })
 		},
 	},
 	{

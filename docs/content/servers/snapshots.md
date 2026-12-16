@@ -1,9 +1,8 @@
 ---
 title: Snapshots
 description: What a snapshot holds, its types, what it costs, and how to restore one.
+sidebar_position: 9
 ---
-
-# Snapshots
 
 A snapshot is a copy of the whole disk of a server at one point in time. Take a snapshot before a risky change, such as an upgrade. You can restore a snapshot of an Ubuntu server to a new server.
 
@@ -26,7 +25,10 @@ A snapshot covers the whole server. To back up one site, use a [Pilot backup](/p
 - Open a server and click **Snapshots** to see and take the snapshots of that server.
 - Open **Team snapshots** to see the snapshots of all your servers. Its path in the console is `/dashboard/servers/snapshots`.
 
-<Screenshot name="servers/snapshots" alt="The Team snapshots page. Six snapshots of erp-production, helpdesk, analytics, and crm, with their type, size, creation date, monthly cost, and status. The total shows $6.24 / month." />
+<picture>
+  <source srcset="../media/dark/servers/snapshots.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/snapshots.webp" alt="The Team snapshots page. Six snapshots of erp-production, helpdesk, analytics, and crm, with their type, size, creation date, monthly cost, and status. The total shows $6.24 / month.">
+</picture>
 
 ## Snapshot types
 
@@ -54,7 +56,10 @@ Snapshots stay after you terminate a server, and they keep their cost until you 
 2. Change the **Name** if you want.
 3. Click **Take snapshot**.
 
-<Screenshot name="servers/take-snapshot" alt="The Take a snapshot dialog. The name is erp-production snapshot. The text says the server keeps running, and the snapshot costs $0.08 per GB per month, at most $16 a month for this 200 GB disk." />
+<picture>
+  <source srcset="../media/dark/servers/take-snapshot.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/take-snapshot.webp" alt="The Take a snapshot dialog. The name is erp-production snapshot. The text says the server keeps running, and the snapshot costs $0.08 per GB per month, at most $16 a month for this 200 GB disk.">
+</picture>
 
 The server keeps running. The snapshot shows the status `Pending`, then `Available`. If it shows `Failed`, click the status to read the error.
 
@@ -78,7 +83,7 @@ A restore creates a new server from the snapshot, in the same region. The origin
 
 You can also start on the **New server** page. Under **Image**, click **Snapshot**, then select a **Snapshot**. This option shows only when the region has a snapshot that you can restore.
 
-::: info
+:::note
 You can restore only a snapshot of an **Ubuntu** server. A snapshot of a **Frappe** server does not show **Restore to a new server**.
 :::
 
@@ -88,7 +93,7 @@ You can restore only a snapshot of an **Ubuntu** server. A snapshot of a **Frapp
 2. Type the snapshot name, or `delete` for more than one snapshot.
 3. Click **Delete snapshot**.
 
-::: warning
+:::caution
 You cannot restore a deleted snapshot. Its storage stops costing money.
 :::
 

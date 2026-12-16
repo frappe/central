@@ -1,9 +1,8 @@
 ---
 title: Create a server
 description: Choose an image, SSH keys, network options, a region, and a plan, then create the server.
+sidebar_position: 1
 ---
-
-# Create a server
 
 This page shows how to create a server from an image. To create a server from a snapshot, see [Restore a snapshot](/servers/snapshots#restore-a-snapshot).
 
@@ -17,8 +16,8 @@ This page shows how to create a server from an image. To create a server from a 
 
 1. Go to **Servers**. Click **New server**.
 2. Type a **Name**, such as `pos-mumbai`.
-3. Under **Image**, select **Frappe**, **Apps**, or **Ubuntu**. See [Images](/servers/#images).
-4. Select an **Image build**. For **Apps**, select the **App** and fill in its settings. See [Apps](/apps/).
+3. Under **Image**, select **Frappe**, **Apps**, or **Ubuntu**. See [Images](/servers/overview#images).
+4. Select an **Image build**. For **Apps**, select the **App** and fill in its settings. See [Apps](/apps/overview).
 5. In **SSH keys**, select the keys that can sign in to the server.
 6. Under **Network**, set the address and firewall switches. See [Network options](#network-options).
 7. Under **Region**, select a region. You can also click the region on the map.
@@ -26,7 +25,10 @@ This page shows how to create a server from an image. To create a server from a 
 9. Check the **Summary**. It shows the plan, the monthly price, the size, and the options that you selected.
 10. Click **Create server**.
 
-<Clip name="servers/create" alt="A recording of the New server page. The name pos-mumbai is typed, the Frappe image and an SSH key are selected, the firewall is turned on, and the 2 vCPU plan is selected. The summary shows the price." />
+<picture>
+  <source srcset="../media/dark/servers/create.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/create.webp" alt="The New server page with the firewall on and the Growth plan selected. The plans run from Standard at 50 dollars to Elite at 800 dollars a month. The summary shows pos-mumbai with 2 vCPU, 8 GB memory, and 100 GB SSD for 100 dollars a month.">
+</picture>
 
 ## Network options
 
@@ -55,7 +57,7 @@ If a plan is grey with **Over your spending limit**, its price is more than your
 
 ## See also
 
-- [Servers](/servers/)
+- [Servers](/servers/overview)
 - [Regions](/servers/regions)
 - [Connect with SSH](/servers/access)
 - [Resize, stop, and terminate](/servers/lifecycle)

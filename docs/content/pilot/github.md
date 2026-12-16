@@ -1,13 +1,12 @@
 ---
 title: Connect GitHub
 description: Give a server read-only access to your private GitHub repositories, change the repositories, and disconnect.
+sidebar_position: 4
 ---
-
-# Connect GitHub
 
 A GitHub connection gives Pilot read-only access to the private repositories that you select, so that it can [import and update a private app](/pilot/apps). You start the connection in Pilot.
 
-::: info
+:::note
 Connecting needs the **Owner**, **Admin**, or **Developer** role. You must also be an administrator of each repository on GitHub. A server on a free trial cannot connect GitHub.
 :::
 
@@ -20,7 +19,10 @@ Connecting needs the **Owner**, **Admin**, or **Developer** role. You must also 
 
 Frappe Cloud then shows the **Connect GitHub** page.
 
-<Screenshot name="pilot/github-connect" alt="The Connect GitHub page. The account contrail-coffee is selected. The repository list shows three private repositories with two selected, and the button reads Grant access to 2 repositories." />
+<picture>
+  <source srcset="../media/dark/pilot/github-connect.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/github-connect.webp" alt="The Connect GitHub page. The account contrail-coffee is selected. The repository list shows three private repositories with two selected, and the button reads Grant access to 2 repositories.">
+</picture>
 
 5. Under **Account**, click the GitHub account. To use another account, click **Add account**.
 6. Under **Repositories**, select each repository that the server needs. Use **Search repositories** to find one.

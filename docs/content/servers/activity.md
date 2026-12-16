@@ -1,15 +1,17 @@
 ---
 title: Server activity
 description: See who changed a server, its sites, its access, and its snapshots, and when.
+sidebar_position: 10
 ---
-
-# Server activity
 
 The **Activity** tab of a server lists each change to the server, its sites, and its snapshots, with the person who made it.
 
 Go to **Servers**, click a server, then click **Activity**.
 
-<Screenshot name="servers/activity" alt="The Activity tab of erp-production. Events of November 2026 show who opened the SSH console, changed settings, resized the server, restarted it, and changed its SSH keys." />
+<picture>
+  <source srcset="../media/dark/servers/activity.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/activity.webp" alt="The Activity tab of erp-production. Events of November 2026 show who opened the SSH console, changed settings, resized the server, restarted it, and changed its SSH keys.">
+</picture>
 
 ## Read an event
 
@@ -52,7 +54,7 @@ To see the events of all servers and of your team, go to **Team**, then click **
 
 ## See also
 
-- [Servers](/servers/)
+- [Servers](/servers/overview)
 - [Resize, stop, and terminate](/servers/lifecycle)
 - [Roles and permissions](/team/roles)
 - [Logs and tasks](/pilot/logs)

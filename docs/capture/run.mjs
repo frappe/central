@@ -6,7 +6,7 @@ import { frameImage, writeWebp } from './frame.mjs'
 import { Studio } from './studio.mjs'
 
 const directory = path.dirname(fileURLToPath(import.meta.url))
-const MEDIA = path.resolve(directory, '../content/public/media')
+const MEDIA = path.resolve(directory, '../content/media')
 const THEMES = ['light', 'dark']
 // Space kept around a cropped element, in CSS pixels.
 const CROP_MARGIN = 16
