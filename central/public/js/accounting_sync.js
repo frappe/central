@@ -159,7 +159,7 @@ function accounting_status_html({ customer, top_ups, invoices, refunds }) {
 	const money = (amount, currency) => escape(format_currency(amount, currency));
 
 	let customer_state = customer.is_sent ? __("Sent as {0}", [customer.customer]) : __("Not sent");
-	if (!customer.is_sync_allowed) customer_state = __("Not sent: billing details are incomplete, or the team is internal or a staging trial");
+	if (!customer.is_sent && !customer.is_sync_allowed) customer_state = __("Not sent: billing details are incomplete, or the team is internal or a staging trial");
 
 	return [
 		`<h5>${__("Customer")}</h5><p>${escape(customer_state)}</p>`,
