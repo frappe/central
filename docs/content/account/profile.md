@@ -1,4 +1,8 @@
-# Profile and theme
+---
+title: Profile and theme
+description: Your profile is how you appear to every team you belong to.
+sidebar_position: 1
+---
 
 Your profile is how you appear to every team you belong to. Change your name and photo in **Settings > Profile**, and the console theme in **Settings > Preferences**. You can also delete your account in **Settings > Profile**.
 
@@ -6,7 +10,10 @@ Your profile is how you appear to every team you belong to. Change your name and
 
 Click your name at the bottom of the sidebar, then click **Settings**. The settings dialog opens on **Profile**. You can also press `⌘ ,` on macOS or `Ctrl ,` on Windows and Linux.
 
-<Screenshot name="account/user-menu" alt="The account menu at the bottom of the sidebar with Settings, Theme, and Sign out" />
+<picture>
+  <source srcset="../media/dark/account/user-menu.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/account/user-menu.webp" alt="The account menu at the bottom of the sidebar with Settings, Theme, and Sign out">
+</picture>
 
 On a phone, settings open as pages instead of a dialog.
 
@@ -16,7 +23,10 @@ On a phone, settings open as pages instead of a dialog.
 2. Change **Full name**.
 3. Click **Save**, or press Enter.
 
-<Screenshot name="account/profile" alt="The Profile tab with the photo, the Full name field, and the Email field" />
+<picture>
+  <source srcset="../media/dark/account/profile.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/account/profile.webp" alt="The Profile tab with the photo, the Full name field, and the Email field">
+</picture>
 
 Your email is shown but you cannot change it. It is the address you sign in with and the address invitations go to.
 
@@ -33,7 +43,10 @@ Your teammates see the new photo in the member list. Without a photo, the consol
 1. Open **Settings > Preferences**.
 2. Under **Theme**, click **System**, **Light**, or **Dark**.
 
-<Screenshot name="account/preferences" alt="The Preferences tab with System, Light, and Dark theme options" />
+<picture>
+  <source srcset="../media/dark/account/preferences.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/account/preferences.webp" alt="The Preferences tab with System, Light, and Dark theme options">
+</picture>
 
 **System** follows the light or dark setting of your device. The change applies at once.
 

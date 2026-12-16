@@ -1,20 +1,27 @@
-# Payment methods
+---
+title: Payment methods
+description: Add a card so that Frappe Cloud can collect each invoice automatically.
+sidebar_position: 2
+---
 
 Add a card so that Frappe Cloud can collect each invoice automatically. You can add more than one payment method and set the order in which they are charged. When you pay each invoice yourself, your payment methods are not charged automatically. See [How you pay](#how-you-pay).
 
-::: info
+:::note
 You need the Owner, Admin, or Billing role to add, order, or remove payment methods.
 :::
 
 ## Before you begin
 
-Add your billing details first. Frappe Cloud needs your currency, legal name, and address before you can add a payment method or credit. A billing address in India also needs its state, because the GST on your bills depends on it. Until you add the state, GST is charged as IGST, and **Billing > Overview** shows **Your bills carry IGST 18% until you add your state.** with your GST rate. Click **Add state** to add it. When they are missing, **Billing > Payments** shows **Add your billing details**. Click **Add billing details**, complete the form, and click **Save**. The **Add payment method** dialog then opens, so you can add a card at once.
+Add your billing details first. Frappe Cloud needs your currency, legal name, and address before you can add a payment method or credit. A billing address in India also needs its state, because the GST on your bills depends on it. Until you add the state, GST is charged as IGST. **Billing > Overview** shows **Your bills carry IGST 18% until you add your state.** with your GST rate. Click **Add state** to add it. When they are missing, **Billing > Payments** shows **Add your billing details**. Click **Add billing details**, complete the form, and click **Save**. The **Add payment method** dialog then opens, so you can add a card at once.
 
 ## How payment methods are used
 
 The **Payment methods** card on **Billing > Payments** lists your prepaid credits and your payment methods in the order they are used.
 
-<Screenshot name="billing/payment-methods" alt="The Payment methods card with prepaid credits, a Visa card marked Primary, and Add another card" />
+<picture>
+  <source srcset="../media/dark/billing/payment-methods.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/billing/payment-methods.webp" alt="The Payment methods card with prepaid credits, a Visa card marked Primary, and Add another card">
+</picture>
 
 - An invoice uses your prepaid credits first.
 - When you pay automatically, Frappe Cloud then charges the payment method marked **Primary**. See [How you pay](#how-you-pay).
@@ -42,7 +49,10 @@ When **Automatic payments are paused** shows, an INR bill was more than your car
 3. Select **Card**. Click **Continue**.
 4. Billed in INR: complete the card on the Razorpay page that opens. Other currencies: type the card details in the secure card field, then click **Add card**.
 
-<Screenshot name="billing/add-method" alt="The Add payment method dialog with the Card option, Visa and Mastercard marks, and a Continue button" />
+<picture>
+  <source srcset="../media/dark/billing/add-method.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/billing/add-method.webp" alt="The Add payment method dialog with the Card option, Visa and Mastercard marks, and a Continue button">
+</picture>
 
 In the secure card field, Frappe Cloud validates the card with a small temporary charge, and refunds it at once. Do not close the dialog while it shows **Validating…**. Frappe Cloud never sees your full card number.
 
@@ -76,15 +86,15 @@ When you close the UPI Autopay window, or start a new UPI Autopay setup, Frappe 
 
 A card or UPI setup that is not finished in 24 hours is not saved. If a UPI Autopay try failed, the setup shows **Failed**. Otherwise, Frappe Cloud sends an email and an in-app notice: "Your card or UPI setup was not finished, so it was not saved. Add it again from Billing." If you add a payment method after you start that setup, you do not get the notice. You get at most one such notice a day.
 
-If you authorised a card or UPI Autopay on the bank's page but closed the window before Frappe Cloud showed it, Frappe Cloud still saves it when Razorpay confirms the payment. The method shows in Billing, and the ₹1 authorisation charge is refunded. If you then added the same card again and that setup finished first, the earlier setup is not saved a second time. Its ₹1 authorisation charge is refunded. If you set up a new UPI Autopay mandate after you started the earlier one, the newer mandate stays: the earlier one is not saved, and its ₹1 authorisation charge is refunded.
+You can close the window after you authorise a card or UPI Autopay on the bank's page. Frappe Cloud still saves it when Razorpay confirms the payment. The method shows in Billing, and the ₹1 authorisation charge is refunded. If you then added the same card again and that setup finished first, the earlier setup is not saved a second time. Its ₹1 authorisation charge is refunded. If you set up a second UPI Autopay mandate, the newer mandate stays. The earlier one is not saved, and its ₹1 authorisation charge is refunded.
 
-If you added a card in the secure card field or on the card page but closed the window before Frappe Cloud showed it, Frappe Cloud still saves it when Stripe confirms the card. Frappe Cloud makes the same small check charge and refunds it at once. The card shows in Billing.
+You can close the window after you add a card in the secure card field or on the card page. Frappe Cloud still saves it when Stripe confirms the card. Frappe Cloud makes the same small check charge and refunds it at once. The card shows in Billing.
 
 A setup that is still not finished after 7 days is not saved, whatever its state at the gateway. Frappe Cloud refunds any ₹1 authorisation charge and removes any card or UPI authorisation at the gateway. It does not send the notice for a setup this old.
 
 If you finish a setup after it expired, Frappe Cloud does not save it. It refunds the ₹1 authorisation charge and removes the card or UPI authorisation at the gateway.
 
-If the payment gateway cannot be reached when Frappe Cloud gives back the ₹1 or removes the card or UPI authorisation, Frappe Cloud tries again every hour for 7 days. After that, the support team completes it by hand.
+Frappe Cloud gives back the ₹1 and removes the authorisation through the payment gateway. If the gateway cannot be reached, Frappe Cloud tries again every hour for 7 days. After that, the support team completes it by hand.
 
 ## Change the order
 
@@ -112,7 +122,7 @@ Invoices then use your other methods, if any. With no payment method and no cred
 
 ## See also
 
-- [How billing works](/billing/)
+- [How billing works](/billing/overview)
 - [Invoices](/billing/invoices)
 - [Credits and spend limits](/billing/limits)
 - [Troubleshooting](/help/troubleshooting)

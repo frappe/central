@@ -1,4 +1,8 @@
-# Troubleshooting
+---
+title: Troubleshooting
+description: This page lists common problems with teams, billing, and servers, and how to fix them.
+sidebar_position: 2
+---
 
 This page lists common problems with teams, billing, and servers, and how to fix them. Each problem starts with the message or the behavior that you see.
 
@@ -64,8 +68,6 @@ The contact stage shows **Topic** and **Issue**. It fills the description with y
 If a server or site is down, click **Report an outage** instead of searching. The contact stage opens with the urgent issue selected, so support sees the ticket first.
 
 To see your team's open tickets, click **Your tickets** in the dialog header. The list shows the tickets that support has not resolved. Click the external link on a row to open the ticket in the support portal. A ticket that a teammate raised shows their email address and has no link, because only that person can open it in the portal. If the portal asks you to sign in, use the same email address that you use for Frappe Cloud. Click **Back** to return to the search.
-
-When Central has a support portal link but no ticket connection, **Contact support** opens the support portal in a new tab instead.
 
 ## See also
 

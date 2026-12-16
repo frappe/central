@@ -1,4 +1,8 @@
-# Notifications
+---
+title: Notifications
+description: Frappe Cloud tells you about events on your team, such as a failed server or an upcoming payment.
+sidebar_position: 2
+---
 
 Frappe Cloud tells you about events on your team, such as a failed server or an upcoming payment. You get notifications by email and in the console. You choose which categories you get on each channel.
 
@@ -16,7 +20,10 @@ Frappe Cloud tells you about events on your team, such as a failed server or an 
 
 Click **Notifications** in the sidebar. The number next to it is the count of unread notifications.
 
-<Screenshot name="account/notifications-panel" alt="The Notifications panel with two unread notifications: a failed server and an upcoming auto-payment" />
+<picture>
+  <source srcset="../media/dark/account/notifications-panel.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/account/notifications-panel.webp" alt="The Notifications panel with two unread notifications: a failed server and an upcoming auto-payment">
+</picture>
 
 - Click **Unread** to show only unread notifications. Click **All** to show all of them.
 - Use the **All categories** menu to show one category.
@@ -33,7 +40,10 @@ The panel shows notifications for the team you have open. Switch teams to see th
 3. For each category, turn **Email** and **In-app** on or off.
 4. Click **Save preferences**.
 
-<Screenshot name="account/notification-settings" alt="The Notifications tab with a frequency menu for each category and a Digest time row, with Billing set to a daily digest" />
+<picture>
+  <source srcset="../media/dark/account/notification-settings.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/account/notification-settings.webp" alt="The Notifications tab with a frequency menu for each category and a Digest time row, with Billing set to a daily digest">
+</picture>
 
 All categories are on for both channels, and email arrives instantly, until you change them. Your preferences apply only to the team you have open. Set them again on each team.
 
@@ -61,6 +71,6 @@ A server or site can fail, recover, and fail again within minutes. Every change 
 ## See also
 
 - [Profile and theme](/account/profile)
-- [How billing works](/billing/)
+- [How billing works](/billing/overview)
 - [Members and invitations](/team/members)
 - [Troubleshooting](/help/troubleshooting)
