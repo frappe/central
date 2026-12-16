@@ -32,6 +32,24 @@ from central.billing.states import transition
 CREDIT_NOTE_DEADLINE = (11, 30)
 
 _UNDER_WAY = "Initiated"
+_REFUND_FIELDS = [
+	"name",
+	"destination",
+	"partial",
+	"late_capture",
+	"amount",
+	"net_amount",
+	"tax_amount",
+	"promotional_amount",
+	"status",
+	"payment_attempt",
+	"attempts",
+	"gateway_refund_id",
+	"credit_note_id",
+	"payment_record_id",
+	"advance_id",
+	"promotional_record_id",
+]
 
 
 def cancel_and_refund(invoice: str, reason: str, dispute: dict | None = None) -> dict:
@@ -195,6 +213,30 @@ def next_accounting_step(invoice: str):
 	if step and not hold_until_transaction_ends(f"cancellation::{invoice}"):
 		frappe.throw(_("A refund step of invoice {0} is running. Try again in a minute.").format(invoice))
 	return step or None
+
+
+def get_invoices_with_accounting_steps(team: str) -> list[str]:
+	"""The team's invoices that still owe the accounting system a refund step. Reads only."""
+	refunds = frappe.get_all(
+		"Refund",
+		filters={"team": team, "late_capture": 0},
+		fields=["invoice", *_REFUND_FIELDS],
+		order_by="creation asc",
+	)
+	if not refunds:
+		return []
+
+	invoices = frappe.get_all(
+		"Invoice",
+		filters={"name": ["in", {refund.invoice for refund in refunds}], "erpnext_invoice": ["is", "set"]},
+		fields=["name", "credit_note_id", "promotional_record_id", "advance_applied", "advance_tax_applied"],
+		order_by="period_start asc",
+	)
+	return [
+		doc.name
+		for doc in invoices
+		if _accounting_step(doc, [refund for refund in refunds if refund.invoice == doc.name])
+	]
 
 
 def _next_step(doc, accounting: bool):
@@ -677,27 +719,7 @@ def _reason(invoice: str) -> str:
 
 def _refunds(invoice: str) -> list:
 	return frappe.get_all(
-		"Refund",
-		filters={"invoice": invoice},
-		fields=[
-			"name",
-			"destination",
-			"partial",
-			"late_capture",
-			"amount",
-			"net_amount",
-			"tax_amount",
-			"promotional_amount",
-			"status",
-			"payment_attempt",
-			"attempts",
-			"gateway_refund_id",
-			"credit_note_id",
-			"payment_record_id",
-			"advance_id",
-			"promotional_record_id",
-		],
-		order_by="creation asc",
+		"Refund", filters={"invoice": invoice}, fields=_REFUND_FIELDS, order_by="creation asc"
 	)
 
 
