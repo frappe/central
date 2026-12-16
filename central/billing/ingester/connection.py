@@ -145,11 +145,19 @@ def error_text(error: Exception) -> str:
 	if response is not None:
 		try:
 			body = response.json()
-			messages = body.get("_server_messages") or body.get("exception") or body
-			return str(messages)[:1000]
 		except ValueError:
 			return response.text[:1000]
+		messages = _server_messages(body.get("_server_messages"))
+		return str(messages or body.get("exception") or body)[:1000]
 	return str(error)[:1000]
+
+
+def _server_messages(encoded: str | None) -> str:
+	"""Frappe sends its messages as JSON text of a list of JSON texts. Keep only what they say."""
+	try:
+		return " ".join(json.loads(message).get("message", "") for message in json.loads(encoded or "[]"))
+	except (ValueError, TypeError, AttributeError):
+		return encoded or ""
 
 
 def _url(endpoint: str) -> str:
