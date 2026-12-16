@@ -1,8 +1,12 @@
-# Credits and spend limits
+---
+title: Credits and spend limits
+description: Credits are money you pay in advance into your team's wallet.
+sidebar_position: 4
+---
 
 Credits are money you pay in advance into your team's wallet. A spending limit is the most that everything your team runs can cost in a month, before tax. Taxes are added on top. Your limit comes from your trust tier, and the tier rises as you pay invoices.
 
-::: info
+:::note
 You need the Owner, Admin, or Billing role to add credit. All billing roles can see the wallet and the limits.
 :::
 
@@ -10,7 +14,7 @@ You need the Owner, Admin, or Billing role to add credit. All billing roles can 
 
 The wallet holds your prepaid credit. Each invoice uses credit first. When you pay automatically, Frappe Cloud then charges a payment method. The balance shows as **Wallet** in the summary panel and as **Prepaid credits** on the **Methods** card.
 
-Credit that you add while an invoice is unpaid pays that invoice only when it covers the whole amount due, tax included. Otherwise the credit stays in the wallet, and Frappe Cloud does not split the invoice between credit and a payment method. If an automatic debit for the invoice was still pending at your bank and goes through after the credit paid the invoice, Frappe Cloud refunds that debit in full to its source.
+Credit that you add while an invoice is unpaid pays that invoice only when it covers the whole amount due, tax included. Otherwise the credit stays in the wallet, and Frappe Cloud does not split the invoice between credit and a payment method. An automatic debit for the invoice can still be pending at your bank. If it goes through after the credit paid the invoice, Frappe Cloud refunds the debit in full to its source.
 
 ### Add credit
 
@@ -19,7 +23,10 @@ Credit that you add while an invoice is unpaid pays that invoice only when it co
 3. Type an **Amount**, or click a preset amount.
 4. Click **Continue to payment** and complete the payment.
 
-<Screenshot name="billing/topup" alt="The Top up wallet dialog with an Amount field and preset amounts of 1,000, 5,000, 10,000, and 25,000 dollars" />
+<picture>
+  <source srcset="../media/dark/billing/topup.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/billing/topup.webp" alt="The Top up wallet dialog with an Amount field and preset amounts of 1,000, 5,000, 10,000, and 25,000 dollars">
+</picture>
 
 Frappe Cloud adds the credit to your wallet after the payment goes through. Add your billing details before you add credit.
 
@@ -31,7 +38,7 @@ A card or UPI can pay only up to its limit automatically, at most ₹15,000. The
 
 The message asks for enough credit for your wallet to pay the whole bill, rounded up to the next ₹100. If you pay GST on top-ups, it also shows what that credit costs with GST, for example "Add ₹28,900 of credit to your wallet by 8 December 2026 (₹34,102 incl. IGST 18%)". The GST is named from your tax profile: IGST, or CGST and SGST when your state is the same as Frappe's. Click **Add credit** on the overview, or **Open billing** in the email, to open the top-up with that credit filled in. The dialog shows the GST and the same total to pay.
 
-If earlier credit in your wallet came with no GST paid on it, the new top-up pays that GST too, so the credit asked for can be more than what your wallet is short. The message then says "This includes GST on earlier credit that had none."
+Earlier credit in your wallet can have no GST paid on it. Then the new top-up pays that GST too, so the amount can be more than what your wallet is short. The message then says "This includes GST on earlier credit that had none."
 
 The amount follows how your wallet pays an invoice:
 
@@ -56,7 +63,10 @@ Each team is on a trust tier. The tier sets two limits:
 
 The **Limits** card shows your tier, what everything your team runs now costs a month before tax against the limit, and your resource count against the limit. This is the same figure that Frappe Cloud checks when you create or resize a server. It is not the projected bill for the cycle, which includes tax and can include usage.
 
-<Screenshot name="billing/limits" alt="The Limits card on the t3 tier: 749.44 of 12,048.19 dollars limit running a month before tax, and 14 of 500 resources" />
+<picture>
+  <source srcset="../media/dark/billing/limits.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/billing/limits.webp" alt="The Limits card on the t3 tier: 1,800 of 10,000 dollars limit running a month before tax, and 14 of 500 resources">
+</picture>
 
 ### Move to a higher tier
 
@@ -64,7 +74,10 @@ Tiers rise automatically as you pay invoices. Each tier needs a number of paid i
 
 The **Limits** card shows what the next tier needs, such as **Paid invoices** and **Paid to date**, and how close you are. Click **All tiers** to see every tier, what it needs, and its limits.
 
-<Screenshot name="billing/tiers" alt="The Limit tiers panel with tiers t0 to t3, what each needs to qualify, and each spend and resource limit" />
+<picture>
+  <source srcset="../media/dark/billing/tiers.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/billing/tiers.webp" alt="The Limit tiers panel with tiers t0 to t3, what each needs to qualify, and each spend and resource limit">
+</picture>
 
 The tiers and amounts in your console depend on your billing currency. The console is the source of truth for your limits.
 
@@ -82,7 +95,7 @@ To ask for a higher limit, click **All tiers**, then click **Contact support**.
 
 ## See also
 
-- [How billing works](/billing/)
+- [How billing works](/billing/overview)
 - [Payment methods](/billing/payment-methods)
 - [Create a server](/servers/create)
 - [Troubleshooting](/help/troubleshooting)

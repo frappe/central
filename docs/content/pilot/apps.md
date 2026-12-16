@@ -1,9 +1,8 @@
 ---
 title: Apps
 description: Install Frappe apps on a site from the Marketplace or from GitHub. Switch an app branch, or remove an app from a site.
+sidebar_position: 3
 ---
-
-# Apps
 
 An app is code that you install on a site, such as ERPNext or Raven. The bench holds one copy of each app, and many sites can use it.
 
@@ -13,7 +12,10 @@ Installing an app has two parts. Pilot first gets the app onto the bench, then i
 
 Go to **Marketplace**. The page lists **Your custom apps**, apps **From Frappe**, and **Community** apps.
 
-<Screenshot name="pilot/marketplace" alt="The Marketplace with the search field, the category tabs, Import app, New app, and apps from Frappe such as ERPNext, HR & Payroll, and Helpdesk." />
+<picture>
+  <source srcset="../media/dark/pilot/marketplace.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/marketplace.webp" alt="The Marketplace with the search field, the category tabs, Import app, New app, and apps from Frappe such as ERPNext, HR & Payroll, and Helpdesk.">
+</picture>
 
 - Type in **Search for any app** to find an app by name.
 - Click a category tab, such as **Integrations** or **Payments**, to filter the list.
@@ -27,7 +29,10 @@ A check mark on an app card means the app is installed on the selected site.
 2. Find the app. Click **Install** on its card.
 3. Check the site in the **Install `<app>` on** dialog. Click **Install**.
 
-<Screenshot name="pilot/install-app" alt="The Install HR & Payroll on dialog with erp.bom.frappe.cloud selected." />
+<picture>
+  <source srcset="../media/dark/pilot/install-app.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/install-app.webp" alt="The Install HR & Payroll on dialog with erp.bom.frappe.cloud selected.">
+</picture>
 
 You can also start from the **Marketplace**. Click the site button next to the page title to select a site. With **All sites** selected, the install dialog lists every site. Select one site, or select **All sites** to install the app on every site that does not have it.
 
