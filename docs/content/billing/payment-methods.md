@@ -72,7 +72,7 @@ If you pause a UPI Autopay mandate or a card authorisation in your bank or UPI a
 
 You can close the bank's page or the dialog at any time. Start again at once: an unfinished setup does not block a new one. When you start a new card setup, Frappe Cloud cancels the unfinished card setup. About 30 minutes to 1.5 hours later, it refunds any ₹1 authorisation charge the setup took and removes any card or UPI authorisation it saved at the gateway. If you used the same card or UPI account again, it keeps that authorisation for your new payment method.
 
-When you close the UPI Autopay window, or start a new UPI Autopay setup, Frappe Cloud ends the unfinished UPI setup at once. If a try failed, the setup shows **Failed**. If you made no try, it is not saved. If Razorpay shows that you approved it, it is saved.
+When you close the UPI Autopay window, or start a new UPI Autopay setup, Frappe Cloud ends the unfinished UPI setup at once. If a try failed, the setup shows **Failed**. If you made no try, it is not saved. If Razorpay shows that you approved it, it is saved. If Razorpay is still processing a payment for the setup, Frappe Cloud does not end the setup then, so an approval in progress is still saved.
 
 A card or UPI setup that is not finished in 24 hours is not saved. If a UPI Autopay try failed, the setup shows **Failed**. Otherwise, Frappe Cloud sends an email and an in-app notice: "Your card or UPI setup was not finished, so it was not saved. Add it again from Billing." If you add a payment method after you start that setup, you do not get the notice. You get at most one such notice a day.
 

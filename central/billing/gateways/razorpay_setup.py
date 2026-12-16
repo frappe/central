@@ -31,7 +31,8 @@ class RazorpaySetup:
 	def read_finished_setup(self, setup_reference: str) -> dict:
 		"""The payment that authorised a token on the setup order, or `{}`. Read only.
 		An order Razorpay does not have saved nothing. An order with no such payment gives
-		the latest failed try as `failure`, when it has one."""
+		the id of a payment Razorpay has not finished as `unfinished_payment`, else the
+		latest failed try as `failure`, when it has one."""
 		try:
 			payments = order_payments(self._client(), setup_reference)
 		except TRANSIENT as e:
@@ -42,7 +43,7 @@ class RazorpaySetup:
 			raise GatewayError(str(e)) from e
 		payment = next((p for p in payments if is_token_authorisation(p)), None)
 		if not payment:
-			return _latest_failure(payments)
+			return _unfinished_or_failed(payments)
 		return {
 			"payment_method": payment["token_id"],
 			"customer": payment.get("customer_id"),
@@ -93,6 +94,14 @@ def failure_from_payment(payment: dict) -> dict | None:
 		"failure_reason": payment.get("error_description"),
 		"raw": {key: payment.get(key) for key in FAILURE_DETAIL_KEYS},
 	}
+
+
+def _unfinished_or_failed(payments: list[dict]) -> dict:
+	# A `created` payment can still be approved, so the setup cannot end yet.
+	unfinished = next((payment for payment in payments if payment.get("status") == "created"), None)
+	if unfinished:
+		return {"unfinished_payment": unfinished.get("id")}
+	return _latest_failure(payments)
 
 
 def _latest_failure(payments: list[dict]) -> dict:

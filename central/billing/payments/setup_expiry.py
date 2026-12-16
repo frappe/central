@@ -119,16 +119,23 @@ def _settle_setup(name: str, release_before, reason: str = EXPIRED_REASON, actor
 
 def _read_setup(name: str, row) -> dict | None:
 	"""What the gateway says the setup saved. None when it cannot say now, so the
-	row waits for the next run."""
+	row waits for the next run: the gateway cannot be read, or a payment it has not
+	finished can still approve the setup."""
 	if not row.setup_reference:
 		return {}
 	try:
-		return _adapter(row.gateway).read_finished_setup(row.setup_reference)
+		saved = _adapter(row.gateway).read_finished_setup(row.setup_reference)
 	except GatewayError as error:  # a timeout or an unsupported read is a GatewayError too
 		frappe.logger("billing").warning(
 			f"setup expiry skipped {name}: the gateway could not be read ({error})"
 		)
 		return None
+	if saved.get("unfinished_payment"):
+		frappe.logger("billing").info(
+			f"setup expiry skipped {name}: payment {saved['unfinished_payment']} is not finished"
+		)
+		return None
+	return saved
 
 
 def _confirm_saved_card(name: str) -> None:
@@ -232,8 +239,10 @@ def release_late_setup(payment_method: str) -> None:
 	adapter = _adapter(method.gateway)
 	saved = adapter.read_finished_setup(method.setup_reference)
 	payment = saved.get("payment") or {}
-	if payment.get("status") == "authorized":
-		return  # The setup order captures it by itself; the next try refunds the capture.
+	# The setup order captures an authorised payment by itself, and an unfinished one can
+	# still save a token, so the next try gives back what they leave.
+	if payment.get("status") == "authorized" or saved.get("unfinished_payment"):
+		return
 
 	if payment.get("status") == "captured":
 		from central.billing.payments import mandate_refunds

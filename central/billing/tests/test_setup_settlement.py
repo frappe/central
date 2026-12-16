@@ -72,6 +72,24 @@ class TestClosedCheckout(RazorpaySetupBase):
 		self.assertEqual(method.status, "Failed")
 		self.assertEqual(method.decline_code, "payment_cancelled")
 
+	def test_a_closed_checkout_waits_for_a_payment_razorpay_has_not_finished(self):
+		setup = self.make_mandate_setup(started=NOW)
+		payments.record_setup_failure(setup, CANCELLED)
+		self.adapter.read_finished_setup.return_value = {"unfinished_payment": "pay_open"}
+
+		self.assertEqual(self.close(setup).status, "Pending Validation")
+
+		setup_expiry.expire_unfinished_setups(now=frappe.utils.add_to_date(NOW, hours=25))
+		self.assertEqual(self.status(setup), "Pending Validation")
+
+	def test_a_release_waits_for_a_payment_razorpay_has_not_finished(self):
+		setup = self.make_mandate_setup(status="Expired")
+		self.adapter.read_finished_setup.return_value = {"unfinished_payment": "pay_open"}
+
+		setup_expiry.release_late_setup(setup)
+
+		self.assertIsNone(self.released_at(setup))
+
 	def test_a_closed_card_checkout_is_left_to_the_hourly_job(self):
 		setup = self.make_method(gateway="Razorpay", method_type="Card", setup_reference="order_card")
 
