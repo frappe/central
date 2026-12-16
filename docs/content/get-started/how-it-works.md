@@ -1,30 +1,39 @@
 ---
 title: How Frappe Cloud works
-description: Frappe Cloud gives your team servers of its own. Learn what runs inside a server and how addresses and billing work.
+description: Frappe Cloud gives your team virtual machines. Learn what Central, Atlas, Cargo, and Pilot do, and what happens when you create a server.
 sidebar_position: 2
 ---
 
-Frappe Cloud gives your team servers. A server is a virtual machine that belongs to your team only. You choose what runs inside it.
+Frappe Cloud gives your team virtual machines (VMs). The console calls a VM a server. No other team runs on your VM.
 
-```mermaid
-flowchart TD
-  Console[Console: teams, roles, billing] --> Region[Region: Mumbai]
-  Region --> Server[Your server]
-  Region --> Cargo[Cargo: images and storage]
-  Cargo -. image .-> Server
-  Server --> Pilot[Pilot]
-  Pilot --> Bench[Bench]
-  Bench --> SiteA[Site: erp.bom.frappe.cloud]
-  Bench --> SiteB[Site: hr.bom.frappe.cloud]
-```
+<picture>
+  <source srcset="../media/dark/get-started/how-it-works.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/get-started/how-it-works.webp" alt="Your team signs in to Central. Central asks Atlas in the Mumbai region to create a VM, and asks Cargo for buckets. Cargo builds the images that Atlas boots, and keeps the backups of a VM. Inside a Frappe VM, Pilot runs a bench with the sites erp.bom.frappe.cloud and hr.bom.frappe.cloud. Visitors reach a site at its address.">
+</picture>
 
-## Servers instead of containers
+## What each part does
 
-Frappe Cloud Classic ran your bench as a container on a server that other teams also used. Frappe Cloud gives you a server directly. There is one thing to create and one thing to pay for.
+| Part | Where it runs | What it does |
+| --- | --- | --- |
+| **Central** | One for all regions | The console: teams, roles, plans, and billing. |
+| **Atlas** | One in each region | Runs your VMs, their network, and the HTTPS proxy. |
+| **Cargo** | One in each region | Builds images. Stores [buckets](/services/object-storage) and offsite backups. |
+| **Pilot** | Inside each Frappe VM | Runs your benches, sites, and apps. See [What Pilot is](/pilot/overview). |
+
+## When you create a server
+
+<picture>
+  <source srcset="../media/dark/get-started/create-server.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/get-started/create-server.webp" alt="A sequence between Central, Atlas, and your VM. 1: Central checks your role, the plan, and the spending limit. 2: Central asks Atlas to create the VM with the image, size, and SSH keys. 3: Atlas boots the VM on a host from an image that Cargo built. 4: Atlas reports the VM as created, and Central starts billing. 5: Atlas reports the VM as running, and Central shows Running. 6: On a Frappe image, Pilot connects to Central, and Open Pilot works.">
+</picture>
+
+## VMs instead of containers
+
+Frappe Cloud Classic ran your bench as a container on a server that other teams also used. Frappe Cloud gives you a VM. There is one thing to create and one thing to pay for.
 
 | | Frappe Cloud Classic | Frappe Cloud |
 | --- | --- | --- |
-| What you get | A bench in a container | A server |
+| What you get | A bench in a container | A VM |
 | Who else runs on it | Benches of other teams | No other team |
 | What you choose | A bench group, then a shared or dedicated server | A region, an image, and a plan |
 | Shell access | Your bench only | Root access over SSH |
@@ -32,7 +41,7 @@ Frappe Cloud Classic ran your bench as a container on a server that other teams 
 
 To move a site, see [Migrate from Frappe Cloud Classic](/migrate/classic).
 
-## What runs inside a server
+## What runs inside a VM
 
 You choose an image when you [create a server](/servers/create).
 
@@ -42,24 +51,13 @@ You choose an image when you [create a server](/servers/create).
 | **Apps** | Ubuntu 24.04 with one service, such as Redis or MariaDB | A database, a cache, or monitoring. See [Apps](/apps/overview). |
 | **Ubuntu** | A clean Ubuntu installation | Any other workload, such as a CI runner |
 
-## Cargo: images and storage
-
-Cargo is the image and storage service in each region. It does two jobs for you:
-
-- It builds the **Frappe** and **Apps** images ahead of time. A new server starts from a ready image, so it is ready in minutes. See [Images](/servers/images).
-- It stores files in [Object Storage](/services/object-storage), including the offsite backups of your sites.
-
-You do not manage Cargo. You see its work when you pick an image or open a bucket.
-
-## Pilot, benches, and sites
-
-Pilot manages the Frappe workload inside a Frappe server. You open it from the server page, and the console signs you in.
+## Benches, sites, and apps
 
 - A **bench** holds the app code and runs the web and background processes.
 - A **site** is one Frappe installation with its own database, files, and domain. A bench can run many sites.
 - An **app** is code that you install on a site, such as ERPNext.
 
-Benches on the same server share its CPU, memory, and disk. To keep two workloads apart, put them on different servers. See [What Pilot is](/pilot/overview).
+Benches on the same VM share its CPU, memory, and disk. To keep two workloads apart, put them on different servers.
 
 ## Regions and addresses
 
