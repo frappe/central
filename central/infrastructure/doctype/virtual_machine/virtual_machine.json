@@ -342,6 +342,7 @@
   },
   {
    "collapsible": 1,
+   "collapsible_depends_on": "eval:true",
    "fieldname": "admin_domain_section",
    "fieldtype": "Section Break",
    "label": "Admin Domain"
@@ -370,6 +371,7 @@
   },
   {
    "collapsible": 1,
+   "collapsible_depends_on": "eval:true",
    "fieldname": "regional_section",
    "fieldtype": "Section Break",
    "label": "Regional State"
@@ -441,7 +443,7 @@
    "link_fieldname": "server"
   }
  ],
- "modified": "2026-12-12 12:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Virtual Machine",
