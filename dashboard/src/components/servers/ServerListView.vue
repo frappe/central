@@ -1,20 +1,28 @@
 <script setup lang="ts">
 import { Select, TabButtons, Tooltip } from 'frappe-ui'
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { type LocationQueryRaw, useRoute, useRouter } from 'vue-router'
 import {
 	createListViewQuery,
 	ListView,
 	type ListViewColumn,
 	type ListViewFilter,
+	type ListViewQuery,
 } from '@/components/common/list-view'
 import ImageIcon from '@/components/servers/ImageIcon.vue'
 import ServerAddress from '@/components/servers/ServerAddress.vue'
 import ServerRowActions from '@/components/servers/ServerRowActions.vue'
 import { useAuth } from '@/composables/useAuth'
 import type { ConsoleMode, VirtualMachineRow } from '@/composables/useServers'
+import { useSession } from '@/composables/useSession'
 import { queryString } from '@/lib/auth'
 import { formatCalendarDate } from '@/lib/datetime'
+import {
+	DEFAULT_SERVER_SORT,
+	getServerListParameters,
+	getServerListQuery,
+	saveServerListQuery,
+} from '@/lib/serverListFilters'
 import { imageLabel, type ResourceRow } from '@/lib/serverMap'
 import { __ } from '@/lib/translate'
 import { formatMemory, gigabytesToMegabytes } from '@/lib/units'
@@ -48,6 +56,7 @@ defineEmits<{
 }>()
 
 const { currentUser } = useAuth()
+const { activeTeam } = useSession()
 const route = useRoute()
 const router = useRouter()
 
@@ -63,12 +72,42 @@ const STATUS_TABS: Record<StatusTab, (row: ResourceRow) => boolean> = {
 	terminated: (row) => row.visual.key === 'terminated',
 }
 
-const query = ref(
-	createListViewQuery({
-		pageSize: 20,
-		sort: { key: 'created', direction: 'desc' },
-	}),
+const localQuery = ref(
+	createListViewQuery({ pageSize: 20, sort: DEFAULT_SERVER_SORT }),
 )
+
+// Remember the last URL change, so two quick changes (like "Clear filters") do not overwrite each other.
+let pendingRouteQuery: LocationQueryRaw | null = null
+
+function replaceRouteQuery(patch: LocationQueryRaw): void {
+	const query = { ...(pendingRouteQuery ?? route.query), ...patch }
+	pendingRouteQuery = query
+	saveServerListQuery(activeTeam.value, query)
+	void router.replace({ query }).finally(() => {
+		if (pendingRouteQuery === query) pendingRouteQuery = null
+	})
+}
+
+// Keep search, sort and filters in the URL, so they come back after Back, a refresh or a shared link.
+const query = computed<ListViewQuery>({
+	get: () => {
+		const urlQuery = getServerListQuery(route.query)
+		// A filter with no control on screen, such as Region in a one-region team, would hide every row.
+		const shownKeys = new Set(filters.value.map((filter) => filter.key))
+		const shownFilters = Object.entries(urlQuery.filters).filter(([key]) =>
+			shownKeys.has(key),
+		)
+		return {
+			...localQuery.value,
+			...urlQuery,
+			filters: Object.fromEntries(shownFilters),
+		}
+	},
+	set: (next) => {
+		localQuery.value = next
+		replaceRouteQuery(getServerListParameters(next))
+	},
+})
 const isStatusTab = (value: string): value is StatusTab => value in STATUS_TABS
 
 // The URL owns the tab so that a refresh, the back button and a shared link keep the view.
@@ -77,10 +116,11 @@ const statusTab = computed<StatusTab>({
 		const status = queryString(route.query.status)
 		return isStatusTab(status) ? status : 'all'
 	},
-	set: (status) =>
-		router.replace({
-			query: { ...route.query, status: status === 'all' ? undefined : status },
-		}),
+	// The new tab may have fewer pages than the page you were on.
+	set: (status) => {
+		localQuery.value = { ...localQuery.value, page: 1 }
+		replaceRouteQuery({ status: status === 'all' ? undefined : status })
+	},
 })
 
 const tabRows = computed(() => props.rows.filter(STATUS_TABS[statusTab.value]))
