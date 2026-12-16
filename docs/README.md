@@ -10,6 +10,7 @@ This folder holds the customer documentation for Frappe Cloud. [Frappe Wiki](htt
 | `content/.wiki.yml` | The order of the sidebar groups. GitHub Sync reads only the pages in these folders. |
 | `content/media/{light,dark}/` | Screenshots (`.webp`) and recordings (`.mp4` with a `.webp` poster), one file per theme. |
 | `content/apps/` | The guides of the apps in [one-click-templates](https://github.com/frappe/one-click-templates). |
+| `diagrams/` | The Excalidraw sources of the diagrams. Open a file at excalidraw.com to change it. |
 | `capture/` | The demo seed and the scripts that capture media from the real console. |
 | `scripts/check.py` | The check that CI runs on each change to `content/`. |
 
@@ -204,7 +205,7 @@ Show what is easier to see than to read.
 
 - Write paths relative to the page. The sync imports only images inside `content/`.
 - The wiki does not sync videos. For a flow of more than 3 steps, show the `.webp` poster of the recording. The poster is the last frame, so it shows the finished task.
-- Use a `mermaid` code block for a diagram.
+- Draw a diagram in Excalidraw. Keep its source in `diagrams/`, and add a light and a dark `.webp` to `media/`.
 - Use a table, not an image, for anything a reader copies or compares.
 - Use a list of bold links for landing pages and next steps.
 - Write a region code as `code`, such as `bom`. Do not write the airport name.
