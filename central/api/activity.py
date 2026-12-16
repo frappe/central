@@ -20,7 +20,7 @@ CATEGORIES = ("action", "configuration", "snapshot", "site", "team", "member", "
 NO_ACTOR = {"label": "", "kind": "system", "image": None}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @public_api
 @require_capability(
 	"server:view",
@@ -41,7 +41,7 @@ def server_activity(
 	return get_activity(team, cursor, limit, category, since, until, server=server)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @public_api
 @require_team_member
 def team_activity(
