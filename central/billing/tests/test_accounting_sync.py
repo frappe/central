@@ -2,12 +2,13 @@
 # For license information, please see license.txt
 """The sync modes, and an operator sending one record to the accounting system by hand."""
 
-from unittest.mock import patch
+import json
+from unittest.mock import Mock, patch
 
 import frappe
 
 from central.billing.api.admin import accounting
-from central.billing.ingester import advance, customer, erpnext_sync, push
+from central.billing.ingester import advance, connection, customer, erpnext_sync, push
 from central.billing.revenue import credits, gst_status
 from central.billing.tests.accounting_fake import (
 	FakeAccountingSystem,
@@ -220,6 +221,16 @@ class TestPush(AccountingPushTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			accounting.get_accounting_status(TEAM)
 		self.assertEqual(self.remote.posted, [])
+
+
+class TestRefusal(IntegrationTestCase):
+	def test_a_refusal_shows_only_what_the_accounting_system_said(self):
+		said = {"message": "Could not find Company: Test Co", "indicator": "red", "__frappe_exc_id": "abc"}
+		refused = Mock(
+			response=Mock(json=Mock(return_value={"_server_messages": json.dumps([json.dumps(said)])}))
+		)
+
+		self.assertEqual(connection.error_text(refused), "Could not find Company: Test Co")
 
 
 class TestNeverSent(AccountingPushTestCase):

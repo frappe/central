@@ -141,7 +141,7 @@ function send_outcome_html(outcome) {
 	if (!outcome) return "";
 	const escape = frappe.utils.escape_html;
 	if (outcome.failed) {
-		return `<div class="alert alert-danger">${escape(__("Stopped at {0}: {1}", [outcome.failed, outcome.error]))}</div>`;
+		return `<div class="alert alert-danger text-break">${escape(__("Stopped at {0}: {1}", [outcome.failed, outcome.error]))}</div>`;
 	}
 	return `<div class="alert alert-success">${escape(__("Sent {0} steps.", [outcome.sent.length]))}</div>`;
 }
