@@ -55,7 +55,7 @@ You open Pilot from the server in the Frappe Cloud console. Pilot opens in a new
 
 1. Go to **Servers**. Click the server.
 2. Open Pilot:
-   - If the server has a site, click **Actions > Open server**. The **Visit site** button opens the site, not Pilot.
+   - If the server has a site, click **Actions > Open Pilot**. The **Visit site** button opens the site, not Pilot.
    - If the server has no site, click **Open Pilot** in the server header.
 
 You do not need a separate Pilot password. The console signs you in with a single-use link that works only for this server. If your Pilot session ends, open Pilot from the console again.
@@ -64,11 +64,11 @@ To go back to the console from Pilot, click the Pilot menu at the top of the sid
 
 <picture>
   <source srcset="../media/dark/servers/actions.webp" media="(prefers-color-scheme: dark)">
-  <img src="../media/light/servers/actions.webp" alt="The erp-production server page in the console with the Actions menu open. It lists Open server, Web console, Stop, Restart, Take snapshot, Rename, and Copy server ID.">
+  <img src="../media/light/servers/actions.webp" alt="The erp-production server page in the console with the Actions menu open. It lists Open Pilot, Web console, Stop, Restart, Take snapshot, Rename, and Copy server ID.">
 </picture>
 
 :::note
-The **Owner**, **Admin**, and **Developer** roles can open Pilot. The **Viewer** and **Billing** roles cannot. During a free trial, **Open server** and **Open Pilot** are not available. Read [Roles and permissions](/team/roles).
+The **Owner**, **Admin**, and **Developer** roles can open Pilot. The **Viewer** and **Billing** roles cannot. During a free trial, **Open Pilot** is not available. Read [Roles and permissions](/team/roles).
 :::
 
 The server must be **Running** to open Pilot. If the server is still setting up, wait until setup finishes. After you create, restart, or resize a server, Pilot starts a few minutes after the server shows **Running**. If you open Pilot during this time, the new tab waits and opens Pilot when it is ready.
