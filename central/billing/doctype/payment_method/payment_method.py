@@ -16,7 +16,7 @@ PENDING = "Pending Validation"
 WAITING_FOR_CUSTOMER = "Waiting for the customer to finish the setup."
 WAITING_FOR_BANK = "The customer approved the mandate. Waiting for the bank to confirm it."
 LAST_TRY_FAILED = "Last try failed: {0}. The customer can try again in the open checkout."
-ENDS_AT = " The setup ends by {0} if it is not finished."
+CHECKED_AFTER = " Central checks it again after {0}."
 
 
 class PaymentMethod(Document):
@@ -90,11 +90,11 @@ class PaymentMethod(Document):
 		reason = WAITING_FOR_CUSTOMER
 		if self.failed_attempts:
 			reason = LAST_TRY_FAILED.format(self.failure_reason or self.decline_code or self.failure_code)
-		ends_at = self._get_setup_ends_at()
-		return reason + ENDS_AT.format(ends_at.strftime("%Y-%m-%d %H:%M")) if ends_at else reason
+		check_at = self._get_next_check_at()
+		return reason + CHECKED_AFTER.format(check_at.strftime("%Y-%m-%d %H:%M")) if check_at else reason
 
-	def _get_setup_ends_at(self) -> datetime | None:
-		"""When the hourly job settles this setup, or None when no job does."""
+	def _get_next_check_at(self) -> datetime | None:
+		"""When the hourly job reads this setup from the gateway, or None when no job does."""
 		from central.billing.payments import setup_expiry
 
 		if not setup_expiry.is_expiring_setup(self):
