@@ -75,6 +75,12 @@ export interface ServerOverview {
 	}
 }
 
+export interface ServerOwner {
+	team: string
+	label: string
+	is_read_only: boolean
+}
+
 export interface IdleSleepState {
 	/** Zero means the server never sleeps. */
 	sleep_after_idle_seconds: number
