@@ -4,6 +4,7 @@ import { queryString } from '@/lib/auth'
 
 // Filter keys are column names, such as "created". The URL uses clearer names, such as "creator".
 const SERVER_FILTER_PARAMETERS = {
+	status: 'status',
 	created: 'creator',
 	name: 'image',
 	region: 'region',
@@ -12,7 +13,6 @@ const SERVER_FILTER_PARAMETERS = {
 const filterParameters = Object.entries(SERVER_FILTER_PARAMETERS)
 
 const LIST_PARAMETERS = [
-	'status',
 	'search',
 	'sort',
 	...Object.values(SERVER_FILTER_PARAMETERS),
@@ -64,11 +64,7 @@ export function saveServerListQuery(
 	query: LocationQueryRaw,
 ): void {
 	if (!team) return
-	const saved: Record<string, string> = {}
-	for (const parameter of LIST_PARAMETERS) {
-		const value = query[parameter]
-		if (typeof value === 'string' && value) saved[parameter] = value
-	}
+	const saved = getListParameters(query)
 	try {
 		if (Object.keys(saved).length)
 			sessionStorage.setItem(getSavedQueryKey(team), JSON.stringify(saved))
@@ -82,12 +78,29 @@ export function getSavedServerListQuery(
 	team: string | null,
 ): Record<string, string> | null {
 	if (!team) return null
+	let saved: Record<string, unknown> | null = null
 	try {
-		const saved = sessionStorage.getItem(getSavedQueryKey(team))
-		return saved ? JSON.parse(saved) : null
+		saved = JSON.parse(sessionStorage.getItem(getSavedQueryKey(team)) ?? 'null')
 	} catch {
-		return null
+		/* storage unavailable or a damaged entry */
 	}
+
+	// A damaged entry is removed, so it can never block the list from opening.
+	const query = getListParameters(saved ?? {})
+	if (Object.keys(query).length) return query
+	saveServerListQuery(team, {})
+	return null
+}
+
+function getListParameters(
+	query: Record<string, unknown>,
+): Record<string, string> {
+	const parameters: Record<string, string> = {}
+	for (const parameter of LIST_PARAMETERS) {
+		const value = query[parameter]
+		if (typeof value === 'string' && value) parameters[parameter] = value
+	}
+	return parameters
 }
 
 function getSort(parameter: string): ListViewSort | null {
