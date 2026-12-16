@@ -98,7 +98,7 @@ function switchTeam(name: string | null): void {
 	}
 
 	const path = window.location.pathname
-	// A server and the list's filters belong to the old team, so open the new team's own list.
+	// The old team's server and filters do not exist in the new team.
 	const isServerPage =
 		path === '/dashboard/servers' ||
 		(path.startsWith('/dashboard/servers/') &&

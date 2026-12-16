@@ -116,7 +116,7 @@ const statusTab = computed<StatusTab>({
 		const status = queryString(route.query.status)
 		return isStatusTab(status) ? status : 'all'
 	},
-	// A new tab has a different row count, so the old page may not exist in it.
+	// The new tab may have fewer pages than the page you were on.
 	set: (status) => {
 		localQuery.value = { ...localQuery.value, page: 1 }
 		replaceRouteQuery({ status: status === 'all' ? undefined : status })

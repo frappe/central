@@ -58,7 +58,6 @@ export function hasServerListParameters(query: LocationQuery): boolean {
 	return LIST_PARAMETERS.some((parameter) => queryString(query[parameter]))
 }
 
-// Links such as the breadcrumb open a plain /servers, so the list keeps its last params for this tab.
 // Each team has its own entry, so one team's filters never empty another team's list.
 export function saveServerListQuery(
 	team: string | null,
