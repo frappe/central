@@ -35,7 +35,41 @@ Open `http://localhost:5173`. `yarn dev` and `yarn build` clone `frappe/one-clic
 
 `.github/workflows/docs.yml` builds the site and publishes it to GitHub Pages at `https://frappe.github.io/central/`. It runs on a push to `develop` that changes `docs/`, every day to pick up changes to the app guides, and on demand from the Actions tab.
 
+<<<<<<< HEAD
 Before the first run, a repository admin sets **Settings > Pages > Build and deployment > Source** to **GitHub Actions**.
+=======
+The URL of a page comes from its path. `content/servers/create.md` is at `https://docs.frappe.io/cloud/new/servers/create`. If you rename or move a file, its old URL stops working.
+
+The old site, `frappe.github.io/central`, redirects each page to its URL here. `redirect/404.html` maps the paths, and `.github/workflows/docs-redirect.yml` deploys it to GitHub Pages.
+
+The sync does not set the space settings. A Wiki Manager sets them once, when the space is created:
+
+| Setting | Value |
+| --- | --- |
+| Route | `cloud/new` |
+| Repository, branch, and docs folder | `frappe/central`, `develop`, `docs/content` |
+| Roles | `Guest` with `Read`. A space with no roles is closed to visitors who are not signed in. |
+| App Switcher Logo and Favicon | `central/public/logo.svg` |
+
+## Preview
+
+Preview the folder in Frappe Wiki on a development site with developer mode on:
+
+```bash
+bench --site wiki.localhost wiki preview-docs docs/content --route cloud-preview --watch
+```
+
+Open `http://wiki.localhost:8000/cloud-preview`. The preview syncs again each time you save a file. Check search, navigation, and both themes.
+
+## Validation
+
+```bash
+pip install pyyaml
+python docs/scripts/check.py
+```
+
+The check fails on a page outside `.wiki.yml`, a missing title or description, an H1 in the page body, a dead link, a missing image, and VitePress syntax.
+>>>>>>> 7b46856 (docs: redirect the old user guide to docs.frappe.io)
 
 ## Demo data
 
