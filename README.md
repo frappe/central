@@ -67,7 +67,7 @@ Report a vulnerability as described in [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
-- [User guide](https://frappe.github.io/central/): customer instructions for the console and Pilot.
+- [User guide](https://docs.frappe.io/cloud/new): customer instructions for the console and Pilot.
 - [Documentation source and setup](docs/README.md): develop the guide and capture screenshots and videos.
 - [Specifications](spec/README.md): module behavior and integration contracts.
 - [Contributor guide](CLAUDE.md): repository rules, checks, and isolated tests.
