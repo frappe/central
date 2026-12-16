@@ -69,6 +69,7 @@ export const sidebar: SidebarSection[] = [
 		items: [
 			{ text: 'Object Storage', link: '/services/object-storage' },
 			{ text: 'LLM', link: '/services/llm' },
+			{ text: 'Mail', link: '/services/mail' },
 		],
 	},
 	{
