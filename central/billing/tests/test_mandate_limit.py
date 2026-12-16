@@ -1,0 +1,68 @@
+# Copyright (c) 2026, Frappe and contributors
+# For license information, please see license.txt
+
+import frappe
+
+from central.billing.catalog.entitlements import recompute_trust_tier
+from central.billing.gateways.base import MandateState, TokenState
+from central.billing.payments import mandate_status, mandates
+from central.billing.tests.test_mandates import CALLBACK, GATEWAY, TEAM, MandateTestBase, stub_adapter
+
+# The entry tier's cap, so the most a new mandate can have in MandateTestBase.
+CEILING = 100
+
+
+class TestChosenMandateLimit(MandateTestBase):
+	def test_a_limit_is_registered_and_only_one_below_the_maximum_is_chosen(self):
+		for limit, has_chosen_limit in ((CEILING, 0), (60, 1)):
+			with self.subTest(limit=limit), stub_adapter() as adapter:
+				result = mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x", max_amount=limit)
+
+				self.assertEqual(adapter.setup_payment_method.call_args.args[1]["max_amount"], limit)
+				self.assertEqual(self._limit(result["payment_method"]), (limit, has_chosen_limit))
+
+	def test_a_limit_out_of_range_or_with_paise_is_refused_before_the_gateway(self):
+		for limit in (0, CEILING + 1, 60.5):
+			with self.subTest(limit=limit), stub_adapter() as adapter:
+				with self.assertRaises(frappe.ValidationError):
+					mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x", max_amount=limit)
+				adapter.setup_payment_method.assert_not_called()
+
+	def test_a_higher_tier_does_not_ask_to_authorise_a_chosen_limit_again(self):
+		with stub_adapter():
+			result = mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x", max_amount=60)
+			mandates.confirm_mandate(result["payment_method"], CALLBACK)
+
+		recompute_trust_tier(TEAM, paid_invoice_count=3, cumulative_paid=300)
+
+		self.assertFalse(frappe.db.get_value("Payment Method", result["payment_method"], "reauth_required"))
+
+	def _limit(self, payment_method: str) -> tuple:
+		return frappe.db.get_value(
+			"Payment Method", payment_method, ["mandate_max_amount", "has_chosen_limit"]
+		)
+
+
+class TestBankConfirmedLimit(MandateTestBase):
+	def test_a_lower_bank_limit_is_kept_and_the_team_is_told_once(self):
+		# The bank confirms the token later, at 80, and the daily check reads it again.
+		with stub_adapter() as adapter:
+			adapter.get_token_state.return_value = TokenState(MandateState.WAITING, max_amount=80.0)
+			pm = mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")["payment_method"]
+			mandates.confirm_mandate(pm, CALLBACK)
+			adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE, max_amount=80.0)
+			mandate_status.recheck_token(pm)
+
+		method = frappe.get_doc("Payment Method", pm)
+		self.assertEqual(
+			(method.status, method.mandate_max_amount, method.has_chosen_limit), ("Active", 80, 1)
+		)
+		notices = {"team": TEAM, "event_type": "Mandate Limit Lowered", "reference_name": pm}
+		self.assertEqual(frappe.db.count("Billing Notification Log", notices), 1)
+		events = frappe.get_all(
+			"Billing Event", {"subject": pm, "event_type": mandates.LIMIT_LOWERED_EVENT}, pluck="payload"
+		)
+		self.assertEqual(
+			[frappe.parse_json(payload) for payload in events],
+			[{"requested_limit": 100, "confirmed_limit": 80}],
+		)

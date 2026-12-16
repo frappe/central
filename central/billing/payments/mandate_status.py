@@ -3,7 +3,7 @@
 
 import frappe
 
-from central.billing.gateways.base import MandateState
+from central.billing.gateways.base import MandateState, TokenState
 from central.billing.payments.decline import TOKEN_REFUSED, TOKEN_REFUSED_REASON
 from central.billing.states import transition
 
@@ -38,42 +38,40 @@ def apply_mandate_event(event_name: str) -> dict:
 	event = frappe.get_doc("Webhook Event", event_name)
 	payload = frappe.parse_json(event.raw_payload) if event.raw_payload else {}
 	adapter_key = frappe.db.get_value("Payment Gateway", event.gateway, "adapter_key")
-	mandate_id, status = adapter_class(adapter_key).mandate_from_event(payload)
+	mandate_id, token = adapter_class(adapter_key).mandate_from_event(payload)
 
 	methods = _live_methods_for_mandate(mandate_id) if mandate_id else []
 	if not methods:
 		charges._mark_event(event, "Ignored")
 		return {"handled": False, "reason": "no_method_for_mandate"}
-	results = [apply_mandate_status(method, status, actor="webhook") for method in methods]
+	results = [apply_mandate_status(method, token, actor="webhook") for method in methods]
 	event.payment_method = methods[0]
 	charges._mark_event(event, "Processed")
 	return {"handled": True, "result": results[0], "payment_method": methods[0]}
 
 
-def apply_mandate_status(
-	payment_method: str, status: MandateState, actor: str, reason: str | None = None
-) -> str:
-	"""Follow the mandate's MandateState at the gateway, and say what changed. `reason` is
-	the gateway's reason for a refusal, when it gives one.
+def apply_mandate_status(payment_method: str, token: TokenState, actor: str) -> str:
+	"""Follow the mandate's state at the gateway, and say what changed.
 
 	1. A closed method (Failed, Cancelled, Expired) does not change.
 	2. A refused or revoked mandate retires the method, because the next charge cannot run.
 	3. A paused mandate pauses an Active method, and a chargeable one resumes a Paused method.
-	4. A chargeable token activates a Razorpay setup that waited for the bank.
+	4. A chargeable token activates a Razorpay setup that waited for the bank, at the limit
+	   the bank confirmed on the token.
 	5. Any other status changes nothing."""
 	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
 	if method.status not in LIVE_METHOD_STATUSES:
 		return "method_already_closed"
-	if status in ENDED_MANDATE_STATUSES:
-		return _retire(method, status, actor, reason)
-	if status == MandateState.PAUSED and method.status == "Active":
+	if token.state in ENDED_MANDATE_STATUSES:
+		return _retire(method, token.state, actor, token.reason)
+	if token.state == MandateState.PAUSED and method.status == "Active":
 		return _move(method, "Paused", actor, "mandate_paused", "mandate paused at the gateway")
-	if status == MandateState.CHARGEABLE:
-		return _confirm(method, actor)
+	if token.state == MandateState.CHARGEABLE:
+		return _confirm(method, actor, token.max_amount)
 	return "mandate_still_live"
 
 
-def _confirm(method, actor: str) -> str:
+def _confirm(method, actor: str, confirmed_limit: float | None) -> str:
 	"""Resume a paused method, or finish a setup that waited for its token. The setup is
 	activated from the payment and token checked at capture, never from the live payment."""
 	from central.billing.payments import mandates
@@ -82,7 +80,7 @@ def _confirm(method, actor: str) -> str:
 		return _move(method, "Active", actor, "mandate_resumed", "mandate resumed at the gateway")
 	if method.status != "Pending Validation" or not mandates.has_stored_setup_proof(method):
 		return "mandate_still_live"
-	method = mandates.activate_confirmed_mandate(method, actor=actor)
+	method = mandates.activate_confirmed_mandate(method, actor=actor, confirmed_limit=confirmed_limit)
 	return "mandate_confirmed" if method.status == "Active" else "mandate_still_pending"
 
 
@@ -148,5 +146,4 @@ def recheck_token(payment_method: str) -> str:
 		"Payment Method", payment_method, ["gateway", "gateway_customer_id", "gateway_method_id"]
 	)
 	adapter = get_adapter(frappe.get_doc("Payment Gateway", gateway))
-	status, reason = adapter.get_token_state(customer, token)
-	return apply_mandate_status(payment_method, status, actor="scheduler", reason=reason)
+	return apply_mandate_status(payment_method, adapter.get_token_state(customer, token), actor="scheduler")
