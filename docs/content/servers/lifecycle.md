@@ -16,12 +16,12 @@ Open the server. Click **Actions** in the header.
 
 <picture>
   <source srcset="../media/dark/servers/actions.webp" media="(prefers-color-scheme: dark)">
-  <img src="../media/light/servers/actions.webp" alt="The erp-production server page with the Actions menu open. It lists Open server, Web console, Stop, Restart, Take snapshot, Rename, and Copy server ID.">
+  <img src="../media/light/servers/actions.webp" alt="The erp-production server page with the Actions menu open. It lists Open Pilot, Web console, Stop, Restart, Take snapshot, Rename, and Copy server ID.">
 </picture>
 
 | Action | Effect |
 | --- | --- |
-| **Open server** | Signs you in to Pilot on a Frappe server. |
+| **Open Pilot** | Signs you in to Pilot on a Frappe server. |
 | **Web console** | Opens a root shell or a serial console. See [Connect with SSH](/servers/access#sign-in-without-a-key). |
 | **Start** | Starts a server that is `Stopped`, `Paused`, or `Broken`. |
 | **Stop** | Turns off a running server. |

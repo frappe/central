@@ -11,6 +11,7 @@ import Header from '@/components/servers/detail/Header.vue'
 import NetworkingTab from '@/components/servers/detail/NetworkingTab.vue'
 import OverviewTab from '@/components/servers/detail/OverviewTab.vue'
 import SettingsTab from '@/components/servers/detail/SettingsTab.vue'
+import ImpersonateTeamDialog from '@/components/servers/ImpersonateTeamDialog.vue'
 import RenameServerDialog from '@/components/servers/RenameServerDialog.vue'
 import ResizeServerDialog from '@/components/servers/ResizeServerDialog.vue'
 import TerminateServerDialog from '@/components/servers/TerminateServerDialog.vue'
@@ -20,6 +21,7 @@ import { useBreadcrumbs } from '@/composables/useBreadcrumbs'
 import { useCapabilities } from '@/composables/useCapabilities'
 import { useServerMapData } from '@/composables/useServerMapData'
 import { useServerOverview } from '@/composables/useServerOverview'
+import { useServerOwner } from '@/composables/useServerOwner'
 import {
 	type ServerCommand,
 	useServers,
@@ -74,6 +76,12 @@ const resourceId = computed(() => String(route.params.id))
 const server = computed(() =>
 	servers.value.find((row) => row.resource_id === resourceId.value),
 )
+
+const { owner } = useServerOwner(
+	resourceId,
+	computed(() => loaded.value && !server.value && !fleetError.value),
+)
+const isImpersonateOpen = ref(false)
 
 const queryValue = (key: string): string | null =>
 	typeof route.query[key] === 'string' ? route.query[key] : null
@@ -316,7 +324,15 @@ watch(
 				description="It may have been terminated, or it belongs to another team."
 			>
 				<template #action>
-					<Button label="Back to servers" route="/servers" />
+					<div class="flex gap-2">
+						<Button label="Back to servers" route="/servers" />
+						<Button
+							v-if="owner"
+							variant="solid"
+							:label="__('Open as {0}', [owner.label])"
+							@click="isImpersonateOpen = true"
+						/>
+					</div>
 				</template>
 			</EmptyState>
 
@@ -454,6 +470,12 @@ watch(
 
 		<TakeSnapshotDialog v-model:server="pendingSnapshot" />
 
+		<ImpersonateTeamDialog
+			v-if="owner"
+			v-model:open="isImpersonateOpen"
+			:owner="owner"
+			:resource-id="resourceId"
+		/>
 		<RenameServerDialog
 			v-if="server"
 			v-model:open="renaming"
