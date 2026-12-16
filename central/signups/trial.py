@@ -657,7 +657,11 @@ class Trial:
 			"Virtual Machine", self.site.server, ["region", "disk_gigabytes"], as_dict=True
 		)
 		catalog = get_server_plans(
-			self.site.team, cluster=server.region, for_resize=1, server=self.site.server
+			self.site.team,
+			cluster=server.region,
+			for_resize=1,
+			server=self.site.server,
+			include_console_only_plans=False,
 		)
 		rows = sorted(
 			(row for rows in catalog["plans"].values() for row in rows), key=lambda row: row["rate"]

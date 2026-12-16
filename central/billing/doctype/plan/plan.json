@@ -15,6 +15,7 @@
   "available_on_trial",
   "sleeps_when_idle",
   "show_on_pricing_page",
+  "console_only",
   "billing_cycle",
   "annual_discount_pct",
   "section_break_includes",
@@ -64,6 +65,13 @@
    "fieldtype": "Check",
    "label": "Show on Pricing Page",
    "description": "List this plan in the public price list that the pricing page reads. A trial plan is never listed."
+  },
+  {
+   "default": "0",
+   "fieldname": "console_only",
+   "fieldtype": "Check",
+   "label": "Console Only",
+   "description": "Offer this plan only in the console. The in-app billing panel in Pilot and the plan choices of a free trial site leave it out."
   },
   {
    "default": "Monthly",
@@ -160,7 +168,7 @@
    "link_fieldname": "plan"
   }
  ],
- "modified": "2026-12-10 12:00:00.000000",
+ "modified": "2026-12-17 00:45:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Plan",
