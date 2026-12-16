@@ -42,9 +42,8 @@ def push(doctype: str, name: str, scope: str = RECORD) -> dict:
 	_require_enabled()
 	if scope not in (RECORD, PENDING):
 		frappe.throw(_("Send scope must be {0} or {1}.").format(RECORD, PENDING))
-	if scope == PENDING:
-		return _send(doctype, name, islice(_team_pending_steps(doctype, name), PENDING_STEPS))
-	return _send(doctype, name, _steps_for(doctype, name))
+	steps = _pending_steps(doctype, name) if scope == PENDING else _steps_for(doctype, name)
+	return _send(doctype, name, steps)
 
 
 def get_pending(team: str) -> dict:
@@ -105,6 +104,13 @@ def _steps_for(doctype: str, name: str) -> Iterator[Step]:
 	frappe.throw(_("A {0} is not sent to the accounting system.").format(doctype))
 
 
+def _pending_steps(doctype: str, team: str) -> Iterator[Step]:
+	if doctype != "Billing Profile":
+		frappe.throw(_("Only a Billing Profile sends all pending records of its team."))
+	_require_sync_allowed(team)
+	return islice(_team_pending_steps(team), PENDING_STEPS)
+
+
 def _send(doctype: str, name: str, steps: Iterator[Step]) -> dict:
 	"""Run each step in its own transaction, and stop at the first that fails."""
 	outcome = {"sent": [], "failed": None, "error": None}
@@ -133,15 +139,12 @@ def _send(doctype: str, name: str, steps: Iterator[Step]) -> dict:
 	return outcome
 
 
-def _team_pending_steps(doctype: str, team: str) -> Iterator[Step]:
+def _team_pending_steps(team: str) -> Iterator[Step]:
 	"""The customer while it is missing, then each top-up, Sales Invoice and refund step not sent yet.
 
 	Each list is read when the send reaches it, so a refund step finds the Sales Invoice sent before it."""
 	from central.billing.payments.corrections import get_invoices_with_accounting_steps
 
-	if doctype != "Billing Profile":
-		frappe.throw(_("Only a Billing Profile sends all pending records of its team."))
-	_require_sync_allowed(team)
 	yield from _missing_customer_steps(team)
 	yield from _top_up_steps(team)
 	for invoice in frappe.get_all(
