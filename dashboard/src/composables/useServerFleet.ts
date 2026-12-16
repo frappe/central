@@ -13,6 +13,7 @@ import {
 	flagEmoji,
 	hasCrowdedRegion,
 	hasMapCoords,
+	isInStatusFilter,
 	type MapPin,
 	type RegionSpot,
 	type ResourceRow,
@@ -78,7 +79,7 @@ export function useServerFleet() {
 		rows.value.filter(
 			(row) =>
 				(!regionSelection.value || row.regionLabel === regionSelection.value) &&
-				(!statusFilter.value || row.visual.key === statusFilter.value),
+				isInStatusFilter(row, statusFilter.value),
 		),
 	)
 
