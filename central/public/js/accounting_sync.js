@@ -125,7 +125,7 @@ function load_accounting_status(dialog, frm, outcome) {
 			args: { team: frm.docname },
 		})
 		.then(({ message }) => {
-			dialog.fields_dict.status.$wrapper.html(send_outcome_html(outcome) + accounting_status_html(message));
+			dialog.fields_dict.status.$wrapper.html(send_outcome_html(outcome) + accounting_status_html(message, frm.docname));
 		});
 }
 
@@ -145,7 +145,7 @@ function send_outcome_html(outcome) {
 	return `<div class="alert alert-success">${escape(__("Sent {0} steps.", [outcome.sent.length]))}</div>`;
 }
 
-function accounting_status_html({ customer, top_ups, invoices, refunds }) {
+function accounting_status_html({ customer, top_ups, invoices, refunds }, team) {
 	const escape = frappe.utils.escape_html;
 	const send = (doctype, name) =>
 		`<button class="btn btn-xs btn-default" data-send-doctype="${escape(doctype)}" data-send-name="${escape(name)}">${__("Send")}</button>`;
@@ -160,9 +160,10 @@ function accounting_status_html({ customer, top_ups, invoices, refunds }) {
 
 	let customer_state = customer.is_sent ? __("Sent as {0}", [customer.customer]) : __("Not sent");
 	if (!customer.is_sent && !customer.is_sync_allowed) customer_state = __("Not sent: billing details are incomplete, or the team is internal or a staging trial");
+	const customer_send = !customer.is_sent && customer.is_sync_allowed ? send("Billing Profile", team) : "";
 
 	return [
-		`<h5>${__("Customer")}</h5><p>${escape(customer_state)}</p>`,
+		`<h5>${__("Customer")}</h5><p>${escape(customer_state)} ${customer_send}</p>`,
 		table(
 			__("Top-ups without an advance"),
 			[__("Entry"), __("Amount"), __("Paid On")],
