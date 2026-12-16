@@ -8,6 +8,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils.user import is_website_user
 
 from central.iam import OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE
 
@@ -90,6 +91,7 @@ class CentralSettings(Document):
 		self.validate_limits()
 		self.validate_trial_sleep_times()
 		self.validate_common_site_config()
+		self.validate_helpdesk_caller()
 
 	def on_update(self) -> None:
 		from central.infrastructure.doctype.blocked_domain.blocked_domain import seed_regional_domains
@@ -113,6 +115,15 @@ class CentralSettings(Document):
 		):
 			if self.get(fieldname) < 1:
 				frappe.throw(_("{0} must be at least 1.").format(_(self.meta.get_label(fieldname))))
+
+	def validate_helpdesk_caller(self) -> None:
+		"""Frappe refuses a Website User on the Helpdesk endpoints, so the caller needs a role with
+		desk access or a custom User Type."""
+		if self.helpdesk_caller and is_website_user(self.helpdesk_caller):
+			frappe.throw(
+				_("Give the Helpdesk Caller a role with desk access or a custom User Type."),
+				frappe.ValidationError,
+			)
 
 	def validate_trial_sleep_times(self) -> None:
 		"""Each offload starts from the last request, so a shorter delay than the step before it
