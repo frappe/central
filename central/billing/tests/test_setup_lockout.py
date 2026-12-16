@@ -46,7 +46,7 @@ class TestSetupLockout(BillingTestCase):
 		"""Record failed setups on a new pending method, each `ago` before now."""
 		method = self.pending_method(team, user)
 		for _ in range(times):
-			payments._record_setup_failure(method, failure or DECLINED)
+			payments.record_setup_failure(method, failure or DECLINED)
 			self.backdate(method, ago)
 		return method
 
@@ -103,7 +103,7 @@ class TestSetupLockout(BillingTestCase):
 		}
 		method = self.pending_method()
 		for failures in range(1, 13):
-			payments._record_setup_failure(method, DECLINED)
+			payments.record_setup_failure(method, DECLINED)
 			if failures in expected:
 				self.assert_wait(expected[failures])
 

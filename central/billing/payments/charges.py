@@ -902,20 +902,9 @@ def _extract_failure(adapter_key: str, payload: dict) -> Failure | None:
 			"raw": err,
 		}
 	if adapter_key == "Razorpay":
-		entity = (((payload.get("payload") or {}).get("payment") or {}).get("entity")) or {}
-		if not entity.get("error_code") and not entity.get("error_reason"):
-			return None
-		# Razorpay's error_reason is the granular bucket (payment_failed,
-		# insufficient_balance, …) — the decline_code analogue.
-		return {
-			"failure_code": entity.get("error_code"),
-			"decline_code": entity.get("error_reason"),
-			"failure_reason": entity.get("error_description"),
-			"raw": {
-				k: entity.get(k)
-				for k in ("error_code", "error_description", "error_reason", "error_source", "error_step")
-			},
-		}
+		from central.billing.gateways.razorpay_setup import failure_from_payment
+
+		return failure_from_payment(((payload.get("payload") or {}).get("payment") or {}).get("entity") or {})
 	return None
 
 

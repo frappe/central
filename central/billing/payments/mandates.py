@@ -46,6 +46,9 @@ CARD_TOKEN_MAX = 1000000
 SETUP_AUTHORISATION_PAISE = 100
 # Setup orders auto-capture, so the captured payment is the one that is refunded.
 SETUP_PROOF_EVENTS = ("payment.captured",)
+# Why a UPI setup ended before the hourly job: its checkout cannot be reopened.
+CLOSED_CHECKOUT_REASON = "checkout closed"
+REPLACED_SETUP_REASON = "replaced by a new setup"
 
 
 def team_cap(team: str):
@@ -203,12 +206,14 @@ def setup_mandate(team: str, gateway: str, customer_id: str | None = None, is_de
 	Refuses a team above the UPI recurring limit (cap or last invoice >= Rs. 1,00,000).
 	Returns the Razorpay Checkout handles and the pending Payment Method. No money moves.
 	"""
-	setup_lockout.check(team, frappe.session.user)
 	elig = upi_eligibility(team)
 	if not elig["eligible"]:
 		frappe.throw(elig["reason"], frappe.ValidationError)
 
 	cap = payments.mandate_ceiling(team, gateway, "INR")
+	_settle_replaced_setups(team, gateway)
+	# Settling a replaced setup can record the failure that starts the wait.
+	setup_lockout.check(team, frappe.session.user)
 	adapter = _adapter(gateway)
 	customer_id = _ensure_customer(team, gateway, adapter, customer_id)
 	# UPI Autopay carries no customer contact — no phone needed here.
@@ -233,6 +238,38 @@ def setup_mandate(team: str, gateway: str, customer_id: str | None = None, is_de
 	).insert(ignore_permissions=True)
 
 	return {**handles, "payment_method": method.name, "prefill": _prefill(team)}
+
+
+def settle_closed_checkout(payment_method: str):
+	"""Settle a UPI setup whose checkout the customer closed. Central never opens its order
+	again, so it ends now unless Razorpay shows it approved. A card setup is left to the
+	hourly job. Returns the method."""
+	from central.billing.payments import setup_expiry
+
+	if frappe.db.get_value("Payment Method", payment_method, "method_type") == MANDATE_METHOD:
+		setup_expiry.settle_setup_now(payment_method, CLOSED_CHECKOUT_REASON, actor=frappe.session.user)
+	return frappe.get_doc("Payment Method", payment_method)
+
+
+def _settle_replaced_setups(team: str, gateway: str) -> None:
+	"""Settle the team's unfinished UPI setups before a new one: their checkout is closed. One
+	the gateway cannot be read for now is left to the hourly job, so the new setup still starts."""
+	from central.billing.payments import setup_expiry
+
+	for name in frappe.get_all(
+		"Payment Method",
+		filters={
+			"team": team,
+			"gateway": gateway,
+			"method_type": MANDATE_METHOD,
+			"status": "Pending Validation",
+		},
+		pluck="name",
+	):
+		try:
+			setup_expiry.settle_setup_now(name, REPLACED_SETUP_REASON, actor=frappe.session.user)
+		except GatewayError as error:
+			frappe.logger("billing").warning(f"setup {name} not settled before a new one: {error}")
 
 
 def setup_card(

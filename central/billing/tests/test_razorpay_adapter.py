@@ -432,6 +432,31 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 			saved = adapter.read_finished_setup("order_1")
 		self.assertEqual(saved, {"payment_method": "token_3", "customer": "cust_3", "payment": payment})
 
+	def test_a_setup_order_without_a_token_gives_its_newest_failed_try(self):
+		adapter = self.make_adapter()
+		older = {"id": "pay_old", "status": "failed", "created_at": 100, "error_reason": "payment_cancelled"}
+		newer = {
+			"id": "pay_new",
+			"status": "failed",
+			"created_at": 200,
+			"error_code": "BAD_REQUEST_ERROR",
+			"error_reason": "payment_failed",
+			"error_description": "Payment failed",
+		}
+		with self._client() as c:
+			c.order.payments.return_value = {"items": [newer, older]}
+			failure = adapter.read_finished_setup("order_1")["failure"]
+		self.assertEqual(failure["decline_code"], "payment_failed")
+		self.assertEqual(failure["raw"]["id"], "pay_new")
+
+	def test_a_payment_razorpay_has_not_finished_holds_the_setup_open(self):
+		adapter = self.make_adapter()
+		failed = {"id": "pay_failed", "status": "failed", "error_reason": "payment_cancelled"}
+		with self._client() as c:
+			c.order.payments.return_value = {"items": [failed, {"id": "pay_open", "status": "created"}]}
+			saved = adapter.read_finished_setup("order_1")
+		self.assertEqual(saved, {"unfinished_payment": "pay_open"})
+
 	def test_a_failed_setup_read_is_a_gateway_error(self):
 		from central.billing.gateways.base import GatewayError, GatewayTimeout
 
