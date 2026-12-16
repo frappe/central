@@ -106,6 +106,15 @@ class TestHourlyJob(RazorpaySetupBase):
 		self.assertEqual(self.status(setup), "Failed")
 		self.assertEqual(self.notices(), [])
 
+	def test_an_unfinished_card_setup_with_a_failed_try_expires_with_a_notice(self):
+		setup = self.make_method()
+		payments.record_setup_failure(setup, CANCELLED)
+
+		setup_expiry.expire_unfinished_setups(now=NOW)
+
+		self.assertEqual(self.status(setup), "Expired")
+		self.assertEqual(len(self.notices()), 1)
+
 
 class TestPendingReason(RazorpaySetupBase):
 	def reason(self, name: str) -> str:
