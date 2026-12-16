@@ -64,6 +64,36 @@ export default [
 	},
 	{ name: 'servers/settings', path: serverPath('erp-production', 'settings') },
 	{
+		name: 'servers/usage-alerts',
+		path: serverPath('erp-production', 'settings'),
+		target: '[role=dialog]',
+		async setup(page) {
+			// The section shows only for a server that a Pilot has signed in to, which the demo has none of.
+			await page.route(
+				(url) => url.pathname.endsWith('/method/central.api.servers.registry'),
+				async (route) => {
+					const body = await (await route.fetch()).json()
+					for (const server of body.data.servers) server.pilot_audience ??= 'docs-demo'
+					await route.fulfill({ json: body })
+				},
+			)
+			await page.reload({ waitUntil: 'networkidle' })
+			const section = page.locator('header', { has: page.getByRole('heading', { name: 'Usage alerts' }) })
+			await section.getByRole('button', { name: 'Edit' }).click()
+			await page.getByRole('dialog').waitFor()
+		},
+	},
+	{
+		name: 'servers/terminated-backups',
+		path: serverPath('erp-legacy', 'backups'),
+		async setup(page) {
+			for (const folder of ['sites', 'erp-legacy.bom.frappe.cloud', 'backups', '20261216', '020014']) {
+				await page.getByText(folder, { exact: true }).first().click()
+				await page.waitForLoadState('networkidle')
+			}
+		},
+	},
+	{
 		name: 'servers/terminate',
 		path: serverPath('erp-staging', 'settings'),
 		target: '[role=dialog]',
@@ -84,7 +114,7 @@ export default [
 			await page.keyboard.press('Escape')
 			await studio.click(page.getByText('Enable firewall', { exact: true }))
 
-			const plan = page.getByRole('button', { name: /2 vCPU · 4 GB RAM/ }).first()
+			const plan = page.getByRole('button', { name: /2 vCPU · 8 GB RAM/ }).first()
 			await plan.scrollIntoViewIfNeeded()
 			await studio.wait(400)
 			await studio.click(plan)

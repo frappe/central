@@ -1,9 +1,8 @@
 ---
 title: Benches
 description: A bench holds the app code and runs the processes that serve your sites. Change bench settings in Pilot.
+sidebar_position: 1
 ---
-
-# Benches
 
 A bench is the app code, the Python environment, and the web and background processes that serve your sites. Every site on a bench uses the code of that bench.
 
@@ -25,7 +24,10 @@ An app update changes the code for every site on the bench. Read [Updates and mi
 
 Go to the Pilot menu at the top of the sidebar. Click **Settings**. The settings apply to the whole bench.
 
-<Screenshot name="pilot/settings-general" alt="The Pilot Settings dialog on General, with Allow developer mode, Lite mode, and links to Git, object storage, notification, mail, and background worker settings." />
+<picture>
+  <source srcset="../media/dark/pilot/settings-general.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/settings-general.webp" alt="The Pilot Settings dialog on General, with Allow developer mode, Lite mode, and links to Git, object storage, notification, mail, and background worker settings.">
+</picture>
 
 | Section | Setting | What it does |
 | --- | --- | --- |
@@ -47,7 +49,10 @@ Go to **Storage**. The page shows the disk that the apps, site files, backups, a
 
 If the binary logs of the database use a large amount of disk, the page shows **Binary logs are taking up space**. Click **Purge binary logs** to delete them.
 
-<Screenshot name="pilot/storage" alt="The Storage page. Database storage lists the two site databases, and app storage lists apps, site files, and logs." />
+<picture>
+  <source srcset="../media/dark/pilot/storage.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/storage.webp" alt="The Storage page. Database storage lists the two site databases, and app storage lists apps, site files, and logs.">
+</picture>
 
 ## Keep workloads apart
 
@@ -71,7 +76,7 @@ pilot restart
 
 ## See also
 
-- [What Pilot is](/pilot/)
+- [What Pilot is](/pilot/overview)
 - [Sites](/pilot/sites)
 - [Apps](/pilot/apps)
 - [Database access](/pilot/database)
