@@ -104,3 +104,17 @@ test('a damaged saved list is removed and the list opens without filters', () =>
 		assert.equal(storage.has('server-list-query:team-a'), false)
 	}
 })
+
+test('no status hides terminated servers, and a picked status shows only its own', () => {
+	const { isInStatusFilter } = load('../src/lib/serverMap.ts', {
+		'@/lib/status': { displayStatus: () => '', isSleeping: () => false },
+		'@/lib/translate': { __: (text) => text },
+		'@/lib/units': {},
+	})
+	const row = (key) => ({ visual: { key } })
+
+	assert.equal(isInStatusFilter(row('active'), ''), true)
+	assert.equal(isInStatusFilter(row('terminated'), ''), false)
+	assert.equal(isInStatusFilter(row('terminated'), 'terminated'), true)
+	assert.equal(isInStatusFilter(row('active'), 'terminated'), false)
+})

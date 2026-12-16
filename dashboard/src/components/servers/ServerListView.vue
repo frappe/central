@@ -21,7 +21,12 @@ import {
 	getServerListParameters,
 	getServerListQuery,
 } from '@/lib/serverListFilters'
-import { imageLabel, type ResourceRow, STATUS_FILTERS } from '@/lib/serverMap'
+import {
+	imageLabel,
+	isInStatusFilter,
+	type ResourceRow,
+	STATUS_FILTERS,
+} from '@/lib/serverMap'
 import { __ } from '@/lib/translate'
 import { formatMemory, gigabytesToMegabytes } from '@/lib/units'
 
@@ -56,6 +61,10 @@ defineEmits<{
 const { currentUser } = useAuth()
 const route = useRoute()
 const { status, replaceRouteQuery } = useServerListRoute()
+
+const statusRows = computed(() =>
+	props.rows.filter((row) => isInStatusFilter(row, status.value)),
+)
 
 const localQuery = ref(
 	createListViewQuery({ pageSize: 20, sort: DEFAULT_SERVER_SORT }),
@@ -203,13 +212,13 @@ const filters = computed<ListViewFilter<ResourceRow>[]>(() => [
 		key: 'status',
 		label: __('Status'),
 		allLabel: __('All statuses'),
-		allCount: props.rows.length,
+		allCount: props.rows.filter((row) => isInStatusFilter(row, '')).length,
 		options: STATUS_FILTERS.map(({ label, key }) => ({
 			label,
 			value: key,
 			count: props.rows.filter((row) => row.visual.key === key).length,
 		})),
-		matches: (row, value) => row.visual.key === value,
+		matches: isInStatusFilter,
 	},
 	{
 		key: 'created',
@@ -242,7 +251,7 @@ const filters = computed<ListViewFilter<ResourceRow>[]>(() => [
 	<ListView
 		v-model:query="query"
 		min-width="60rem"
-		:rows="rows"
+		:rows="statusRows"
 		:columns="columns"
 		:row-key="(row) => row.id"
 		:filters="filters"
