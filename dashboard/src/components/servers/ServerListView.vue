@@ -14,11 +14,14 @@ import ServerAddress from '@/components/servers/ServerAddress.vue'
 import ServerRowActions from '@/components/servers/ServerRowActions.vue'
 import { useAuth } from '@/composables/useAuth'
 import type { ConsoleMode, VirtualMachineRow } from '@/composables/useServers'
+import { useSession } from '@/composables/useSession'
 import { queryString } from '@/lib/auth'
 import { formatCalendarDate } from '@/lib/datetime'
 import {
-	getServerFilterParameters,
-	getServerFilters,
+	DEFAULT_SERVER_SORT,
+	getServerListParameters,
+	getServerListQuery,
+	saveServerListQuery,
 } from '@/lib/serverListFilters'
 import { imageLabel, type ResourceRow } from '@/lib/serverMap'
 import { __ } from '@/lib/translate'
@@ -53,6 +56,7 @@ defineEmits<{
 }>()
 
 const { currentUser } = useAuth()
+const { activeTeam } = useSession()
 const route = useRoute()
 const router = useRouter()
 
@@ -69,10 +73,7 @@ const STATUS_TABS: Record<StatusTab, (row: ResourceRow) => boolean> = {
 }
 
 const localQuery = ref(
-	createListViewQuery({
-		pageSize: 20,
-		sort: { key: 'created', direction: 'desc' },
-	}),
+	createListViewQuery({ pageSize: 20, sort: DEFAULT_SERVER_SORT }),
 )
 
 // Remember the last URL change, so two quick changes (like "Clear filters") do not overwrite each other.
@@ -81,17 +82,30 @@ let pendingRouteQuery: LocationQueryRaw | null = null
 function replaceRouteQuery(patch: LocationQueryRaw): void {
 	const query = { ...(pendingRouteQuery ?? route.query), ...patch }
 	pendingRouteQuery = query
+	saveServerListQuery(activeTeam.value, query)
 	void router.replace({ query }).finally(() => {
 		if (pendingRouteQuery === query) pendingRouteQuery = null
 	})
 }
 
-// Keep the filters in the URL, so they come back after Back, a refresh or a shared link.
+// Keep search, sort and filters in the URL, so they come back after Back, a refresh or a shared link.
 const query = computed<ListViewQuery>({
-	get: () => ({ ...localQuery.value, filters: getServerFilters(route.query) }),
+	get: () => {
+		const urlQuery = getServerListQuery(route.query)
+		// A filter with no control on screen, such as Region in a one-region team, would hide every row.
+		const shownKeys = new Set(filters.value.map((filter) => filter.key))
+		const shownFilters = Object.entries(urlQuery.filters).filter(([key]) =>
+			shownKeys.has(key),
+		)
+		return {
+			...localQuery.value,
+			...urlQuery,
+			filters: Object.fromEntries(shownFilters),
+		}
+	},
 	set: (next) => {
 		localQuery.value = next
-		replaceRouteQuery(getServerFilterParameters(next.filters))
+		replaceRouteQuery(getServerListParameters(next))
 	},
 })
 const isStatusTab = (value: string): value is StatusTab => value in STATUS_TABS
@@ -102,8 +116,11 @@ const statusTab = computed<StatusTab>({
 		const status = queryString(route.query.status)
 		return isStatusTab(status) ? status : 'all'
 	},
-	set: (status) =>
-		replaceRouteQuery({ status: status === 'all' ? undefined : status }),
+	// A new tab has a different row count, so the old page may not exist in it.
+	set: (status) => {
+		localQuery.value = { ...localQuery.value, page: 1 }
+		replaceRouteQuery({ status: status === 'all' ? undefined : status })
+	},
 })
 
 const tabRows = computed(() => props.rows.filter(STATUS_TABS[statusTab.value]))

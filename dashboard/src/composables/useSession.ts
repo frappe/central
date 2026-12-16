@@ -98,10 +98,12 @@ function switchTeam(name: string | null): void {
 	}
 
 	const path = window.location.pathname
-	if (
-		path.startsWith('/dashboard/servers/') &&
-		path !== '/dashboard/servers/snapshots'
-	) {
+	// A server and the list's filters belong to the old team, so open the new team's own list.
+	const isServerPage =
+		path === '/dashboard/servers' ||
+		(path.startsWith('/dashboard/servers/') &&
+			path !== '/dashboard/servers/snapshots')
+	if (isServerPage) {
 		window.location.replace('/dashboard/servers')
 	} else if (path.startsWith('/dashboard/object-storage/')) {
 		window.location.replace('/dashboard/object-storage')
