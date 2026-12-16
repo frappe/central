@@ -34,6 +34,8 @@ SAMPLE_CONTEXT: dict = {
 	"pays_by_hand": True,
 	"over_limit": False,
 	"limit": "₹15,000.00",
+	"requested": "11,800",
+	"confirmed": "5,000",
 	"limit_tax_note": "incl. IGST 18%",
 	"amount_with_gst": "₹1,180.00",
 	"held": True,

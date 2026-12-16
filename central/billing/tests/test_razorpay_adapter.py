@@ -502,12 +502,18 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 		with self._client() as c:
 			for status, state in expected.items():
 				with self.subTest(status=status):
-					token = {"id": "token_2", "recurring_details": {"status": status, "failure_reason": "No"}}
+					token = {
+						"id": "token_2",
+						"max_amount": 1500000,
+						"recurring_details": {"status": status, "failure_reason": "No"},
+					}
 					c.token.fetch.return_value = token
-					self.assertEqual(adapter.get_token_state("cust_2", "token_2"), (state, "No"))
+					# The token's limit is in paise; Central reads it in rupees.
+					expected_token = base.TokenState(state, "No", 15000.0)
+					self.assertEqual(adapter.get_token_state("cust_2", "token_2"), expected_token)
 					# A token webhook carries the same entity.
 					payload = {"payload": {"token": {"entity": token}}}
-					self.assertEqual(RazorpayAdapter.mandate_from_event(payload), ("token_2", state))
+					self.assertEqual(RazorpayAdapter.mandate_from_event(payload), ("token_2", expected_token))
 			c.token.fetch.assert_called_with("cust_2", "token_2")
 
 			c.token.fetch.side_effect = razorpay.errors.BadRequestError("The id provided does not exist")

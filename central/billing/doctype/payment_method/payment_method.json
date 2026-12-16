@@ -36,6 +36,7 @@
   "expiry_year",
   "column_break_mandate",
   "mandate_max_amount",
+  "has_chosen_limit",
   "mandate_currency",
   "validated_at",
   "section_break_failure",
@@ -244,7 +245,15 @@
    "fieldname": "mandate_max_amount",
    "fieldtype": "Currency",
    "label": "Mandate Max Amount",
-   "description": "Mandate ceiling = team's trust-tier cap at authorisation time."
+   "description": "The most one debit can take: the limit the customer chose, up to the team's trust-tier cap with GST at authorisation time. When the bank set a lower limit, this is the limit the bank confirmed."
+  },
+  {
+   "default": "0",
+   "fieldname": "has_chosen_limit",
+   "fieldtype": "Check",
+   "label": "Has Chosen Limit",
+   "read_only": 1,
+   "description": "The customer chose this limit, or their bank set it, below the maximum. A higher spend tier does not ask them to authorise the mandate again."
   },
   {
    "fieldname": "mandate_currency",
@@ -336,7 +345,7 @@
    "link_fieldname": "payment_method"
   }
  ],
- "modified": "2026-12-16 18:30:00.000000",
+ "modified": "2026-12-16 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Payment Method",
