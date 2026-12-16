@@ -122,7 +122,7 @@ class TestPush(AccountingPushTestCase):
 		self.assertNotIn("Sales Invoice", [doctype for doctype, _name, _payload in self.remote.posted])
 		self.assertTrue(frappe.db.get_value("Billing Profile", TEAM, "contact_id"))
 
-	def test_a_team_send_sends_every_pending_record_in_order(self):
+	def test_a_team_send_sends_every_pending_record_in_order_within_its_step_cap(self):
 		self._without_customer()
 		entries = [self._top_up("pi_push_1"), self._top_up("pi_push_2")]
 		invoices = [self._invoice(month=8), self._invoice(month=9)]
@@ -130,12 +130,21 @@ class TestPush(AccountingPushTestCase):
 		self.assertFalse(pending["customer"]["is_sent"])
 		self.assertEqual([row.name for row in pending["top_ups"]], entries)
 		self.assertEqual([row.name for row in pending["invoices"]], invoices)
+		self.enterContext(patch.object(push, "PENDING_STEPS", 5))
 
-		outcome = push.push("Billing Profile", TEAM, push.PENDING)
+		def posted():
+			return [doctype for doctype, _name, _payload in self.remote.posted]
 
-		self.assertIsNone(outcome["failed"])
+		first = push.push("Billing Profile", TEAM, push.PENDING)
+
+		self.assertEqual(len(first["sent"]), 5)  # four customer steps and the first advance
+		self.assertEqual(posted(), ["Customer", "Address", "Contact", "Payment Entry"])
+
+		second = push.push("Billing Profile", TEAM, push.PENDING)
+
+		self.assertIsNone(second["failed"])
 		self.assertEqual(
-			[doctype for doctype, _name, _payload in self.remote.posted],
+			posted(),
 			[
 				"Customer",
 				"Address",
