@@ -22,6 +22,7 @@ def get_eligible_plans(
 	team: str | None = None,
 	exclude_subscription: str | None = None,
 	for_resize: int | str | None = None,
+	include_console_only_plans: bool = True,
 ) -> dict:
 	"""Return the server catalog available to the authorized Team."""
 	from central.billing.catalog.server_plans import get_server_plans
@@ -38,6 +39,7 @@ def get_eligible_plans(
 		cluster=cluster,
 		exclude_subscription=exclude_subscription,
 		for_resize=for_resize,
+		include_console_only_plans=include_console_only_plans,
 	)
 
 

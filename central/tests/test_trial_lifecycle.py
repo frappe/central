@@ -655,6 +655,24 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(frappe.db.get_value("Virtual Machine", self.server.name, "plan"), large)
 		self.assertFalse(trial.is_billing_deferred(self.server.name))
 
+	def test_a_trial_never_converts_onto_a_console_only_plan(self):
+		from central.billing.tests.utils import make_plan
+
+		self.price_trial(15)
+		frappe.db.set_value("Plan", "trial-lifecycle-plan", "available_on_trial", 1)
+		console_only, paid = (
+			make_plan(name, rates=[{"cluster": "", "currency": "USD", "rate": rate}])
+			for name, rate in (("trial-lifecycle-console-only", 15), ("trial-lifecycle-paid", 25))
+		)
+		frappe.db.set_value("Plan", console_only, "console_only", 1)
+		caps = frappe._dict(
+			max_spend=1000, allowed_plans=[console_only, paid], allowed_clusters=None, tier="Entry"
+		)
+		self.enterContext(patch("central.billing.catalog.server_plans.get_team_caps", return_value=caps))
+		self.server.db_set("disk_gigabytes", 0)
+
+		self.assertEqual(trial.Trial(self.site()).get_conversion_plan(), paid)
+
 	def test_a_chosen_plan_that_is_no_longer_offered_holds_the_trial(self):
 		self.price_trial(15)
 		frappe.db.set_value("Plan", "trial-lifecycle-plan", "available_on_trial", 1)

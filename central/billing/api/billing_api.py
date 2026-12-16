@@ -539,7 +539,7 @@ def get_available_plans() -> dict:
 	if not cluster:
 		return {"plans": {}}
 	# The team and the server are fixed from the verified credential.
-	return get_server_plans(team, cluster=cluster, server=server)
+	return get_server_plans(team, cluster=cluster, server=server, include_console_only_plans=False)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -930,7 +930,12 @@ def _paid_plan_options(team: str, server: str) -> dict:
 		}
 
 	with _as_operator():
-		menu = get_eligible_plans(cluster=row.region, team=team, exclude_subscription=subscription or None)
+		menu = get_eligible_plans(
+			cluster=row.region,
+			team=team,
+			exclude_subscription=subscription or None,
+			include_console_only_plans=False,
+		)
 	currency = menu.get("currency") or _team_currency(team)
 	provider, region = _provider_region(row.region)
 

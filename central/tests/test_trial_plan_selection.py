@@ -80,6 +80,16 @@ class TestTrialPlanSelection(IntegrationTestCase):
 			plans = {row["plan"] for rows in catalog["plans"].values() for row in rows}
 			self.assertEqual(plans, {self.small_plan})
 
+	def test_a_console_only_plan_is_left_out_only_of_in_app_menus(self):
+		frappe.db.set_value("Plan", self.small_plan, "console_only", 1)
+
+		def offered(**arguments) -> set[str]:
+			catalog = get_server_plans(self.team.name, cluster="par-2", **arguments)
+			return {row["plan"] for rows in catalog["plans"].values() for row in rows}
+
+		self.assertEqual(offered(), {self.small_plan})
+		self.assertEqual(offered(include_console_only_plans=False), set())
+
 	def test_staging_team_still_selects_marked_plan(self):
 		self.team.db_set("is_staging_trial", 1)
 		self.assertEqual(get_cheapest_trial_plan(self.team.name, "par-2", "pilot"), self.trial_plan)
