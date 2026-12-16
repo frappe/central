@@ -51,6 +51,7 @@ test('the URL restores search, sort and filters', () => {
 		search: 'web',
 		sort: { key: 'name', direction: 'asc' },
 		filters: {
+			status: 'stopped',
 			created: 'raghav@example.com',
 			name: 'Frappe',
 			region: 'Mumbai',
@@ -93,4 +94,27 @@ test('each team keeps its own saved list, and clearing it removes the entry', ()
 
 	saveServerListQuery('team-a', { status: undefined })
 	assert.equal(getSavedServerListQuery('team-a'), null)
+})
+
+test('a damaged saved list is removed and the list opens without filters', () => {
+	for (const damaged of ['{}', '[]', 'null', '{"status":1}', 'not json']) {
+		storage.set('server-list-query:team-a', damaged)
+
+		assert.equal(getSavedServerListQuery('team-a'), null)
+		assert.equal(storage.has('server-list-query:team-a'), false)
+	}
+})
+
+test('no status hides terminated servers, and a picked status shows only its own', () => {
+	const { isInStatusFilter } = load('../src/lib/serverMap.ts', {
+		'@/lib/status': { displayStatus: () => '', isSleeping: () => false },
+		'@/lib/translate': { __: (text) => text },
+		'@/lib/units': {},
+	})
+	const row = (key) => ({ visual: { key } })
+
+	assert.equal(isInStatusFilter(row('active'), ''), true)
+	assert.equal(isInStatusFilter(row('terminated'), ''), false)
+	assert.equal(isInStatusFilter(row('terminated'), 'terminated'), true)
+	assert.equal(isInStatusFilter(row('active'), 'terminated'), false)
 })
