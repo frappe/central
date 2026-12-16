@@ -241,13 +241,18 @@ def confirm_payment_method_order(
 	razorpay_payment_id: str | None = None,
 	razorpay_order_id: str | None = None,
 	razorpay_signature: str | None = None,
+	is_checkout_closed: bool = False,
 ) -> dict:
 	"""Confirm the Razorpay Checkout callback — verifies the signature, reads the token
-	from the payment Razorpay holds for this method's order, and activates the mandate."""
+	from the payment Razorpay holds for this method's order, and activates the mandate.
+	With `is_checkout_closed`, the customer closed the Checkout instead: a UPI setup is
+	settled from what Razorpay holds, and no callback is read."""
 	team = frappe.db.get_value("Payment Method", payment_method, "team")
 	_require_manage(team)
 	from central.billing.payments import mandates
 
+	if frappe.utils.sbool(is_checkout_closed):
+		return mandates.settle_closed_checkout(payment_method).get_confirmation()
 	method = mandates.confirm_mandate(
 		payment_method,
 		{

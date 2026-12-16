@@ -497,33 +497,38 @@ def note_setup_payment_failure(gateway: str, order_id: str | None, decline: dict
 		"Payment Method", {"gateway": gateway, "setup_reference": order_id, "status": "Pending Validation"}
 	)
 	if name:
-		_record_setup_failure(name, decline)
+		record_setup_failure(name, decline)
 	return name
 
 
 def _note_setup_failure(payment_method: str, setup_intent: dict) -> str:
 	error = setup_intent.get("last_setup_error") or {}
-	_record_setup_failure(
+	record_setup_failure(
 		payment_method,
 		{
 			"failure_code": error.get("code") or "setup_failed",
 			"decline_code": error.get("decline_code"),
 			"failure_reason": error.get("message"),
+			"raw": error,
 		},
 	)
 	return "noted"
 
 
-def _record_setup_failure(payment_method: str, decline: dict) -> None:
-	"""Keep a failed try on a setup the customer can still retry, so it stays Pending."""
+def record_setup_failure(payment_method: str, decline: dict) -> None:
+	"""Keep a failed try on a setup the customer can still retry, so it stays Pending. A try
+	already recorded, by its webhook or by a read of the setup, is not counted again."""
 	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
+	if method.has_recorded_failure(decline):
+		return
+
 	method.record_failure(decline)
 	record_event(
 		method,
 		setup_lockout.SETUP_FAILED_EVENT,
 		reason=method.failure_code,
 		outcome=billing_event.FAILED,
-		payload={"decline_code": method.decline_code},
+		payload={"decline_code": method.decline_code, "gateway_response": decline.get("raw")},
 	)
 	# The webhook runs as the system, and only billing code writes a method's failure.
 	method.save(ignore_permissions=True)

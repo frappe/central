@@ -51,7 +51,7 @@ class TestSetupLockoutCancel(BillingTestCase):
 		"""Bank refusals on a setup that holds no gateway object of its own."""
 		method = self.make_method(team, user, setup_reference=None)
 		for _ in range(times):
-			payments._record_setup_failure(method, DECLINED)
+			payments.record_setup_failure(method, DECLINED)
 
 	def make_method(self, team=TEAM, user=None, setup_reference="seti_open", gateway="Stripe") -> str:
 		method = frappe.get_doc(

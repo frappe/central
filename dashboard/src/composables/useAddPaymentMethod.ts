@@ -15,7 +15,11 @@ import { computed, ref } from 'vue'
 import { API, method } from '@/api/methods'
 import { useSession } from '@/composables/useSession'
 import { getErrorMessage, successToast } from '@/lib/feedback'
-import { openRazorpayCheckout, type RazorpayOrder } from '@/lib/gateway'
+import {
+	CheckoutClosedError,
+	openRazorpayCheckout,
+	type RazorpayOrder,
+} from '@/lib/gateway'
 import { __ } from '@/lib/translate'
 
 interface MethodResult {
@@ -37,6 +41,12 @@ export function useAddPaymentMethod({
 		immediate: false,
 	})
 	const confirm = useCall<MethodResult, Record<string, unknown>>({
+		url: method(API.confirmPaymentMethodOrder),
+		method: 'POST',
+		immediate: false,
+	})
+	// Tells the server the customer closed a UPI checkout, so its setup ends now.
+	const settle = useCall<MethodResult, Record<string, unknown>>({
 		url: method(API.confirmPaymentMethodOrder),
 		method: 'POST',
 		immediate: false,
@@ -75,6 +85,12 @@ export function useAddPaymentMethod({
 			const handles = await openRazorpayCheckout(order, {
 				name: 'Frappe Cloud',
 				description: methodType === 'Card' ? 'Save card' : 'Set up UPI Autopay',
+			}).catch((closed: unknown) => {
+				const isClosedUpi =
+					closed instanceof CheckoutClosedError && methodType === 'UPI Autopay'
+				if (isClosedUpi && order.payment_method)
+					settleClosedCheckout(order.payment_method)
+				throw closed
 			})
 			await confirm.submit({ payment_method: order.payment_method, ...handles })
 			if (confirm.error) throw confirm.error
@@ -98,6 +114,15 @@ export function useAddPaymentMethod({
 			if ((e as Error)?.message === 'cancelled') return
 			error.value = getErrorMessage(e, `Could not add ${methodType}`)
 		}
+	}
+
+	// Best effort: the hourly job settles the setup if this call is lost, so a
+	// failure here is not shown to the customer.
+	function settleClosedCheckout(paymentMethod: string) {
+		void settle.submit({
+			payment_method: paymentMethod,
+			is_checkout_closed: true,
+		})
 	}
 
 	return {

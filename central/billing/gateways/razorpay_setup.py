@@ -13,6 +13,8 @@ from central.billing.gateways.base import (
 
 # Razorpay raises these for transient/server failures; a refused request is BadRequestError.
 TRANSIENT = (razorpay.errors.GatewayError, razorpay.errors.ServerError, requests.exceptions.RequestException)
+# The fields of a failed payment an operator needs to ask Razorpay or the bank about it.
+FAILURE_DETAIL_KEYS = ("id", "error_code", "error_description", "error_reason", "error_source", "error_step")
 # Razorpay charges a recurring token only when it is `confirmed`. A status not named here,
 # such as `initiated`, still waits for the bank.
 TOKEN_STATUSES = {
@@ -28,7 +30,8 @@ class RazorpaySetup:
 
 	def read_finished_setup(self, setup_reference: str) -> dict:
 		"""The payment that authorised a token on the setup order, or `{}`. Read only.
-		An order Razorpay does not have saved nothing."""
+		An order Razorpay does not have saved nothing. An order with no such payment gives
+		the latest failed try as `failure`, when it has one."""
 		try:
 			payments = order_payments(self._client(), setup_reference)
 		except TRANSIENT as e:
@@ -39,7 +42,7 @@ class RazorpaySetup:
 			raise GatewayError(str(e)) from e
 		payment = next((p for p in payments if is_token_authorisation(p)), None)
 		if not payment:
-			return {}
+			return _latest_failure(payments)
 		return {
 			"payment_method": payment["token_id"],
 			"customer": payment.get("customer_id"),
@@ -77,6 +80,27 @@ def token_status(token: dict) -> MandateState:
 	"""The MandateState of a Razorpay token entity."""
 	status = ((token.get("recurring_details") or {}).get("status") or "").lower()
 	return TOKEN_STATUSES.get(status, MandateState.WAITING)
+
+
+def failure_from_payment(payment: dict) -> dict | None:
+	"""The decline on a Razorpay payment entity, shaped like `decline.Failure`. None when it
+	has none. Razorpay's `error_reason` is the granular bucket, the decline code analogue."""
+	if not payment.get("error_code") and not payment.get("error_reason"):
+		return None
+	return {
+		"failure_code": payment.get("error_code"),
+		"decline_code": payment.get("error_reason"),
+		"failure_reason": payment.get("error_description"),
+		"raw": {key: payment.get(key) for key in FAILURE_DETAIL_KEYS},
+	}
+
+
+def _latest_failure(payments: list[dict]) -> dict:
+	failed = [payment for payment in payments if payment.get("status") == "failed"]
+	if not failed:
+		return {}
+	failure = failure_from_payment(max(failed, key=lambda payment: payment.get("created_at") or 0))
+	return {"failure": failure} if failure else {}
 
 
 def is_token_authorisation(payment: dict) -> bool:
