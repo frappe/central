@@ -206,13 +206,14 @@ def setup_mandate(team: str, gateway: str, customer_id: str | None = None, is_de
 	Refuses a team above the UPI recurring limit (cap or last invoice >= Rs. 1,00,000).
 	Returns the Razorpay Checkout handles and the pending Payment Method. No money moves.
 	"""
-	setup_lockout.check(team, frappe.session.user)
 	elig = upi_eligibility(team)
 	if not elig["eligible"]:
 		frappe.throw(elig["reason"], frappe.ValidationError)
 
 	cap = payments.mandate_ceiling(team, gateway, "INR")
 	_settle_replaced_setups(team, gateway)
+	# Settling a replaced setup can record the failure that starts the wait.
+	setup_lockout.check(team, frappe.session.user)
 	adapter = _adapter(gateway)
 	customer_id = _ensure_customer(team, gateway, adapter, customer_id)
 	# UPI Autopay carries no customer contact — no phone needed here.

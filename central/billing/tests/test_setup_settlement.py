@@ -6,7 +6,7 @@ import frappe
 
 from central.billing.api.dashboard import methods
 from central.billing.doctype.payment_method.payment_method import WAITING_FOR_BANK
-from central.billing.payments import mandates, payments, setup_expiry
+from central.billing.payments import mandates, payments, setup_expiry, setup_lockout
 from central.billing.tests.test_mandates import TEAM as MANDATE_TEAM
 from central.billing.tests.test_mandates import MandateTestBase, stub_adapter
 from central.billing.tests.test_setup_expiry import NOW, RazorpaySetupBase, setup_payment
@@ -18,6 +18,7 @@ CANCELLED = {
 	"failure_reason": "Payment was unsuccessful as you could not complete it in time.",
 	"raw": {"id": "pay_cancelled", "error_source": "customer", "error_step": "payment_authentication"},
 }
+REFUSED = {"failure_code": "card_declined", "decline_code": "do_not_honor"}
 
 
 class TestClosedCheckout(RazorpaySetupBase):
@@ -195,6 +196,19 @@ class TestNewSetupSettlesTheOldOne(MandateTestBase):
 		self.assertTrue(
 			frappe.db.exists("Billing Event", {"subject": old, "reason": "replaced by a new setup"})
 		)
+
+	def test_a_failure_found_while_settling_the_old_setup_can_refuse_the_new_one(self):
+		with stub_adapter() as adapter:
+			old = mandates.setup_mandate(MANDATE_TEAM, "Razorpay", customer_id="cust_x")["payment_method"]
+			for attempt in range(4):
+				payments.record_setup_failure(old, {**REFUSED, "raw": {"id": f"pay_refused_{attempt}"}})
+			adapter.read_finished_setup.return_value = {"failure": {**REFUSED, "raw": {"id": "pay_last"}}}
+			adapter.setup_payment_method.reset_mock()
+
+			with self.assertRaises(setup_lockout.TooManyFailedSetups):
+				mandates.setup_mandate(MANDATE_TEAM, "Razorpay", customer_id="cust_x")
+
+		adapter.setup_payment_method.assert_not_called()
 
 
 class TestClosedCheckoutRoute(RazorpaySetupBase):
