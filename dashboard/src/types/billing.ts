@@ -407,7 +407,10 @@ export interface PaymentMethodOptions {
 	methods: PaymentMethodType[]
 	allow_upi: boolean
 	upi_block_reason: string | null
+	/** The most a new UPI Autopay mandate can be registered for. The customer may choose less. */
 	upi_limit: number | null
+	/** The team's last invoice total, to warn when a chosen UPI limit is below it. */
+	upi_last_invoice: number | null
 	/** Stripe only — publishable key for Elements; never the secret key. */
 	publishable_key?: string | null
 }
