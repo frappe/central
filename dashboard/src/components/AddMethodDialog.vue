@@ -3,6 +3,7 @@ import {
 	Alert,
 	Button,
 	Dialog,
+	ErrorMessage,
 	LoadingText,
 	TextInput,
 	useCall,
@@ -18,7 +19,7 @@ import { useSession } from '@/composables/useSession'
 import { whenTeamReady } from '@/composables/useTeamScope'
 import { cardCheckText } from '@/lib/collectionText'
 import { getErrorMessage } from '@/lib/feedback'
-import { money } from '@/lib/format'
+import { currencySymbol, money } from '@/lib/format'
 import { __ } from '@/lib/translate'
 import type { PaymentInstrument, PaymentMethodOptions } from '@/types/billing'
 
@@ -64,13 +65,20 @@ async function launchGateway(
 	methodType: string,
 	contact?: string,
 	instrument?: string,
+	maxAmount?: number,
 ): Promise<void> {
 	clearGatewayError()
 	const keepInstrument = selected.value?.instrument ?? null
 	const keepPhone = phone.value
 	open.value = false
 	await nextTick()
-	const res = await run(methodType, contact, instrument, props.afterDecline)
+	const res = await run(
+		methodType,
+		contact,
+		instrument,
+		props.afterDecline,
+		maxAmount,
+	)
 	if (!res) {
 		open.value = true
 		await nextTick()
@@ -121,11 +129,13 @@ function select(tile: PaymentInstrument): void {
 	if (blockedReason(tile)) return
 	clearGatewayError()
 	selected.value = tile
+	if (isUpiSelected.value) upiLimit.value = maxUpiLimit.value
 }
 
 watch(
 	() => options.data,
 	(d) => {
+		upiLimit.value = d?.upi_limit ?? undefined
 		if (!selected.value) return
 		const fresh = d?.instruments?.find(
 			(t) => t.instrument === selected.value?.instrument,
@@ -145,6 +155,7 @@ function onContinue(): void {
 		tile.instrument === 'UPI Autopay' ? 'UPI Autopay' : 'Card',
 		phone.value.trim() || undefined,
 		tile.instrument,
+		chosenUpiLimit(),
 	)
 }
 
@@ -153,8 +164,54 @@ const canContinue = computed(
 		!!selected.value &&
 		!blockedReason(selected.value) &&
 		!loading.value &&
-		!(askPhone.value && !phone.value.trim()),
+		!(askPhone.value && !phone.value.trim()) &&
+		!upiLimitError.value,
 )
+
+// The UPI Autopay limit the customer chose. It starts at the most a mandate can have,
+// and some banks and UPI apps allow less for Autopay.
+const upiLimit = ref<number | string>()
+const maxUpiLimit = computed(() => options.data?.upi_limit ?? 0)
+const isUpiSelected = computed(
+	() => selected.value?.instrument === 'UPI Autopay',
+)
+
+function rupees(amount: number): string {
+	return money(amount, options.data?.currency, { trimTrailingZeros: true })
+}
+
+function isValidUpiLimit(value: number): boolean {
+	if (value === maxUpiLimit.value) return true
+	return Number.isInteger(value) && value >= 1 && value < maxUpiLimit.value
+}
+
+const upiLimitError = computed(() => {
+	if (!isUpiSelected.value || !maxUpiLimit.value) return ''
+	const isEmpty = upiLimit.value === undefined || upiLimit.value === ''
+	if (!isEmpty && isValidUpiLimit(Number(upiLimit.value))) return ''
+	return __('Enter an amount from {0} to {1}.', [
+		rupees(1),
+		rupees(maxUpiLimit.value),
+	])
+})
+
+const upiLimitWarning = computed(() => {
+	const lastInvoice = options.data?.upi_last_invoice ?? 0
+	const value = Number(upiLimit.value)
+	if (!isUpiSelected.value || upiLimitError.value || value >= lastInvoice)
+		return ''
+	return __(
+		'Your last invoice was {0}. An invoice above {1} is paid from credits or another payment method.',
+		[rupees(lastInvoice), rupees(value)],
+	)
+})
+
+// Only a lower limit is sent. Without one, the server registers the most the mandate can have.
+function chosenUpiLimit(): number | undefined {
+	if (!isUpiSelected.value) return undefined
+	const value = Number(upiLimit.value)
+	return value < maxUpiLimit.value ? value : undefined
+}
 
 // A Razorpay card mandate needs a customer contact. Phone is optional on the
 // billing profile, so collect it inline when it's missing. This asks the *tile*
@@ -338,6 +395,38 @@ const addPaymentMethodErrorTitle = __("Couldn't add the payment method")
 						:placeholder="__('Mobile number')"
 						:description="__('A phone number is required to set up automatic card payments. It will be saved to your billing profile.')"
 					/>
+				</div>
+
+				<div
+					v-if="isUpiSelected && maxUpiLimit"
+					class="rounded-6 border border-outline-gray-2 px-4 py-3"
+				>
+					<TextInput
+						v-model="upiLimit"
+						type="number"
+						step="1"
+						min="1"
+						:max="maxUpiLimit"
+						:label="__('Mandate limit')"
+						:description="__('The most we debit at one time, up to {0}. Set a lower limit if your bank or UPI app allows less for Autopay.', [rupees(maxUpiLimit)])"
+					>
+						<template #prefix>
+							<span class="text-sm text-ink-gray-5"
+								>{{ currencySymbol(options.data.currency) }}</span
+							>
+						</template>
+					</TextInput>
+					<ErrorMessage
+						v-if="upiLimitError"
+						class="mt-1.5"
+						:message="upiLimitError"
+					/>
+					<p
+						v-else-if="upiLimitWarning"
+						class="mt-1.5 text-p-sm text-ink-amber-6"
+					>
+						{{ upiLimitWarning }}
+					</p>
 				</div>
 
 				<div v-if="options.data.note" class="flex items-center gap-2">
