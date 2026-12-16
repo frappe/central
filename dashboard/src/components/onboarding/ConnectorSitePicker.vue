@@ -94,6 +94,10 @@ const connectLabel = computed(() =>
 		? __('Connect {0}', [siteTitle(chosen.value)])
 		: __('Pick a site'),
 )
+// A team with no site, in a list of several teams, can still start a new site.
+const hasNoSites = computed(
+	() => !loading.value && !error.value && !sites.value.length,
+)
 const emptyText = computed(() =>
 	query.value
 		? __('No site matches "{0}".', [query.value])
@@ -300,6 +304,15 @@ function fail(message: string) {
 				{{ __('Signed in as {0}', [currentUser ?? '']) }}
 			</p>
 			<Button
+				v-if="hasNoSites"
+				variant="solid"
+				size="md"
+				class="w-full"
+				:label="__('Create a site')"
+				@click="emit('empty')"
+			/>
+			<Button
+				v-else
 				variant="solid"
 				size="md"
 				class="w-full"
