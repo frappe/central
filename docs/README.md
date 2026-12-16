@@ -21,6 +21,8 @@ A push to `main` that changes `docs/content` starts a sync on `docs.frappe.io`. 
 
 The URL of a page comes from its path. `content/servers/create.md` is at `https://docs.frappe.io/cloud/new/servers/create`. If you rename or move a file, its old URL stops working.
 
+The old site, `frappe.github.io/central`, redirects each page to its URL here. `redirect/404.html` maps the paths, and `.github/workflows/docs-redirect.yml` deploys it to GitHub Pages.
+
 The sync does not set the space settings. A Wiki Manager sets them once, when the space is created:
 
 | Setting | Value |

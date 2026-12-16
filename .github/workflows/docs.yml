@@ -5,32 +5,11 @@ on:
   pull_request:
     paths: ['docs/content/**', 'docs/scripts/check.py', '.github/workflows/docs.yml']
   push:
-<<<<<<< HEAD
-    branches: [develop]
-<<<<<<< HEAD
-    paths: ['docs/**', 'central/public/openapi.json', '.github/workflows/docs.yml']
-  workflow_dispatch:
-  # The app guides live in frappe/one-click-templates, so a daily build picks up their changes.
-  schedule:
-    - cron: '30 2 * * *'
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
-=======
-=======
     branches: [develop, main]
->>>>>>> d098a55 (docs: publish the user guide from main)
     paths: ['docs/content/**', 'docs/scripts/check.py', '.github/workflows/docs.yml']
 
 permissions:
   contents: read
->>>>>>> a67663a (docs: move the user guide to Frappe Wiki)
 
 jobs:
   check:
@@ -40,39 +19,5 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-<<<<<<< HEAD
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: '22'
-          cache: yarn
-          cache-dependency-path: docs/yarn.lock
-
-      # The capture tools are not needed to build the site.
-      - run: yarn install --frozen-lockfile
-        env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-      - run: yarn build
-        env:
-          DOCS_BASE: /central/
-
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
-        with:
-          path: docs/.vitepress/dist
-
-  deploy:
-    name: 'Deploy'
-    needs: build
-    runs-on: ubuntu-latest
-
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
-=======
       - run: pip install pyyaml
       - run: python docs/scripts/check.py
->>>>>>> a67663a (docs: move the user guide to Frappe Wiki)

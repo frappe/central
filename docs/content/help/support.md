@@ -73,7 +73,7 @@ Support can access a server only when you allow it. You can allow it in two ways
 
 ## End support access
 
-When you allow support access, support can open the server for 7 days: every site on it, Pilot, and a root terminal. If you picked a site, support can also sign in to that site as Administrator. The ticket in **Your tickets** shows **Support can access this server until <date>**. The **Access** tab of the server shows the server and the same date.
+When you allow support access, support can open the server for 7 days: every site on it, Pilot, and a root terminal. If you picked a site, support can also sign in to that site as Administrator. The ticket in **Your tickets** shows **Support can access this server until &lt;date&gt;**. The **Access** tab of the server shows the server and the same date.
 
 To end the access before that date, open the **Access** tab of the server, click **Revoke**, then click **Revoke** again to confirm. You see **Revoke** when you can allow support access to the server, or when you allowed this access yourself.
 
