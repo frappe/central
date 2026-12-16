@@ -96,17 +96,21 @@ function show_accounting_status(frm) {
 		fields: [{ fieldname: "status", fieldtype: "HTML" }],
 		primary_action_label: __("Send All Pending"),
 		primary_action: () =>
-			frappe.confirm(
+			send_from_status(
+				dialog,
+				frm,
+				"Billing Profile",
+				frm.docname,
+				"pending",
 				__(
 					"Send every pending record of {0} to the accounting system now, up to 20 steps at a time? Central does not delete what it makes there.",
 					[frm.docname]
-				),
-				() => send_from_status(dialog, frm, "Billing Profile", frm.docname, "pending")
+				)
 			),
 	});
 	dialog.$wrapper.on("click", "[data-send-doctype]", (event) => {
 		const { sendDoctype, sendName } = event.currentTarget.dataset;
-		send_from_status(dialog, frm, sendDoctype, sendName, "record");
+		send_from_status(dialog, frm, sendDoctype, sendName, "record", send_confirmation(sendDoctype, sendName));
 	});
 	dialog.show();
 	load_accounting_status(dialog, frm);
@@ -125,18 +129,11 @@ function load_accounting_status(dialog, frm, outcome) {
 		});
 }
 
-function send_from_status(dialog, frm, doctype, name, scope) {
-	frappe
-		.call({
-			method: `${central.billing.ACCOUNTING_API}.send_to_accounting`,
-			args: { doctype, name, scope },
-			freeze: true,
-			freeze_message: __("Sending to the accounting system"),
-		})
-		.then(({ message }) => {
-			load_accounting_status(dialog, frm, message);
-			frm.reload_doc();
-		});
+function send_from_status(dialog, frm, doctype, name, scope, confirmation) {
+	confirm_and_send(doctype, name, scope, confirmation, (outcome) => {
+		load_accounting_status(dialog, frm, outcome);
+		frm.reload_doc();
+	});
 }
 
 function send_outcome_html(outcome) {
@@ -196,30 +193,37 @@ function accounting_status_html({ customer, top_ups, invoices, refunds }) {
 }
 
 function confirm_accounting_sync(frm) {
-	frappe.confirm(
-		frm.doctype === "Billing Profile"
-			? __(
-					"Send the customer, address and contact of {0} to the accounting system now? Central does not delete what it makes there.",
-					[frm.docname]
-			  )
-			: __(
-					"Send {0} to the accounting system now? The team's customer and its advances are sent first when they are missing. Central does not delete what it makes there.",
-					[frm.docname]
-			  ),
-		() =>
-			frappe
-				.call({
-					method: `${central.billing.ACCOUNTING_API}.send_to_accounting`,
-					args: { doctype: frm.doctype, name: frm.docname },
-					freeze: true,
-					freeze_message: __("Sending to the accounting system"),
-				})
-				.then(({ message }) => {
-					frappe.msgprint({
-						title: __("Sent"),
-						message: `<pre>${frappe.utils.escape_html(JSON.stringify(message, null, 2))}</pre>`,
-					});
-					frm.reload_doc();
-				})
+	confirm_and_send(frm.doctype, frm.docname, "record", send_confirmation(frm.doctype, frm.docname), (outcome) => {
+		frappe.msgprint({
+			title: __("Sent"),
+			message: `<pre>${frappe.utils.escape_html(JSON.stringify(outcome, null, 2))}</pre>`,
+		});
+		frm.reload_doc();
+	});
+}
+
+function send_confirmation(doctype, name) {
+	return doctype === "Billing Profile"
+		? __(
+				"Send the customer, address and contact of {0} to the accounting system now? Central does not delete what it makes there.",
+				[name]
+		  )
+		: __(
+				"Send {0} to the accounting system now? The team's customer and its advances are sent first when they are missing. Central does not delete what it makes there.",
+				[name]
+		  );
+}
+
+// Every send asks first, because Central does not delete what it makes in the accounting system.
+function confirm_and_send(doctype, name, scope, confirmation, on_done) {
+	frappe.confirm(confirmation, () =>
+		frappe
+			.call({
+				method: `${central.billing.ACCOUNTING_API}.send_to_accounting`,
+				args: { doctype, name, scope },
+				freeze: true,
+				freeze_message: __("Sending to the accounting system"),
+			})
+			.then(({ message }) => on_done(message))
 	);
 }
