@@ -20,7 +20,7 @@ from central.billing.catalog.trials import is_trial_plan
 from central.iam import can
 from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES
 from central.infrastructure.doctype.site.site import Site
-from central.notification.engine import queue_event
+from central.notification.engine import dispatch, queue_event
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
 from central.signups.backup import TrialBackup, keep_backup
 from central.signups.doctype.product.product import get_email_product
@@ -38,6 +38,8 @@ SCHEDULED_NOTICES = (("trial_tips", "tips"), ("trial_check_in", "check-in"))
 # How long the console can follow the backup it asked for.
 BACKUP_TASK_SECONDS = 60 * 60
 BACKUP_FAILED = "failed"
+# The daily job sends its emails in jobs of this many, so a busy night does not fill the queue.
+NOTICE_BATCH_SIZE = 50
 FAILED_TASK_STATES = ("failed", "killed")
 DOWNLOADABLE_BACKUP_KINDS = ("database", "public-file", "private-file", "site_config")
 # The site config file also holds the server's database credentials, as Pilot keeps from a trial. A
@@ -88,12 +90,14 @@ class Trial:
 
 	Every state change goes through `move_to`, which refuses a change that `TRANSITIONS` does not allow."""
 
-	def __init__(self, site: Site):
+	def __init__(self, site: Site, notices: list[dict] | None = None):
 		self.site = site
+		# The daily job collects the emails here and sends them in batches. Elsewhere each one is queued.
+		self.notices = notices
 
 	@classmethod
-	def load(cls, site: str, for_update: bool = False) -> "Trial":
-		return cls(frappe.get_doc("Site", site, for_update=for_update))
+	def load(cls, site: str, for_update: bool = False, notices: list[dict] | None = None) -> "Trial":
+		return cls(frappe.get_doc("Site", site, for_update=for_update), notices)
 
 	@classmethod
 	def find_open(cls, server: str) -> "Trial | None":
@@ -761,13 +765,17 @@ class Trial:
 		if self.site.trial_last_notice == notice:
 			return
 
-		queue_event(
-			self.site.team,
-			event_type,
-			context=self.get_notice_context(),
-			reference_doctype="Site",
-			reference_name=self.site.name,
-		)
+		event = {
+			"team": self.site.team,
+			"event_type": event_type,
+			"context": self.get_notice_context(),
+			"reference_doctype": "Site",
+			"reference_name": self.site.name,
+		}
+		if self.notices is None:
+			queue_event(**event)
+		else:
+			self.notices.append(event)
 		self.site.db_set("trial_last_notice", notice)
 
 	def get_notice_context(self) -> dict:
@@ -860,14 +868,38 @@ def run_trials() -> None:
 		or_filters={"trial_error": ["is", "set"], "trial_site_closed": 1},
 		pluck="name",
 	)
+	notices = []
 	for name in dict.fromkeys(open_trials + failed_conversions + get_unmoved_conversions()):
+		site_notices = []
 		try:
-			Trial.load(name, for_update=True).advance(today)
+			Trial.load(name, for_update=True, notices=site_notices).advance(today)
 			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each site's step if a later one fails
+			notices.extend(site_notices)
 		except Exception:
 			frappe.db.rollback()
 			Trial.load(name).record_error(_("The daily trial job failed. It retries tomorrow."))
 			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- leave the reason where the operator looks
+
+		# Queue each full batch now, so a job that stops early loses no email it recorded as sent.
+		if len(notices) >= NOTICE_BATCH_SIZE:
+			frappe.enqueue(send_notices, notices=notices)
+			notices = []
+
+	if notices:
+		frappe.enqueue(send_notices, notices=notices)
+
+
+def send_notices(notices: list[dict]) -> None:
+	"""Background job: send a batch of the daily job's trial emails. A failed email does not stop the rest."""
+	for event in notices:
+		try:
+			dispatch(**event, send_now=True)
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each sent email if a later one fails
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(
+				title="Trial email failed", reference_doctype="Site", reference_name=event["reference_name"]
+			)
 
 
 def convert_team(team: str) -> None:
