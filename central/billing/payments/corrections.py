@@ -50,6 +50,15 @@ _REFUND_FIELDS = [
 	"advance_id",
 	"promotional_record_id",
 ]
+# What of an invoice its refunds' accounting steps read.
+_INVOICE_FIELDS = [
+	"name",
+	"erpnext_invoice",
+	"credit_note_id",
+	"promotional_record_id",
+	"advance_applied",
+	"advance_tax_applied",
+]
 
 
 def cancel_and_refund(invoice: str, reason: str, dispute: dict | None = None) -> dict:
@@ -207,9 +216,7 @@ def next_accounting_step(invoice: str):
 	steps stay with the background job."""
 	from central.billing.ingester.locks import hold_until_transaction_ends
 
-	doc = frappe.get_doc("Invoice", invoice)
-	refunds = [r for r in _refunds(invoice) if not r.late_capture]
-	step = doc.erpnext_invoice and _accounting_step(doc, refunds)
+	step = _owed_accounting_step(frappe.get_doc("Invoice", invoice), _refunds(invoice))
 	if step and not hold_until_transaction_ends(f"cancellation::{invoice}"):
 		frappe.throw(_("A refund step of invoice {0} is running. Try again in a minute.").format(invoice))
 	return step or None
@@ -218,24 +225,21 @@ def next_accounting_step(invoice: str):
 def get_invoices_with_accounting_steps(team: str) -> list[str]:
 	"""The team's invoices that still owe the accounting system a refund step. Reads only."""
 	refunds = frappe.get_all(
-		"Refund",
-		filters={"team": team, "late_capture": 0},
-		fields=["invoice", *_REFUND_FIELDS],
-		order_by="creation asc",
+		"Refund", filters={"team": team}, fields=["invoice", *_REFUND_FIELDS], order_by="creation asc"
 	)
 	if not refunds:
 		return []
 
 	invoices = frappe.get_all(
 		"Invoice",
-		filters={"name": ["in", {refund.invoice for refund in refunds}], "erpnext_invoice": ["is", "set"]},
-		fields=["name", "credit_note_id", "promotional_record_id", "advance_applied", "advance_tax_applied"],
+		filters={"name": ["in", {refund.invoice for refund in refunds}]},
+		fields=_INVOICE_FIELDS,
 		order_by="period_start asc",
 	)
 	return [
 		doc.name
 		for doc in invoices
-		if _accounting_step(doc, [refund for refund in refunds if refund.invoice == doc.name])
+		if _owed_accounting_step(doc, [refund for refund in refunds if refund.invoice == doc.name])
 	]
 
 
@@ -244,9 +248,16 @@ def _next_step(doc, accounting: bool):
 	for refund in refunds:
 		if refund.status == _UNDER_WAY:
 			return lambda r=refund: _settle(doc, r)
-	if not (accounting and doc.erpnext_invoice):
-		return None  # nothing was issued in the accounting system
-	# A late capture was never invoiced, so it gets no credit note and no payment out.
+	return _owed_accounting_step(doc, refunds) if accounting else None
+
+
+def _owed_accounting_step(doc, refunds: list):
+	"""The next accounting system step the invoice owes for its refunds, or None.
+
+	An invoice never sent there owes nothing. A late capture was never invoiced, so it gets
+	no credit note and no payment out."""
+	if not doc.erpnext_invoice:
+		return None
 	return _accounting_step(doc, [r for r in refunds if not r.late_capture])
 
 
