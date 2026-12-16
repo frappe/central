@@ -299,6 +299,7 @@ class TestAI(IntegrationTestCase):
 			return ai.enable(self.team)
 
 	def test_enabling_registers_the_team_and_sends_its_limits(self):
+		complete_billing_profile(self.team)  # AI is subscribed once the team has a billing currency
 		frappe.set_user(self.owner)
 		with (
 			patch.object(GroveClient, "provision_team", return_value={"team": self.team}) as provision_team,
@@ -504,6 +505,7 @@ class TestAI(IntegrationTestCase):
 
 		frappe.set_user("Administrator")
 		servers_only = ensure_user("ai.servers.only@example.test")
+		outsider = ensure_user("grove.outsider@example.test")
 		role = frappe.get_doc(
 			{
 				"doctype": "Team Role",
@@ -518,7 +520,7 @@ class TestAI(IntegrationTestCase):
 		frappe.set_user(servers_only)
 		self.assertEqual(team_activity(team=self.team, category="ai")["events"], [])
 
-		frappe.set_user(ensure_user("grove.outsider@example.test"))
+		frappe.set_user(outsider)
 		with self.assertRaises(frappe.PermissionError):
 			team_activity(team=self.team, category="ai")
 
