@@ -432,7 +432,7 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 			saved = adapter.read_finished_setup("order_1")
 		self.assertEqual(saved, {"payment_method": "token_3", "customer": "cust_3", "payment": payment})
 
-	def test_an_unfinished_setup_order_gives_its_newest_failed_try(self):
+	def test_a_setup_order_without_a_token_gives_its_newest_failed_try(self):
 		adapter = self.make_adapter()
 		older = {"id": "pay_old", "status": "failed", "created_at": 100, "error_reason": "payment_cancelled"}
 		newer = {
