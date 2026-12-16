@@ -17,13 +17,16 @@ export interface ListViewEmptyState {
 export interface ListViewFilterOption {
 	label: string
 	value: string
+	count?: number
 }
 
-export interface ListViewFilter {
+export interface ListViewFilter<TData = unknown> {
 	key: string
 	label: string
 	allLabel?: string
+	allCount?: number
 	options: ListViewFilterOption[]
+	matches?(row: TData, value: string): boolean
 }
 
 export interface ListViewSort {
