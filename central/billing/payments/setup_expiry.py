@@ -189,11 +189,6 @@ def _end_setup(name: str, failure: dict | None, reason: str, actor: str):
 	finished or failed meanwhile."""
 	from central.billing.payments import payments
 
-	# A webhook can finish the setup after the gateway read, so the failure is recorded under the row lock.
-	status = frappe.db.get_value("Payment Method", name, "status", for_update=True)
-	if status != "Pending Validation":
-		return None
-
 	if failure:
 		payments.record_setup_failure(name, failure)
 	return _end_pending_setup(name, reason, actor)
