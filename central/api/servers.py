@@ -22,11 +22,18 @@ from central.api.models.servers import (
 	ResizeServerResponse,
 	ServerMetrics,
 	ServerOverview,
+	ServerOwner,
 	SetServerPublicIpResponse,
 )
 from central.billing.payments.settlement import require_good_standing
 from central.errors import handle_resource_operation
-from central.iam import can, get_server_capabilities, user_has_operator_bypass
+from central.iam import (
+	OPERATOR_BYPASS_ROLE,
+	SUPPORT_OPERATOR_ROLE,
+	can,
+	get_server_capabilities,
+	user_has_operator_bypass,
+)
 from central.infrastructure.doctype.resource_action.resource_action import (
 	get_creators,
 	get_open_creations,
@@ -256,6 +263,21 @@ def server_overview(team: str | None = None, resource_id: str | None = None) -> 
 				"has_wireguard_gateway": bool(row.region_has_wireguard_gateway),
 			},
 		},
+	}
+
+
+@frappe.whitelist(methods=["GET"])
+def get_server_owner(resource_id: str) -> ServerOwner:
+	"""Operator action: the team that owns a server so the console can open it as that team."""
+	frappe.only_for((OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE))
+	team = frappe.db.get_value("Virtual Machine", {"resource_id": resource_id}, "team")
+	if not team:
+		frappe.throw(_("Server '{0}' does not exist.").format(resource_id), frappe.DoesNotExistError)
+
+	return {
+		"team": team,
+		"label": frappe.db.get_value("Team", team, "team_name") or team,
+		"is_read_only": not user_has_operator_bypass(),
 	}
 
 
