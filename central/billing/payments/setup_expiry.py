@@ -11,6 +11,8 @@ from central.billing.platform.jobs import each_isolated
 from central.billing.states import transition
 
 SETUP_EXPIRES_HOURS = 24
+# The job runs hourly, so a due setup ends at most this long after it is due.
+JOB_INTERVAL_HOURS = 1
 # A setup still pending this long is released and expired quietly, whatever the gateway says.
 SETUP_RELEASE_DAYS = 7
 # A setup cancelled by a new one is released this late, so a retry with the same card can
@@ -21,7 +23,7 @@ EXPIRED_REASON = "setup not finished in time"
 # Card and UPI setups only. PayPal setups are not offered in the console.
 SETUP_METHOD_TYPES = ("Card", "UPI Autopay")
 PAYPAL_GATEWAY = "Paypal"
-# A failed UPI setup is released too: its approval can still land later. A failed card keeps today's handling.
+# A failed UPI setup is released too: its approval can still land later. A failed card is not released.
 FAILED_RELEASE_METHOD_TYPE = "UPI Autopay"
 # Each due setup with a reference costs one gateway read, so one run reads at most this many.
 # Oldest first: a row the gateway cannot read reaches the release age and leaves the queue.
@@ -167,7 +169,7 @@ def _activate_mandate(name: str, payment: dict):
 
 def expire_and_release(name: str, reason: str, actor: str = "scheduler"):
 	"""Expire the setup, then queue giving back what it saved at the gateway."""
-	method = _expire_setup(name, reason=reason, actor=actor)
+	method = _end_pending_setup(name, reason, actor, status="Expired")
 	if method:
 		queue_late_release(method)
 	return method
@@ -181,27 +183,25 @@ def _end_setup(name: str, failure: dict | None, reason: str, actor: str):
 
 	if failure:
 		payments.record_setup_failure(name, failure)
+	return _end_pending_setup(name, reason, actor)
+
+
+def _end_pending_setup(name: str, reason: str, actor: str, status: str | None = None):
+	"""Move a Pending Validation setup to `status`, or to the end its failed tries give.
+	None when it finished or failed meanwhile."""
 	method = frappe.get_doc("Payment Method", name, for_update=True)
 	if method.status != "Pending Validation":
 		return None
 
 	# The reason is not a decline code, so this move does not count a second failure in the lockout.
-	transition(method, "Failed" if method.failed_attempts else "Expired", actor=actor, reason=reason)
+	transition(method, status or _ended_status(method), actor=actor, reason=reason)
 	# A scheduler or a closed checkout ends it, and only billing code writes a method's status.
 	method.save(ignore_permissions=True)
 	return method
 
 
-def _expire_setup(name: str, reason: str = EXPIRED_REASON, actor: str = "scheduler"):
-	"""The setup, now Expired. None when it finished or failed meanwhile."""
-	method = frappe.get_doc("Payment Method", name, for_update=True)
-	if method.status != "Pending Validation":
-		return None
-
-	transition(method, "Expired", actor=actor, reason=reason)
-	# The hourly job runs as the system with no session user to check.
-	method.save(ignore_permissions=True)
-	return method
+def _ended_status(method) -> str:
+	return "Failed" if method.failed_attempts else "Expired"
 
 
 def queue_late_release(method) -> None:

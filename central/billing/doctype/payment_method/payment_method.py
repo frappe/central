@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
 
+from datetime import datetime
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -97,14 +99,16 @@ class PaymentMethod(Document):
 		ends_at = self._get_setup_ends_at()
 		return reason + ENDS_AT.format(ends_at.strftime("%Y-%m-%d %H:%M")) if ends_at else reason
 
-	def _get_setup_ends_at(self):
+	def _get_setup_ends_at(self) -> datetime | None:
 		"""When the hourly job settles this setup, or None when no job does."""
 		from central.billing.payments import setup_expiry
 
 		if not setup_expiry.is_expiring_setup(self):
 			return None
 		started = frappe.utils.get_datetime(self.creation or frappe.utils.now_datetime())
-		return frappe.utils.add_to_date(started, hours=setup_expiry.SETUP_EXPIRES_HOURS + 1)
+		return frappe.utils.add_to_date(
+			started, hours=setup_expiry.SETUP_EXPIRES_HOURS + setup_expiry.JOB_INTERVAL_HOURS
+		)
 
 	def get_confirmation(self) -> dict:
 		"""What a confirm route answers. A failed or expired setup says why, in words for the customer."""
