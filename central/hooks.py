@@ -441,6 +441,9 @@ extend_doctype_class = {
 	"Personal Data Deletion Request": ["central.identity.account_deletion.AccountDeletionRequest"],
 }
 
+# Website Users may call only the whitelisted methods that set allow_website_user or allow_guest.
+enforce_website_user_check = True
+
 # Overriding Methods
 # ------------------------------
 #
