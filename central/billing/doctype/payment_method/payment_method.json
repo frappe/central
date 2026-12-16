@@ -45,6 +45,7 @@
   "failure_code",
   "decline_code",
   "failure_reason",
+  "section_break_gateway_response",
   "gateway_response"
  ],
  "fields": [
@@ -303,6 +304,12 @@
    "read_only": 1
   },
   {
+   "collapsible": 1,
+   "fieldname": "section_break_gateway_response",
+   "fieldtype": "Section Break",
+   "label": "Gateway Response"
+  },
+  {
    "description": "The gateway's full answer for the last failure, such as its payment id, error source and error step.",
    "fieldname": "gateway_response",
    "fieldtype": "Code",
@@ -329,7 +336,7 @@
    "link_fieldname": "payment_method"
   }
  ],
- "modified": "2026-12-16 17:21:32.244825",
+ "modified": "2026-12-16 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Payment Method",
