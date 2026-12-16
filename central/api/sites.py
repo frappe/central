@@ -202,26 +202,44 @@ def login_site(name: str, product: str | None = None, return_to: str | None = No
 )
 def connector_sites(team: str | None = None) -> list[dict]:
 	"""The team's live sites the caller may sign in to, for an AI app's connector to pick from."""
-	rows = frappe.get_list(
-		"Site",
-		filters={"team": team, "server.status": ["!=", "Terminated"]},
-		fields=["name", "subdomain", "renamed_at", "server", "claimed_at"],
-		order_by="creation desc",
-	)
 	user = frappe.session.user
-	return [connector_site(row) for row in rows if can(user, team, "server:console", server=row.server)]
+	rows = [
+		row
+		for row in frappe.get_list(
+			"Site",
+			filters={"team": team, "server.status": ["!=", "Terminated"]},
+			fields=[
+				"name",
+				"subdomain",
+				"renamed_at",
+				"server",
+				"claimed_at",
+				"server.title as server_title",
+				"server.region as region",
+			],
+			order_by="creation desc",
+		)
+		if can(user, team, "server:console", server=row.server)
+	]
+	# Region is a shared catalog, not team data, so one lookup covers every row.
+	region_names = dict(
+		frappe.get_all(
+			"Region",
+			filters={"name": ["in", list({row.region for row in rows if row.region})]},
+			fields=["name", "display_name"],
+			as_list=True,
+		)
+	)
+	return [connector_site(row, region_names) for row in rows]
 
 
-def connector_site(row: frappe._dict) -> dict:
+def connector_site(row: frappe._dict, region_names: dict[str, str]) -> dict:
 	"""A site as the picker shows it: its server's title, its address, its region and whether it was claimed."""
-	server = frappe.db.get_value("Virtual Machine", row.server, ["title", "region"], as_dict=True)
-	region = frappe.db.get_value("Region", server.region, "display_name") if server.region else None
-	url = Site.get_primary_url(row.name, row.subdomain, row.renamed_at)
 	return {
 		"name": row.name,
-		"title": server.title,
-		"url": url,
-		"region": region or server.region,
+		"title": row.server_title,
+		"url": Site.get_primary_url(row.name, row.subdomain, row.renamed_at),
+		"region": region_names.get(row.region) or row.region,
 		"claimed": bool(row.claimed_at),
 	}
 
