@@ -112,7 +112,7 @@ def _send(doctype: str, name: str, steps: Iterator[Step]) -> dict:
 		try:
 			result = send()
 		except Exception as error:
-			outcome.update(failed=label, error=str(error))
+			outcome.update(failed=label, error=connection.error_text(error))
 			raise  # each_isolated undoes the step and keeps an Error Log of it
 		if isinstance(result, dict) and result.get("error"):
 			outcome.update(failed=label, error=result["error"])  # recorded, so not undone
