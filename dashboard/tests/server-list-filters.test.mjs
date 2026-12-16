@@ -51,6 +51,7 @@ test('the URL restores search, sort and filters', () => {
 		search: 'web',
 		sort: { key: 'name', direction: 'asc' },
 		filters: {
+			status: 'stopped',
 			created: 'raghav@example.com',
 			name: 'Frappe',
 			region: 'Mumbai',
@@ -93,4 +94,13 @@ test('each team keeps its own saved list, and clearing it removes the entry', ()
 
 	saveServerListQuery('team-a', { status: undefined })
 	assert.equal(getSavedServerListQuery('team-a'), null)
+})
+
+test('a damaged saved list is removed and the list opens without filters', () => {
+	for (const damaged of ['{}', '[]', 'null', '{"status":1}', 'not json']) {
+		storage.set('server-list-query:team-a', damaged)
+
+		assert.equal(getSavedServerListQuery('team-a'), null)
+		assert.equal(storage.has('server-list-query:team-a'), false)
+	}
 })
