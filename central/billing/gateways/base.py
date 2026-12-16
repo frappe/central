@@ -386,7 +386,9 @@ class GatewayAdapter(ABC):
 	def read_finished_setup(self, setup_reference: str) -> dict:
 		"""What a finished setup saved, read without changing anything, or `{}` while it is
 		not finished. Keys: payment_method (None when the gateway makes it only on
-		confirm), customer, and `payment` when the setup took an authorisation payment."""
+		confirm), customer, and `payment` when the setup took an authorisation payment. An
+		unfinished setup can give `unfinished_payment`, a payment the gateway has not finished,
+		or `failure`, its latest failed try."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support read_finished_setup")
 
 	def remove_saved_method(self, method_id: str, customer_reference: str | None = None) -> None:
