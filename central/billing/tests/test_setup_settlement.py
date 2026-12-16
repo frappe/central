@@ -184,40 +184,25 @@ class TestClosedCheckoutRoute(RazorpaySetupBase):
 	def setUp(self):
 		super().setUp()
 		self.adapter.read_finished_setup.return_value = {}
-		self.users: list[str] = []
-		self.member, team = self.make_member()
-		self.setup = self.make_mandate_setup(team=team, started=NOW)
-		self.addCleanup(frappe.set_user, "Administrator")
 
-	def tearDown(self):
-		# A new User leaves its role, share, contact and comment rows, and the sweep deletes only the User.
-		contacts = frappe.get_all("Contact", filters={"user": ["in", self.users]}, pluck="name") or [""]
-		for doctype, filters in (
-			("Comment", {"reference_doctype": "User", "reference_name": ["in", self.users]}),
-			("DocShare", {"share_doctype": "User", "share_name": ["in", self.users]}),
-			("Has Role", {"parenttype": "User", "parent": ["in", self.users]}),
-			("Contact Email", {"parent": ["in", contacts]}),
-			("Contact", {"name": ["in", contacts]}),
-		):
-			frappe.db.delete(doctype, filters)
-		super().tearDown()
-
-	def make_member(self) -> tuple[str, str]:
-		user = make_user()
-		team = make_billing_team(user)
-		self.users += [user, team.owner_user]
-		return user, team.name
-
-	def close_as(self, user: str) -> dict:
+	def close_as(self, user: str, setup: str) -> dict:
 		frappe.set_user(user)
-		return methods.confirm_payment_method_order(self.setup, is_checkout_closed=1)
+		try:
+			return methods.confirm_payment_method_order(setup, is_checkout_closed=1)
+		finally:
+			frappe.set_user("Administrator")
 
 	def test_a_member_of_another_team_cannot_close_the_setup(self):
-		outsider, _team = self.make_member()
+		setup = self.make_mandate_setup(started=NOW)
+		outsider = make_user()
+		make_billing_team(outsider)
 
 		with self.assertRaises(frappe.PermissionError):
-			self.close_as(outsider)
-		self.assertEqual(self.status(self.setup), "Pending Validation")
+			self.close_as(outsider, setup)
+		self.assertEqual(self.status(setup), "Pending Validation")
 
 	def test_the_team_closes_its_own_setup(self):
-		self.assertEqual(self.close_as(self.member)["status"], "Expired")
+		member = make_user()
+		setup = self.make_mandate_setup(team=make_billing_team(member).name, started=NOW)
+
+		self.assertEqual(self.close_as(member, setup)["status"], "Expired")
