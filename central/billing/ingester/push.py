@@ -123,10 +123,11 @@ def _send(doctype: str, name: str, steps: Iterator[Step]) -> dict:
 		return result
 
 	def until_failure():
+		# The next step is not even built after a failure: building a refund step takes its lock.
 		for step in steps:
+			yield step
 			if outcome["failed"]:
 				return
-			yield step
 
 	each_isolated("Accounting push", doctype, until_failure(), take, reference=name)
 	return outcome

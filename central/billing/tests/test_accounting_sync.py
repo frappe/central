@@ -150,9 +150,10 @@ class TestPush(AccountingPushTestCase):
 		self.assertTrue(pending["customer"]["is_sent"])
 		self.assertEqual((pending["top_ups"], pending["invoices"]), ([], []))
 
-	def test_a_refund_without_its_credit_note_is_pending(self):
-		invoice = self._invoice()
-		frappe.db.set_value("Invoice", invoice, {"status": "Cancelled", "erpnext_invoice": "SINV-1"})
+	def _refunded(self, invoice: str, sales_invoice: str) -> None:
+		"""Cancel a sent invoice with a completed wallet refund, so it owes a credit note."""
+		frappe.db.set_value("Invoice", invoice, {"status": "Cancelled", "erpnext_invoice": sales_invoice})
+		self.remote.records[("Sales Invoice", sales_invoice)] = {}
 		frappe.get_doc(
 			{
 				"doctype": "Refund",
@@ -163,7 +164,32 @@ class TestPush(AccountingPushTestCase):
 			}
 		).insert(ignore_permissions=True)
 
+	def test_a_refund_without_its_credit_note_is_pending(self):
+		invoice = self._invoice()
+		self._refunded(invoice, "SINV-1")
+
 		self.assertEqual(push.get_pending(TEAM)["refunds"], [invoice])
+
+	def test_a_failed_refund_step_stops_a_team_send_with_its_error(self):
+		invoices = [self._invoice(month=8), self._invoice(month=9)]
+		for number, invoice in enumerate(invoices, 1):
+			self._refunded(invoice, f"SINV-{number}")
+		self.remote.fail_on.add("Sales Invoice")
+		# The failed step's rollback is to a savepoint, so its lock stays held, as in a real push.
+		held = set()
+
+		def hold(key):
+			is_free = key not in held
+			held.add(key)
+			return is_free
+
+		self.enterContext(patch("central.billing.ingester.locks.hold_until_transaction_ends", hold))
+
+		outcome = push.push("Billing Profile", TEAM, push.PENDING)
+
+		self.assertEqual(outcome["failed"], f"Refund step 1 for {invoices[0]}")
+		self.assertEqual(outcome["error"], "Sales Invoice refused")
+		self.assertEqual(self.remote.posted, [])
 
 	def test_a_preview_sends_and_records_nothing(self):
 		self._without_customer()
