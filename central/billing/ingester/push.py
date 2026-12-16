@@ -58,17 +58,9 @@ def get_pending(team: str) -> dict:
 			"is_sent": bool(profile.contact_id),
 			"is_sync_allowed": customer.is_sync_allowed(profile),
 		},
-		"top_ups": frappe.get_all(
-			"Credit Ledger Entry",
-			filters=_top_up_filters(team),
-			fields=["name", "amount", "currency", "created_at"],
-			order_by="creation asc",
-		),
-		"invoices": frappe.get_all(
-			"Invoice",
-			filters=_unsent_invoice_filters(team),
-			fields=["name", "period_start", "period_end", "currency", "total", "erpnext_sync_error"],
-			order_by="period_start asc",
+		"top_ups": _unsent_top_ups(team, ["name", "amount", "currency", "created_at"]),
+		"invoices": _unsent_invoices(
+			team, ["name", "period_start", "period_end", "currency", "total", "erpnext_sync_error"]
 		),
 		"refunds": get_invoices_with_accounting_steps(team),
 	}
@@ -147,10 +139,11 @@ def _team_pending_steps(team: str) -> Iterator[Step]:
 
 	yield from _missing_customer_steps(team)
 	yield from _top_up_steps(team)
-	for invoice in frappe.get_all(
-		"Invoice", filters=_unsent_invoice_filters(team), pluck="name", order_by="period_start asc"
-	):
-		yield _("Sales Invoice for {0}").format(invoice), lambda invoice=invoice: _sync_invoice(invoice)
+	for invoice in _unsent_invoices(team, ["name"]):
+		yield (
+			_("Sales Invoice for {0}").format(invoice.name),
+			lambda invoice=invoice.name: _sync_invoice(invoice),
+		)
 	for invoice in get_invoices_with_accounting_steps(team):
 		yield from _refund_steps(invoice)
 
@@ -188,10 +181,8 @@ def _invoice_steps(inv) -> Iterator[Step]:
 
 
 def _top_up_steps(team: str) -> Iterator[Step]:
-	for entry in frappe.get_all(
-		"Credit Ledger Entry", filters=_top_up_filters(team), pluck="name", order_by="creation asc"
-	):
-		yield _("Advance for {0}").format(entry), lambda entry=entry: advance.sync_advance(entry)
+	for entry in _unsent_top_ups(team, ["name"]):
+		yield _("Advance for {0}").format(entry.name), lambda entry=entry.name: advance.sync_advance(entry)
 
 
 def _refund_steps(invoice: str) -> Iterator[Step]:
@@ -227,19 +218,29 @@ def _sync_invoice(invoice: str) -> dict:
 	return result
 
 
-def _top_up_filters(team: str) -> list:
-	"""Paid top-ups that have no advance yet."""
-	return [["team", "=", team], ["gateway_payment_id", "is", "set"], ["advance_id", "is", "not set"]]
+def _unsent_top_ups(team: str, fields: list[str]) -> list:
+	"""Paid top-ups that have no advance yet, oldest first."""
+	return frappe.get_all(
+		"Credit Ledger Entry",
+		filters=[["team", "=", team], ["gateway_payment_id", "is", "set"], ["advance_id", "is", "not set"]],
+		fields=fields,
+		order_by="creation asc",
+	)
 
 
-def _unsent_invoice_filters(team: str) -> dict:
-	"""Paid billable invoices that have no Sales Invoice yet, or whose last try failed."""
-	return {
-		"team": team,
-		"invoice_type": "Billable",
-		"status": "Paid",
-		"erpnext_sync_status": ["in", ("Pending", "Failed")],
-	}
+def _unsent_invoices(team: str, fields: list[str]) -> list:
+	"""Paid billable invoices that have no Sales Invoice yet, or whose last try failed, oldest first."""
+	return frappe.get_all(
+		"Invoice",
+		filters={
+			"team": team,
+			"invoice_type": "Billable",
+			"status": "Paid",
+			"erpnext_sync_status": ["in", ("Pending", "Failed")],
+		},
+		fields=fields,
+		order_by="period_start asc",
+	)
 
 
 def _preview_customer(profile) -> dict:
