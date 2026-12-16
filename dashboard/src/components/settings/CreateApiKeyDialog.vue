@@ -19,7 +19,7 @@ const { teams, activeTeam } = useSession()
 // Code to paste, so it stays in English.
 const HEADERS =
 	'Authorization: token <key>\nFrappe-Authorization-Source: API Key'
-const USAGE_URL = 'https://frappe.github.io/central/developers/api'
+const USAGE_URL = 'https://docs.frappe.io/cloud/new/developers/api'
 const PRESETS = [
 	{ label: __('Custom'), value: 'custom' },
 	{ label: __('Read only'), value: 'read' },
