@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Select, TabButtons, Tooltip } from 'frappe-ui'
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { type LocationQueryRaw, useRoute, useRouter } from 'vue-router'
 import {
 	createListViewQuery,
 	ListView,
 	type ListViewColumn,
 	type ListViewFilter,
+	type ListViewQuery,
 } from '@/components/common/list-view'
 import ImageIcon from '@/components/servers/ImageIcon.vue'
 import ServerAddress from '@/components/servers/ServerAddress.vue'
@@ -15,6 +16,10 @@ import { useAuth } from '@/composables/useAuth'
 import type { ConsoleMode, VirtualMachineRow } from '@/composables/useServers'
 import { queryString } from '@/lib/auth'
 import { formatCalendarDate } from '@/lib/datetime'
+import {
+	getServerFilterParameters,
+	getServerFilters,
+} from '@/lib/serverListFilters'
 import { imageLabel, type ResourceRow } from '@/lib/serverMap'
 import { __ } from '@/lib/translate'
 import { formatMemory, gigabytesToMegabytes } from '@/lib/units'
@@ -63,12 +68,32 @@ const STATUS_TABS: Record<StatusTab, (row: ResourceRow) => boolean> = {
 	terminated: (row) => row.visual.key === 'terminated',
 }
 
-const query = ref(
+const localQuery = ref(
 	createListViewQuery({
 		pageSize: 20,
 		sort: { key: 'created', direction: 'desc' },
 	}),
 )
+
+// Remember the last URL change, so two quick changes (like "Clear filters") do not overwrite each other.
+let pendingRouteQuery: LocationQueryRaw | null = null
+
+function replaceRouteQuery(patch: LocationQueryRaw): void {
+	const query = { ...(pendingRouteQuery ?? route.query), ...patch }
+	pendingRouteQuery = query
+	void router.replace({ query }).finally(() => {
+		if (pendingRouteQuery === query) pendingRouteQuery = null
+	})
+}
+
+// Keep the filters in the URL, so they come back after Back, a refresh or a shared link.
+const query = computed<ListViewQuery>({
+	get: () => ({ ...localQuery.value, filters: getServerFilters(route.query) }),
+	set: (next) => {
+		localQuery.value = next
+		replaceRouteQuery(getServerFilterParameters(next.filters))
+	},
+})
 const isStatusTab = (value: string): value is StatusTab => value in STATUS_TABS
 
 // The URL owns the tab so that a refresh, the back button and a shared link keep the view.
@@ -78,9 +103,7 @@ const statusTab = computed<StatusTab>({
 		return isStatusTab(status) ? status : 'all'
 	},
 	set: (status) =>
-		router.replace({
-			query: { ...route.query, status: status === 'all' ? undefined : status },
-		}),
+		replaceRouteQuery({ status: status === 'all' ? undefined : status }),
 })
 
 const tabRows = computed(() => props.rows.filter(STATUS_TABS[statusTab.value]))
