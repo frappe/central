@@ -112,3 +112,18 @@ class IntegrationTestCentralSettings(IntegrationTestCase):
 
 		settings.helpdesk_url = ""
 		self.assertFalse(settings.help_links()["in_app_tickets"])
+
+	def test_helpdesk_caller_must_not_be_a_website_user(self):
+		from central.billing.tests.utils import make_user
+
+		user = make_user()
+		self.addCleanup(frappe.db.set_single_value, "Central Settings", "helpdesk_caller", None)
+		settings = frappe.get_doc("Central Settings")
+		settings.helpdesk_caller = user
+		with self.assertRaises(frappe.ValidationError):
+			settings.save()
+
+		frappe.get_doc("User", user).add_roles("System Manager")
+		settings = frappe.get_doc("Central Settings")
+		settings.helpdesk_caller = user
+		settings.save()
