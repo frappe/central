@@ -63,6 +63,21 @@ class TestClosedCheckout(RazorpaySetupBase):
 		self.assertEqual(method.status, "Failed")
 		self.assertEqual(method.failed_attempts, 1)
 
+	def test_a_failure_whose_webhooks_came_out_of_order_is_recorded_once(self):
+		setup = self.make_mandate_setup(started=NOW)
+		newer = {**CANCELLED, "raw": {**CANCELLED["raw"], "id": "pay_newer"}}
+		payments.record_setup_failure(setup, newer)
+		payments.record_setup_failure(setup, CANCELLED)
+		self.adapter.read_finished_setup.return_value = {"failure": newer}
+
+		method = self.close(setup)
+
+		self.assertEqual(method.failed_attempts, 2)
+		self.assertEqual(
+			frappe.db.count("Billing Event", {"subject": setup, "event_type": "Payment Method Setup Failed"}),
+			2,
+		)
+
 	def test_a_failure_whose_webhook_never_came_is_recorded_from_the_read(self):
 		setup = self.make_mandate_setup(started=NOW)
 		self.adapter.read_finished_setup.return_value = {"failure": CANCELLED}
