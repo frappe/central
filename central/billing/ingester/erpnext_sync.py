@@ -76,7 +76,7 @@ def sync_invoice(invoice: str) -> dict:
 			inv.payment_record_id = payment_records.record_card_payment(inv, customer)
 			frappe.db.set_value("Invoice", invoice, "payment_record_id", inv.payment_record_id)
 	except Exception as e:
-		return _handle_failure(invoice, attempt, _error_text(e))
+		return _handle_failure(invoice, attempt, connection.error_text(e))
 
 	frappe.db.set_value(
 		"Invoice",
@@ -379,18 +379,6 @@ def _advances(inv) -> list[dict]:
 		if needed <= 0:
 			break
 	return rows
-
-
-def _error_text(error: Exception) -> str:
-	response = getattr(error, "response", None)
-	if response is not None:
-		try:
-			body = response.json()
-			messages = body.get("_server_messages") or body.get("exception") or body
-			return str(messages)[:1000]
-		except ValueError:
-			return response.text[:1000]
-	return str(error)[:1000]
 
 
 def sales_invoice_pdf(sales_invoice: str) -> bytes:

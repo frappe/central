@@ -139,6 +139,19 @@ def _request(method: str, endpoint: str, **kwargs) -> frappe._dict | None:
 	return value  # a method may answer with a string or a list
 
 
+def error_text(error: Exception) -> str:
+	"""What the accounting system said about a refused request, or the error itself."""
+	response = getattr(error, "response", None)
+	if response is not None:
+		try:
+			body = response.json()
+			messages = body.get("_server_messages") or body.get("exception") or body
+			return str(messages)[:1000]
+		except ValueError:
+			return response.text[:1000]
+	return str(error)[:1000]
+
+
 def _url(endpoint: str) -> str:
 	base = (frappe.get_cached_doc("Billing Settings").accounting_url or "").rstrip("/")
 	if not base:
