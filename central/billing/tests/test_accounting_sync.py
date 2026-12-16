@@ -225,12 +225,21 @@ class TestPush(AccountingPushTestCase):
 
 class TestRefusal(IntegrationTestCase):
 	def test_a_refusal_shows_only_what_the_accounting_system_said(self):
-		said = {"message": "Could not find Company: Test Co", "indicator": "red", "__frappe_exc_id": "abc"}
+		said = {
+			"message": "Could not find Company: <strong>Test Co</strong>",
+			"indicator": "red",
+			"__frappe_exc_id": "abc",
+		}
 		refused = Mock(
 			response=Mock(json=Mock(return_value={"_server_messages": json.dumps([json.dumps(said)])}))
 		)
 
 		self.assertEqual(connection.error_text(refused), "Could not find Company: Test Co")
+
+	def test_a_refusal_body_that_is_not_an_object_is_shown_as_it_is(self):
+		refused = Mock(response=Mock(json=Mock(return_value=["Not permitted"])))
+
+		self.assertEqual(connection.error_text(refused), "['Not permitted']")
 
 
 class TestNeverSent(AccountingPushTestCase):

@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 import frappe
 import requests
+from frappe.utils import strip_html
 
 TIMEOUT_SECONDS = 30
 
@@ -140,24 +141,27 @@ def _request(method: str, endpoint: str, **kwargs) -> frappe._dict | None:
 
 
 def error_text(error: Exception) -> str:
-	"""What the accounting system said about a refused request, or the error itself."""
+	"""What the accounting system said about a refused request, or the error itself. Never raises."""
 	response = getattr(error, "response", None)
-	if response is not None:
-		try:
-			body = response.json()
-		except ValueError:
-			return response.text[:1000]
-		messages = _server_messages(body.get("_server_messages"))
-		return str(messages or body.get("exception") or body)[:1000]
-	return str(error)[:1000]
+	if response is None:
+		return str(error)[:1000]
+	try:
+		body = response.json()
+	except ValueError:
+		return str(response.text)[:1000]
+	if not isinstance(body, dict):
+		return str(body)[:1000]
+	messages = _server_messages(body.get("_server_messages"))
+	return str(messages or body.get("exception") or body)[:1000]
 
 
 def _server_messages(encoded: str | None) -> str:
-	"""Frappe sends its messages as JSON text of a list of JSON texts. Keep only what they say."""
+	"""Frappe sends its messages as JSON text of a list of JSON texts. Keep only what they say, as plain text."""
 	try:
-		return " ".join(json.loads(message).get("message", "") for message in json.loads(encoded or "[]"))
+		said = " ".join(json.loads(message).get("message", "") for message in json.loads(encoded or "[]"))
 	except (ValueError, TypeError, AttributeError):
-		return encoded or ""
+		return str(encoded or "")
+	return strip_html(said)
 
 
 def _url(endpoint: str) -> str:
