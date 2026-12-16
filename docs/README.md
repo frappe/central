@@ -17,7 +17,7 @@ Do not put operator procedures, internal hostnames, or credentials in these page
 
 ## Publication
 
-A push to `develop` that changes `docs/content` starts a sync on `docs.frappe.io`. The sync adds, changes, and deletes pages so that the space matches the folder. The space is read-only in the wiki. Change a page here, or click **Edit** on the published page to open the file on GitHub.
+A push to `main` that changes `docs/content` starts a sync on `docs.frappe.io`. The sync adds, changes, and deletes pages so that the space matches the folder. The space is read-only in the wiki. Change a page here, or click **Edit** on the published page to open the file on GitHub.
 
 The URL of a page comes from its path. `content/servers/create.md` is at `https://docs.frappe.io/cloud/new/servers/create`. If you rename or move a file, its old URL stops working.
 
@@ -28,7 +28,7 @@ The sync does not set the space settings. A Wiki Manager sets them once, when th
 | Setting | Value |
 | --- | --- |
 | Route | `cloud/new` |
-| Repository, branch, and docs folder | `frappe/central`, `develop`, `docs/content` |
+| Repository, branch, and docs folder | `frappe/central`, `main`, `docs/content` |
 | Roles | `Guest` with `Read`. A space with no roles is closed to visitors who are not signed in. |
 | App Switcher Logo and Favicon | `central/public/logo.svg` |
 

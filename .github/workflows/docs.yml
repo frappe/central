@@ -1,11 +1,11 @@
 name: Documentation
 
-# Frappe Wiki syncs docs/content from develop on each push. This check fails a pull request before a broken page reaches it.
+# Frappe Wiki syncs docs/content from main on each push. This check fails a pull request before a broken page reaches it.
 on:
   pull_request:
     paths: ['docs/content/**', 'docs/scripts/check.py', '.github/workflows/docs.yml']
   push:
-    branches: [develop]
+    branches: [develop, main]
     paths: ['docs/content/**', 'docs/scripts/check.py', '.github/workflows/docs.yml']
 
 permissions:
