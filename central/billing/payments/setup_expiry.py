@@ -11,15 +11,21 @@ from central.billing.platform.jobs import each_isolated
 from central.billing.states import transition
 
 SETUP_EXPIRES_HOURS = 24
+# The job runs hourly, so a due setup ends at most this long after it is due.
+JOB_INTERVAL_HOURS = 1
 # A setup still pending this long is released and expired quietly, whatever the gateway says.
 SETUP_RELEASE_DAYS = 7
 # A setup cancelled by a new one is released this late, so a retry with the same card can
 # finish first and keep the shared token.
 CANCELLED_SETUP_RELEASE_DELAY_MINUTES = 30
 NOTICE = "Payment Method Setup Expired"
+EXPIRED_REASON = "setup not finished in time"
 # Card and UPI setups only. PayPal setups are not offered in the console.
 SETUP_METHOD_TYPES = ("Card", "UPI Autopay")
 PAYPAL_GATEWAY = "Paypal"
+# Only a UPI setup ends Failed after a failed try, and is released then: its approval can still
+# land later. A card setup ends Expired with its notice, and a failed card is not released.
+FAILING_SETUP_METHOD_TYPE = "UPI Autopay"
 # Each due setup with a reference costs one gateway read, so one run reads at most this many.
 # Oldest first: a row the gateway cannot read reaches the release age and leaves the queue.
 SETUPS_PER_RUN = 500
@@ -60,12 +66,22 @@ def expire_unfinished_setups(now=None) -> dict:
 
 def expire_team_setups(team: str, names: list[str], release_before=None) -> dict:
 	"""Settle the team's unfinished setups. One notice covers the ones that expired,
-	except those released for age, which expire quietly."""
-	expired = [method for method in (_settle_setup(name, release_before) for name in names) if method]
-	noticed = _expired_since(expired, release_before)
+	except those released for age, which expire quietly. A setup that failed is not noticed:
+	the customer saw the failure in the checkout."""
+	ended = [method for method in (_settle_setup(name, release_before) for name in names) if method]
+	noticed = [method for method in _expired_since(ended, release_before) if method.status == "Expired"]
 	if noticed:
 		_notify(team, noticed)
-	return {"team": team, "expired": [method.name for method in expired]}
+	return {"team": team, "expired": [method.name for method in ended]}
+
+
+def settle_setup_now(name: str, reason: str, actor: str):
+	"""Settle a setup the customer can no longer finish, without waiting for the hourly job:
+	they closed its checkout, or started another. What the gateway saved decides it. Returns
+	the method if it ended now."""
+	if frappe.db.get_value("Payment Method", name, "status") != "Pending Validation":
+		return None
+	return _settle_setup(name, None, reason=reason, actor=actor)
 
 
 def _expired_since(expired: list, release_before) -> list:
@@ -75,9 +91,10 @@ def _expired_since(expired: list, release_before) -> list:
 	return [method for method in expired if method.creation > release_before]
 
 
-def _settle_setup(name: str, release_before):
-	"""The setup, if it expired now. A Razorpay setup the gateway proves finished is
-	activated. A Stripe card the gateway saved is confirmed, card check included."""
+def _settle_setup(name: str, release_before, reason: str = EXPIRED_REASON, actor: str = "scheduler"):
+	"""The setup, if it ended now. A Razorpay setup the gateway proves finished is
+	activated. A Stripe card the gateway saved is confirmed, card check included. Any other
+	setup ends: a UPI setup Failed after a failed try, else Expired."""
 	from central.billing.payments import mandates
 
 	row = frappe.db.get_value(
@@ -97,21 +114,28 @@ def _settle_setup(name: str, release_before):
 		return _activate_mandate(name, saved["payment"])
 	if saved.get("payment_method"):
 		return _confirm_saved_card(name)
-	return _expire_setup(name)
+	return _end_setup(name, saved.get("failure"), reason, actor)
 
 
 def _read_setup(name: str, row) -> dict | None:
 	"""What the gateway says the setup saved. None when it cannot say now, so the
-	row waits for the next run."""
+	row waits for the next run: the gateway cannot be read, or a payment it has not
+	finished can still approve the setup."""
 	if not row.setup_reference:
 		return {}
 	try:
-		return _adapter(row.gateway).read_finished_setup(row.setup_reference)
+		saved = _adapter(row.gateway).read_finished_setup(row.setup_reference)
 	except GatewayError as error:  # a timeout or an unsupported read is a GatewayError too
 		frappe.logger("billing").warning(
 			f"setup expiry skipped {name}: the gateway could not be read ({error})"
 		)
 		return None
+	if saved.get("unfinished_payment"):
+		frappe.logger("billing").info(
+			f"setup expiry skipped {name}: payment {saved['unfinished_payment']} is not finished"
+		)
+		return None
+	return saved
 
 
 def _confirm_saved_card(name: str) -> None:
@@ -153,22 +177,40 @@ def _activate_mandate(name: str, payment: dict):
 
 def expire_and_release(name: str, reason: str, actor: str = "scheduler"):
 	"""Expire the setup, then queue giving back what it saved at the gateway."""
-	method = _expire_setup(name, reason=reason, actor=actor)
+	method = _end_pending_setup(name, reason, actor, status="Expired")
 	if method:
 		queue_late_release(method)
 	return method
 
 
-def _expire_setup(name: str, reason: str = "setup not finished in time", actor: str = "scheduler"):
-	"""The setup, now Expired. None when it finished or failed meanwhile."""
+def _end_setup(name: str, failure: dict | None, reason: str, actor: str):
+	"""The setup, now Failed when a UPI try failed and Expired otherwise. A failed try the
+	gateway reports and Central has not recorded is recorded first. None when the setup
+	finished or failed meanwhile."""
+	from central.billing.payments import payments
+
+	if failure:
+		payments.record_setup_failure(name, failure)
+	return _end_pending_setup(name, reason, actor)
+
+
+def _end_pending_setup(name: str, reason: str, actor: str, status: str | None = None):
+	"""Move a Pending Validation setup to `status`, or to the end its method and failed tries give.
+	None when it finished or failed meanwhile."""
 	method = frappe.get_doc("Payment Method", name, for_update=True)
 	if method.status != "Pending Validation":
 		return None
 
-	transition(method, "Expired", actor=actor, reason=reason)
-	# The hourly job runs as the system with no session user to check.
+	# The reason is not a decline code, so this move does not count a second failure in the lockout.
+	transition(method, status or _ended_status(method), actor=actor, reason=reason)
+	# A scheduler or a closed checkout ends it, and only billing code writes a method's status.
 	method.save(ignore_permissions=True)
 	return method
+
+
+def _ended_status(method) -> str:
+	is_failed = method.failed_attempts and method.method_type == FAILING_SETUP_METHOD_TYPE
+	return "Failed" if is_failed else "Expired"
 
 
 def queue_late_release(method) -> None:
@@ -197,8 +239,10 @@ def release_late_setup(payment_method: str) -> None:
 	adapter = _adapter(method.gateway)
 	saved = adapter.read_finished_setup(method.setup_reference)
 	payment = saved.get("payment") or {}
-	if payment.get("status") == "authorized":
-		return  # The setup order captures it by itself; the next try refunds the capture.
+	# The setup order captures an authorised payment by itself, and an unfinished one can
+	# still save a token, so the next try gives back what they leave.
+	if payment.get("status") == "authorized" or saved.get("unfinished_payment"):
+		return
 
 	if payment.get("status") == "captured":
 		from central.billing.payments import mandate_refunds
@@ -245,7 +289,10 @@ def _unreleased_setups(condition) -> list[str]:
 	return (
 		frappe.qb.from_(method)
 		.select(method.name)
-		.where(method.status.isin(["Expired", "Cancelled"]))
+		.where(
+			method.status.isin(["Expired", "Cancelled"])
+			| ((method.status == "Failed") & (method.method_type == FAILING_SETUP_METHOD_TYPE))
+		)
 		.where(method.validated_at.isnull())
 		.where(method.setup_reference.notnull() & (method.setup_reference != ""))
 		.where(method.setup_released_at.isnull())
@@ -284,11 +331,18 @@ def _remove_saved_method(method, adapter, method_id: str, customer: str | None) 
 
 
 def is_released_setup(method) -> bool:
-	"""True for a setup that expired or was cancelled before it was ever validated, and
-	that the gateway may have saved something for."""
-	return (
-		method.status in ("Expired", "Cancelled") and not method.validated_at and bool(method.setup_reference)
+	"""True for a setup that ended before it was ever validated, and that the gateway may
+	have saved something for: one that expired or was cancelled, or a UPI setup that failed.
+	A UPI approval can still land after its setup failed."""
+	is_ended = method.status in ("Expired", "Cancelled") or (
+		method.status == "Failed" and method.method_type == FAILING_SETUP_METHOD_TYPE
 	)
+	return is_ended and not method.validated_at and bool(method.setup_reference)
+
+
+def is_expiring_setup(method) -> bool:
+	"""Whether the hourly job settles this setup when it is left unfinished."""
+	return method.method_type in SETUP_METHOD_TYPES and method.gateway != PAYPAL_GATEWAY
 
 
 def _is_held_by_another_method(method, method_id: str) -> bool:

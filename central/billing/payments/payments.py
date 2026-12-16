@@ -497,34 +497,62 @@ def note_setup_payment_failure(gateway: str, order_id: str | None, decline: dict
 		"Payment Method", {"gateway": gateway, "setup_reference": order_id, "status": "Pending Validation"}
 	)
 	if name:
-		_record_setup_failure(name, decline)
+		record_setup_failure(name, decline)
 	return name
 
 
 def _note_setup_failure(payment_method: str, setup_intent: dict) -> str:
 	error = setup_intent.get("last_setup_error") or {}
-	_record_setup_failure(
+	record_setup_failure(
 		payment_method,
 		{
 			"failure_code": error.get("code") or "setup_failed",
 			"decline_code": error.get("decline_code"),
 			"failure_reason": error.get("message"),
+			"raw": error,
 		},
 	)
 	return "noted"
 
 
-def _record_setup_failure(payment_method: str, decline: dict) -> None:
-	"""Keep a failed try on a setup the customer can still retry, so it stays Pending."""
+def record_setup_failure(payment_method: str, decline: dict) -> None:
+	"""Keep a failed try on a setup the customer can still retry, so it stays Pending. A try
+	already recorded, by its webhook or by a read of the setup, is not counted again. A setup
+	that ended meanwhile, by a closed checkout or a webhook, is left as it is."""
 	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
+	if method.status != "Pending Validation" or _has_recorded_failure(method, decline):
+		return
+
 	method.record_failure(decline)
 	record_event(
 		method,
 		setup_lockout.SETUP_FAILED_EVENT,
 		reason=method.failure_code,
 		outcome=billing_event.FAILED,
-		payload={"decline_code": method.decline_code},
+		payload={"decline_code": method.decline_code, "gateway_response": decline.get("raw")},
 	)
 	# The webhook runs as the system, and only billing code writes a method's failure.
 	method.save(ignore_permissions=True)
 	setup_lockout.note_failure(method.team, method.owner, method.failure_code, method.decline_code)
+
+
+def _has_recorded_failure(method: Document, failure: dict) -> bool:
+	"""Whether a setup failure Billing Event of this method already holds this failure, by
+	the gateway's payment id. Webhooks can come out of order, so the last answer is not enough."""
+	payment_id = (failure.get("raw") or {}).get("id")
+	if not payment_id:
+		return False
+
+	payloads = frappe.get_all(
+		"Billing Event",
+		filters={
+			"subject_doctype": method.doctype,
+			"subject": method.name,
+			"event_type": setup_lockout.SETUP_FAILED_EVENT,
+		},
+		pluck="payload",
+	)
+	responses = [
+		(frappe.parse_json(payload) or {}).get("gateway_response") for payload in payloads if payload
+	]
+	return any(response.get("id") == payment_id for response in responses if response)
