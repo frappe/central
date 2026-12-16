@@ -165,11 +165,11 @@ class TestPendingReason(RazorpaySetupBase):
 	def reason(self, name: str) -> str:
 		return frappe.db.get_value("Payment Method", name, "pending_reason")
 
-	def test_a_new_setup_waits_for_the_customer_and_says_when_it_ends(self):
+	def test_a_new_setup_waits_for_the_customer_and_says_when_it_is_checked(self):
 		setup = self.make_mandate_setup()
 
 		self.assertTrue(self.reason(setup).startswith("Waiting for the customer to finish the setup."))
-		self.assertIn("The setup ends by", self.reason(setup))
+		self.assertIn("Central checks it again after", self.reason(setup))
 
 	def test_a_failed_try_gives_the_gateway_reason(self):
 		setup = self.make_mandate_setup()
