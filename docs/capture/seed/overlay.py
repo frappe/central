@@ -5,7 +5,7 @@ from pathlib import Path
 import frappe
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
-from frappe.utils import add_days, add_to_date, now_datetime
+from frappe.utils import add_days, add_to_date, get_user_by_email, now_datetime
 from frappe.utils.password import update_password
 
 from central.infrastructure.doctype.team_ssh_key.team_ssh_key import fingerprint
@@ -49,6 +49,9 @@ FLEET = [
 	("upgrade-test", "pilot", None),
 ]
 
+# A terminated server keeps the offsite backups of its sites. capture/fixtures.mjs lists them.
+TERMINATED_SERVER = "erp-legacy"
+
 SSH_KEYS = ["Zara's MacBook", "Kofi's ThinkPad", "CI deploy key"]
 
 FIREWALL_RULES = {
@@ -73,9 +76,11 @@ def seed() -> dict:
 	_sites(team, servers)
 	_snapshots(team, servers, owner)
 	_activity(team, servers)
+	_terminated_server(team, servers)
 	_firewall_rulesets(team)
 	_invitations(team, owner)
-	return {"team": team, "sign_in": owner, "password": PASSWORD, "servers": len(servers)}
+	sign_in = frappe.db.get_value("User", owner, "email")
+	return {"team": team, "sign_in": sign_in, "password": PASSWORD, "servers": len(servers)}
 
 
 def _region() -> None:
@@ -119,51 +124,52 @@ def _settings() -> None:
 
 
 def _people(team: str) -> str:
-	"""Give the roster named people with avatars, and add the rest of the team. Return the owner's email."""
+	"""Give the roster named people with avatars, and add the rest of the team. Return the owner's user ID."""
+	user_ids = []
 	for first_name, last_name, _role, roster_suffix in PEOPLE:
 		email = f"{first_name.lower()}@{EMAIL_DOMAIN}"
-		roster_email = f"{roster_suffix}-{HERO_SLUG}@example.com"
-		if roster_suffix and frappe.db.exists("User", roster_email):
-			frappe.rename_doc(
-				"User", roster_email, email, merge=bool(frappe.db.exists("User", email)), force=True
-			)
-		_person(email, first_name, last_name)
+		user_id = get_user_by_email(email)
+		roster_user = roster_suffix and get_user_by_email(f"{roster_suffix}-{HERO_SLUG}@example.com")
+		if roster_user and user_id:
+			# A second run finds the person of the last run outside the rebuilt team. Retire it.
+			frappe.db.set_value("User", user_id, {"email": f"retired-{user_id}@example.com", "enabled": 0})
+			user_id = None
+		user_ids.append(_person(user_id or roster_user, email, first_name, last_name))
 
 	document = frappe.get_doc("Team", team)
 	members = {row.user: row for row in document.members}
-	for first_name, _last_name, role, _roster_suffix in PEOPLE:
-		email = f"{first_name.lower()}@{EMAIL_DOMAIN}"
-		if email in members:
-			members[email].role = role
+	for user_id, (_first_name, _last_name, role, _roster_suffix) in zip(user_ids, PEOPLE, strict=True):
+		if user_id in members:
+			members[user_id].role = role
 		else:
-			document.append("members", {"user": email, "role": role, "status": "Active"})
+			document.append("members", {"user": user_id, "role": role, "status": "Active"})
 	document.save(ignore_permissions=True)
 
-	owner = f"{PEOPLE[0][0].lower()}@{EMAIL_DOMAIN}"
-	update_password(owner, PASSWORD)
-	return owner
+	update_password(user_ids[0], PASSWORD)
+	return user_ids[0]
 
 
-def _person(email: str, first_name: str, last_name: str) -> None:
-	if frappe.db.exists("User", email):
-		user = frappe.get_doc("User", email)
+def _person(user_id: str | None, email: str, first_name: str, last_name: str) -> str:
+	"""Turn a roster user into a named person, or create one. Return the user ID."""
+	if user_id:
+		user = frappe.get_doc("User", user_id)
 	else:
 		user = frappe.new_doc("User")
 		user.update({"email": email, "first_name": first_name, "send_welcome_email": 0})
 		user.insert(ignore_permissions=True)
 
-	# A rename keeps the old `email` value, and sign-in looks the user up by it.
 	user.update(
 		{
 			"email": email,
 			"first_name": first_name,
 			"last_name": last_name,
 			"enabled": 1,
-			"user_image": _attach(f"{first_name.lower()}.png", "User", email, "user_image"),
+			"user_image": _attach(f"{first_name.lower()}.png", "User", user.name, "user_image"),
 		}
 	)
 	user.flags.ignore_password_policy = True
 	user.save(ignore_permissions=True)
+	return user.name
 
 
 def _team(team: str) -> None:
@@ -230,7 +236,12 @@ def _new_public_key(comment: str) -> str:
 
 def _servers(team: str, keys: list[str]) -> list[dict]:
 	"""Write observed state directly. A save would record a public IPv4 segment and make region calls."""
-	names = frappe.get_all("Virtual Machine", {"team": team}, pluck="name", order_by="creation asc")
+	names = frappe.get_all(
+		"Virtual Machine",
+		{"team": team, "title": ["!=", TERMINATED_SERVER]},
+		pluck="name",
+		order_by="creation asc",
+	)
 	servers = []
 	for index, (name, (title, image, subdomain)) in enumerate(zip(names, FLEET, strict=True), start=1):
 		is_pilot = image == "pilot"
@@ -259,6 +270,34 @@ def _servers(team: str, keys: list[str]) -> list[dict]:
 
 	_rename_in_notifications(team, servers)
 	return servers
+
+
+def _terminated_server(team: str, servers: list[dict]) -> None:
+	"""Add a terminated Frappe server, so the Backups tab of a terminated server has a subject."""
+	frappe.db.delete("Virtual Machine", {"team": team, "title": TERMINATED_SERVER})
+	source = next(server for server in servers if server["title"] == "erp-staging")
+	server = frappe.copy_doc(frappe.get_doc("Virtual Machine", source["name"]))
+	server.update(
+		{
+			"docstatus": 0,
+			"title": TERMINATED_SERVER,
+			"status": "Terminated",
+			"atlas_vm_id": "vm-00013",
+			"gateway_url": None,
+			"public_ipv4": None,
+			"is_termination_protected": 0,
+			"ssh_keys": [],
+		}
+	)
+	server.resource_id = server.name = f"vm-{frappe.generate_hash(length=10)}"
+	server.db_insert()
+	terminated_on = add_days(now_datetime(), -9)
+	frappe.db.set_value(
+		"Virtual Machine",
+		server.name,
+		{"creation": add_days(terminated_on, -120), "modified": terminated_on},
+		update_modified=False,
+	)
 
 
 def _rename_in_notifications(team: str, servers: list[dict]) -> None:
@@ -392,7 +431,7 @@ ACTIVITY = [
 		"action",
 		"server:view",
 		"Zara",
-		[{"label": "Plan", "from": "2 vCPU · 4 GB RAM", "to": "4 vCPU · 8 GB RAM"}],
+		[{"label": "Plan", "from": "2 vCPU · 8 GB RAM", "to": "4 vCPU · 16 GB RAM"}],
 	),
 	(-27, "server.restarted", "action", "server:view", "Ines", None),
 	(-52, "server.ssh_keys_changed", "access", "server:ssh-key", "Kofi", None),
@@ -417,7 +456,7 @@ def _activity(team: str, servers: list[dict]) -> None:
 				"event": event,
 				"category": category,
 				"required_capability": capability,
-				"actor": f"{first_name.lower()}@{EMAIL_DOMAIN}",
+				"actor": get_user_by_email(f"{first_name.lower()}@{EMAIL_DOMAIN}"),
 				"status": "Succeeded",
 				"details": frappe.as_json(details) if details else None,
 				"creation": occurred_at,
