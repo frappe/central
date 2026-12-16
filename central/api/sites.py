@@ -198,6 +198,54 @@ def login_site(name: str, product: str | None = None, return_to: str | None = No
 
 @frappe.whitelist(methods=["GET"])
 @require_capability(
+	"server:console", _lt("You can't sign in to this team's sites. Ask a team admin to review your access.")
+)
+def connector_sites(team: str | None = None) -> list[dict]:
+	"""The team's live sites the caller may sign in to, for an AI app's connector to pick from."""
+	user = frappe.session.user
+	rows = [
+		row
+		for row in frappe.get_list(
+			"Site",
+			filters={"team": team, "server.status": ["!=", "Terminated"]},
+			fields=[
+				"name",
+				"subdomain",
+				"renamed_at",
+				"server",
+				"claimed_at",
+				"server.title as server_title",
+				"server.region as region",
+			],
+			order_by="creation desc",
+		)
+		if can(user, team, "server:console", server=row.server)
+	]
+	# Region is a shared catalog, not team data, so one lookup covers every row.
+	region_names = dict(
+		frappe.get_all(
+			"Region",
+			filters={"name": ["in", list({row.region for row in rows if row.region})]},
+			fields=["name", "display_name"],
+			as_list=True,
+		)
+	)
+	return [connector_site(row, region_names) for row in rows]
+
+
+def connector_site(row: frappe._dict, region_names: dict[str, str]) -> dict:
+	"""A site as the picker shows it: its server's title, its address, its region and whether it was claimed."""
+	return {
+		"name": row.name,
+		"title": row.server_title,
+		"url": Site.get_primary_url(row.name, row.subdomain, row.renamed_at),
+		"region": region_names.get(row.region) or row.region,
+		"claimed": bool(row.claimed_at),
+	}
+
+
+@frappe.whitelist(methods=["GET"])
+@require_capability(
 	"server:view", _lt("You can't view this team's sites. Ask a team admin to review your access.")
 )
 def onboarding_status(team: str | None = None, product: str | None = None) -> OnboardingStatus:
