@@ -519,7 +519,7 @@ def record_setup_failure(payment_method: str, decline: dict) -> None:
 	"""Keep a failed try on a setup the customer can still retry, so it stays Pending. A try
 	already recorded, by its webhook or by a read of the setup, is not counted again."""
 	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
-	if method.has_recorded_failure(decline):
+	if _has_recorded_failure(method, decline):
 		return
 
 	method.record_failure(decline)
@@ -533,3 +533,25 @@ def record_setup_failure(payment_method: str, decline: dict) -> None:
 	# The webhook runs as the system, and only billing code writes a method's failure.
 	method.save(ignore_permissions=True)
 	setup_lockout.note_failure(method.team, method.owner, method.failure_code, method.decline_code)
+
+
+def _has_recorded_failure(method: Document, failure: dict) -> bool:
+	"""Whether a setup failure Billing Event of this method already holds this failure, by
+	the gateway's payment id. Webhooks can come out of order, so the last answer is not enough."""
+	payment_id = (failure.get("raw") or {}).get("id")
+	if not payment_id:
+		return False
+
+	payloads = frappe.get_all(
+		"Billing Event",
+		filters={
+			"subject_doctype": method.doctype,
+			"subject": method.name,
+			"event_type": setup_lockout.SETUP_FAILED_EVENT,
+		},
+		pluck="payload",
+	)
+	responses = [
+		(frappe.parse_json(payload) or {}).get("gateway_response") for payload in payloads if payload
+	]
+	return any(response.get("id") == payment_id for response in responses if response)

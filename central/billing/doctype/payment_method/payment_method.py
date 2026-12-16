@@ -79,25 +79,6 @@ class PaymentMethod(Document):
 		self.update(decline.failure_fields(failure))
 		self.gateway_response = frappe.as_json(failure["raw"]) if failure.get("raw") else None
 
-	def has_recorded_failure(self, failure: decline.Failure) -> bool:
-		"""Whether a setup failure Billing Event of this method already holds this failure, by
-		the gateway's payment id. Webhooks can come out of order, so the last answer is not enough."""
-		payment_id = (failure.get("raw") or {}).get("id")
-		return bool(payment_id) and payment_id in self._get_recorded_failure_ids()
-
-	def _get_recorded_failure_ids(self) -> set[str]:
-		from central.billing.payments.setup_lockout import SETUP_FAILED_EVENT
-
-		payloads = frappe.get_all(
-			"Billing Event",
-			filters={"subject_doctype": self.doctype, "subject": self.name, "event_type": SETUP_FAILED_EVENT},
-			pluck="payload",
-		)
-		responses = [
-			(frappe.parse_json(payload) or {}).get("gateway_response") for payload in payloads if payload
-		]
-		return {response.get("id") for response in responses if response}
-
 	def get_pending_reason(self) -> str | None:
 		"""Why the setup is still pending, for an operator. None once it is not pending."""
 		from central.billing.payments import mandates
