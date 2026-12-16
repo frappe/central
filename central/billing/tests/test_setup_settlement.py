@@ -99,6 +99,18 @@ class TestClosedCheckout(RazorpaySetupBase):
 			frappe.db.exists("Billing Event", {"subject": setup, "event_type": "Payment Method Setup Failed"})
 		)
 
+	def test_a_failure_webhook_after_the_checkout_closed_is_not_recorded(self):
+		setup = self.make_mandate_setup(started=NOW)
+		self.adapter.read_finished_setup.return_value = {}
+		self.assertEqual(self.close(setup).status, "Expired")
+
+		payments.record_setup_failure(setup, CANCELLED)
+
+		self.assertEqual(frappe.db.get_value("Payment Method", setup, "failed_attempts"), 0)
+		self.assertFalse(
+			frappe.db.exists("Billing Event", {"subject": setup, "event_type": "Payment Method Setup Failed"})
+		)
+
 	def test_a_closed_checkout_waits_for_a_payment_razorpay_has_not_finished(self):
 		setup = self.make_mandate_setup(started=NOW)
 		payments.record_setup_failure(setup, CANCELLED)

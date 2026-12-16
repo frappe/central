@@ -517,9 +517,10 @@ def _note_setup_failure(payment_method: str, setup_intent: dict) -> str:
 
 def record_setup_failure(payment_method: str, decline: dict) -> None:
 	"""Keep a failed try on a setup the customer can still retry, so it stays Pending. A try
-	already recorded, by its webhook or by a read of the setup, is not counted again."""
+	already recorded, by its webhook or by a read of the setup, is not counted again. A setup
+	that ended meanwhile, by a closed checkout or a webhook, is left as it is."""
 	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
-	if _has_recorded_failure(method, decline):
+	if method.status != "Pending Validation" or _has_recorded_failure(method, decline):
 		return
 
 	method.record_failure(decline)
