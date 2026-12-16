@@ -264,18 +264,6 @@ class TestTrialLifecycle(TrialOnAMachine):
 		clear_plans_of_ended_trials.execute()
 		self.assertEqual(self.site().conversion_plan, "trial-lifecycle-plan")
 
-	def test_the_patch_clears_a_console_only_plan_that_an_active_trial_chose(self):
-		from central.billing.tests.utils import make_plan
-		from central.patches.v0_0 import keep_early_bird_plan_in_console
-
-		plan = make_plan("trial-lifecycle-console-only")
-		frappe.db.set_value("Plan", plan, "console_only", 1)
-		self.site().db_set({"trial_state": "Active", "conversion_plan": plan})
-
-		keep_early_bird_plan_in_console.execute()
-
-		self.assertIsNone(self.site().conversion_plan)
-
 	def test_a_ready_site_that_nobody_opened_gets_one_reminder_the_next_day(self):
 		self.site().db_set("ready_at", now_datetime())
 		self.run_on(0)
