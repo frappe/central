@@ -88,6 +88,8 @@ def recount_team(team: str, period_end) -> Counted:
 	"""Recompute the team's usage of the month of `period_end` up to that day, and return what was counted."""
 	month = month_of(period_end)
 	counted = Counted()
+	# Invoices are locked before month rows, in the order the hourly recount takes them, so the two never deadlock.
+	_live_periods(team, month, lock=True)
 	# State meters keep segments, so their days are written from them before the days are counted.
 	usage_segments.project_team(team, period_end)
 	for subscription, resource_type, dimension in _unbilled_meters(team, period_end):
@@ -265,7 +267,8 @@ def _is_counted(day: datetime.date, part: Part, closed: set) -> bool:
 
 def _first_open_day(meter, month: datetime.date) -> int | None:
 	"""The first day of the month that no live invoice of the team billed, or None when they billed every day."""
-	# The meter's rows are locked first, so a draft billing them is waited for and its invoice is read.
+	# Invoices are locked before month rows, as a draft does, so a draft is waited for and its invoice is read.
+	periods = _live_periods(meter.team, month, lock=True)
 	table = frappe.qb.DocType(DOCTYPE)
 	(
 		frappe.qb.from_(table)
@@ -278,7 +281,7 @@ def _first_open_day(meter, month: datetime.date) -> int | None:
 		)
 		.for_update()
 	).run()
-	return _open_day(_live_periods(meter.team, month, lock=True), month)
+	return _open_day(periods, month)
 
 
 def _closed_months(meter, keep_open: datetime.date | None) -> set[datetime.date]:
