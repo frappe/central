@@ -79,16 +79,19 @@ class TestBankConfirmedLimit(MandateTestBase):
 			adapter.get_token_state.return_value = TokenState(MandateState.WAITING, max_amount=80.0)
 			pm = mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")["payment_method"]
 			mandates.confirm_mandate(pm, CALLBACK)
+			notices = {"team": TEAM, "event_type": "Mandate Limit Lowered", "reference_name": pm}
+			lowered = {"subject": pm, "event_type": mandates.LIMIT_LOWERED_EVENT}
+
+			with self.subTest("a waiting token's limit changes nothing"):
+				self.assertEqual(self._limit(pm), ("Pending Validation", 100, 0))
+				self.assertFalse(frappe.db.count("Billing Notification Log", notices))
+				self.assertFalse(frappe.db.count("Billing Event", lowered))
+
 			adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE, max_amount=80.0)
 			mandate_status.recheck_token(pm)
 
-		method = frappe.get_doc("Payment Method", pm)
-		self.assertEqual(
-			(method.status, method.mandate_max_amount, method.has_chosen_limit), ("Active", 80, 1)
-		)
-		notices = {"team": TEAM, "event_type": "Mandate Limit Lowered", "reference_name": pm}
+		self.assertEqual(self._limit(pm), ("Active", 80, 1))
 		self.assertEqual(frappe.db.count("Billing Notification Log", notices), 1)
-		lowered = {"subject": pm, "event_type": mandates.LIMIT_LOWERED_EVENT}
 		events = frappe.get_all("Billing Event", lowered, pluck="payload")
 		self.assertEqual(
 			[frappe.parse_json(payload) for payload in events],
@@ -96,7 +99,13 @@ class TestBankConfirmedLimit(MandateTestBase):
 		)
 
 		with self.subTest("a higher limit read later is not kept"):
+			method = frappe.get_doc("Payment Method", pm)
 			mandates.keep_confirmed_limit(method, 150.0)
 
 			self.assertEqual((method.mandate_max_amount, method.has_chosen_limit), (80, 1))
 			self.assertEqual(frappe.db.count("Billing Event", lowered), 1)
+
+	def _limit(self, payment_method: str) -> tuple:
+		return frappe.db.get_value(
+			"Payment Method", payment_method, ["status", "mandate_max_amount", "has_chosen_limit"]
+		)

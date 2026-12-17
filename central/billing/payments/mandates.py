@@ -524,7 +524,6 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	token = _read_token_state(method, adapter)
 	if token.state in ENDED_MANDATE_STATUSES:
 		return _refuse_mandate(method, TOKEN_REFUSED, token.reason or TOKEN_REFUSED_REASON)
-	keep_confirmed_limit(method, token.max_amount)
 	# The payer's contact is known only now. A method activated later has no payment to read it from.
 	_fill_profile_contact(method.team, payment)
 	if token.state != MandateState.CHARGEABLE:
@@ -532,6 +531,7 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 		method.save(ignore_permissions=True)
 		return method
 
+	keep_confirmed_limit(method, token.max_amount)
 	_make_active(method, actor)
 	mandate_refunds.queue_authorisation_refund(method, payment)
 	method.reload()
