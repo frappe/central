@@ -195,6 +195,18 @@ class TestResizeProgress(IntegrationTestCase):
 
 		self.assertEqual([row["resize_step"] for row in rows], ["Stopping server"])
 
+	def test_an_unreadable_payload_leaves_the_server_page_and_list_working(self):
+		action = self.dispatch()
+		action.db_set("request_payload", '{"shape": {"vcpus": 2}, "retired_field": 1}')
+
+		with patch("frappe.log_error") as log_error:
+			server = server_overview(team=self.team.name, resource_id=self.server.name)["server"]
+			rows = registry(team=self.team.name)["servers"]
+
+		self.assertIsNone(server["resize_progress"])
+		self.assertIsNone(rows[0]["resize_step"])
+		self.assertEqual(log_error.call_count, 2)
+
 	def test_no_resize_shows_no_progress(self):
 		frappe.set_user(self.viewer)
 		try:

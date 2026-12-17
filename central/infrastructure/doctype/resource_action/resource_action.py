@@ -3,6 +3,7 @@ from collections import defaultdict
 import frappe
 from frappe import _
 from frappe.utils.translations import N_
+from pydantic import ValidationError
 
 from central.billing.catalog.trials import is_trial_plan
 from central.central.doctype.activity_event.activity_event import ActivityEvent
@@ -723,7 +724,16 @@ def get_latest_resize_progress(server: str, team: str) -> dict | None:
 		pluck="name",
 	)
 
-	return frappe.get_doc("Resource Action", names[0]).get_resize_progress() if names else None
+	if not names:
+		return None
+	try:
+		return frappe.get_doc("Resource Action", names[0]).get_resize_progress()
+	except ValidationError:
+		# The strip is a hint: a payload this code cannot read must not take down the server page.
+		frappe.log_error(
+			title="Resize progress unreadable", reference_doctype="Resource Action", reference_name=names[0]
+		)
+		return None
 
 
 def get_pending_resize_steps(team: str, servers: dict[str, str]) -> dict[str, str]:
@@ -738,7 +748,7 @@ def get_pending_resize_steps(team: str, servers: dict[str, str]) -> dict[str, st
 			"status": ["in", PENDING_STATES],
 			"server": ["in", list(servers)],
 		},
-		fields=["server", "status", "dispatched_at", "request_payload"],
+		fields=["name", "server", "status", "dispatched_at", "request_payload"],
 		order_by="creation asc",
 		limit=0,
 	)
@@ -750,7 +760,17 @@ def get_pending_resize_steps(team: str, servers: dict[str, str]) -> dict[str, st
 
 	steps = {}
 	for server, row in latest.items():
-		step_rows = get_resize_step_rows(row, ResourceAction.get_resize_configuration(row), statuses[server])
+		try:
+			configuration = ResourceAction.get_resize_configuration(row)
+		except ValidationError:
+			# One unreadable payload must not take down the team's server list.
+			frappe.log_error(
+				title="Resize progress unreadable",
+				reference_doctype="Resource Action",
+				reference_name=row.name,
+			)
+			continue
+		step_rows = get_resize_step_rows(row, configuration, statuses[server])
 		if current := next((step["label"] for step in step_rows if step["state"] == "current"), None):
 			steps[server] = current
 
