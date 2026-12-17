@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
 
+from unittest.mock import patch
+
 import frappe
 
 from central.billing.catalog.entitlements import recompute_trust_tier
@@ -40,6 +42,33 @@ class TestChosenMandateLimit(MandateTestBase):
 	def _limit(self, payment_method: str) -> tuple:
 		return frappe.db.get_value(
 			"Payment Method", payment_method, ["mandate_max_amount", "has_chosen_limit"]
+		)
+
+
+class TestCeilingWithPaise(MandateTestBase):
+	# A cap with its GST can carry paise, and Razorpay registers whole rupees only.
+	def test_the_whole_rupee_ceiling_is_registered_stored_and_kept(self):
+		with patch("central.billing.payments.payments.mandate_ceiling", return_value=11798.82):
+			with stub_adapter() as adapter:
+				adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE, max_amount=11798.0)
+				pm = mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")["payment_method"]
+				mandates.confirm_mandate(pm, CALLBACK)
+			flagged = mandates.reconcile_mandates_to_cap(TEAM)
+
+		self.assertEqual(adapter.setup_payment_method.call_args.args[1]["max_amount"], 11798)
+		method = frappe.get_doc("Payment Method", pm)
+		self.assertEqual(
+			(method.status, method.mandate_max_amount, method.has_chosen_limit, method.reauth_required),
+			("Active", 11798, 0, 0),
+		)
+		self.assertEqual(flagged, [])
+		self.assertFalse(
+			frappe.db.count("Billing Event", {"subject": pm, "event_type": mandates.LIMIT_LOWERED_EVENT})
+		)
+		self.assertFalse(
+			frappe.db.count(
+				"Billing Notification Log", {"event_type": "Mandate Limit Lowered", "reference_name": pm}
+			)
 		)
 
 

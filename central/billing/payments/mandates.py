@@ -13,6 +13,8 @@ This module never imports a gateway SDK directly — it resolves an adapter
 through the registry, keeping the gateway seam intact (see gateways/base.py).
 """
 
+import math
+
 import frappe
 from frappe import _
 
@@ -59,6 +61,12 @@ def team_cap(team: str):
 	from central.billing.catalog.entitlements import get_team_caps
 
 	return get_team_caps(team).max_spend or 0
+
+
+def upi_mandate_ceiling(team: str, gateway: str) -> int:
+	"""The most a new UPI Autopay mandate can have. Razorpay registers whole rupees only, so the
+	ceiling is rounded down to what the token will carry."""
+	return math.floor(payments.mandate_ceiling(team, gateway, "INR"))
 
 
 def last_invoice_amount(team: str):
@@ -211,7 +219,7 @@ def setup_mandate(
 	max_amount: float | None = None,
 ) -> dict:
 	"""Begin UPI Autopay authorisation at `max_amount`, or at the ceiling
-	`payments.mandate_ceiling` gives when the customer chose no limit.
+	`upi_mandate_ceiling` gives when the customer chose no limit.
 
 	Refuses a team above the UPI recurring limit (cap or last invoice >= Rs. 1,00,000),
 	and a limit that is not whole rupees from ₹1 to the ceiling.
@@ -221,7 +229,7 @@ def setup_mandate(
 	if not elig["eligible"]:
 		frappe.throw(elig["reason"], frappe.ValidationError)
 
-	ceiling = payments.mandate_ceiling(team, gateway, "INR")
+	ceiling = upi_mandate_ceiling(team, gateway)
 	limit = ceiling if max_amount is None else _chosen_limit(max_amount, ceiling)
 	_settle_replaced_setups(team, gateway)
 	# Settling a replaced setup can record the failure that starts the wait.
@@ -702,7 +710,7 @@ def reconcile_mandates_to_cap(team: str):
 		filters={"team": team, "method_type": MANDATE_METHOD, "status": "Active", "has_chosen_limit": 0},
 		fields=["name", "gateway", "mandate_max_amount", "reauth_required"],
 	):
-		if payments.mandate_ceiling(team, method.gateway, "INR") <= (method.mandate_max_amount or 0):
+		if upi_mandate_ceiling(team, method.gateway) <= (method.mandate_max_amount or 0):
 			frappe.db.set_value("Payment Method", method.name, "reauth_required", 0)
 		elif _has_claimed_reauth(method.name):
 			flagged.append(method.name)

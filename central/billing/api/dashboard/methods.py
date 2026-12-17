@@ -103,14 +103,14 @@ def get_payment_method_options(team: str | None = None) -> dict:
 	upi = {"allow_upi": False, "upi_block_reason": None, "upi_limit": None, "upi_last_invoice": None}
 	upi_gateway = _enabled_gateway_for_currency(currency, "Razorpay")
 	if upi_gateway:
-		from central.billing.payments import mandates, payments
+		from central.billing.payments import mandates
 
 		elig = mandates.upi_eligibility(team)
 		methods.append("UPI Autopay")
 		upi = {
 			"allow_upi": elig["eligible"],
 			"upi_block_reason": elig["reason"],
-			"upi_limit": payments.mandate_ceiling(team, upi_gateway, "INR"),
+			"upi_limit": mandates.upi_mandate_ceiling(team, upi_gateway),
 			"upi_last_invoice": elig["last_invoice"],
 		}
 
