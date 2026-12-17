@@ -50,7 +50,7 @@ A detached IPv4 address goes back to the region and its billing stops after that
 
 An Ubuntu or Apps server gets a public domain, such as `site-lpc8lqa.par-2.fc.frappe.dev`, when it finishes setting up. The Frappe Cloud proxy of the region serves HTTPS on it and sends plain HTTP to port 80 on the server over the private IPv6 address. You do not need a DNS record or a certificate.
 
-To use it, listen on port 80 over IPv6, do not redirect to HTTPS on the server, and keep the **Frappe Cloud network** rule in the [firewall](#firewall). Click **Set up** for an nginx example with the domain of your server.
+To use it, listen on port 80 over IPv6, do not redirect to HTTPS on the server, and keep the **Frappe Cloud network** rule in the [firewall](#firewall). Click **Set up** for nginx, Caddy, and Traefik examples, and a prompt to give a coding agent on the server. Each one uses the domain of your server.
 
 ## Firewall
 
