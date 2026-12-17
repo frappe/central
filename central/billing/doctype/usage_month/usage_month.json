@@ -73,6 +73,7 @@
   "slots",
   "tab_rating",
   "resource_id",
+  "from_day",
   "quantity",
   "locked_allowance",
   "billed_quantity",
@@ -506,6 +507,14 @@
    "read_only": 1
   },
   {
+   "default": "1",
+   "description": "The first day of the month this rating bills. It is 1, unless an invoice was cut before the month ended: then the days after the cut are rated on a row of their own.",
+   "fieldname": "from_day",
+   "fieldtype": "Int",
+   "label": "From Day",
+   "read_only": 1
+  },
+  {
    "description": "The month's counted quantity, with the late days of closed months.",
    "fieldname": "quantity",
    "fieldtype": "Float",
@@ -590,7 +599,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-27 13:00:00.000000",
+ "modified": "2026-12-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Usage Month",
