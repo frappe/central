@@ -165,7 +165,7 @@ const canContinue = computed(
 		!blockedReason(selected.value) &&
 		!loading.value &&
 		!(askPhone.value && !phone.value.trim()) &&
-		!(isUpiSelected.value && maxUpiLimit.value && validUpiLimit.value === null),
+		!(canChooseUpiLimit.value && validUpiLimit.value === null),
 )
 
 // The UPI Autopay limit the customer typed, and that limit once it is valid.
@@ -175,11 +175,18 @@ const maxUpiLimit = computed(() => options.data?.upi_limit ?? 0)
 const isUpiSelected = computed(
 	() => selected.value?.instrument === 'UPI Autopay',
 )
+// Frappe Cloud decides per team whether the customer can set a lower limit.
+const canChooseUpiLimit = computed(
+	() =>
+		isUpiSelected.value &&
+		!!maxUpiLimit.value &&
+		!!options.data?.can_choose_upi_limit,
+)
 
 // Only a lower limit is sent. Without one, the server registers the most the mandate can have.
 function chosenUpiLimit(): number | undefined {
 	const value = validUpiLimit.value
-	if (!isUpiSelected.value || value === null) return undefined
+	if (!canChooseUpiLimit.value || value === null) return undefined
 	return value < maxUpiLimit.value ? value : undefined
 }
 
@@ -368,7 +375,7 @@ const addPaymentMethodErrorTitle = __("Couldn't add the payment method")
 				</div>
 
 				<UpiLimitField
-					v-if="isUpiSelected && maxUpiLimit"
+					v-if="canChooseUpiLimit"
 					v-model="upiLimit"
 					v-model:valid="validUpiLimit"
 					:max="maxUpiLimit"

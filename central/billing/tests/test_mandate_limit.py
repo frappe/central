@@ -14,7 +14,21 @@ from central.billing.tests.test_mandates import CALLBACK, GATEWAY, TEAM, Mandate
 CEILING = 100
 
 
+def set_upi_limit_choice(test, team_choice: str, allowed_by_default: int = 0) -> None:
+	"""Set the team's choice and the Billing Settings default, and put both back after the test.
+	BillingTestCase commits, so the rollback alone does not undo a change to a stored row."""
+	before = frappe.db.get_single_value("Billing Settings", "allow_upi_limit_choice")
+	test.addCleanup(frappe.db.set_single_value, "Billing Settings", "allow_upi_limit_choice", before)
+	test.addCleanup(frappe.db.set_value, "Billing Profile", TEAM, "upi_limit_choice", "Default")
+	frappe.db.set_single_value("Billing Settings", "allow_upi_limit_choice", allowed_by_default)
+	frappe.db.set_value("Billing Profile", TEAM, "upi_limit_choice", team_choice)
+
+
 class TestChosenMandateLimit(MandateTestBase):
+	def setUp(self):
+		super().setUp()
+		set_upi_limit_choice(self, "Allowed")
+
 	def test_a_limit_is_registered_and_only_one_below_the_maximum_is_chosen(self):
 		for limit, has_chosen_limit in ((CEILING, 0), (60, 1)):
 			with self.subTest(limit=limit), stub_adapter() as adapter:
@@ -43,6 +57,28 @@ class TestChosenMandateLimit(MandateTestBase):
 		return frappe.db.get_value(
 			"Payment Method", payment_method, ["mandate_max_amount", "has_chosen_limit"]
 		)
+
+
+class TestUpiLimitChoice(MandateTestBase):
+	def test_the_team_choice_overrides_billing_settings(self):
+		for allowed_by_default, team_choice, is_allowed in (
+			(0, "Default", False),
+			(0, "Allowed", True),
+			(1, "Fixed", False),
+		):
+			set_upi_limit_choice(self, team_choice, allowed_by_default)
+			with self.subTest(team_choice=team_choice), stub_adapter() as adapter:
+				if is_allowed:
+					mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x", max_amount=60)
+					self.assertEqual(adapter.setup_payment_method.call_args.args[1]["max_amount"], 60)
+					continue
+
+				with self.assertRaises(frappe.ValidationError):
+					mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x", max_amount=60)
+				adapter.setup_payment_method.assert_not_called()
+				# The maximum is not a choice, so a team that cannot choose may still send it.
+				mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x", max_amount=CEILING)
+				self.assertEqual(adapter.setup_payment_method.call_args.args[1]["max_amount"], CEILING)
 
 
 class TestCeilingWithPaise(MandateTestBase):
