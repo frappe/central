@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
 
+import json
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
@@ -12,6 +13,23 @@ from central.billing.gateways.razorpay_adapter import RazorpayAdapter
 from central.billing.tests.gateway_contract import GatewayAdapterContract
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import complete_billing_profile, ensure_team
+
+
+class _Answer(requests.adapters.BaseAdapter):
+	"""Answers every request with one HTTP response, below the session, so its hooks run."""
+
+	def __init__(self, status: int, body: dict):
+		super().__init__()
+		self.status, self.body = status, body
+
+	def send(self, request, **kwargs):
+		response = requests.Response()
+		response.status_code, response.request, response.url = self.status, request, request.url
+		response._content = json.dumps(self.body).encode()
+		return response
+
+	def close(self):
+		pass
 
 
 def make_razorpay_gateway(currencies=(("INR", 1),)):
@@ -231,6 +249,24 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 
 		self.assertEqual(result.gateway_refund_id, "rfnd_sdk")
 		self.assertNotIn("X-Refund-Idempotency", post.call_args.kwargs.get("headers") or {})
+
+	def test_a_refused_refund_carries_the_answer_razorpay_sent(self):
+		"""Drives the real SDK client, so the answer comes through its own error handling."""
+		adapter = self.make_adapter()
+		payment_attempt, amount, reason = self.make_refund_inputs()
+		client = adapter._client()
+		answer = {
+			"error": {"code": "BAD_REQUEST_ERROR", "description": "Access is forbidden", "source": "NA"}
+		}
+		client.session.mount("https://", _Answer(400, answer))
+		with (
+			patch.object(RazorpayAdapter, "_client", return_value=client),
+			self.assertRaises(razorpay.errors.BadRequestError) as raised,
+		):
+			adapter.refund(payment_attempt, amount, reason, "REF-0003")
+
+		self.assertIn("Access is forbidden | Razorpay answer:", str(raised.exception))
+		self.assertIn('"source": "NA"', str(raised.exception))
 
 	def make_refund_inputs(self):
 		payment_attempt = frappe._dict(gateway_transaction_id="pay_charged")

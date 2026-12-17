@@ -14,6 +14,8 @@ from central.billing.gateways.base import (
 
 # Razorpay raises these for transient/server failures; a refused request is BadRequestError.
 TRANSIENT = (razorpay.errors.GatewayError, razorpay.errors.ServerError, requests.exceptions.RequestException)
+# The most of a Razorpay error answer kept for an operator to send to support.
+ANSWER_LIMIT = 2000
 # The fields of a failed payment an operator needs to ask Razorpay or the bank about it.
 FAILURE_DETAIL_KEYS = ("id", "error_code", "error_description", "error_reason", "error_source", "error_step")
 # Razorpay charges a recurring token only when it is `confirmed`. A status not named here,
@@ -28,6 +30,14 @@ TOKEN_STATUSES = {
 
 class RazorpaySetup:
 	"""Setup reads, token status and token removal for the Razorpay adapter."""
+
+	def _client(self):
+		client = razorpay.Client(auth=(self.get_credential("api_key"), self.get_credential("api_secret")))
+		# The SDK raises with the error's description only. Keep Razorpay's whole answer for support.
+		client.session.hooks["response"].append(
+			lambda response, *args, **kwargs: _keep_answer(client, response)
+		)
+		return client
 
 	def read_finished_setup(self, setup_reference: str) -> dict:
 		"""The payment that authorised a token on the setup order, or `{}`. Read only.
@@ -141,3 +151,14 @@ def is_already_cancelled(error: razorpay.errors.BadRequestError) -> bool:
 
 def order_payments(client, order_id: str) -> list[dict]:
 	return (client.order.payments(order_id) or {}).get("items") or []
+
+
+def _keep_answer(client, response) -> None:
+	if not response.ok:
+		client.last_error_answer = response.text[:ANSWER_LIMIT]
+
+
+def with_answer(client, error: Exception) -> str:
+	"""The error with the answer Razorpay sent for it, as support asks for it."""
+	answer = getattr(client, "last_error_answer", None)
+	return f"{error} | Razorpay answer: {answer}" if answer else str(error)
