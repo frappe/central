@@ -201,7 +201,7 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 	subtotal = frappe.utils.flt(sum(line["amount"] for line in lines), 2)
 	# Commitment (#30 discount / #31 clawback) adjusts the taxable base; subtotal
 	# stays gross. Discount reduces it; a breach clawback adds the repaid discount.
-	commitment = commitments.resolve_commitment(team, lines, period_start)
+	commitment = commitments.resolve_commitment(team, lines, period_start, period_end)
 	discount = commitment["discount"]
 	clawback = commitment["clawback"]
 	taxable_base = frappe.utils.flt(subtotal - discount + clawback, 2)
