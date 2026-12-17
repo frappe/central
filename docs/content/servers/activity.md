@@ -28,6 +28,12 @@ Each event is one sentence that names the person and the resource, such as "Zara
 | **3 changes** | One save changed several settings. Click the row to see each old and new value. |
 | **Pending**, **Failed**, or **Timed Out** | The action is not complete, or it did not succeed. A failed action shows its error in red. |
 
+## Ask Compass about a failure
+
+A failed event shows **Ask Compass** at the right. Click it to open a new Compass chat about that event. Compass reads the server, its usage and its activity, and tells you the likely cause and what to do next. It does not change the server.
+
+To ask about a server at any time, open the server and click **Actions** > **Ask Compass**.
+
 ## Event types
 
 | Type | Events |
