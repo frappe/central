@@ -6,8 +6,8 @@ description: Run servers and Frappe sites in the region you choose.
 Frappe Cloud gives your team servers of its own in the region you choose. Run Frappe apps on a server with Pilot, run a service such as Redis, or use it as a plain Ubuntu machine.
 
 <picture>
-  <source srcset="media/dark/get-started/console.webp" media="(prefers-color-scheme: dark)">
-  <img src="media/light/get-started/console.webp" alt="The Servers page of the console. A world map shows 12 servers in Mumbai, and a list shows each server with its CPU, memory, and disk.">
+  <source srcset="media/dark/get-started/overview.webp" media="(prefers-color-scheme: dark)">
+  <img src="media/light/get-started/overview.webp" alt="The console. The Servers page lists 12 servers. In front of it, the erp-production server shows its CPU, memory, network, and disk use, and a Spend card shows the invoices of the last 12 months.">
 </picture>
 
 ## Start here

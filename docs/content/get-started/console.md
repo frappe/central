@@ -20,7 +20,7 @@ The console is where you manage your team's servers, members, and bill. The side
 | **Team** | [Members and roles](/team/members) |
 | **Billing > Overview** | Spend, the payment method, and [limits](/billing/overview) |
 | **Billing > Invoices** | [Monthly invoices](/billing/invoices) |
-| Your name, at the bottom | Your profile, the theme, and sign out |
+| Your name, at the bottom | Your profile, the theme, **Help**, and sign out. **Help** opens these docs, support, and feedback. |
 
 The sidebar shows only what your [role](/team/roles) lets you use. For example, a member without billing access does not see **Billing**.
 

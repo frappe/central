@@ -54,6 +54,9 @@ async function captureShots(scenes, theme, app) {
 			// One broken scene should not stop the rest. The run still fails at the end.
 			console.error(`${theme} ${scene.name} failed: ${error.message.split('\n')[0]}`)
 			process.exitCode = 1
+		} finally {
+			// A scene's routes, such as a forced setup dialog, must not reach the next scene.
+			await page.unrouteAll({ behavior: 'ignoreErrors' })
 		}
 	}
 	await browser.close()
