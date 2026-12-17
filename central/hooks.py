@@ -304,6 +304,9 @@ scheduler_events = {
 		"30 17 * * *": ["central.billing.revenue.usage_checks.sample_storage"],
 		# 05:00 IST: a dry run of the next billing run, ready before the working day starts.
 		"0 5 * * *": ["central.billing.projection.batch.start_next_run"],
+		# 14:00 IST is 08:30 UTC: the trial emails reach most customers in their working day.
+		# Each email goes once, so the 15:00 run only retries a trial whose step failed at 14:00.
+		"0 14,15 * * *": ["central.signups.trial.send_trial_emails"],
 		# 07:30 IST is 02:00 UTC: yesterday has closed and Grove's late commits have landed.
 		"30 7 * * *": ["central.billing.revenue.usage_checks.check_yesterday"],
 		# 08:00 IST on the 1st: usage days are UTC, and the UTC month closes at 05:30 IST.

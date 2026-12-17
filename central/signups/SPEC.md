@@ -52,19 +52,26 @@ A free-trial server also boots with a Grove key from the pool [AI Settings](../s
 | Ended | Trial Ends On is reached | Closes the site and sets Trial Deletes On. The server keeps running. See [Closed site](#closed-site). |
 | Deleted | The server is Terminated: on Trial Deletes On, or when the customer terminates it earlier | On Trial Deletes On, asks for a normal terminate action each day until the server is Terminated. A server with termination protection on is kept, and Trial Error says why. Sets the state when the server is Terminated, so the owner can start a new trial at once. |
 
-The `Trial` class in `central/signups/trial.py` owns these states. Every change goes through `Trial.move_to`, which refuses a change that its transition table does not allow. The daily job `central.signups.trial.run_trials` moves each site. It sends each email once and records the last one in Trial Last Notice. It sends its emails in background jobs of 50, so a busy night does not fill the job queue. An email that fails leaves an Error Log titled "Trial email failed" and does not stop the others.
+The `Trial` class in `central/signups/trial.py` owns these states. Every change goes through `Trial.move_to`, which refuses a change that its transition table does not allow. Two daily jobs run the trials. Their times are in system time (Asia/Kolkata).
 
-| Event | Sent |
-|---|---|
-| `trial_unopened` | Once, from the day after the site is ready, when nobody has opened it. Not sent when a warning, a tips or a check-in email is due. |
-| `trial_tips` | Once, on the Send on Day of the product's note, counted from the day the trial starts. Only for a product with a note for it. Not sent when a warning or a check-in email is due. |
-| `trial_check_in` | Once, on the Send on Day of the product's note. Only for a product with a note for it. Not sent when a warning is due. |
-| `trial_expiring` | Trial Notice Days before Trial Ends On, and again on the last day unless the Product has One Trial Ending Email on. |
-| `trial_ended` | When the close job has closed the site, not when the trial ends |
-| `trial_deletion_soon` | Trial Notice Days before Trial Deletes On |
-| `trial_deleted` | When the server is terminated. Its button opens the signup page of the same product. With a kept backup, it says until when the backup is kept, and the email adds a second button, **View backups**, to the Backups tab of the terminated server (`/servers/<server>/backups`). |
-| `trial_converted` | When a payment method converts the trial |
-| `ai_key_handover_failed` | When the converted trial's AI key could not be handed to the team and is revoked. Its button opens the LLM page, where the team creates its own. |
+| Job | Time | What it does |
+|---|---|---|
+| `central.signups.trial.run_trials` | 00:00 | Moves each site: converts a paid trial, ends a trial on Trial Ends On, closes the site, keeps the backup and deletes the trial on Trial Deletes On. It sends no email itself. The close job that it queues sends `trial_ended`, and the delete sends `trial_deleted`. |
+| `central.signups.trial.send_trial_emails` | 14:00, and 15:00 | Sends each Active or Ended trial the email that is due today: `trial_unopened`, `trial_tips`, `trial_check_in`, `trial_expiring` or `trial_deletion_soon`. At 14:00 most customers are in their working day. First it converts a trial whose team added a payment method since midnight, so that team gets no warning. A trial that converted earlier in the day gets no email. The 15:00 run retries a trial whose step failed at 14:00. It sends nothing twice, because each email goes once. |
+
+Each email goes once, and Trial Last Notice records the last one. Both jobs send their emails in background jobs of 50, so a busy run does not fill the job queue. An email that fails to send leaves an Error Log titled "Trial email failed" and does not stop the others.
+
+| Event | Sent by | Sent |
+|---|---|---|
+| `trial_unopened` | `send_trial_emails`, 14:00 | Once, from the day after the site is ready, when nobody has opened it. Not sent when a warning, a tips or a check-in email is due. |
+| `trial_tips` | `send_trial_emails`, 14:00 | Once, on the Send on Day of the product's note, counted from the day the trial starts. Only for a product with a note for it. Not sent when a warning or a check-in email is due. |
+| `trial_check_in` | `send_trial_emails`, 14:00 | Once, on the Send on Day of the product's note. Only for a product with a note for it. Not sent when a warning is due. |
+| `trial_expiring` | `send_trial_emails`, 14:00 | Trial Notice Days before Trial Ends On, and again on the last day unless the Product has One Trial Ending Email on. |
+| `trial_ended` | The close job, after `run_trials` at 00:00 or **End Trial Now** | When the close job has closed the site, not when the trial ends |
+| `trial_deletion_soon` | `send_trial_emails`, 14:00 | Trial Notice Days before Trial Deletes On, and only after `trial_ended` went out. So it never comes before `trial_ended`, and never twice. When the site never closes, it is not sent. |
+| `trial_deleted` | `run_trials`, 00:00 | When the server is terminated. Its button opens the signup page of the same product. With a kept backup, it says until when the backup is kept, and the email adds a second button, **View backups**, to the Backups tab of the terminated server (`/servers/<server>/backups`). |
+| `trial_converted` | The conversion, at once | When a payment method converts the trial |
+| `ai_key_handover_failed` | The AI key handover job, at once | When the converted trial's AI key could not be handed to the team and is revoked. Its button opens the LLM page, where the team creates its own. |
 
 The `trial_expiring`, `trial_ended` and `trial_deletion_soon` emails link to the server's Upgrade dialog (`/servers/<server>?action=resize`). They also say how to download the site's data and how to contact support. That dialog saves a plan and adds a payment method. For an Ended trial, the plan saved there is the choice to keep the site. See [Billing and conversion](#billing-and-conversion).
 
@@ -218,11 +225,11 @@ The backup offers the database, the public files, the private files and the conf
 
 ### Desk
 
-On a Site with an open trial, a System Manager has a **Trial** menu: **Extend Trial** adds days and opens an Ended trial's site again, with the AI key it still holds, **End Trial Now** ends an Active trial today and closes its site (its AI key stays until its days pass or the server is terminated), and **Retry Trial Step** runs today's step again after a Trial Error. On a Converted site, it sends the conversion job again. Each action leaves a comment on the Site. A trial that converts hands its AI key to the team at Grove in the background, best effort: three attempts, then the AI Trial Key record and the Site say it failed, the key is revoked and the team creates its own. The **Trial Sites** report counts trial sites and their cost by product, month and state.
+On a Site with an open trial, a System Manager has a **Trial** menu: **Extend Trial** adds days and opens an Ended trial's site again, with the AI key it still holds, **End Trial Now** ends an Active trial today and closes its site (its AI key stays until its days pass or the server is terminated), and **Retry Trial Step** runs today's step again after a Trial Error. After 14:00 it also sends today's trial email, when that is the step that failed. On a Converted site, it sends the conversion job again. Each action leaves a comment on the Site. A trial that converts hands its AI key to the team at Grove in the background, best effort: three attempts, then the AI Trial Key record and the Site say it failed, the key is revoked and the team creates its own. The **Trial Sites** report counts trial sites and their cost by product, month and state.
 
 ### Failure
 
-When a close, an open, a terminate, or the conversion job fails, Central writes the reason in Trial Error on the Site and an Error Log, and the daily job tries again the next day. The daily job includes Converted sites that have a Trial Error or Trial Site Closed. While a trial is Ended and its site is not closed, the daily job sends the close again.
+When a close, an open, a terminate, or the conversion job fails, Central writes the reason in Trial Error on the Site and an Error Log, and the daily job tries again the next day. The daily job includes Converted sites that have a Trial Error or Trial Site Closed. While a trial is Ended and its site is not closed, the daily job sends the close again. When `send_trial_emails` fails for a trial, it writes its reason in Trial Error only when the field is empty, so a reason from `run_trials` stays. The Error Log always has the failure.
 
 ### Operator alerts
 

@@ -406,12 +406,12 @@ class Site(Document):
 
 	@frappe.whitelist(methods=["POST"])
 	def retry_trial_step(self) -> None:
-		"""Operator action: run today's trial step again after a failure."""
+		"""Operator action: run today's trial step and, after 14:00, today's trial email again."""
 		from central.signups.trial import Trial
 
 		frappe.only_for("System Manager")
 		self.db_set("trial_error", None)
-		Trial(self).advance(frappe.utils.getdate())
+		Trial(self).retry_step()
 
 	@frappe.whitelist(methods=["POST"])
 	def keep_trial_backup(self) -> None:

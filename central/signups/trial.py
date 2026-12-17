@@ -1,3 +1,4 @@
+from collections.abc import Callable, Iterable
 from functools import cached_property
 from urllib.parse import urlsplit
 
@@ -34,6 +35,8 @@ NOTICE_DATE_FORMAT = "d MMMM yyyy"
 EARLY_NOTICES = ("", "unopened", "tips", "check-in")
 # The product emails that go out on a day the product chooses, with their Trial Last Notice.
 SCHEDULED_NOTICES = (("trial_tips", "tips"), ("trial_check_in", "check-in"))
+# The hour of the first `send_trial_emails` run in hooks.py.
+EMAIL_JOB_HOUR = 14
 # How long the console reports that the backup it asked for failed.
 # How long the console can follow the backup it asked for.
 BACKUP_TASK_SECONDS = 60 * 60
@@ -285,17 +288,41 @@ class Trial:
 			# An extended trial whose site did not open yet.
 			self.enqueue_job(open_extended_site, "trial-open")
 
-		days_left = date_diff(self.site.trial_ends_on, today)
-		if days_left <= 0:
+		if date_diff(self.site.trial_ends_on, today) <= 0:
 			self.end(today)
-		elif days_left <= self.settings.notice_days:
-			if days_left > 1:
-				self.notify("trial_expiring", "ending")
-			elif not (self.settings.one_warning and self.site.trial_last_notice == "ending"):
-				# A second warning goes out on the last day.
-				self.notify("trial_expiring", "last day")
-		else:
+
+	def retry_step(self) -> None:
+		"""Run today's step again and, once today's email job has run, today's email."""
+		today = getdate(nowdate())
+		self.advance(today)
+		if now_datetime().hour >= EMAIL_JOB_HOUR:
+			self.send_due_email(today)
+
+	def send_due_email(self, today) -> None:
+		"""Send the email that is due today: a warning before the end or before deletion, else an early email."""
+		# A team that added a card since midnight converts here, before it is warned.
+		if self.convert_if_paid():
+			return
+
+		if self.state == "Ended":
+			# The warning waits for `trial_ended`, which goes out once the site is closed. So the
+			# order stays right, and the warning cannot follow `trial_ended` a second time.
+			days_left = date_diff(self.site.trial_deletes_on, today)
+			if self.site.trial_last_notice == "ended" and 0 < days_left <= self.settings.notice_days:
+				self.notify("trial_deletion_soon", "deletion")
+			return
+
+		days_left = date_diff(self.site.trial_ends_on, today)
+		if self.state != "Active" or days_left <= 0:
+			return
+
+		if days_left > self.settings.notice_days:
 			self.send_early_email(today)
+		elif days_left > 1:
+			self.notify("trial_expiring", "ending")
+		elif not (self.settings.one_warning and self.site.trial_last_notice == "ending"):
+			# A second warning goes out on the last day.
+			self.notify("trial_expiring", "last day")
 
 	def send_early_email(self, today) -> None:
 		"""Before the warnings: the unopened reminder, then the product's tips and check-in emails.
@@ -334,9 +361,6 @@ class Trial:
 		# A trial that ended before Central kept backups gets none, so their servers do not all wake at once.
 		elif self.is_backup_due():
 			self.enqueue_job(keep_backup, "trial-keep-backup")
-
-		if 0 < days_left <= self.settings.notice_days:
-			self.notify("trial_deletion_soon", "deletion")
 
 	def extend(self, days: int) -> None:
 		"""Give the trial `days` more from today, or from its end date when that is later. An ended
@@ -816,9 +840,14 @@ class Trial:
 			deduplicate=True,
 		)
 
-	def record_error(self, reason: str, title: str = "Trial step failed") -> None:
-		"""Leave the reason on the Site, where the operator looks, and the traceback in an Error Log."""
+	def record_error(
+		self, reason: str, title: str = "Trial step failed", keep_existing: bool = False
+	) -> None:
+		"""Leave the reason on the Site, where the operator looks, and the traceback in an Error Log.
+		With `keep_existing`, a reason already on the Site stays."""
 		frappe.log_error(title=title, reference_doctype="Site", reference_name=self.site.name)
+		if keep_existing and self.site.trial_error:
+			return
 		frappe.db.set_value("Site", self.site.name, "trial_error", reason)
 
 
@@ -868,16 +897,43 @@ def run_trials() -> None:
 		or_filters={"trial_error": ["is", "set"], "trial_site_closed": 1},
 		pluck="name",
 	)
+	run_for_each_trial(
+		dict.fromkeys(open_trials + failed_conversions + get_unmoved_conversions()),
+		lambda trial: trial.advance(today),
+		_("The daily trial job failed. It retries tomorrow."),
+	)
+
+
+def send_trial_emails() -> None:
+	"""Daily job at 14:00, and again at 15:00 for a failure: send each open trial the email due today."""
+	today = getdate(nowdate())
+	open_trials = frappe.get_all(
+		"Site", filters={"trial_state": ["in", OPEN_STATES]}, pluck="name", order_by="creation asc"
+	)
+	run_for_each_trial(
+		open_trials,
+		lambda trial: trial.send_due_email(today),
+		_("The trial email job failed. It retries at 15:00, then at 14:00 the next day."),
+		# A failed email must not hide the reason the midnight step left on the Site.
+		keep_existing_error=True,
+	)
+
+
+def run_for_each_trial(
+	names: Iterable[str], step: Callable[[Trial], None], failure: str, keep_existing_error: bool = False
+) -> None:
+	"""Run `step` on each trial under its lock, and send the emails it records in batches. A failure
+	leaves `failure` on that Site and the rest go on."""
 	notices = []
-	for name in dict.fromkeys(open_trials + failed_conversions + get_unmoved_conversions()):
+	for name in names:
 		site_notices = []
 		try:
-			Trial.load(name, for_update=True, notices=site_notices).advance(today)
+			step(Trial.load(name, for_update=True, notices=site_notices))
 			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each site's step if a later one fails
 			notices.extend(site_notices)
 		except Exception:
 			frappe.db.rollback()
-			Trial.load(name).record_error(_("The daily trial job failed. It retries tomorrow."))
+			Trial.load(name).record_error(failure, keep_existing=keep_existing_error)
 			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- leave the reason where the operator looks
 
 		# Queue each full batch now, so a job that stops early loses no email it recorded as sent.
