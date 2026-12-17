@@ -211,12 +211,12 @@ class TestUsageLedger(IntegrationTestCase):
 		self.assertAlmostEqual(self.storage_billed(reissued), self.storage_billed(invoice))
 		self.assertEqual({d.invoice for d in self.days()}, {reissued})
 
-	def test_a_cancel_without_reissue_keeps_its_days_billed(self):
+	def test_a_cancel_gives_its_days_back_to_the_next_invoice(self):
 		self.read("2026-06-01", 30)
 		invoice = generate_team_invoice(TEAM, "2026-06-01", "2026-06-30")
 		cancel_invoice(invoice, reason="test")
-		self.assertEqual({d.invoice for d in self.days()}, {invoice})
-		self.assertEqual(self.rollup("2026-06-01").invoice, invoice)
+		self.assertEqual({d.invoice for d in self.days()}, {None})
+		self.assertIsNone(self.rollup("2026-06-01").invoice)
 
 	def test_a_month_below_the_minimum_goes_on_the_next_invoice(self):
 		self.read("2026-06-01", 30)  # 1 GB-month of June, 2 INR

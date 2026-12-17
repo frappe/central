@@ -405,6 +405,8 @@ def cancel_invoice(invoice: str, reason: str | None = None) -> str:
 	transition(doc, "Cancelled", reason=reason, actor=frappe.session.user)
 	save_billing_record(doc)
 	give_back_wallet(doc)
+	# The usage goes back too, so the next invoice of the period bills its days again.
+	usage_recount.release_invoice(invoice)
 	if reason:
 		doc.add_comment("Info", f"Cancelled: {reason}")
 	return invoice
@@ -487,6 +489,4 @@ def reissue_invoice(invoice: str, reason: str | None = None) -> str | None:
 	"""
 	doc = frappe.get_doc("Invoice", invoice)
 	cancel_invoice(invoice, reason=reason)
-	# Only a reissue gives the usage back: a cancel alone keeps it billed, so it is never billed again.
-	usage_recount.release_invoice(invoice)
 	return generate_team_invoice(doc.team, doc.period_start, doc.period_end)
