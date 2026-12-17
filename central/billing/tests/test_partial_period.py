@@ -16,7 +16,7 @@ class TestPartialPeriod(BillingTestBase):
 		super().setUp()
 		add_segment(self.sub, "Created", 3000, "2026-06-01 00:00:00")
 
-	def test_part_of_a_month_bills_its_days_at_the_monthly_rate(self):
+	def test_part_of_a_month_bills_its_days_and_a_cross_month_period_is_refused(self):
 		first = frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16"))
 		self.assertEqual(first.subtotal, round(16 * 3000 / 30, 2))
 
