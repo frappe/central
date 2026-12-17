@@ -117,6 +117,12 @@ def provision_teams_as_trial() -> bool:
 	return bool(_settings().provision_teams_as_trial)
 
 
+def is_upi_limit_choice_allowed_by_default() -> bool:
+	"""Whether a customer can set a UPI Autopay limit below the maximum, unless the team's
+	billing profile says otherwise."""
+	return bool(frappe.db.get_single_value(SETTINGS, "allow_upi_limit_choice"))
+
+
 DEFAULT_PROMOTIONAL_CREDIT_VALIDITY_DAYS = 60
 
 

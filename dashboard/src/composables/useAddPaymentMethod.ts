@@ -5,7 +5,8 @@
 // setup_payment_method_order creates the Razorpay order; the customer authorises
 // it in the hosted Checkout sheet; confirm_payment_method_order verifies the
 // signature server-side and activates the mandate (#08). The mandate ceiling is
-// the team's trust-tier cap — the backend owns that, the UI just runs the sheet.
+// the team's trust-tier cap — the backend owns that. The customer can choose a lower
+// UPI Autopay limit, which the backend checks against the ceiling.
 //
 // Stripe card capture (SetupIntent + Stripe Elements) is a separate flow
 // (useAddStripeCard); this covers the Razorpay/INR recurring path.
@@ -58,6 +59,7 @@ export function useAddPaymentMethod({
 		contact?: string,
 		instrument?: string,
 		afterDecline = false,
+		maxAmount?: number,
 	): Promise<MethodResult | undefined> {
 		error.value = ''
 		try {
@@ -75,6 +77,9 @@ export function useAddPaymentMethod({
 			// A Razorpay card mandate needs a customer contact; the dialog collects it
 			// inline when the billing profile has no phone.
 			if (contact) params.contact = contact
+			// The UPI Autopay limit the customer chose below the most the mandate can have.
+			if (methodType === 'UPI Autopay' && maxAmount !== undefined)
+				params.max_amount = maxAmount
 			await setup.submit(params)
 			// useCall stores the failure rather than throwing it, so rethrow it here.
 			// Otherwise a generic message replaces the server's, and the customer is

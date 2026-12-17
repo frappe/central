@@ -259,7 +259,7 @@ class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
 		}
 		for status, state in expected.items():
 			payload = {"data": {"object": {"id": "mandate_x", "status": status}}}
-			self.assertEqual(StripeAdapter.mandate_from_event(payload), ("mandate_x", state))
+			self.assertEqual(StripeAdapter.mandate_from_event(payload), ("mandate_x", base.TokenState(state)))
 
 	def test_verify_payment_signature_is_unsupported(self):
 		adapter = self.make_adapter()

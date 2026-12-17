@@ -576,6 +576,24 @@
   "reportable_by": "None"
  },
  {
+  "action_label": "View payment methods",
+  "action_route": "/billing/payments",
+  "category": "Billing",
+  "create_in_app": 1,
+  "direct_recipients": "None",
+  "docstatus": 0,
+  "doctype": "Notification Event Type",
+  "event_type": "mandate_limit_lowered",
+  "in_app_body": "Your bank set your UPI Autopay limit to ₹{{ context.confirmed }}, lower than the ₹{{ context.requested }} you asked for. Invoices above ₹{{ context.confirmed }} are paid from credits or another payment method.",
+  "in_app_title": "Your bank set a lower UPI Autopay limit",
+  "modified": "2026-12-16 00:00:00",
+  "name": "mandate_limit_lowered",
+  "required_cap": "billing:view",
+  "severity": "Warning",
+  "is_critical": 0,
+  "reportable_by": "None"
+ },
+ {
   "action_label": "Add billing details",
   "action_route": "/billing/payments",
   "category": "Billing",

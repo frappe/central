@@ -8,6 +8,7 @@ from central.billing import settings
 from central.billing.api import dashboard
 from central.billing.catalog import entitlements
 from central.billing.gateways.base import VerifiedPayment
+from central.billing.payments import mandates
 from central.billing.revenue import credits
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import (
@@ -987,6 +988,9 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		# No Stripe card field for INR, although Stripe keeps an INR row for old cards.
 		self.assertIsNone(out["publishable_key"])
 		self.assertIn("allow_upi", out)
+		# The most a mandate can have for this team, not the UPI recurring limit.
+		self.assertEqual(out["upi_limit"], mandates.upi_mandate_ceiling(self.TEAM, "Razorpay"))
+		self.assertIs(out["can_choose_upi_limit"], mandates.is_upi_limit_choice_allowed(self.TEAM))
 
 	def test_an_india_card_is_saved_on_razorpay_not_in_the_stripe_field(self):
 		from central.billing.api.dashboard import methods
