@@ -206,6 +206,7 @@ class BillingProfile(Document):
 		team_owner: DF.ReadOnly | None
 		trust_tier: DF.Data | None
 		trust_tier_level: DF.Link | None
+		upi_limit_choice: DF.Literal["Default", "Allowed", "Fixed"]
 	# end: auto-generated types
 
 	def onload(self):

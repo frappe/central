@@ -99,13 +99,28 @@ def get_payment_method_options(team: str | None = None) -> dict:
 
 	# UPI Autopay is a Razorpay e-mandate (INR), offered only where an enabled
 	# Razorpay gateway handles the currency — independent of the card rail above.
-	upi = {"allow_upi": False, "upi_block_reason": None, "upi_limit": None}
-	if _enabled_gateway_for_currency(currency, "Razorpay"):
+	# `upi_limit` is the most a new mandate can be registered for. The customer may choose
+	# less only when `can_choose_upi_limit` is true.
+	upi = {
+		"allow_upi": False,
+		"upi_block_reason": None,
+		"upi_limit": None,
+		"upi_last_invoice": None,
+		"can_choose_upi_limit": False,
+	}
+	upi_gateway = _enabled_gateway_for_currency(currency, "Razorpay")
+	if upi_gateway:
 		from central.billing.payments import mandates
 
 		elig = mandates.upi_eligibility(team)
 		methods.append("UPI Autopay")
-		upi = {"allow_upi": elig["eligible"], "upi_block_reason": elig["reason"], "upi_limit": elig["limit"]}
+		upi = {
+			"allow_upi": elig["eligible"],
+			"upi_block_reason": elig["reason"],
+			"upi_limit": mandates.upi_mandate_ceiling(team, upi_gateway),
+			"upi_last_invoice": elig["last_invoice"],
+			"can_choose_upi_limit": mandates.is_upi_limit_choice_allowed(team),
+		}
 
 	return {
 		"gateway": card_gw,
@@ -186,6 +201,7 @@ def setup_payment_method_order(
 	contact: str | None = None,
 	instrument: str | None = None,
 	after_decline: bool = False,
+	max_amount: float | None = None,
 ) -> dict:
 	"""Begin saving a Razorpay method: a UPI Autopay mandate or a card mandate.
 
@@ -193,7 +209,8 @@ def setup_payment_method_order(
 	the gateway is resolved from it rather than from the currency default. Callers
 	that predate the tiles still pass `method_type`. `contact` is the phone the UI
 	collects inline for a card mandate when the billing profile has none (Razorpay
-	requires a customer contact for recurring cards).
+	requires a customer contact for recurring cards). `max_amount` is the UPI Autopay
+	limit the customer chose; without it the mandate gets the most it can have.
 
 	`after_decline` says the customer got here from a card the other rail refused. It
 	is recorded as provenance, not taken on trust: the server checks for a real
@@ -219,7 +236,7 @@ def setup_payment_method_order(
 		return mandates.setup_card(team, gw, contact=contact, fallback_reason=reason)
 	if method_type == "Card" and not entry:
 		return mandates.setup_card(team, gw, contact=contact)
-	return mandates.setup_mandate(team, gw)
+	return mandates.setup_mandate(team, gw, max_amount=max_amount)
 
 
 def _fallback_reason(team: str, after_decline: bool) -> str | None:

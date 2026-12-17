@@ -9,6 +9,7 @@ from central.billing.gateways.base import (
 	GatewayError,
 	GatewayTimeout,
 	MandateState,
+	TokenState,
 )
 
 # Razorpay raises these for transient/server failures; a refused request is BadRequestError.
@@ -59,14 +60,12 @@ class RazorpaySetup:
 				raise
 
 	@staticmethod
-	def mandate_from_event(payload: dict) -> tuple[str | None, MandateState]:
+	def mandate_from_event(payload: dict) -> tuple[str | None, TokenState]:
 		"""A `token.*` event. Razorpay sends the token as `payload.token.entity`."""
 		token = ((payload.get("payload") or {}).get("token") or {}).get("entity") or {}
-		return token.get("id"), token_status(token)
+		return token.get("id"), token_state(token)
 
-	def get_token_state(
-		self, customer_reference: str, token_reference: str
-	) -> tuple[MandateState, str | None]:
+	def get_token_state(self, customer_reference: str, token_reference: str) -> TokenState:
 		"""Razorpay refuses a charge on a token that is not `confirmed` as `request_refused`."""
 		try:
 			token = self._client().token.fetch(customer_reference, token_reference)
@@ -74,7 +73,17 @@ class RazorpaySetup:
 			raise GatewayTimeout(str(error)) from error
 		except razorpay.errors.BadRequestError as error:
 			raise GatewayError(str(error)) from error
-		return token_status(token), (token.get("recurring_details") or {}).get("failure_reason")
+		return token_state(token)
+
+
+def token_state(token: dict) -> TokenState:
+	"""A Razorpay token entity in Central's words. Its `max_amount` is in paise."""
+	paise = token.get("max_amount")
+	return TokenState(
+		token_status(token),
+		(token.get("recurring_details") or {}).get("failure_reason"),
+		paise / 100 if paise else None,
+	)
 
 
 def token_status(token: dict) -> MandateState:

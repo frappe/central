@@ -3,19 +3,23 @@
 """UPI Autopay mandate lifecycle (issue #08).
 
 A mandate is authorised for the team's trust-tier cap plus its GST, held to the
-₹15,000 silent-debit ceiling, so a bill at the cap fits. A tier promotion that
-raises this requires customer re-consent (re-authorisation); until then the team
-is held at the old ceiling. Only `UPI Autopay` methods are re-authorised here.
+₹15,000 silent-debit ceiling, so a bill at the cap fits. The customer can choose a
+lower limit when the team is allowed to, and the bank can confirm a lower one. A tier promotion that raises the
+ceiling requires customer re-consent (re-authorisation) on a mandate registered at
+the old ceiling; until then the team is held at it. A mandate with a chosen or a
+bank-set limit is not asked again. Only `UPI Autopay` methods are re-authorised here.
 
 This module never imports a gateway SDK directly — it resolves an adapter
 through the registry, keeping the gateway seam intact (see gateways/base.py).
 """
 
+import math
+
 import frappe
 from frappe import _
 
 from central.billing.doctype.billing_profile.billing_profile import normalize_phone, usable_phone
-from central.billing.gateways.base import GatewayError, MandateState
+from central.billing.gateways.base import GatewayError, MandateState, TokenState
 from central.billing.payments import mandate_refunds, payments, setup_lockout
 from central.billing.payments.decline import (
 	ORDER_MISMATCH,
@@ -26,7 +30,7 @@ from central.billing.payments.decline import (
 )
 from central.billing.payments.mandate_status import ENDED_MANDATE_STATUSES
 from central.billing.revenue import tax
-from central.billing.states import transition
+from central.billing.states import record_event, transition
 
 MANDATE_METHOD = "UPI Autopay"
 CARD_METHOD = "Card"
@@ -49,6 +53,9 @@ SETUP_PROOF_EVENTS = ("payment.captured",)
 # Why a UPI setup ended before the hourly job: its checkout cannot be reopened.
 CLOSED_CHECKOUT_REASON = "checkout closed"
 REPLACED_SETUP_REASON = "replaced by a new setup"
+LIMIT_LOWERED_EVENT = "Mandate Limit Lowered"
+# A team's own UPI limit choice on its billing profile. Default follows Billing Settings.
+UPI_LIMIT_CHOICES = {"Allowed": True, "Fixed": False}
 
 
 def team_cap(team: str):
@@ -56,6 +63,26 @@ def team_cap(team: str):
 	from central.billing.catalog.entitlements import get_team_caps
 
 	return get_team_caps(team).max_spend or 0
+
+
+def upi_mandate_ceiling(team: str, gateway: str) -> int:
+	"""The most a new UPI Autopay mandate can have. Razorpay registers whole rupees only, so the
+	ceiling is rounded down to what the token will carry."""
+	return math.floor(payments.mandate_ceiling(team, gateway, "INR"))
+
+
+def is_upi_limit_choice_allowed(team: str) -> bool:
+	"""Whether the team's customer can set a UPI Autopay limit below the maximum.
+
+	1. Allowed on the team's billing profile allows it.
+	2. Fixed on the team's billing profile refuses it.
+	3. Default, or no billing profile, follows Billing Settings."""
+	from central.billing import settings
+
+	choice = frappe.db.get_value("Billing Profile", team, "upi_limit_choice")
+	if choice in UPI_LIMIT_CHOICES:
+		return UPI_LIMIT_CHOICES[choice]
+	return settings.is_upi_limit_choice_allowed_by_default()
 
 
 def last_invoice_amount(team: str):
@@ -86,7 +113,6 @@ def upi_eligibility(team: str) -> dict:
 		"reason": reason,
 		"cap": cap,
 		"last_invoice": last,
-		"limit": UPI_RECURRING_MAX,
 	}
 
 
@@ -200,17 +226,27 @@ def _switch_to_existing_customer(team: str, gateway: str, adapter, customer_id: 
 	return customer_id
 
 
-def setup_mandate(team: str, gateway: str, customer_id: str | None = None, is_default: int = 0) -> dict:
-	"""Begin UPI Autopay authorisation, with the ceiling `payments.mandate_ceiling` gives.
+def setup_mandate(
+	team: str,
+	gateway: str,
+	customer_id: str | None = None,
+	is_default: int = 0,
+	max_amount: float | None = None,
+) -> dict:
+	"""Begin UPI Autopay authorisation at `max_amount`, or at the ceiling
+	`upi_mandate_ceiling` gives when the customer chose no limit.
 
-	Refuses a team above the UPI recurring limit (cap or last invoice >= Rs. 1,00,000).
+	Refuses a team above the UPI recurring limit (cap or last invoice >= Rs. 1,00,000),
+	a limit below the ceiling from a team that cannot choose one, and a limit that is
+	not whole rupees from ₹1 to the ceiling.
 	Returns the Razorpay Checkout handles and the pending Payment Method. No money moves.
 	"""
 	elig = upi_eligibility(team)
 	if not elig["eligible"]:
 		frappe.throw(elig["reason"], frappe.ValidationError)
 
-	cap = payments.mandate_ceiling(team, gateway, "INR")
+	ceiling = upi_mandate_ceiling(team, gateway)
+	limit = _registered_limit(team, max_amount, ceiling)
 	_settle_replaced_setups(team, gateway)
 	# Settling a replaced setup can record the failure that starts the wait.
 	setup_lockout.check(team, frappe.session.user)
@@ -218,7 +254,7 @@ def setup_mandate(team: str, gateway: str, customer_id: str | None = None, is_de
 	customer_id = _ensure_customer(team, gateway, adapter, customer_id)
 	# UPI Autopay carries no customer contact — no phone needed here.
 	handles = adapter.setup_payment_method(
-		team, {"method": "upi", "max_amount": cap, "customer_id": customer_id}
+		team, {"method": "upi", "max_amount": limit, "customer_id": customer_id}
 	)
 
 	method = frappe.get_doc(
@@ -229,7 +265,8 @@ def setup_mandate(team: str, gateway: str, customer_id: str | None = None, is_de
 			"method_type": MANDATE_METHOD,
 			"status": "Pending Validation",
 			"card_network": "UPI",
-			"mandate_max_amount": cap,
+			"mandate_max_amount": limit,
+			"has_chosen_limit": int(limit < ceiling),
 			"mandate_currency": "INR",
 			"gateway_customer_id": customer_id,
 			"setup_reference": handles.get("order_id"),
@@ -238,6 +275,32 @@ def setup_mandate(team: str, gateway: str, customer_id: str | None = None, is_de
 	).insert(ignore_permissions=True)
 
 	return {**handles, "payment_method": method.name, "prefill": _prefill(team)}
+
+
+def _registered_limit(team: str, max_amount: float | None, ceiling: int) -> float:
+	"""The limit a new mandate is registered at. The ceiling itself is not a choice, so a team
+	that cannot choose a limit may still send it."""
+	if max_amount is None or frappe.utils.flt(max_amount) == ceiling:
+		return ceiling
+	if not is_upi_limit_choice_allowed(team):
+		frappe.throw(
+			_("Your team cannot set a UPI Autopay limit. The mandate uses the maximum of ₹{0}.").format(
+				f"{ceiling:,.0f}"
+			),
+			frappe.ValidationError,
+		)
+	return _chosen_limit(max_amount, ceiling)
+
+
+def _chosen_limit(max_amount: float, ceiling: float) -> float:
+	"""The limit the customer chose. Razorpay takes whole rupees only, so a fraction is refused, not cut."""
+	limit = frappe.utils.flt(max_amount)
+	if limit != int(limit) or not 1 <= limit <= ceiling:
+		frappe.throw(
+			_("Enter a mandate limit from ₹1 to ₹{0}.").format(f"{ceiling:,.0f}"),
+			frappe.ValidationError,
+		)
+	return limit
 
 
 def settle_closed_checkout(payment_method: str):
@@ -369,10 +432,11 @@ def activate_proven_mandate(payment_method: str, payment: dict, actor: str):
 	return _activate_mandate(method, _adapter(method.gateway), payment, actor=actor)
 
 
-def activate_confirmed_mandate(method, actor: str):
-	"""Activate a setup that waited for its bank, once its token can be charged. Central
-	checked the payment and the token it stores when it captured the ₹1, so the payment is
-	not read again: the hourly refund job can have refunded it since.
+def activate_confirmed_mandate(method, actor: str, *, confirmed_limit: float | None):
+	"""Activate a setup that waited for its bank, once its token can be charged, at the
+	`confirmed_limit` the token carries. Central checked the payment and the token it stores
+	when it captured the ₹1, so the payment is not read again: the hourly refund job can have
+	refunded it since.
 
 	The caller locks the method and checks that it is Pending Validation with its stored proof."""
 	from central.billing.payments import setup_expiry
@@ -381,6 +445,7 @@ def activate_confirmed_mandate(method, actor: str):
 	if reason:
 		return setup_expiry.expire_and_release(method.name, reason, actor=actor) or method
 
+	keep_confirmed_limit(method, confirmed_limit)
 	_make_active(method, actor)
 	mandate_refunds.queue_owed_refund(method)
 	method.reload()
@@ -488,16 +553,17 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	method.authorisation_payment_id = payment["id"]
 	method.display_label = _mandate_label(method, payment)
 	method.set_instrument_fingerprint(adapter.read_instrument_fingerprint(payment))
-	state, reason = _read_token_state(method, adapter)
-	if state in ENDED_MANDATE_STATUSES:
-		return _refuse_mandate(method, TOKEN_REFUSED, reason or TOKEN_REFUSED_REASON)
+	token = _read_token_state(method, adapter)
+	if token.state in ENDED_MANDATE_STATUSES:
+		return _refuse_mandate(method, TOKEN_REFUSED, token.reason or TOKEN_REFUSED_REASON)
 	# The payer's contact is known only now. A method activated later has no payment to read it from.
 	_fill_profile_contact(method.team, payment)
-	if state != MandateState.CHARGEABLE:
+	if token.state != MandateState.CHARGEABLE:
 		# Only billing code changes a method; the caller checked billing:manage or is the system.
 		method.save(ignore_permissions=True)
 		return method
 
+	keep_confirmed_limit(method, token.max_amount)
 	_make_active(method, actor)
 	mandate_refunds.queue_authorisation_refund(method, payment)
 	method.reload()
@@ -570,15 +636,44 @@ def _mandate_label(method, payment: dict) -> str:
 	return method.method_type
 
 
-def _read_token_state(method, adapter) -> tuple[MandateState, str | None]:
-	"""The token's MandateState. MandateState.WAITING when it cannot be read now, so the method waits."""
+def _read_token_state(method, adapter) -> TokenState:
+	"""The token as the gateway reads it. MandateState.WAITING when it cannot be read now, so the method waits."""
 	try:
 		return adapter.get_token_state(method.gateway_customer_id, method.gateway_method_id)
 	except GatewayError as error:
 		frappe.logger("billing").warning(
 			f"mandate {method.name} waits: its token could not be read ({error})"
 		)
-		return MandateState.WAITING, None
+		return TokenState(MandateState.WAITING)
+
+
+def keep_confirmed_limit(method, confirmed_limit: float | None) -> None:
+	"""Keep the lower limit the bank confirmed on a UPI mandate's token, and tell the team once.
+	The stored limit is never raised from the token, so a repeated read changes nothing.
+	A bank-set limit ends any re-authorisation, because the bank does not allow a higher one.
+	The caller holds the method's lock and saves it."""
+	from central.billing.platform import notifications
+
+	requested = frappe.utils.flt(method.mandate_max_amount)
+	if method.method_type != MANDATE_METHOD or not confirmed_limit or confirmed_limit >= requested:
+		return
+
+	method.mandate_max_amount = confirmed_limit
+	method.has_chosen_limit = 1
+	method.reauth_required = 0
+	record_event(
+		method,
+		LIMIT_LOWERED_EVENT,
+		category="Payment Method",
+		payload={"requested_limit": requested, "confirmed_limit": confirmed_limit},
+	)
+	notifications.notify(
+		method.team,
+		LIMIT_LOWERED_EVENT,
+		context={"requested": f"{requested:,.0f}", "confirmed": f"{confirmed_limit:,.0f}"},
+		reference_doctype="Payment Method",
+		reference_name=method.name,
+	)
 
 
 def _refuse_mandate(method, failure_code: str, reason: str):
@@ -634,16 +729,17 @@ def reconcile_mandates_to_cap(team: str):
 
 	An active mandate below the ceiling a new mandate would get needs re-consent
 	(it is still charged, up to its own maximum). A mandate that already covers
-	it, e.g. after a demotion, is cleared. The team is asked once, when a mandate
-	is first flagged. Returns the mandates newly flagged.
+	it, e.g. after a demotion, is cleared. A mandate whose limit the customer or
+	their bank set below the ceiling is left as it is. The team is asked once, when
+	a mandate is first flagged. Returns the mandates newly flagged.
 	"""
 	flagged = []
 	for method in frappe.get_all(
 		"Payment Method",
-		filters={"team": team, "method_type": MANDATE_METHOD, "status": "Active"},
+		filters={"team": team, "method_type": MANDATE_METHOD, "status": "Active", "has_chosen_limit": 0},
 		fields=["name", "gateway", "mandate_max_amount", "reauth_required"],
 	):
-		if payments.mandate_ceiling(team, method.gateway, "INR") <= (method.mandate_max_amount or 0):
+		if upi_mandate_ceiling(team, method.gateway) <= (method.mandate_max_amount or 0):
 			frappe.db.set_value("Payment Method", method.name, "reauth_required", 0)
 		elif _has_claimed_reauth(method.name):
 			flagged.append(method.name)

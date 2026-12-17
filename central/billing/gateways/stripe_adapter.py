@@ -23,6 +23,7 @@ from central.billing.gateways.base import (
 	NormalisedEvent,
 	PaymentResult,
 	RefundResult,
+	TokenState,
 	VerifiedPayment,
 	WebhookNotFound,
 	event_time,
@@ -528,10 +529,10 @@ class StripeAdapter(GatewayAdapter):
 		return _verified(obj) if obj.get("object") == "payment_intent" else None
 
 	@staticmethod
-	def mandate_from_event(payload: dict) -> tuple[str | None, MandateState]:
+	def mandate_from_event(payload: dict) -> tuple[str | None, TokenState]:
 		"""A `mandate.updated` event. Stripe sends the mandate as `data.object`."""
 		mandate = (payload.get("data") or {}).get("object") or {}
-		return mandate.get("id"), _mandate_status(mandate.get("status"))
+		return mandate.get("id"), TokenState(_mandate_status(mandate.get("status")))
 
 	def get_payment_intent(self, payment_intent_id: str) -> dict:
 		"""Retrieve a PaymentIntent so a top-up can be confirmed from what Stripe
