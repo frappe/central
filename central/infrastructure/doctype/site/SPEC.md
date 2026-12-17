@@ -101,7 +101,7 @@ The page shows four milestones: Queued (until the region takes the request), Pro
 
 ## Sign-in
 
-Central signs in on the customer hostname as soon as it answers. Until then, sign-in uses the automatic `Site.url` and does not wait. A slow or failed route only delays the switch. Central tries `site.local` first, then the customer name after Pilot renames the directory. The first sign-in on the customer hostname sets `renamed_at`; this timestamp does not confirm completion of the physical rename. From then on, the console and the server registry show `Site.primary_url`, and readiness probes still use `Site.url`. Claiming schedules the physical rename after the response.
+Central signs in on the customer hostname as soon as it answers. Until then, sign-in uses the automatic `Site.url` and does not wait. A slow or failed route only delays the switch. Central tries `site.local` first, then the customer name. After the rename task succeeds it tries the customer name first, because Pilot refuses a login token for `site.local` then. The first sign-in on the customer hostname sets `renamed_at`; this timestamp does not confirm completion of the physical rename. From then on, the console and the server registry show `Site.primary_url`, and readiness probes still use `Site.url`. Claiming schedules the physical rename after the response.
 
 On a trial site, a member of the site's team signs in as their own user. Pilot creates the user as a System Manager the first time they open the site, so they can finish the app's own setup. An operator outside the team, and every other site, signs in as Administrator.
 
