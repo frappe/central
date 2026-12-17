@@ -195,7 +195,9 @@ class Trial:
 			frappe.throw(_("This plan is not available for this site. Choose a plan from the list."))
 
 		self.site.db_set({"conversion_plan": plan, "trial_error": None})
-		capture_trial_event("trial_plan_picked", self.site.team, self.site.product, plan=plan)
+		capture_trial_event(
+			"trial_plan_picked", self.site.team, self.site.product, site=self.site.name, plan=plan
+		)
 		self.convert_if_paid()
 
 	def convert(self) -> None:
@@ -215,6 +217,7 @@ class Trial:
 			"trial_converted",
 			self.site.team,
 			self.site.product,
+			site=self.site.name,
 			days_in_trial=date_diff(nowdate(), self.site.creation),
 		)
 		self.notify("trial_converted", "converted")
@@ -255,7 +258,9 @@ class Trial:
 				convert_trial_server(self.site.server, start=server.status == "Stopped")
 				self.open_site()
 				if server.status == "Stopped":
-					capture_trial_event("trial_server_started", self.site.team, self.site.product)
+					capture_trial_event(
+						"trial_server_started", self.site.team, self.site.product, site=self.site.name
+					)
 		# This worker boundary records every failure, and the daily job runs the conversion again.
 		except Exception:
 			frappe.db.rollback()
@@ -366,7 +371,7 @@ class Trial:
 		deletes_on = add_days(today, self.settings.deletion_days)
 		# A plan chosen while the trial ran is not a choice to keep the ended site.
 		self.move_to("Ended", trial_deletes_on=deletes_on, trial_error=None, conversion_plan=None)
-		capture_trial_event("trial_ended", self.site.team, self.site.product)
+		capture_trial_event("trial_ended", self.site.team, self.site.product, site=self.site.name)
 		self.enqueue_job(close_site, "trial-close")
 
 	def close_site(self) -> None:
@@ -598,7 +603,7 @@ class Trial:
 			days = self.settings.backup_retention_days if keeps_data else 0
 			values["trial_backup_deletes_on"] = add_days(nowdate(), days)
 		self.move_to("Deleted", **values)
-		capture_trial_event("trial_deleted", self.site.team, self.site.product)
+		capture_trial_event("trial_deleted", self.site.team, self.site.product, site=self.site.name)
 		self.notify("trial_deleted", "deleted")
 
 	def is_deleted_on_schedule(self) -> bool:
