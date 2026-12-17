@@ -74,7 +74,7 @@ const LABEL: Record<StepTone, string> = {
 				<li
 					v-if="index > 0"
 					role="presentation"
-					class="mx-1 h-px w-4 shrink-0 sm:w-6"
+					class="mx-1 h-px w-3 shrink-0 sm:w-6"
 					:class="
 						progress.steps[index - 1].state === 'done'
 							? 'border-t border-outline-gray-4'
@@ -117,7 +117,7 @@ const LABEL: Record<StepTone, string> = {
 						</span>
 					</Tooltip>
 					<span
-						class="min-w-0 text-sm"
+						class="min-w-0 truncate text-sm"
 						:class="[LABEL[tone(step)], { 'sr-only': step.state !== 'current' }]"
 					>
 						{{ step.label }}
