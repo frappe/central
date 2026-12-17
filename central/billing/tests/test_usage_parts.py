@@ -4,12 +4,16 @@
 
 import frappe
 
+from central.billing.revenue import usage_recount
+from central.billing.revenue.invoicing.lifecycle import cancel_invoice, reissue_invoice
 from central.billing.tests.test_bundled_buckets import SERVER, STORAGE_PLAN, TEAM
 from central.billing.tests.test_usage_month_invoicing import StorageMonthsFixture
 from central.billing.tests.utils import BillingTestCase
 
 CUT = ("2026-06-01", "2026-06-15")
 MONTH_END = ("2026-06-01", "2026-06-30")
+# The server's storage over a whole uncut June: 60 GB over its daily bundle at 2.5 a GB-month.
+SERVER_MONTH = 150.0
 
 
 class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
@@ -49,6 +53,65 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		cut_invoice, end_invoice = self.invoices()
 		self.assertEqual(self.billed_days(cut_invoice), list(range(1, 15)))
 		self.assertEqual(self.billed_days(end_invoice), list(range(15, 31)))
+
+	def test_a_cut_reissued_before_the_month_end_bills_each_day_once(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+		self.read_days(16, 30)
+		# The hourly recount rates the later part before the cut is reissued.
+		usage_recount.recount_month(self.subscription, "Storage", "2026-06-01")
+		self.assertTrue(self.later_parts(invoice=["is", "not set"]))
+
+		reissued = reissue_invoice(self.invoices()[0], reason="test")
+		self.storage_amounts(MONTH_END)
+
+		self.assert_each_day_billed_once(reissued)
+		self.assertFalse(self.later_parts(invoice=["is", "not set"]))
+
+	def test_a_cut_reissued_after_the_month_end_bills_only_its_own_days_again(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+		self.read_days(16, 30)
+		self.storage_amounts(MONTH_END)
+		month_end_part = self.later_parts()
+
+		reissued = reissue_invoice(self.invoices()[0], reason="test")
+
+		self.assert_each_day_billed_once(reissued)
+		self.assertEqual(self.later_parts(), month_end_part)
+		# The two parts of the team bucket together use the monthly allowance of 20 GB once.
+		self.assertLessEqual(sum(part[2] for part in self.rated_parts(self.team_subject)), 20)
+
+	def test_a_cancelled_cut_gives_its_days_to_the_month_end_invoice(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+		cancel_invoice(self.invoices()[0], reason="test")
+		self.read_days(16, 30)
+
+		self.assertEqual(self.storage_amounts(MONTH_END)[SERVER], SERVER_MONTH)
+		self.assertEqual(self.billed_days(self.invoices()[0]), list(range(1, 31)))
+
+	def assert_each_day_billed_once(self, cut_invoice: str) -> None:
+		cut, month_end = self.invoices()
+		self.assertEqual(cut, cut_invoice)
+		self.assertEqual(self.billed_days(cut), list(range(1, 16)))
+		self.assertEqual(self.billed_days(month_end), list(range(16, 31)))
+		amounts = frappe.get_all(
+			"Invoice Line Item",
+			filters={"parent": ["in", [cut, month_end]], "resource_type": "Storage"},
+			fields=["subscription_resource", "amount"],
+		)
+		totals = {}
+		for line in amounts:
+			totals[line.subscription_resource] = totals.get(line.subscription_resource, 0) + line.amount
+		self.assertEqual(totals, {SERVER: SERVER_MONTH, self.team_subject: 25.0})
+
+	def later_parts(self, **filters) -> list:
+		return frappe.get_all(
+			"Usage Month",
+			filters={"resource_id": SERVER, "from_day": 16, **filters},
+			fields=["name", "invoice"],
+		)
 
 	def rated_parts(self, subject: str) -> list[tuple]:
 		rows = frappe.get_all(
