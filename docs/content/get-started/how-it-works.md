@@ -13,12 +13,16 @@ Frappe Cloud gives your team virtual machines (VMs). The console calls a VM a se
 
 ## What each part does
 
+Each region is one Atlas, with one Cargo beside it. Central manages all regions.
+
 | Part | Where it runs | What it does |
 | --- | --- | --- |
-| **Central** | One for all regions | The console: teams, roles, plans, and billing. |
-| **Atlas** | One in each region | Runs your VMs, their network, and the HTTPS proxy. |
-| **Cargo** | One in each region | Builds images. Stores [buckets](/services/object-storage) and offsite backups. |
-| **Pilot** | Inside each Frappe VM | Runs your benches, sites, and apps. See [What Pilot is](/pilot/overview). |
+| [**Central**](https://github.com/frappe/central) | One for all regions | The console: teams, roles, plans, and billing. |
+| [**Atlas**](https://github.com/frappe/atlas) | One in each region | Runs your VMs, their network, and the HTTPS proxy. |
+| [**Cargo**](https://github.com/frappe/cargo) | One in each region | Builds images. Stores [buckets](/services/object-storage) and offsite backups. |
+| [**Pilot**](https://github.com/frappe/pilot) | Inside each Frappe VM | Runs your benches, sites, and apps. See [What Pilot is](/pilot/overview). |
+
+All four are open source.
 
 ## When you create a server
 
