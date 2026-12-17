@@ -95,7 +95,7 @@ def find_related(team: str | None = None, query: str = "") -> RelatedHelp:
 	if articles_failed and tickets_failed:
 		frappe.throw(_("Support is unavailable right now. Try again in a few minutes."), HelpdeskUnavailable)
 
-	return {"articles": articles, "tickets": support.keep_own_ticket_links(tickets)}
+	return {"articles": articles, "tickets": tickets}
 
 
 def _search_or_empty(search: Callable, *args) -> tuple[list, bool]:
@@ -118,9 +118,8 @@ def get_portal_resources(email: str) -> dict:
 @frappe.whitelist(methods=["GET"])
 @require_support_team_member
 def list_tickets(team: str | None = None) -> list[TeamTicket]:
-	"""The team's open tickets, newest first. Only the caller's own tickets link to the portal."""
-	tickets = HelpdeskClient.from_settings().list_open_tickets(team, support.get_ticket_owner_filter(team))
-	return support.keep_own_ticket_links(tickets)
+	"""The team's open tickets, newest first."""
+	return HelpdeskClient.from_settings().list_open_tickets(team, support.get_ticket_owner_filter(team))
 
 
 @frappe.whitelist(methods=["GET"])
