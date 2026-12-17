@@ -162,6 +162,13 @@ class TestPilotBootstrapMetadata(IntegrationTestCase):
 		self.assertLessEqual(len(config.encode()), METADATA_VALUE_BYTES)
 		self.assertTrue(assign.call_args.args[0].is_free_trial)
 
+	def test_a_creation_carries_the_address_of_central_only_when_it_has_one(self):
+		address = {"host": "central.example.test", "ipv4": ["104.18.0.1"]}
+		for found, expected in ((address, json.dumps(address)), (None, None)):
+			with self.subTest(found=found), patch(f"{PILOT}.get_central_address", return_value=found):
+				metadata = _create_payload(pilot_request())["metadata"]
+				self.assertEqual(metadata.get("pilot-central-address"), expected)
+
 	def test_a_paid_creation_gets_no_trial_key(self):
 		with patch(f"{PILOT}.get_telemetry_base_url", return_value=None):
 			metadata = _create_payload(pilot_request())["metadata"]
