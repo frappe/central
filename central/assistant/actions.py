@@ -288,7 +288,9 @@ def act(operation: str, arguments: dict | None = None, *, ctx: ToolContext) -> s
 	operation = ACTION_NAMES.get(operation, "")
 	function = ACTION_FUNCTIONS.get(operation)
 	if function is None:
-		return _("Unknown change. Call list_actions for the changes you can make.")
+		return _(
+			"Unknown change. Pass one of these names: {0}. Call list_actions for their arguments."
+		).format(", ".join(ACTION_NAMES))
 
 	if frappe.db.get_value("Flow Session", ctx.session_id, "approval_mode") != "Ask":
 		return _("Compass only makes a change after you approve it in the chat.")

@@ -10,8 +10,10 @@ import yaml
 from frappe import _
 from frappe.exceptions import FrappeTypeError
 from frappe.flow import ToolContext, tool
+from MySQLdb.constants import ER
 
 from central.api.openapi import API_GROUPS, _arguments, _public_functions, _type_hints
+from central.assistant.reads import EXTRA_READS, READ_LABELS
 
 READ_SAVEPOINT = "assistant_read"
 
@@ -46,7 +48,7 @@ def is_read_only(function: Callable) -> bool:
 
 
 def build_operations() -> dict[str, Callable]:
-	"""operation id -> function, for the `@public_api` functions that only read."""
+	"""operation id -> function, for the `@public_api` functions that only read and EXTRA_READS."""
 	operations = {}
 	for module_name in API_GROUPS:
 		module = importlib.import_module(f"central.api.{module_name}")
@@ -54,17 +56,31 @@ def build_operations() -> dict[str, Callable]:
 			if is_read_only(function) and is_plain_function(function):
 				operations[f"{module_name}.{function.__name__}"] = function
 
+	for operation, path in EXTRA_READS.items():
+		module_name, name = path.rsplit(".", 1)
+		function = getattr(importlib.import_module(module_name), name)
+		if function not in frappe.whitelisted or function in frappe.guest_methods:
+			raise TypeError(f"{path} is not a logged-in endpoint.")
+		operations[operation] = function
+
+	if unnamed := set(operations) - set(READ_LABELS):
+		raise TypeError(f"Read(s) without a name in READ_LABELS: {', '.join(sorted(unnamed))}")
+
 	return operations
 
 
 OPERATIONS = build_operations()
 
 
-def get_read_name(operation: str) -> str:
-	return operation.split(".")[1].replace("_", " ").capitalize()
+READ_NAMES = {READ_LABELS[operation]: operation for operation in OPERATIONS}
 
 
-READ_NAMES = {get_read_name(operation): operation for operation in OPERATIONS}
+def get_read_description(function: Callable) -> str:
+	"""The read's docstring, with every operation id in it replaced by that read's name."""
+	description = inspect.getdoc(function) or ""
+	for operation, label in READ_LABELS.items():
+		description = description.replace(f"`{operation}`", label).replace(operation, label)
+	return description[:500]
 
 
 @tool
@@ -75,8 +91,8 @@ def list_reads(*, ctx: ToolContext) -> list[dict]:
 		properties, required = _arguments(function, _type_hints(function), {})
 		reads.append(
 			{
-				"operation": get_read_name(operation),
-				"description": (inspect.getdoc(function) or get_read_name(operation))[:500],
+				"operation": READ_LABELS[operation],
+				"description": get_read_description(function) or READ_LABELS[operation],
 				"arguments": properties,
 				"required": required,
 			}
@@ -90,7 +106,9 @@ def read(operation: str, arguments: dict | None = None, *, ctx: ToolContext) -> 
 	"""Run one read from list_reads as the signed-in user. `arguments` holds its arguments by name."""
 	function = OPERATIONS.get(READ_NAMES.get(operation, ""))
 	if function is None:
-		return _("Unknown read. Call list_reads for the reads you can run.")
+		return _("Unknown read. Pass one of these names: {0}. Call list_reads for their arguments.").format(
+			", ".join(READ_NAMES)
+		)
 
 	# Flow commits a tool's writes, and a read endpoint may write (a cache, a sync): undo them.
 	frappe.db.savepoint(READ_SAVEPOINT)
@@ -100,9 +118,19 @@ def read(operation: str, arguments: dict | None = None, *, ctx: ToolContext) -> 
 		frappe.clear_messages()
 		return _("The read failed: {0}").format(str(error)[:300])
 	finally:
-		frappe.db.rollback(save_point=READ_SAVEPOINT)
+		undo_read_writes()
 
 	return json.dumps(result, default=str)[:MAX_RESULT_CHARACTERS]
+
+
+def undo_read_writes() -> None:
+	"""Undo a read's writes, or roll back the transaction a billing projection already ended."""
+	try:
+		frappe.db.rollback(save_point=READ_SAVEPOINT)
+	except frappe.db.OperationalError as error:
+		if error.args[0] != ER.SP_DOES_NOT_EXIST:
+			raise
+		frappe.db.rollback()
 
 
 def get_doc_pages() -> dict[str, dict]:
