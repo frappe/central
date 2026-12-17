@@ -35,6 +35,10 @@ The console tells Compass the page and active team of the user, so "this server"
 
 `current_page` returns the path, the team when the user is still in it, and the server in a `/servers/<id>` path, read with `frappe.get_list` as the user. A server or team of another team is not returned.
 
+## Ask Compass
+
+The server **Actions** menu and a failed event in Activity show **Ask Compass** when Flow's launcher is loaded. `useAskCompass` creates a Compass chat with a fixed question built from the page data, sends it with Flow's `run`, and opens the panel on that chat with `window.flow.open({ session })`. The question asks Compass not to make changes. A follow-up change still needs the team switch and the user's approval, because `create_session` makes every Compass chat an Ask chat. The `run` override counts the question against the hourly message cap.
+
 ## Actions
 
 The agent changes data only through `act`, and only for a team whose owner turned on "Let Compass make changes". The switch is off by default.
