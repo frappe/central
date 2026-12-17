@@ -131,3 +131,27 @@ class TestAuthorisationRefund(MandateTestBase):
 		self.assertEqual(
 			frappe.db.get_value("Payment Method", method.name, "authorisation_payment_id"), "pay_refused"
 		)
+
+	def test_a_new_refund_error_adds_a_comment_with_the_full_error(self):
+		with (
+			stub_adapter(payment=CAPTURED_SETUP_PAYMENT) as adapter,
+			patch("central.billing.platform.alerts.notify_operators") as notify,
+		):
+			method, _refunds = self._confirm()
+			adapter.refund.side_effect = ValueError("Access is forbidden")
+			mandate_refunds.refund_owed_authorisation(method.name)
+			adapter.refund.side_effect = ValueError("The payment has been fully refunded already")
+			mandate_refunds.refund_owed_authorisation(method.name)
+
+		notify.assert_called_once()
+		comments = frappe.get_all(
+			"Comment",
+			{"reference_doctype": "Payment Method", "reference_name": method.name, "comment_type": "Comment"},
+			pluck="content",
+		)
+		self.assertEqual(len([c for c in comments if "ValueError: Access is forbidden" in c]), 1)
+		self.assertEqual(len([c for c in comments if "fully refunded already" in c]), 1)
+		self.assertEqual(
+			frappe.db.get_value("Payment Method", method.name, "authorisation_refund_error"),
+			"ValueError: The payment has been fully refunded already",
+		)

@@ -28,6 +28,9 @@ from central.billing.gateways.razorpay_setup import TRANSIENT as _TRANSIENT
 from central.billing.gateways.razorpay_setup import RazorpaySetup
 from central.billing.gateways.razorpay_setup import order_payments as _order_payments
 
+# The most of a Razorpay error answer kept for an operator to send to support.
+ANSWER_LIMIT = 2000
+
 # The events the webhook spine consumes (see webhooks.handle_webhook_event).
 RAZORPAY_WEBHOOK_EVENTS = (
 	"payment.captured",
@@ -68,7 +71,12 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 	webhook_events = RAZORPAY_WEBHOOK_EVENTS
 
 	def _client(self):
-		return razorpay.Client(auth=(self.get_credential("api_key"), self.get_credential("api_secret")))
+		client = razorpay.Client(auth=(self.get_credential("api_key"), self.get_credential("api_secret")))
+		# The SDK raises with the error's description only. Keep Razorpay's whole answer for support.
+		client.session.hooks["response"].append(
+			lambda response, *args, **kwargs: _keep_answer(client, response)
+		)
+		return client
 
 	def validate_credentials(self) -> dict:
 		"""List one payment to prove the keys; a BadRequestError means bad keys. Settles in INR."""
@@ -223,7 +231,9 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 					return _refund_result(earlier)
 			return _refund_result(client.payment.refund(payment_id, body))
 		except _TRANSIENT as e:
-			raise GatewayTimeout(str(e)) from e
+			raise GatewayTimeout(_with_answer(client, e)) from e
+		except razorpay.errors.BadRequestError as e:
+			raise razorpay.errors.BadRequestError(_with_answer(client, e)) from e
 
 	def get_refund_status(self, gateway_refund_id: str) -> str:
 		"""Completed, Pending or Failed, as Razorpay reports the refund now."""
@@ -483,6 +493,17 @@ def _refund_with_receipt(client, payment_id: str, receipt: str) -> dict | None:
 	"""The payment's refund that carries this receipt, if one was made already."""
 	refunds = client.payment.fetch_multiple_refund(payment_id, {"count": 100}).get("items") or []
 	return next((refund for refund in refunds if refund.get("receipt") == receipt), None)
+
+
+def _keep_answer(client, response) -> None:
+	if not response.ok:
+		client.last_error_answer = response.text[:ANSWER_LIMIT]
+
+
+def _with_answer(client, error: Exception) -> str:
+	"""The error with the answer Razorpay sent for it, as support asks for it."""
+	answer = getattr(client, "last_error_answer", None)
+	return f"{error} | Razorpay answer: {answer}" if answer else str(error)
 
 
 def _refund_result(refund: dict) -> RefundResult:
