@@ -555,7 +555,9 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	method.set_instrument_fingerprint(adapter.read_instrument_fingerprint(payment))
 	token = _read_token_state(method, adapter)
 	if token.state in ENDED_MANDATE_STATUSES:
-		return _refuse_mandate(method, TOKEN_REFUSED, token.reason or TOKEN_REFUSED_REASON)
+		_refuse_mandate(method, TOKEN_REFUSED, token.reason or TOKEN_REFUSED_REASON)
+		mandate_refunds.queue_authorisation_refund(method, payment)
+		return method
 	# The payer's contact is known only now. A method activated later has no payment to read it from.
 	_fill_profile_contact(method.team, payment)
 	if token.state != MandateState.CHARGEABLE:
