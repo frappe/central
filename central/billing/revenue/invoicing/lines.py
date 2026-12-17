@@ -25,10 +25,7 @@ from central.billing.doctype.subscription_change.subscription_change import (
 	SEGMENT_CHANGE_TYPES,
 )
 from central.billing.revenue.invoicing import service_plans
-
-
-def _days_in_month(on) -> int:
-	return frappe.utils.get_last_day(on).day
+from central.billing.revenue.usage_rating import days_in_month
 
 
 def _dates_touched(start_dt: datetime, end_dt: datetime) -> list:
@@ -162,7 +159,7 @@ def _period_bounds(period_start, period_end):
 			_("A billing period must lie inside one calendar month, not {0} to {1}.").format(ps, pe),
 			frappe.ValidationError,
 		)
-	day_units = _days_in_month(ps)  # daily denominator
+	day_units = days_in_month(ps)  # daily denominator
 	return frappe._dict(
 		ps=ps,
 		pe=pe,
