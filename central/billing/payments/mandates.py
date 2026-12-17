@@ -97,7 +97,6 @@ def upi_eligibility(team: str) -> dict:
 		"reason": reason,
 		"cap": cap,
 		"last_invoice": last,
-		"limit": UPI_RECURRING_MAX,
 	}
 
 
@@ -266,7 +265,7 @@ def _chosen_limit(max_amount: float, ceiling: float) -> float:
 	limit = frappe.utils.flt(max_amount)
 	if limit != int(limit) or not 1 <= limit <= ceiling:
 		frappe.throw(
-			_("Enter a mandate limit from ₹{0} to ₹{1}.").format(f"{1:,.0f}", f"{ceiling:,.0f}"),
+			_("Enter a mandate limit from ₹1 to ₹{0}.").format(f"{ceiling:,.0f}"),
 			frappe.ValidationError,
 		)
 	return limit
@@ -401,7 +400,7 @@ def activate_proven_mandate(payment_method: str, payment: dict, actor: str):
 	return _activate_mandate(method, _adapter(method.gateway), payment, actor=actor)
 
 
-def activate_confirmed_mandate(method, actor: str, confirmed_limit: float | None = None):
+def activate_confirmed_mandate(method, actor: str, *, confirmed_limit: float | None):
 	"""Activate a setup that waited for its bank, once its token can be charged, at the
 	`confirmed_limit` the token carries. Central checked the payment and the token it stores
 	when it captured the ₹1, so the payment is not read again: the hourly refund job can have
@@ -620,6 +619,8 @@ def keep_confirmed_limit(method, confirmed_limit: float | None) -> None:
 	"""Keep the lower limit the bank confirmed on a UPI mandate's token, and tell the team once.
 	The stored limit is never raised from the token, so a repeated read changes nothing.
 	The caller holds the method's lock and saves it."""
+	from central.billing.platform import notifications
+
 	requested = frappe.utils.flt(method.mandate_max_amount)
 	if method.method_type != MANDATE_METHOD or not confirmed_limit or confirmed_limit >= requested:
 		return
@@ -632,16 +633,10 @@ def keep_confirmed_limit(method, confirmed_limit: float | None) -> None:
 		category="Payment Method",
 		payload={"requested_limit": requested, "confirmed_limit": confirmed_limit},
 	)
-	_tell_limit_lowered(method, requested, confirmed_limit)
-
-
-def _tell_limit_lowered(method, requested: float, confirmed: float) -> None:
-	from central.billing.platform import notifications
-
 	notifications.notify(
 		method.team,
-		"Mandate Limit Lowered",
-		context={"requested": f"{requested:,.0f}", "confirmed": f"{confirmed:,.0f}"},
+		LIMIT_LOWERED_EVENT,
+		context={"requested": f"{requested:,.0f}", "confirmed": f"{confirmed_limit:,.0f}"},
 		reference_doctype="Payment Method",
 		reference_name=method.name,
 	)
