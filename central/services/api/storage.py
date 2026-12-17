@@ -19,7 +19,7 @@ MANAGE_DENIED = _lt("You can't manage this team's object storage. Ask a team adm
 GIB = 1024**3
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("service:view", VIEW_DENIED)
 def get_object_storage(team: str | None = None) -> dict:
 	"""The regions that serve object storage and the team's buckets, without secrets."""
@@ -34,7 +34,7 @@ def get_object_storage(team: str | None = None) -> dict:
 	return {"regions": get_storage_regions(), "buckets": buckets}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("service:view", VIEW_DENIED)
 def get_bucket_usage(team: str | None = None, name: str | None = None) -> dict:
 	"""What one bucket holds, against its caps: `used_bytes`, `object_count`,
@@ -42,7 +42,7 @@ def get_bucket_usage(team: str | None = None, name: str | None = None) -> dict:
 	return _team_bucket(team, name).get_usage()
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("service:view", VIEW_DENIED)
 def list_objects(
 	team: str | None = None,
@@ -57,7 +57,7 @@ def list_objects(
 
 
 # A download link reads the object's contents, which service:view does not grant.
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def get_download_url(team: str | None = None, name: str | None = None, key: str | None = None) -> dict:
 	"""A short-lived download link for one object. Cargo Settings set how long it lasts."""
@@ -67,7 +67,7 @@ def get_download_url(team: str | None = None, name: str | None = None, key: str 
 	return {"url": _team_bucket(team, name).get_bucket().get_download_url(key)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def get_upload_url(
 	team: str | None = None,
@@ -83,7 +83,7 @@ def get_upload_url(
 	return {"url": _team_bucket(team, name).get_bucket().get_upload_url(key, content_type)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def delete_objects(
 	team: str | None = None,
@@ -100,7 +100,7 @@ def delete_objects(
 	return {"deleted": deleted}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def create_bucket(team: str | None = None, bucket_name: str | None = None, region: str | None = None) -> dict:
 	"""Create a bucket and return its secret once. The bucket takes the name as given, and a
@@ -127,7 +127,7 @@ def create_bucket(team: str | None = None, bucket_name: str | None = None, regio
 	return _credentials(service)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def rotate_credentials(team: str | None = None, name: str | None = None) -> dict:
 	"""Replace a bucket's key and return the new secret once. The old key stops at once."""
@@ -139,7 +139,7 @@ def rotate_credentials(team: str | None = None, name: str | None = None) -> dict
 	return _credentials(service)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def delete_bucket(team: str | None = None, name: str | None = None) -> dict:
 	"""Delete an empty bucket and its key. Cargo refuses a bucket that still holds objects."""
@@ -150,7 +150,7 @@ def delete_bucket(team: str | None = None, name: str | None = None) -> dict:
 	return {"name": service.name}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def set_bucket_quota(
 	team: str | None = None, name: str | None = None, size_gib: int = 0, max_objects: int = 0
@@ -164,7 +164,7 @@ def set_bucket_quota(
 	return {"name": name, "size_gib": size_gib, "max_objects": max_objects}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("service:view", VIEW_DENIED)
 def get_bucket_allowed_origins(team: str | None = None, name: str | None = None) -> dict:
 	"""The websites, such as `https://files.example.com`, that may call one bucket from a
@@ -172,7 +172,7 @@ def get_bucket_allowed_origins(team: str | None = None, name: str | None = None)
 	return {"name": name, "allowed_origins": _team_bucket(team, name).get_allowed_origins()}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def set_bucket_allowed_origins(
 	team: str | None = None, name: str | None = None, origins: list[str] | None = None

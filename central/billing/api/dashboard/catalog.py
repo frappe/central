@@ -16,7 +16,7 @@ from central.billing.catalog.composition import (
 from central.billing.catalog.entitlements import get_team_caps
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_eligible_plans(
 	cluster: str | None = None,
 	team: str | None = None,
@@ -94,7 +94,7 @@ def _lock_disclosure(team: str, subscription: str, currency: str) -> dict | None
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_composed_config(server: str, team: str | None = None) -> dict:
 	"""The config running on `server`, pre-filling the resize slider (#84): its
 	subscription, current shape, and the resize headroom — the cap minus the team's

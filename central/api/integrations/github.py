@@ -99,7 +99,7 @@ def disconnect() -> None:
 		connection.disable()
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_connection_attempt(attempt: str) -> dict:
 	"""What the connect page shows: the server, and the user's installations once GitHub authorized."""
 	return_url = GitHubConnectionAttempt.find_return_url(attempt)
@@ -130,7 +130,7 @@ def get_connection_attempt(attempt: str) -> dict:
 	}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_installation_repositories(attempt: str, installation_id: str) -> list[dict]:
 	"""The repositories of one installation the user can see. Only an admin repository can be granted."""
 	connection_attempt = GitHubConnectionAttempt.load(attempt)
@@ -138,7 +138,7 @@ def get_installation_repositories(attempt: str, installation_id: str) -> list[di
 	return GitHubApp().get_user_repositories(connection_attempt.require_user_token(), installation_id)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def complete_connection(attempt: str, grants: dict[str, list[str]] | str) -> dict:
 	"""Grant the selected repositories of each installation. An installation sent empty loses its grant."""
 	grants = json.loads(grants) if isinstance(grants, str) else grants
