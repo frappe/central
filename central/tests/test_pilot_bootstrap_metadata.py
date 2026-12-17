@@ -74,6 +74,7 @@ class TestPilotBootstrapMetadata(IntegrationTestCase):
 		make_plan("storage-plan")
 		self.enterContext(patch(f"{PILOT}.PilotCredential.mint", return_value="token"))
 		self.enterContext(patch(f"{PILOT}.central_url", return_value="https://central.test"))
+		self.enterContext(patch(f"{PILOT}.dns.resolver.resolve", side_effect=NXDOMAIN))
 		self.enterContext(patch(f"{PILOT}.jwks_url", return_value="https://central.test/jwks"))
 		self.enterContext(patch(f"{PILOT}.jwks_document", return_value={"keys": [{"kid": "pilot-key"}]}))
 
