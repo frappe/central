@@ -60,18 +60,20 @@ def discount_enjoyed(team: str, since) -> float:
 	return frappe.utils.flt(sum(frappe.utils.flt(r) for r in rows), 2)
 
 
-def floor_for_period(floor: float, period_start, period_end) -> float:
-	"""The monthly floor scaled to the period's share of its calendar month.
+def is_floor_met(spend: float, bundle_line_count: int, floor: float, period_start, period_end) -> bool:
+	"""Whether the period's fixed-bundle spend meets the monthly floor scaled to the period's days.
 
-	A whole month keeps the exact floor, so a monthly invoice never sees rounding drift.
+	A whole month compares with the exact floor, so a monthly invoice never sees rounding drift.
 	"""
 	period_start = frappe.utils.getdate(period_start)
 	days = (frappe.utils.getdate(period_end) - period_start).days + 1
 	month_days = days_in_month(period_start)
 	floor = frappe.utils.flt(floor)
 	if days == month_days:
-		return floor
-	return frappe.utils.flt(floor * days / month_days, 2)
+		return spend >= floor
+
+	# Each bundle line is rounded to 2 places on its own, so allow half a minor unit per line.
+	return spend + 0.005 * bundle_line_count >= floor * days / month_days
 
 
 def resolve_commitment(team: str, lines: list[dict], period_start, period_end) -> dict:
@@ -99,7 +101,8 @@ def resolve_commitment(team: str, lines: list[dict], period_start, period_end) -
 		return result
 
 	spend = fixed_bundle_spend(lines)
-	if spend >= floor_for_period(commitment.floor, period_start, period_end):
+	bundle_line_count = sum(1 for line in lines if line.get("resource_type") == BUNDLE)
+	if is_floor_met(spend, bundle_line_count, commitment.floor, period_start, period_end):
 		result["discount"] = frappe.utils.flt(spend * frappe.utils.flt(commitment.discount_pct) / 100.0, 2)
 		return result
 
