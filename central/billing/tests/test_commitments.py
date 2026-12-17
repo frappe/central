@@ -137,6 +137,18 @@ class TestCommitmentDiscount(CommitmentTestBase):
 		self.assertEqual(inv.subtotal, 1000.0)
 		self.assertEqual(inv.total, 1000.0)
 
+	def test_floor_held_all_month_keeps_discount_on_each_part_of_the_month(self):
+		# 3000/mo bills 100 a day; a 3000 floor scales to 1600 for Jun 1-16 and 1400 for Jun 17-30.
+		push_event("e1", "R1", 3000, "2026-06-01 00:00:00", "subscribed")
+		commitment = make_commitment(TEAM, floor=3000, discount_pct=20)
+
+		first = frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16"))
+		rest = frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-30"))
+
+		self.assertEqual((first.commitment_discount, first.commitment_clawback), (320.0, 0.0))
+		self.assertEqual((rest.commitment_discount, rest.commitment_clawback), (280.0, 0.0))
+		self.assertEqual(frappe.db.get_value("Commitment", commitment, "status"), "Active")
+
 
 class TestCommitmentClawback(CommitmentTestBase):
 	def test_breach_below_floor_claws_back_discount_enjoyed(self):

@@ -14,6 +14,7 @@ Breach detection + clawback is issue #31.
 
 import frappe
 
+from central.billing.revenue.usage_rating import days_in_month
 from central.billing.states import transition
 
 BUNDLE = "bundle"
@@ -59,8 +60,25 @@ def discount_enjoyed(team: str, since) -> float:
 	return frappe.utils.flt(sum(frappe.utils.flt(r) for r in rows), 2)
 
 
-def resolve_commitment(team: str, lines: list[dict], on_date=None) -> dict:
+def floor_for_period(floor: float, period_start, period_end) -> float:
+	"""The monthly floor scaled to the period's share of its calendar month.
+
+	A whole month keeps the exact floor, so a monthly invoice never sees rounding drift.
+	"""
+	period_start = frappe.utils.getdate(period_start)
+	days = (frappe.utils.getdate(period_end) - period_start).days + 1
+	month_days = days_in_month(period_start)
+	floor = frappe.utils.flt(floor)
+	if days == month_days:
+		return floor
+	return frappe.utils.flt(floor * days / month_days, 2)
+
+
+def resolve_commitment(team: str, lines: list[dict], period_start, period_end) -> dict:
 	"""Discount + clawback for this period under the team's active commitment.
+
+	The floor is the month's floor scaled to the period's days, so an invoice for
+	part of a month compares its part of the spend with its part of the floor.
 
 	- floor met  → discount = `bundle_spend × discount_pct/100`, no clawback.
 	- floor missed (breach, within term) → no discount; clawback repays the
@@ -76,12 +94,12 @@ def resolve_commitment(team: str, lines: list[dict], on_date=None) -> dict:
 	invoice's lines simply never see a discount today.
 	"""
 	result = {"discount": 0.0, "clawback": 0.0, "breach": None}
-	commitment = active_commitment(team, on_date)
+	commitment = active_commitment(team, period_start)
 	if not commitment:
 		return result
 
 	spend = fixed_bundle_spend(lines)
-	if spend >= frappe.utils.flt(commitment.floor):
+	if spend >= floor_for_period(commitment.floor, period_start, period_end):
 		result["discount"] = frappe.utils.flt(spend * frappe.utils.flt(commitment.discount_pct) / 100.0, 2)
 		return result
 
