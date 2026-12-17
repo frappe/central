@@ -6,6 +6,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 import frappe
+from dns.resolver import NXDOMAIN
 from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
@@ -52,6 +53,7 @@ class TestResourceActions(IntegrationTestCase):
 				return_value="https://central.example.test",
 			)
 		)
+		self.enterContext(patch("central.integrations.pilot.dns.resolver.resolve", side_effect=NXDOMAIN))
 		self.enterContext(
 			patch(
 				"central.integrations.pilot.jwks_url",
