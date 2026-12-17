@@ -3,18 +3,21 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from urllib.parse import quote, urlparse
 
+import dns.resolver
 import frappe
 import requests
+from dns.exception import DNSException
 from frappe import _
+from frappe.utils.caching import redis_cache
 
 from central.api.jwks import jwks_document
 from central.api.pilot import get_telemetry_base_url
 from central.billing.catalog.trials import is_trial_plan
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.user_mail_account.user_mail_account import UserMailAccount
-from central.integrations.central_address import get_central_address
 from central.integrations.object_storage import ObjectStorageClient, ObjectStorageNotFound
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
 from central.services.doctype.team_service.team_service import (
@@ -61,8 +64,10 @@ def get_bootstrap_metadata(action) -> dict[str, str]:
 	# Each value stays under METADATA_VALUE_BYTES. Pilot merges pilot-common-config into
 	# common_config.toml and pilot-common-site-config into common_site_config.json at bootstrap.
 	metadata = {"pilot-central": json.dumps(bootstrap)}
-	if address := get_central_address():
-		metadata["pilot-central-address"] = json.dumps(address)
+	# The server uses these addresses while its own DNS does not work yet.
+	with suppress(DNSException):
+		host = urlparse(central_url()).hostname
+		metadata["pilot-central-address"] = json.dumps({"host": host, "ipv4": get_ipv4_addresses(host)})
 	# Frappe's Pulse telemetry files a site's events under `fc_team`, so the events of a
 	# product on this server join the team's signup funnel in Central.
 	common_site_config = frappe.get_cached_doc("Central Settings").get_common_site_config() | {
@@ -91,6 +96,12 @@ def get_bootstrap_metadata(action) -> dict[str, str]:
 		metadata["pilot-config"] = json.dumps({"s3": bucket})
 
 	return metadata
+
+
+@redis_cache(ttl=60 * 60)
+def get_ipv4_addresses(host: str) -> list[str]:
+	"""Every IPv4 address of the host in DNS. A failed lookup raises, so the cache never holds one."""
+	return sorted(record.address for record in dns.resolver.resolve(host, "A", lifetime=2))
 
 
 def get_bundled_bucket(action) -> dict | None:
