@@ -139,7 +139,9 @@ class TestApisExposeTheLabel(TaxLabelTestCase):
 	def test_the_invoice_detail_names_its_tax_and_reason(self):
 		self._move_to("Karnataka")
 		igst = invoice_api.get_invoice(_invoice(TEAM))
-		sez = invoice_api.get_invoice(_invoice(TEAM, sez=True, period_start="2026-09-01"))
+		sez = invoice_api.get_invoice(
+			_invoice(TEAM, sez=True, period_start="2026-09-01", period_end="2026-09-30")
+		)
 
 		self.assertEqual(igst["tax_label"], "IGST 18%")
 		self.assertIsNone(igst["tax_reason"])
