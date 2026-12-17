@@ -15,9 +15,9 @@ const props = defineProps<Props>()
 const isSetupOpen = ref(false)
 const setup = ref<Setup>('nginx')
 const setups = [
-	{ label: 'nginx', value: 'nginx' },
-	{ label: 'Caddy', value: 'caddy' },
-	{ label: 'Traefik', value: 'traefik' },
+	{ label: __('nginx'), value: 'nginx' },
+	{ label: __('Caddy'), value: 'caddy' },
+	{ label: __('Traefik'), value: 'traefik' },
 	{ label: __('Agent prompt'), value: 'agent' },
 ]
 
