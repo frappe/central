@@ -587,13 +587,15 @@ flowchart TD
         time. A Metered category bills only through usage.
       → usage_recount.recount_team (first writes the day slots of the team's Usage Segments for the
         month and the month before, then usage months from the unbilled day slots up to period_end;
-        a month stays open until a live invoice bills its last day or its month-end draft billed
-        nothing, then its late days go on the next month)
+        a month closes when the team's invoices bill every day of it, or when its month-end run
+        has any outcome but Failed; a live invoice counts, and so does a cancelled one whose usage
+        was not given back; then its late days go on the next month)
       → + metering.metered_line_items   (max(0, qty−allowance) × rate; a rated Usage Month part
         bills on the invoice whose period holds its first day, and a Usage Rollup, a reported
         total with no days, on the invoice whose period holds its period end)
-      → usage_recount.stamp_invoice marks exactly the month rows and day slots it counted; only
-        reissue_invoice releases them, a cancel alone keeps them billed
+      → usage_recount.stamp_invoice marks exactly the month rows and day slots it counted;
+        lifecycle.cancel_invoice (also through reissue_invoice) releases them, so the next invoice
+        of the period bills them again; payments.corrections.cancel_and_refund keeps them billed
       → _rate → _tag_projects stamps each line's Project (if its resource is tagged
         into one that's enabled, §2.1), then + commitments discount, + tax.resolve_tax
         (GST additive / SEZ zero / TDS withhold)
@@ -787,7 +789,7 @@ Usage months (ADR 0028, #207): every writer stores a line in the day slot of its
   → a delta of 0 at the field's precision (a value, higher or lower, that stays inside the
     bundle or allowance) goes No Charge, with a comment on the Usage Month (only a reissue reopens it):
     no line, no M4 row
-  → a reissue (lifecycle.reissue_invoice → usage_recount.release_invoice →
+  → a reissue (lifecycle.reissue_invoice → cancel_invoice → usage_recount.release_invoice →
     usage_corrections.release) gives back each correction Billed on the cancelled invoice, by
     what later values of the same day did: none settled, it goes back Open and the replacement
     bills it again; only Credit Due, No Charge or Open later ones, they were rated against the
@@ -824,9 +826,10 @@ Usage months (ADR 0028, #207): every writer stores a line in the day slot of its
   → an invoice cut before the month ends bills the open days up to its last day on the rated row
     (from_day 1). The days after it are rated on a row of their own, with from_day the first day
     no live invoice of the team bills and no day values; a reading of a cut day that lands later
-    goes on it too. A monthly allowance is used in order: a later part gets what the parts before
-    it left (quantity − billed_quantity). A daily bundle counts on each part's own days. The
-    recount deletes an unbilled later part that a reissue of the cut leaves behind
+    goes on it too. A monthly allowance is used in order: a part gets what the other billed parts
+    of the month left (quantity − billed_quantity), so the parts together never get more than the
+    month's allowance. A daily bundle counts on each part's own days. The recount deletes an
+    unbilled later part that a cancel or reissue of the cut leaves behind
   → Central's own reads and estimates keep their lines as a Usage Report of their own; each line
     carries its evidence: a storage read names what Cargo answered (read cargo.bucket_usage, at,
     used_bytes), a Grove read its landing window, requests, tokens and the SHA-256 of Grove's
