@@ -618,6 +618,7 @@ def _read_token_state(method, adapter) -> TokenState:
 def keep_confirmed_limit(method, confirmed_limit: float | None) -> None:
 	"""Keep the lower limit the bank confirmed on a UPI mandate's token, and tell the team once.
 	The stored limit is never raised from the token, so a repeated read changes nothing.
+	A bank-set limit ends any re-authorisation, because the bank does not allow a higher one.
 	The caller holds the method's lock and saves it."""
 	from central.billing.platform import notifications
 
@@ -627,6 +628,7 @@ def keep_confirmed_limit(method, confirmed_limit: float | None) -> None:
 
 	method.mandate_max_amount = confirmed_limit
 	method.has_chosen_limit = 1
+	method.reauth_required = 0
 	record_event(
 		method,
 		LIMIT_LOWERED_EVENT,
