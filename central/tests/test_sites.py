@@ -1207,7 +1207,7 @@ class TestSiteNaming(SiteOnAMachine):
 		self.assertFalse(self.site().rename_task)
 		self.assertIn("did not return a task", site.rename_error)
 
-	def test_a_rename_pilot_refuses_with_401_is_retried_a_minute_later(self):
+	def test_a_rename_pilot_refuses_with_401_is_retried_by_the_next_job(self):
 		site = self.site()
 		started = frappe.utils.now_datetime()
 		with patch("central.integrations.pilot.rename_site", side_effect=pilot_error(401)):
@@ -1227,7 +1227,7 @@ class TestSiteNaming(SiteOnAMachine):
 
 	def test_a_rename_refused_while_pilot_starts_is_retried_with_its_reply(self):
 		reply = '{"error": {"code": "invalid_site_name", "message": "Domain provider is not available"}}'
-		for status_code in (422, 502, 503):
+		for status_code in (409, 422, 500, 502, 503, 504):
 			with self.subTest(status_code=status_code):
 				self.site().db_set({"rename_status": "", "rename_diagnostic": None})
 				with patch(
@@ -1239,16 +1239,75 @@ class TestSiteNaming(SiteOnAMachine):
 				self.assertEqual(site.rename_status, "refused")
 				self.assertIn("Domain provider is not available", site.rename_diagnostic)
 
-	def test_a_rename_pilot_may_have_accepted_goes_to_an_operator(self):
+	def test_a_rename_to_a_taken_name_goes_to_an_operator(self):
+		reply = '{"error": {"code": "site_name_conflict", "message": "The site name is already in use."}}'
 		started = frappe.utils.now_datetime()
-		with patch("central.integrations.pilot.rename_site", side_effect=pilot_error(504, "Gateway Timeout")):
+		with patch("central.integrations.pilot.rename_site", side_effect=pilot_error(409, reply)):
 			self.site().apply_subdomain()
 
 		site = self.site()
 		self.assertEqual(site.rename_status, "")
-		self.assertIn("Retry", site.rename_error)
-		self.assertIn("Gateway Timeout", site.rename_diagnostic)
+		self.assertIn("already in use", site.rename_diagnostic)
 		self.assertEqual(self.count_rename_error_logs(since=started), 1)
+
+	def test_a_rename_with_a_lost_answer_is_retried_without_an_error_log(self):
+		started = frappe.utils.now_datetime()
+		for error in (requests.ConnectionError("closed"), requests.ReadTimeout("timed out")):
+			with self.subTest(error=error):
+				self.site().db_set({"rename_status": "", "rename_diagnostic": None})
+				with patch("central.integrations.pilot.rename_site", side_effect=error):
+					self.site().apply_subdomain()
+
+				self.assertEqual(self.site().rename_status, "refused")
+		self.assertEqual(self.count_rename_error_logs(since=started), 0)
+
+	def test_a_retry_takes_the_task_pilot_already_accepted(self):
+		self.site().db_set("rename_status", "refused")
+		tasks = [self.rename_task("task-7", "running")]
+		with (
+			patch("central.integrations.pilot.read_pilot", return_value=tasks),
+			patch("central.integrations.pilot.rename_site") as rename,
+		):
+			self.site().apply_subdomain()
+
+		rename.assert_not_called()
+		self.assertEqual(self.site().rename_task, "task-7")
+		self.assertEqual(self.site().rename_status, "queued")
+
+	def test_a_retry_sends_the_rename_again_when_its_last_task_failed(self):
+		self.site().db_set("rename_status", "refused")
+		tasks = [
+			{"task_id": "task-8", "command": "backup-site", "status": "success", "args": {}},
+			self.rename_task("task-7", "failed"),
+		]
+		with (
+			patch("central.integrations.pilot.read_pilot", return_value=tasks),
+			patch("central.integrations.pilot.rename_site", return_value={"task_id": "task-9"}) as rename,
+		):
+			self.site().apply_subdomain()
+
+		rename.assert_called_once()
+		self.assertEqual(self.site().rename_task, "task-9")
+
+	def rename_task(self, task_id: str, status: str) -> dict:
+		arguments = {"site": "site.local", "new_name": self.site().rename_target}
+		return {"task_id": task_id, "command": "rename-site", "status": status, "args": arguments}
+
+	def test_a_deleted_server_ends_the_rename_without_an_error_log(self):
+		site = self.site()
+		site.db_set("rename_status", "refused")
+		self.backdate_rename(claimed_minutes_ago=61)
+		frappe.db.set_value("Virtual Machine", self.server.name, "status", "Terminated")
+		started = frappe.utils.now_datetime()
+
+		self.enqueue_doc.reset_mock()
+		retry_refused_renames()
+		with patch("central.integrations.pilot.read_pilot") as read:
+			site.apply_subdomain()
+
+		self.enqueue_doc.assert_not_called()
+		read.assert_not_called()
+		self.assertEqual(self.count_rename_error_logs(since=started), 0)
 
 	def test_a_rename_refused_for_an_hour_goes_to_an_operator(self):
 		self.site().db_set({"rename_status": "refused", "rename_diagnostic": "401 Client Error"})
@@ -1395,6 +1454,20 @@ class TestSiteNaming(SiteOnAMachine):
 			poll_site_renames()
 		self.assertEqual(site.reload().rename_status, "queued")
 		self.assertEqual(other.reload().rename_status, "success")
+
+	def test_a_poll_logs_an_unready_pilot_only_after_the_retry_window(self):
+		self.site().db_set({"rename_task": "task-1", "rename_status": "queued"})
+		for claimed_minutes_ago, logs in ((2, 0), (61, 1)):
+			self.backdate_rename(claimed_minutes_ago)
+			with (
+				self.subTest(claimed_minutes_ago=claimed_minutes_ago),
+				patch("central.integrations.pilot.get_task", side_effect=requests.ReadTimeout),
+				patch("frappe.db.commit"),
+				patch("frappe.db.rollback"),
+				patch("frappe.log_error") as log_error,
+			):
+				poll_site_renames()
+				self.assertEqual(log_error.call_count, logs)
 
 
 class TestAdminHostname(SiteOnAMachine):

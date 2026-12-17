@@ -306,6 +306,15 @@ def rename_site(
 	)
 
 
+def find_rename_task(server: str, new_name: str) -> dict | None:
+	"""The latest Pilot task that renames a site to `new_name`, or None when there is none or it failed."""
+	for task in read_pilot(server, "/api/v1/tasks"):
+		if task["command"] == "rename-site" and task["args"].get("new_name") == new_name:
+			return None if task["status"] in ("failed", "killed") else task
+
+	return None
+
+
 def get_site_apps(server: str, site_names: list[str]) -> tuple[str, list[str]]:
 	"""The bench's name for the site, and the apps active on it."""
 	base_url = _expected_gateway_url(frappe.get_doc("Virtual Machine", server))
