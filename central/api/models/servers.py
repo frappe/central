@@ -1,6 +1,27 @@
 from typing import Literal, NotRequired, TypedDict
 
 
+class ResizeShape(TypedDict):
+	vcpus: float
+	memory_megabytes: int
+	disk_gigabytes: int
+
+
+class ResizeStep(TypedDict):
+	key: Literal["sent", "stopped", "applied", "started"]
+	label: str
+	state: Literal["done", "current", "pending"]
+
+
+class ResizeProgress(TypedDict):
+	"""A resize in flight, or one that failed in the last day."""
+
+	steps: list[ResizeStep]
+	target: ResizeShape
+	started_at: str
+	error: str | None
+
+
 class RegistryServer(TypedDict):
 	name: str
 	resource_id: str
@@ -24,6 +45,7 @@ class RegistryServer(TypedDict):
 	state_observed_at: str | None
 	has_wireguard_access: bool
 	pending_action: str | None
+	resize_step: str | None
 	pilot_audience: str | None
 	capabilities: list[str]
 	is_access_locked: bool
@@ -108,6 +130,7 @@ class ServerDetails(TypedDict):
 	team_name: str
 	operator_links: OperatorLinks | None
 	region_details: RegionDetails
+	resize_progress: ResizeProgress | None
 
 
 class ServerOverview(TypedDict):
