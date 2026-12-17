@@ -180,7 +180,7 @@ USAGE_MONTH_CORRECTION = StateMachine(
 	"status",
 	{
 		"Open": {"Billed", "Credit Due", "No Charge", "Written Off"},
-		# A reissued invoice gives it back, so the replacement bills it again; one a later value
+		# A cancelled invoice gives it back, so the next invoice bills it again; one a later value
 		# replaced is written off instead.
 		"Billed": {"Open", "Written Off"},
 		# An operator issued the credit note; or a reissue gave back the value it was rated against,

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 import frappe
 from frappe.query_builder import Case
+from pypika.terms import ExistsCriterion
 
 from central.billing.doctype.billing_profile.billing_profile import get_team_currency
 from central.billing.doctype.billing_run_team.billing_run_team import FAILED
@@ -296,12 +297,17 @@ def _closed_months(meter, keep_open: datetime.date | None) -> set[datetime.date]
 
 
 def _live_periods(team: str, month: datetime.date | None = None, lock: bool = False) -> list[tuple]:
-	"""The periods of the team's live invoices, only those that bill days of `month` when it is given."""
+	"""The periods of the team's invoices that bill usage, only those that bill days of `month` when it is given.
+
+	1. An invoice that is not cancelled bills its days.
+	2. A cancelled invoice bills them while a month row still names it: a refund keeps its usage billed."""
 	invoice = frappe.qb.DocType("Invoice")
+	usage = frappe.qb.DocType(DOCTYPE)
+	kept = frappe.qb.from_(usage).select(usage.name).where(usage.invoice == invoice.name)
 	query = (
 		frappe.qb.from_(invoice)
 		.select(invoice.period_start, invoice.period_end)
-		.where((invoice.team == team) & (invoice.status != CANCELLED))
+		.where((invoice.team == team) & ((invoice.status != CANCELLED) | ExistsCriterion(kept)))
 	)
 	if month:
 		query = query.where((invoice.period_start <= _month_end(month)) & (invoice.period_end >= month))
