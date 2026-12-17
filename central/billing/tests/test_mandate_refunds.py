@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
+from central.billing.gateways.base import MandateState, TokenState
 from central.billing.payments import mandate_refunds, mandates
 from central.billing.tests.test_mandates import CALLBACK, GATEWAY, TEAM, MandateTestBase, stub_adapter
 
@@ -47,6 +48,15 @@ class TestAuthorisationRefund(MandateTestBase):
 				"enqueue_after_commit": True,
 			},
 		)
+
+	def test_a_refused_token_still_queues_the_refund_of_its_authorisation(self):
+		with stub_adapter(payment=CAPTURED_SETUP_PAYMENT) as adapter:
+			adapter.get_token_state.return_value = TokenState(MandateState.REFUSED, "Failed to tokenise")
+			method, refunds = self._confirm()
+
+		self.assertEqual(method.status, "Failed")
+		self.assertEqual(method.authorisation_payment_id, "pay_mandate")
+		self.assertEqual(len(refunds), 1)
 
 	def test_an_uncaptured_payment_is_left_to_the_hourly_job(self):
 		with stub_adapter(payment={**CAPTURED_SETUP_PAYMENT, "status": "authorized"}) as adapter:
