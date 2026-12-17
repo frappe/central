@@ -1089,6 +1089,23 @@ class TestSiteNaming(SiteOnAMachine):
 
 		self.assertEqual([call.args[2] for call in login.call_args_list], ["site.local", site.rename_target])
 
+	def test_a_completed_rename_signs_in_under_the_new_name_first(self):
+		"""Pilot refuses a login token for `site.local` after the rename, also while the new address does
+		not answer."""
+		site = self.site()
+		site.db_set({"rename_task": "task-2", "rename_status": "success"})
+		for is_reachable, host in ((True, site.rename_target), (False, site.name)):
+			with (
+				self.subTest(is_reachable=is_reachable),
+				patch("central.integrations.pilot.is_site_reachable", return_value=is_reachable),
+				patch(
+					"central.integrations.pilot.fetch_site_login_url",
+					return_value="https://site.local/desk?sid=abc",
+				) as login,
+			):
+				self.assertEqual(site.get_login_url(), f"https://{host}/desk?sid=abc")
+				self.assertEqual([call.args[2] for call in login.call_args_list], [site.rename_target])
+
 	def test_the_chosen_name_signs_in_before_the_rename(self):
 		"""The image serves every name in its zone, so the route alone makes the name answer."""
 		site = self.site()
