@@ -325,10 +325,10 @@ def _metered_lines(
 	if in_scope is None:
 		return []
 
-	# Filter the period in SQL, not Python. A reported total has no days, so it bills once,
-	# on the invoice whose period holds the end of its own: an invoice cut before the month
-	# ends leaves it to the month-end invoice. The period fields are Datetimes, so the upper
-	# bound is the exclusive next-day midnight. Rows with no period_start are always included.
+	# Filter the period in SQL, not Python. A reported total has no days. It bills once, on the
+	# invoice whose period holds the total's period end, so an invoice cut before the month ends
+	# leaves it to the month-end invoice. The period fields are Datetimes, so the upper bound is
+	# the exclusive next-day midnight. Rows with no period_start are always included.
 	period_end_excl = frappe.utils.add_days(frappe.utils.getdate(period_end), 1)
 	rollups = (
 		frappe.qb.from_(Rollup)

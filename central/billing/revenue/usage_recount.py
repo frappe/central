@@ -139,7 +139,7 @@ def recount_month(
 	month,
 	drafting: bool = False,
 	dimension: str = "",
-	through=None,
+	through: datetime.date | str | None = None,
 ) -> MonthCount | None:
 	"""Write the open part of the first open month at or after `month` from the days not yet billed, up to `through`."""
 	# A billed or closed month is never recounted, so its late days go into the next open month.
