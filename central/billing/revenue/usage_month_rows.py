@@ -45,9 +45,9 @@ def month_for(months: dict, row: dict) -> "MonthRow | None":
 
 
 def insert_missing(rows: list[dict], now) -> None:
-	"""Insert an empty month row for each line's month and subscription that has none."""
+	"""Insert an empty month row for each line's month, subscription and part that has none."""
 	user = frappe.session.user
-	keys = {(*row_key(row), row["subscription"]): row for row in rows}
+	keys = {(*row_key(row), row["subscription"], row.get("from_day") or 1): row for row in rows}
 	values = [
 		(
 			frappe.generate_hash(length=12),
@@ -62,7 +62,7 @@ def insert_missing(rows: list[dict], now) -> None:
 	]
 	frappe.db.bulk_insert(
 		DOCTYPE,
-		[*META_FIELDS, *KEY_FIELDS, *CONTEXT_FIELDS],
+		[*META_FIELDS, *KEY_FIELDS, "from_day", *CONTEXT_FIELDS],
 		values,
 		ignore_duplicates=True,
 	)
@@ -74,7 +74,7 @@ def rated_rows(meter, month) -> list[frappe._dict]:
 	return frappe.qb.get_query(
 		DOCTYPE,
 		filters={**meter_month, "month": month},
-		fields=["name", "counted_at", "invoice", "rate_date", "terms_corrected"],
+		fields=["name", "from_day", "counted_at", "invoice", "rate_date", "terms_corrected"],
 		order_by="name asc",
 		for_update=True,
 	).run(as_dict=True)
