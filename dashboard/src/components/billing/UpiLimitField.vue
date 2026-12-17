@@ -14,8 +14,7 @@ interface UpiLimitFieldProps {
 }
 
 const props = defineProps<UpiLimitFieldProps>()
-// What the customer typed. It starts at the most a mandate can have,
-// and some banks and UPI apps allow less for Autopay.
+// What the customer typed. Some banks and UPI apps allow less for Autopay than the maximum.
 const limit = defineModel<number | string>()
 // The entered limit when it is valid, or null.
 const validLimit = defineModel<number | null>('valid', { default: null })
