@@ -171,6 +171,12 @@ const canContinue = computed(
 // The UPI Autopay limit the customer chose. It starts at the most a mandate can have,
 // and some banks and UPI apps allow less for Autopay.
 const upiLimit = ref<number | string>()
+// The entered limit as a number, or null while the field is empty or not a number.
+const upiLimitAmount = computed<number | null>(() => {
+	if (upiLimit.value === undefined || upiLimit.value === '') return null
+	const value = Number(upiLimit.value)
+	return Number.isNaN(value) ? null : value
+})
 const maxUpiLimit = computed(() => options.data?.upi_limit ?? 0)
 const isUpiSelected = computed(
 	() => selected.value?.instrument === 'UPI Autopay',
@@ -181,14 +187,13 @@ function rupees(amount: number): string {
 }
 
 function isValidUpiLimit(value: number): boolean {
-	if (value === maxUpiLimit.value) return true
-	return Number.isInteger(value) && value >= 1 && value < maxUpiLimit.value
+	return Number.isInteger(value) && value >= 1 && value <= maxUpiLimit.value
 }
 
 const upiLimitError = computed(() => {
 	if (!isUpiSelected.value || !maxUpiLimit.value) return ''
-	const isEmpty = upiLimit.value === undefined || upiLimit.value === ''
-	if (!isEmpty && isValidUpiLimit(Number(upiLimit.value))) return ''
+	const value = upiLimitAmount.value
+	if (value !== null && isValidUpiLimit(value)) return ''
 	return __('Enter an amount from {0} to {1}.', [
 		rupees(1),
 		rupees(maxUpiLimit.value),
@@ -197,8 +202,13 @@ const upiLimitError = computed(() => {
 
 const upiLimitWarning = computed(() => {
 	const lastInvoice = options.data?.upi_last_invoice ?? 0
-	const value = Number(upiLimit.value)
-	if (!isUpiSelected.value || upiLimitError.value || value >= lastInvoice)
+	const value = upiLimitAmount.value
+	if (
+		!isUpiSelected.value ||
+		upiLimitError.value ||
+		value === null ||
+		value >= lastInvoice
+	)
 		return ''
 	return __(
 		'Your last invoice was {0}. An invoice above {1} is paid from credits or another payment method.',
@@ -208,8 +218,8 @@ const upiLimitWarning = computed(() => {
 
 // Only a lower limit is sent. Without one, the server registers the most the mandate can have.
 function chosenUpiLimit(): number | undefined {
-	if (!isUpiSelected.value) return undefined
-	const value = Number(upiLimit.value)
+	const value = upiLimitAmount.value
+	if (!isUpiSelected.value || value === null) return undefined
 	return value < maxUpiLimit.value ? value : undefined
 }
 
