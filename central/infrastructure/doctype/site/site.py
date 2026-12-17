@@ -247,8 +247,6 @@ class Site(Document):
 
 	def apply_subdomain(self) -> None:
 		"""Submit the site rename without waiting for Pilot to finish it."""
-		from central.integrations.pilot import find_rename_task, rename_site
-
 		if not self.subdomain or self.rename_task:
 			return
 		if frappe.db.get_value("Virtual Machine", self.server, "status") == "Terminated":
@@ -261,20 +259,10 @@ class Site(Document):
 			return
 
 		try:
-			# Pilot can accept a rename and still fail to answer, so a retry looks for that task first.
-			task = (
-				find_rename_task(self.server, self.rename_target) if self.rename_status == "refused" else None
-			)
-			task = task or rename_site(self.server, IMAGE_SITE_NAME, self.rename_target, make_primary=True)
+			task = self.submit_rename()
 		# This worker boundary records every failure so an operator can retry it safely.
 		except Exception as exception:
-			diagnostic = get_pilot_failure_diagnostic(exception)
-			if is_rename_retryable(exception):
-				self.record_rename_refusal(diagnostic)
-			else:
-				self.record_rename_failure(
-					_("Pilot did not accept the site rename. Retry it from this Site."), diagnostic
-				)
+			self.record_rename_exception(exception)
 			return
 
 		task_id = task.get("task_id") if isinstance(task, dict) else None
@@ -294,6 +282,16 @@ class Site(Document):
 				"rename_diagnostic": None,
 			}
 		)
+
+	def submit_rename(self) -> dict:
+		"""Pilot's task for the rename. Pilot can accept a rename and still fail to answer, so a retry
+		looks for that task first."""
+		from central.integrations.pilot import find_rename_task, rename_site
+
+		if self.rename_status == "refused":
+			if task := find_rename_task(self.server, self.rename_target):
+				return task
+		return rename_site(self.server, IMAGE_SITE_NAME, self.rename_target, make_primary=True)
 
 	def record_rename_status(self) -> None:
 		"""Record Pilot's rename outcome without waiting in the signup request."""
@@ -330,11 +328,25 @@ class Site(Document):
 			"rename_diagnostic": diagnostic,
 		}
 
+	def record_rename_exception(self, exception: Exception) -> None:
+		"""Keep a retryable error for the next retry, and hand any other error to an operator."""
+		diagnostic = get_pilot_failure_diagnostic(exception)
+		if is_rename_retryable(exception):
+			self.record_rename_refusal(diagnostic)
+			return
+		self.record_rename_failure(
+			_("Pilot did not accept the site rename. Retry it from this Site."), diagnostic
+		)
+
 	def record_rename_failure(self, reason: str, diagnostic: str) -> None:
-		"""Keep a safe reason and the operator diagnostic on the Site."""
+		"""Keep a safe reason and the operator diagnostic on the Site, and end the retries."""
 		self.log_error(title="Pilot site rename failed", message=diagnostic)
 		self.db_set(
-			{"rename_error": reason, "rename_diagnostic": f"Pilot site rename failed\n\n{diagnostic}"}
+			{
+				"rename_status": "",
+				"rename_error": reason,
+				"rename_diagnostic": f"Pilot site rename failed\n\n{diagnostic}",
+			}
 		)
 
 	def record_rename_refusal(self, diagnostic: str) -> None:

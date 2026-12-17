@@ -14,6 +14,7 @@ from central.api.sites import (
 	terminate_site,
 )
 from central.errors import AtlasResourceGone
+from central.infrastructure.doctype.blocked_domain.blocked_domain import BlockedDomain
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.site.site import (
 	Site,
@@ -1249,6 +1250,25 @@ class TestSiteNaming(SiteOnAMachine):
 		self.assertEqual(site.rename_status, "")
 		self.assertIn("already in use", site.rename_diagnostic)
 		self.assertEqual(self.count_rename_error_logs(since=started), 1)
+
+	def test_a_final_failure_ends_the_retries_of_a_refused_rename(self):
+		blocked = patch.object(BlockedDomain, "validate_assignment", side_effect=frappe.ValidationError)
+		conflict = pilot_error(409, '{"error": {"code": "site_name_conflict"}}')
+		cases = {
+			"name taken": patch("central.integrations.pilot.rename_site", side_effect=conflict),
+			"no task": patch("central.integrations.pilot.rename_site", return_value={}),
+			"name blocked": blocked,
+		}
+		for cause, failure in cases.items():
+			with self.subTest(cause=cause):
+				self.site().db_set("rename_status", "refused")
+				with patch("central.integrations.pilot.find_rename_task", return_value=None), failure:
+					self.site().apply_subdomain()
+
+				self.enqueue_doc.reset_mock()
+				self.backdate_rename(claimed_minutes_ago=2)
+				retry_refused_renames()
+				self.enqueue_doc.assert_not_called()
 
 	def test_a_rename_with_a_lost_answer_is_retried_without_an_error_log(self):
 		started = frappe.utils.now_datetime()
