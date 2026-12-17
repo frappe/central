@@ -10,6 +10,7 @@ import BackupsTab from '@/components/servers/detail/BackupsTab.vue'
 import Header from '@/components/servers/detail/Header.vue'
 import NetworkingTab from '@/components/servers/detail/NetworkingTab.vue'
 import OverviewTab from '@/components/servers/detail/OverviewTab.vue'
+import ResizeProgress from '@/components/servers/detail/ResizeProgress.vue'
 import SettingsTab from '@/components/servers/detail/SettingsTab.vue'
 import ImpersonateTeamDialog from '@/components/servers/ImpersonateTeamDialog.vue'
 import RenameServerDialog from '@/components/servers/RenameServerDialog.vue'
@@ -203,10 +204,12 @@ watch(
 	{ immediate: true },
 )
 
+// A resize keeps the status at Resizing, so its step also triggers a reread of the strip.
 watch(
-	() => `${server.value?.status}:${server.value?.pending_action}`,
+	() =>
+		`${server.value?.status}:${server.value?.pending_action}:${server.value?.resize_step}`,
 	(_, previous) => {
-		if (previous !== 'undefined:undefined') reloadOverview()
+		if (!previous.startsWith('undefined:')) reloadOverview()
 	},
 )
 
@@ -357,7 +360,17 @@ watch(
 					@protect="protect"
 				/>
 
+<<<<<<< HEAD
 				<Tabs v-model="activeTab" class="mt-4 shrink-0 overflow-x-auto md:mt-8">
+=======
+				<ResizeProgress
+					v-if="details?.server.resize_progress"
+					class="mt-6 shrink-0"
+					:progress="details.server.resize_progress"
+				/>
+
+				<Tabs v-model="activeTab" class="mt-4 shrink-0 md:mt-8">
+>>>>>>> 7b7f987 (feat(dashboard): show resize progress on the server page and list (#748))
 					<TabList variant="browser-tab" size="md">
 						<TabTrigger
 							v-for="tab in tabs"
