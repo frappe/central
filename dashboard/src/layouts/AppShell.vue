@@ -27,6 +27,7 @@ import OnboardingDialog from '@/components/onboarding/OnboardingDialog.vue'
 import SettingsModal from '@/components/settings/SettingsModal.vue'
 import SuspendedTeamNotice from '@/components/team/SuspendedTeamNotice.vue'
 import { useBreadcrumbs } from '@/composables/useBreadcrumbs'
+import { useCompassPage } from '@/composables/useCompassPage'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useNotificationsRealtime } from '@/composables/useNotifications'
 import {
@@ -76,6 +77,7 @@ const { items, resetBreadcrumbs } = useBreadcrumbs()
 const isMobile = useIsMobile()
 
 const hasFlow = Boolean(window.flow_launcher)
+if (hasFlow) useCompassPage()
 const mobileNavDrawer = ref(false)
 watch(teamSwitcherOpen, (open) => {
 	if (open && isMobile.value) mobileNavDrawer.value = true
