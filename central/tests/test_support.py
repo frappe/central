@@ -125,8 +125,11 @@ class TestSupportTickets(SupportTestCase):
 			create_ticket(self.team, "server", SERVER_ISSUE, description="It broke.")
 		with self.assertRaises(frappe.PermissionError):
 			list_tickets(self.team)
+		with self.assertRaises(frappe.PermissionError):
+			find_related(self.team, "broken mail")
 		self.helpdesk.create_ticket.assert_not_called()
 		self.helpdesk.list_open_tickets.assert_not_called()
+		self.helpdesk.list_related_tickets.assert_not_called()
 
 	def test_a_server_of_another_team_is_refused(self):
 		frappe.set_user(self.owner)
@@ -376,20 +379,16 @@ class TestSupportTickets(SupportTestCase):
 			list_tickets(self.team)
 		self.helpdesk.list_open_tickets.assert_not_called()
 
-	def test_a_teammates_ticket_does_not_link_to_the_portal(self):
+	def test_a_support_manager_keeps_the_link_to_a_teammates_ticket(self):
 		developer = ensure_user("support.developer@example.test")
 		self._add_member(developer, "Developer")
 		mate = {"name": "HD-8", "raised_by": self.owner, "url": "https://support.test/help/HD-8"}
-		mine = self.own_ticket | {"raised_by": developer.upper()}
-		self.helpdesk.list_open_tickets.return_value = [mine, mate]
-		self.helpdesk.list_related_tickets.return_value = [mine, mate]
+		self.helpdesk.list_open_tickets.return_value = [mate]
+		self.helpdesk.list_related_tickets.return_value = [mate]
 
 		frappe.set_user(developer)
-		for tickets in (list_tickets(self.team), find_related(self.team, "broken mail")["tickets"]):
-			self.assertEqual([ticket["url"] for ticket in tickets], [mine["url"], None])
-
-		frappe.set_user("Administrator")
-		self.assertEqual([ticket["url"] for ticket in list_tickets(self.team)], [mine["url"], mate["url"]])
+		self.assertEqual(list_tickets(self.team), [mate])
+		self.assertEqual(find_related(self.team, "broken mail")["tickets"], [mate])
 
 	def test_a_suspended_team_member_can_open_and_list_tickets(self):
 		team = frappe.get_doc("Team", self.team)
