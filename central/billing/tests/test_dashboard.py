@@ -990,6 +990,7 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		self.assertIn("allow_upi", out)
 		# The most a mandate can have for this team, not the UPI recurring limit.
 		self.assertEqual(out["upi_limit"], mandates.upi_mandate_ceiling(self.TEAM, "Razorpay"))
+		self.assertIs(out["can_choose_upi_limit"], mandates.is_upi_limit_choice_allowed(self.TEAM))
 
 	def test_an_india_card_is_saved_on_razorpay_not_in_the_stripe_field(self):
 		from central.billing.api.dashboard import methods

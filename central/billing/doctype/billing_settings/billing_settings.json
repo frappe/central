@@ -32,6 +32,7 @@
   "free_snapshots_per_server",
   "section_break_routing",
   "enable_gateway_fallback",
+  "allow_upi_limit_choice",
   "section_break_tax",
   "default_gst_rate",
   "gst_status_refresh_days",
@@ -267,6 +268,13 @@
    "fieldtype": "Check",
    "label": "Offer Another Rail After a Terminal Decline",
    "description": "When a card is finally refused, offer the customer the other gateway once, amount prefilled. Ambiguous failures (timeouts, abandoned 3DS) never fall back whatever this says. Which gateway is primary per currency is the Default flag on Payment Gateway Currency, so it stays in one place."
+  },
+  {
+   "default": "0",
+   "description": "When on, a customer can set a UPI Autopay limit below the maximum when they add UPI Autopay. A team's billing profile can override this.",
+   "fieldname": "allow_upi_limit_choice",
+   "fieldtype": "Check",
+   "label": "Customers Can Choose the UPI Autopay Limit"
   },
   {
    "fieldname": "section_break_tax",
@@ -632,7 +640,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-10 00:00:00.000000",
+ "modified": "2026-12-17 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Settings",

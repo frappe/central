@@ -4,7 +4,7 @@
 
 A mandate is authorised for the team's trust-tier cap plus its GST, held to the
 ₹15,000 silent-debit ceiling, so a bill at the cap fits. The customer can choose a
-lower limit, and the bank can confirm a lower one. A tier promotion that raises the
+lower limit when the team is allowed to, and the bank can confirm a lower one. A tier promotion that raises the
 ceiling requires customer re-consent (re-authorisation) on a mandate registered at
 the old ceiling; until then the team is held at it. A mandate with a chosen or a
 bank-set limit is not asked again. Only `UPI Autopay` methods are re-authorised here.
@@ -54,6 +54,8 @@ SETUP_PROOF_EVENTS = ("payment.captured",)
 CLOSED_CHECKOUT_REASON = "checkout closed"
 REPLACED_SETUP_REASON = "replaced by a new setup"
 LIMIT_LOWERED_EVENT = "Mandate Limit Lowered"
+# A team's own UPI limit choice on its billing profile. Default follows Billing Settings.
+UPI_LIMIT_CHOICES = {"Allowed": True, "Fixed": False}
 
 
 def team_cap(team: str):
@@ -67,6 +69,20 @@ def upi_mandate_ceiling(team: str, gateway: str) -> int:
 	"""The most a new UPI Autopay mandate can have. Razorpay registers whole rupees only, so the
 	ceiling is rounded down to what the token will carry."""
 	return math.floor(payments.mandate_ceiling(team, gateway, "INR"))
+
+
+def is_upi_limit_choice_allowed(team: str) -> bool:
+	"""Whether the team's customer can set a UPI Autopay limit below the maximum.
+
+	1. Allowed on the team's billing profile allows it.
+	2. Fixed on the team's billing profile refuses it.
+	3. Default, or no billing profile, follows Billing Settings."""
+	from central.billing import settings
+
+	choice = frappe.db.get_value("Billing Profile", team, "upi_limit_choice")
+	if choice in UPI_LIMIT_CHOICES:
+		return UPI_LIMIT_CHOICES[choice]
+	return settings.is_upi_limit_choice_allowed_by_default()
 
 
 def last_invoice_amount(team: str):
@@ -221,7 +237,8 @@ def setup_mandate(
 	`upi_mandate_ceiling` gives when the customer chose no limit.
 
 	Refuses a team above the UPI recurring limit (cap or last invoice >= Rs. 1,00,000),
-	and a limit that is not whole rupees from ₹1 to the ceiling.
+	a limit below the ceiling from a team that cannot choose one, and a limit that is
+	not whole rupees from ₹1 to the ceiling.
 	Returns the Razorpay Checkout handles and the pending Payment Method. No money moves.
 	"""
 	elig = upi_eligibility(team)
@@ -229,7 +246,7 @@ def setup_mandate(
 		frappe.throw(elig["reason"], frappe.ValidationError)
 
 	ceiling = upi_mandate_ceiling(team, gateway)
-	limit = ceiling if max_amount is None else _chosen_limit(max_amount, ceiling)
+	limit = _registered_limit(team, max_amount, ceiling)
 	_settle_replaced_setups(team, gateway)
 	# Settling a replaced setup can record the failure that starts the wait.
 	setup_lockout.check(team, frappe.session.user)
@@ -258,6 +275,21 @@ def setup_mandate(
 	).insert(ignore_permissions=True)
 
 	return {**handles, "payment_method": method.name, "prefill": _prefill(team)}
+
+
+def _registered_limit(team: str, max_amount: float | None, ceiling: int) -> float:
+	"""The limit a new mandate is registered at. The ceiling itself is not a choice, so a team
+	that cannot choose a limit may still send it."""
+	if max_amount is None or frappe.utils.flt(max_amount) == ceiling:
+		return ceiling
+	if not is_upi_limit_choice_allowed(team):
+		frappe.throw(
+			_("Your team cannot set a UPI Autopay limit. The mandate uses the maximum of ₹{0}.").format(
+				f"{ceiling:,.0f}"
+			),
+			frappe.ValidationError,
+		)
+	return _chosen_limit(max_amount, ceiling)
 
 
 def _chosen_limit(max_amount: float, ceiling: float) -> float:

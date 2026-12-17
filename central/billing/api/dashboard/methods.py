@@ -99,8 +99,15 @@ def get_payment_method_options(team: str | None = None) -> dict:
 
 	# UPI Autopay is a Razorpay e-mandate (INR), offered only where an enabled
 	# Razorpay gateway handles the currency — independent of the card rail above.
-	# `upi_limit` is the most a new mandate can be registered for; the customer may choose less.
-	upi = {"allow_upi": False, "upi_block_reason": None, "upi_limit": None, "upi_last_invoice": None}
+	# `upi_limit` is the most a new mandate can be registered for. The customer may choose
+	# less only when `can_choose_upi_limit` is true.
+	upi = {
+		"allow_upi": False,
+		"upi_block_reason": None,
+		"upi_limit": None,
+		"upi_last_invoice": None,
+		"can_choose_upi_limit": False,
+	}
 	upi_gateway = _enabled_gateway_for_currency(currency, "Razorpay")
 	if upi_gateway:
 		from central.billing.payments import mandates
@@ -112,6 +119,7 @@ def get_payment_method_options(team: str | None = None) -> dict:
 			"upi_block_reason": elig["reason"],
 			"upi_limit": mandates.upi_mandate_ceiling(team, upi_gateway),
 			"upi_last_invoice": elig["last_invoice"],
+			"can_choose_upi_limit": bool(mandates.is_upi_limit_choice_allowed(team)),
 		}
 
 	return {
