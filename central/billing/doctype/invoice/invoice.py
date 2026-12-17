@@ -8,10 +8,10 @@ before payment; refund / wallet credit after), never by mutation.
 
 `period_key` and `refuse_overlapping_period` enforce the invariant a billing system may
 not get wrong: **a team is billed for a day at most once** (ADR 0018, invariant I6). The
-key is a derived column with a unique index, so a second bill for the same (team, period)
-is refused by the database rather than by whoever remembered to check first. A team's Project tags
-show up as a breakdown on the invoice's own line items (`Invoice Line Item.project`),
-not as separate invoices.
+key is a derived column with a unique index, so a second bill for the same (team,
+period) is refused by the database rather than by whoever remembered to check first. A
+team's Project tags show up as a breakdown on the invoice's own line items (`Invoice
+Line Item.project`), not as separate invoices.
 """
 
 import frappe
@@ -100,7 +100,7 @@ class Invoice(Document):
 		1. An invoice for exactly the period of a live invoice is left to the unique
 		   `period_key`, so a worker that loses an insert race yields to the winner.
 		2. An invoice that shares any other day with a live invoice is refused."""
-		# Locked, so two inserts for one team check one after the other, and the read sees the latest rows.
+		# Locked, so two inserts for one team check one after the other.
 		frappe.db.get_value("Team", self.team, "name", for_update=True)
 		invoice = frappe.qb.DocType("Invoice")
 		overlap = (
