@@ -1,0 +1,76 @@
+# Copyright (c) 2026, Frappe and contributors
+# For license information, please see license.txt
+"""An invoice cut before the month ends bills the usage days up to the cut; the month-end invoice bills the rest."""
+
+import frappe
+
+from central.billing.tests.test_bundled_buckets import SERVER, STORAGE_PLAN, TEAM
+from central.billing.tests.test_usage_month_invoicing import StorageMonthsFixture
+from central.billing.tests.utils import BillingTestCase
+
+CUT = ("2026-06-01", "2026-06-15")
+MONTH_END = ("2026-06-01", "2026-06-30")
+
+
+class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
+	def setUp(self):
+		self.set_up_storage_months()
+		# Locked terms, so the team bucket's plan includes 20 GB a month; the backup bucket has a 40 GB bundle each day.
+		frappe.db.set_value("Plan Category", "Remote Storage", "pricing_mode", "Grandfathered")
+		frappe.db.set_value(
+			"Plan Includes", {"parent": STORAGE_PLAN, "resource_type": "Storage"}, "quantity", 20
+		)
+
+	def read_days(self, first: int, last: int) -> None:
+		for day in range(first, last + 1):
+			self.read(f"2026-06-{day:02d}", 100)
+			self.read_team_bucket(f"2026-06-{day:02d}", 30)
+
+	def test_each_part_bills_its_days_and_the_monthly_allowance_is_used_in_order(self):
+		self.read_days(1, 15)
+		cut = self.storage_amounts(CUT)
+		self.read_days(16, 30)
+		month_end = self.storage_amounts(MONTH_END)
+
+		# Backup bucket: 60 GB over its bundle for 15 of 30 days in each part, at 2.5 a GB-month.
+		# Team bucket: 15 GB-months in each part; the first uses 15 of its 20 GB, the second bills 10 above 5.
+		self.assertEqual(cut, {SERVER: 75.0})
+		self.assertEqual(month_end, {SERVER: 75.0, self.team_subject: 25.0})
+		self.assertEqual(self.rated_parts(self.team_subject), [(1, 15.0, 20.0), (16, 15.0, 5.0)])
+
+	def test_a_reading_of_a_cut_day_that_lands_after_the_cut_bills_on_the_next_part(self):
+		self.read_days(1, 14)
+		cut = self.storage_amounts(CUT)
+		self.read_days(15, 30)
+		month_end = self.storage_amounts(MONTH_END)
+
+		# 14 days of 60 GB over the bundle on the cut, then 16 days, the late 15th with them.
+		self.assertEqual((cut[SERVER], month_end[SERVER]), (70.0, 80.0))
+		cut_invoice, end_invoice = self.invoices()
+		self.assertEqual(self.billed_days(cut_invoice), list(range(1, 15)))
+		self.assertEqual(self.billed_days(end_invoice), list(range(15, 31)))
+
+	def rated_parts(self, subject: str) -> list[tuple]:
+		rows = frappe.get_all(
+			"Usage Month",
+			filters={"resource_id": subject, "counted_at": ["is", "set"], "invoice": ["is", "set"]},
+			fields=["from_day", "quantity", "locked_allowance"],
+			order_by="from_day asc",
+		)
+		return [(row.from_day, frappe.utils.flt(row.quantity, 2), row.locked_allowance) for row in rows]
+
+	def invoices(self) -> list[str]:
+		return frappe.get_all(
+			"Invoice",
+			filters={"team": TEAM, "status": ["!=", "Cancelled"]},
+			pluck="name",
+			order_by="period_start",
+		)
+
+	def billed_days(self, invoice: str) -> list[int]:
+		slots = frappe.get_all(
+			"Usage Month", filters={"resource_id": SERVER, "from_day": 1}, pluck="slots", limit=1
+		)
+		return sorted(
+			int(day) for day, slot in frappe.parse_json(slots[0]).items() if slot.get("invoice") == invoice
+		)

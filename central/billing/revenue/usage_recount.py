@@ -10,6 +10,7 @@ from frappe.query_builder import Case
 
 from central.billing.doctype.billing_profile.billing_profile import get_team_currency
 from central.billing.doctype.billing_run_team.billing_run_team import FAILED
+from central.billing.doctype.invoice.invoice import CANCELLED
 from central.billing.platform.jobs import each_isolated
 from central.billing.revenue import usage_corrections, usage_fold, usage_month, usage_segments
 from central.billing.revenue.exchange_rates import fix_month_rate
@@ -33,6 +34,15 @@ class MonthCount:
 	carrier: str
 	days: dict[str, int]
 	quantity: float
+
+
+@dataclass
+class Part:
+	"""The days of a month one invoice bills: from `from_day` up to `last`."""
+
+	month: datetime.date
+	from_day: int
+	last: datetime.date
 
 
 @dataclass
@@ -74,13 +84,15 @@ def recount_page(months: list[str]) -> None:
 
 
 def recount_team(team: str, period_end) -> Counted:
-	"""Recompute the team's usage for the month that ends on `period_end`, and return what was counted."""
+	"""Recompute the team's usage of the month of `period_end` up to that day, and return what was counted."""
 	month = month_of(period_end)
 	counted = Counted()
 	# State meters keep segments, so their days are written from them before the days are counted.
 	usage_segments.project_team(team, period_end)
 	for subscription, resource_type, dimension in _unbilled_meters(team, period_end):
-		written = recount_month(subscription, resource_type, month, drafting=True, dimension=dimension)
+		written = recount_month(
+			subscription, resource_type, month, drafting=True, dimension=dimension, through=period_end
+		)
 		# A month below zero bills nothing. Its days stay unbilled, so the credit goes into the next month.
 		if written and written.month == month and written.quantity >= 0:
 			counted.add(written)
@@ -119,9 +131,14 @@ def release_invoice(invoice: str) -> None:
 
 
 def recount_month(
-	subscription: str, resource_type: str, month, drafting: bool = False, dimension: str = ""
+	subscription: str,
+	resource_type: str,
+	month,
+	drafting: bool = False,
+	dimension: str = "",
+	through=None,
 ) -> MonthCount | None:
-	"""Write the first open month at or after `month` from the days not yet billed."""
+	"""Write the open part of the first open month at or after `month` from the days not yet billed, up to `through`."""
 	# A billed or closed month is never recounted, so its late days go into the next open month.
 	# The month a draft is billing stays open, even when an earlier draft of it billed nothing.
 	meter = _meter(subscription, resource_type, dimension)
@@ -131,8 +148,13 @@ def recount_month(
 	drafted = month if drafting else None
 	closed = _closed_months(meter, keep_open=drafted)
 	for _ in range(MONTHS_AHEAD):
-		if month not in closed and not _is_billed(meter, month):
-			return _write_month(meter, month, closed, final=month == drafted)
+		from_day = None if month in closed else _first_open_day(meter, month)
+		if from_day:
+			last = (
+				frappe.utils.getdate(through) if through and month_of(through) == month else _month_end(month)
+			)
+			part = Part(month, from_day, last)
+			return _write_month(meter, part, closed, final=month == drafted)
 		closed.add(month)
 		month = _next_month(month)
 	frappe.logger("billing").warning(f"Usage of {subscription} has no open month before {month}")
@@ -177,14 +199,18 @@ def _meter(subscription: str, resource_type: str, dimension: str = ""):
 	)
 
 
-def _write_month(meter, month: datetime.date, closed: set, final: bool) -> MonthCount | None:
-	"""Count the month's own unbilled days and the late days of closed months onto its rated row."""
+def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | None:
+	"""Count the part's unbilled days and the late days of closed months onto its rated row."""
+	month = part.month
 	rows = usage_month.locked_meter_months(meter.subscription, meter.resource_type, meter.dimension, month)
-	days = [day for row in rows for day in row.get_open_days() if month_of(day.day) in (closed | {month})]
+	days = [day for row in rows for day in row.get_open_days() if _is_counted(day.day, part, closed)]
 	currency = get_team_currency(meter.team)
 	quantity = sum(day_weight(day) for day in days)
+	bundle = _bundle(meter, days, quantity)
 	counted = {
-		**_bundle(meter, days, quantity),
+		**bundle,
+		# A daily bundle counts on each part's own days. A monthly allowance is used up part by part.
+		"allowance_used": 0 if bundle else usage_month.allowance_used(meter, month, part.from_day),
 		"resource_id": meter.subject,
 		"resource_type": meter.resource_type,
 		"team": meter.team,
@@ -193,7 +219,8 @@ def _write_month(meter, month: datetime.date, closed: set, final: bool) -> Month
 		"quantity": quantity,
 		"locked_terms": _cost_terms(meter, currency, month, final),
 	}
-	carrier = usage_month.carrier_of(meter, month)
+	usage_month.drop_unbilled_parts(meter, month, keep=part.from_day)
+	carrier = usage_month.carrier_of(meter, month, part.from_day)
 	if not _rate(carrier, counted):
 		return None
 	masks: dict[str, int] = {}
@@ -212,7 +239,7 @@ def _rate(carrier, counted: dict) -> str | None:
 		updates = {
 			"currency": terms["currency"],
 			"cluster": terms["cluster"],
-			"locked_allowance": terms["allowance"],
+			"locked_allowance": max(0.0, frappe.utils.flt(terms["allowance"]) - counted["allowance_used"]),
 			"locked_rate": terms["rate"],
 			"rate_date": terms.get("rate_date"),
 			"resource_id": counted["resource_id"],
@@ -228,10 +255,18 @@ def _rate(carrier, counted: dict) -> str | None:
 	return carrier.name
 
 
-def _is_billed(meter, month: datetime.date) -> bool:
-	"""Whether an invoice billed the month. Locks its rows, so a draft cannot bill it meanwhile."""
+def _is_counted(day: datetime.date, part: Part, closed: set) -> bool:
+	"""Whether a part counts an open day: a late day of a closed month, or a day of its month up to its last."""
+	if month_of(day) == part.month:
+		return day <= part.last
+	return month_of(day) in closed
+
+
+def _first_open_day(meter, month: datetime.date) -> int | None:
+	"""The first day of the month that no live invoice of the team billed, or None when they billed every day."""
+	# The meter's rows are locked first, so a draft billing them is waited for and its invoice is read.
 	table = frappe.qb.DocType(DOCTYPE)
-	billed = (
+	(
 		frappe.qb.from_(table)
 		.select(table.name)
 		.where(
@@ -239,31 +274,53 @@ def _is_billed(meter, month: datetime.date) -> bool:
 			& (table.resource_type == meter.resource_type)
 			& (table.dimension == meter.dimension)
 			& (table.month == month)
-			& table.invoice.isnotnull()
 		)
 		.for_update()
 	).run()
-	return bool(billed)
+	return _open_day(_live_periods(meter.team, month, lock=True), month)
 
 
 def _closed_months(meter, keep_open: datetime.date | None) -> set[datetime.date]:
-	"""Months of this subject that an invoice billed, or that the team's draft has run for."""
+	"""Months whose every day a live invoice billed, and months whose last day the team's draft has run for."""
 	# Any outcome but a failure closes the month, so a day that lands after it goes on the next one.
-	billed = frappe.get_all(
-		DOCTYPE,
-		filters={
-			"subscription": meter.subscription,
-			"resource_type": meter.resource_type,
-			"invoice": ["is", "set"],
-		},
-		pluck="month",
-	)
+	# An invoice cut before the month ends leaves it open. The month a draft bills stays open.
 	drafted = frappe.get_all(
 		"Billing Run Team",
 		filters={"team": meter.team, "outcome": ["!=", FAILED]},
 		pluck="period_end",
 	)
-	return {month_of(on) for on in billed} | ({month_of(on) for on in drafted} - {keep_open})
+	ended = {month_of(on) for on in drafted if frappe.utils.getdate(on) == _month_end(month_of(on))}
+	periods = _live_periods(meter.team)
+	billed = {month_of(end) for _, end in periods if _open_day(periods, month_of(end)) is None}
+	return billed | (ended - {keep_open})
+
+
+def _live_periods(team: str, month: datetime.date | None = None, lock: bool = False) -> list[tuple]:
+	"""The periods of the team's live invoices, only those that bill days of `month` when it is given."""
+	invoice = frappe.qb.DocType("Invoice")
+	query = (
+		frappe.qb.from_(invoice)
+		.select(invoice.period_start, invoice.period_end)
+		.where((invoice.team == team) & (invoice.status != CANCELLED))
+	)
+	if month:
+		query = query.where((invoice.period_start <= _month_end(month)) & (invoice.period_end >= month))
+	if lock:
+		# A locking read sees an invoice that a draft committed after this transaction began.
+		query = query.for_update()
+	return query.run()
+
+
+def _open_day(periods: list[tuple], month: datetime.date) -> int | None:
+	"""The first day of the month that none of `periods` covers, or None when they cover every day."""
+	last = _month_end(month)
+	billed = {
+		day
+		for start, end in periods
+		if start <= last and end >= month
+		for day in range(max(start, month).day, min(end, last).day + 1)
+	}
+	return next((day for day in range(1, last.day + 1) if day not in billed), None)
 
 
 def _changed_months(since, now) -> set[str]:
