@@ -119,7 +119,7 @@ def get_payment_method_options(team: str | None = None) -> dict:
 			"upi_block_reason": elig["reason"],
 			"upi_limit": mandates.upi_mandate_ceiling(team, upi_gateway),
 			"upi_last_invoice": elig["last_invoice"],
-			"can_choose_upi_limit": bool(mandates.is_upi_limit_choice_allowed(team)),
+			"can_choose_upi_limit": mandates.is_upi_limit_choice_allowed(team),
 		}
 
 	return {
