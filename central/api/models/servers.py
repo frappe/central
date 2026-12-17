@@ -14,11 +14,10 @@ class ResizeStep(TypedDict):
 
 
 class ResizeProgress(TypedDict):
-	"""A resize in flight, or one that failed in the last day. `origin` is None on an older request."""
+	"""A resize in flight, or one that failed in the last day."""
 
 	steps: list[ResizeStep]
 	target: ResizeShape
-	origin: ResizeShape | None
 	started_at: str
 	error: str | None
 

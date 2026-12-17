@@ -49,8 +49,6 @@ export interface ResizeProgress {
 		memory_megabytes: number
 		disk_gigabytes: number
 	}
-	/** The shape before the resize, when Central recorded it. */
-	origin: ResizeProgress['target'] | null
 	/** When the resize was sent, or when it was asked for while it waits to be sent. */
 	started_at: string
 	/** The message to show a person, set only when the resize failed. */

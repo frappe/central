@@ -3,8 +3,8 @@
 </template>
 
 <style scoped>
-/* A short arc that runs along the parent's border, corners included. Put it inside a `relative` tile
-   and set the arc color with a text color class. */
+/* An arc that runs over a faint track along the parent's border, as Pilot's status ring does.
+   Put it inside a `relative` tile and set the color with a text color class. */
 @property --border-spinner-angle {
 	syntax: "<angle>";
 	inherits: false;
@@ -19,15 +19,15 @@
 	pointer-events: none;
 	background: conic-gradient(
 		from var(--border-spinner-angle),
-		currentColor 0 18%,
-		transparent 18%
+		currentColor 0deg 90deg,
+		color-mix(in srgb, currentColor 15%, transparent) 90deg 360deg
 	);
 	-webkit-mask:
 		linear-gradient(#000 0 0) content-box,
 		linear-gradient(#000 0 0);
 	-webkit-mask-composite: xor;
 	mask-composite: exclude;
-	animation: border-spinner 1.4s linear infinite;
+	animation: border-spinner 1.1s linear infinite;
 }
 
 @keyframes border-spinner {

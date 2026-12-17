@@ -101,7 +101,6 @@ class TestResizeProgress(IntegrationTestCase):
 
 		self.assertEqual(states(progress), ["current", "pending", "pending", "pending"])
 		self.assertEqual(progress["target"], TARGET)
-		self.assertEqual(progress["origin"], CURRENT_SHAPE)
 		self.assertEqual(progress["started_at"], action.creation)
 		self.assertIsNone(progress["error"])
 

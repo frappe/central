@@ -609,7 +609,6 @@ class ResourceAction(SystemRecord):
 		return {
 			"steps": get_resize_step_rows(self, configuration, statuses[self.server]),
 			"target": configuration.shape.model_dump(),
-			"origin": configuration.from_shape.model_dump() if configuration.from_shape else None,
 			"started_at": self.dispatched_at or self.creation,
 			"error": error if self.status in FAILED_STATES else None,
 		}
