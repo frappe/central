@@ -45,6 +45,7 @@ from central.infrastructure.doctype.virtual_machine.virtual_machine import (
 	get_team_server,
 	get_team_server_name,
 )
+from central.infrastructure.doctype.vm_snapshot.vm_snapshot import is_pilot_offering
 from central.integrations.atlas import ConsoleMode
 from central.integrations.servers import get_cached_metrics, get_console_url, reconcile
 from central.server_models import ActionStatus, FirewallChange
@@ -243,6 +244,7 @@ def server_overview(team: str | None = None, resource_id: str | None = None) -> 
 			"ssh_command": _ssh_command(row),
 			"ssh_keys": _server_ssh_keys(row.resource_id),
 			"gateway_url": row.gateway_url,
+			"public_domain": _public_domain(row),
 			"creation": row.creation,
 			"created_by": row.created_by,
 			"created_by_name": row.created_by_name,
@@ -487,6 +489,14 @@ def _ssh_command(row) -> str | None:
 		return None
 
 	return f"ssh root@{address}"
+
+
+def _public_domain(row) -> str | None:
+	"""The hostname the regional proxy routes to port 80 of a server that has no Frappe bench."""
+	if not row.image_offering or is_pilot_offering(row.image_offering):
+		return None
+
+	return frappe.get_cached_doc("Region", row.region).get_vm_site_host(row.ipv6_address)
 
 
 def _overview_plan(server: dict, team: str, machine: str) -> dict:

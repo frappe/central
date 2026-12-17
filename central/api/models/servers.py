@@ -101,6 +101,7 @@ class ServerDetails(TypedDict):
 	ssh_command: str | None
 	ssh_keys: list[dict]
 	gateway_url: str | None
+	public_domain: str | None
 	creation: str
 	created_by: str | None
 	created_by_name: str | None

@@ -1334,6 +1334,12 @@
        "null"
       ]
      },
+     "public_domain": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "public_ipv4": {
       "type": [
        "string",
@@ -1407,6 +1413,7 @@
      "plan_currency",
      "plan_rate",
      "plan_title",
+     "public_domain",
      "public_ipv4",
      "public_ipv6",
      "region",
