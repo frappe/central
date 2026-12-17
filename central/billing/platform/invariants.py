@@ -312,7 +312,7 @@ def check_no_day_billed_twice() -> list[Violation]:
 			expected=1,
 			actual=2,
 			detail=f"{r.invoice} and {r.other} both bill days of {r.period_start} – {r.period_end}. "
-			"If either was paid it needs a refund, not a cancellation.",
+			+ "If either was paid it needs a refund, not a cancellation.",
 		)
 		for r in rows
 	]
