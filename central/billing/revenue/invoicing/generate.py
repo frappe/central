@@ -31,6 +31,7 @@ from central.billing.doctype.billing_run_team.billing_run_team import (
 	has_same_outcome,
 	record_outcome,
 )
+from central.billing.doctype.invoice.invoice import CANCELLED
 from central.billing.revenue import usage_recount
 from central.billing.revenue.invoicing.lines import compute_line_items, team_line_items
 from central.billing.states import record_team_event
@@ -373,9 +374,10 @@ def generate_team_invoice(team: str, period_start, period_end):
 
 	The unique period key still decides the winner. A database deadlock is merely the
 	lock manager picking a loser before that key can report the winner, so retry it and
-	return the already-created invoice just like a duplicate-key race.
+	return the already-created invoice just like a duplicate-key race. The period starts at
+	the first day that no live invoice of the team has billed.
 	"""
-	period_start = open_period_start(team, period_start, period_end)
+	period_start = first_unbilled_day(team, period_start, period_end)
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
 		try:
 			return _generate_team_invoice(team, period_start, period_end)
@@ -389,7 +391,7 @@ def generate_team_invoice(team: str, period_start, period_end):
 			time.sleep(0.05 * (attempt + 1))
 
 
-def open_period_start(team: str, period_start, period_end):
+def first_unbilled_day(team: str, period_start, period_end):
 	"""The first day of the period that no live invoice of the team has billed yet.
 
 	An invoice cut before the month ends bills its first days, so the month-end invoice
@@ -399,7 +401,7 @@ def open_period_start(team: str, period_start, period_end):
 		frappe.qb.from_(invoice)
 		.select(Max(invoice.period_end))
 		.where(invoice.team == team)
-		.where(invoice.status != "Cancelled")
+		.where(invoice.status != CANCELLED)
 		.where(invoice.period_start >= period_start)
 		.where(invoice.period_end < period_end)
 	).run()[0][0]
