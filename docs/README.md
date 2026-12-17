@@ -115,6 +115,8 @@ node capture/run.mjs                  # every scene, both themes
 node capture/run.mjs servers/create   # scenes whose name contains the filter
 ```
 
+`node capture/collage.mjs` builds the home page image, `get-started/overview`, from shots that `run.mjs` captured. Run it after you capture `get-started/` and `billing/spend`.
+
 Each file in `capture/scenes/` exports a list of scenes. A scene captures the console at 1280 × 800 in the light and the dark theme.
 
 | Field | Meaning |
