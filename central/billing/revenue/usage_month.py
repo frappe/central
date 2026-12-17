@@ -136,10 +136,10 @@ def carrier_of(meter, month, from_day: int = 1) -> frappe._dict:
 
 
 def allowance_used(meter, month, from_day: int) -> float:
-	"""How much of the month's allowance the billed parts of it before `from_day` used."""
+	"""How much of the month's allowance the billed parts of it other than the one from `from_day` used."""
 	# A locking read sees a part that a draft billed after this transaction began.
 	billed = [
-		row for row in rated_rows(meter, month) if row.from_day < from_day and row.invoice and row.counted_at
+		row for row in rated_rows(meter, month) if row.from_day != from_day and row.invoice and row.counted_at
 	]
 	return sum(
 		max(0.0, frappe.utils.flt(row.quantity) - frappe.utils.flt(row.billed_quantity)) for row in billed

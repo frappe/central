@@ -242,20 +242,32 @@ def _rate(carrier, counted: dict) -> str | None:
 		updates = {
 			"currency": terms["currency"],
 			"cluster": terms["cluster"],
-			"locked_allowance": max(0.0, frappe.utils.flt(terms["allowance"]) - counted["allowance_used"]),
+			"locked_allowance": _allowance_left(terms, counted),
 			"locked_rate": terms["rate"],
 			"rate_date": terms.get("rate_date"),
 			"resource_id": counted["resource_id"],
 		}
 	else:
-		# An operator's corrected allowance outranks the recount's.
-		updates = {
-			**rerated(carrier, counted["locked_terms"]),
-			**recounted_allowance(counted, is_corrected=bool(carrier.terms_corrected)),
-		}
+		updates = {**rerated(carrier, counted["locked_terms"]), **_rerated_allowance(carrier, counted)}
 	updates.update(quantity=counted["quantity"], counted_at=now)
 	frappe.db.set_value(DOCTYPE, carrier.name, updates, update_modified=False)
 	return carrier.name
+
+
+def _rerated_allowance(carrier, counted: dict) -> dict:
+	"""The allowance a rated part gets again: the bundle a recount counted, or what the other billed parts left."""
+	# An operator's corrected allowance outranks the recount's.
+	is_corrected = bool(carrier.terms_corrected)
+	# A whole month that no other part shares keeps the allowance it was first rated with.
+	if is_corrected or "counted_allowance" in counted or not counted["allowance_used"]:
+		return recounted_allowance(counted, is_corrected=is_corrected)
+	terms = rollup_terms(counted)
+	return {"locked_allowance": _allowance_left(terms, counted)} if terms else {}
+
+
+def _allowance_left(terms: dict, counted: dict) -> float:
+	"""The monthly allowance less what the month's other billed parts used, never below zero."""
+	return max(0.0, frappe.utils.flt(terms["allowance"]) - counted["allowance_used"])
 
 
 def _is_counted(day: datetime.date, part: Part, closed: set) -> bool:
