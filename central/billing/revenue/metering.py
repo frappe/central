@@ -325,10 +325,10 @@ def _metered_lines(
 	if in_scope is None:
 		return []
 
-	# Filter the period in SQL, not Python. period_start is a Datetime, so the upper
-	# bound is the exclusive next-day midnight to keep the old date-inclusive semantics
-	# (a rollup dated on period_end still counts). Rows with no period_start are always
-	# included, as before.
+	# Filter the period in SQL, not Python. A reported total has no days, so it bills once,
+	# on the invoice whose period holds the end of its own: an invoice cut before the month
+	# ends leaves it to the month-end invoice. The period fields are Datetimes, so the upper
+	# bound is the exclusive next-day midnight. Rows with no period_start are always included.
 	period_end_excl = frappe.utils.add_days(frappe.utils.getdate(period_end), 1)
 	rollups = (
 		frappe.qb.from_(Rollup)
@@ -354,13 +354,13 @@ def _metered_lines(
 		.where(
 			Rollup.period_start.isnull()
 			| (
-				(Rollup.period_start >= frappe.utils.getdate(period_start))
-				& (Rollup.period_start < period_end_excl)
+				(Coalesce(Rollup.period_end, Rollup.period_start) >= frappe.utils.getdate(period_start))
+				& (Coalesce(Rollup.period_end, Rollup.period_start) < period_end_excl)
 			)
 		)
 	).run(as_dict=True)
 	# A usage month the ledger counted bills alongside the totals services report directly.
-	rollups += month_rows(team, clusters, period_start, period_end_excl, team_level)
+	rollups += month_rows(team, clusters, period_start, period_end, team_level)
 	if not rollups:
 		return []
 

@@ -107,6 +107,16 @@ class TestMeteredLineItems(MeteringTestBase):
 		self.assertEqual(lines[0]["quantity"], 50)  # max(0, 150-100)
 		self.assertEqual(lines[0]["amount"], 25.0)  # 50 * 0.5
 
+	def test_a_reported_total_bills_once_on_the_invoice_that_ends_its_month(self):
+		receive_meter_rollups([meter("a", 150)])
+
+		def billed(period_start, period_end):
+			lines = metering.metered_line_items(TEAM, CLUSTER, period_start, period_end)
+			return [line["amount"] for line in lines]
+
+		self.assertEqual(billed("2026-06-01", "2026-06-15"), [])
+		self.assertEqual(billed("2026-06-16", "2026-06-30"), [25.0])
+
 	def test_within_allowance_bills_nothing(self):
 		receive_meter_rollups([meter("a", 80)])  # under the 100 GB allowance
 		lines = metering.metered_line_items(TEAM, CLUSTER, "2026-06-01", "2026-06-30")
