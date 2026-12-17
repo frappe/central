@@ -16,6 +16,7 @@ OR hourly — never both — the two passes partition the period and the total s
 from datetime import datetime, time, timedelta
 
 import frappe
+from frappe import _
 
 from central.billing.catalog.subscriptions import _server_clusters
 from central.billing.doctype.subscription_change.subscription_change import (
@@ -26,8 +27,8 @@ from central.billing.doctype.subscription_change.subscription_change import (
 from central.billing.revenue.invoicing import service_plans
 
 
-def _days_in_period(period_start, period_end) -> int:
-	return (frappe.utils.getdate(period_end) - frappe.utils.getdate(period_start)).days + 1
+def _days_in_month(on) -> int:
+	return frappe.utils.get_last_day(on).day
 
 
 def _dates_touched(start_dt: datetime, end_dt: datetime) -> list:
@@ -150,10 +151,18 @@ def _ordered(lines: list[dict]) -> list[dict]:
 
 def _period_bounds(period_start, period_end):
 	"""The period's date range and its daily/hourly denominators, computed once and
-	shared across every subscription instead of recomputed per (team, cluster) call."""
+	shared across every subscription instead of recomputed per (team, cluster) call.
+
+	A rate is monthly, so a day is a share of the period's calendar month. An invoice for
+	part of a month then bills only its own days, not the whole month's rate."""
 	ps = frappe.utils.getdate(period_start)
 	pe = frappe.utils.getdate(period_end)
-	day_units = _days_in_period(ps, pe)  # daily denominator
+	if pe < ps or (pe.year, pe.month) != (ps.year, ps.month):
+		frappe.throw(
+			_("A billing period must lie inside one calendar month, not {0} to {1}.").format(ps, pe),
+			frappe.ValidationError,
+		)
+	day_units = _days_in_month(ps)  # daily denominator
 	return frappe._dict(
 		ps=ps,
 		pe=pe,
