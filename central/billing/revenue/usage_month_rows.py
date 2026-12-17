@@ -68,12 +68,19 @@ def insert_missing(rows: list[dict], now) -> None:
 	)
 
 
-def rated_rows(meter, month) -> list[frappe._dict]:
-	"""A meter's month rows of `month`, locked in name order, with how they were rated."""
-	meter_month = {key: meter[key] for key in ("subscription", "resource_type", "dimension")}
+def meter_filters(meter) -> dict:
+	"""The filters that select one meter's month rows."""
+	return {key: meter[key] for key in ("subscription", "resource_type", "dimension")}
+
+
+def rated_rows(meter, month, from_day: int | None = None) -> list[frappe._dict]:
+	"""A meter's month rows of `month`, only the part from `from_day` when it is given, locked in name order, with how they were rated."""
+	filters = {**meter_filters(meter), "month": month}
+	if from_day:
+		filters["from_day"] = from_day
 	return frappe.qb.get_query(
 		DOCTYPE,
-		filters={**meter_month, "month": month},
+		filters=filters,
 		fields=["name", "from_day", "counted_at", "invoice", "rate_date", "terms_corrected"],
 		order_by="name asc",
 		for_update=True,

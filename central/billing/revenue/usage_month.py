@@ -14,6 +14,7 @@ from central.billing.revenue.usage_month_rows import (
 	KEY_FIELDS,
 	corrections_of,
 	insert_missing,
+	meter_filters,
 	month_for,
 	month_of,
 	rated_rows,
@@ -126,11 +127,11 @@ def insert_month(meter, month, from_day: int = 1) -> None:
 
 def carrier_of(meter, month, from_day: int = 1) -> frappe._dict:
 	"""The locked row that carries a meter's rating for the part of a month from `from_day`: the one already rated, else the first by name."""
-	part = [row for row in rated_rows(meter, month) if row.from_day == from_day]
+	part = rated_rows(meter, month, from_day)
 	if not part:
 		# Only late days of closed months, or the days after a cut: the part gets a row with no days of its own.
 		insert_month(meter, month, from_day)
-		part = [row for row in rated_rows(meter, month) if row.from_day == from_day]
+		part = rated_rows(meter, month, from_day)
 	return next((row for row in part if row.counted_at), part[0])
 
 
@@ -141,7 +142,7 @@ def allowance_used(meter, month, from_day: int) -> float:
 	billed = frappe.get_all(
 		DOCTYPE,
 		filters={
-			**{key: meter[key] for key in ("subscription", "resource_type", "dimension")},
+			**meter_filters(meter),
 			"month": month,
 			"from_day": ["<", from_day],
 			"invoice": ["is", "set"],
@@ -161,7 +162,7 @@ def drop_unbilled_parts(meter, month, keep: int) -> None:
 	frappe.db.delete(
 		DOCTYPE,
 		{
-			**{key: meter[key] for key in ("subscription", "resource_type", "dimension")},
+			**meter_filters(meter),
 			"month": month,
 			"from_day": ["not in", [1, keep]],
 			"invoice": ["is", "not set"],
