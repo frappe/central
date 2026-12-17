@@ -20,6 +20,7 @@ import time
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Max
 
 from central.billing import settings
 from central.billing.catalog import commitments
@@ -374,6 +375,7 @@ def generate_team_invoice(team: str, period_start, period_end):
 	lock manager picking a loser before that key can report the winner, so retry it and
 	return the already-created invoice just like a duplicate-key race.
 	"""
+	period_start = open_period_start(team, period_start, period_end)
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
 		try:
 			return _generate_team_invoice(team, period_start, period_end)
@@ -385,3 +387,22 @@ def generate_team_invoice(team: str, period_start, period_end):
 					return existing
 				raise
 			time.sleep(0.05 * (attempt + 1))
+
+
+def open_period_start(team: str, period_start, period_end):
+	"""The first day of the period that no live invoice of the team has billed yet.
+
+	An invoice cut before the month ends bills its first days, so the month-end invoice
+	starts on the day after the last one billed."""
+	invoice = frappe.qb.DocType("Invoice")
+	billed_through = (
+		frappe.qb.from_(invoice)
+		.select(Max(invoice.period_end))
+		.where(invoice.team == team)
+		.where(invoice.status != "Cancelled")
+		.where(invoice.period_start >= period_start)
+		.where(invoice.period_end < period_end)
+	).run()[0][0]
+	if not billed_through:
+		return frappe.utils.getdate(period_start)
+	return frappe.utils.add_days(billed_through, 1)
