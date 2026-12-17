@@ -1,10 +1,10 @@
 ---
 title: Networking and firewall
-description: Server addresses, public IPv4 and IPv6, IPv4 internet access, and firewall rules.
+description: Server addresses, public IPv4 and IPv6, IPv4 internet access, the public domain, and firewall rules.
 sidebar_position: 7
 ---
 
-The **Networking** tab of a server shows its addresses, its firewall, and the domains that point to it. Go to **Servers**, click a server, then click **Networking**.
+The **Networking** tab of a server shows its addresses, its public domain, its firewall, and the domains that point to it. Go to **Servers**, click a server, then click **Networking**.
 
 <picture>
   <source srcset="../media/dark/servers/networking.webp" media="(prefers-color-scheme: dark)">
@@ -45,6 +45,12 @@ A detached IPv4 address goes back to the region and its billing stops after that
 ### IPv4 internet access
 
 **IPv4 internet access** lets a server without a public IPv4 address reach sites that have only IPv4 addresses, such as GitHub. It is on for every new server. Turn it off to keep the server off the IPv4 internet. The switch stays on while the server has a public IPv4 address.
+
+## Public domain
+
+An Ubuntu or Apps server gets a public domain, such as `site-lpc8lqa.par-2.fc.frappe.dev`, when it finishes setting up. The Frappe Cloud proxy of the region serves HTTPS on it and sends plain HTTP to port 80 on the server over the private IPv6 address. You do not need a DNS record or a certificate.
+
+To use it, listen on port 80 over IPv6, do not redirect to HTTPS on the server, and keep the **Frappe Cloud network** rule in the [firewall](#firewall). Click **Set up** for nginx, Caddy, and Traefik examples, and a prompt to give a coding agent on the server. Each one uses the domain of your server.
 
 ## Firewall
 
