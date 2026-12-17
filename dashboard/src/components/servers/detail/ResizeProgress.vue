@@ -52,7 +52,7 @@ const LABEL: Record<StepTone, string> = {
 	<section
 		role="status"
 		aria-live="polite"
-		class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-6 border px-4 py-3"
+		class="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-6 border px-4 py-3"
 		:class="isFailed ? 'border-outline-red-3' : 'border-outline-gray-2'"
 	>
 		<div class="min-w-0">
@@ -63,7 +63,7 @@ const LABEL: Record<StepTone, string> = {
 				>
 					{{ isFailed ? __('Could not resize to') : __('Resizing to') }}
 				</span>
-				<span class="truncate text-ink-gray-8"
+				<span class="min-w-0 truncate text-ink-gray-8"
 					>{{ specs(progress.target) }}</span
 				>
 			</p>
@@ -76,7 +76,7 @@ const LABEL: Record<StepTone, string> = {
 			</p>
 		</div>
 
-		<ol class="flex items-center">
+		<ol class="flex min-w-0 max-w-full items-center">
 			<template v-for="(step, index) in progress.steps" :key="step.key">
 				<li
 					v-if="index > 0"
@@ -84,12 +84,13 @@ const LABEL: Record<StepTone, string> = {
 					class="resize-connector mx-1 h-px w-3 shrink-0 sm:w-6"
 				/>
 				<li
-					class="flex shrink-0 items-center gap-2"
+					class="flex min-w-0 items-center gap-2"
+					:class="{ 'shrink-0': step.state !== 'current' }"
 					:aria-current="step.state === 'current' ? 'step' : undefined"
 				>
 					<Tooltip :text="step.label" :disabled="step.state === 'current'">
 						<span
-							class="relative grid size-7 place-items-center rounded-4 border"
+							class="relative grid size-7 shrink-0 place-items-center rounded-4 border"
 							:class="TILE[tone(step)]"
 							aria-hidden="true"
 						>
@@ -107,7 +108,7 @@ const LABEL: Record<StepTone, string> = {
 						</span>
 					</Tooltip>
 					<span
-						class="text-sm"
+						class="min-w-0 text-sm"
 						:class="[LABEL[tone(step)], { 'sr-only': step.state !== 'current' }]"
 					>
 						{{ step.label }}
