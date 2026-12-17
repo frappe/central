@@ -36,6 +36,7 @@ export const API = {
 	renameTeam: 'central.api.teams.rename_team',
 	setTeamLogo: 'central.api.teams.set_team_logo',
 	setCompassActions: 'central.api.teams.set_compass_actions',
+	setCompassPage: 'central.assistant.page.set_page',
 	myProfile: 'central.api.identity.my_profile',
 	updateProfile: 'central.api.identity.update_profile',
 	setProfilePhoto: 'central.api.identity.set_profile_photo',

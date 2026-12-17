@@ -15,7 +15,7 @@ The assistant is a [Frappe Flow](https://github.com/frappe/frappe/tree/develop/f
 Flow chat panel ---> flow server ---> Flow Model
                         |  tool calls run as the signed-in customer
                         v
-"central/Compass": list_reads, read, read_docs, list_actions, act
+"central/Compass": current_page, list_reads, read, read_docs, list_actions, act
                         |                       |              |
                         v                       v              v
 OPERATIONS: the @public_api     docs/content: the user      ACTIONS: the fixed
@@ -28,6 +28,12 @@ The model sees each read and action by a plain name, such as "Bill forecast" or 
 `EXTRA_READS` adds 10 reads outside the public API groups: the bill forecast, invoices, next payment, spend history and costs this month, a site's details, support tickets, backups of a deleted server, team members and WireGuard devices. A test pins the list.
 
 A how-to answer comes from the user guide only. `read_docs` takes a topic and returns the page that matches it best: its text, public URL, console place, a Markdown `links` line for the end of the answer, and 3 other pages. A word of the topic in the page name, title or description counts 3, and in the text it counts 1. The `console` frontmatter field of a page is the console path for the task, such as `/settings/wireguard`. The answer links to both. `:server` in a path stands for a server ID.
+
+## Page context
+
+The console tells Compass the page and active team of the user, so "this server" has a meaning. On each route change, `useCompassPage` posts the path and the active team to `central.assistant.page.set_page`. The path has no query string, because a query string can hold a token. Central keeps the page in the cache for 30 minutes, with one key for each user. With 2 tabs, the last page wins.
+
+`current_page` returns the path, the team when the user is still in it, and the server in a `/servers/<id>` path, read with `frappe.get_list` as the user. A server or team of another team is not returned.
 
 ## Actions
 
