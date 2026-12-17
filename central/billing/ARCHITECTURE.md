@@ -188,8 +188,7 @@ Project its resource is tagged into, if any — `Invoice Line Item.project` /
 both a real Invoice and a live forecast/cycle-tray read). An untagged resource, or one
 tagged into a disabled Project, simply carries no project on its lines — it still bills
 normally, just without a label. `Invoice.period_key` is plain
-`team|period_start|period_end` (ADR 0018, invariant I6) — a team is billed at most once
-per period, full stop; Projects add no dimension to that grain.
+`team|period_start|period_end` (ADR 0018, invariant I6). `Invoice.before_insert` also refuses an invoice that shares a day with a live invoice of the team, under a lock on the Team row, so a team is billed for a day at most once; Projects add no dimension to that grain.
 
 **Spending limit.** A Project optionally carries `spending_limit` — a cap on its
 **committed monthly run-rate** (the summed `locked_rate` of every subscription tagged
@@ -574,8 +573,10 @@ flowchart TD
   → generate_draft_invoices (pages teams)
   → draft_team_invoice (one team = one transaction = one commit)
     → generate_team_invoice (per team, aggregates every cluster it runs in)
+      → open_period_start (the period starts on the day after the team's last live invoice in it)
       → reconcile_subscription (correct drift if stale)
-      → lines.team_line_items  (day-weighted, from Subscription Change rate-snapshot segments)
+      → lines.team_line_items  (day-weighted, from Subscription Change rate-snapshot segments;
+        a day is 1 ÷ days in the calendar month of the monthly rate, and a period lies inside one month)
         A subscription with no server, snapshot or public IP (a service plan) gets a fixed line only
         when its plan's category is Fixed (ADR 0031). Monthly categories bill the full price of the
         plan held when the UTC month ends, on the invoice that ends on the month's last day
