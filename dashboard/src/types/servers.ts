@@ -51,6 +51,8 @@ export interface ServerOverview {
 		application: string | null
 		/** The https:// address of the app's guide, or null when it has none. */
 		documentation_url: string | null
+		/** The hostname the regional proxy routes to port 80, or null for a Frappe server. */
+		public_domain: string | null
 		has_public_ipv6: boolean
 		is_firewall_enabled: boolean
 		is_termination_protected: boolean
