@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { Button, SettingsRow, Switch } from 'frappe-ui'
 import { computed, ref } from 'vue'
+import AllowedIpsDialog from '@/components/services/llm/AllowedIpsDialog.vue'
 import KeyCapAlertDialog from '@/components/services/llm/KeyCapAlertDialog.vue'
 import { useAI } from '@/composables/useAI'
+import { useAllowedIps } from '@/composables/useAllowedIps'
 import { useKeyCapAlert } from '@/composables/useKeyCapAlert'
 import { reportError, successToast } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
+import type { AIAllowedIp } from '@/types/ai'
 
 interface AISettingsProps {
 	canManage: boolean
@@ -63,6 +66,36 @@ const saveAlert = async (percent: number): Promise<void> => {
 			: __('Usage alert turned off.'),
 	)
 }
+
+const allowedIpsOpen = ref(false)
+const allowedIps = useAllowedIps()
+
+const allowedIpsDescription = computed(() => {
+	const count = allowedIps.allowedIps.value.length
+	const scope =
+		count === 0
+			? __('Your keys work from any address.')
+			: count === 1
+				? __('Your keys work from 1 address or range only.')
+				: __('Your keys work from {0} addresses or ranges only.', [count])
+	return (
+		scope +
+		(props.canManage ? '' : ` ${__('Ask a team admin to change this.')}`)
+	)
+})
+
+const openAllowedIps = (): void => {
+	allowedIps.error.value = ''
+	allowedIpsOpen.value = true
+}
+
+const saveAllowedIps = async (entries: AIAllowedIp[]): Promise<void> => {
+	if (!(await allowedIps.save(entries))) return
+	allowedIpsOpen.value = false
+	successToast(
+		__('Allowed IPs saved. The change can take a few minutes to apply.'),
+	)
+}
 </script>
 
 <template>
@@ -89,6 +122,23 @@ const saveAlert = async (percent: number): Promise<void> => {
 			:saving="keyCapAlert.saving.value"
 			:error="keyCapAlert.error.value"
 			@save="saveAlert"
+		/>
+		<SettingsRow
+			:title="__('Allowed IPs')"
+			:description="allowedIpsDescription"
+		>
+			<Button
+				:label="__('Edit')"
+				:disabled="!canManage || !!ai?.spend?.suspended"
+				@click="openAllowedIps"
+			/>
+		</SettingsRow>
+		<AllowedIpsDialog
+			v-model:open="allowedIpsOpen"
+			:allowed-ips="allowedIps.allowedIps.value"
+			:saving="allowedIps.saving.value"
+			:error="allowedIps.error.value"
+			@save="saveAllowedIps"
 		/>
 	</section>
 </template>
