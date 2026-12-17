@@ -58,7 +58,8 @@ def apply_mandate_status(payment_method: str, token: TokenState, actor: str) -> 
 	3. A paused mandate pauses an Active method, and a chargeable one resumes a Paused method.
 	4. A chargeable token activates a Razorpay setup that waited for the bank, at the limit
 	   the bank confirmed on the token.
-	5. Any other status changes nothing."""
+	5. A chargeable token on an Active or Paused method keeps a lower limit the bank set.
+	6. Any other status changes nothing."""
 	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
 	if method.status not in LIVE_METHOD_STATUSES:
 		return "method_already_closed"
@@ -73,15 +74,31 @@ def apply_mandate_status(payment_method: str, token: TokenState, actor: str) -> 
 
 def _confirm(method, actor: str, confirmed_limit: float | None) -> str:
 	"""Resume a paused method, or finish a setup that waited for its token. The setup is
-	activated from the payment and token checked at capture, never from the live payment."""
+	activated from the payment and token checked at capture, never from the live payment.
+	A live mandate keeps a lower limit the bank set on its token."""
 	from central.billing.payments import mandates
 
 	if method.status == "Paused":
+		mandates.keep_confirmed_limit(method, confirmed_limit)
 		return _move(method, "Active", actor, "mandate_resumed", "mandate resumed at the gateway")
-	if method.status != "Pending Validation" or not mandates.has_stored_setup_proof(method):
+	if method.status == "Active":
+		return _keep_live_limit(method, confirmed_limit)
+	if not mandates.has_stored_setup_proof(method):
 		return "mandate_still_live"
 	method = mandates.activate_confirmed_mandate(method, actor=actor, confirmed_limit=confirmed_limit)
 	return "mandate_confirmed" if method.status == "Active" else "mandate_still_pending"
+
+
+def _keep_live_limit(method, confirmed_limit: float | None) -> str:
+	"""Keep the lower limit the bank set on an Active mandate's token. Save only on a change."""
+	from central.billing.payments import mandates
+
+	stored_limit = method.mandate_max_amount
+	mandates.keep_confirmed_limit(method, confirmed_limit)
+	if method.mandate_max_amount != stored_limit:
+		# Only billing code changes a method; a webhook or job has no session user to check.
+		method.save(ignore_permissions=True)
+	return "mandate_still_live"
 
 
 def _move(method, status: str, actor: str, result: str, reason: str) -> str:

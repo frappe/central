@@ -105,6 +105,26 @@ class TestBankConfirmedLimit(MandateTestBase):
 			self.assertEqual((method.mandate_max_amount, method.has_chosen_limit), (80, 1))
 			self.assertEqual(frappe.db.count("Billing Event", lowered), 1)
 
+	def test_a_live_mandate_keeps_a_lower_limit_from_a_later_token_read(self):
+		for status in ("Active", "Paused"):
+			with self.subTest(status=status), stub_adapter():
+				pm = mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")["payment_method"]
+				mandates.confirm_mandate(pm, CALLBACK)
+				frappe.db.set_value("Payment Method", pm, {"status": status, "reauth_required": 1})
+				token = TokenState(MandateState.CHARGEABLE, max_amount=80.0)
+				lowered = {"subject": pm, "event_type": mandates.LIMIT_LOWERED_EVENT}
+				notices = {"event_type": "Mandate Limit Lowered", "reference_name": pm}
+
+				mandate_status.apply_mandate_status(pm, token, actor="webhook")
+				mandate_status.apply_mandate_status(pm, token, actor="webhook")
+
+				self.assertEqual(self._limit(pm), ("Active", 80, 1))
+				self.assertFalse(frappe.db.get_value("Payment Method", pm, "reauth_required"))
+				self.assertEqual(frappe.db.count("Billing Event", lowered), 1)
+				self.assertEqual(frappe.db.count("Billing Notification Log", notices), 1)
+			# The next setup pays from the same UPI handle.
+			frappe.delete_doc("Payment Method", pm, force=True)
+
 	def _limit(self, payment_method: str) -> tuple:
 		return frappe.db.get_value(
 			"Payment Method", payment_method, ["status", "mandate_max_amount", "has_chosen_limit"]
