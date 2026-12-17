@@ -2,11 +2,11 @@
 
 ## Purpose
 
-The console assistant answers a customer's questions about their teams, servers, images, snapshots, firewall rules, SSH keys and activity, and how to do a task in the console. It reads data and the user guide. It makes 8 changes, each after the user approves it and only when the team owner allows it.
+The console assistant answers a customer's questions about their teams, members, servers, sites, images, snapshots, backups, firewall rules, SSH keys, WireGuard devices, billing, support tickets and activity, and how to do a task in the console. It reads data and the user guide. It makes 8 changes, each after the user approves it and only when the team owner allows it.
 
 ## Design
 
-The assistant is a [Frappe Flow](https://github.com/frappe/frappe/tree/develop/frappe/flow) agent. Flow owns the chat panel, the model calls, the chat history and the flow server. Central owns the agent, its tools and who may open it. The code is in `central/assistant/`: `agents.py` declares the agent, `tools.py` holds the reads, `actions.py` the changes, and `access.py` the Flow overrides and permissions.
+The assistant is a [Frappe Flow](https://github.com/frappe/frappe/tree/develop/frappe/flow) agent. Flow owns the chat panel, the model calls, the chat history and the flow server. Central owns the agent, its tools and who may open it. The code is in `central/assistant/`: `agents.py` declares the agent, `tools.py` holds the reads, `reads.py` their names and the reads outside the API groups, `actions.py` the changes, and `access.py` the Flow overrides and permissions.
 
 ```text
 /dashboard header "Compass" button (data-flow-toggle)
@@ -20,8 +20,12 @@ Flow chat panel ---> flow server ---> Flow Model
                         v                       v              v
 OPERATIONS: the @public_api     docs/content: the user      ACTIONS: the fixed
 functions that allow GET        guide pages and their       write allowlist,
-and not POST                    `console` frontmatter       after approval
+and not POST, and EXTRA_READS   `console` frontmatter       after approval
 ```
+
+The model sees each read and action by a plain name, such as "Bill forecast" or "Restart server", and never by its operation id. `READ_LABELS` in `reads.py` names every read, and `ACTIONS` names every action. A read without a name stops the app from loading.
+
+`EXTRA_READS` adds 10 reads outside the public API groups: the bill forecast, invoices, next payment, spend history and costs this month, a site's details, support tickets, backups of a deleted server, team members and WireGuard devices. A test pins the list.
 
 A how-to answer comes from the user guide only. `read_docs` takes a topic and returns the page that matches it best: its text, public URL, console place, a Markdown `links` line for the end of the answer, and 3 other pages. A word of the topic in the page name, title or description counts 3, and in the text it counts 1. The `console` frontmatter field of a page is the console path for the task, such as `/settings/wireguard`. The answer links to both. `:server` in a path stands for a server ID.
 
@@ -94,11 +98,11 @@ A server action is queued as a Resource Action. The job that moves the action on
 
 ## Security rules
 
-1. The model only names an operation. The name is looked up in `OPERATIONS` or `ACTIONS`. No model string reaches `frappe.get_attr`, `getattr`, `eval` or a shell.
-2. An operation is a `@public_api` function that allows GET and not POST. A function that changes data is never an operation.
+1. The model only names an operation. The name is looked up in `READ_NAMES` or `ACTION_NAMES`, then in `OPERATIONS` or `ACTIONS`. No model string reaches `frappe.get_attr`, `getattr`, `eval` or a shell.
+2. An operation is a `@public_api` function that allows GET and not POST, or a read in `EXTRA_READS`. Each read in `EXTRA_READS` is a logged-in endpoint that checks the caller's capability, such as `billing:view`. A function that changes data is never an operation.
 3. A read runs as the signed-in customer through the endpoint's own guard. A read for a team the customer is not in fails as text.
 4. Arguments are named parameters of the function, with scalar values of at most 200 characters.
-5. Flow commits a tool's writes. A read undoes its own writes with a savepoint.
+5. Flow commits a tool's writes. A read undoes its own writes with a savepoint. A billing projection ends the transaction for its own read-only one, which Frappe allows only with no writes pending. Then the read rolls back the rest of the transaction.
 6. A result is cut to 8000 characters. A failed read returns one short sentence.
 7. `read_docs` reads only the pages under `docs/content`. The topic only ranks them, and it never becomes a path.
 8. The agent has only its 5 tools. It has no web search, no web fetch and no code execution.

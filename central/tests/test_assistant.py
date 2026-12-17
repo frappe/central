@@ -12,7 +12,7 @@ from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME, sync_builtin_a
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
 
-from central.assistant import access, agents, tools
+from central.assistant import access, agents, reads, tools
 from central.investigator.agents import get_agents as investigator_agents
 from central.tests.test_iam import ensure_user
 
@@ -87,24 +87,62 @@ class TestAssistant(IntegrationTestCase):
 		ctx = ToolContext(session_id="test", agent=CONSOLE_AGENT, user=frappe.session.user)
 		return tools.read(operation=operation, arguments=arguments, ctx=ctx)
 
-	def test_only_public_read_only_functions_are_operations(self):
+	def test_only_public_read_only_functions_and_the_reviewed_reads_are_operations(self):
 		methods = frappe.allowed_http_methods_for_whitelisted_func
 		for operation, function in tools.OPERATIONS.items():
-			self.assertTrue(function.is_public_api, operation)
-			self.assertNotIn("POST", methods[function], operation)
+			if operation not in reads.EXTRA_READS:
+				self.assertTrue(function.is_public_api, operation)
+				self.assertNotIn("POST", methods[function], operation)
+		self.assertEqual(
+			set(reads.EXTRA_READS),
+			{
+				"billing.get_forecast",
+				"billing.list_invoices",
+				"billing.get_next_payment",
+				"billing.get_spend_history",
+				"billing.get_cycle_costs",
+				"sites.get_site",
+				"support.list_tickets",
+				"server_backups.list_backups",
+				"teams.list_team_members",
+				"wireguard.list_wireguard_devices",
+			},
+		)
 		self.assertIn("servers.registry", tools.OPERATIONS)
 		self.assertNotIn("servers.restart_server", tools.OPERATIONS)
 
 		with patch("frappe.get_attr") as get_attr:
 			for name in ("servers.restart_server", "frappe.client.delete", "os.system"):
-				self.assertTrue(self.read(name).startswith("Unknown read"), name)
+				answer = self.read(name)
+				self.assertTrue(answer.startswith("Unknown read"), name)
+				self.assertIn("Servers and sites", answer)
+				self.assertNotIn("servers.registry", answer)
 		get_attr.assert_not_called()
+
+	def test_the_model_sees_each_read_by_a_plain_name_only(self):
+		self.assertEqual(set(reads.READ_LABELS), set(tools.OPERATIONS))
+		self.assertEqual(len(set(reads.READ_LABELS.values())), len(reads.READ_LABELS))
+
+		ctx = ToolContext(session_id="test", agent=CONSOLE_AGENT, user=self.viewer)
+		text = json.dumps(tools.list_reads(ctx=ctx))
+		for operation in tools.OPERATIONS:
+			self.assertNotIn(operation, text)
+
+	def test_billing_backups_and_wireguard_need_their_capability(self):
+		frappe.set_user(self.owner)
+		self.assertIsInstance(json.loads(self.read("Invoices", {"team": self.team})), list)
+
+		for user, team in ((self.viewer, self.team), (self.owner, self.other_team)):
+			frappe.set_user(user)
+			for name in ("Bill forecast", "Invoices", "Spend history", "WireGuard devices"):
+				with self.subTest(user=user, team=team, name=name):
+					self.assertTrue(self.read(name, {"team": team}).startswith("The read failed"))
 
 	def test_a_read_runs_as_the_user_and_stays_in_their_teams(self):
 		frappe.set_user(self.viewer)
-		self.assertIsInstance(json.loads(self.read("Registry", {"team": self.team})), (dict, list))
+		self.assertIsInstance(json.loads(self.read("Servers and sites", {"team": self.team})), (dict, list))
 
-		denied = self.read("Registry", {"team": self.other_team})
+		denied = self.read("Servers and sites", {"team": self.other_team})
 		self.assertTrue(denied.startswith("The read failed"), denied)
 		self.assertEqual(frappe.session.user, self.viewer)
 		self.assertFalse(frappe.local.message_log)
@@ -126,9 +164,30 @@ class TestAssistant(IntegrationTestCase):
 
 		before = frappe.db.get_value("Team", self.team, "team_name")
 		with patch.dict(tools.OPERATIONS, {"servers.registry": writes}):
-			text = self.read("Registry", {"team": self.team})
+			text = self.read("Servers and sites", {"team": self.team})
 		self.assertEqual(json.loads(text), {"ok": True})
 		self.assertEqual(frappe.db.get_value("Team", self.team, "team_name"), before)
+
+	def test_a_read_that_ends_the_transaction_still_answers(self):
+		def ends_transaction(team: str):
+			frappe.db.release_savepoint(tools.READ_SAVEPOINT)
+			return {"ok": True}
+
+		rollback = frappe.db.rollback
+		full_rollbacks = []
+
+		def fake_rollback(save_point=None, **kwargs):
+			if save_point:
+				return rollback(save_point=save_point, **kwargs)
+			full_rollbacks.append(kwargs)
+
+		with (
+			patch.dict(tools.OPERATIONS, {"billing.get_forecast": ends_transaction}),
+			patch.object(frappe.db, "rollback", fake_rollback),
+		):
+			text = self.read("Bill forecast", {"team": self.team})
+		self.assertEqual(json.loads(text), {"ok": True})
+		self.assertEqual(full_rollbacks, [{}])
 
 	def test_the_docs_give_the_page_and_where_to_open_it(self):
 		ctx = ToolContext(session_id="test", agent=CONSOLE_AGENT, user=self.viewer)
