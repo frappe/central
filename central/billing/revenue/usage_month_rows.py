@@ -81,7 +81,16 @@ def rated_rows(meter, month, from_day: int | None = None) -> list[frappe._dict]:
 	return frappe.qb.get_query(
 		DOCTYPE,
 		filters=filters,
-		fields=["name", "from_day", "counted_at", "invoice", "rate_date", "terms_corrected"],
+		fields=[
+			"name",
+			"from_day",
+			"counted_at",
+			"invoice",
+			"rate_date",
+			"terms_corrected",
+			"quantity",
+			"billed_quantity",
+		],
 		order_by="name asc",
 		for_update=True,
 	).run(as_dict=True)
