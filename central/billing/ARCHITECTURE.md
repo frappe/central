@@ -581,14 +581,17 @@ flowchart TD
       → lines.team_line_items  (day-weighted, from Subscription Change rate-snapshot segments;
         a day is 1 ÷ days in the calendar month of the monthly rate, and a period lies inside one month)
         A subscription with no server, snapshot or public IP (a service plan) gets a fixed line only
-        when its plan's category is Fixed (ADR 0031). Monthly categories bill the full price of the
-        plan held when the UTC month ends, on the invoice that ends on the month's last day
-        (`invoicing.service_plans`); other Fixed categories bill by time. A Metered category
-        bills only through usage.
+        when its plan's category is Fixed (ADR 0031). Monthly categories bill the price of the
+        plan held when the period ends, times the period's days ÷ days in the UTC month: a whole
+        month bills the full price (`invoicing.service_plans`); other Fixed categories bill by
+        time. A Metered category bills only through usage.
       → usage_recount.recount_team (first writes the day slots of the team's Usage Segments for the
-        month and the month before, then usage months from the unbilled day slots; a month whose
-        draft billed nothing is closed, and its late days go on the next month)
-      → + metering.metered_line_items   (max(0, qty−allowance) × rate)
+        month and the month before, then usage months from the unbilled day slots up to period_end;
+        a month stays open until a live invoice bills its last day or its month-end draft billed
+        nothing, then its late days go on the next month)
+      → + metering.metered_line_items   (max(0, qty−allowance) × rate; a rated Usage Month part
+        bills on the invoice whose period holds its first day, and a Usage Rollup, a reported
+        total with no days, on the invoice whose period holds its period end)
       → usage_recount.stamp_invoice marks exactly the month rows and day slots it counted; only
         reissue_invoice releases them, a cancel alone keeps them billed
       → _rate → _tag_projects stamps each line's Project (if its resource is tagged
@@ -818,6 +821,12 @@ Usage months (ADR 0028, #207): every writer stores a line in the day slot of its
   → usage_recount rates one row per subscription, resource type, dimension and month (the
     rated row, counted_at set) from the open day slots; invoicing reads rated rows and Usage
     Rollup rows; stamp_invoice stamps the rated row and each counted slot
+  → an invoice cut before the month ends bills the open days up to its last day on the rated row
+    (from_day 1). The days after it are rated on a row of their own, with from_day the first day
+    no live invoice of the team bills and no day values; a reading of a cut day that lands later
+    goes on it too. A monthly allowance is used in order: a later part gets what the parts before
+    it left (quantity − billed_quantity). A daily bundle counts on each part's own days. The
+    recount deletes an unbilled later part that a reissue of the cut leaves behind
   → Central's own reads and estimates keep their lines as a Usage Report of their own; each line
     carries its evidence: a storage read names what Cargo answered (read cargo.bucket_usage, at,
     used_bytes), a Grove read its landing window, requests, tokens and the SHA-256 of Grove's
