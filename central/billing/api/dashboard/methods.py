@@ -24,7 +24,7 @@ from central.billing.payments import decline
 from central.billing.payments.method_replacement import is_replacement_needed
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def list_payment_methods(team: str | None = None) -> list[dict]:
 	"""Payment methods — display fields only; gateway secrets are never returned.
 
@@ -67,7 +67,7 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 	return listed
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_payment_method_options(team: str | None = None) -> dict:
 	"""What the team can set up, resolved from their billing currency (ADR 0023).
 
@@ -135,7 +135,7 @@ def get_payment_method_options(team: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=20, seconds=60 * 60, user_based=True)
 def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> dict:
 	"""Begin adding a card (gateway SetupIntent → client_secret). Real PAN is
@@ -158,7 +158,7 @@ def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> 
 		return payments.initiate_payment_method_setup(team, card_gateway)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_setup_wait(team: str | None = None) -> dict:
 	"""How long the caller must wait before a new setup or top-up. It creates nothing."""
 	team = _resolve_team(team)
@@ -170,7 +170,7 @@ def get_setup_wait(team: str | None = None) -> dict:
 	return {"message": setup_lockout.wait_message(wait), "seconds": int(wait.total_seconds())}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=20, seconds=60 * 60, user_based=True)
 def confirm_card(payment_method: str | None = None) -> dict:
 	"""Confirm a card the customer saved in the console card dialog.
@@ -192,7 +192,7 @@ def confirm_card(payment_method: str | None = None) -> dict:
 		return {"payment_method": payment_method, "status": "Pending Validation", "message": str(declined)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=20, seconds=60 * 60, user_based=True)
 def setup_payment_method_order(
 	team: str | None = None,
@@ -251,7 +251,7 @@ def _fallback_reason(team: str, after_decline: bool) -> str | None:
 	return None
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=20, seconds=60 * 60, user_based=True)
 def confirm_payment_method_order(
 	payment_method: str | None = None,
@@ -281,7 +281,7 @@ def confirm_payment_method_order(
 	return method.get_confirmation()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def remove_payment_method(payment_method: str | None = None) -> dict:
 	"""Remove a card/mandate; promotes another active method to default."""
 	team = frappe.db.get_value("Payment Method", payment_method, "team")
@@ -291,7 +291,7 @@ def remove_payment_method(payment_method: str | None = None) -> dict:
 	return payments.delete_payment_method(payment_method)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_default_payment_method(payment_method: str | None = None) -> dict:
 	team = frappe.db.get_value("Payment Method", payment_method, "team")
 	_require_manage(team)
@@ -301,7 +301,7 @@ def set_default_payment_method(payment_method: str | None = None) -> dict:
 	return {"payment_method": doc.name, "is_default": doc.is_default, "priority": doc.priority}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def reorder_payment_methods(team: str | None = None, ordered: list | str | None = None) -> dict:
 	"""Set the team's fallback order (primary→backups) from a top-first list."""
 	team = _resolve_team(team, authz.MANAGE)

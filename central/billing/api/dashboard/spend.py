@@ -16,7 +16,7 @@ from central.billing.api.dashboard._shared import _resolve_team, _team_currency
 from central.billing.catalog.subscriptions import team_active_segments
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_cycle_costs(team: str | None = None) -> dict:
 	"""Everything being billed this cycle, with its month-to-date cost.
 

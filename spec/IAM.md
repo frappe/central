@@ -337,7 +337,7 @@ The Frappe methods that customers and guests can call:
 
 ### Adding a method
 
-Put a new endpoint for customers under `central.api`. Website Users can then call it without a change here, and the endpoint's own checks still apply. Add a Frappe method to `CUSTOMER_FRAPPE_METHODS` only when a customer page or an email link calls it and Central has no method of its own for it. Add a test for it in `central/tests/test_api_access.py`.
+Put a new endpoint for customers under `central.api`, and give its `@frappe.whitelist` the argument `allow_website_user=True`. Central sets `enforce_website_user_check` in `hooks.py`, so Frappe refuses a Website User on a Central method without this argument. The endpoint must check the team and capability itself, with `can()` or a guard from `central/utils/guards.py`. Add a Frappe method to `CUSTOMER_FRAPPE_METHODS` only when a customer page or an email link calls it, Central has no method of its own for it, and Frappe opens it to Website Users with `allow_guest` or `allow_website_user`. Add a test for it in `central/tests/test_api_access.py`.
 
 ### Configuration
 
