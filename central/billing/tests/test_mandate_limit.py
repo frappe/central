@@ -88,10 +88,15 @@ class TestBankConfirmedLimit(MandateTestBase):
 		)
 		notices = {"team": TEAM, "event_type": "Mandate Limit Lowered", "reference_name": pm}
 		self.assertEqual(frappe.db.count("Billing Notification Log", notices), 1)
-		events = frappe.get_all(
-			"Billing Event", {"subject": pm, "event_type": mandates.LIMIT_LOWERED_EVENT}, pluck="payload"
-		)
+		lowered = {"subject": pm, "event_type": mandates.LIMIT_LOWERED_EVENT}
+		events = frappe.get_all("Billing Event", lowered, pluck="payload")
 		self.assertEqual(
 			[frappe.parse_json(payload) for payload in events],
 			[{"requested_limit": 100, "confirmed_limit": 80}],
 		)
+
+		with self.subTest("a higher limit read later is not kept"):
+			mandates.keep_confirmed_limit(method, 150.0)
+
+			self.assertEqual((method.mandate_max_amount, method.has_chosen_limit), (80, 1))
+			self.assertEqual(frappe.db.count("Billing Event", lowered), 1)
