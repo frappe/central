@@ -68,10 +68,10 @@ const LABEL: Record<StepTone, string> = {
 				>
 			</p>
 			<p class="mt-1 text-sm text-ink-gray-5 sm:truncate">
-				<template v-if="progress.origin">
+				<span v-if="progress.origin" class="hidden sm:inline">
 					{{ __('From {0}', [specs(progress.origin)]) }}
 					·
-				</template>
+				</span>
 				{{ __('Started {0}', [timeAgo(progress.started_at)]) }}
 			</p>
 		</div>
