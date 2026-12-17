@@ -3,13 +3,13 @@ import {
 	Alert,
 	Button,
 	Dialog,
-	ErrorMessage,
 	LoadingText,
 	TextInput,
 	useCall,
 } from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
+import UpiLimitField from '@/components/billing/UpiLimitField.vue'
 import PaymentNetworkMark from '@/components/PaymentNetworkMark.vue'
 import TopupDialog from '@/components/TopupDialog.vue'
 import { useAddPaymentMethod } from '@/composables/useAddPaymentMethod'
@@ -19,7 +19,7 @@ import { useSession } from '@/composables/useSession'
 import { whenTeamReady } from '@/composables/useTeamScope'
 import { cardCheckText } from '@/lib/collectionText'
 import { getErrorMessage } from '@/lib/feedback'
-import { currencySymbol, money } from '@/lib/format'
+import { money } from '@/lib/format'
 import { __ } from '@/lib/translate'
 import type { PaymentInstrument, PaymentMethodOptions } from '@/types/billing'
 
@@ -165,60 +165,20 @@ const canContinue = computed(
 		!blockedReason(selected.value) &&
 		!loading.value &&
 		!(askPhone.value && !phone.value.trim()) &&
-		!upiLimitError.value,
+		!(isUpiSelected.value && maxUpiLimit.value && validUpiLimit.value === null),
 )
 
-// The UPI Autopay limit the customer chose. It starts at the most a mandate can have,
-// and some banks and UPI apps allow less for Autopay.
+// The UPI Autopay limit the customer typed, and that limit once it is valid.
 const upiLimit = ref<number | string>()
-// The entered limit as a number, or null while the field is empty or not a number.
-const upiLimitAmount = computed<number | null>(() => {
-	if (upiLimit.value === undefined || upiLimit.value === '') return null
-	const value = Number(upiLimit.value)
-	return Number.isNaN(value) ? null : value
-})
+const validUpiLimit = ref<number | null>(null)
 const maxUpiLimit = computed(() => options.data?.upi_limit ?? 0)
 const isUpiSelected = computed(
 	() => selected.value?.instrument === 'UPI Autopay',
 )
 
-function rupees(amount: number): string {
-	return money(amount, options.data?.currency, { trimTrailingZeros: true })
-}
-
-function isValidUpiLimit(value: number): boolean {
-	return Number.isInteger(value) && value >= 1 && value <= maxUpiLimit.value
-}
-
-const upiLimitError = computed(() => {
-	if (!isUpiSelected.value || !maxUpiLimit.value) return ''
-	const value = upiLimitAmount.value
-	if (value !== null && isValidUpiLimit(value)) return ''
-	return __('Enter an amount from {0} to {1}.', [
-		rupees(1),
-		rupees(maxUpiLimit.value),
-	])
-})
-
-const upiLimitWarning = computed(() => {
-	const lastInvoice = options.data?.upi_last_invoice ?? 0
-	const value = upiLimitAmount.value
-	if (
-		!isUpiSelected.value ||
-		upiLimitError.value ||
-		value === null ||
-		value >= lastInvoice
-	)
-		return ''
-	return __(
-		'Your last invoice was {0}. An invoice above {1} is paid from credits or another payment method.',
-		[rupees(lastInvoice), rupees(value)],
-	)
-})
-
 // Only a lower limit is sent. Without one, the server registers the most the mandate can have.
 function chosenUpiLimit(): number | undefined {
-	const value = upiLimitAmount.value
+	const value = validUpiLimit.value
 	if (!isUpiSelected.value || value === null) return undefined
 	return value < maxUpiLimit.value ? value : undefined
 }
@@ -407,37 +367,14 @@ const addPaymentMethodErrorTitle = __("Couldn't add the payment method")
 					/>
 				</div>
 
-				<div
+				<UpiLimitField
 					v-if="isUpiSelected && maxUpiLimit"
-					class="rounded-6 border border-outline-gray-2 px-4 py-3"
-				>
-					<TextInput
-						v-model="upiLimit"
-						type="number"
-						step="1"
-						min="1"
-						:max="maxUpiLimit"
-						:label="__('Mandate limit')"
-						:description="__('The most we debit at one time, up to {0}. Set a lower limit if your bank or UPI app allows less for Autopay.', [rupees(maxUpiLimit)])"
-					>
-						<template #prefix>
-							<span class="text-sm text-ink-gray-5"
-								>{{ currencySymbol(options.data.currency) }}</span
-							>
-						</template>
-					</TextInput>
-					<ErrorMessage
-						v-if="upiLimitError"
-						class="mt-1.5"
-						:message="upiLimitError"
-					/>
-					<p
-						v-else-if="upiLimitWarning"
-						class="mt-1.5 text-p-sm text-ink-amber-6"
-					>
-						{{ upiLimitWarning }}
-					</p>
-				</div>
+					v-model="upiLimit"
+					v-model:valid="validUpiLimit"
+					:max="maxUpiLimit"
+					:last-invoice="options.data.upi_last_invoice ?? 0"
+					:currency="options.data.currency"
+				/>
 
 				<div v-if="options.data.note" class="flex items-center gap-2">
 					<span
