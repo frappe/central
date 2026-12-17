@@ -253,7 +253,9 @@ class BillingProfile(Document):
 		what signup leaves out. A staging trial gets placeholder details, so it sends nothing."""
 		from central.signups.funnel import capture_team_event
 
-		if get_missing_fields_of(self) or not get_missing_fields_of(self.get_doc_before_save()):
+		# On insert, an earlier hook's db_set loads the new row itself as the doc before save.
+		before = None if self.flags.in_insert else self.get_doc_before_save()
+		if get_missing_fields_of(self) or not get_missing_fields_of(before):
 			return
 		if frappe.db.get_value("Team", self.team, "is_staging_trial"):
 			return
