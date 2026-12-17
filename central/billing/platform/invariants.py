@@ -25,7 +25,7 @@ from dataclasses import asdict, dataclass
 
 import frappe
 from frappe.query_builder import Case, Order
-from frappe.query_builder.functions import Count, Sum
+from frappe.query_builder.functions import Sum
 
 # Money is float `Currency` in major units, so an exact `==` is a bug. Anything at or
 # under a minor unit is rounding, not drift; anything above it is real.
