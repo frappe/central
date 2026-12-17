@@ -521,8 +521,7 @@ class Site(Document):
 		if not gateway or not audience:
 			return None
 
-		pilot_names = self.get_pilot_site_names() if is_chosen_name_ready else [IMAGE_SITE_NAME]
-		for pilot_name in pilot_names:
+		for pilot_name in self.get_pilot_site_names():
 			if minted := fetch_site_login_url(gateway, audience, pilot_name, login_user, full_name):
 				url = on_host(minted, host, path)
 				return add_query_params(url, return_to=return_to) if return_to else url
@@ -545,12 +544,13 @@ class Site(Document):
 		return signup_product.connector_route
 
 	def get_pilot_site_names(self) -> list[str]:
-		"""Try the stable image name first, then the name of a previously renamed site."""
-		return (
-			[IMAGE_SITE_NAME, self.rename_target]
-			if self.subdomain and self.rename_task
-			else [IMAGE_SITE_NAME]
-		)
+		"""The names to try in order. After a completed rename the new name comes first, because Pilot
+		refuses a login token for the old one."""
+		if not self.subdomain or not self.rename_task:
+			return [IMAGE_SITE_NAME]
+		if self.rename_status == "success":
+			return [self.rename_target, IMAGE_SITE_NAME]
+		return [IMAGE_SITE_NAME, self.rename_target]
 
 	def get_login_user(self, user: str | None) -> tuple[str | None, str | None]:
 		"""Who `user` signs in as: themselves on a trial site of their team, otherwise
