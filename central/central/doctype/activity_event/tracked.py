@@ -323,6 +323,7 @@ SENTENCES = {
 		N_("The monthly cap of API key {resource} changed"),
 	),
 	"ai.prompt_logging_changed": Sentence(N_("{actor} changed prompt logging"), N_("Prompt logging changed")),
+	"ai.allowed_ips_changed": Sentence(N_("{actor} changed the allowed IPs"), N_("The allowed IPs changed")),
 	"ai.key_alert_changed": Sentence(
 		N_("{actor} changed the key usage alert"), N_("The key usage alert changed")
 	),

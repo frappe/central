@@ -191,6 +191,13 @@ class TestGroveClientCalls(IntegrationTestCase):
 				),
 			),
 			(
+				lambda: self.client.set_allowed_ips("TEAM-1", [{"ip_range": "203.0.113.7", "note": ""}]),
+				(
+					"grove.api.teams.set_allowed_ips",
+					{"team": "TEAM-1", "allowed_ips": [{"ip_range": "203.0.113.7", "note": ""}]},
+				),
+			),
+			(
 				lambda: self.client.rename_tier("Growth", "Grow"),
 				("grove.api.teams.rename_tier", {"old": "Growth", "new": "Grow"}),
 			),
@@ -590,6 +597,48 @@ class TestAI(IntegrationTestCase):
 				[{"label": "Prompt logging", "from": None, "to": "off"}],
 			),
 		)
+
+	def test_the_allowed_ips_are_set_at_grove_by_a_service_manager_only(self):
+		self.enabled()
+		outsider = ensure_user("grove.outsider@example.test")
+		sent = [{"ip_range": "203.0.113.7", "note": "office"}]
+		kept = [{"ip_range": "203.0.113.7/32", "note": "office"}]
+		frappe.set_user(self.owner)
+		with patch.object(
+			GroveClient, "set_allowed_ips", side_effect=[{"allowed_ips": kept}, {"allowed_ips": []}]
+		) as set_allowed_ips:
+			self.assertEqual(api.set_allowed_ips(sent, team=self.team), {"allowed_ips": kept})
+			self.assertEqual(api.set_allowed_ips([], team=self.team), {"allowed_ips": []})
+			frappe.set_user(outsider)
+			with self.assertRaises(frappe.PermissionError):
+				api.set_allowed_ips([], team=self.team)
+		self.assertEqual(
+			[call.args for call in set_allowed_ips.call_args_list], [(self.team, sent), (self.team, [])]
+		)
+		self.assertEqual(
+			self.ai_events()[-2:],
+			[
+				(
+					"ai.allowed_ips_changed",
+					self.owner,
+					"ai",
+					[{"label": "Allowed IPs", "from": None, "to": ranges}],
+				)
+				for ranges in ("203.0.113.7/32", "any address")
+			],
+		)
+
+	def test_refused_allowed_ips_leave_no_event(self):
+		self.enabled()
+		refusal = "Allowed IPs row 1: office is not an IPv4 address or CIDR range."
+		before = len(self.ai_events())
+		frappe.set_user(self.owner)
+		with (
+			patch.object(GroveClient, "set_allowed_ips", side_effect=frappe.ValidationError(refusal)),
+			self.assertRaisesRegex(frappe.ValidationError, "office is not an IPv4 address"),
+		):
+			api.set_allowed_ips([{"ip_range": "office"}], team=self.team)
+		self.assertEqual(len(self.ai_events()), before)
 
 	def test_refresh_usage_asks_grove_to_pull_the_team(self):
 		self.enabled()

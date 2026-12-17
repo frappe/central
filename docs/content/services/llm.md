@@ -128,6 +128,19 @@ Apps that use the key stop working in a few minutes. The cap of the key becomes 
 
 Click the **Settings** tab. Turn on **Log prompts and outputs** to keep the prompts and the model replies. Support can then look into a failed request. This is off until you turn it on.
 
+## Limit where your keys work
+
+By default, a key works from any address. You can make all keys of your team work only from the IPv4 addresses that you choose.
+
+1. Click the **Settings** tab. Click **Edit** next to **Allowed IPs**.
+2. Type an address, such as `203.0.113.7`, or a range, such as `203.0.113.0/24`. You can add a note.
+3. Click **Add address** for each other address. You can have 50 entries.
+4. Click **Save**.
+
+Add the public address of every server that uses a key. A request from another address gets a `403` error. A change can take a few minutes to apply.
+
+To let your keys work from any address again, remove every entry and click **Save**.
+
 ## See who changed LLM
 
 Click the **Activity** tab. It lists each change to LLM with the person who made it:
@@ -136,6 +149,7 @@ Click the **Activity** tab. It lists each change to LLM with the person who made
 - An API key created or revoked.
 - A new monthly cap.
 - Prompt logging turned on or off.
+- A change to the allowed IPs.
 - A new usage alert share.
 
 Click a row to see the values, such as the geography and the cap of a new key. You see these events when your role can view services.

@@ -28,13 +28,13 @@ Grove accepts an AI change ─► ActivityEvent.record
 | Team Role | Created, changed, deleted |
 | Team Invitation | Sent, resent, accepted, declined, revoked, expired |
 | Team SSH Key | Added, renamed, rotated, deleted |
-| Team Service (AI) | LLM turned on, API key created, API key revoked, key cap changed, prompt logging changed, key usage alert changed |
+| Team Service (AI) | LLM turned on, API key created, API key revoked, key cap changed, prompt logging changed, allowed IPs changed, key usage alert changed |
 
 One save can produce more than one event. Each event keeps only its own details, so a detail never shows under a weaker capability. For example, a server rename needs `server:view`, and a server SSH key change needs `server:ssh-key`.
 
 A console event needs `server:console`. Central writes one event for each console URL it returns. A refused request or an Atlas failure returns no URL and writes no event. During support access the session user is the operator, so the event stores the operator as the actor. Customers see the operator as Frappe Cloud.
 
-An AI event needs `service:view` and has the `ai` category. Grove sees every change as the Central control client, so Central records the person. Grove holds the keys, the caps and the prompt logging switch, so `central/services/ai.py` records each change after Grove accepts it. A Grove refusal writes no event. A job, such as a trial key handover or an archived team, writes none. LLM requests are not events: Grove holds the usage of each key. The **Activity** tab of the LLM page shows the `ai` category.
+An AI event needs `service:view` and has the `ai` category. Grove sees every change as the Central control client, so Central records the person. Grove holds the keys, the caps, the prompt logging switch and the allowed IPs, so `central/services/ai.py` records each change after Grove accepts it. A Grove refusal writes no event. A job, such as a trial key handover or an archived team, writes none. LLM requests are not events: Grove holds the usage of each key. The **Activity** tab of the LLM page shows the `ai` category.
 
 `db_set` writes no Version. A tracked field that changes through `db_set` calls `save_version()` after it, so the feed sees the change.
 
