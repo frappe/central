@@ -307,7 +307,7 @@ def rate_team_period(
 	return _rate(team, lines, period_start, period_end)
 
 
-def _generate_team_invoice(team: str, period_start, period_end):
+def _generate_team_invoice(team: str, period_start, period_end, issue_below_minimum: bool = False):
 	"""One consolidated invoice per team per period, across every cluster it runs in.
 
 	A team that runs instances in several regions should see a SINGLE invoice, not
@@ -334,7 +334,7 @@ def _generate_team_invoice(team: str, period_start, period_end):
 		frappe.throw(
 			_("Team {0} has no billing currency. Add its Billing Profile to draft its invoice.").format(team)
 		)
-	if is_below_minimum(rated.payload):
+	if not issue_below_minimum and is_below_minimum(rated.payload):
 		_forgive(team, period_end, rated.payload)
 		return None
 
@@ -369,19 +369,20 @@ def _forgive(team: str, period_end, payload: dict) -> None:
 _INVOICE_DEADLOCK_RETRIES = 5
 
 
-def generate_team_invoice(team: str, period_start, period_end):
+def generate_team_invoice(team: str, period_start, period_end, issue_below_minimum: bool = False):
 	"""Generate one team's invoice, yielding cleanly when concurrent workers contend.
 
 	The unique period key still decides the winner. A database deadlock is merely the
 	lock manager picking a loser before that key can report the winner, so retry it and
 	return the already-created invoice just like a duplicate-key race. The period starts at
-	the first day that no live invoice of the team has billed.
+	the first day that no live invoice of the team has billed. `issue_below_minimum` issues
+	an invoice of any total, as an operator's cut does.
 	"""
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
 		# Each attempt reads the start again: an invoice cut while the last one waited moves it.
 		start = first_unbilled_day(team, period_start, period_end)
 		try:
-			return _generate_team_invoice(team, start, period_end)
+			return _generate_team_invoice(team, start, period_end, issue_below_minimum)
 		except frappe.QueryDeadlockError:
 			frappe.db.rollback()
 			if attempt == _INVOICE_DEADLOCK_RETRIES - 1:

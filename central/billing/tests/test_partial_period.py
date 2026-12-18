@@ -5,9 +5,11 @@ from unittest.mock import patch
 
 import frappe
 
+from central.billing import settings
 from central.billing.platform.invariants import check_no_day_billed_twice
-from central.billing.revenue import invoicing
+from central.billing.revenue import credits, invoicing
 from central.billing.revenue.invoicing import generate
+from central.billing.revenue.invoicing.cut import cut_invoice
 from central.billing.tests.test_billing import TEAM, BillingTestBase
 from central.billing.tests.utils import add_segment
 
@@ -37,7 +39,7 @@ class TestPartialPeriod(BillingTestBase):
 	def test_a_retry_after_a_deadlock_starts_after_a_cut_made_meanwhile(self):
 		real = generate._generate_team_invoice
 
-		def cut_then_deadlock(team, period_start, period_end):
+		def cut_then_deadlock(team, period_start, period_end, issue_below_minimum):
 			generate._generate_team_invoice.side_effect = real
 			real(team, "2026-06-01", "2026-06-16")
 			raise frappe.QueryDeadlockError("Deadlock found")
@@ -52,6 +54,31 @@ class TestPartialPeriod(BillingTestBase):
 			)
 
 		self.assertEqual(str(rest.period_start), "2026-06-17")
+
+	def test_an_operator_cut_bills_up_to_today_at_any_total_and_charges_today(self):
+		payment_day = frappe.db.get_value("Billing Profile", TEAM, "payment_day")
+		self.addCleanup(frappe.db.set_value, "Billing Profile", TEAM, "payment_day", payment_day)
+		frappe.db.set_value("Billing Profile", TEAM, "payment_day", 25)
+		credits.purchase(TEAM, 400, "INR")
+
+		with (
+			self.freeze_time("2026-06-18 10:00:00"),
+			patch.object(settings, "minimum_invoice_amount", return_value=10_000),
+		):
+			cut = frappe.get_doc("Invoice", cut_invoice(TEAM, "address change")["invoice"])
+			with self.assertRaises(frappe.ValidationError):
+				cut_invoice(TEAM, "again")
+
+		self.assertEqual((str(cut.period_start), str(cut.period_end)), ("2026-06-01", "2026-06-18"))
+		self.assertEqual((cut.subtotal, cut.credit_applied, cut.expected_collection), (1800, 400, 1400))
+		# Charged on the day of the cut, not on the team's payment day.
+		self.assertEqual(str(cut.payment_date), "2026-06-18")
+		self.assertTrue(
+			frappe.db.exists(
+				"Billing Event",
+				{"subject": cut.name, "event_type": "Invoice Cut", "reason": "address change"},
+			)
+		)
 
 	def test_an_invoice_sharing_days_with_a_live_one_is_refused_and_audited(self):
 		invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16")
