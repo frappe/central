@@ -35,7 +35,6 @@
 	"src/components/billing/WalletHistoryPanel.vue": 6,
 	"src/components/common/ConfirmDialog.vue": 4,
 	"src/components/common/CopyButton.vue": 2,
-	"src/components/common/CopyableValue.vue": 4,
 	"src/components/common/DateRangeFilter.vue": 1,
 	"src/components/common/ErrorBoundary.vue": 4,
 	"src/components/common/ImageUpload.vue": 3,
