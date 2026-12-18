@@ -124,6 +124,8 @@ On Backup Deletes On, the daily job `delete_expired_backups` empties and deletes
 
 `central.api.sites.get_open_trial(team)` returns the owner's oldest open trial across all the owner's Teams, or null. The signup page reads it before it asks for a site name, so it can offer that site instead. It returns `site`, `server`, `address`, `url`, `product`, `product_title`, `product_logo`, `state`, `ends_on` and `deletes_on`. While the first site is still being set up, it returns only `state` (Setting up) and the product fields. A caller who cannot view the trial's Team gets the same fields only, so a site of another Team is not named. It needs `server:create`.
 
+`central.api.sites.site_domain(team, product)` returns the zone a new site is named in and `suggested_subdomain`, a free name that the site name page fills in: the email domain without its suffix for a work email, or the first name for a free mail provider (`FREE_MAIL_PROVIDERS`), else the first numbered variant that is free, or null. A site name must have at least one letter, so a phone number is refused.
+
 | Open trial | What the customer can do |
 |---|---|
 | Active | Open the site, and install another product's app there. |
