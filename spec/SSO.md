@@ -11,7 +11,7 @@ Atlas regional requests use a separate Ed25519 key. The shared `central.api.jwks
 **Bench (console) login**: `central.api.sso.get_bench_link`
 
 1. The caller supplies a server. Central checks access to that server and resolves its `gateway_url` and the `audience_id` of its Active `Pilot Credential`. A local server uses the same path with its local gateway URL.
-2. Central mints `mint_bench_login(audience)`: `scope=bench`, single-use `jti`. Its lifetime is **Session Length** in Central SSO Settings, 60 minutes by default.
+2. Central mints `mint_bench_login(audience, user)`: `scope=bench`, `sub=admin`, single-use `jti`, and `email` for the member who opened it. Pilot keeps `email` on its session and names the member in the alert for Login as admin. Its lifetime is **Session Length** in Central SSO Settings, 60 minutes by default.
 3. The browser opens `{gateway}/?sid=<jwt>`. The bench SPA exchanges it for a local session cookie. Pilot ends that session when the token expires, so Session Length is also the session length.
 
 **Bench login from a site**: `central.api.sso.open_bench?pilot=<audience>`

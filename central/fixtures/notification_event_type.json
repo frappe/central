@@ -1008,5 +1008,24 @@
   "severity": "Info",
   "is_critical": 0,
   "reportable_by": "None"
+ },
+ {
+  "action_label": "View server",
+  "action_route": "/servers/{{ server }}",
+  "category": "Server",
+  "create_in_app": 1,
+  "direct_recipients": "None",
+  "docstatus": 0,
+  "doctype": "Notification Event Type",
+  "event_type": "site_admin_login",
+  "in_app_body": "{{ context.user }} logged in to {{ context.site }} on {{ server_title }} from Pilot.{% if context.reason %} Reason: {{ context.reason }}{% endif %}",
+  "in_app_title": "Administrator login to {{ context.site }}",
+  "modified": "2026-12-18 12:00:00",
+  "name": "site_admin_login",
+  "required_cap": "server:view",
+  "severity": "Warning",
+  "is_critical": 0,
+  "is_repeat_allowed": 1,
+  "reportable_by": "Pilot"
  }
 ]

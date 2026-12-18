@@ -717,7 +717,7 @@ class VirtualMachine(SystemRecord):
 				PilotStarting,
 			)
 
-		return f"{gateway}/?sid={mint_bench_login(audience)}"
+		return f"{gateway}/?sid={mint_bench_login(audience, user)}"
 
 	@requires_server_access
 	@requires_live

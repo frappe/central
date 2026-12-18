@@ -55,6 +55,7 @@ SAMPLE_CONTEXT: dict = {
 	"app": "octo/app",
 	"server": "web-prod-01",
 	"site": "acme.frappe.cloud",
+	"user": "Administrator",
 	"reason": "Check the error log",
 	"sites": [
 		{"site": "acme.frappe.cloud", "status_code": 500, "response_ms": 1230, "error": None},
