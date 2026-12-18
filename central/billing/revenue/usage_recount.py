@@ -258,7 +258,7 @@ def _rate(carrier, counted: dict) -> str | None:
 def _first_allowance(terms: dict, counted: dict) -> dict:
 	"""The allowance a part is first rated with, and the monthly allowance it keeps for later parts and reissues.
 
-	1. A daily bundle is the part's own allowance.
+	1. On a daily bundle the terms already carry the counted bundle, and it is the part's own allowance.
 	2. A part of a month that another part rated first shares the monthly allowance that part kept.
 	3. Otherwise the plan's allowance is the month's."""
 	kept = counted["month_allowance"]
