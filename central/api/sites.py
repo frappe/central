@@ -44,12 +44,16 @@ RESUME_RESPONSE_HEADERS = ("Content-Length", "Content-Range", "Accept-Ranges", "
 )
 def site_domain(team: str | None = None, product: str | None = None) -> SiteDomain:
 	"""The zone a new site of this product is named in, so the console can show the suffix as
-	they type. It is the zone of the region that the trial is then created in."""
+	they type. It is the zone of the region that the trial is then created in. It also gives a
+	free name to prefill, or None."""
 	from central.signups.doctype.product.product import get_signup_product
-	from central.site_provisioning import trial_zone
+	from central.site_provisioning import get_suggested_subdomain, trial_zone
 
 	signup_product = get_signup_product(product) if product else None
-	return {"domain": trial_zone(team, signup_product)}
+	return {
+		"domain": trial_zone(team, signup_product),
+		"suggested_subdomain": get_suggested_subdomain(frappe.session.user),
+	}
 
 
 @frappe.whitelist(methods=["GET"], allow_website_user=True)

@@ -22,6 +22,7 @@ import {
 	queryString,
 } from '@/lib/auth'
 import { carriedQuery } from '@/lib/authRedirect'
+import { __ } from '@/lib/translate'
 
 type CreationStatus = {
 	status: string
@@ -57,6 +58,8 @@ const provisioning = {
 	query: carriedQuery(route.query),
 }
 const subdomain = ref('')
+// The name Central filled in, so the page can say it is only a suggestion.
+const suggestedSubdomain = ref('')
 const domain = ref('')
 const checking = ref(false)
 const creating = ref(false)
@@ -137,11 +140,19 @@ async function checkTrial() {
 
 async function loadDomain() {
 	try {
-		const result = await getFrappe<{ domain: string }>(
-			methodUrl(API.siteDomain),
-			{ team: team.value || undefined, product: productKey.value || undefined },
-		)
+		const result = await getFrappe<{
+			domain: string
+			suggested_subdomain: string | null
+		}>(methodUrl(API.siteDomain), {
+			team: team.value || undefined,
+			product: productKey.value || undefined,
+		})
 		domain.value = result.domain
+		// A name the person already typed is theirs to keep.
+		if (!subdomain.value && result.suggested_subdomain) {
+			suggestedSubdomain.value = result.suggested_subdomain
+			subdomain.value = result.suggested_subdomain
+		}
 	} catch {
 		// Non-fatal: the suffix is cosmetic, and creating the site reports the same refusal.
 	}
@@ -303,6 +314,11 @@ async function createSite() {
 					label="Site address"
 					size="md"
 					placeholder="yourcompany"
+					:description="
+						subdomain && subdomain === suggestedSubdomain
+							? __('Suggested for you. You can change it.')
+							: undefined
+					"
 					autocomplete="off"
 					autocapitalize="off"
 					spellcheck="false"
