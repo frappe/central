@@ -1568,6 +1568,24 @@ class TestAdminHostname(SiteOnAMachine):
 		self.assertIn("retry", server.admin_domain_error)
 		self.assertIn("unreachable", server.admin_domain_diagnostic)
 
+	def test_a_proxy_waiting_for_pilot_is_not_a_failure(self):
+		self.enroll()
+		for status_code in (502, 503):
+			response = requests.Response()
+			response.status_code = status_code
+			with (
+				self.subTest(status_code=status_code),
+				patch(
+					"central.integrations.pilot.rename_admin_domain",
+					side_effect=requests.HTTPError(response=response),
+				),
+				patch("frappe.log_error") as log_error,
+			):
+				self.observe_and_run_admin_claim()
+
+				log_error.assert_not_called()
+				self.assertIsNone(self.server.reload().admin_domain_error)
+
 	def test_a_response_without_a_task_leaves_it_to_the_next_report(self):
 		self.enroll()
 
