@@ -8,6 +8,8 @@ line items are never mutated; a whole invoice is cancelled and reissued from cur
 Who calls these across a whole period, and on which worker, is `run.py`'s business.
 """
 
+from datetime import date
+
 import frappe
 from frappe import _
 
@@ -29,7 +31,7 @@ from central.billing.revenue.tax import is_internal_team
 from central.billing.states import record_event, transition
 
 
-def open_and_collect(invoice: str, collect: bool = True, payment_date=None) -> dict:
+def open_and_collect(invoice: str, collect: bool = True, payment_date: date | None = None) -> dict:
 	"""Run the credits-then-card waterfall and claim the invoice for collection atomically.
 
 	1. Apply wallet credits first (under the wallet `FOR UPDATE`), reducing the
@@ -129,7 +131,7 @@ def open_and_collect(invoice: str, collect: bool = True, payment_date=None) -> d
 	}
 
 
-def _set_collection_dates(doc, payment_date=None) -> None:
+def _set_collection_dates(doc, payment_date: date | None) -> None:
 	"""Set the payment, due and suspension dates from today, so a late run never shortens the customer's window.
 
 	The card waits for `payment_date`, else the team's payment day. due_date stays put, while

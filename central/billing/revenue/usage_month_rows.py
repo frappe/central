@@ -107,7 +107,7 @@ def used_by_other_parts(rows: list[frappe._dict], from_day: int) -> float:
 	)
 
 
-def set_month_terms(name: str, rate=None, allowance=None) -> float | None:
+def set_month_terms(name: str, rate: float | None = None, allowance: float | None = None) -> float | None:
 	"""Give every rated part of the month of row `name` this rate and monthly allowance, so its later parts and reissues use them.
 
 	Return what is left of the allowance for the part of row `name`: the allowance less what the other billed parts
