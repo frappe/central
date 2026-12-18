@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Button, Tooltip } from 'frappe-ui'
+import { computed } from 'vue'
 import { copyToClipboard } from '@/lib/clipboard'
 import { reportError, successToast } from '@/lib/feedback'
 
@@ -15,13 +16,20 @@ defineOptions({ inheritAttrs: false })
 
 const props = defineProps<CopyableValueProps>()
 
+// The label inside a sentence: "Base URL" reads "base URL", and "API key" keeps its acronym.
+const labelInSentence = computed(() =>
+	/^\p{Lu}{2}/u.test(props.label)
+		? props.label
+		: props.label.charAt(0).toLowerCase() + props.label.slice(1),
+)
+
 async function copy(): Promise<void> {
 	if (await copyToClipboard(props.value)) {
 		successToast(`${props.label} copied`)
 		return
 	}
 	reportError(
-		`Could not copy the ${props.label.toLowerCase()}. Select it and copy it manually.`,
+		`Could not copy the ${labelInSentence.value}. Select it and copy it manually.`,
 	)
 }
 </script>
@@ -33,25 +41,25 @@ async function copy(): Promise<void> {
 		class="flex w-full items-start gap-2 rounded-4 bg-surface-gray-2 py-1 pl-3 pr-1 font-mono text-p-sm text-ink-gray-9"
 	>
 		<span class="min-w-0 flex-1 break-all py-1">{{ value }}</span>
-		<Tooltip :text="`Copy the ${label.toLowerCase()}`" :hover-delay="0">
+		<Tooltip :text="`Copy the ${labelInSentence}`" :hover-delay="0">
 			<Button
 				variant="ghost"
 				icon="lucide-copy"
-				:label="`Copy ${label.toLowerCase()}`"
+				:label="`Copy ${labelInSentence}`"
 				@click="copy"
 			/>
 		</Tooltip>
 	</div>
 	<Tooltip
 		v-else
-		:text="`Click to copy the ${label.toLowerCase()}`"
+		:text="`Click to copy the ${labelInSentence}`"
 		:hover-delay="0"
 	>
 		<button
 			v-bind="$attrs"
 			type="button"
 			class="-mx-1 min-w-0 cursor-copy break-all rounded-4 px-1 text-left font-mono text-sm text-ink-gray-7 hover:bg-surface-gray-2 hover:text-ink-gray-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-			:aria-label="`Copy ${label.toLowerCase()} ${value}`"
+			:aria-label="`Copy ${labelInSentence} ${value}`"
 			@click="copy"
 		>
 			{{ value }}
