@@ -870,11 +870,14 @@ class VirtualMachine(SystemRecord):
 		):
 			return
 
-		from central.integrations.pilot import rename_admin_domain
+		from central.integrations.pilot import is_pilot_starting_error, rename_admin_domain
 
 		try:
 			task = rename_admin_domain(self.name, tls=False)
-		except (RequestException, OSError, ValueError):
+		except (RequestException, OSError, ValueError) as exception:
+			# Not a failure: the next Running report asks again.
+			if is_pilot_starting_error(exception):
+				return
 			self.record_admin_domain_failure(
 				_("Pilot did not accept the admin hostname change. Central will retry it."),
 				"Pilot admin domain rename failed",

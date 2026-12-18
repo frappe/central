@@ -39,6 +39,8 @@ SITE_LOGIN_TIMEOUT_SECONDS = 120
 SITE_PING_TIMEOUT_SECONDS = (0.5, 1.5)
 # A server that a resize just started needs some minutes before its pilot answers.
 PILOT_WAKE_DELAYS_SECONDS = (5, 10, 20, 40, 60, 60, 60)
+# The regional proxy answers 502 or 503 for a server until its Pilot starts.
+PILOT_STARTING_STATUS_CODES = (502, 503)
 
 
 def get_bootstrap_metadata(action) -> dict[str, str]:
@@ -274,6 +276,12 @@ def is_pilot_reachable(gateway_url: str) -> bool:
 		return False
 
 	return response.ok
+
+
+def is_pilot_starting_error(exception: Exception) -> bool:
+	"""Whether the regional proxy refused a request because the server's Pilot has not started yet."""
+	response = exception.response if isinstance(exception, requests.HTTPError) else None
+	return response is not None and response.status_code in PILOT_STARTING_STATUS_CODES
 
 
 def rename_admin_domain(server: str, base_url: str | None = None, tls: bool = True) -> dict:
