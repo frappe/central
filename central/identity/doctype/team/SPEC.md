@@ -93,8 +93,12 @@ A System Manager or a Support Operator uses **Impersonate Team Owner** on the Te
 | System Manager | The operator bypass. Every action of the owner is available, and changes apply to the team. | Goes back to the team in Desk. |
 | Support Operator | A two-hour `Support Session` with read-only capabilities. The team must be `Active`. | Ends the session, then goes back to the team in Desk. |
 
-[Support Sessions](../../../../spec/IAM.md#support-sessions) describes the session and its grant. A Support Operator also sees **Billing Summary** and **Sync to Helpdesk** on the Team form. Credit, suspend, archive, and restore stay System Manager actions.
+[Support Sessions](../../../../spec/IAM.md#support-sessions) describes the session and its grant. A Support Operator also sees **Billing Summary** and **Sync to Helpdesk** on the Team form. Credit, invoice cut, suspend, archive, and restore stay System Manager actions.
 
 ## Credit adjustment
 
 A System Manager uses **Adjust Credit** on the Team form to correct a wallet, for example to give goodwill credit after an outage or to take back credit given by mistake. The operator selects **Credit** or **Debit**, enters the amount in the team's billing currency, which the dialog shows, and enters a reason. A team without a billing currency cannot be adjusted. `central.billing.api.admin.teams.adjust_team_credits` books one Credit Ledger Entry with the reference type `Admin` and the reason as its note. This credit does not expire and does not count as the welcome credit. A debit larger than the wallet balance fails. For promotional credit that expires, use **Grant Credit**, described in [the signups specification](../../../signups/SPEC.md).
+
+## Invoice cut
+
+A System Manager uses **Cut Invoice Now** on the Team form to bill the team before the month ends, for example before an address change or an account closing. The operator enters a reason. The cut bills the days of this month that no invoice bills yet, up to the end of today, and collects at once: wallet credits pay first, then the saved payment method is charged today. The month-end invoice bills the rest of the month. [The billing architecture](../../../billing/ARCHITECTURE.md) describes the cut and what a cancel of a cut does.
