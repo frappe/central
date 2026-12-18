@@ -4,6 +4,8 @@
 import frappe
 from frappe import _
 
+from central.billing.revenue.usage_month_rows import set_month_allowance
+
 
 def apply_report(existing, mode: str, qty: float, seq: int, refuse_lower: bool) -> None:
 	"""Apply a report to a locked rollup: Incremental adds a new batch, Authoritative replaces the total."""
@@ -110,6 +112,9 @@ def override_month_terms(name: str, rate=None, allowance=None, reason: str | Non
 		# A recount keeps an allowance an operator set.
 		updates.update(locked_allowance=frappe.utils.flt(allowance), terms_corrected=1)
 	frappe.db.set_value("Usage Month", name, updates, update_modified=False)
+	if allowance is not None:
+		# The correction covers the whole month, so a later part or a reissue does not get the old allowance.
+		set_month_allowance(name, frappe.utils.flt(allowance))
 	new = frappe._dict(old, **updates)
 	frappe.get_doc("Usage Month", name).add_comment(
 		"Info",

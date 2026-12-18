@@ -833,7 +833,9 @@ Usage months (ADR 0028, #207): every writer stores a line in the day slot of its
     in order: a part gets what the other billed parts of the month left (quantity −
     billed_quantity), so the parts together never get more than the month's allowance. The first
     part rated keeps the plan's allowance as month_allowance, and a later part and a reissue use
-    that value, so a later plan change does not change the month.
+    that value, so a later plan change does not change the month. An operator's allowance
+    correction (correct_terms) sets the corrected part's allowance and the month_allowance of every
+    rated part of the month, so a later part and a reissue use the corrected allowance.
     A daily bundle counts on each part's own days. The recount deletes an unbilled later part
     that a cancel or reissue of the cut leaves behind
   → Central's own reads and estimates keep their lines as a Usage Report of their own; each line

@@ -6,6 +6,7 @@ import frappe
 
 from central.billing.revenue import usage_recount
 from central.billing.revenue.invoicing.lifecycle import cancel_invoice, reissue_invoice
+from central.billing.revenue.rollup_updates import correct_terms
 from central.billing.tests.test_bundled_buckets import SERVER, STORAGE_PLAN, TEAM
 from central.billing.tests.test_usage_month_invoicing import StorageMonthsFixture
 from central.billing.tests.utils import BillingTestCase
@@ -97,6 +98,20 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		# Both parts and the reissue use the 20 GB the month was first rated with, not the plan's 0 GB now.
 		self.assert_each_day_billed_once(reissued)
 		self.assertEqual(self.rated_parts(self.team_subject), [(1, 15.0, 15.0), (16, 15.0, 5.0)])
+
+	def test_an_allowance_correction_covers_every_part_of_the_month(self):
+		self.read_days(1, 15)
+		usage_recount.recount_month(self.team_bucket.subscription, "Storage", "2026-06-01")
+		rated = frappe.db.get_value(
+			"Usage Month", {"resource_id": self.team_subject, "counted_at": ["is", "set"]}
+		)
+		correct_terms(rated, allowance=0, reason="test")
+		self.storage_amounts(CUT)
+		self.read_days(16, 30)
+		self.storage_amounts(MONTH_END)
+
+		# The month-end part gets none of the plan's 20 GB, because the operator set the month to 0 GB.
+		self.assertEqual(self.rated_parts(self.team_subject), [(1, 15.0, 0.0), (16, 15.0, 0.0)])
 
 	def test_a_cancelled_cut_gives_its_days_to_the_month_end_invoice(self):
 		self.read_days(1, 15)
