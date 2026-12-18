@@ -124,7 +124,7 @@ class TestPartialPeriod(BillingTestBase):
 	def test_a_cut_cancelled_before_a_forgiven_later_cut_keeps_its_days(self):
 		first = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-10", issue_below_minimum=True)
 		second = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16", issue_below_minimum=True)
-		invoicing.cancel_invoice(second, reason="test", release_usage=False)
+		invoicing.cancel_invoice(second, reason="test", give_days_back=False)
 		invoicing.cancel_invoice(first, reason="test")
 
 		# The month-end invoice starts after the forgiven second cut, so it would never bill days the first gave back.
@@ -132,7 +132,7 @@ class TestPartialPeriod(BillingTestBase):
 
 	def test_a_forgiven_day_refuses_a_cut_and_an_overlapping_invoice(self):
 		cut = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16", issue_below_minimum=True)
-		invoicing.cancel_invoice(cut, reason="test", release_usage=False)
+		invoicing.cancel_invoice(cut, reason="test", give_days_back=False)
 
 		with self.freeze_time("2026-06-16 10:00:00"), self.assertRaises(frappe.ValidationError):
 			cut_invoice(TEAM, "again")

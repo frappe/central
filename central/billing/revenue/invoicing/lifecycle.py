@@ -380,16 +380,15 @@ def held_drafts(team: str | None = None, held_before=None, limit: int | None = N
 	)
 
 
-def cancel_invoice(invoice: str, reason: str | None = None, release_usage: bool | None = None) -> str:
+def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool | None = None) -> str:
 	"""Cancel an invoice that is not paid yet (Outstanding or Overdue).
 
 	Issued line items are never mutated — a correction cancels the whole invoice
 	and reissues a fresh one. What the invoice drew from the wallet goes back to it.
 	A paid invoice is cancelled with a refund instead.
 
-	`release_usage` says if the invoice gives its days back, plan price and usage. None gives
-	them back only for a cut whose month is still open, so the month-end invoice bills them
-	again. Any other invoice keeps them forgiven (`Invoice.days_forgiven`).
+	`give_days_back` gives the days back, plan price and usage. None does so only for a cut whose month is
+	still open, so the month-end invoice bills them. Any other cancel forgives them (`Invoice.days_forgiven`).
 
 	The invoice row is locked before the checks, the same row a charge locks to claim
 	its attempt, so a charge cannot start between the check and the cancel.
@@ -412,9 +411,9 @@ def cancel_invoice(invoice: str, reason: str | None = None, release_usage: bool 
 	transition(doc, "Cancelled", reason=reason, actor=frappe.session.user)
 	save_billing_record(doc)
 	give_back_wallet(doc)
-	if release_usage is None:
-		release_usage = doc.is_cut_in_open_month()
-	if release_usage:
+	if give_days_back is None:
+		give_days_back = doc.is_cut_in_open_month()
+	if give_days_back:
 		usage_recount.release_invoice(invoice)
 	if reason:
 		doc.add_comment("Info", f"Cancelled: {reason}")
@@ -491,10 +490,11 @@ def give_back_wallet(doc) -> None:
 
 
 def reissue_invoice(invoice: str, reason: str | None = None) -> str | None:
-	"""Cancel an invoice and give its usage back, so a new invoice bills the same period again from current data.
+	"""Cancel an invoice and give its days back, so a new invoice bills the same period again from current data.
 
 	The cancelled invoice is excluded from the idempotency check. A cut is never skipped as below the minimum,
 	so neither is its reissue. Returns the new invoice name, or None when there is nothing to bill."""
 	doc = frappe.get_doc("Invoice", invoice)
-	cancel_invoice(invoice, reason=reason, release_usage=True)
-	return generate_team_invoice(doc.team, doc.period_start, doc.period_end, doc.is_cut_before_month_end())
+	cancel_invoice(invoice, reason=reason, give_days_back=True)
+	is_cut = doc.is_cut_before_month_end()
+	return generate_team_invoice(doc.team, doc.period_start, doc.period_end, issue_below_minimum=is_cut)
