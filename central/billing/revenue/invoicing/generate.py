@@ -386,7 +386,10 @@ def generate_team_invoice(team: str, period_start, period_end, issue_below_minim
 		start = first_unbilled_day(team, period_start, period_end)
 		if not start:
 			record_outcome(
-				team, period_end, NOTHING_TO_BILL, reason="Every day of this period is billed or forgiven."
+				team,
+				period_end,
+				NOTHING_TO_BILL,
+				reason="A cancelled invoice forgives the days of this period up to its last day.",
 			)
 			return None
 		try:
