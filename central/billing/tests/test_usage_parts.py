@@ -12,6 +12,7 @@ from central.billing.tests.utils import BillingTestCase
 
 CUT = ("2026-06-01", "2026-06-15")
 MONTH_END = ("2026-06-01", "2026-06-30")
+JULY = ("2026-07-01", "2026-07-31")
 # The server's storage over a whole uncut June: 60 GB over its daily bundle at 2.5 a GB-month.
 SERVER_MONTH = 150.0
 
@@ -91,6 +92,20 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		self.assertEqual(self.storage_amounts(MONTH_END)[SERVER], SERVER_MONTH)
 		self.assertEqual(self.billed_days(self.invoices()[0]), list(range(1, 31)))
 
+	def test_a_cancelled_month_end_invoice_keeps_its_days_off_the_next_invoice(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+		self.read_days(16, 30)
+		self.storage_amounts(MONTH_END)
+		month_end = self.invoices()[1]
+		cancel_invoice(month_end, reason="test")
+		for day in range(1, 32):
+			self.read(f"2026-07-{day:02d}", 100)
+
+		# July bills only its own 31 days of 60 GB over the bundle, not the forgiven days of June.
+		self.assertEqual(self.storage_amounts(JULY), {SERVER: SERVER_MONTH})
+		self.assertEqual(self.billed_days(month_end), list(range(16, 31)))
+
 	def assert_each_day_billed_once(self, cut_invoice: str) -> None:
 		cut, month_end = self.invoices()
 		self.assertEqual(cut, cut_invoice)
@@ -132,7 +147,10 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 
 	def billed_days(self, invoice: str) -> list[int]:
 		slots = frappe.get_all(
-			"Usage Month", filters={"resource_id": SERVER, "from_day": 1}, pluck="slots", limit=1
+			"Usage Month",
+			filters={"resource_id": SERVER, "from_day": 1, "month": "2026-06-01"},
+			pluck="slots",
+			limit=1,
 		)
 		return sorted(
 			int(day) for day, slot in frappe.parse_json(slots[0]).items() if slot.get("invoice") == invoice
