@@ -192,17 +192,12 @@ function archive_team(frm) {
 }
 
 function cut_invoice(frm) {
-	const period = __("{0} to {1}", [
-		frappe.datetime.str_to_user(frappe.datetime.month_start()),
-		frappe.datetime.str_to_user(frappe.datetime.get_today()),
-	]);
 	frappe.prompt(
 		[
 			{
 				fieldtype: "HTML",
 				options: `<p class="text-muted">${__(
-					"Bills this team now for {0}. Credits pay first, then the saved payment method is charged today. The month-end invoice bills the rest of the month.",
-					[period],
+					"Bills this team now for the days of this month that no invoice bills yet, up to today. Credits pay first, then the saved payment method is charged today. The month-end invoice bills the rest of the month.",
 				)}</p>`,
 			},
 			{
@@ -221,7 +216,11 @@ function cut_invoice(frm) {
 				freeze_message: __("Cutting the invoice…"),
 			});
 			if (!message.invoice) {
-				frappe.msgprint(__("This team has nothing to bill for {0}.", [period]));
+				frappe.msgprint(
+					__(
+						"This team has nothing to bill for the days of this month that no invoice bills yet, up to today.",
+					),
+				);
 				return;
 			}
 			frappe.show_alert({ message: __("Invoice {0} cut", [message.invoice]), indicator: "green" }, 5);
