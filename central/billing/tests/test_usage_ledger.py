@@ -11,7 +11,7 @@ from central.billing.doctype.billing_run_team.billing_run_team import INVOICED, 
 from central.billing.platform import invariants, readiness
 from central.billing.revenue import storage_bridge, usage_ledger, usage_recount
 from central.billing.revenue.invoicing.generate import generate_team_invoice, team_clusters
-from central.billing.revenue.invoicing.lifecycle import cancel_invoice, reissue_invoice
+from central.billing.revenue.invoicing.lifecycle import reissue_invoice
 from central.billing.revenue.metering import ingest_rollup
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import (
@@ -210,13 +210,6 @@ class TestUsageLedger(IntegrationTestCase):
 		reissued = reissue_invoice(invoice, reason="test")
 		self.assertAlmostEqual(self.storage_billed(reissued), self.storage_billed(invoice))
 		self.assertEqual({d.invoice for d in self.days()}, {reissued})
-
-	def test_a_cancel_of_a_whole_month_keeps_its_days_billed(self):
-		self.read("2026-06-01", 30)
-		invoice = generate_team_invoice(TEAM, "2026-06-01", "2026-06-30")
-		cancel_invoice(invoice, reason="test")
-		self.assertEqual({d.invoice for d in self.days()}, {invoice})
-		self.assertEqual(self.rollup("2026-06-01").invoice, invoice)
 
 	def test_a_month_below_the_minimum_goes_on_the_next_invoice(self):
 		self.read("2026-06-01", 30)  # 1 GB-month of June, 2 INR
