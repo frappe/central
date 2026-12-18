@@ -216,6 +216,11 @@ export const API = {
 	statement: 'central.billing.api.dashboard.get_statement',
 	taxSummary: 'central.billing.api.dashboard.get_tax_summary',
 	refunds: 'central.billing.api.dashboard.list_refunds',
+	creditTransfers: 'central.billing.api.dashboard.list_credit_transfers',
+	requestCreditTransfer:
+		'central.billing.api.dashboard.request_credit_transfer',
+	objectToCreditTransfer:
+		'central.billing.api.dashboard.object_to_credit_transfer',
 	exportCsv: 'central.billing.api.dashboard.export_csv',
 	meteredServices: 'central.billing.api.dashboard.get_metered_services',
 	billingProfile: 'central.billing.api.dashboard.get_billing_profile',
