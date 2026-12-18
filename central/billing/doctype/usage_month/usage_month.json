@@ -530,7 +530,7 @@
    "read_only": 1
   },
   {
-   "description": "The allowance the month was first rated with: the plan's monthly allowance, or the counted bundle on a row with a daily bundle. Every part of the month and every reissue uses it.",
+   "description": "The allowance the month was first rated with: the plan's monthly allowance, or the counted bundle on a row with a daily bundle. Every part of the month and every reissue uses it. An operator's allowance correction changes it on every part of the month.",
    "fieldname": "month_allowance",
    "fieldtype": "Float",
    "label": "Monthly Allowance",
@@ -607,7 +607,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-18 13:00:00.000000",
+ "modified": "2026-12-18 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Usage Month",

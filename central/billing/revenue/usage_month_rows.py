@@ -97,6 +97,18 @@ def rated_rows(meter, month, from_day: int | None = None) -> list[frappe._dict]:
 	).run(as_dict=True)
 
 
+def set_month_allowance(name: str, allowance: float) -> None:
+	"""Give every rated part of the month of row `name` this monthly allowance, so its later parts and reissues use it."""
+	row = frappe.db.get_value(
+		DOCTYPE, name, ["subscription", "resource_type", "dimension", "month"], as_dict=True
+	)
+	rated = [part.name for part in rated_rows(row, row.month) if part.counted_at]
+	if not rated:
+		return
+	table = frappe.qb.DocType(DOCTYPE)
+	frappe.qb.update(table).set(table.month_allowance, allowance).where(table.name.isin(rated)).run()
+
+
 def corrections_of(names: list[str]) -> dict[str, list]:
 	"""The corrections of these month rows by row, in the order they were made."""
 	if not names:
