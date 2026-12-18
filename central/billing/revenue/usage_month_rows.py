@@ -92,7 +92,6 @@ def rated_rows(meter, month, from_day: int | None = None) -> list[frappe._dict]:
 			"billed_quantity",
 			"month_allowance",
 			"locked_rate",
-			"rate_date",
 		],
 		order_by="name asc",
 		for_update=True,
