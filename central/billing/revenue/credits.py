@@ -439,10 +439,9 @@ def split_top_up(team: str, paid) -> tuple[float, float]:
 def advance_gst_balance(team: str, currency: str) -> float:
 	"""GST paid with top-ups that no invoice has used yet."""
 	cle = frappe.qb.DocType("Credit Ledger Entry")
+	signed = Case().when(cle.entry_type == "Credit", cle.tax_amount).else_(-cle.tax_amount)
 	paid = (
-		frappe.qb.from_(cle)
-		.select(Sum(cle.tax_amount))
-		.where((cle.team == team) & (cle.currency == currency) & (cle.entry_type == "Credit"))
+		frappe.qb.from_(cle).select(Sum(signed)).where((cle.team == team) & (cle.currency == currency))
 	).run()[0][0]
 	inv = frappe.qb.DocType("Invoice")
 	# Cancelled invoices count too: what one gives back is booked again as credit.
@@ -600,6 +599,55 @@ def adjust_credits(
 		note=note or "Admin adjustment",
 	)
 	return {"ledger_entry": entry.name, "new_balance": new_balance}
+
+
+def transferable_credit(team: str, currency: str) -> float:
+	"""Paid credit the team still holds. Only this credit can move to another team."""
+	return frappe.utils.flt(sum(lot.remaining for lot in credit_lots(team, currency) if lot.paid_in), 2)
+
+
+def transfer(from_team: str, to_team: str, amount, currency: str, reference_name: str) -> None:
+	"""Move paid credit, with its share of top-up GST, from one wallet to another.
+
+	Both wallets are locked in name order, so two opposite transfers cannot deadlock.
+	Both entries commit with the caller's transaction."""
+	amount = frappe.utils.flt(amount, 2)
+	teams = sorted((from_team, to_team))
+	for team in teams:
+		_ensure_wallet(team, currency)
+	balances = {team: _lock_and_read_balance(team, currency) for team in teams}
+
+	available = transferable_credit(from_team, currency)
+	if amount <= 0 or amount > available:
+		raise InsufficientCredits(
+			_("{0} has {1} {2} of paid credit, less than {3}.").format(from_team, available, currency, amount)
+		)
+
+	gst = frappe.utils.flt(advance_gst_balance(from_team, currency) * amount / available, 2)
+	names = dict(
+		frappe.get_all("Team", filters={"name": ["in", teams]}, fields=["name", "team_name"], as_list=True)
+	)
+	booking = {"reference_type": "Credit Transfer", "reference_name": reference_name}
+	_post_entry(
+		from_team,
+		"Debit",
+		amount,
+		currency,
+		balances[from_team],
+		**booking,
+		note=f"Credit transfer to {names[to_team]}",
+		extra={"tax_amount": gst},
+	)
+	_post_entry(
+		to_team,
+		"Credit",
+		amount,
+		currency,
+		balances[to_team],
+		**booking,
+		note=f"Credit transfer from {names[from_team]}",
+		extra={"tax_amount": gst, "paid_in": 1},
+	)
 
 
 def get_balance(team: str, currency: str | None = None, source=None) -> dict:

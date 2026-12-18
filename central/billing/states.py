@@ -139,6 +139,19 @@ TOP_UP_ORDER = StateMachine(
 	},
 )
 
+CREDIT_TRANSFER = StateMachine(
+	"Credit Transfer",
+	"status",
+	{
+		"Pending": {"On Hold", "Awaiting Approval", "Completed", "Failed", "Rejected"},
+		"On Hold": {"Completed", "Failed", "Rejected"},
+		"Awaiting Approval": {"Completed", "Failed", "Rejected"},
+		"Completed": set(),  # terminal
+		"Failed": set(),  # terminal
+		"Rejected": set(),  # terminal
+	},
+)
+
 # The monthly run's own progress. No money of its own, but routed through the
 # authority so the single owner rule holds with no special cases.
 BILLING_RUN = StateMachine(
@@ -229,6 +242,7 @@ _MACHINES = {
 		PAYMENT_METHOD,
 		WEBHOOK_EVENT,
 		TOP_UP_ORDER,
+		CREDIT_TRANSFER,
 		BILLING_RUN,
 		RERATING_RUN,
 		COMMITMENT,

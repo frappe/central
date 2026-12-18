@@ -1,0 +1,140 @@
+# Copyright (c) 2026, Frappe and contributors
+# For license information, please see license.txt
+"""Paid credit moves between teams after an objection window, with approval above a limit."""
+
+from unittest.mock import patch
+
+import frappe
+
+from central.billing.api.dashboard import credit_transfers as api
+from central.billing.doctype.credit_transfer.credit_transfer import process_due_transfers
+from central.billing.ingester import credit_transfer as journal
+from central.billing.revenue import credits
+from central.billing.tests.accounting_fake import (
+	FakeAccountingSystem,
+	billing_team,
+	configure_accounting,
+	requires_accounting_system,
+	sync_mode,
+)
+from central.billing.tests.utils import BillingTestCase, complete_billing_profile, ensure_team, make_user
+
+SOURCE, DESTINATION, DOLLAR_TEAM = "team-transfer-from", "team-transfer-to", "team-transfer-usd"
+
+
+class CreditTransferTestCase(BillingTestCase):
+	def setUp(self):
+		self.owner = make_user("transfer-owner@example.com")
+		self.other_owner = make_user("transfer-other@example.com")
+		ensure_team(SOURCE, owner=self.owner)
+		ensure_team(DESTINATION, owner=self.other_owner)
+		ensure_team(DOLLAR_TEAM, owner=self.owner)
+		complete_billing_profile(SOURCE, "INR")
+		complete_billing_profile(DESTINATION, "INR")
+		complete_billing_profile(DOLLAR_TEAM, "USD")
+		self.enterContext(patch("central.billing.ingester.advance.enqueue_sync"))
+		self.enterContext(patch.object(journal, "enqueue_journal"))
+		with patch.object(credits, "top_up_gst_rate", return_value=0.18):
+			credits.purchase(SOURCE, 1180, "INR", gateway_payment_id="pi_transfer", gateway="Stripe")
+		credits.grant_promotional_credits(SOURCE, 500, "INR")
+		frappe.set_user(self.owner)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def request(self, amount=400, to_team=DESTINATION):
+		return api.request_credit_transfer(SOURCE, to_team, amount, "Settle the April invoice")["name"]
+
+	def close_window(self, name):
+		frappe.db.set_value("Credit Transfer", name, "creation", frappe.utils.add_days(None, -4))
+		frappe.set_user("Administrator")
+		process_due_transfers()
+		return frappe.get_doc("Credit Transfer", name)
+
+
+class TestRequest(CreditTransferTestCase):
+	def test_only_paid_credit_can_move(self):
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 1000)
+		with self.assertRaises(frappe.ValidationError):
+			self.request(amount=1200)
+
+	def test_teams_must_differ_and_share_a_currency(self):
+		with self.assertRaises(frappe.ValidationError):
+			self.request(to_team=SOURCE)
+		with self.assertRaises(frappe.ValidationError):
+			self.request(to_team=DOLLAR_TEAM)
+
+	def test_a_member_without_billing_manage_cannot_request(self):
+		frappe.set_user(self.other_owner)
+		with self.assertRaises(frappe.PermissionError):
+			self.request()
+
+
+class TestObjection(CreditTransferTestCase):
+	def test_the_receiving_team_can_hold_a_transfer(self):
+		name = self.request()
+		frappe.set_user(self.other_owner)
+		api.object_to_credit_transfer(name, "We do not know this team")
+		self.assertEqual(self.close_window(name).status, "On Hold")
+		self.assertEqual(credits.get_balance(DESTINATION, "INR")["balance"], 0)
+
+	def test_a_stranger_cannot_object(self):
+		name = self.request()
+		frappe.set_user(make_user("transfer-stranger@example.com"))
+		with self.assertRaises(frappe.PermissionError):
+			api.object_to_credit_transfer(name, "No reason")
+
+
+class TestRun(CreditTransferTestCase):
+	def test_a_small_transfer_moves_credit_and_its_gst_after_the_window(self):
+		transfer = self.close_window(self.request(amount=500))
+		self.assertEqual(transfer.status, "Completed")
+		self.assertEqual(credits.get_balance(SOURCE, "INR")["balance"], 1000)
+		self.assertEqual(credits.get_balance(DESTINATION, "INR")["balance"], 500)
+		self.assertEqual(credits.advance_gst_balance(SOURCE, "INR"), 90)
+		self.assertEqual(credits.advance_gst_balance(DESTINATION, "INR"), 90)
+		journal.enqueue_journal.assert_called_once_with(transfer.name)
+
+	def test_a_large_transfer_waits_for_approval(self):
+		with patch.dict(
+			"central.billing.doctype.credit_transfer.credit_transfer.APPROVAL_LIMITS", {"INR": 100}
+		):
+			transfer = self.close_window(self.request())
+			self.assertEqual(transfer.status, "Awaiting Approval")
+			transfer.approve()
+		self.assertEqual(transfer.status, "Completed")
+
+	def test_credit_spent_during_the_window_fails_the_transfer(self):
+		name = self.request(amount=1000)
+		credits.apply_credit(SOURCE, 1200, "INR")
+		transfer = self.close_window(name)
+		self.assertEqual(transfer.status, "Failed")
+		self.assertTrue(transfer.error)
+		self.assertEqual(credits.get_balance(DESTINATION, "INR")["balance"], 0)
+
+
+@requires_accounting_system
+class TestJournal(CreditTransferTestCase):
+	def test_the_journal_moves_the_advance_between_customers_once(self):
+		conf = sync_mode()
+		conf.start()
+		self.addCleanup(conf.stop)
+		configure_accounting()
+		remote = FakeAccountingSystem()
+		self.enterContext(remote.patches())
+		frappe.set_user("Administrator")
+		billing_team(SOURCE)
+		billing_team(DESTINATION)
+		frappe.set_user(self.owner)
+		transfer = self.close_window(self.request(amount=500))
+
+		self.assertTrue(
+			journal.sync_journal(transfer.name),
+			frappe.db.get_value("Credit Transfer", transfer.name, "error"),
+		)
+		journal.sync_journal(transfer.name)
+		[entry] = remote.posts("Journal Entry")
+		debit, credit = entry["accounts"]
+		self.assertEqual(
+			(debit["debit_in_account_currency"], credit["credit_in_account_currency"]), (590, 590)
+		)
+		self.assertNotEqual(debit["party"], credit["party"])
+		self.assertFalse(journal.pending_transfer_credit(DESTINATION))

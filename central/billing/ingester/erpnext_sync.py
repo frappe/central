@@ -15,7 +15,7 @@ nothing is ever read back from ERPNext into billing.
 
 import frappe
 
-from central.billing.ingester import connection, gst, invoice_snapshot, payment_records
+from central.billing.ingester import connection, credit_transfer, gst, invoice_snapshot, payment_records
 from central.billing.ingester.gst_state_backfill import state_at_issue
 from central.billing.ingester.locks import hold_until_transaction_ends
 from central.billing.ingester.settings import (
@@ -358,7 +358,7 @@ def _advances(inv) -> list[dict]:
 		"Invoice", filters={"name": ["in", returning], "erpnext_invoice": ["is", "set"]}, limit=1
 	):
 		pending = True  # credit given back from a cancelled invoice is not an advance yet
-	if pending:
+	if pending or credit_transfer.pending_transfer_credit(inv.team):
 		raise RuntimeError(f"a wallet credit of team {inv.team} has no advance yet; its sync is queued")
 
 	rows = []
@@ -387,6 +387,11 @@ def _advances(inv) -> list[dict]:
 		needed = frappe.utils.flt(needed - take, 2)
 		if needed <= 0:
 			break
+	# shortcut: transferred credit sits on a Journal Entry; allocate it here when transfers get used.
+	if needed > 0 and frappe.db.exists("Credit Transfer", {"to_team": inv.team, "status": "Completed"}):
+		raise RuntimeError(
+			f"invoice {inv.name} uses transferred credit, which needs a manual advance allocation"
+		)
 	return rows
 
 

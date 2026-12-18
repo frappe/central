@@ -77,6 +77,7 @@ class BillingTestCase(IntegrationTestCase):
 		"Payment Dispute",
 		"Credit Ledger Entry",
 		"Credit Wallet",
+		"Credit Transfer",
 		"Invoice",
 		"Subscription Change",
 		"Subscription",
