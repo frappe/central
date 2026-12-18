@@ -13,6 +13,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
 
 from central.assistant import access, agents, reads, tools
+from central.identity.api_access import COMPASS_FLOW_METHODS
 from central.investigator.agents import get_agents as investigator_agents
 from central.tests.test_iam import ensure_user
 
@@ -217,7 +218,7 @@ class TestAssistant(IntegrationTestCase):
 					self.assertTrue(any(route.fullmatch(path) for route in routes))
 
 	def test_a_customer_gets_the_console_agent_and_not_staff_agents(self):
-		model = frappe.get_doc(
+		frappe.get_doc(
 			{
 				"doctype": "Flow Model",
 				"title": "Assistant Test Model",
@@ -225,7 +226,7 @@ class TestAssistant(IntegrationTestCase):
 				"enabled": 1,
 			}
 		).insert()
-		sync_builtin_assistant(model=model.name)
+		sync_builtin_assistant()
 		# Knowledge bases need an embedding model; the roles do not depend on them.
 		with patch("central.investigator.agents.get_knowledge_bases", return_value=[]):
 			for agent in [*investigator_agents(), *agents.get_agents()]:
@@ -245,13 +246,18 @@ class TestAssistant(IntegrationTestCase):
 			self.assertFalse(frappe.has_permission("Flow Agent", "read", agent), agent)
 		self.assertEqual(frappe.db.get_value("User", self.viewer, "user_type"), "Website User")
 
-	def test_a_customer_cannot_search_users_or_share_a_chat(self):
-		overrides = frappe.get_hooks("override_whitelisted_methods")
+	def test_a_customer_may_chat_but_not_search_users_or_share_a_chat(self):
+		frappe.set_user(self.viewer)
+		for method in (*COMPASS_FLOW_METHODS, "central.assistant.page.set_page"):
+			with self.subTest(method=method):
+				frappe.is_whitelisted(frappe.get_attr(frappe.override_whitelisted_method(method)))
+
 		for name in ("find_users", "share_session", "set_general_access"):
 			for path in (f"frappe.flow.api.{name}", f"frappe.flow.api.api.{name}"):
-				self.assertEqual(overrides[path][-1], f"central.assistant.access.{name}")
+				method = frappe.get_attr(frappe.override_whitelisted_method(path))
+				with self.subTest(path=path), self.assertRaises(frappe.PermissionError):
+					frappe.is_whitelisted(method)
 
-		frappe.set_user(self.viewer)
 		for call in (
 			lambda: access.find_users("a"),
 			lambda: access.share_session("any", self.stranger),
