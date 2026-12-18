@@ -290,6 +290,14 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		self.storage_amounts(MONTH_END)
 		(kept,) = self.invoices()
 		cancel_invoice(kept, reason="test")
+		for day in range(1, 32):
+			self.read(f"2026-07-{day:02d}", 100)
+		self.storage_amounts(JULY)
+		(overlapped,) = self.invoices()
+		# Before the field a plain cancel set no mark, so a live invoice could bill the same period again.
+		cancel_invoice(overlapped, reason="test")
+		frappe.db.set_value("Invoice", overlapped, "days_forgiven", 0)
+		self.storage_amounts(JULY)
 		# The invoices as they were before the field.
 		frappe.db.set_value("Invoice", {"name": ["in", [released, kept]]}, "days_forgiven", 0)
 
