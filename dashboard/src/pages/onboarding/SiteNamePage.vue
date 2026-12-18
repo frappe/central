@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Button, LoadingIndicator, TextInput } from 'frappe-ui'
-import { onMounted, onScopeDispose, ref, watch } from 'vue'
+import { nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { API } from '@/api/methods'
 import AuthErrorMessage from '@/components/auth/AuthErrorMessage.vue'
@@ -57,6 +57,8 @@ const provisioning = {
 	query: carriedQuery(route.query),
 }
 const subdomain = ref('')
+// The name filled in from the email, so the page can say it is only a suggestion.
+const suggestedSubdomain = ref('')
 const domain = ref('')
 const checking = ref(false)
 const creating = ref(false)
@@ -146,11 +148,25 @@ async function loadDomain() {
 		})
 		domain.value = result.domain
 		// A name the person already typed is theirs to keep.
-		if (!subdomain.value && result.suggested_subdomain)
+		if (!subdomain.value && result.suggested_subdomain) {
+			suggestedSubdomain.value = result.suggested_subdomain
 			subdomain.value = result.suggested_subdomain
+			await nextTick()
+			const input = document.getElementById('subdomain')
+			if (input === document.activeElement) selectSuggestion(input)
+		}
 	} catch {
 		// Non-fatal: the suffix is cosmetic, and creating the site reports the same refusal.
 	}
+}
+
+// Selected, so typing replaces the suggestion and the arrow keys edit it.
+function selectSuggestion(input: EventTarget | null) {
+	if (
+		input instanceof HTMLInputElement &&
+		input.value === suggestedSubdomain.value
+	)
+		input.select()
 }
 
 watch(subdomain, (value) => {
@@ -309,9 +325,15 @@ async function createSite() {
 					label="Site address"
 					size="md"
 					placeholder="yourcompany"
+					:description="
+						subdomain && subdomain === suggestedSubdomain
+							? 'Suggested from your email. You can change it.'
+							: undefined
+					"
 					autocomplete="off"
 					autocapitalize="off"
 					spellcheck="false"
+					@focus="selectSuggestion($event.target)"
 				>
 					<template v-if="domain" #suffix>
 						<span class="text-base text-ink-gray-5">.{{ domain }}</span>
