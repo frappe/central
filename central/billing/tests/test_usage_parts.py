@@ -196,6 +196,20 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		# The month-end part bills 10 GB-months above the corrected 5 GB, at 2.5 a GB-month.
 		self.assertEqual(self.storage_amounts(MONTH_END)[self.team_subject], 25.0)
 
+	def test_a_correction_of_the_cut_replaces_the_daily_bundle_of_the_rated_later_part(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+		self.read_days(16, 30)
+		# The hourly recount rates the later part with its own daily bundle before the operator corrects the month.
+		usage_recount.recount_month(self.subscription, "Storage", "2026-06-01")
+		cut_part = frappe.db.get_value(
+			"Usage Month", {"resource_id": SERVER, "from_day": 1, "counted_at": ["is", "set"]}
+		)
+		correct_terms(cut_part, allowance=30, reason="test")
+
+		# The cut used its 20 GB-month bundle, so the month-end part bills 40 GB-months above the 10 left, at 2.5.
+		self.assertEqual(self.storage_amounts(MONTH_END)[SERVER], 100.0)
+
 	def test_a_correction_of_a_later_part_gives_it_only_what_the_cut_left(self):
 		self.read_days(1, 15)
 		self.storage_amounts(CUT)

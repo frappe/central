@@ -261,14 +261,16 @@ def _rate(carrier, counted: dict) -> str | None:
 
 
 def _shared_terms(meter, part: Part, bundle: dict) -> dict:
-	"""What a part takes from a part of its month rated before it: the rate, and what is left of the monthly allowance.
+	"""What a part takes from a part of its month rated before it, and how much of the monthly allowance the other billed parts used.
 
-	A daily bundle counts on each part's own days, so it takes only the rate."""
+	A daily bundle counts on each part's own days, so it takes only the rate, until an operator corrects the allowance."""
 	rated, used = usage_month.rated_part_and_used(meter, part.month, part.from_day)
-	shared = {"rated_part": rated, "month_allowance": None, "allowance_used": 0}
-	if rated and not bundle:
-		shared.update(month_allowance=rated.month_allowance, allowance_used=used)
-	return shared
+	is_shared = bool(rated) and (bool(rated.terms_corrected) or not bundle)
+	return {
+		"rated_part": rated,
+		"month_allowance": rated.month_allowance if is_shared else None,
+		"allowance_used": used,
+	}
 
 
 def _first_rate(terms: dict, counted: dict) -> dict:
@@ -282,22 +284,28 @@ def _first_rate(terms: dict, counted: dict) -> dict:
 def _first_allowance(terms: dict, counted: dict) -> dict:
 	"""The allowance a part is first rated with, and the monthly allowance it keeps for later parts and reissues.
 
-	1. On a daily bundle the terms already carry the counted bundle, and it is the part's own allowance.
-	2. A part of a month that another part rated first shares the monthly allowance that part kept.
+	1. A part of a month that another part rated first shares the monthly allowance that part kept, and an operator's correction of it.
+	2. On a daily bundle the terms already carry the counted bundle, and it is the part's own allowance.
 	3. Otherwise the plan's allowance is the month's."""
-	kept = counted["month_allowance"]
-	month_allowance = frappe.utils.flt(terms["allowance"]) if kept is None else kept
-	return {"month_allowance": month_allowance, "locked_allowance": _allowance_left(month_allowance, counted)}
+	kept, rated = counted["month_allowance"], counted["rated_part"]
+	if kept is None:
+		# The part shares no allowance, so what the other parts used does not lower it.
+		allowance = frappe.utils.flt(terms["allowance"])
+		return {"month_allowance": allowance, "locked_allowance": max(0.0, allowance)}
+	return {
+		"month_allowance": kept,
+		"locked_allowance": _allowance_left(kept, counted),
+		"terms_corrected": rated.terms_corrected,
+	}
 
 
 def _rerated_allowance(carrier, counted: dict) -> dict:
 	"""The allowance a rated part gets again: the bundle a recount counted, or what the other billed parts left of the monthly allowance.
 
-	A whole month that no other part shares gets all of its monthly allowance, the one it was first rated with."""
-	# An operator's corrected allowance outranks the recount's.
-	is_corrected = bool(carrier.terms_corrected)
-	if is_corrected or "counted_allowance" in counted:
-		return recounted_allowance(counted, is_corrected=is_corrected)
+	A whole month that no other part shares gets all of its monthly allowance, the one it was first rated with.
+	An operator's corrected allowance replaces the daily bundle, so a corrected part gets what is left of it."""
+	if "counted_allowance" in counted and not carrier.terms_corrected:
+		return recounted_allowance(counted)
 	return {"locked_allowance": _allowance_left(carrier.month_allowance, counted)}
 
 
