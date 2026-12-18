@@ -197,7 +197,7 @@ function cut_invoice(frm) {
 			{
 				fieldtype: "HTML",
 				options: `<p class="text-muted">${__(
-					"Bills this team now for the days of this month that no invoice bills yet, up to today. Credits pay first, then the saved payment method is charged today. The month-end invoice bills the rest of the month.",
+					"Bills this team now for the days of this month that no invoice bills or forgives yet, up to today. Credits pay first, then the saved payment method is charged today. The month-end invoice bills the rest of the month.",
 				)}</p>`,
 			},
 			{
@@ -218,7 +218,7 @@ function cut_invoice(frm) {
 			if (!message.invoice) {
 				frappe.msgprint(
 					__(
-						"This team has nothing to bill for the days of this month that no invoice bills yet, up to today.",
+						"Nothing to bill: every day of this month up to today is billed or forgiven.",
 					),
 				);
 				return;
