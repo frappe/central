@@ -111,10 +111,10 @@ def override_month_terms(name: str, rate=None, allowance=None, reason: str | Non
 	if allowance is not None:
 		# A recount keeps an allowance an operator set.
 		updates.update(locked_allowance=frappe.utils.flt(allowance), terms_corrected=1)
-	frappe.db.set_value("Usage Month", name, updates, update_modified=False)
-	if allowance is not None:
 		# The correction covers the whole month, so a later part or a reissue does not get the old allowance.
+		# It locks the month's rows in name order first, as a recount does, so the two cannot deadlock.
 		set_month_allowance(name, frappe.utils.flt(allowance))
+	frappe.db.set_value("Usage Month", name, updates, update_modified=False)
 	new = frappe._dict(old, **updates)
 	frappe.get_doc("Usage Month", name).add_comment(
 		"Info",
