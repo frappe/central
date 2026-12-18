@@ -236,6 +236,7 @@ doc_events = {
 			"Payment Dispute",
 			"Credit Ledger Entry",
 			"Credit Wallet",
+			"Credit Transfer",
 			"Usage Day",
 			"Usage Month",
 			"Usage Rollup",
@@ -367,6 +368,7 @@ scheduler_events = {
 	"hourly": [
 		"central.identity.doctype.support_access.support_access.expire_support_access",
 		"central.billing.revenue.invoicing.collect_due_invoices",
+		"central.billing.doctype.credit_transfer.credit_transfer.process_due_transfers",
 		"central.billing.revenue.storage_bridge.read_storage_usage",
 		"central.billing.revenue.grove_bridge.read_ai_usage",
 		"central.services.ai.alert_keys_near_cap",
@@ -507,6 +509,7 @@ _BILLING_TEAM_RECORDS = (
 	"Billing Scenario",
 	"Commitment",
 	"Credit Ledger Entry",
+	"Credit Transfer",
 	"Credit Wallet",
 	"Customer Month",
 	"Entitlement Token",
