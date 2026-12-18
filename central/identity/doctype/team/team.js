@@ -218,7 +218,7 @@ function cut_invoice(frm) {
 			if (!message.invoice) {
 				frappe.msgprint(
 					__(
-						"Nothing to bill: every day of this month up to today is billed or forgiven.",
+						"This team has nothing to bill for the days of this month that no invoice bills or forgives yet, up to today.",
 					),
 				);
 				return;
