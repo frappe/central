@@ -14,7 +14,7 @@ def get_page_key(user: str) -> str:
 	return f"central.assistant.page:{user}"
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_page(path: str, team: str | None = None) -> None:
 	"""Remember the console page and team the signed-in user is on."""
 	if not path.startswith("/") or len(path) > MAX_PATH_CHARACTERS:

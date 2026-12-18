@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import frappe
 from frappe import _
 from frappe.flow.api import api as flow_api
@@ -30,7 +32,7 @@ MESSAGES_PER_HOUR = 60
 PERMISSION_FIELDS = ("read", "write", "create", "delete", "share", "print", "email", "report", "export")
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=MESSAGES_PER_HOUR, seconds=60 * 60, ip_based=False, user_based=True)
 def run(session: str, message: str, attachments: list[str] | str | None = None) -> dict:
 	"""Flow's run, from hooks.py, with a cap on the messages a user sends in an hour."""
@@ -62,7 +64,7 @@ def require_staff_to_share() -> None:
 
 
 # An Auto session lets the model approve its own changes, so an assistant chat always asks.
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def create_session(
 	agent: str | None = None,
 	model: str | None = None,
@@ -76,13 +78,35 @@ def create_session(
 	return flow_api.create_session(agent, model, title, approval_mode)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_approval_mode(session: str, mode: str) -> dict[str, str]:
 	"""Flow's set_approval_mode, from hooks.py: a console assistant chat stays in Ask mode."""
 	if mode != "Ask" and is_assistant_session(session):
 		frappe.throw(_("Compass always asks before it makes a change."), frappe.PermissionError)
 
 	return flow_api.set_approval_mode(session, mode)
+
+
+def allow_customers(method: Callable) -> Callable:
+	"""Flow's `method` with its HTTP methods, open to Website Users."""
+	methods = frappe.allowed_http_methods_for_whitelisted_func[method]
+	return frappe.whitelist(methods=methods, allow_website_user=True)(method)
+
+
+# Frappe refuses a Website User any method without allow_website_user, and Flow sets it on none.
+abort = allow_customers(flow_api.abort)
+boot = allow_customers(flow_api.boot)
+cancel_pending = allow_customers(flow_api.cancel_pending)
+delete_session = allow_customers(flow_api.delete_session)
+entries = allow_customers(flow_api.entries)
+list_sessions = allow_customers(flow_api.list_sessions)
+resume = allow_customers(flow_api.resume)
+session = allow_customers(flow_api.session)
+set_prefs = allow_customers(flow_api.set_prefs)
+set_title = allow_customers(flow_api.set_title)
+skills = allow_customers(flow_api.skills)
+submit_feedback = allow_customers(flow_api.submit_feedback)
+sync_session = allow_customers(flow_api.sync_session)
 
 
 def is_assistant_agent(agent: str | None) -> bool:

@@ -455,18 +455,31 @@ enforce_website_user_check = True
 # }
 override_whitelisted_methods = {
 	"frappe.realtime.has_permission": "central.permissions.realtime_has_permission",
-	"frappe.flow.api.run": "central.assistant.access.run",
-	"frappe.flow.api.api.run": "central.assistant.access.run",
-	"frappe.flow.api.find_users": "central.assistant.access.find_users",
-	"frappe.flow.api.api.find_users": "central.assistant.access.find_users",
-	"frappe.flow.api.share_session": "central.assistant.access.share_session",
-	"frappe.flow.api.api.share_session": "central.assistant.access.share_session",
-	"frappe.flow.api.set_general_access": "central.assistant.access.set_general_access",
-	"frappe.flow.api.api.set_general_access": "central.assistant.access.set_general_access",
-	"frappe.flow.api.create_session": "central.assistant.access.create_session",
-	"frappe.flow.api.api.create_session": "central.assistant.access.create_session",
-	"frappe.flow.api.set_approval_mode": "central.assistant.access.set_approval_mode",
-	"frappe.flow.api.api.set_approval_mode": "central.assistant.access.set_approval_mode",
+	**{
+		f"{module}.{name}": f"central.assistant.access.{name}"
+		for module in ("frappe.flow.api", "frappe.flow.api.api")
+		for name in (
+			"abort",
+			"boot",
+			"cancel_pending",
+			"create_session",
+			"delete_session",
+			"entries",
+			"find_users",
+			"list_sessions",
+			"resume",
+			"run",
+			"session",
+			"set_approval_mode",
+			"set_general_access",
+			"set_prefs",
+			"set_title",
+			"share_session",
+			"skills",
+			"submit_feedback",
+			"sync_session",
+		)
+	},
 }
 #
 # each overriding function accepts a `data` argument;
