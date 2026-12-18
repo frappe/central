@@ -83,6 +83,21 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		# The two parts of the team bucket together use the monthly allowance of 20 GB once.
 		self.assertLessEqual(sum(part[2] for part in self.rated_parts(self.team_subject)), 20)
 
+	def test_a_plan_change_after_the_cut_keeps_the_allowance_of_the_month(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+		frappe.db.set_value(
+			"Plan Includes", {"parent": STORAGE_PLAN, "resource_type": "Storage"}, "quantity", 0
+		)
+		self.read_days(16, 30)
+		self.storage_amounts(MONTH_END)
+
+		reissued = reissue_invoice(self.invoices()[0], reason="test")
+
+		# Both parts and the reissue use the 20 GB the month was first rated with, not the plan's 0 GB now.
+		self.assert_each_day_billed_once(reissued)
+		self.assertEqual(self.rated_parts(self.team_subject), [(1, 15.0, 15.0), (16, 15.0, 5.0)])
+
 	def test_a_cancelled_cut_gives_its_days_to_the_month_end_invoice(self):
 		self.read_days(1, 15)
 		self.storage_amounts(CUT)
