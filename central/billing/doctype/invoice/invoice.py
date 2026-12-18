@@ -19,6 +19,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.model.naming import make_autoname
 
+from central.billing.doctype.billing_run_team.billing_run_team import FAILED
+
 CANCELLED = "Cancelled"
 OUTSTANDING = "Outstanding"
 OVERDUE = "Overdue"
@@ -91,10 +93,24 @@ class Invoice(Document):
 	def before_insert(self):
 		self.refuse_overlapping_period()
 
-	def is_cut_before_month_end(self) -> bool:
-		"""Whether the invoice ends before the last day of its month, so a later invoice bills the rest of the month."""
+	def is_cut_in_open_month(self) -> bool:
+		"""Whether a later invoice can still bill the days of this invoice once it is cancelled.
+
+		1. The invoice ends before the last day of its month.
+		2. No live invoice of the team bills a later day of that month.
+		3. The monthly run has not drafted that month, or it failed and drafts it again."""
 		end = frappe.utils.getdate(self.period_end)
-		return end < frappe.utils.get_last_day(end)
+		month_end = frappe.utils.get_last_day(end)
+		if end == month_end:
+			return False
+		later = {
+			"team": self.team,
+			"status": ["!=", CANCELLED],
+			"period_start": [">", end],
+			"period_end": ["<=", month_end],
+		}
+		drafted = {"team": self.team, "period_end": month_end, "outcome": ["!=", FAILED]}
+		return not (frappe.db.exists("Invoice", later) or frappe.db.exists("Billing Run Team", drafted))
 
 	def validate(self):
 		self.set_period_key()

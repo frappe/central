@@ -2,8 +2,11 @@
 # For license information, please see license.txt
 """An invoice cut before the month ends bills the usage days up to the cut; the month-end invoice bills the rest."""
 
+from unittest.mock import patch
+
 import frappe
 
+from central.billing.payments import corrections
 from central.billing.revenue import usage_fold, usage_recount
 from central.billing.revenue.invoicing.lifecycle import cancel_invoice, reissue_invoice
 from central.billing.revenue.rollup_updates import correct_terms
@@ -182,18 +185,31 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		self.assertEqual(self.storage_amounts(MONTH_END)[SERVER], SERVER_MONTH)
 		self.assertEqual(self.billed_days(self.invoices()[0]), list(range(1, 31)))
 
-	def test_a_cancelled_month_end_invoice_keeps_its_days_off_the_next_invoice(self):
+	def test_a_refunded_cut_gives_its_days_to_the_month_end_invoice(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+		cut = self.invoices()[0]
+		frappe.db.set_value("Invoice", cut, "status", "Paid")
+		with patch.object(corrections, "enqueue_steps"):
+			corrections.cancel_and_refund(cut, "test")
+		self.read_days(16, 30)
+
+		self.assertEqual(self.storage_amounts(MONTH_END)[SERVER], SERVER_MONTH)
+
+	def test_invoices_of_a_billed_month_cancelled_later_keep_their_days_off_the_next_invoice(self):
 		self.read_days(1, 15)
 		self.storage_amounts(CUT)
 		self.read_days(16, 30)
 		self.storage_amounts(MONTH_END)
-		month_end = self.invoices()[1]
+		cut, month_end = self.invoices()
+		cancel_invoice(cut, reason="test")
 		cancel_invoice(month_end, reason="test")
 		for day in range(1, 32):
 			self.read(f"2026-07-{day:02d}", 100)
 
 		# July bills only its own 31 days of 60 GB over the bundle, not the forgiven days of June.
 		self.assertEqual(self.storage_amounts(JULY), {SERVER: SERVER_MONTH})
+		self.assertEqual(self.billed_days(cut), list(range(1, 16)))
 		self.assertEqual(self.billed_days(month_end), list(range(16, 31)))
 		self.assertEqual([part.invoice for part in self.later_parts()], [month_end])
 

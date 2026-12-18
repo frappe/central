@@ -386,8 +386,8 @@ def cancel_invoice(invoice: str, reason: str | None = None, release_usage: bool 
 	A paid invoice is cancelled with a refund instead.
 
 	`release_usage` says if the invoice gives its usage back. None gives it back only for
-	a cut invoice, so the month-end invoice bills those days. A whole-month or month-end
-	invoice keeps it, because nothing bills its closed month again.
+	a cut whose month is still open, so the month-end invoice bills those days again. Any
+	other invoice keeps it, because nothing bills those days again.
 
 	The invoice row is locked before the checks, the same row a charge locks to claim
 	its attempt, so a charge cannot start between the check and the cancel.
@@ -411,7 +411,7 @@ def cancel_invoice(invoice: str, reason: str | None = None, release_usage: bool 
 	save_billing_record(doc)
 	give_back_wallet(doc)
 	if release_usage is None:
-		release_usage = doc.is_cut_before_month_end()
+		release_usage = doc.is_cut_in_open_month()
 	if release_usage:
 		usage_recount.release_invoice(invoice)
 	if reason:
