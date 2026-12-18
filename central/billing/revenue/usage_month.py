@@ -135,20 +135,17 @@ def carrier_of(meter, month, from_day: int = 1) -> frappe._dict:
 	return next((row for row in part if row.counted_at), part[0])
 
 
-def allowance_used(meter, month, from_day: int) -> float:
-	"""How much of the month's allowance the billed parts of it other than the one from `from_day` used."""
+def month_allowance_and_used(meter, month, from_day: int) -> tuple[float | None, float]:
+	"""The monthly allowance a rated part of the month kept (None before any part is rated), and how much of it the billed parts other than the one from `from_day` used."""
 	# A locking read sees a part that a draft billed after this transaction began.
-	billed = [
-		row for row in rated_rows(meter, month) if row.from_day != from_day and row.invoice and row.counted_at
-	]
-	return sum(
-		max(0.0, frappe.utils.flt(row.quantity) - frappe.utils.flt(row.billed_quantity)) for row in billed
+	rated = [row for row in rated_rows(meter, month) if row.counted_at]
+	kept = next((row.month_allowance for row in rated), None)
+	used = sum(
+		max(0.0, frappe.utils.flt(row.quantity) - frappe.utils.flt(row.billed_quantity))
+		for row in rated
+		if row.from_day != from_day and row.invoice
 	)
-
-
-def month_allowance(meter, month) -> float | None:
-	"""The monthly allowance a rated part of the month kept, or None before any part of it is rated."""
-	return next((row.month_allowance for row in rated_rows(meter, month) if row.counted_at), None)
+	return kept, used
 
 
 def drop_unbilled_parts(meter, month, keep: int) -> None:
