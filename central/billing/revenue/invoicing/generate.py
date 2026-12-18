@@ -381,6 +381,8 @@ def generate_team_invoice(team: str, period_start, period_end, issue_below_minim
 	"""
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
 		# Each attempt reads the start again: an invoice cut while the last one waited moves it.
+		# A cut bills the current month and the month-end draft a closed one, so they never pick the same start.
+		# If a reissued cut races the draft, the draft fails the overlap check and the hourly retry drafts again.
 		start = first_unbilled_day(team, period_start, period_end)
 		if not start:
 			record_outcome(
