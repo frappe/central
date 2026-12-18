@@ -1,11 +1,22 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
-"""Admin actions on an invoice: settle it now, cancel it, or cancel it and refund the money."""
+"""Admin actions on an invoice: cut one now, settle it now, cancel it, or cancel it and refund the money."""
 
 import frappe
 from frappe import _
 
 from central.billing import authz
+
+
+@frappe.whitelist(methods=["POST"])
+def cut_invoice(team: str, reason: str) -> dict:
+	"""Bill a team now for this month up to today, and start to collect the invoice."""
+	authz.require_operator()
+	from central.billing.revenue.invoicing.cut import cut_invoice as cut
+
+	if not (reason or "").strip():
+		frappe.throw(_("Give a reason for the cut."), frappe.ValidationError)
+	return cut(team, reason.strip())
 
 
 @frappe.whitelist(methods=["GET"])

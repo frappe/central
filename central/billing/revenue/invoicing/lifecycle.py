@@ -2,17 +2,16 @@
 # For license information, please see license.txt
 """Phase 2 (light/parallel) + pre-payment corrections — one invoice at a time.
 
-`open_and_collect` runs the credits-then-card waterfall and claims the start of
-collection atomically. `cancel_invoice` / `reissue_invoice` are the pre-payment correction
-path — issued line items are never mutated; a whole invoice is cancelled and
-reissued from current data. Who calls these across a whole period, and on which
-worker, is `run.py`'s business.
+`open_and_collect` runs the credits-then-card waterfall and claims the start of collection
+atomically. `cancel_invoice` / `reissue_invoice` are the pre-payment correction path — issued
+line items are never mutated; a whole invoice is cancelled and reissued from current data.
+Who calls these across a whole period, and on which worker, is `run.py`'s business.
 """
 
 import frappe
 from frappe import _
 
-from central.billing.doctype.billing_profile.billing_profile import get_due_date, get_payment_date
+from central.billing.doctype.billing_profile.billing_profile import get_due_date_for, get_payment_date
 from central.billing.doctype.invoice.invoice import (
 	OUTSTANDING,
 	UNSETTLED,
@@ -23,23 +22,23 @@ from central.billing.doctype.invoice.invoice import (
 )
 from central.billing.platform.records import save_billing_record
 from central.billing.revenue import credits, usage_recount
-from central.billing.revenue.dunning import get_suspension_date
+from central.billing.revenue.dunning import get_suspension_date_after
 from central.billing.revenue.invoicing import wallet_draw
 from central.billing.revenue.invoicing.generate import generate_team_invoice
 from central.billing.revenue.tax import is_internal_team
 from central.billing.states import record_event, transition
 
 
-def open_and_collect(invoice: str, collect: bool = True) -> dict:
+def open_and_collect(invoice: str, collect: bool = True, payment_date=None) -> dict:
 	"""Run the credits-then-card waterfall and claim the invoice for collection atomically.
 
 	1. Apply wallet credits first (under the wallet `FOR UPDATE`), reducing the
 	   amount due — `credit_applied` recorded on the invoice.
 	2. If credits cover the bill in full, the invoice is settled (`Paid`) with no
 	   gateway round-trip.
-	3. Otherwise set its due date and charge the **remainder** to the card (#10). A
-	   credits-only team with a shortfall is left `Outstanding` for dunning (#14) —
-	   never stopped here.
+	3. Otherwise charge the **remainder** to the card (#10) on `payment_date`, else on the
+	   team's payment day. A credits-only team with a shortfall is left `Outstanding` for
+	   dunning (#14) — never stopped here.
 
 	Concurrency: the invoice row is locked FOR UPDATE and only an Outstanding invoice
 	with no due date is claimed, so parallel workers never process the same invoice
@@ -94,17 +93,7 @@ def open_and_collect(invoice: str, collect: bool = True) -> dict:
 	# Auto-charge target = gross total, less withheld TDS, less credits and the GST
 	# already paid with the top-ups those credits came from.
 	doc.expected_collection = frappe.utils.flt(collectable - draw.wallet - draw.gst, 2)
-	# Credits apply today; the card waits for the team's payment day.
-	doc.payment_date = get_payment_date(doc.team, frappe.utils.nowdate())
-
-	# The dates are set from *today*, not from the period end: an invoice the run opened
-	# three days late is due three days later, and its dunning ladder starts three days
-	# later. A backlog delays collection; it never shortens the customer's window. The
-	# ladder counts from the payment date. due_date is the accounting fact and stays put,
-	# while dunning_starts_on and suspends_on move if we fail to ask (dunning.defer_dunning).
-	doc.due_date = get_due_date(doc.team, frappe.utils.nowdate())
-	doc.dunning_starts_on = doc.payment_date
-	doc.suspends_on = get_suspension_date(doc.team, frappe.utils.nowdate())
+	_set_collection_dates(doc, payment_date)
 
 	# Credits cover it in full — settled, no card charge needed.
 	if doc.expected_collection <= 0:
@@ -138,6 +127,18 @@ def open_and_collect(invoice: str, collect: bool = True) -> dict:
 		"status": "Outstanding",
 		"charge": charge,
 	}
+
+
+def _set_collection_dates(doc, payment_date=None) -> None:
+	"""Set the payment, due and suspension dates from today, so a late run never shortens the customer's window.
+
+	The card waits for `payment_date`, else the team's payment day. due_date stays put, while
+	dunning.defer_dunning moves dunning_starts_on and suspends_on if we fail to ask."""
+	today = frappe.utils.nowdate()
+	doc.payment_date = payment_date or get_payment_date(doc.team, today)
+	doc.due_date = get_due_date_for(today, doc.payment_date)
+	doc.dunning_starts_on = doc.payment_date
+	doc.suspends_on = get_suspension_date_after(today, doc.due_date)
 
 
 def _notify_payment_scheduled(invoice: str, collect_started) -> None:
