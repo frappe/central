@@ -36,8 +36,10 @@ from central.iam import (
 )
 from central.infrastructure.doctype.resource_action.resource_action import (
 	get_creators,
+	get_latest_resize_progress,
 	get_open_creations,
 	get_pending_labels,
+	get_pending_resize_steps,
 )
 from central.infrastructure.doctype.site.site import Site
 from central.infrastructure.doctype.virtual_machine.virtual_machine import (
@@ -108,6 +110,7 @@ def registry(team: str | None = None) -> Registry:
 	# start/stop/terminate (or a still-provisioning create) reads as "…ing" until the
 	# mirror catches up — instead of looking like nothing happened.
 	pending = get_pending_labels(team)
+	resize_steps = get_pending_resize_steps(team, {server["name"]: server["status"] for server in servers})
 	audiences = _pilot_audiences(team)
 	locked = get_locked_servers(team)
 	is_idle_sleep_available = VirtualMachine.is_idle_sleep_available(team)
@@ -128,6 +131,7 @@ def registry(team: str | None = None) -> Registry:
 			)
 		)
 		server["pending_action"] = pending.get(server["resource_id"])
+		server["resize_step"] = resize_steps.get(server["name"])
 		server["pilot_audience"] = audiences.get(server["name"])
 		server["capabilities"] = get_server_capabilities(frappe.session.user, team, server["name"])
 		# A free trial gives the site, not the server: the console hides SSH, the console and Pilot.
@@ -256,6 +260,7 @@ def server_overview(team: str | None = None, resource_id: str | None = None) -> 
 		"server": {
 			**server,
 			**_overview_plan(server, team, row.name),
+			"resize_progress": get_latest_resize_progress(row.resource_id, team),
 			"team_name": row.team_name or team,
 			"operator_links": _operator_links(row),
 			"region_details": {

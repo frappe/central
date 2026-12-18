@@ -341,6 +341,7 @@ def process_resize(action) -> None:
 	first_dispatch = action.status == "Queued"
 	if first_dispatch:
 		action.set_status("Dispatching")
+		server.publish_state_change()
 	# Free the row locks before calling Atlas, so a state report for this server does not wait.
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- record the dispatch and free the row locks
 
