@@ -595,10 +595,12 @@ flowchart TD
         total with no days, on the invoice whose period holds its period end)
       → usage_recount.stamp_invoice marks exactly the month rows and day slots it counted;
         lifecycle.reissue_invoice releases them, so the replacement bills them again;
-        lifecycle.cancel_invoice releases them only for a cut invoice (its period ends before the
-        last day of its month, Invoice.is_cut_before_month_end), so the month-end invoice bills
-        them; a cancel of a whole-month or month-end invoice keeps them billed, because nothing
-        bills its closed month again; payments.corrections.cancel_and_refund keeps them billed
+        lifecycle.cancel_invoice and payments.corrections.cancel_and_refund release them only for
+        a cut whose month is still open (Invoice.is_cut_in_open_month: it ends before the last day
+        of its month, no live invoice of the team bills a later day of that month, and the month's
+        run has no outcome but Failed), so the month-end invoice bills those days again, usage and
+        plan price; any other cancel, and a refund for a lost dispute, keeps them billed, because
+        nothing bills those days again
       → _rate → _tag_projects stamps each line's Project (if its resource is tagged
         into one that's enabled, §2.1), then + commitments discount, + tax.resolve_tax
         (GST additive / SEZ zero / TDS withhold)
@@ -633,6 +635,8 @@ Both ticks use `draft_team_page` and `settle_draft_page` page jobs (see §3).
 No rail debits before the payment date (`collection.collect_invoice`). A rail that owes the RBI pre-debit notice sends it no earlier than 24 hours before the payment date (`emandate.schedule_predebit`). Its debit window opens 24 hours after the notice, which is never before the payment date. On the default payment day, the 1st, the invoice opens on the payment date, so an e-mandate is debited on the 2nd. The hourly `collection.collect_on_payment_date` does four things in order. First it makes the first debit on each pre-debit rail whose window has opened (`emandate.charge_due`), so the debit does not wait for the daily `run_emandate_cycle`. An invoice with an attempt made in its window is left to dunning. Then it starts collection on each invoice that has reached its payment date, or reaches it tomorrow, and has no payment attempt. An invoice that missed its payment date is still picked up. An invoice charged in the first step has an attempt, so the second step skips it. Then it runs the single retry of each invoice whose retry window has no interval retry, 24 hours after its first charge failed (`dunning.run_single_retries`). Last, it sends the payment reminder (`payment_notices.send_payment_reminders`) for each invoice that is charged tomorrow, has no attempt, and is on a rail that owes no pre-debit notice. `Invoice.payment_reminder_sent_at` makes the reminder go out once. After the first charge, dunning owns the retries.
 
 The customer changes the payment day at most twice in a billing cycle (`BillingProfile.change_payment_day`). The change applies to the next invoice. An open invoice keeps its date.
+
+**Cut Invoice Now (operator).** The Team form shows **Cut Invoice Now** to a System Manager (`revenue/invoicing/cut.py`, `api/admin/corrections.cut_invoice`). Use it when a customer must get an invoice before the month ends, for example before an address change or an account closing. The operator gives a reason. The cut bills the team from the first day of the month that no live invoice bills up to the end of today, with the same lines, usage parts and tax as the month-end invoice. An invoice that already bills today refuses the cut. A cut with nothing to bill makes no invoice. A cut is never skipped as below the minimum invoice amount. The cut opens the invoice at once (`open_and_collect` with `payment_date` set to today): wallet credits apply first, then the saved payment method is charged today, not on the team's payment day. A rail that owes a pre-debit notice still waits 24 hours after the notice. A team with no saved method goes to dunning, and a team with missing billing details keeps the invoice held, as for the monthly run. A failure shows to the operator and is not recorded as Failed, so the hourly retry does not repeat the cut. The accounting sync follows the team's sync mode, as for any invoice. The month-end invoice starts on the day after the cut. A month can have more than one cut, and a cut on the last day of the month is the month-end invoice. Each cut writes a Billing Event "Invoice Cut" with the reason, and a comment on the invoice.
 
 **Payment emails.** `payments.payment_notices` sends these events through `platform.notifications.notify`. Each is a Billing event for members with `billing:view`, in-app and by email.
 
@@ -837,6 +841,9 @@ Usage months (ADR 0028, #207): every writer stores a line in the day slot of its
     An operator's allowance correction (correct_terms) sets the month_allowance of every rated
     part of the month, and gives the corrected part what the other billed parts left of it, so a
     later part and a reissue use the corrected allowance.
+    A later part is first rated at the rate of a part of the month rated before it, so a month
+    bills at one rate. An operator's rate correction sets the rate of every rated part of the month.
+    A draft that ends on a day an invoice already bills counts no part of that month.
     A daily bundle counts on each part's own days. The recount deletes an unbilled later part
     that a cancel or reissue of the cut leaves behind
   → Central's own reads and estimates keep their lines as a Usage Report of their own; each line
