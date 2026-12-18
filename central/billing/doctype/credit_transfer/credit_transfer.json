@@ -66,7 +66,7 @@
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
-   "options": "Pending\nOn Hold\nAwaiting Approval\nCompleted\nRejected\nFailed",
+   "options": "Pending\nOn Hold\nAwaiting Approval\nCompleted\nRejected",
    "default": "Pending",
    "in_list_view": 1,
    "in_standard_filter": 1,
@@ -158,10 +158,6 @@
   {
    "title": "Rejected",
    "color": "Gray"
-  },
-  {
-   "title": "Failed",
-   "color": "Red"
   }
  ],
  "title_field": "team",

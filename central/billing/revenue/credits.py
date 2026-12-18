@@ -603,46 +603,49 @@ def transferable_credit(team: str, currency: str) -> float:
 	return frappe.utils.flt(sum(lot.remaining for lot in credit_lots(team, currency) if lot.paid_in), 2)
 
 
-def transfer(from_team: str, to_team: str, amount, currency: str, reference_name: str) -> None:
-	"""Move paid credit, with its share of top-up GST, from one wallet to another.
-
-	Both wallets are locked in name order, so two opposite transfers cannot deadlock.
-	Both entries commit with the caller's transaction."""
+def reserve_transfer(team: str, amount, currency: str, reference_name: str) -> None:
+	"""Take paid credit, with its share of top-up GST, out of the wallet until the transfer settles."""
 	amount = frappe.utils.flt(amount, 2)
-	teams = sorted((from_team, to_team))
-	for team in teams:
-		_ensure_wallet(team, currency)
-	balances = {team: _lock_and_read_balance(team, currency) for team in teams}
-
-	available = transferable_credit(from_team, currency)
+	_ensure_wallet(team, currency)
+	balance = _lock_and_read_balance(team, currency)
+	available = transferable_credit(team, currency)
 	if amount <= 0 or amount > available:
 		raise InsufficientCredits(
-			_("{0} has {1} {2} of paid credit, less than {3}.").format(from_team, available, currency, amount)
+			_("Enter an amount up to {0}, the paid credit this team holds.").format(
+				frappe.utils.fmt_money(available, currency=currency)
+			)
 		)
-
-	gst = frappe.utils.flt(advance_gst_balance(from_team, currency) * amount / available, 2)
-	names = dict(
-		frappe.get_all("Team", filters={"name": ["in", teams]}, fields=["name", "team_name"], as_list=True)
-	)
-	booking = {"reference_type": "Credit Transfer", "reference_name": reference_name}
+	gst = frappe.utils.flt(advance_gst_balance(team, currency) * amount / available, 2)
 	_post_entry(
-		from_team,
+		team,
 		"Debit",
 		amount,
 		currency,
-		balances[from_team],
-		**booking,
-		note=f"Credit transfer to {names[to_team]}",
+		balance,
+		reference_type="Credit Transfer",
+		reference_name=reference_name,
+		note=f"Credit transfer {reference_name}",
 		extra={"tax_amount": gst},
 	)
+
+
+def settle_transfer(team: str, amount, currency: str, reference_name: str) -> None:
+	"""Book reserved credit as paid credit: to the receiving team, or back to the source."""
+	gst = frappe.db.get_value(
+		"Credit Ledger Entry",
+		{"reference_type": "Credit Transfer", "reference_name": reference_name, "entry_type": "Debit"},
+		"tax_amount",
+	)
+	_ensure_wallet(team, currency)
 	_post_entry(
-		to_team,
+		team,
 		"Credit",
-		amount,
+		frappe.utils.flt(amount, 2),
 		currency,
-		balances[to_team],
-		**booking,
-		note=f"Credit transfer from {names[from_team]}",
+		_lock_and_read_balance(team, currency),
+		reference_type="Credit Transfer",
+		reference_name=reference_name,
+		note=f"Credit transfer {reference_name}",
 		extra={"tax_amount": gst, "paid_in": 1},
 	)
 
@@ -749,6 +752,7 @@ def _ledger_query(cle):
 			cle.expires_on,
 			cle.creation,
 			cle.paid_in,
+			cle.reference_type,
 		)
 		.orderby(cle.creation)
 	)
@@ -759,7 +763,7 @@ def _replay(rows: list) -> list[dict]:
 	import datetime
 
 	lots = [row for row in rows if row.entry_type == "Credit"]
-	unspent = sum(frappe.utils.flt(row.amount) for row in rows if row.entry_type == "Debit")
+	debits = [row for row in rows if row.entry_type == "Debit"]
 	lots.sort(
 		key=lambda lot: (
 			frappe.utils.getdate(lot.expires_on) if lot.expires_on else datetime.date.max,
@@ -767,10 +771,23 @@ def _replay(rows: list) -> list[dict]:
 		)
 	)
 	for lot in lots:
-		spent = min(frappe.utils.flt(lot.amount), unspent)
-		unspent -= spent
-		lot.remaining = frappe.utils.flt(lot.amount) - spent
+		lot.remaining = frappe.utils.flt(lot.amount)
+	# A transfer moves paid credit only, so it never draws a promotional lot.
+	transferred = sum(
+		frappe.utils.flt(row.amount) for row in debits if row.reference_type == "Credit Transfer"
+	)
+	_draw([lot for lot in lots if lot.paid_in], transferred)
+	_draw(
+		lots, sum(frappe.utils.flt(row.amount) for row in debits if row.reference_type != "Credit Transfer")
+	)
 	return lots
+
+
+def _draw(lots: list, unspent: float) -> None:
+	for lot in lots:
+		spent = min(lot.remaining, unspent)
+		unspent -= spent
+		lot.remaining -= spent
 
 
 def expiring_credits(team: str, currency: str | None = None, on_date=None) -> list[dict]:

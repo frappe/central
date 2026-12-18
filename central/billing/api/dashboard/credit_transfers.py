@@ -9,7 +9,11 @@ from frappe.rate_limiter import rate_limit
 from central.billing import authz
 from central.billing.api.dashboard._shared import _resolve_team
 from central.billing.catalog.entitlements import team_currency
-from central.billing.doctype.credit_transfer.credit_transfer import APPROVAL_LIMITS, OBJECTION_HOURS
+from central.billing.doctype.credit_transfer.credit_transfer import (
+	APPROVAL_LIMITS,
+	OBJECTION_HOURS,
+	refuse_receiving_team,
+)
 from central.billing.revenue import credits
 
 FIELDS = (
@@ -21,7 +25,6 @@ FIELDS = (
 	"status",
 	"reason",
 	"objection",
-	"error",
 	"creation",
 )
 
@@ -37,17 +40,19 @@ def list_credit_transfers(team: str | None = None) -> dict:
 		order_by="creation desc",
 		limit=50,
 	)
-	names = {row.team for row in transfers} | {row.to_team for row in transfers}
+	# Name only the sending team: the sender picked the receiver by ID and must not learn its name.
 	titles = dict(
 		frappe.get_all(
-			"Team", filters={"name": ["in", list(names)]}, fields=["name", "team_name"], as_list=True
+			"Team",
+			filters={"name": ["in", list({row.team for row in transfers})]},
+			fields=["name", "team_name"],
+			as_list=True,
 		)
 	)
 	for row in transfers:
 		row["is_outgoing"] = row.team == team
 		row["objection_deadline"] = frappe.utils.add_to_date(row.creation, hours=OBJECTION_HOURS)
 		row["team_title"] = titles.get(row.team)
-		row["to_team_title"] = titles.get(row.to_team)
 	currency = team_currency(team)
 	return {
 		"transfers": transfers,
@@ -65,7 +70,7 @@ def request_credit_transfer(team: str, to_team: str, amount: float, reason: str)
 	if not (reason or "").strip():
 		frappe.throw(_("Enter a reason for the transfer."))
 	if not frappe.db.exists("Team", to_team):
-		frappe.throw(_("No team has the ID {0}.").format(to_team), frappe.DoesNotExistError)
+		refuse_receiving_team(to_team)
 	transfer = frappe.get_doc(
 		{
 			"doctype": "Credit Transfer",
