@@ -6,7 +6,12 @@ from unittest.mock import patch
 import frappe
 
 from central.billing import settings
-from central.billing.doctype.billing_run_team.billing_run_team import NOTHING_TO_BILL
+from central.billing.doctype.billing_run_team.billing_run_team import (
+	BELOW_MINIMUM,
+	FAILED,
+	NOTHING_TO_BILL,
+	record_outcome,
+)
 from central.billing.platform.invariants import check_no_day_billed_twice
 from central.billing.revenue import credits, invoicing
 from central.billing.revenue.invoicing import generate
@@ -99,6 +104,22 @@ class TestPartialPeriod(BillingTestBase):
 			frappe.db.get_value("Billing Run Team", {"team": TEAM, "period_end": "2026-06-30"}, "outcome"),
 			NOTHING_TO_BILL,
 		)
+
+	def test_a_cut_cancelled_after_the_month_run_keeps_its_days_unless_the_run_failed(self):
+		# A run that skipped the month below the minimum drafted it. A failed run drafts it again.
+		for outcome, expected in ((BELOW_MINIMUM, (1, "2026-06-17")), (FAILED, (0, "2026-06-01"))):
+			with self.subTest(outcome=outcome):
+				frappe.db.savepoint("cut_after_run")
+				cut = invoicing.generate_team_invoice(
+					TEAM, "2026-06-01", "2026-06-16", issue_below_minimum=True
+				)
+				record_outcome(TEAM, "2026-06-30", outcome)
+				invoicing.cancel_invoice(cut, reason="test")
+				forgiven = frappe.db.get_value("Invoice", cut, "days_forgiven")
+				start = generate.first_unbilled_day(TEAM, "2026-06-01", "2026-06-30")
+				frappe.db.rollback(save_point="cut_after_run")
+
+				self.assertEqual((forgiven, str(start)), expected)
 
 	def test_a_cut_cancelled_before_a_forgiven_later_cut_keeps_its_days(self):
 		first = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-10", issue_below_minimum=True)
