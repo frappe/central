@@ -731,6 +731,41 @@ export interface TaxSummary {
 	is_working_paper: boolean
 }
 
+/** list_credit_transfers row: paid credit moving between two teams. */
+export interface CreditTransferRow {
+	name: string
+	team: string
+	to_team: string
+	team_title: string | null
+	to_team_title: string | null
+	/** True when the current team sends the credit. */
+	is_outgoing: boolean
+	amount: number
+	currency: Currency
+	status:
+		| 'Pending'
+		| 'On Hold'
+		| 'Awaiting Approval'
+		| 'Completed'
+		| 'Rejected'
+		| 'Failed'
+	reason: string
+	/** Either team can object until this time. */
+	objection_deadline: string
+	objection: string | null
+	error: string | null
+	creation: string
+}
+
+/** list_credit_transfers: the team's transfers and the paid credit it can still send. */
+export interface CreditTransfers {
+	transfers: CreditTransferRow[]
+	transferable: number
+	currency: Currency
+	/** Transfers of this amount or more wait for approval from support. */
+	approval_limit: number
+}
+
 export interface RefundRow {
 	name: string
 	invoice: string | null
