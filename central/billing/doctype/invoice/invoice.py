@@ -93,16 +93,21 @@ class Invoice(Document):
 	def before_insert(self):
 		self.refuse_overlapping_period()
 
+	def is_cut_before_month_end(self) -> bool:
+		"""Whether the invoice ends before the last day of its month, so a later invoice bills the rest of the month."""
+		end = frappe.utils.getdate(self.period_end)
+		return end < frappe.utils.get_last_day(end)
+
 	def is_cut_in_open_month(self) -> bool:
 		"""Whether a later invoice can still bill the days of this invoice once it is cancelled.
 
 		1. The invoice ends before the last day of its month.
 		2. No live invoice of the team bills a later day of that month.
 		3. The monthly run has not drafted that month, or it failed and drafts it again."""
+		if not self.is_cut_before_month_end():
+			return False
 		end = frappe.utils.getdate(self.period_end)
 		month_end = frappe.utils.get_last_day(end)
-		if end == month_end:
-			return False
 		later = {
 			"team": self.team,
 			"status": ["!=", CANCELLED],

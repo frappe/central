@@ -489,12 +489,10 @@ def give_back_wallet(doc) -> None:
 
 
 def reissue_invoice(invoice: str, reason: str | None = None) -> str | None:
-	"""Cancel an invoice and regenerate it from current data for the same period.
+	"""Cancel an invoice and give its usage back, so a new invoice bills the same period again from current data.
 
-	The cancelled invoice is excluded from the idempotency check, so a new
-	invoice is produced. Returns the new invoice name (or None if nothing to bill).
-	"""
+	The cancelled invoice is excluded from the idempotency check. A cut is never skipped as below the minimum,
+	so neither is its reissue. Returns the new invoice name, or None when there is nothing to bill."""
 	doc = frappe.get_doc("Invoice", invoice)
-	# A reissue bills the same period again, so every invoice gives its usage back.
 	cancel_invoice(invoice, reason=reason, release_usage=True)
-	return generate_team_invoice(doc.team, doc.period_start, doc.period_end)
+	return generate_team_invoice(doc.team, doc.period_start, doc.period_end, doc.is_cut_before_month_end())
