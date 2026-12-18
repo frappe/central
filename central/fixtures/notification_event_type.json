@@ -1025,7 +1025,7 @@
   "event_type": "credit_transfer_requested",
   "severity": "Warning",
   "in_app_title": "Credit transfer of {{ context.amount }} requested",
-  "in_app_body": "{{ context.amount }} of credit will move from {{ context.from_team }} to {{ context.to_team }}. Reason: {{ context.request_reason }}. If this is not right, object before {{ context.deadline }}."
+  "in_app_body": "{{ context.amount }} of credit will move from {{ context.from_team }} to {{ context.to_team }}. {% if context.request_reason %}Reason: {{ context.request_reason }}. {% endif %}If this is not right, object before {{ context.deadline }}."
  },
  {
   "action_label": "View billing",

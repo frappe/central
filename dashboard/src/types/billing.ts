@@ -737,23 +737,15 @@ export interface CreditTransferRow {
 	team: string
 	to_team: string
 	team_title: string | null
-	to_team_title: string | null
 	/** True when the current team sends the credit. */
 	is_outgoing: boolean
 	amount: number
 	currency: Currency
-	status:
-		| 'Pending'
-		| 'On Hold'
-		| 'Awaiting Approval'
-		| 'Completed'
-		| 'Rejected'
-		| 'Failed'
+	status: 'Pending' | 'On Hold' | 'Awaiting Approval' | 'Completed' | 'Rejected'
 	reason: string
 	/** Either team can object until this time. */
 	objection_deadline: string
 	objection: string | null
-	error: string | null
 	creation: string
 }
 
