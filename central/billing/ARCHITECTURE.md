@@ -829,10 +829,11 @@ Usage months (ADR 0028, #207): every writer stores a line in the day slot of its
   → an invoice cut before the month ends bills the open days up to its last day on the rated row
     (from_day 1). The days after it are rated on a row of their own, with from_day the first day
     no invoice of the team bills (a cancelled one counts while it keeps its usage) and no day
-    values; a reading of a cut day that lands later goes on it too. A monthly allowance is used in order: a part gets what the other billed parts
-    of the month left (quantity − billed_quantity), so the parts together never get more than the
-    month's allowance. The first part rated keeps the plan's allowance as month_allowance, and a
-    later part and a reissue use that value, so a later plan change does not change the month.
+    values; a reading of a cut day that lands later goes on it too. A monthly allowance is used
+    in order: a part gets what the other billed parts of the month left (quantity −
+    billed_quantity), so the parts together never get more than the month's allowance. The first
+    part rated keeps the plan's allowance as month_allowance, and a later part and a reissue use
+    that value, so a later plan change does not change the month.
     A daily bundle counts on each part's own days. The recount deletes an unbilled later part
     that a cancel or reissue of the cut leaves behind
   → Central's own reads and estimates keep their lines as a Usage Report of their own; each line
