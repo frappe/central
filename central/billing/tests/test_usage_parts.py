@@ -282,7 +282,7 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		self.assertEqual(self.billed_days(month_end), list(range(16, 31)))
 		self.assertEqual([part.invoice for part in self.later_parts()], [month_end])
 
-	def test_the_patch_marks_a_cancelled_invoice_whose_usage_stays_billed(self):
+	def test_patch_marks_a_cancelled_invoice_whose_usage_stays_billed_unless_a_live_invoice_bills_it(self):
 		self.read_days(1, 15)
 		self.storage_amounts(CUT)
 		released = self.invoices()[0]
