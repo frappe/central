@@ -80,6 +80,14 @@ class TestPartialPeriod(BillingTestBase):
 			)
 		)
 
+	def test_a_reissued_cut_is_issued_below_the_minimum(self):
+		cut = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16", issue_below_minimum=True)
+
+		with patch.object(settings, "minimum_invoice_amount", return_value=10_000):
+			reissued = invoicing.reissue_invoice(cut, reason="wrong address")
+
+		self.assertIsNotNone(reissued)
+
 	def test_an_invoice_sharing_days_with_a_live_one_is_refused_and_audited(self):
 		invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16")
 		with self.assertRaises(frappe.ValidationError):
