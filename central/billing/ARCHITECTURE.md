@@ -189,9 +189,9 @@ both a real Invoice and a live forecast/cycle-tray read). An untagged resource, 
 tagged into a disabled Project, simply carries no project on its lines — it still bills
 normally, just without a label. `Invoice.period_key` is plain
 `team|period_start|period_end` (ADR 0018, invariant I6). `Invoice.before_insert` also
-refuses an invoice that shares a day with a live invoice of the team, under a lock on the
-Team row, so a team is billed for a day at most once; Projects add no dimension to that
-grain.
+refuses an invoice that shares a day with a live invoice of the team, or with a cancelled
+one marked Days Forgiven, under a lock on the Team row, so a team is billed for a day at most
+once and a forgiven day is not billed again; Projects add no dimension to that grain.
 
 **Spending limit.** A Project optionally carries `spending_limit` — a cap on its
 **committed monthly run-rate** (the summed `locked_rate` of every subscription tagged
@@ -576,7 +576,9 @@ flowchart TD
   → generate_draft_invoices (pages teams)
   → draft_team_invoice (one team = one transaction = one commit)
     → generate_team_invoice (per team, aggregates every cluster it runs in)
-      → first_unbilled_day (the period starts on the day after the team's last live invoice in it)
+      → first_unbilled_day (the period starts on the day after the last day in it that a live
+        invoice of the team, or a cancelled one marked Days Forgiven, covers; when a forgiven
+        invoice covers every day of the period, the outcome is Nothing to Bill and no invoice is made)
       → reconcile_subscription (correct drift if stale)
       → lines.team_line_items  (day-weighted, from Subscription Change rate-snapshot segments;
         a day is 1 ÷ days in the calendar month of the monthly rate, and a period lies inside one month)
@@ -588,19 +590,22 @@ flowchart TD
       → usage_recount.recount_team (first writes the day slots of the team's Usage Segments for the
         month and the month before, then usage months from the unbilled day slots up to period_end;
         a month closes when the team's invoices bill every day of it, or when its month-end run
-        has any outcome but Failed; a live invoice counts, and so does a cancelled one whose usage
-        was not given back; then its late days go on the next month)
+        has any outcome but Failed; a live invoice counts, and so does a cancelled one marked
+        Days Forgiven; then its late days go on the next month)
       → + metering.metered_line_items   (max(0, qty−allowance) × rate; a rated Usage Month part
         bills on the invoice whose period holds its first day, and a Usage Rollup, a reported
         total with no days, on the invoice whose period holds its period end)
       → usage_recount.stamp_invoice marks exactly the month rows and day slots it counted;
-        lifecycle.reissue_invoice releases them, so the replacement bills them again;
-        lifecycle.cancel_invoice and payments.corrections.cancel_and_refund release them only for
+        a cancel marks the invoice Days Forgiven (Invoice.days_forgiven) unless it gives its days
+        back (usage_recount.release_invoice releases the rows and slots and clears the mark);
+        lifecycle.reissue_invoice always gives them back, so the replacement bills them again;
+        lifecycle.cancel_invoice and payments.corrections.cancel_and_refund give them back only for
         a cut whose month is still open (Invoice.is_cut_in_open_month: it ends before the last day
-        of its month, no live invoice of the team bills a later day of that month, and the month's
-        run has no outcome but Failed), so the month-end invoice bills those days again, usage and
-        plan price; any other cancel, and a refund for a lost dispute, keeps them billed, because
-        nothing bills those days again
+        of its month, no live or forgiven invoice of the team covers a later day of that month, and
+        the month's run has no outcome but Failed), so the month-end invoice bills those days again,
+        usage and plan price; any other cancel, and a refund for a lost dispute, keeps them forgiven;
+        first_unbilled_day, the cut check, the overlap guard and the usage recount all read the
+        mark, so no later invoice bills a forgiven day, neither its plan price nor its usage
       → _rate → _tag_projects stamps each line's Project (if its resource is tagged
         into one that's enabled, §2.1), then + commitments discount, + tax.resolve_tax
         (GST additive / SEZ zero / TDS withhold)
@@ -636,7 +641,7 @@ No rail debits before the payment date (`collection.collect_invoice`). A rail th
 
 The customer changes the payment day at most twice in a billing cycle (`BillingProfile.change_payment_day`). The change applies to the next invoice. An open invoice keeps its date.
 
-**Cut Invoice Now (operator).** The Team form shows **Cut Invoice Now** to a System Manager (`revenue/invoicing/cut.py`, `api/admin/corrections.cut_invoice`). Use it when a customer must get an invoice before the month ends, for example before an address change or an account closing. The operator gives a reason. The cut bills the team from the first day of the month that no live invoice bills up to the end of today, with the same lines, usage parts and tax as the month-end invoice. An invoice that already bills today refuses the cut. A cut with nothing to bill makes no invoice. A cut is never skipped as below the minimum invoice amount. The cut opens the invoice at once (`open_and_collect` with `payment_date` set to today): wallet credits apply first, then the saved payment method is charged today, not on the team's payment day. A rail that owes a pre-debit notice still waits 24 hours after the notice. A team with no saved method goes to dunning, and a team with missing billing details keeps the invoice held, as for the monthly run. A failure shows to the operator and is not recorded as Failed, so the hourly retry does not repeat the cut. The accounting sync follows the team's sync mode, as for any invoice. The month-end invoice starts on the day after the cut. A month can have more than one cut, and a cut on the last day of the month is the month-end invoice. Each cut writes a Billing Event "Invoice Cut" with the reason, and a comment on the invoice.
+**Cut Invoice Now (operator).** The Team form shows **Cut Invoice Now** to a System Manager (`revenue/invoicing/cut.py`, `api/admin/corrections.cut_invoice`). Use it when a customer must get an invoice before the month ends, for example before an address change or an account closing. The operator gives a reason. The cut bills the team from the first day of the month that no invoice of the team bills or forgives up to the end of today, with the same lines, usage parts and tax as the month-end invoice. An invoice that already bills or forgives today refuses the cut. A cut with nothing to bill makes no invoice. A cut is never skipped as below the minimum invoice amount. The cut opens the invoice at once (`open_and_collect` with `payment_date` set to today): wallet credits apply first, then the saved payment method is charged today, not on the team's payment day. A rail that owes a pre-debit notice still waits 24 hours after the notice. A team with no saved method goes to dunning, and a team with missing billing details keeps the invoice held, as for the monthly run. A failure shows to the operator and is not recorded as Failed, so the hourly retry does not repeat the cut. The accounting sync follows the team's sync mode, as for any invoice. The month-end invoice starts on the day after the cut. A month can have more than one cut, and a cut on the last day of the month is the month-end invoice. Each cut writes a Billing Event "Invoice Cut" with the reason, and a comment on the invoice. A cancel of a cut, with or without a refund, gives its days back, plan price and usage, only while its month is open: no live or forgiven invoice of the team covers a later day of the month, and the month's run has no outcome but Failed. Then the month-end invoice bills those days again. Any other cancel, and a refund for a lost dispute, marks the invoice Days Forgiven (`Invoice.days_forgiven`), and no later invoice bills those days again, neither the plan price nor the usage. The month-end draft (`generate.first_unbilled_day`), the cut check, the overlap guard (`Invoice.refuse_overlapping_period`) and the usage recount (`usage_recount._billing_periods`) all read this mark. When a forgiven invoice covers every day of a month, for example a cancelled cut of the last day, the run records Nothing to Bill. A reissue always gives the days back.
 
 **Payment emails.** `payments.payment_notices` sends these events through `platform.notifications.notify`. Each is a Billing event for members with `billing:view`, in-app and by email.
 
@@ -832,7 +837,7 @@ Usage months (ADR 0028, #207): every writer stores a line in the day slot of its
     Rollup rows; stamp_invoice stamps the rated row and each counted slot
   → an invoice cut before the month ends bills the open days up to its last day on the rated row
     (from_day 1). The days after it are rated on a row of their own, with from_day the first day
-    no invoice of the team bills (a cancelled one counts while it keeps its usage) and no day
+    no invoice of the team bills or forgives (a cancelled one marked Days Forgiven) and no day
     values; a reading of a cut day that lands later goes on it too. A monthly allowance is used
     in order: a part gets what the other billed parts of the month left (quantity −
     billed_quantity), each time it is rated, so the parts together never get more than the
