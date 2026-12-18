@@ -182,3 +182,5 @@ central.patches.v0_0.hash_team_invitation_tokens
 central.patches.v0_0.fill_payment_method_pending_reason
 # A month billed in parts keeps its monthly allowance, so a later part and a reissue use the allowance of that month.
 central.patches.v0_0.keep_usage_month_allowance
+# A cancelled invoice whose usage stays billed is marked Days Forgiven, so no later invoice bills its days again, plan price included.
+central.patches.v0_0.mark_forgiven_invoice_days

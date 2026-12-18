@@ -7,11 +7,10 @@ from dataclasses import dataclass, field
 
 import frappe
 from frappe.query_builder import Case
-from pypika.terms import ExistsCriterion
 
 from central.billing.doctype.billing_profile.billing_profile import get_team_currency
 from central.billing.doctype.billing_run_team.billing_run_team import FAILED
-from central.billing.doctype.invoice.invoice import CANCELLED
+from central.billing.doctype.invoice.invoice import bills_or_forgives_days
 from central.billing.platform.jobs import each_isolated
 from central.billing.revenue import usage_corrections, usage_fold, usage_month, usage_segments
 from central.billing.revenue.exchange_rates import fix_month_rate
@@ -120,7 +119,8 @@ def stamp_invoice(counted: Counted, invoice: str, team: str) -> None:
 
 
 def release_invoice(invoice: str) -> None:
-	"""Unmark what a cancelled invoice billed, so the invoice that replaces it bills it again."""
+	"""Give back the days of a cancelled invoice, so a later invoice bills them again, plan price and usage."""
+	frappe.db.set_value("Invoice", invoice, "days_forgiven", 0, update_modified=False)
 	table = frappe.qb.DocType(DOCTYPE)
 	(
 		frappe.qb.update(table)
@@ -333,7 +333,7 @@ def _first_open_day(meter, month: datetime.date) -> int | None:
 
 
 def _closed_months(meter, keep_open: datetime.date | None) -> set[datetime.date]:
-	"""Months whose every day an invoice of the team bills, and months whose last day the team's draft has run for."""
+	"""Months whose every day an invoice of the team bills or forgives, and months whose last day the team's draft has run for."""
 	# Any outcome but a failure closes the month, so a day that lands after it goes on the next one.
 	# An invoice cut before the month ends leaves it open. The month a draft bills stays open.
 	drafted = frappe.get_all(
@@ -348,18 +348,15 @@ def _closed_months(meter, keep_open: datetime.date | None) -> set[datetime.date]
 
 
 def _billing_periods(team: str, month: datetime.date | None = None, lock: bool = False) -> list[tuple]:
-	"""The periods of the team's invoices that bill usage, only those that bill days of `month` when it is given.
+	"""The periods of the team's invoices whose days no later invoice bills, only those with days of `month` when it is given.
 
-	1. An invoice that is not cancelled bills its days.
-	2. A cancelled invoice bills them while a month row still names it: a refund, and a cancel of an
-	   invoice that is not cut before its month ends, keep its usage billed."""
+	1. A live invoice bills its days.
+	2. A cancelled invoice marked Days Forgiven forgives them. A cancel that gives the days back clears the mark."""
 	invoice = frappe.qb.DocType("Invoice")
-	usage = frappe.qb.DocType(DOCTYPE)
-	kept = frappe.qb.from_(usage).select(usage.name).where(usage.invoice == invoice.name)
 	query = (
 		frappe.qb.from_(invoice)
 		.select(invoice.period_start, invoice.period_end)
-		.where((invoice.team == team) & ((invoice.status != CANCELLED) | ExistsCriterion(kept)))
+		.where((invoice.team == team) & bills_or_forgives_days(invoice))
 	)
 	if month:
 		query = query.where((invoice.period_start <= _month_end(month)) & (invoice.period_end >= month))
