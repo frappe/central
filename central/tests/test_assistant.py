@@ -231,6 +231,11 @@ class TestAssistant(IntegrationTestCase):
 			for agent in [*investigator_agents(), *agents.get_agents()]:
 				agent.sync()
 		access.setup_customer_access()
+		compass = frappe.db.get_value(
+			"Flow Agent", CONSOLE_AGENT, ["max_iterations", "instructions"], as_dict=True
+		)
+		self.assertEqual(compass.max_iterations, agents.MAX_ITERATIONS)
+		self.assertIn(agents.OUT_OF_SCOPE_REPLY, compass.instructions)
 
 		frappe.set_user(self.viewer)
 		self.assertTrue(frappe.has_permission("Flow Session", "create"))
