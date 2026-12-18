@@ -165,6 +165,7 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		# July bills only its own 31 days of 60 GB over the bundle, not the forgiven days of June.
 		self.assertEqual(self.storage_amounts(JULY), {SERVER: SERVER_MONTH})
 		self.assertEqual(self.billed_days(month_end), list(range(16, 31)))
+		self.assertEqual([part.invoice for part in self.later_parts()], [month_end])
 
 	def assert_each_day_billed_once(self, cut_invoice: str) -> None:
 		cut, month_end = self.invoices()
