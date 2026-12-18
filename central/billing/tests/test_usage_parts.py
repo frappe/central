@@ -87,6 +87,17 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		# The two parts of the team bucket together use the monthly allowance of 20 GB once.
 		self.assertLessEqual(sum(part[2] for part in self.rated_parts(self.team_subject)), 20)
 
+	def test_a_draft_that_ends_on_a_day_a_cut_billed_counts_no_part(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+
+		counted = usage_recount.recount_month(
+			self.subscription, "Storage", "2026-06-01", drafting=True, through="2026-06-10"
+		)
+
+		self.assertIsNone(counted)
+		self.assertFalse(self.later_parts())
+
 	def test_a_plan_change_after_the_cut_keeps_the_allowance_of_the_month(self):
 		self.read_days(1, 15)
 		self.storage_amounts(CUT)

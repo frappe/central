@@ -153,15 +153,23 @@ def recount_month(
 	for _ in range(MONTHS_AHEAD):
 		from_day = None if month in closed else _first_open_day(meter, month)
 		if from_day:
-			last = (
-				frappe.utils.getdate(through) if through and month_of(through) == month else _month_end(month)
-			)
+			last = _last_counted_day(month, through)
+			if from_day > last.day:
+				# Invoices bill every day up to `through`, so the draft has no part of the month to count.
+				return None
 			part = Part(month, from_day, last)
 			return _write_month(meter, part, closed, final=month == drafted)
 		closed.add(month)
 		month = _next_month(month)
 	frappe.logger("billing").warning(f"Usage of {subscription} has no open month before {month}")
 	return None
+
+
+def _last_counted_day(month: datetime.date, through) -> datetime.date:
+	"""The last day of the month a recount counts: `through` when it falls in the month, else the month's end."""
+	if through and month_of(through) == month:
+		return frappe.utils.getdate(through)
+	return _month_end(month)
 
 
 def _recount_encoded(encoded: str) -> MonthCount | None:
