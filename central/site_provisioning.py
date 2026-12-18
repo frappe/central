@@ -112,6 +112,8 @@ def subdomain_availability(subdomain: str) -> dict:
 
 	if not DNS_LABEL.fullmatch(subdomain):
 		reason = _("Use lowercase letters, numbers and hyphens, starting and ending with one.")
+	elif not any(character.isalpha() for character in subdomain):
+		reason = _("Include at least one letter.")
 	elif any(
 		BlockedDomain.is_blocked(f"{subdomain}.{frappe.get_cached_value('Region', region, 'proxy_domain')}")
 		for region in trial_regions()
