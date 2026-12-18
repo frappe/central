@@ -756,7 +756,7 @@ Billing stops and starts a server as the system (`resource_actions.submit_billin
 ### E. Metering
 ```
 platform.sync.record_meter_rollups  (Central writes the runtime it bills)
-  → revenue.metering.ingest_rollup → Usage Rollup
+  → revenue.metering.ingest_rollup → Usage Rollup; a total with no period start and end is refused
   → metering.metered_line_items at invoice time → line items
 
 Usage months (ADR 0028, #207): every writer stores a line in the day slot of its Usage Month

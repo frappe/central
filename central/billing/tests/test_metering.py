@@ -88,6 +88,12 @@ class TestIngestRollup(MeteringTestBase):
 		self.assertEqual(frappe.db.count("Usage Rollup", {"resource_id": RESOURCE}), 1)
 		self.assertEqual(frappe.db.get_value("Usage Rollup", {"resource_id": RESOURCE}, "quantity"), 220)
 
+	def test_a_total_with_no_period_is_refused(self):
+		undated = {**meter("a", 150), "period_start": None, "period_end": None}
+		with self.assertRaises(frappe.ValidationError):
+			receive_meter_rollups([undated])
+		self.assertEqual(frappe.db.count("Usage Rollup", {"resource_id": RESOURCE}), 0)
+
 	def test_rollup_for_unprovisioned_resource_is_skipped(self):
 		# Close the resource's segment so it has no open segment to bill against.
 		for sub in frappe.get_all("Subscription", {"team": TEAM}, pluck="name"):

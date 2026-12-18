@@ -197,6 +197,7 @@ def ingest_rollup(meter: dict, refuse_lower: bool = False) -> str | None:
 	key = meter.get("idempotency_key")
 	if not key:
 		return None
+	refuse_undated(meter, key)
 
 	mode = _reporting_mode_for(meter.get("resource_type"))
 	qty = frappe.utils.flt(meter.get("quantity"))
@@ -256,6 +257,12 @@ def ingest_rollup(meter: dict, refuse_lower: bool = False) -> str | None:
 		f"Usage rollup {key} could not be applied after {_INGEST_RACE_RETRIES} attempts"
 	)
 	return None
+
+
+def refuse_undated(meter: dict, key: str) -> None:
+	"""Refuse a total with no period: it has no invoice to bill it once on."""
+	if not (meter.get("period_start") and meter.get("period_end")):
+		frappe.throw(_("Usage total {0} has no period start and end.").format(key), frappe.ValidationError)
 
 
 # A first-insert race resolves in one retry; a couple more absorb a winner that rolls
@@ -328,7 +335,7 @@ def _metered_lines(
 	# Filter the period in SQL, not Python. A reported total has no days. It bills once, on the
 	# invoice whose period holds the total's period end, so an invoice cut before the month ends
 	# leaves it to the month-end invoice. The period fields are Datetimes, so the upper bound is
-	# the exclusive next-day midnight. Rows with no period_start are always included.
+	# the exclusive next-day midnight.
 	period_end_excl = frappe.utils.add_days(frappe.utils.getdate(period_end), 1)
 	rollups = (
 		frappe.qb.from_(Rollup)
@@ -351,13 +358,8 @@ def _metered_lines(
 		# A superseded row has been replaced by a corrected-terms version; billing the
 		# old one as well would double-charge the same usage.
 		.where(Rollup.superseded_by.isnull())
-		.where(
-			Rollup.period_start.isnull()
-			| (
-				(Coalesce(Rollup.period_end, Rollup.period_start) >= frappe.utils.getdate(period_start))
-				& (Coalesce(Rollup.period_end, Rollup.period_start) < period_end_excl)
-			)
-		)
+		.where(Coalesce(Rollup.period_end, Rollup.period_start) >= frappe.utils.getdate(period_start))
+		.where(Coalesce(Rollup.period_end, Rollup.period_start) < period_end_excl)
 	).run(as_dict=True)
 	# A usage month the ledger counted bills alongside the totals services report directly.
 	rollups += month_rows(team, clusters, period_start, period_end, team_level)
