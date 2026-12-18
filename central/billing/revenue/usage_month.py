@@ -146,7 +146,9 @@ def rated_part_and_used(meter, month, from_day: int) -> tuple[frappe._dict | Non
 def drop_unbilled_parts(meter, month, keep: int) -> None:
 	"""Delete the unbilled later parts of a month other than the one from day `keep`.
 
-	A part is left this way when the invoice cut before it is reissued, and must not bill its days twice."""
+	A part is left this way when the invoice cut before it is reissued, and must not bill its days twice.
+	It loses no terms: the first part, from day 1, is never deleted, and it keeps the rate and monthly allowance
+	that every part shares and that every correction updates."""
 	frappe.db.delete(
 		DOCTYPE,
 		{
