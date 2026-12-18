@@ -541,7 +541,7 @@ const revokeText = __(
 		</template>
 	</Dialog>
 
-	<Dialog v-model="createOpen" :title="__('Create API key')">
+	<Dialog v-model="createOpen" :title="__('Create API key')" size="xl">
 		<template #default>
 			<div class="space-y-4">
 				<TextInput
