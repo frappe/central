@@ -20,7 +20,7 @@ from frappe.model.document import Document
 from frappe.model.naming import make_autoname
 from pypika.terms import Criterion
 
-from central.billing.doctype.billing_run_team.billing_run_team import FAILED
+from central.billing.doctype.billing_run_team.billing_run_team import drafted_month_ends
 
 CANCELLED = "Cancelled"
 OUTSTANDING = "Outstanding"
@@ -127,8 +127,7 @@ class Invoice(Document):
 			.where(invoice.period_end <= month_end)
 			.limit(1)
 		).run()
-		drafted = {"team": self.team, "period_end": month_end, "outcome": ["!=", FAILED]}
-		return not (later or frappe.db.exists("Billing Run Team", drafted))
+		return not (later or month_end in drafted_month_ends(self.team))
 
 	def validate(self):
 		self.set_period_key()
