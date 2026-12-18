@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 
-from central.billing.revenue.usage_month_rows import set_month_allowance
+from central.billing.revenue.usage_month_rows import set_month_terms
 
 
 def apply_report(existing, mode: str, qty: float, seq: int, refuse_lower: bool) -> None:
@@ -105,14 +105,14 @@ def override_month_terms(name: str, rate=None, allowance=None, reason: str | Non
 	if rate is None and allowance is None:
 		frappe.throw(_("Nothing to correct: give a rate, an allowance, or both."), frappe.ValidationError)
 	old = frappe.db.get_value("Usage Month", name, ["locked_rate", "locked_allowance"], as_dict=True)
+	# The correction covers the whole month, so a later part or a reissue does not get the old terms,
+	# and this part gets only what the month's other billed parts left of the allowance.
+	# It locks the month's rows in name order first, as a recount does, so the two cannot deadlock.
+	left = set_month_terms(name, rate=rate, allowance=allowance)
 	updates = {}
 	if rate is not None:
 		updates["locked_rate"] = frappe.utils.flt(rate)
 	if allowance is not None:
-		# The correction covers the whole month, so a later part or a reissue does not get the old allowance,
-		# and this part gets only what the month's other billed parts left of it.
-		# It locks the month's rows in name order first, as a recount does, so the two cannot deadlock.
-		left = set_month_allowance(name, frappe.utils.flt(allowance))
 		# A recount keeps an allowance an operator set.
 		updates.update(locked_allowance=left, terms_corrected=1)
 	frappe.db.set_value("Usage Month", name, updates, update_modified=False)

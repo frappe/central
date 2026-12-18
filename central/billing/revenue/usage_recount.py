@@ -218,12 +218,9 @@ def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | No
 	currency = get_team_currency(meter.team)
 	quantity = sum(day_weight(day) for day in days)
 	bundle = _bundle(meter, days, quantity)
-	# A daily bundle counts on each part's own days. A monthly allowance is used up part by part.
-	kept, used = (None, 0) if bundle else usage_month.month_allowance_and_used(meter, month, part.from_day)
 	counted = {
 		**bundle,
-		"allowance_used": used,
-		"month_allowance": kept,
+		**_shared_terms(meter, part, bundle),
 		"resource_id": meter.subject,
 		"resource_type": meter.resource_type,
 		"team": meter.team,
@@ -253,8 +250,7 @@ def _rate(carrier, counted: dict) -> str | None:
 			"currency": terms["currency"],
 			"cluster": terms["cluster"],
 			**_first_allowance(terms, counted),
-			"locked_rate": terms["rate"],
-			"rate_date": terms.get("rate_date"),
+			**_first_rate(terms, counted),
 			"resource_id": counted["resource_id"],
 		}
 	else:
@@ -262,6 +258,25 @@ def _rate(carrier, counted: dict) -> str | None:
 	updates.update(quantity=counted["quantity"], counted_at=now)
 	frappe.db.set_value(DOCTYPE, carrier.name, updates, update_modified=False)
 	return carrier.name
+
+
+def _shared_terms(meter, part: Part, bundle: dict) -> dict:
+	"""What a part takes from a part of its month rated before it: the rate, and what is left of the monthly allowance.
+
+	A daily bundle counts on each part's own days, so it takes only the rate."""
+	rated, used = usage_month.rated_part_and_used(meter, part.month, part.from_day)
+	shared = {"rated_part": rated, "month_allowance": None, "allowance_used": 0}
+	if rated and not bundle:
+		shared.update(month_allowance=rated.month_allowance, allowance_used=used)
+	return shared
+
+
+def _first_rate(terms: dict, counted: dict) -> dict:
+	"""The rate a part is first rated at: the rate of a part of its month rated before it, so a month bills at one rate."""
+	rated = counted["rated_part"]
+	if rated:
+		return {"locked_rate": rated.locked_rate, "rate_date": rated.rate_date}
+	return {"locked_rate": terms["rate"], "rate_date": terms.get("rate_date")}
 
 
 def _first_allowance(terms: dict, counted: dict) -> dict:

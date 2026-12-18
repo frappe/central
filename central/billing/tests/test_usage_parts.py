@@ -127,6 +127,28 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		# The month-end part gets none of the plan's 20 GB, because the operator set the month to 0 GB.
 		self.assertEqual(self.rated_parts(self.team_subject), [(1, 15.0, 0.0), (16, 15.0, 0.0)])
 
+	def test_a_rate_correction_covers_every_part_and_outlives_a_reissued_cut(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+		self.read_days(16, 30)
+		# The hourly recount rates the later part, and the operator corrects its rate.
+		usage_recount.recount_month(self.subscription, "Storage", "2026-06-01")
+		correct_terms(self.later_parts(invoice=["is", "not set"])[0].name, rate=5, reason="test")
+
+		reissue_invoice(self.invoices()[0], reason="test")
+		self.storage_amounts(MONTH_END)
+
+		# Each part bills 60 GB over the bundle for 15 of 30 days at the corrected 5 a GB-month.
+		amounts = [
+			frappe.db.get_value(
+				"Invoice Line Item",
+				{"parent": invoice, "subscription_resource": SERVER, "resource_type": "Storage"},
+				"amount",
+			)
+			for invoice in self.invoices()
+		]
+		self.assertEqual(amounts, [150.0, 150.0])
+
 	def test_a_folded_straggler_rollup_keeps_an_allowance_the_operator_corrected(self):
 		self.read_days(1, 15)
 		usage_recount.recount_month(self.team_bucket.subscription, "Storage", "2026-06-01")
