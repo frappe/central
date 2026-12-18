@@ -137,11 +137,17 @@ async function checkTrial() {
 
 async function loadDomain() {
 	try {
-		const result = await getFrappe<{ domain: string }>(
-			methodUrl(API.siteDomain),
-			{ team: team.value || undefined, product: productKey.value || undefined },
-		)
+		const result = await getFrappe<{
+			domain: string
+			suggested_subdomain: string | null
+		}>(methodUrl(API.siteDomain), {
+			team: team.value || undefined,
+			product: productKey.value || undefined,
+		})
 		domain.value = result.domain
+		// A name the person already typed is theirs to keep.
+		if (!subdomain.value && result.suggested_subdomain)
+			subdomain.value = result.suggested_subdomain
 	} catch {
 		// Non-fatal: the suffix is cosmetic, and creating the site reports the same refusal.
 	}
