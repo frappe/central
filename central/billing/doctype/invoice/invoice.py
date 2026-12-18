@@ -91,6 +91,11 @@ class Invoice(Document):
 	def before_insert(self):
 		self.refuse_overlapping_period()
 
+	def is_cut_before_month_end(self) -> bool:
+		"""Whether the invoice ends before the last day of its month, so a later invoice bills the rest of the month."""
+		end = frappe.utils.getdate(self.period_end)
+		return end < frappe.utils.get_last_day(end)
+
 	def validate(self):
 		self.set_period_key()
 

@@ -594,8 +594,11 @@ flowchart TD
         bills on the invoice whose period holds its first day, and a Usage Rollup, a reported
         total with no days, on the invoice whose period holds its period end)
       → usage_recount.stamp_invoice marks exactly the month rows and day slots it counted;
-        lifecycle.cancel_invoice (also through reissue_invoice) releases them, so the next invoice
-        of the period bills them again; payments.corrections.cancel_and_refund keeps them billed
+        lifecycle.reissue_invoice releases them, so the replacement bills them again;
+        lifecycle.cancel_invoice releases them only for a cut invoice (its period ends before the
+        last day of its month, Invoice.is_cut_before_month_end), so the month-end invoice bills
+        them; a cancel of a whole-month or month-end invoice keeps them billed, because nothing
+        bills its closed month again; payments.corrections.cancel_and_refund keeps them billed
       → _rate → _tag_projects stamps each line's Project (if its resource is tagged
         into one that's enabled, §2.1), then + commitments discount, + tax.resolve_tax
         (GST additive / SEZ zero / TDS withhold)
@@ -789,7 +792,7 @@ Usage months (ADR 0028, #207): every writer stores a line in the day slot of its
   → a delta of 0 at the field's precision (a value, higher or lower, that stays inside the
     bundle or allowance) goes No Charge, with a comment on the Usage Month (only a reissue reopens it):
     no line, no M4 row
-  → a reissue (lifecycle.reissue_invoice → cancel_invoice → usage_recount.release_invoice →
+  → a reissue (lifecycle.reissue_invoice → usage_recount.release_invoice →
     usage_corrections.release) gives back each correction Billed on the cancelled invoice, by
     what later values of the same day did: none settled, it goes back Open and the replacement
     bills it again; only Credit Due, No Charge or Open later ones, they were rated against the
