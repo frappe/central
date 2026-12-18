@@ -3,6 +3,7 @@ import { Button, Dialog, TabButtons } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import CodeBlock from '@/components/common/CodeBlock.vue'
 import CopyableValue from '@/components/common/CopyableValue.vue'
+import SettingsSection from '@/components/common/SettingsSection.vue'
 import { __ } from '@/lib/translate'
 
 interface Props {
@@ -18,8 +19,17 @@ const setups = [
 	{ label: __('nginx'), value: 'nginx' },
 	{ label: __('Caddy'), value: 'caddy' },
 	{ label: __('Traefik'), value: 'traefik' },
-	{ label: __('Agent prompt'), value: 'agent' },
+	{ label: __('AI agent'), value: 'agent' },
 ]
+// How a request reaches the app. `via` is how it gets to this stop.
+const route = [
+	{ stop: __('Frappe Cloud proxy'), via: 'HTTPS' },
+	{ stop: __('Web server'), via: 'HTTP :80' },
+	{ stop: __('Your app'), via: ':3000' },
+]
+const codeClass = 'rounded-4 bg-surface-gray-2 px-1 font-mono text-ink-gray-9'
+const stopClass =
+	'rounded-5 border border-outline-gray-2 bg-surface-white px-1.5 py-0.5'
 
 // The proxy ends TLS and connects from the Frappe Cloud network (fdaa::/16) to the
 // private IPv6 address. Each example listens on IPv6 port 80, gets no certificate, and
@@ -32,7 +42,7 @@ const examples = computed<Record<Setup, string>>(() => ({
 		'    listen [::]:80 default_server;',
 		`    server_name ${props.domain};`,
 		'    location / {',
-		'        proxy_pass http://127.0.0.1:3000;  # your app',
+		"        proxy_pass http://127.0.0.1:3000;  # your app's port",
 		'        proxy_set_header Host $host;',
 		'        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;',
 		'    }',
@@ -49,7 +59,7 @@ const examples = computed<Record<Setup, string>>(() => ({
 		'    }',
 		'}',
 		`http://${props.domain} {`,
-		'    reverse_proxy 127.0.0.1:3000  # your app',
+		"    reverse_proxy 127.0.0.1:3000  # your app's port",
 		'}',
 		'EOF',
 		'sudo systemctl reload caddy',
@@ -78,45 +88,66 @@ const examples = computed<Record<Setup, string>>(() => ({
 </script>
 
 <template>
-	<section class="flex items-center gap-3 py-4 first:pt-0">
-		<h2 class="w-32 shrink-0 text-base-semibold text-ink-gray-8">
-			{{ __('Public domain') }}
-		</h2>
+	<SettingsSection
+		:title="__('Public domain')"
+		:description="__('A free HTTPS address for this server.')"
+	>
+		<template #actions>
+			<div class="flex shrink-0 items-center gap-2">
+				<Button :label="__('Serve an app')" @click="isSetupOpen = true" />
+				<Button
+					variant="ghost"
+					icon="lucide-arrow-up-right"
+					:label="__('Open {0}', [domain])"
+					:tooltip="__('Shows an error until an app runs on port 80')"
+					:href="`https://${domain}`"
+				/>
+			</div>
+		</template>
 
-		<div class="min-w-0 flex-1 truncate">
-			<CopyableValue :value="domain" :label="__('Public domain')" />
-		</div>
-
-		<Button :label="__('Set up')" @click="isSetupOpen = true" />
-		<Button
-			variant="ghost"
-			icon="lucide-arrow-up-right"
-			:label="__('Open {0}', [domain])"
-			:tooltip="__('Open')"
-			:href="`https://${domain}`"
-		/>
+		<CopyableValue :value="domain" :label="__('Public domain')" />
 
 		<Dialog
 			v-model:open="isSetupOpen"
-			:title="__('Serve your app on {0}', [domain])"
+			:title="__('Serve your app on this domain')"
 			size="2xl"
 		>
 			<div class="space-y-4">
-				<p class="text-p-base text-ink-gray-7">
-					{{ __(
-							'The regional proxy serves HTTPS on this domain and sends plain HTTP to port 80 on this server over IPv6. Do not redirect to HTTPS on the server. Keep the Frappe Cloud network rule in the firewall.',
-						) }}
+				<ol
+					class="flex flex-col items-start gap-1.5 overflow-x-auto whitespace-nowrap rounded-6 sm:flex-row sm:items-center bg-surface-gray-1 p-2.5 text-p-sm text-ink-gray-8"
+					:aria-label="__('How a request reaches your app')"
+				>
+					<li :class="[stopClass, 'shrink-0']">{{ __('Visitor') }}</li>
+					<li
+						v-for="hop in route"
+						:key="hop.stop"
+						class="flex shrink-0 items-center gap-1.5"
+					>
+						<code :class="codeClass">{{ hop.via }}</code>
+						<span
+							class="lucide-arrow-right size-3.5 text-ink-gray-5"
+							aria-hidden="true"
+						/>
+						<span :class="stopClass">{{ hop.stop }}</span>
+					</li>
+				</ol>
+				<p class="text-p-sm text-ink-gray-7">
+					{{ __('Do not redirect to HTTPS on this server. The proxy already serves HTTPS, so a redirect loops.') }}
 				</p>
-				<TabButtons v-model="setup" :options="setups" />
+				<TabButtons
+					v-model="setup"
+					:options="setups"
+					:aria-label="__('Setup examples')"
+				/>
 				<CopyableValue
 					v-if="setup === 'agent'"
 					:value="examples.agent"
-					:label="__('Agent prompt')"
+					:label="__('AI agent')"
 					block
 					class="whitespace-pre-wrap text-p-sm"
 				/>
 				<CodeBlock v-else :code="examples[setup]" />
 			</div>
 		</Dialog>
-	</section>
+	</SettingsSection>
 </template>
