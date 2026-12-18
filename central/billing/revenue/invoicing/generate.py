@@ -377,14 +377,15 @@ def generate_team_invoice(team: str, period_start, period_end):
 	return the already-created invoice just like a duplicate-key race. The period starts at
 	the first day that no live invoice of the team has billed.
 	"""
-	period_start = first_unbilled_day(team, period_start, period_end)
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
+		# Each attempt reads the start again: an invoice cut while the last one waited moves it.
+		start = first_unbilled_day(team, period_start, period_end)
 		try:
-			return _generate_team_invoice(team, period_start, period_end)
+			return _generate_team_invoice(team, start, period_end)
 		except frappe.QueryDeadlockError:
 			frappe.db.rollback()
 			if attempt == _INVOICE_DEADLOCK_RETRIES - 1:
-				existing = _live_invoice(team, period_start, period_end, for_update=True)
+				existing = _live_invoice(team, start, period_end, for_update=True)
 				if existing:
 					return existing
 				raise
