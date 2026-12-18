@@ -210,11 +210,12 @@ def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | No
 	currency = get_team_currency(meter.team)
 	quantity = sum(day_weight(day) for day in days)
 	bundle = _bundle(meter, days, quantity)
+	# A daily bundle counts on each part's own days. A monthly allowance is used up part by part.
+	kept, used = (None, 0) if bundle else usage_month.month_allowance_and_used(meter, month, part.from_day)
 	counted = {
 		**bundle,
-		# A daily bundle counts on each part's own days. A monthly allowance is used up part by part.
-		"allowance_used": 0 if bundle else usage_month.allowance_used(meter, month, part.from_day),
-		"month_allowance": None if bundle else usage_month.month_allowance(meter, month),
+		"allowance_used": used,
+		"month_allowance": kept,
 		"resource_id": meter.subject,
 		"resource_type": meter.resource_type,
 		"team": meter.team,
