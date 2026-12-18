@@ -4,7 +4,7 @@
 
 import frappe
 
-from central.billing.revenue import usage_recount
+from central.billing.revenue import usage_fold, usage_recount
 from central.billing.revenue.invoicing.lifecycle import cancel_invoice, reissue_invoice
 from central.billing.revenue.rollup_updates import correct_terms
 from central.billing.tests.test_bundled_buckets import SERVER, STORAGE_PLAN, TEAM
@@ -112,6 +112,36 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 
 		# The month-end part gets none of the plan's 20 GB, because the operator set the month to 0 GB.
 		self.assertEqual(self.rated_parts(self.team_subject), [(1, 15.0, 0.0), (16, 15.0, 0.0)])
+
+	def test_a_folded_straggler_rollup_keeps_an_allowance_the_operator_corrected(self):
+		self.read_days(1, 15)
+		usage_recount.recount_month(self.team_bucket.subscription, "Storage", "2026-06-01")
+		rated = frappe.db.get_value(
+			"Usage Month", {"resource_id": self.team_subject, "counted_at": ["is", "set"]}
+		)
+		correct_terms(rated, allowance=0, reason="test")
+		carrier = frappe.db.get_value(
+			"Usage Month",
+			rated,
+			["name", "invoice", "terms_corrected", "resource_id", "cluster", "currency", "locked_rate"],
+			as_dict=True,
+		)
+		# An older worker's rollup for the month still carries the plan's 20 GB.
+		straggler = frappe._dict(
+			carrier,
+			quantity=45,
+			locked_allowance=20,
+			rate_date=None,
+			idempotency_key="straggler",
+			modified=frappe.utils.now_datetime(),
+		)
+
+		usage_fold._fold_rollup(straggler, carrier)
+
+		kept = frappe.db.get_value(
+			"Usage Month", rated, ["locked_allowance", "month_allowance"], as_dict=True
+		)
+		self.assertEqual((kept.locked_allowance, kept.month_allowance), (0, 0))
 
 	def test_a_correction_of_an_unused_cut_part_also_lowers_the_rated_later_part(self):
 		for day in range(1, 16):
