@@ -19,6 +19,7 @@ from central.billing.revenue.usage_month_rows import (
 	month_of,
 	rated_rows,
 	row_key,
+	used_by_other_parts,
 )
 from central.billing.revenue.usage_reports import ESTIMATED
 
@@ -140,12 +141,7 @@ def month_allowance_and_used(meter, month, from_day: int) -> tuple[float | None,
 	# A locking read sees a part that a draft billed after this transaction began.
 	rated = [row for row in rated_rows(meter, month) if row.counted_at]
 	kept = next((row.month_allowance for row in rated), None)
-	used = sum(
-		max(0.0, frappe.utils.flt(row.quantity) - frappe.utils.flt(row.billed_quantity))
-		for row in rated
-		if row.from_day != from_day and row.invoice
-	)
-	return kept, used
+	return kept, used_by_other_parts(rated, from_day)
 
 
 def drop_unbilled_parts(meter, month, keep: int) -> None:

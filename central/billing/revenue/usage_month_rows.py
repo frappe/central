@@ -97,16 +97,28 @@ def rated_rows(meter, month, from_day: int | None = None) -> list[frappe._dict]:
 	).run(as_dict=True)
 
 
-def set_month_allowance(name: str, allowance: float) -> None:
-	"""Give every rated part of the month of row `name` this monthly allowance, so its later parts and reissues use it."""
-	row = frappe.db.get_value(
-		DOCTYPE, name, ["subscription", "resource_type", "dimension", "month"], as_dict=True
+def used_by_other_parts(rows: list[frappe._dict], from_day: int) -> float:
+	"""How much of the monthly allowance the month's billed parts other than the one from `from_day` used."""
+	return sum(
+		max(0.0, frappe.utils.flt(row.quantity) - frappe.utils.flt(row.billed_quantity))
+		for row in rows
+		if row.counted_at and row.invoice and row.from_day != from_day
 	)
-	rated = [part.name for part in rated_rows(row, row.month) if part.counted_at]
-	if not rated:
-		return
-	table = frappe.qb.DocType(DOCTYPE)
-	frappe.qb.update(table).set(table.month_allowance, allowance).where(table.name.isin(rated)).run()
+
+
+def set_month_allowance(name: str, allowance: float) -> float:
+	"""Give every rated part of the month of row `name` this monthly allowance, so its later parts and reissues use it.
+
+	Return what is left of it for the part of row `name`: the allowance less what the other billed parts used, never below zero."""
+	row = frappe.db.get_value(
+		DOCTYPE, name, ["subscription", "resource_type", "dimension", "month", "from_day"], as_dict=True
+	)
+	parts = rated_rows(row, row.month)
+	rated = [part.name for part in parts if part.counted_at]
+	if rated:
+		table = frappe.qb.DocType(DOCTYPE)
+		frappe.qb.update(table).set(table.month_allowance, allowance).where(table.name.isin(rated)).run()
+	return max(0.0, allowance - used_by_other_parts(parts, row.from_day))
 
 
 def corrections_of(names: list[str]) -> dict[str, list]:
