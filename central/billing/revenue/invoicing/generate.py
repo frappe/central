@@ -375,10 +375,8 @@ def generate_team_invoice(team: str, period_start, period_end, issue_below_minim
 
 	The unique period key still decides the winner. A database deadlock is merely the
 	lock manager picking a loser before that key can report the winner, so retry it and
-	return the already-created invoice just like a duplicate-key race. The period starts at
-	the first day that no invoice of the team bills or forgives. When a forgiven invoice covers
-	the last day of the period, the outcome is Nothing to Bill and no invoice is made. When a
-	live invoice ends on that day, the result is that invoice.
+	return the already-created invoice just like a duplicate-key race.
+	The period starts at `first_unbilled_day`; when it gives None, the outcome is Nothing to Bill and no invoice is made.
 	`issue_below_minimum` issues an invoice of any total, as an operator's cut does.
 	"""
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
