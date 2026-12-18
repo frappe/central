@@ -91,6 +91,8 @@ def rated_rows(meter, month, from_day: int | None = None) -> list[frappe._dict]:
 			"quantity",
 			"billed_quantity",
 			"month_allowance",
+			"locked_rate",
+			"rate_date",
 		],
 		order_by="name asc",
 		for_update=True,
@@ -106,19 +108,23 @@ def used_by_other_parts(rows: list[frappe._dict], from_day: int) -> float:
 	)
 
 
-def set_month_allowance(name: str, allowance: float) -> float:
-	"""Give every rated part of the month of row `name` this monthly allowance, so its later parts and reissues use it.
+def set_month_terms(name: str, rate=None, allowance=None) -> float | None:
+	"""Give every rated part of the month of row `name` this rate and monthly allowance, so its later parts and reissues use them.
 
-	Return what is left of it for the part of row `name`: the allowance less what the other billed parts used, never below zero."""
+	Return what is left of the allowance for the part of row `name`: the allowance less what the other billed parts
+	used, never below zero. None when no allowance is given."""
 	row = frappe.db.get_value(
 		DOCTYPE, name, ["subscription", "resource_type", "dimension", "month", "from_day"], as_dict=True
 	)
 	parts = rated_rows(row, row.month)
 	rated = [part.name for part in parts if part.counted_at]
+	terms = {"locked_rate": rate, "month_allowance": allowance}
+	values = {field: frappe.utils.flt(value) for field, value in terms.items() if value is not None}
 	if rated:
-		table = frappe.qb.DocType(DOCTYPE)
-		frappe.qb.update(table).set(table.month_allowance, allowance).where(table.name.isin(rated)).run()
-	return max(0.0, allowance - used_by_other_parts(parts, row.from_day))
+		frappe.db.set_value(DOCTYPE, {"name": ["in", rated]}, values, update_modified=False)
+	if allowance is None:
+		return None
+	return max(0.0, frappe.utils.flt(allowance) - used_by_other_parts(parts, row.from_day))
 
 
 def corrections_of(names: list[str]) -> dict[str, list]:
