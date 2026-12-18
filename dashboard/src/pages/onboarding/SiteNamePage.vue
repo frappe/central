@@ -22,6 +22,7 @@ import {
 	queryString,
 } from '@/lib/auth'
 import { carriedQuery } from '@/lib/authRedirect'
+import { __ } from '@/lib/translate'
 
 type CreationStatus = {
 	status: string
@@ -327,7 +328,7 @@ async function createSite() {
 					placeholder="yourcompany"
 					:description="
 						subdomain && subdomain === suggestedSubdomain
-							? 'Suggested from your email. You can change it.'
+							? __('Suggested from your email. You can change it.')
 							: undefined
 					"
 					autocomplete="off"
