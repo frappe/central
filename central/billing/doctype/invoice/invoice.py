@@ -18,6 +18,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.naming import make_autoname
+from pypika.terms import Criterion
 
 from central.billing.doctype.billing_run_team.billing_run_team import FAILED
 
@@ -58,6 +59,14 @@ def is_unissued(invoice) -> bool:
 def unissued_filters() -> list[list]:
 	"""Outstanding invoices that collection has not started on yet."""
 	return [["status", "=", OUTSTANDING], ["due_date", "is", "not set"]]
+
+
+def bills_or_forgives_days(invoice) -> Criterion:
+	"""Query condition on the Invoice table: no later invoice bills the days of the invoice.
+
+	1. A live invoice bills its days.
+	2. A cancelled invoice marked Days Forgiven forgives them: no later invoice bills their plan price or usage."""
+	return (invoice.status != CANCELLED) | (invoice.days_forgiven == 1)
 
 
 def period_key_for(team: str, period_start, period_end) -> str:
@@ -102,47 +111,63 @@ class Invoice(Document):
 		"""Whether a later invoice can still bill the days of this invoice once it is cancelled.
 
 		1. The invoice ends before the last day of its month.
-		2. No live invoice of the team bills a later day of that month.
+		2. No live or forgiven invoice of the team covers a later day of that month.
 		3. The monthly run has not drafted that month, or it failed and drafts it again."""
 		if not self.is_cut_before_month_end():
 			return False
 		end = frappe.utils.getdate(self.period_end)
 		month_end = frappe.utils.get_last_day(end)
-		later = {
-			"team": self.team,
-			"status": ["!=", CANCELLED],
-			"period_start": [">", end],
-			"period_end": ["<=", month_end],
-		}
+		invoice = frappe.qb.DocType("Invoice")
+		later = (
+			frappe.qb.from_(invoice)
+			.select(invoice.name)
+			.where(invoice.team == self.team)
+			.where(bills_or_forgives_days(invoice))
+			.where(invoice.period_start > end)
+			.where(invoice.period_end <= month_end)
+			.limit(1)
+		).run()
 		drafted = {"team": self.team, "period_end": month_end, "outcome": ["!=", FAILED]}
-		return not (frappe.db.exists("Invoice", later) or frappe.db.exists("Billing Run Team", drafted))
+		return not (later or frappe.db.exists("Billing Run Team", drafted))
 
 	def validate(self):
 		self.set_period_key()
+		self.set_days_forgiven()
+
+	def set_days_forgiven(self):
+		"""A cancel keeps the days of the invoice off later invoices.
+
+		A cancel that gives the days back clears the mark after the save (`usage_recount.release_invoice`).
+		Only the change to Cancelled sets it, so a later save of an invoice that gave its days back keeps it clear."""
+		if self.status == CANCELLED and self.has_value_changed("status"):
+			self.days_forgiven = 1
 
 	def refuse_overlapping_period(self):
-		"""A team is billed for a day at most once.
+		"""A team is billed for a day at most once, and a forgiven day is not billed again.
 
 		1. An invoice for exactly the period of a live invoice is left to the unique
 		   `period_key`, so a worker that loses an insert race yields to the winner.
-		2. An invoice that shares any other day with a live invoice is refused."""
+		2. An invoice that shares any other day with a live invoice is refused.
+		3. An invoice that shares any day with a cancelled invoice marked Days Forgiven is refused."""
 		# Locked, so two inserts for one team check one after the other.
 		frappe.db.get_value("Team", self.team, "name", for_update=True)
 		invoice = frappe.qb.DocType("Invoice")
+		other_period = (invoice.period_start != self.period_start) | (invoice.period_end != self.period_end)
 		overlap = (
 			frappe.qb.from_(invoice)
 			.select(invoice.name)
 			.where(invoice.team == self.team)
-			.where(invoice.status != CANCELLED)
+			.where(bills_or_forgives_days(invoice))
 			.where(invoice.period_start <= self.period_end)
 			.where(invoice.period_end >= self.period_start)
-			.where((invoice.period_start != self.period_start) | (invoice.period_end != self.period_end))
+			# A cancelled invoice keeps a key of its own, so the key does not stop a second bill of its period.
+			.where((invoice.status == CANCELLED) | other_period)
 			.limit(1)
 			.for_update()
 		).run()
 		if overlap:
 			frappe.throw(
-				_("Invoice {0} already bills some days of {1} to {2} for team {3}.").format(
+				_("Invoice {0} already bills or forgives some days of {1} to {2} for team {3}.").format(
 					overlap[0][0], self.period_start, self.period_end, self.team
 				),
 				frappe.ValidationError,

@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 
-from central.billing.doctype.invoice.invoice import CANCELLED
+from central.billing.doctype.invoice.invoice import bills_or_forgives_days
 from central.billing.revenue.invoicing.generate import generate_team_invoice
 from central.billing.revenue.invoicing.lifecycle import open_and_collect
 from central.billing.states import record_event
@@ -13,7 +13,7 @@ from central.billing.states import record_event
 def cut_invoice(team: str, reason: str) -> dict:
 	"""Bill the team now for the days of this month up to the end of today, and start to collect it.
 
-	1. An invoice that already bills today refuses the cut.
+	1. An invoice that already bills or forgives today refuses the cut.
 	2. The invoice is issued at any total, with the tax of the current billing details.
 	3. Credits pay it first. The saved payment method is charged today for the rest.
 	The month-end invoice bills the days after the cut. A cut with nothing to bill makes no invoice."""
@@ -30,18 +30,18 @@ def cut_invoice(team: str, reason: str) -> dict:
 
 
 def _refuse_billed_day(team: str, day) -> None:
-	billed = frappe.db.get_value(
-		"Invoice",
-		{
-			"team": team,
-			"status": ["!=", CANCELLED],
-			"period_start": ["<=", day],
-			"period_end": [">=", day],
-		},
-		"name",
-	)
+	invoice = frappe.qb.DocType("Invoice")
+	billed = (
+		frappe.qb.from_(invoice)
+		.select(invoice.name)
+		.where(invoice.team == team)
+		.where(bills_or_forgives_days(invoice))
+		.where(invoice.period_start <= day)
+		.where(invoice.period_end >= day)
+		.limit(1)
+	).run()
 	if billed:
 		frappe.throw(
-			_("Invoice {0} already bills {1} for team {2}.").format(billed, day, team),
+			_("Invoice {0} already bills or forgives {1} for team {2}.").format(billed[0][0], day, team),
 			frappe.ValidationError,
 		)

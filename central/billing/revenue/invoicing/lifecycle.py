@@ -387,9 +387,9 @@ def cancel_invoice(invoice: str, reason: str | None = None, release_usage: bool 
 	and reissues a fresh one. What the invoice drew from the wallet goes back to it.
 	A paid invoice is cancelled with a refund instead.
 
-	`release_usage` says if the invoice gives its usage back. None gives it back only for
-	a cut whose month is still open, so the month-end invoice bills those days again. Any
-	other invoice keeps it, because nothing bills those days again.
+	`release_usage` says if the invoice gives its days back, plan price and usage. None gives
+	them back only for a cut whose month is still open, so the month-end invoice bills them
+	again. Any other invoice keeps them forgiven (`Invoice.days_forgiven`).
 
 	The invoice row is locked before the checks, the same row a charge locks to claim
 	its attempt, so a charge cannot start between the check and the cancel.

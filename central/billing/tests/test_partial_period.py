@@ -6,6 +6,7 @@ from unittest.mock import patch
 import frappe
 
 from central.billing import settings
+from central.billing.doctype.billing_run_team.billing_run_team import NOTHING_TO_BILL
 from central.billing.platform.invariants import check_no_day_billed_twice
 from central.billing.revenue import credits, invoicing
 from central.billing.revenue.invoicing import generate
@@ -87,6 +88,35 @@ class TestPartialPeriod(BillingTestBase):
 			reissued = invoicing.reissue_invoice(cut, reason="wrong address")
 
 		self.assertIsNotNone(reissued)
+
+	def test_a_cut_on_the_last_day_cancelled_before_the_run_leaves_nothing_to_bill(self):
+		cut = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-30", issue_below_minimum=True)
+		invoicing.cancel_invoice(cut, reason="test")
+
+		# The cut is not before the month end, so its days stay forgiven and the run bills none of them.
+		self.assertIsNone(invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-30"))
+		self.assertEqual(
+			frappe.db.get_value("Billing Run Team", {"team": TEAM, "period_end": "2026-06-30"}, "outcome"),
+			NOTHING_TO_BILL,
+		)
+
+	def test_a_cut_cancelled_before_a_forgiven_later_cut_keeps_its_days(self):
+		first = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-10", issue_below_minimum=True)
+		second = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16", issue_below_minimum=True)
+		invoicing.cancel_invoice(second, reason="test", release_usage=False)
+		invoicing.cancel_invoice(first, reason="test")
+
+		# The month-end invoice starts after the forgiven second cut, so it would never bill days the first gave back.
+		self.assertEqual(frappe.db.get_value("Invoice", first, "days_forgiven"), 1)
+
+	def test_a_forgiven_day_refuses_a_cut_and_an_overlapping_invoice(self):
+		cut = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16", issue_below_minimum=True)
+		invoicing.cancel_invoice(cut, reason="test", release_usage=False)
+
+		with self.freeze_time("2026-06-16 10:00:00"), self.assertRaises(frappe.ValidationError):
+			cut_invoice(TEAM, "again")
+		with self.assertRaises(frappe.ValidationError):
+			invoicing.generate_team_invoice(TEAM, "2026-06-10", "2026-06-20")
 
 	def test_an_invoice_sharing_days_with_a_live_one_is_refused_and_audited(self):
 		invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16")

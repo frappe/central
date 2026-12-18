@@ -13,6 +13,7 @@ from central.billing.revenue.rollup_updates import correct_terms
 from central.billing.tests.test_bundled_buckets import SERVER, STORAGE_PLAN, TEAM
 from central.billing.tests.test_usage_month_invoicing import StorageMonthsFixture
 from central.billing.tests.utils import BillingTestCase
+from central.patches.v0_0 import mark_forgiven_invoice_days
 
 CUT = ("2026-06-01", "2026-06-15")
 MONTH_END = ("2026-06-01", "2026-06-30")
@@ -229,6 +230,41 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 
 		self.assertEqual(self.storage_amounts(MONTH_END)[SERVER], SERVER_MONTH)
 
+	def test_a_cut_lost_to_a_dispute_keeps_its_days_off_the_month_end_invoice(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+		cut = self.invoices()[0]
+		frappe.db.set_value("Invoice", cut, "status", "Paid")
+		with patch.object(corrections, "enqueue_steps"):
+			corrections.cancel_and_refund(cut, "test", dispute={"id": "dp_test", "payment_id": "pi_test"})
+		self.read_days(16, 30)
+
+		month_end = self.storage_amounts(MONTH_END)
+
+		# Neither the plan price nor the usage of the forgiven 1st to 15th is billed again.
+		(end_invoice,) = self.invoices()
+		self.assertEqual(self.plan_period(end_invoice), ("2026-06-16", 15))
+		self.assertEqual(month_end[SERVER], 75.0)
+		self.assertEqual(self.billed_days(cut), list(range(1, 16)))
+
+	def test_a_cut_cancelled_before_a_later_cut_keeps_its_days_when_the_later_one_gives_them_back(self):
+		self.read_days(1, 8)
+		self.storage_amounts(("2026-06-01", "2026-06-08"))
+		self.read_days(9, 15)
+		self.storage_amounts(CUT)
+		first, second = self.invoices()
+		# The live second cut keeps the days of the first. Nothing bills after the second, so it gives its days back.
+		cancel_invoice(first, reason="test")
+		cancel_invoice(second, reason="test")
+		self.read_days(16, 30)
+
+		month_end = self.storage_amounts(MONTH_END)
+
+		(end_invoice,) = self.invoices()
+		self.assertEqual(self.plan_period(end_invoice), ("2026-06-09", 22))
+		self.assertEqual(month_end[SERVER], 110.0)
+		self.assertEqual(self.billed_days(end_invoice), list(range(9, 31)))
+
 	def test_invoices_of_a_billed_month_cancelled_later_keep_their_days_off_the_next_invoice(self):
 		self.read_days(1, 15)
 		self.storage_amounts(CUT)
@@ -246,6 +282,21 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		self.assertEqual(self.billed_days(month_end), list(range(16, 31)))
 		self.assertEqual([part.invoice for part in self.later_parts()], [month_end])
 
+	def test_the_patch_marks_a_cancelled_invoice_whose_usage_stays_billed(self):
+		self.read_days(1, 15)
+		self.storage_amounts(CUT)
+		released = self.invoices()[0]
+		cancel_invoice(released, reason="test")
+		self.storage_amounts(MONTH_END)
+		(kept,) = self.invoices()
+		cancel_invoice(kept, reason="test")
+		# The invoices as they were before the field.
+		frappe.db.set_value("Invoice", {"name": ["in", [released, kept]]}, "days_forgiven", 0)
+
+		mark_forgiven_invoice_days.execute()
+
+		self.assertEqual(frappe.get_all("Invoice", {"team": TEAM, "days_forgiven": 1}, pluck="name"), [kept])
+
 	def assert_each_day_billed_once(self, cut_invoice: str) -> None:
 		cut, month_end = self.invoices()
 		self.assertEqual(cut, cut_invoice)
@@ -260,6 +311,15 @@ class TestUsageInParts(StorageMonthsFixture, BillingTestCase):
 		for line in amounts:
 			totals[line.subscription_resource] = totals.get(line.subscription_resource, 0) + line.amount
 		self.assertEqual(totals, {SERVER: SERVER_MONTH, self.team_subject: 25.0})
+
+	def plan_period(self, invoice: str) -> tuple[str, int]:
+		"""The first day of the invoice and the days the plan price of the server bills on it."""
+		days = frappe.db.get_value(
+			"Invoice Line Item",
+			{"parent": invoice, "subscription_resource": SERVER, "resource_type": "bundle"},
+			"days",
+		)
+		return str(frappe.db.get_value("Invoice", invoice, "period_start")), days
 
 	def later_parts(self, **filters) -> list:
 		return frappe.get_all(
