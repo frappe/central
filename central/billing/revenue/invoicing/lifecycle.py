@@ -377,12 +377,16 @@ def held_drafts(team: str | None = None, held_before=None, limit: int | None = N
 	)
 
 
-def cancel_invoice(invoice: str, reason: str | None = None) -> str:
+def cancel_invoice(invoice: str, reason: str | None = None, release_usage: bool | None = None) -> str:
 	"""Cancel an invoice that is not paid yet (Outstanding or Overdue).
 
 	Issued line items are never mutated — a correction cancels the whole invoice
 	and reissues a fresh one. What the invoice drew from the wallet goes back to it.
 	A paid invoice is cancelled with a refund instead.
+
+	`release_usage` says if the invoice gives its usage back. None gives it back only for
+	a cut invoice, so the month-end invoice bills those days. A whole-month or month-end
+	invoice keeps it, because nothing bills its closed month again.
 
 	The invoice row is locked before the checks, the same row a charge locks to claim
 	its attempt, so a charge cannot start between the check and the cancel.
@@ -405,9 +409,9 @@ def cancel_invoice(invoice: str, reason: str | None = None) -> str:
 	transition(doc, "Cancelled", reason=reason, actor=frappe.session.user)
 	save_billing_record(doc)
 	give_back_wallet(doc)
-	# A cut invoice gives its usage back, so the month-end invoice bills those days.
-	# A whole-month or month-end invoice keeps it, because nothing bills its closed month again.
-	if doc.is_cut_before_month_end():
+	if release_usage is None:
+		release_usage = doc.is_cut_before_month_end()
+	if release_usage:
 		usage_recount.release_invoice(invoice)
 	if reason:
 		doc.add_comment("Info", f"Cancelled: {reason}")
@@ -490,8 +494,6 @@ def reissue_invoice(invoice: str, reason: str | None = None) -> str | None:
 	invoice is produced. Returns the new invoice name (or None if nothing to bill).
 	"""
 	doc = frappe.get_doc("Invoice", invoice)
-	cancel_invoice(invoice, reason=reason)
-	# A reissue bills the same period again, so every invoice gives its usage back. A cut gave it back already.
-	if not doc.is_cut_before_month_end():
-		usage_recount.release_invoice(invoice)
+	# A reissue bills the same period again, so every invoice gives its usage back.
+	cancel_invoice(invoice, reason=reason, release_usage=True)
 	return generate_team_invoice(doc.team, doc.period_start, doc.period_end)
