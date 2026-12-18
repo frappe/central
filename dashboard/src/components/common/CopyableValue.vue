@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Tooltip } from 'frappe-ui'
+import { Button, Tooltip } from 'frappe-ui'
 import { copyToClipboard } from '@/lib/clipboard'
 import { reportError, successToast } from '@/lib/feedback'
 
@@ -7,7 +7,7 @@ interface CopyableValueProps {
 	value: string
 	/** Names the value in the accessible label and the toast, such as "IPv6 address". */
 	label: string
-	/** A block shows the value in a full-width box, for a command. */
+	/** A block shows the value in a full-width box with a copy button, for a command. */
 	block?: boolean
 }
 
@@ -27,27 +27,34 @@ async function copy(): Promise<void> {
 </script>
 
 <template>
-	<Tooltip :text="`Click to copy the ${label.toLowerCase()}`" :hover-delay="0">
+	<div
+		v-if="block"
+		v-bind="$attrs"
+		class="flex w-full items-start gap-2 rounded-4 bg-surface-gray-2 py-1 pl-3 pr-1 font-mono text-p-sm text-ink-gray-9"
+	>
+		<span class="min-w-0 flex-1 break-all py-1">{{ value }}</span>
+		<Tooltip :text="`Copy the ${label.toLowerCase()}`" :hover-delay="0">
+			<Button
+				variant="ghost"
+				icon="lucide-copy"
+				:label="`Copy ${label.toLowerCase()}`"
+				@click="copy"
+			/>
+		</Tooltip>
+	</div>
+	<Tooltip
+		v-else
+		:text="`Click to copy the ${label.toLowerCase()}`"
+		:hover-delay="0"
+	>
 		<button
 			v-bind="$attrs"
 			type="button"
-			class="min-w-0 cursor-copy break-all rounded-4 text-left font-mono hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-			:class="
-				block
-					? 'flex w-full items-start gap-2 bg-surface-gray-2 px-3 py-2 text-p-sm text-ink-gray-9 hover:bg-surface-gray-3'
-					: '-mx-1 px-1 text-sm text-ink-gray-7 hover:text-ink-gray-9'
-			"
+			class="-mx-1 min-w-0 cursor-copy break-all rounded-4 px-1 text-left font-mono text-sm text-ink-gray-7 hover:bg-surface-gray-2 hover:text-ink-gray-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 			:aria-label="`Copy ${label.toLowerCase()} ${value}`"
 			@click="copy"
 		>
-			<template v-if="block">
-				<span class="min-w-0 flex-1">{{ value }}</span>
-				<span
-					class="lucide-copy mt-0.5 size-4 shrink-0 text-ink-gray-5"
-					aria-hidden="true"
-				/>
-			</template>
-			<template v-else>{{ value }}</template>
+			{{ value }}
 		</button>
 	</Tooltip>
 </template>
