@@ -268,11 +268,12 @@ def _first_allowance(terms: dict, counted: dict) -> dict:
 
 
 def _rerated_allowance(carrier, counted: dict) -> dict:
-	"""The allowance a rated part gets again: the bundle a recount counted, or what the other billed parts left."""
+	"""The allowance a rated part gets again: the bundle a recount counted, or what the other billed parts left of the monthly allowance.
+
+	A whole month that no other part shares gets all of its monthly allowance, the one it was first rated with."""
 	# An operator's corrected allowance outranks the recount's.
 	is_corrected = bool(carrier.terms_corrected)
-	# A whole month that no other part shares keeps the allowance it was first rated with.
-	if is_corrected or "counted_allowance" in counted or not counted["allowance_used"]:
+	if is_corrected or "counted_allowance" in counted:
 		return recounted_allowance(counted, is_corrected=is_corrected)
 	return {"locked_allowance": _allowance_left(carrier.month_allowance, counted)}
 
