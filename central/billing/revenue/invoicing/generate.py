@@ -376,8 +376,9 @@ def generate_team_invoice(team: str, period_start, period_end, issue_below_minim
 	The unique period key still decides the winner. A database deadlock is merely the
 	lock manager picking a loser before that key can report the winner, so retry it and
 	return the already-created invoice just like a duplicate-key race. The period starts at
-	the first day that no invoice of the team bills or forgives. When every day of the period
-	is billed or forgiven, the outcome is Nothing to Bill and no invoice is made.
+	the first day that no invoice of the team bills or forgives. When a forgiven invoice covers
+	the last day of the period, the outcome is Nothing to Bill and no invoice is made. When a
+	live invoice ends on that day, the result is that invoice.
 	`issue_below_minimum` issues an invoice of any total, as an operator's cut does.
 	"""
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
@@ -401,10 +402,11 @@ def generate_team_invoice(team: str, period_start, period_end, issue_below_minim
 
 
 def first_unbilled_day(team: str, period_start, period_end) -> datetime.date | None:
-	"""The first day of the period that no invoice of the team bills or forgives, or None when every day is.
+	"""The first day of the period that no invoice of the team bills or forgives, or None.
 
 	1. A cut bills the first days of a month, so the month-end invoice starts on the day after the last one billed.
 	2. A cancelled invoice marked Days Forgiven moves the start the same way, so no later invoice bills its days.
+	   The result is None only when a forgiven invoice covers the last day of the period.
 	3. A live invoice that ends on the last day of the period does not move the start, so `_live_invoice` finds it."""
 	invoice = frappe.qb.DocType("Invoice")
 	billed_through = (
