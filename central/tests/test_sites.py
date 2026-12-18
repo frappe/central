@@ -1647,6 +1647,16 @@ class TestSubdomainAvailability(SiteOnAMachine):
 			with self.subTest(name=name):
 				self.assertFalse(subdomain_availability(name)["available"])
 
+	def test_a_name_without_a_letter_is_refused(self):
+		for name in ("9876543210", "98-76"):
+			with self.subTest(name=name):
+				answer = subdomain_availability(name)
+				self.assertFalse(answer["available"])
+				self.assertEqual(answer["reason"], "Include at least one letter.")
+
+		unique = "acme2" + frappe.generate_hash(length=6).lower()
+		self.assertTrue(subdomain_availability(unique)["available"])
+
 	def test_a_name_typed_in_capitals_is_taken_as_written(self):
 		# A unique base keeps the availability check independent of subdomains a shared
 		# site already holds, while still exercising the trim-and-lowercase normalization.
