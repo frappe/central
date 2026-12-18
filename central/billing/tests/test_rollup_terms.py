@@ -7,6 +7,8 @@ import frappe
 from central.billing.revenue import metering, rollup_updates
 from central.billing.tests.utils import BillingTestCase, ensure_team
 
+JUNE = {"period_start": "2026-06-01 00:00:00", "period_end": "2026-06-30 23:59:59"}
+
 
 class TestRollupTermsOverride(BillingTestCase):
 	def setUp(self):
@@ -20,8 +22,7 @@ class TestRollupTermsOverride(BillingTestCase):
 				"cluster": "cluster-1",
 				"resource_type": "AI Tokens",
 				"meter_type": "Counter",
-				"period_start": "2026-06-01 00:00:00",
-				"period_end": "2026-06-30 23:59:59",
+				**JUNE,
 				"quantity": 1000,
 				"unit": "Nos",
 				"currency": "USD",
@@ -74,7 +75,9 @@ class TestRollupTermsOverride(BillingTestCase):
 
 	def test_a_later_usage_report_lands_on_the_live_version(self):
 		new = rollup_updates.override_terms(self.rollup.name, rate=0.25)
-		metering.ingest_rollup({"idempotency_key": self.key, "quantity": 4321, "resource_type": "AI Tokens"})
+		metering.ingest_rollup(
+			{**JUNE, "idempotency_key": self.key, "quantity": 4321, "resource_type": "AI Tokens"}
+		)
 
 		self.assertEqual(frappe.db.get_value("Usage Rollup", new, "quantity"), 4321)
 		self.assertEqual(frappe.db.get_value("Usage Rollup", self.rollup.name, "quantity"), 1000)
@@ -97,6 +100,7 @@ class TestConvertedRollupTerms(BillingTestCase):
 		)
 		metering.ingest_rollup(
 			{
+				**JUNE,
 				"idempotency_key": self.key,
 				"resource_id": "subject-1",
 				"quantity": 2,
