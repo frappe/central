@@ -44,7 +44,7 @@ class CreditTransferTestCase(BillingTestCase):
 		return api.request_credit_transfer(SOURCE, to_team, amount, "Settle the April invoice")["name"]
 
 	def close_window(self, name):
-		frappe.db.set_value("Credit Transfer", name, "creation", frappe.utils.add_days(None, -4))
+		frappe.db.set_value("Credit Transfer", name, "creation", frappe.utils.add_to_date(None, days=-4))
 		frappe.set_user("Administrator")
 		process_due_transfers()
 		return frappe.get_doc("Credit Transfer", name)
@@ -59,8 +59,35 @@ class TestRequest(CreditTransferTestCase):
 	def test_teams_must_differ_and_share_a_currency(self):
 		with self.assertRaises(frappe.ValidationError):
 			self.request(to_team=SOURCE)
+
+	def test_a_missing_team_and_another_currency_read_the_same(self):
+		errors = []
+		for to_team in (DOLLAR_TEAM, "team-that-does-not-exist"):
+			with self.assertRaises(frappe.ValidationError) as caught:
+				self.request(to_team=to_team)
+			errors.append(str(caught.exception).replace(to_team, "<team>"))
+		self.assertEqual(errors[0], errors[1])
+
+	def test_a_request_reserves_the_credit_and_its_gst(self):
+		self.request(amount=1000)
+		self.assertEqual(credits.get_balance(SOURCE, "INR")["balance"], 500)
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 0)
+		self.assertEqual(credits.advance_gst_balance(SOURCE, "INR"), 0)
+		with self.assertRaises(credits.InsufficientCredits):
+			credits.apply_credit(SOURCE, 600, "INR")
+
+	def test_promotional_credit_never_becomes_transferable(self):
+		credits.grant_promotional_credits(SOURCE, 300, "INR", expires_on=frappe.utils.add_days(None, 30))
+		self.request(amount=1000)
 		with self.assertRaises(frappe.ValidationError):
-			self.request(to_team=DOLLAR_TEAM)
+			self.request(amount=1)
+
+	def test_the_receiving_team_never_sees_the_reason_or_learns_names(self):
+		with patch("central.billing.platform.notifications.notify") as notify:
+			self.request()
+		context = {call.args[0]: call.kwargs["context"] for call in notify.call_args_list}
+		self.assertNotIn("request_reason", context[DESTINATION])
+		self.assertEqual(context[SOURCE]["to_team"], DESTINATION)
 
 	def test_a_member_without_billing_manage_cannot_request(self):
 		frappe.set_user(self.other_owner)
@@ -102,12 +129,20 @@ class TestRun(CreditTransferTestCase):
 			transfer.approve()
 		self.assertEqual(transfer.status, "Completed")
 
-	def test_credit_spent_during_the_window_fails_the_transfer(self):
+	def test_transfers_in_one_day_add_up_to_the_approval_limit(self):
+		with patch.dict(
+			"central.billing.doctype.credit_transfer.credit_transfer.APPROVAL_LIMITS", {"INR": 500}
+		):
+			first, second = self.request(), self.request()
+			self.assertEqual(self.close_window(first).status, "Completed")
+			self.assertEqual(self.close_window(second).status, "Awaiting Approval")
+
+	def test_a_rejected_transfer_gives_back_the_credit_and_its_gst(self):
 		name = self.request(amount=1000)
-		credits.apply_credit(SOURCE, 1200, "INR")
-		transfer = self.close_window(name)
-		self.assertEqual(transfer.status, "Failed")
-		self.assertTrue(transfer.error)
+		frappe.set_user("Administrator")
+		frappe.get_doc("Credit Transfer", name).reject()
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 1000)
+		self.assertEqual(credits.advance_gst_balance(SOURCE, "INR"), 180)
 		self.assertEqual(credits.get_balance(DESTINATION, "INR")["balance"], 0)
 
 

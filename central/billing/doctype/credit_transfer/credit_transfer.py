@@ -25,20 +25,17 @@ class CreditTransfer(Document):
 		self.validate_request()
 
 	def validate_request(self) -> None:
-		"""1. The two teams differ. 2. Both bill in one currency. 3. The source holds the paid credit."""
+		"""1. The two teams differ. 2. The receiving team bills in the same currency."""
 		if self.team == self.to_team:
 			frappe.throw(_("Choose a different team to receive the credit."))
 		if team_currency(self.to_team) != self.currency:
-			frappe.throw(_("Team {0} is billed in another currency.").format(self.to_team))
-		available = credits.transferable_credit(self.team, self.currency)
-		if frappe.utils.flt(self.amount) <= 0 or frappe.utils.flt(self.amount) > available:
-			frappe.throw(
-				_("Enter an amount up to {0}, the paid credit this team holds.").format(
-					frappe.utils.fmt_money(available, currency=self.currency)
-				)
-			)
+			refuse_receiving_team(self.to_team)
 
 	def after_insert(self) -> None:
+		try:
+			credits.reserve_transfer(self.team, self.amount, self.currency, self.name)
+		except credits.InsufficientCredits as error:
+			frappe.throw(str(error))
 		self.notify("Credit Transfer Requested")
 
 	@property
@@ -47,8 +44,21 @@ class CreditTransfer(Document):
 
 	@property
 	def needs_approval(self) -> bool:
+		"""Counts what the team sent in the day before this request, so split transfers add up."""
 		limit = APPROVAL_LIMITS.get(self.currency)
-		return limit is None or frappe.utils.flt(self.amount) >= limit
+		return limit is None or self.get_daily_total() >= limit
+
+	def get_daily_total(self) -> float:
+		amounts = frappe.get_all(
+			"Credit Transfer",
+			filters={
+				"team": self.team,
+				"status": ["!=", "Rejected"],
+				"creation": ["between", (frappe.utils.add_days(self.creation, -1), self.creation)],
+			},
+			pluck="amount",
+		)
+		return frappe.utils.flt(sum(amounts), 2)
 
 	def object(self, reason: str) -> None:
 		"""Hold a pending transfer until Support reviews it."""
@@ -79,22 +89,15 @@ class CreditTransfer(Document):
 		authz.require_operator()
 		if self.status not in ("Pending", "Awaiting Approval", "On Hold"):
 			frappe.throw(_("Only an open transfer can be rejected."))
-		transition(self, "Rejected")
+		credits.settle_transfer(self.team, self.amount, self.currency, self.name)
+		transition(self, "Rejected", amount=self.amount)
 		save_billing_record(self)
 		self.notify("Credit Transfer Stopped")
 
 	def run(self) -> None:
-		"""Move the credit. A wallet that no longer holds it fails the transfer with a readable error."""
-		try:
-			credits.transfer(self.team, self.to_team, self.amount, self.currency, self.name)
-		except credits.InsufficientCredits as error:
-			transition(self, "Failed", reason=str(error), amount=self.amount)
-			self.error = str(error)
-			save_billing_record(self)
-			self.notify("Credit Transfer Stopped")
-			return
+		"""Book the credit reserved at request on the receiving team."""
+		credits.settle_transfer(self.to_team, self.amount, self.currency, self.name)
 		transition(self, "Completed", amount=self.amount)
-		self.error = None
 		save_billing_record(self)
 		self.notify("Credit Transfer Completed")
 
@@ -112,18 +115,30 @@ class CreditTransfer(Document):
 		credit_transfer.sync_journal(self.name)
 
 	def notify(self, event_type: str) -> None:
+		"""The sender sees the receiving team's ID, not its name. The receiver never sees the reason."""
 		context = {
 			"from_team": frappe.db.get_value("Team", self.team, "team_name"),
-			"to_team": frappe.db.get_value("Team", self.to_team, "team_name"),
 			"amount": frappe.utils.fmt_money(self.amount, currency=self.currency),
 			"status": self.status,
 			"deadline": frappe.utils.format_datetime(self.objection_deadline),
-			"request_reason": self.reason,
 		}
-		for team in (self.team, self.to_team):
+		receiving_team = frappe.db.get_value("Team", self.to_team, "team_name")
+		for team, extra in (
+			(self.team, {"to_team": self.to_team, "request_reason": self.reason}),
+			(self.to_team, {"to_team": receiving_team}),
+		):
 			notifications.notify(
-				team, event_type, context=context, reference_doctype=self.doctype, reference_name=self.name
+				team,
+				event_type,
+				context={**context, **extra},
+				reference_doctype=self.doctype,
+				reference_name=self.name,
 			)
+
+
+def refuse_receiving_team(team: str) -> None:
+	"""One message for a missing team and one that bills in another currency."""
+	frappe.throw(_("Team {0} can't receive this transfer. Check the ID.").format(team))
 
 
 def process_due_transfers() -> None:

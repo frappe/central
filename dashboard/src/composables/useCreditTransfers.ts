@@ -35,12 +35,11 @@ const STATUS_THEME: Record<CreditTransferRow['status'], BadgeTheme> = {
 	'Awaiting Approval': 'amber',
 	Completed: 'green',
 	Rejected: 'gray',
-	Failed: 'red',
 }
 
 function direction(row: CreditTransferRow): string {
 	return row.is_outgoing
-		? __('To {0}', [row.to_team_title || row.to_team])
+		? __('To {0}', [row.to_team])
 		: __('From {0}', [row.team_title || row.team])
 }
 
@@ -52,7 +51,6 @@ function note(row: CreditTransferRow): string {
 	if (row.status === 'On Hold') return __('On hold: {0}', [row.objection || ''])
 	if (row.status === 'Awaiting Approval')
 		return __('Support is reviewing it, up to 2 working days')
-	if (row.status === 'Failed') return row.error || ''
 	return row.reason
 }
 
