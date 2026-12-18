@@ -45,7 +45,7 @@ async function requestTransfer(): Promise<void> {
 				<TextInput
 					v-model="toTeam"
 					:label="__('To team')"
-					placeholder="TEAM-00042"
+					:placeholder="__('TEAM-00042')"
 					:description="__('Find the ID in the other team\'s settings')"
 					autofocus
 				/>
