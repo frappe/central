@@ -142,6 +142,10 @@ Flow's agent sync does not change an agent's roles, so they stay after a migrate
 - Turn the assistant on: connect a Flow Model in Desk and start the flow server. The console shows the Compass button when Flow is enabled and the user may read Flow Session.
 - Turn it off for customers: disable the `central/Compass` Flow Agent.
 - Chats are deleted 30 days after they go idle.
+- Compass answers only about Frappe Cloud. For another topic it replies with `OUT_OF_SCOPE_REPLY`. This is a rule in its instructions, so a jailbreak can pass it. These limits bound the cost of one that does:
+  - `MAX_ITERATIONS`: at most 12 model calls for one message. Flow's default is 100.
+  - Set `{"max_tokens": 1024}` in the Flow Model's Extra Params. Flow sends it with every call, so it caps the length of each answer.
+  - `MESSAGES_PER_HOUR`: at most 60 messages for one user in an hour.
 
 ## Validation
 
