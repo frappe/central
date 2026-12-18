@@ -89,7 +89,7 @@ def recount_team(team: str, period_end) -> Counted:
 	month = month_of(period_end)
 	counted = Counted()
 	# Invoices are locked before month rows, in the order the hourly recount takes them, so the two never deadlock.
-	_live_periods(team, month, lock=True)
+	_billing_periods(team, month, lock=True)
 	# State meters keep segments, so their days are written from them before the days are counted.
 	usage_segments.project_team(team, period_end)
 	for subscription, resource_type, dimension in _unbilled_meters(team, period_end):
@@ -289,9 +289,9 @@ def _is_counted(day: datetime.date, part: Part, closed: set) -> bool:
 
 
 def _first_open_day(meter, month: datetime.date) -> int | None:
-	"""The first day of the month that no live invoice of the team billed, or None when they billed every day."""
+	"""The first day of the month that no invoice of the team bills, or None when they bill every day."""
 	# Invoices are locked before month rows, as a draft does, so a draft is waited for and its invoice is read.
-	periods = _live_periods(meter.team, month, lock=True)
+	periods = _billing_periods(meter.team, month, lock=True)
 	table = frappe.qb.DocType(DOCTYPE)
 	(
 		frappe.qb.from_(table)
@@ -308,7 +308,7 @@ def _first_open_day(meter, month: datetime.date) -> int | None:
 
 
 def _closed_months(meter, keep_open: datetime.date | None) -> set[datetime.date]:
-	"""Months whose every day a live invoice billed, and months whose last day the team's draft has run for."""
+	"""Months whose every day an invoice of the team bills, and months whose last day the team's draft has run for."""
 	# Any outcome but a failure closes the month, so a day that lands after it goes on the next one.
 	# An invoice cut before the month ends leaves it open. The month a draft bills stays open.
 	drafted = frappe.get_all(
@@ -317,16 +317,17 @@ def _closed_months(meter, keep_open: datetime.date | None) -> set[datetime.date]
 		pluck="period_end",
 	)
 	ended = {month_of(on) for on in drafted if frappe.utils.getdate(on) == _month_end(month_of(on))}
-	periods = _live_periods(meter.team)
+	periods = _billing_periods(meter.team)
 	billed = {month_of(end) for _, end in periods if _open_day(periods, month_of(end)) is None}
 	return billed | (ended - {keep_open})
 
 
-def _live_periods(team: str, month: datetime.date | None = None, lock: bool = False) -> list[tuple]:
+def _billing_periods(team: str, month: datetime.date | None = None, lock: bool = False) -> list[tuple]:
 	"""The periods of the team's invoices that bill usage, only those that bill days of `month` when it is given.
 
 	1. An invoice that is not cancelled bills its days.
-	2. A cancelled invoice bills them while a month row still names it: a refund keeps its usage billed."""
+	2. A cancelled invoice bills them while a month row still names it: a refund, and a cancel of an
+	   invoice that is not cut before its month ends, keep its usage billed."""
 	invoice = frappe.qb.DocType("Invoice")
 	usage = frappe.qb.DocType(DOCTYPE)
 	kept = frappe.qb.from_(usage).select(usage.name).where(usage.invoice == invoice.name)
