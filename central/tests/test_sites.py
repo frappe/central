@@ -31,6 +31,7 @@ from central.integrations.servers import observe_server
 from central.signups.funnel import capture_trial_event
 from central.signups.journey import SetupJourney, get_eta_seconds
 from central.site_provisioning import (
+	get_suggested_subdomain,
 	signup_offering,
 	subdomain_availability,
 	trial_configuration,
@@ -1665,6 +1666,47 @@ class TestSubdomainAvailability(SiteOnAMachine):
 
 		self.assertTrue(answer["available"])
 		self.assertEqual(answer["subdomain"], unique)
+
+
+class TestSuggestedSubdomain(SiteOnAMachine):
+	def setUp(self):
+		super().setUp()
+		self.unique = frappe.generate_hash(length=6).lower()
+
+	def signup(self, email: str, first_name: str) -> str:
+		user = ensure_user(email)
+		frappe.db.set_value("User", user, "first_name", first_name)
+		return user
+
+	def test_a_work_email_suggests_its_company(self):
+		user = self.signup(f"asha@acme{self.unique}.co.in", "Asha")
+
+		self.assertEqual(get_suggested_subdomain(user), f"acme{self.unique}")
+
+	def test_a_mail_subdomain_suggests_the_company_before_the_suffix(self):
+		user = self.signup(f"asha@eng.acme{self.unique}.com", "Asha")
+		student = self.signup(f"ravi{self.unique}@student.mes{self.unique}.ac.in", "Ravi")
+
+		self.assertEqual(get_suggested_subdomain(user), f"acme{self.unique}")
+		self.assertEqual(get_suggested_subdomain(student), f"mes{self.unique}")
+
+	def test_a_free_mail_address_suggests_the_first_name(self):
+		user = self.signup(f"zoe{self.unique}@gmail.com", f"Zoë {self.unique}")
+
+		self.assertEqual(get_suggested_subdomain(user), f"zoe-{self.unique}")
+
+	def test_a_taken_name_suggests_a_numbered_variant(self):
+		self.enroll()
+		observe_server(self.server)
+		self.site().db_set("subdomain", f"acme{self.unique}")
+		user = self.signup(f"asha@acme{self.unique}.com", "Asha")
+
+		self.assertEqual(get_suggested_subdomain(user), f"acme{self.unique}-2")
+
+	def test_a_name_without_a_letter_suggests_nothing(self):
+		user = self.signup(f"{self.unique}@yahoo.com", "9876543210")
+
+		self.assertIsNone(get_suggested_subdomain(user))
 
 
 class TestTrialCreationIsQueued(IntegrationTestCase):
