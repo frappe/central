@@ -242,6 +242,7 @@ def _fold_rollup(rollup, carrier) -> None:
 			"quantity": rollup.quantity,
 			"currency": rollup.currency,
 			"locked_allowance": rollup.locked_allowance,
+			"month_allowance": rollup.locked_allowance,
 			"locked_rate": rollup.locked_rate,
 			"rate_date": rollup.rate_date,
 			"terms_corrected": int(is_allowance_corrected(rollup.idempotency_key)),

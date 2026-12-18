@@ -146,6 +146,11 @@ def allowance_used(meter, month, from_day: int) -> float:
 	)
 
 
+def month_allowance(meter, month) -> float | None:
+	"""The monthly allowance a rated part of the month kept, or None before any part of it is rated."""
+	return next((row.month_allowance for row in rated_rows(meter, month) if row.counted_at), None)
+
+
 def drop_unbilled_parts(meter, month, keep: int) -> None:
 	"""Delete the unbilled later parts of a month other than the one from day `keep`.
 

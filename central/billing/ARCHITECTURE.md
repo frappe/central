@@ -831,8 +831,10 @@ Usage months (ADR 0028, #207): every writer stores a line in the day slot of its
     no live invoice of the team bills and no day values; a reading of a cut day that lands later
     goes on it too. A monthly allowance is used in order: a part gets what the other billed parts
     of the month left (quantity − billed_quantity), so the parts together never get more than the
-    month's allowance. A daily bundle counts on each part's own days. The recount deletes an
-    unbilled later part that a cancel or reissue of the cut leaves behind
+    month's allowance. The first part rated keeps the plan's allowance as month_allowance, and a
+    later part and a reissue use that value, so a later plan change does not change the month.
+    A daily bundle counts on each part's own days. The recount deletes an unbilled later part
+    that a cancel or reissue of the cut leaves behind
   → Central's own reads and estimates keep their lines as a Usage Report of their own; each line
     carries its evidence: a storage read names what Cargo answered (read cargo.bucket_usage, at,
     used_bytes), a Grove read its landing window, requests, tokens and the SHA-256 of Grove's

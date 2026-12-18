@@ -180,3 +180,5 @@ central.patches.v0_0.fill_month_snapshot_money_and_sizes
 central.patches.v0_0.hash_team_invitation_tokens
 # A pending payment method setup says why it is pending and when it ends.
 central.patches.v0_0.fill_payment_method_pending_reason
+# A month billed in parts keeps its monthly allowance, so a later part and a reissue use the allowance of that month.
+central.patches.v0_0.keep_usage_month_allowance

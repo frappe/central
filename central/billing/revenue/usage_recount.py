@@ -214,6 +214,7 @@ def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | No
 		**bundle,
 		# A daily bundle counts on each part's own days. A monthly allowance is used up part by part.
 		"allowance_used": 0 if bundle else usage_month.allowance_used(meter, month, part.from_day),
+		"month_allowance": None if bundle else usage_month.month_allowance(meter, month),
 		"resource_id": meter.subject,
 		"resource_type": meter.resource_type,
 		"team": meter.team,
@@ -242,7 +243,7 @@ def _rate(carrier, counted: dict) -> str | None:
 		updates = {
 			"currency": terms["currency"],
 			"cluster": terms["cluster"],
-			"locked_allowance": _allowance_left(terms, counted),
+			**_first_allowance(terms, counted),
 			"locked_rate": terms["rate"],
 			"rate_date": terms.get("rate_date"),
 			"resource_id": counted["resource_id"],
@@ -254,6 +255,17 @@ def _rate(carrier, counted: dict) -> str | None:
 	return carrier.name
 
 
+def _first_allowance(terms: dict, counted: dict) -> dict:
+	"""The allowance a part is first rated with, and the monthly allowance it keeps for later parts and reissues.
+
+	1. A daily bundle is the part's own allowance.
+	2. A part of a month that another part rated first shares the monthly allowance that part kept.
+	3. Otherwise the plan's allowance is the month's."""
+	kept = counted["month_allowance"]
+	month_allowance = frappe.utils.flt(terms["allowance"]) if kept is None else kept
+	return {"month_allowance": month_allowance, "locked_allowance": _allowance_left(month_allowance, counted)}
+
+
 def _rerated_allowance(carrier, counted: dict) -> dict:
 	"""The allowance a rated part gets again: the bundle a recount counted, or what the other billed parts left."""
 	# An operator's corrected allowance outranks the recount's.
@@ -261,13 +273,12 @@ def _rerated_allowance(carrier, counted: dict) -> dict:
 	# A whole month that no other part shares keeps the allowance it was first rated with.
 	if is_corrected or "counted_allowance" in counted or not counted["allowance_used"]:
 		return recounted_allowance(counted, is_corrected=is_corrected)
-	terms = rollup_terms(counted)
-	return {"locked_allowance": _allowance_left(terms, counted)} if terms else {}
+	return {"locked_allowance": _allowance_left(carrier.month_allowance, counted)}
 
 
-def _allowance_left(terms: dict, counted: dict) -> float:
+def _allowance_left(month_allowance: float, counted: dict) -> float:
 	"""The monthly allowance less what the month's other billed parts used, never below zero."""
-	return max(0.0, frappe.utils.flt(terms["allowance"]) - counted["allowance_used"])
+	return max(0.0, frappe.utils.flt(month_allowance) - counted["allowance_used"])
 
 
 def _is_counted(day: datetime.date, part: Part, closed: set) -> bool:
