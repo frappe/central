@@ -110,6 +110,7 @@ def used_by_other_parts(rows: list[frappe._dict], from_day: int) -> float:
 def set_month_terms(name: str, rate: float | None = None, allowance: float | None = None) -> float | None:
 	"""Give every rated part of the month of row `name` this rate and monthly allowance, so its later parts and reissues use them.
 
+	A corrected allowance marks every rated part, so a recount gives each part the allowance and not its daily bundle.
 	Return what is left of the allowance for the part of row `name`: the allowance less what the other billed parts
 	used, never below zero. None when no allowance is given."""
 	row = frappe.db.get_value(
@@ -119,6 +120,8 @@ def set_month_terms(name: str, rate: float | None = None, allowance: float | Non
 	rated = [part.name for part in parts if part.counted_at]
 	terms = {"locked_rate": rate, "month_allowance": allowance}
 	values = {field: frappe.utils.flt(value) for field, value in terms.items() if value is not None}
+	if allowance is not None:
+		values["terms_corrected"] = 1
 	if rated:
 		frappe.db.set_value(DOCTYPE, {"name": ["in", rated]}, values, update_modified=False)
 	if allowance is None:
