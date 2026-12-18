@@ -9,7 +9,7 @@ import frappe
 from frappe.query_builder import Case
 
 from central.billing.doctype.billing_profile.billing_profile import get_team_currency
-from central.billing.doctype.billing_run_team.billing_run_team import FAILED
+from central.billing.doctype.billing_run_team.billing_run_team import drafted_month_ends
 from central.billing.doctype.invoice.invoice import bills_or_forgives_days
 from central.billing.platform.jobs import each_isolated
 from central.billing.revenue import usage_corrections, usage_fold, usage_month, usage_segments
@@ -333,15 +333,9 @@ def _first_open_day(meter, month: datetime.date) -> int | None:
 
 
 def _closed_months(meter, keep_open: datetime.date | None) -> set[datetime.date]:
-	"""Months whose every day an invoice of the team bills or forgives, and months whose last day the team's draft has run for."""
-	# Any outcome but a failure closes the month, so a day that lands after it goes on the next one.
-	# An invoice cut before the month ends leaves it open. The month a draft bills stays open.
-	drafted = frappe.get_all(
-		"Billing Run Team",
-		filters={"team": meter.team, "outcome": ["!=", FAILED]},
-		pluck="period_end",
-	)
-	ended = {month_of(on) for on in drafted if frappe.utils.getdate(on) == _month_end(month_of(on))}
+	"""Months whose every day an invoice of the team bills or forgives, and months whose run drafted the team."""
+	# A day that lands after the run drafted its month goes on the next one. The month a draft bills stays open.
+	ended = {month_of(on) for on in drafted_month_ends(meter.team)}
 	periods = _billing_periods(meter.team)
 	billed = {month_of(end) for _, end in periods if _open_day(periods, month_of(end)) is None}
 	return billed | (ended - {keep_open})
