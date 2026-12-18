@@ -24,7 +24,7 @@ def cut_invoice(team: str, reason: str) -> dict:
 		return {"invoice": None}
 
 	doc = frappe.get_doc("Invoice", invoice)
-	record_event(doc, "Invoice Cut", reason=reason, amount=doc.total)
+	record_event(doc, "Invoice Cut", reason=reason)
 	doc.add_comment("Info", f"Cut by an operator: {reason}")
 	return open_and_collect(invoice, payment_date=today)
 
