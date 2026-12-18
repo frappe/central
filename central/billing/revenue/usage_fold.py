@@ -233,25 +233,25 @@ def _fold_rollup(rollup, carrier) -> None:
 	if carrier.invoice:
 		return
 	billed = max(0.0, frappe.utils.flt(rollup.quantity) - frappe.utils.flt(rollup.locked_allowance))
-	frappe.db.set_value(
-		DOCTYPE,
-		carrier.name,
-		{
-			"resource_id": rollup.resource_id,
-			"cluster": rollup.cluster,
-			"quantity": rollup.quantity,
-			"currency": rollup.currency,
-			"locked_allowance": rollup.locked_allowance,
-			"month_allowance": rollup.locked_allowance,
-			"locked_rate": rollup.locked_rate,
-			"rate_date": rollup.rate_date,
-			"terms_corrected": int(is_allowance_corrected(rollup.idempotency_key)),
-			"invoice": rollup.invoice,
-			"billed_quantity": billed if rollup.invoice else 0,
-			"counted_at": rollup.modified,
-		},
-		update_modified=False,
-	)
+	updates = {
+		"resource_id": rollup.resource_id,
+		"cluster": rollup.cluster,
+		"quantity": rollup.quantity,
+		"currency": rollup.currency,
+		"locked_allowance": rollup.locked_allowance,
+		"month_allowance": rollup.locked_allowance,
+		"locked_rate": rollup.locked_rate,
+		"rate_date": rollup.rate_date,
+		"terms_corrected": int(is_allowance_corrected(rollup.idempotency_key)),
+		"invoice": rollup.invoice,
+		"billed_quantity": billed if rollup.invoice else 0,
+		"counted_at": rollup.modified,
+	}
+	if carrier.terms_corrected:
+		# An operator corrected the month row itself, so its allowance outranks the rollup's.
+		for field in ("locked_allowance", "month_allowance", "terms_corrected"):
+			updates.pop(field)
+	frappe.db.set_value(DOCTYPE, carrier.name, updates, update_modified=False)
 
 
 def _carrier_of(rollup, meter) -> frappe._dict:
