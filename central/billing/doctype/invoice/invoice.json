@@ -119,7 +119,7 @@
    "label": "Due Date"
   },
   {
-   "description": "The day the remainder after credits is charged to the payment method. Set when the invoice opens: the team's payment day in that month, or the opening day when the payment day has passed. Cut Invoice Now sets the day of the cut. A held cut gets its date when it is released.",
+   "description": "The day the remainder after credits is charged to the payment method. Set when the invoice opens: the team's payment day in that month, or the opening day when the payment day has passed. A cut made with Cut Invoice Now is charged on the day it opens, also a cut that is held and opens later.",
    "fieldname": "payment_date",
    "fieldtype": "Date",
    "label": "Payment Date",
@@ -443,7 +443,7 @@
    "link_fieldname": "invoice"
   }
  ],
- "modified": "2026-12-18 22:30:00.000000",
+ "modified": "2026-12-19 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Invoice",
