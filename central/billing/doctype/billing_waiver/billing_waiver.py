@@ -84,7 +84,7 @@ class BillingWaiver(Document):
 		if not overlapping:
 			frappe.throw(
 				_(
-					"Invoice {0} is {1} and bills usage of some of these days that came after their month closed. Leave those days out of the waiver, and use Refund Part on invoice {0} for that usage."
+					"Invoice {0} is {1} and bills usage that arrived late for some of these days. Leave those days out of the waiver, and use Refund Part on invoice {0} for that usage."
 				).format(settled[0].name, settled[0].status),
 				frappe.ValidationError,
 			)
@@ -119,8 +119,8 @@ class BillingWaiver(Document):
 		"""The team's live invoices that bill some of these days, oldest first.
 
 		1. An invoice whose period shares a day with the waiver.
-		2. A later invoice that billed the usage of a waived day of a covered subscription after the day's month
-		   closed. The Usage Month slots name it."""
+		2. A later invoice that billed late usage of a waived day of a covered subscription: a value that came after
+		   the invoice of the day's period. The Usage Month slots name it."""
 		live = self.get_live_invoices()
 		usage = self.get_usage_invoices("billed")
 		return [row for row in live if self.has_shared_days(row) or row.name in usage]
@@ -135,8 +135,8 @@ class BillingWaiver(Document):
 		"""The team's live invoices that used this waiver, oldest first.
 
 		1. An invoice with an Invoice Waiver row for the waiver.
-		2. A later invoice that left out the usage of a waived day of a covered subscription after the day's month
-		   closed. The day is not in its period, so it has no row. The Usage Month slots name it."""
+		2. A later invoice that left out late usage of a waived day of a covered subscription. The day is not in its
+		   period, so it has no row. The Usage Month slots name it."""
 		live = self.get_live_invoices()
 		used = self.get_invoices_with_rows() | self.get_usage_invoices("waived")
 		return [row for row in live if row.name in used]
