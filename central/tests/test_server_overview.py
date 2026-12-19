@@ -12,6 +12,7 @@ from central.api.models.servers import ServerDetails
 from central.api.servers import _metrics_window, server_metrics, server_overview
 from central.billing.tests.utils import make_plan
 from central.errors import AtlasConnectionError
+from central.infrastructure.doctype.image_offering.image_offering import ensure_default_offerings
 from central.integrations.servers import get_cached_metrics, get_metric_points
 from central.tests.test_iam import ensure_user
 from central.tests.utils import assert_matches_model, ensure_atlas_instance
@@ -146,6 +147,22 @@ class TestServerOverview(IntegrationTestCase):
 			frappe.set_user("Administrator")
 
 		self.assertEqual(keys, [{"name": key.name, "title": "Laptop", "fingerprint": key.fingerprint}])
+
+	def test_only_a_server_without_frappe_gets_a_public_domain(self):
+		"""An Ubuntu or Apps server shows the hostname that the regional proxy routes to its port 80."""
+		ensure_default_offerings()
+		frappe.db.set_value("Region", self.region, "proxy_domain", "blr.example.test")
+		self.addCleanup(frappe.db.set_value, "Region", self.region, "proxy_domain", None)
+		self.server.db_set("ipv6_address", "fdaa:1:0:2::b")
+
+		for offering, domain in (
+			("ubuntu", "site-lpc8lqa.blr.example.test"),
+			("apps", "site-lpc8lqa.blr.example.test"),
+			("pilot", None),
+		):
+			self.server.db_set("image_offering", offering)
+			server = server_overview(team=self.team.name, resource_id=self.server.name)["server"]
+			self.assertEqual(server["public_domain"], domain, offering)
 
 	def test_viewer_gets_region_metrics(self):
 		metrics = {"available": True, "points": [], "sample_interval_seconds": 300}

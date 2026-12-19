@@ -43,6 +43,10 @@ BACKUP_TASK_SECONDS = 60 * 60
 BACKUP_FAILED = "failed"
 # The daily job sends its emails in jobs of this many, so a busy night does not fill the queue.
 NOTICE_BATCH_SIZE = 50
+# The conversion runs on the short queue, so the nightly close and backup jobs on the long queue do
+# not hold a paid site closed. Opening the site can wait for a server to start (15 minutes) and for
+# Pilot to wake, longer than the short queue's default timeout.
+CONVERSION_JOB_TIMEOUT_SECONDS = 25 * 60
 FAILED_TASK_STATES = ("failed", "killed")
 DOWNLOADABLE_BACKUP_KINDS = ("database", "public-file", "private-file", "site_config")
 # The site config file also holds the server's database credentials, as Pilot keeps from a trial. A
@@ -198,7 +202,9 @@ class Trial:
 			frappe.throw(_("This plan is not available for this site. Choose a plan from the list."))
 
 		self.site.db_set({"conversion_plan": plan, "trial_error": None})
-		capture_trial_event("trial_plan_picked", self.site.team, self.site.product, plan=plan)
+		capture_trial_event(
+			"trial_plan_picked", self.site.team, self.site.product, site=self.site.name, plan=plan
+		)
 		self.convert_if_paid()
 
 	def convert(self) -> None:
@@ -218,6 +224,7 @@ class Trial:
 			"trial_converted",
 			self.site.team,
 			self.site.product,
+			site=self.site.name,
 			days_in_trial=date_diff(nowdate(), self.site.creation),
 		)
 		self.notify("trial_converted", "converted")
@@ -228,7 +235,7 @@ class Trial:
 		if server.status in ("Running", "Paused"):
 			server.ensure_subscription_enabled()
 
-		self.enqueue_job(finish_conversion, "trial-convert")
+		self.queue_conversion()
 
 	def finish_conversion(self) -> None:
 		"""Open the site that the ended trial closed, and move the server off its trial plan, or else
@@ -258,7 +265,9 @@ class Trial:
 				convert_trial_server(self.site.server, start=server.status == "Stopped")
 				self.open_site()
 				if server.status == "Stopped":
-					capture_trial_event("trial_server_started", self.site.team, self.site.product)
+					capture_trial_event(
+						"trial_server_started", self.site.team, self.site.product, site=self.site.name
+					)
 		# This worker boundary records every failure, and the daily job runs the conversion again.
 		except Exception:
 			frappe.db.rollback()
@@ -272,7 +281,7 @@ class Trial:
 	def advance(self, today) -> None:
 		"""Run today's step: convert, warn, end, close or delete."""
 		if self.state == "Converted":
-			self.enqueue_job(finish_conversion, "trial-convert")
+			self.queue_conversion()
 		elif self.is_server_terminated():
 			self.delete()
 		elif self.state == "Active":
@@ -390,7 +399,7 @@ class Trial:
 		deletes_on = add_days(today, self.settings.deletion_days)
 		# A plan chosen while the trial ran is not a choice to keep the ended site.
 		self.move_to("Ended", trial_deletes_on=deletes_on, trial_error=None, conversion_plan=None)
-		capture_trial_event("trial_ended", self.site.team, self.site.product)
+		capture_trial_event("trial_ended", self.site.team, self.site.product, site=self.site.name)
 		self.enqueue_job(close_site, "trial-close")
 
 	def close_site(self) -> None:
@@ -622,7 +631,7 @@ class Trial:
 			days = self.settings.backup_retention_days if keeps_data else 0
 			values["trial_backup_deletes_on"] = add_days(nowdate(), days)
 		self.move_to("Deleted", **values)
-		capture_trial_event("trial_deleted", self.site.team, self.site.product)
+		capture_trial_event("trial_deleted", self.site.team, self.site.product, site=self.site.name)
 		self.notify("trial_deleted", "deleted")
 
 	def is_deleted_on_schedule(self) -> bool:
@@ -830,14 +839,20 @@ class Trial:
 		# A trial that ended before Central kept backups gets none, so their servers do not all wake at once.
 		return getdate(self.site.trial_ends_on) >= getdate("2026-12-13")
 
-	def enqueue_job(self, job, prefix: str) -> None:
+	def enqueue_job(self, job, prefix: str, queue: str = "long", timeout: int | None = None) -> None:
 		frappe.enqueue(
 			job,
 			site=self.site.name,
-			queue="long",
+			queue=queue,
+			timeout=timeout,
 			enqueue_after_commit=True,
 			job_id=f"{prefix}:{self.site.name}",
 			deduplicate=True,
+		)
+
+	def queue_conversion(self) -> None:
+		self.enqueue_job(
+			finish_conversion, "trial-convert", queue="short", timeout=CONVERSION_JOB_TIMEOUT_SECONDS
 		)
 
 	def record_error(

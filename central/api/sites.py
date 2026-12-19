@@ -38,21 +38,25 @@ RESUME_REQUEST_HEADERS = ("Range", "If-Range")
 RESUME_RESPONSE_HEADERS = ("Content-Length", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified")
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability(
 	"server:create", _lt("You can't create sites for this Team. Ask a team admin to review your access.")
 )
 def site_domain(team: str | None = None, product: str | None = None) -> SiteDomain:
 	"""The zone a new site of this product is named in, so the console can show the suffix as
-	they type. It is the zone of the region that the trial is then created in."""
+	they type. It is the zone of the region that the trial is then created in. It also gives a
+	free name to prefill, or None."""
 	from central.signups.doctype.product.product import get_signup_product
-	from central.site_provisioning import trial_zone
+	from central.site_provisioning import get_suggested_subdomain, trial_zone
 
 	signup_product = get_signup_product(product) if product else None
-	return {"domain": trial_zone(team, signup_product)}
+	return {
+		"domain": trial_zone(team, signup_product),
+		"suggested_subdomain": get_suggested_subdomain(frappe.session.user),
+	}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability(
 	"server:create", _lt("You can't create sites for this Team. Ask a team admin to review your access.")
 )
@@ -63,7 +67,7 @@ def get_open_trial(team: str | None = None) -> OpenTrial | None:
 	return get_open_trial_summary(team)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability(
 	"server:create", _lt("You can't create sites for this Team. Ask a team admin to review your access.")
 )
@@ -76,7 +80,7 @@ def install_trial_app(product: str, team: str | None = None) -> InstallTrialAppR
 
 
 # A POST, because a failed install leaves its reason on the Site and Frappe rolls back a GET.
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability(
 	"server:create", _lt("You can't create sites for this Team. Ask a team admin to review your access.")
 )
@@ -101,7 +105,7 @@ def authorized_open_trial(team: str):
 	return Trial(authorized_site(trial.site.name, "server:console"))
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability(
 	"server:create", _lt("You can't create sites for this Team. Ask a team admin to review your access.")
 )
@@ -112,7 +116,7 @@ def check_subdomain(subdomain: str, team: str | None = None) -> SubdomainAvailab
 	return subdomain_availability(subdomain)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def create_trial_team(
 	utm_source: str | None = None,
 	utm_medium: str | None = None,
@@ -137,7 +141,7 @@ def create_trial_team(
 	return {"team": create(frappe.session.user, attribution, team)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @handle_resource_operation
 def create_trial_site(
 	subdomain: str,
@@ -151,7 +155,7 @@ def create_trial_site(
 	return start(team, subdomain, request_key, product)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @handle_resource_operation
 def claim_site(name: str, return_to: str | None = None) -> SiteState:
 	"""Return a login for the new site and schedule its rename to the customer's hostname.
@@ -180,13 +184,13 @@ def plan_change_progress(action: str, site: str, signature: str) -> dict:
 	return PlanChange.from_signed_link(action, site, signature).get_progress()
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_site(name: str) -> SiteState:
 	"""Return one site's state without creating a remote Administrator session."""
 	return site_state(authorized_site(name, "server:view"), with_login=False)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def login_site(name: str, product: str | None = None, return_to: str | None = None) -> SiteState:
 	"""Create a one-time site login. It signs in as Administrator, so it needs `server:console`.
 	It lands on the page of `product` when given, such as an app just installed on the site.
@@ -196,7 +200,7 @@ def login_site(name: str, product: str | None = None, return_to: str | None = No
 	return site_state(site, with_login=True, product=product, return_to=return_to)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability(
 	"server:console", _lt("You can't sign in to this team's sites. Ask a team admin to review your access.")
 )
@@ -244,7 +248,7 @@ def connector_site(row: frappe._dict, region_names: dict[str, str]) -> dict:
 	}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability(
 	"server:view", _lt("You can't view this team's sites. Ask a team admin to review your access.")
 )
@@ -314,7 +318,7 @@ def latest_creation(filters: dict) -> frappe._dict | None:
 	return rows[0] if rows else None
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @handle_resource_operation
 def terminate_site(name: str) -> ActionStatus:
 	"""Terminate a site by terminating the machine it is. Gated on `server:terminate`."""
@@ -325,7 +329,7 @@ def terminate_site(name: str) -> ActionStatus:
 	return submit_command("terminate", site.team, site.server)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 # Each backup wakes the server and copies the whole site.
 @rate_limit(key="name", limit=6, seconds=60 * 60, ip_based=False)
 def backup_trial_site(name: str) -> dict:
@@ -337,7 +341,7 @@ def backup_trial_site(name: str) -> dict:
 	return {"queued": True}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_trial_site_backup(name: str) -> dict:
 	"""The newest backup of an ended trial's site, and whether the backup last asked for failed.
 	Gated on `server:snapshot`."""
@@ -346,7 +350,7 @@ def get_trial_site_backup(name: str) -> dict:
 	return Trial(authorized_site(name, "server:snapshot")).get_backup_status()
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def download_trial_site_backup(name: str, timestamp: str, file_id: str) -> Response:
 	"""Send one backup file of an ended trial's site to the browser. Central streams it from the
 	server, because the trial has no bucket to sign a link for. For the site config file, it sends

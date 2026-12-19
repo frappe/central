@@ -307,6 +307,8 @@ The App needs one callback URL, `central.api.integrations.github.oauth_callback`
 
 Metadata contains `central_endpoint`, `central_auth_token`, `jwks_url`, `jwks_audience_id`, and `initial_jwks_cache`. Do not put customer credentials into the shared image.
 
+`pilot-central-address` holds the host name of Central and its public IPv4 addresses, such as `{"host": "central.example.com", "ipv4": ["203.0.113.10"]}`. A new server can start before its DNS works. The domain provider in the image asks DNS first and uses these addresses only when DNS gives no answer, so a change of the address needs no update of old servers. Central finds the addresses in DNS and caches them for 1 hour. It leaves the value out when DNS gives no answer.
+
 A VM running event can finish VM provisioning. It cannot prove that the site is ready for login. Keep VM state and site readiness separate.
 
 Persist the request before remote work and enqueue after commit. A recovery sweep finds requests lost between commit and enqueue.
@@ -577,7 +579,7 @@ A member needs `support:view` in an Active team to open or list tickets. Owner, 
 
 ### Helpdesk portal ticket form
 
-A customer can also open a ticket in the Helpdesk portal. The portal's Server and Site fields ask Central for their options. The Site field is optional. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints `get_portal_resources` and `request_site_access`. Only that user can call `record_site_access_consent`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
+A customer can also open a ticket in the Helpdesk portal. The portal's Server and Site fields ask Central for their options. The Site field is optional. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Frappe refuses a Website User on these endpoints, so Central Settings accepts only a user with a role that has desk access or with a custom User Type. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints `get_portal_resources` and `request_site_access`. Only that user can call `record_site_access_consent`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
 
 Central finds the enabled user with that email and reads the lists as that user, so the same grants as the console apply. Only teams where the user holds `support:view` are in the lists, because the console refuses a ticket in any other team. A member scoped to one server gets only that server and its sites. A terminated server, a site on it, and a deleted trial site are not in the lists.
 

@@ -220,7 +220,7 @@
    "label": "Helpdesk API Secret"
   },
   {
-   "description": "The Central user whose API key Helpdesk uses to call Central. Only this user, a System Manager or a Support Operator can call the Helpdesk endpoints. When it is empty, Helpdesk cannot call Central.",
+   "description": "The Central user whose API key Helpdesk uses to call Central. Only this user, a System Manager or a Support Operator can call the Helpdesk endpoints. The user needs a role with desk access or a custom User Type. When it is empty, Helpdesk cannot call Central.",
    "fieldname": "helpdesk_caller",
    "fieldtype": "Link",
    "label": "Helpdesk Caller",
@@ -788,7 +788,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-15 12:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

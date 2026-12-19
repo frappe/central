@@ -714,7 +714,9 @@ class TestTrialLifecycle(TrialOnAMachine):
 		site = self.site()
 		self.assertEqual(site.trial_state, "Converted")
 		self.assertAlmostEqual(site.trial_cost, 3, places=1)
-		self.funnel.assert_called_once_with("trial_converted", self.team.name, None, days_in_trial=3)
+		self.funnel.assert_called_once_with(
+			"trial_converted", self.team.name, None, site=site.name, days_in_trial=3
+		)
 		self.assertEqual(self.sent_events(), ["trial_converted"])
 		VirtualMachine.ensure_subscription_enabled.assert_called()
 		self.assert_conversion_queued()
@@ -874,7 +876,9 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		self.assertEqual(self.site().trial_state, "Converted")
 		self.assert_conversion_queued()
-		self.funnel.assert_any_call("trial_plan_picked", self.team.name, None, plan="trial-lifecycle-plan")
+		self.funnel.assert_any_call(
+			"trial_plan_picked", self.team.name, None, site=self.site().name, plan="trial-lifecycle-plan"
+		)
 
 	def test_the_daily_job_keeps_an_ended_trial_that_waits_for_its_payment(self):
 		self.price_trial(30)
@@ -920,7 +924,8 @@ class TestTrialLifecycle(TrialOnAMachine):
 		frappe.enqueue.assert_any_call(
 			trial.finish_conversion,
 			site=self.site().name,
-			queue="long",
+			queue="short",
+			timeout=trial.CONVERSION_JOB_TIMEOUT_SECONDS,
 			enqueue_after_commit=True,
 			job_id=f"trial-convert:{self.site().name}",
 			deduplicate=True,

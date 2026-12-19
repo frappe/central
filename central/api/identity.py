@@ -30,7 +30,7 @@ from central.identity.doctype.api_key.api_key import SCOPES as API_KEY_SCOPES
 from central.utils.guards import public_api
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @public_api
 def my_capabilities(team: str | None = None) -> list[str]:
 	"""The capabilities the session user holds on a team, or on any team when none is given.
@@ -53,7 +53,7 @@ def _key_team_rows(rows: list, user: str) -> list:
 	return [row for row in rows if row.name == key.team] if key else rows
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @public_api
 def my_teams(view_as: str | None = None) -> list[TeamSummary]:
 	"""Teams the signed-in user can switch between in the console — the teams they
@@ -209,7 +209,7 @@ def _role_rank(role: str | None) -> int:
 	return len(_ROLE_ORDER)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def my_invitations() -> list[ReceivedInvitation]:
 	"""Pending, unexpired invitations addressed to the signed-in user — the invitee's
 	inbox. Each carries the inviting team's, the role's and the inviter's labels, because the
@@ -256,7 +256,7 @@ def my_invitations() -> list[ReceivedInvitation]:
 	return rows
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def my_profile() -> Profile:
 	"""The signed-in user's own profile — email, display name, photo."""
 	user = frappe.session.user
@@ -270,7 +270,7 @@ def my_profile() -> Profile:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def update_profile(full_name: str) -> UpdateProfileResponse:
 	"""Update the signed-in user's display name. Only ever operates on the
 	session user — there is no user parameter to abuse. The whole string goes
@@ -288,7 +288,7 @@ def update_profile(full_name: str) -> UpdateProfileResponse:
 	return {"full_name": doc.full_name}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_profile_photo(file_url: str | None = None) -> SetProfilePhotoResponse:
 	"""Set the signed-in user's photo to an uploaded image, or clear it."""
 	user = frappe.session.user
@@ -299,13 +299,13 @@ def set_profile_photo(file_url: str | None = None) -> SetProfilePhotoResponse:
 	return {"user_image": doc.user_image}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_account_deletion() -> dict[str, Any]:
 	"""The teams that still stop the signed-in user from deleting their account, and their open request."""
 	return {"teams": get_owned_teams(frappe.session.user), "request": get_open_request(get_email_address())}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def delete_account(email: str) -> dict[str, Any]:
 	"""Start deleting the signed-in user's own account; Frappe emails a link to confirm it.
 	The request is keyed by the user's email, which can differ from the user ID."""
@@ -320,7 +320,7 @@ def delete_account(email: str) -> dict[str, Any]:
 	return {"request": get_open_request(user_email)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def cancel_account_deletion() -> dict[str, Any]:
 	"""Hold every open deletion request of the signed-in user, since two requests sent at once can both pass."""
 	user_email = get_email_address()
@@ -336,7 +336,7 @@ def cancel_account_deletion() -> dict[str, Any]:
 	return {"request": None}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def list_api_keys() -> ListAPIKeysResponse:
 	"""The signed-in user's API keys, newest first, and the scope levels a new key can take.
 	Only the first characters of a key come back, and its secret never does."""
@@ -365,7 +365,7 @@ def list_api_keys() -> ListAPIKeysResponse:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=10, seconds=300, methods="POST", user_based=True)
 def create_api_key(
 	team: str, title: str, expires_in_days: int, scopes: dict[str, str]
@@ -388,7 +388,7 @@ def create_api_key(
 	return {"name": key.name, "token": f"{key.api_key}:{secret}"}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def revoke_api_key(name: str) -> None:
 	"""Delete one of the signed-in user's API keys. Calls that use it fail from now on."""
 	frappe.delete_doc("API Key", name)

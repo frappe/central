@@ -27,7 +27,7 @@ DEVICE_FIELDS = (
 )
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("server:wireguard", ACCESS_MESSAGE)
 def list_wireguard_devices(team: str) -> WireGuardDevices:
 	"""Return the team's devices with the gateway regions and the servers a device could reach."""
@@ -90,7 +90,7 @@ def list_wireguard_devices(team: str) -> WireGuardDevices:
 	return {"devices": devices, "regions": regions, "servers": servers}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("server:wireguard", ACCESS_MESSAGE)
 @handle_resource_operation
 def create_wireguard_device(team: str, region: str, title: str, public_key: str) -> WireGuardDevice:
@@ -108,7 +108,7 @@ def create_wireguard_device(team: str, region: str, title: str, public_key: str)
 	return {field: device.get(field) for field in DEVICE_FIELDS}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("server:wireguard", ACCESS_MESSAGE)
 @handle_resource_operation
 def delete_wireguard_device(team: str, name: str) -> DeleteWireguardDeviceResponse:

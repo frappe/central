@@ -28,7 +28,7 @@ KEY_FIELDS = (
 # Grove owns the keys. Central keeps none: a secret is shown once, in the answer that mints it.
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("service:view", VIEW_DENIED)
 def get_ai(team: str | None = None) -> dict:
 	"""Whether AI is on for the team and, when it is, its spend and limits, this month's usage
@@ -47,7 +47,7 @@ def get_ai(team: str | None = None) -> dict:
 		return {"enabled": True, "unavailable": True, **alert}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def enable_ai(team: str | None = None) -> dict:
 	"""Turn AI on for the team. Safe to repeat. Not on a free trial, nor while the team is
@@ -57,7 +57,7 @@ def enable_ai(team: str | None = None) -> dict:
 	return {"name": ai.enable(team)}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("service:view", VIEW_DENIED)
 def list_api_keys(team: str | None = None) -> list[dict]:
 	"""The team's keys, newest first, masked, each with its geography and the gateway it
@@ -68,7 +68,7 @@ def list_api_keys(team: str | None = None) -> list[dict]:
 	return [{field: row.get(field) for field in KEY_FIELDS} for row in keys]
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def create_api_key(label: str, geography: str, cap: int, team: str | None = None) -> dict:
 	"""Mint a key for the team in `geography` with `cap` whole USD to spend a month, and return
@@ -105,7 +105,7 @@ def _get_models(team: str, geography: str) -> list[dict]:
 		return []
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def set_api_key_caps(team: str | None = None, caps: dict[str, int] | None = None) -> list[dict]:
 	"""Set the monthly caps of several of the team's keys in one go, {key: whole USD}. Grove
@@ -141,7 +141,7 @@ def whole_dollars(cap: int | float | str | None) -> int:
 	return int(value)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def set_prompt_logging(enabled: bool, team: str | None = None) -> dict:
 	"""Whether the gateways store the prompts and outputs of the team's keys, for a short time,
@@ -150,7 +150,16 @@ def set_prompt_logging(enabled: bool, team: str | None = None) -> dict:
 	return {"log_payloads": ai.set_prompt_logging(team, enabled)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
+@require_capability("service:manage", MANAGE_DENIED)
+def set_allowed_ips(allowed_ips: list[dict], team: str | None = None) -> dict:
+	"""Replace the addresses the team's keys may be used from, none for anywhere. Grove holds
+	the list; Central keeps no copy."""
+	require_ai(team)
+	return {"allowed_ips": ai.set_allowed_ips(team, allowed_ips)}
+
+
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def set_key_cap_alert(percent: int, team: str | None = None) -> dict:
 	"""Set the share of a key's monthly cap at which the team is told, 0 to turn it off."""
@@ -159,7 +168,7 @@ def set_key_cap_alert(percent: int, team: str | None = None) -> dict:
 	return {"key_cap_alert_percent": percent}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:view", VIEW_DENIED)
 def pull_usage(team: str | None = None) -> dict:
 	"""Ask Grove to pull the team's usage from its gateways now (the console's **Refresh usage**),
@@ -169,7 +178,7 @@ def pull_usage(team: str | None = None) -> dict:
 	return GroveClient.from_settings().pull_usage(team)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("service:view", VIEW_DENIED)
 def get_models(team: str | None = None, geography: str | None = None) -> list[dict]:
 	"""The models the team's keys may call in `geography` (Grove's default when none)."""
@@ -177,7 +186,7 @@ def get_models(team: str | None = None, geography: str | None = None) -> list[di
 	return ai.get_models(team, geography or None)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
 def revoke_api_key(team: str | None = None, key: str | None = None) -> dict:
 	"""Revoke one of the team's keys. Grove refuses another team's key."""
@@ -187,7 +196,7 @@ def revoke_api_key(team: str | None = None, key: str | None = None) -> dict:
 	return {"name": key}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("service:view", VIEW_DENIED)
 def get_usage(team: str | None = None, period: str = "Last 7 Days", key: str | None = None) -> dict:
 	"""What the team used over a period, or through one of its keys: requests and cost, in

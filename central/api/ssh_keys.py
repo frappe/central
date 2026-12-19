@@ -19,7 +19,7 @@ def require_access(team: str, capability: str) -> None:
 		)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @public_api
 def list_team_ssh_keys(team: str) -> list[TeamSshKey]:
 	"""Return the public keys that this Team can select for servers. `can_change` says whether the
@@ -47,7 +47,7 @@ def list_team_ssh_keys(team: str) -> list[TeamSshKey]:
 	return keys
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 def create_team_ssh_key(team: str, title: str, public_key: str) -> TeamSshKey:
 	"""Create one public key for a Team."""
@@ -66,7 +66,7 @@ def create_team_ssh_key(team: str, title: str, public_key: str) -> TeamSshKey:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 def rotate_team_ssh_key(team: str, name: str, public_key: str) -> RotateTeamSshKeyResponse:
 	"""Save a new public key and queue replacement on selected servers."""
@@ -82,7 +82,7 @@ def rotate_team_ssh_key(team: str, name: str, public_key: str) -> RotateTeamSshK
 	return {"name": key.name, "fingerprint": key.fingerprint}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def retry_team_ssh_key_sync(team: str, name: str) -> None:
 	"""Retry replacing the desired keys on servers that use this key."""
 	require_access(team, "server:ssh-key")
@@ -92,7 +92,7 @@ def retry_team_ssh_key_sync(team: str, name: str) -> None:
 	key.queue_sync()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 def delete_team_ssh_key(team: str, name: str) -> None:
 	"""Delete a key after it is removed from all servers."""
@@ -103,7 +103,7 @@ def delete_team_ssh_key(team: str, name: str) -> None:
 	key.delete()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 @handle_resource_operation
 def set_server_ssh_keys(team: str, resource_id: str, ssh_keys: list[str] | str) -> None:

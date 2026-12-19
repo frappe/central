@@ -27,6 +27,7 @@ from central.billing.gateways.razorpay_recurring import recurring_charge, recurr
 from central.billing.gateways.razorpay_setup import TRANSIENT as _TRANSIENT
 from central.billing.gateways.razorpay_setup import RazorpaySetup
 from central.billing.gateways.razorpay_setup import order_payments as _order_payments
+from central.billing.gateways.razorpay_setup import with_answer as _with_answer
 
 # The events the webhook spine consumes (see webhooks.handle_webhook_event).
 RAZORPAY_WEBHOOK_EVENTS = (
@@ -66,9 +67,6 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 	supports_off_session_charge = True
 
 	webhook_events = RAZORPAY_WEBHOOK_EVENTS
-
-	def _client(self):
-		return razorpay.Client(auth=(self.get_credential("api_key"), self.get_credential("api_secret")))
 
 	def validate_credentials(self) -> dict:
 		"""List one payment to prove the keys; a BadRequestError means bad keys. Settles in INR."""
@@ -223,7 +221,9 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 					return _refund_result(earlier)
 			return _refund_result(client.payment.refund(payment_id, body))
 		except _TRANSIENT as e:
-			raise GatewayTimeout(str(e)) from e
+			raise GatewayTimeout(_with_answer(client, e)) from e
+		except razorpay.errors.BadRequestError as e:
+			raise razorpay.errors.BadRequestError(_with_answer(client, e)) from e
 
 	def get_refund_status(self, gateway_refund_id: str) -> str:
 		"""Completed, Pending or Failed, as Razorpay reports the refund now."""

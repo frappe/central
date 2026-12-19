@@ -80,6 +80,16 @@ def set_prompt_logging(team: str, enabled: bool) -> bool:
 	return updated
 
 
+def set_allowed_ips(team: str, allowed_ips: list[dict]) -> list[dict]:
+	"""Where the team's keys may be used from, none for anywhere. Grove checks and holds the list."""
+	updated = GroveClient.from_settings().set_allowed_ips(team, allowed_ips)["allowed_ips"]
+	ranges = ", ".join(row["ip_range"] for row in updated)
+	record_event(
+		team, "ai.allowed_ips_changed", details=[get_detail(N_("Allowed IPs"), new=ranges or "any address")]
+	)
+	return updated
+
+
 def set_key_cap_alert(team: str, percent: int) -> None:
 	"""Set the share of a key's monthly cap at which the team is told, 0 to turn it off."""
 	if not 0 <= percent <= KEY_CAP_ALERT_MAXIMUM:

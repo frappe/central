@@ -292,6 +292,9 @@ scheduler_events = {
 			"central.infrastructure.doctype.warpgate_access.warpgate_access.revoke_ended_access",
 			"central.integrations.datum.publish_error_logs",
 			"central.integrations.metrics.publish_metrics",
+			# A new server's Pilot can refuse the rename for its first seconds.
+			"central.infrastructure.doctype.site.site.poll_site_renames",
+			"central.infrastructure.doctype.site.site.retry_refused_renames",
 		],
 		"*/10 * * * *": [
 			# Repair observed state through scoped regional reads.
@@ -323,8 +326,6 @@ scheduler_events = {
 			# Retry proxy routes that failed or never ran, up to the attempt limit.
 			"central.infrastructure.doctype.site_domain.site_domain.retry_failed",
 			"central.infrastructure.doctype.site.site.record_ready_sites",
-			"central.infrastructure.doctype.site.site.poll_site_renames",
-			"central.infrastructure.doctype.site.site.retry_refused_renames",
 			"central.infrastructure.doctype.vm_snapshot.vm_snapshot.sync_pending_snapshots",
 			"central.infrastructure.doctype.frappemail_service.frappemail_service.refill_mailboxes",
 			"central.services.doctype.ai_trial_key.ai_trial_key.refill_trial_keys",
@@ -443,6 +444,9 @@ before_tests = [
 extend_doctype_class = {
 	"Personal Data Deletion Request": ["central.identity.account_deletion.AccountDeletionRequest"],
 }
+
+# Website Users may call only the whitelisted methods that set allow_website_user or allow_guest.
+enforce_website_user_check = True
 
 # Overriding Methods
 # ------------------------------

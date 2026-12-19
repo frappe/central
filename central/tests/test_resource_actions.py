@@ -6,6 +6,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 import frappe
+from dns.resolver import NXDOMAIN
 from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
@@ -52,6 +53,7 @@ class TestResourceActions(IntegrationTestCase):
 				return_value="https://central.example.test",
 			)
 		)
+		self.enterContext(patch("central.integrations.pilot.dns.resolver.resolve", side_effect=NXDOMAIN))
 		self.enterContext(
 			patch(
 				"central.integrations.pilot.jwks_url",
@@ -609,10 +611,17 @@ class TestResourceActions(IntegrationTestCase):
 		action = frappe.get_doc("Resource Action", name)
 		posted = action.as_dict() | {"is_free_trial": 1, "reserved_monthly_rate": 0}
 
+		# The console retries through `retry_action`; the document method is for Desk users.
 		frappe.set_user(user)
-		with patch("frappe.handler.is_valid_http_method"):
+		with (
+			patch("frappe.handler.is_valid_http_method"),
+			self.assertRaises(frappe.WebsiteUserNotAllowedError),
+		):
 			run_doc_method(method="retry", docs=frappe.as_json(posted))
 		frappe.set_user("Administrator")
+
+		with patch("frappe.handler.is_valid_http_method"):
+			run_doc_method(method="retry", docs=frappe.as_json(posted))
 
 		stored = frappe.db.get_value(
 			"Resource Action", name, ["status", "is_free_trial", "reserved_monthly_rate"], as_dict=True

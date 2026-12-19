@@ -15,7 +15,7 @@ from central.integrations.helpdesk import HelpdeskClient, HelpdeskUnavailable
 from central.utils.guards import require_support_team_member, require_team_member
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=10, seconds=60 * 60, ip_based=False, user_based=True)
 @require_support_team_member
 def create_ticket(
@@ -67,14 +67,14 @@ def create_ticket(
 	return ticket
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_support_team_member
 def get_ticket_options(team: str | None = None) -> list[TicketCategory]:
 	"""The categories and issues a ticket can be about."""
 	return support.get_ticket_options()
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @rate_limit(limit=60, seconds=60, ip_based=False, user_based=True)
 @require_support_team_member
 def find_related(team: str | None = None, query: str = "") -> RelatedHelp:
@@ -115,14 +115,14 @@ def get_portal_resources(email: str) -> dict:
 	return support.get_portal_resources(email)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_support_team_member
 def list_tickets(team: str | None = None) -> list[TeamTicket]:
 	"""The team's open tickets, newest first."""
 	return HelpdeskClient.from_settings().list_open_tickets(team, support.get_ticket_owner_filter(team))
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_team_member
 def list_support_access(team: str | None = None) -> list[TeamSupportAccess]:
 	"""The team's open support requests, then its open access, soonest to end first.
@@ -156,7 +156,7 @@ def list_support_access(team: str | None = None) -> list[TeamSupportAccess]:
 	]
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def answer_support_access(name: str, answer: Answer) -> None:
 	"""Allow, decline, or end a Support Access from the console. `SupportAccess.answer` decides who may."""
 	access = frappe.get_doc("Support Access", name, for_update=True)

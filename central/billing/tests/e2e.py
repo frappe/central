@@ -90,7 +90,7 @@ def seed(scenario: str = "profile_pending", currency: str = "INR") -> dict:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def reopen_onboarding(team: str) -> None:
 	"""Put the signed-in owner's onboarding steps back to pending."""
 	if frappe.db.get_value("Team", team, "owner_user") != frappe.session.user:
