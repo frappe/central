@@ -25,7 +25,7 @@ frappe.ui.form.on("Billing Waiver", {
 function cancel_waiver(frm) {
 	frappe.confirm(
 		__(
-			"Cancel this waiver? Invoices made after this bill these days again. A waiver that a live invoice applied cannot be cancelled."
+			"Cancel this waiver? Each unpaid invoice that applied it is issued again and bills these days. A paid invoice that applied it refuses the cancel."
 		),
 		() =>
 			frm.call({ method: "cancel_waiver", freeze: true }).then(() => {

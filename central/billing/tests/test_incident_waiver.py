@@ -145,19 +145,26 @@ class TestPlanWaiver(BillingTestBase):
 		self.assertFalse(frappe.db.exists("Billing Waiver", {"team": TEAM}))
 		self.assertEqual(frappe.db.get_value("Invoice", paid.name, "status"), "Paid")
 
-	def test_a_waiver_is_cancelled_only_while_no_live_invoice_applied_it(self):
-		unused = waive([self.sub], "2026-08-01", "2026-08-05")
-		used = waive([self.sub], "2026-06-05", "2026-06-14")
+	def test_cancel_reissues_the_unpaid_invoice_that_applied_the_waiver_and_a_paid_one_refuses(self):
+		waiver = waive([self.sub], "2026-06-05", "2026-06-14")
 		invoice = june_invoice()
 
-		# The desk button loads the waiver, as here.
-		frappe.get_doc("Billing Waiver", unused.name).cancel_waiver()
+		frappe.db.set_value("Invoice", invoice.name, "status", "Paid")
 		with self.assertRaises(frappe.ValidationError) as refusal:
-			frappe.get_doc("Billing Waiver", used.name).cancel_waiver()
-
-		self.assertEqual(frappe.db.get_value("Billing Waiver", unused.name, "status"), "Cancelled")
-		self.assertEqual(frappe.db.get_value("Billing Waiver", used.name, "status"), "Active")
+			# The desk button loads the waiver, as here.
+			frappe.get_doc("Billing Waiver", waiver.name).cancel_waiver()
 		self.assertIn(invoice.name, str(refusal.exception))
+		self.assertEqual(frappe.db.get_value("Billing Waiver", waiver.name, "status"), "Active")
+
+		frappe.db.set_value("Invoice", invoice.name, "status", "Outstanding")
+		frappe.get_doc("Billing Waiver", waiver.name).cancel_waiver()
+
+		reissued = frappe.get_doc("Invoice", {"team": TEAM, "status": ["!=", "Cancelled"]})
+		self.assertEqual(
+			(frappe.db.get_value("Invoice", invoice.name, "status"), reissued.subtotal, reissued.waivers),
+			("Cancelled", 3000, []),
+		)
+		self.assertEqual(frappe.db.get_value("Billing Waiver", waiver.name, "status"), "Cancelled")
 
 	def test_only_an_operator_creates_or_cancels_a_waiver(self):
 		name = waive([self.sub], "2026-06-05", "2026-06-14").name
