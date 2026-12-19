@@ -12,7 +12,7 @@ from central.billing.doctype.billing_profile.billing_profile import get_team_cur
 from central.billing.doctype.billing_run_team.billing_run_team import drafted_month_ends
 from central.billing.doctype.invoice.invoice import bills_or_forgives_days
 from central.billing.platform.jobs import each_isolated
-from central.billing.revenue import usage_corrections, usage_fold, usage_month, usage_segments
+from central.billing.revenue import usage_corrections, usage_fold, usage_month, usage_segments, waivers
 from central.billing.revenue.exchange_rates import fix_month_rate
 from central.billing.revenue.metering import metered_plan_for, rollup_terms
 from central.billing.revenue.rollup_updates import recounted_allowance, rerated
@@ -28,12 +28,13 @@ _SEPARATOR = "|"
 
 @dataclass
 class MonthCount:
-	"""One usage month as a recount wrote it: the row that carries its rating and the days it counted."""
+	"""One usage month as a recount wrote it: the row that carries its rating, the days it counted and the days it left out as waived."""
 
 	month: datetime.date
 	carrier: str
 	days: dict[str, int]
 	quantity: float
+	waived: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -47,16 +48,22 @@ class Part:
 
 @dataclass
 class Counted:
-	"""The rated month rows, the days as a mask per month row, and the corrections that a draft billed."""
+	"""The rated month rows, the billed and the waived days as masks per month row, and the corrections that a draft billed."""
 
 	months: list[str] = field(default_factory=list)
 	days: dict[str, int] = field(default_factory=dict)
+	waived: dict[str, int] = field(default_factory=dict)
 	corrections: usage_corrections.Corrections = field(default_factory=usage_corrections.Corrections)
 
 	def add(self, written: MonthCount) -> None:
 		self.months.append(written.carrier)
-		for name, mask in written.days.items():
-			self.days[name] = self.days.get(name, 0) | mask
+		_merge(self.days, written.days)
+		_merge(self.waived, written.waived)
+
+
+def _merge(masks: dict[str, int], more: dict[str, int]) -> None:
+	for name, mask in more.items():
+		masks[name] = masks.get(name, 0) | mask
 
 
 def recount_changed(now=None) -> int:
@@ -103,7 +110,7 @@ def recount_team(team: str, period_end) -> Counted:
 
 
 def stamp_invoice(counted: Counted, invoice: str, team: str) -> None:
-	"""Mark the months, days and corrections the invoice billed."""
+	"""Mark the months, days and corrections the invoice billed, and the days it left out as waived."""
 	if counted.months:
 		table = frappe.qb.DocType(DOCTYPE)
 		# What the line billed: the quantity above the allowance, never below zero.
@@ -114,7 +121,7 @@ def stamp_invoice(counted: Counted, invoice: str, team: str) -> None:
 			.set(table.billed_quantity, billed.else_(0))
 			.where(table.name.isin(counted.months) & table.invoice.isnull())
 		).run()
-	usage_month.stamp_days(counted.days, invoice)
+	usage_month.stamp_days(counted.days, invoice, counted.waived)
 	usage_corrections.stamp(counted.corrections, invoice, team)
 
 
@@ -211,10 +218,13 @@ def _meter(subscription: str, resource_type: str, dimension: str = ""):
 
 
 def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | None:
-	"""Count the part's unbilled days and the late days of closed months onto its rated row."""
+	"""Count the part's unbilled days and the late days of closed months onto its rated row.
+
+	A day an incident waiver covers is left out, also when its value came after its own month closed."""
 	month = part.month
 	rows = usage_month.locked_meter_months(meter.subscription, meter.resource_type, meter.dimension, month)
-	days = [day for row in rows for day in row.get_open_days() if _is_counted(day.day, part, closed)]
+	open_days = [day for row in rows for day in row.get_open_days() if _is_counted(day.day, part, closed)]
+	days, left_out = _split_waived(meter, part, open_days)
 	currency = get_team_currency(meter.team)
 	quantity = sum(day_weight(day) for day in days)
 	bundle = _bundle(meter, days, quantity)
@@ -233,10 +243,21 @@ def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | No
 	carrier = usage_month.carrier_of(meter, month, part.from_day)
 	if not _rate(carrier, counted):
 		return None
+	return MonthCount(month, carrier.name, _masks(days), quantity, _masks(left_out))
+
+
+def _split_waived(meter, part: Part, days: list) -> tuple[list, list]:
+	"""The days to count, and the days an incident waiver of the meter's subscription leaves out."""
+	waived = waivers.waived_dates(meter.team, None, part.last).get(meter.subscription, set())
+	return [day for day in days if day.day not in waived], [day for day in days if day.day in waived]
+
+
+def _masks(days: list) -> dict[str, int]:
+	"""The days as a mask per month row."""
 	masks: dict[str, int] = {}
 	for day in days:
 		masks[day.month_row] = masks.get(day.month_row, 0) | usage_month.bit(day.number)
-	return MonthCount(month, carrier.name, masks, quantity)
+	return masks
 
 
 def _rate(carrier, counted: dict) -> str | None:
