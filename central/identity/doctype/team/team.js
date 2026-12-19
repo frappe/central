@@ -56,6 +56,11 @@ frappe.ui.form.on("Team", {
 			frm.add_custom_button(__("Grant Credit"), () => grant_credit(frm), actions);
 			frm.add_custom_button(__("Adjust Credit"), () => adjust_credit(frm), actions);
 			frm.add_custom_button(__("Cut Invoice Now"), () => cut_invoice(frm), actions);
+			frm.add_custom_button(
+				__("Waive Charges"),
+				() => frappe.new_doc("Billing Waiver", { team: frm.doc.name }),
+				actions,
+			);
 			if (frm.doc.status === "Active") {
 				frm.add_custom_button(__("Suspend Team"), () => suspend_team(frm), actions);
 				frm.add_custom_button(__("Archive Team"), () => archive_team(frm), actions);
