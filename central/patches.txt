@@ -184,3 +184,5 @@ central.patches.v0_0.fill_payment_method_pending_reason
 central.patches.v0_0.keep_usage_month_allowance
 # A cancelled invoice whose usage stays billed is marked Days Forgiven, so no later invoice bills its days again, plan price included. A cancelled invoice that a live invoice of the team overlaps is not marked.
 central.patches.v0_0.mark_forgiven_invoice_days
+# A paid invoice with a total of 0 never reaches the accounting system.
+central.patches.v0_0.mark_paid_invoices_of_zero_as_not_synced

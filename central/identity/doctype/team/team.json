@@ -214,6 +214,11 @@
   },
   {
    "group": "Billing",
+   "link_doctype": "Billing Waiver",
+   "link_fieldname": "team"
+  },
+  {
+   "group": "Billing",
    "link_doctype": "Usage Month",
    "link_fieldname": "team"
   },
@@ -323,7 +328,7 @@
    "link_fieldname": "team"
   }
  ],
- "modified": "2026-12-11 19:00:00.000000",
+ "modified": "2026-12-19 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Identity",
  "name": "Team",

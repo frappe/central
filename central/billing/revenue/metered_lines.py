@@ -24,7 +24,10 @@ def line_description(rollup, rate: float) -> str:
 
 
 def month_rows(team: str, clusters: list, period_start, period_end, team_level: bool) -> list:
-	"""The team's counted usage months whose first day lies in the period, shaped as rollups."""
+	"""The team's counted usage months whose first day lies in the period, shaped as rollups.
+
+	`period_end` is the last day of the invoice, included. `metering._metered_lines` passes it as it is; only its
+	Usage Rollup filter uses the exclusive next day."""
 	table = frappe.qb.DocType("Usage Month")
 	in_scope = rollups_in(table, clusters, team_level)
 	if in_scope is None:

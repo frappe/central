@@ -50,13 +50,17 @@ def has_same_outcome(team: str, period_end, outcome: str, reason: str) -> bool:
 	)
 
 
-def drafted_month_ends(team: str) -> set[datetime.date]:
-	"""The last days of the months the run drafted for the team.
+def drafted_month_ends(team: str, for_update: bool = False) -> set[datetime.date]:
+	"""The last days of the months the run drafted for the team. `for_update` reads the rows with a lock.
 
 	1. Any outcome but Failed means the run drafted the month. A failed run drafts it again.
 	2. A cut records an outcome on its own last day, so only a row on the last day of a month counts."""
-	ends = frappe.get_all(
-		"Billing Run Team", filters={"team": team, "outcome": ["!=", FAILED]}, pluck="period_end"
+	ends = frappe.db.get_values(
+		"Billing Run Team",
+		{"team": team, "outcome": ["!=", FAILED]},
+		"period_end",
+		for_update=for_update,
+		pluck=True,
 	)
 	return {end for end in ends if end == frappe.utils.get_last_day(end)}
 

@@ -8,7 +8,7 @@ from frappe.utils.translations import N_
 from central.billing.projection import outcomes
 from central.billing.revenue import credits
 from central.billing.revenue.invoicing import wallet_draw
-from central.billing.revenue.invoicing.generate import is_below_minimum
+from central.billing.revenue.invoicing.generate import is_skipped_below_minimum
 from central.billing.revenue.invoicing.lifecycle import get_hold_reason
 from central.billing.revenue.tax import is_internal_team
 
@@ -39,7 +39,7 @@ def _before_collection(team: str, projection: dict) -> dict | None:
 		return _result(NOTHING_TO_BILL)
 	if not currency:
 		return _result(WILL_FAIL, _("No billing currency, so the run cannot draft the invoice."))
-	if is_below_minimum({"total": invoice["total"], "currency": currency}):
+	if is_skipped_below_minimum(invoice["total"], currency, invoice["has_waivers"]):
 		return _result(BELOW_MINIMUM)
 	if invoice["invoice_type"] != "Billable":
 		return _result(NOTHING_TO_BILL, invoice["invoice_type"])

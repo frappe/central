@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
-"""Admin actions on an invoice: cut one now, settle it now, cancel it, or cancel it and refund the money."""
+"""Admin actions on an invoice: cut one now, settle it now, cancel it, or cancel it and refund the money.
+
+Also the subscription search of the incident waiver form."""
 
 import frappe
 from frappe import _
@@ -17,6 +19,36 @@ def cut_invoice(team: str, reason: str) -> dict:
 	if not (reason or "").strip():
 		frappe.throw(_("Give a reason for the cut."), frappe.ValidationError)
 	return cut(team, reason.strip())
+
+
+@frappe.whitelist()
+def search_team_subscriptions(
+	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict
+) -> list[list[str | None]]:
+	"""The link query of the waiver form: the team's subscriptions, with the server or service and the plan.
+
+	The standard link search hides a disabled subscription, but a waiver can also cover a server that the customer
+	paused or cancelled after the incident. Subscriptions are named by a hash, so the list also shows and searches
+	the server or service and the plan.
+
+	1. Only an operator searches.
+	2. Without a team in `filters`, the list is empty.
+	3. `txt` matches the name, server, service or plan. Enabled subscriptions come first, then the newest."""
+	authz.require_operator()
+	if not (team := filters.get("team")):
+		return []
+
+	pattern = f"%{txt}%"
+	return frappe.get_list(
+		"Subscription",
+		filters={"team": team},
+		or_filters=[[field, "like", pattern] for field in ("name", "server_id", "service_subject", "plan")],
+		fields=["name", "server_id", "service_subject", "plan"],
+		order_by="enabled desc, creation desc, name asc",
+		limit_start=start,
+		limit_page_length=page_len,
+		as_list=True,
+	)
 
 
 @frappe.whitelist(methods=["GET"])

@@ -27,6 +27,7 @@ from central.patches.v0_0 import (
 	clear_retired_scenario_ladder_overrides,
 	expire_promotional_credit_and_clear_unbooked_wallets,
 	mark_old_setups_released,
+	mark_paid_invoices_of_zero_as_not_synced,
 	mark_waived_invoices_as_not_synced,
 	merge_invoice_draft_and_open_into_outstanding,
 	move_accounting_sync_to_billing_settings,
@@ -179,6 +180,19 @@ class TestBillingDataPatches(IntegrationTestCase):
 
 		self.assertEqual(_invoice(waived).erpnext_sync_status, "Not Required")
 		self.assertEqual(_invoice(paid).erpnext_sync_status, "Pending")
+
+	def test_a_paid_invoice_of_zero_is_not_waiting_for_accounting(self):
+		pending = _insert_invoice("Paid", "2026-05-31", total=0, erpnext_sync_status="Pending")
+		failed = _insert_invoice("Paid", "2026-04-30", total=0, erpnext_sync_status="Failed")
+		charged = _insert_invoice("Paid", "2026-03-31", total=100, erpnext_sync_status="Pending")
+		owed = _insert_invoice("Outstanding", "2026-02-28", total=0, erpnext_sync_status="Pending")
+
+		mark_paid_invoices_of_zero_as_not_synced.execute()
+
+		self.assertEqual(_invoice(pending).erpnext_sync_status, "Not Required")
+		self.assertEqual(_invoice(failed).erpnext_sync_status, "Not Required")
+		self.assertEqual(_invoice(charged).erpnext_sync_status, "Pending")
+		self.assertEqual(_invoice(owed).erpnext_sync_status, "Pending")
 
 
 class TestSetPaymentDateOnOpenInvoices(IntegrationTestCase):

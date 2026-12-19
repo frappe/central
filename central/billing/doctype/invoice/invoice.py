@@ -69,6 +69,19 @@ def bills_or_forgives_days(invoice) -> Criterion:
 	return (invoice.status != CANCELLED) | (invoice.days_forgiven == 1)
 
 
+def lock_team_billing(team: str) -> None:
+	"""Lock the Team row, so the drafts, reissues and incident waivers of one team run one after the other.
+
+	Each takes this lock before it locks the team's invoices, Usage Month rows or waivers, so the second waits and sees what the first committed."""
+	frappe.db.get_value("Team", team, "name", for_update=True)
+
+
+def lock_invoice_team(invoice: str) -> None:
+	"""Lock the Team row of an invoice (`lock_team_billing`). A missing invoice locks nothing, so the caller's read of it fails."""
+	if team := frappe.db.get_value("Invoice", invoice, "team"):
+		lock_team_billing(team)
+
+
 def period_key_for(team: str, period_start, period_end) -> str:
 	"""The live-invoice slot for a (team, period).
 
@@ -112,7 +125,10 @@ class Invoice(Document):
 
 		1. The invoice ends before the last day of its month.
 		2. No live or forgiven invoice of the team covers a later day of that month.
-		3. The monthly run has not drafted that month, or it failed and drafts it again."""
+		3. The monthly run has not drafted that month, or it failed and drafts it again.
+
+		The caller holds the team lock (`lock_team_billing`). The reads lock, so they see a draft that committed
+		while the caller waited for that lock."""
 		if not self.is_cut_before_month_end():
 			return False
 		end = frappe.utils.getdate(self.period_end)
@@ -126,12 +142,25 @@ class Invoice(Document):
 			.where(invoice.period_start > end)
 			.where(invoice.period_end <= month_end)
 			.limit(1)
+			.for_update()
 		).run()
-		return not (later or month_end in drafted_month_ends(self.team))
+		return not (later or month_end in drafted_month_ends(self.team, for_update=True))
 
 	def validate(self):
 		self.set_period_key()
 		self.set_days_forgiven()
+		self.set_sync_not_required()
+
+	def set_sync_not_required(self):
+		"""An invoice paid at a total of 0 sells nothing, so the accounting system does not get it.
+
+		A fully waived invoice is one. The mark keeps it off the lists of invoices still to send."""
+		if (
+			self.status == "Paid"
+			and not frappe.utils.flt(self.total)
+			and self.erpnext_sync_status == "Pending"
+		):
+			self.erpnext_sync_status = "Not Required"
 
 	def set_days_forgiven(self):
 		"""A cancel keeps the days of the invoice off later invoices.
@@ -149,7 +178,7 @@ class Invoice(Document):
 		2. An invoice that shares any other day with a live invoice is refused.
 		3. An invoice that shares any day with a cancelled invoice marked Days Forgiven is refused."""
 		# Locked, so two inserts for one team check one after the other.
-		frappe.db.get_value("Team", self.team, "name", for_update=True)
+		lock_team_billing(self.team)
 		invoice = frappe.qb.DocType("Invoice")
 		other_period = (invoice.period_start != self.period_start) | (invoice.period_end != self.period_end)
 		overlap = (

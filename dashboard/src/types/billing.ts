@@ -301,7 +301,19 @@ export interface InvoiceDetail {
 	/** The method that settled a Paid invoice (from the capturing attempt). */
 	paid_with: { label: string; method_type: string } | null
 	items: BillingLine[]
+	/** The days an incident waiver took off this invoice, one row for each waiver and service. */
+	waivers: InvoiceWaiver[]
 	activity: InvoiceActivity[]
+}
+
+/** A waiver an invoice applied: the plan price and usage of these days are not billed. */
+export interface InvoiceWaiver {
+	service: string
+	from_date: string
+	to_date: string
+	/** What the waived days take off the plan price, in the invoice currency. Waived usage is not in it. */
+	plan_price_waived: number
+	reason: string
 }
 
 /** list_subscriptions row — per-server plan. */

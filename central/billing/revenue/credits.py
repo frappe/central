@@ -492,11 +492,13 @@ def return_credit(
 	paid_in: bool = False,
 	tax_amount: float = 0,
 	advance_id: str | None = None,
+	retry_deadlock: bool = True,
 ) -> dict:
 	"""Give credit back to the wallet, as the kind of credit it was when it was spent.
 
 	Paid-in credit comes back with the GST paid on it, so it pays invoice GST again.
 	Promotional credit comes back with a fresh expiry.
+	A caller inside a larger transaction passes `retry_deadlock=False` (see `_book_entry`).
 	"""
 	entry, new_balance = _book_entry(
 		team,
@@ -508,6 +510,7 @@ def return_credit(
 		note=note,
 		expires_on=None if paid_in else promotional_expiry_date(),
 		extra={"paid_in": int(paid_in), "tax_amount": tax_amount, "advance_id": advance_id},
+		retry_deadlock=retry_deadlock,
 	)
 	return {"ledger_entry": entry.name, "new_balance": new_balance}
 
