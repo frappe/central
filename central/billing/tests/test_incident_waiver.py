@@ -12,7 +12,7 @@ from central.billing.tests.test_bundled_buckets import TEAM as BUCKET_TEAM
 from central.billing.tests.test_charges import stub_adapter
 from central.billing.tests.test_commitments import make_commitment
 from central.billing.tests.test_usage_month_invoicing import JULY_PERIOD, JUNE_PERIOD, StorageMonthsFixture
-from central.billing.tests.utils import BillingTestCase, add_segment, make_billing_subscription
+from central.billing.tests.utils import BillingTestCase, add_segment, make_billing_subscription, make_user
 
 OTHER_TEAM = "team-waiver-other"
 
@@ -139,6 +139,16 @@ class TestPlanWaiver(BillingTestBase):
 		self.assertEqual(frappe.db.get_value("Billing Waiver", unused.name, "status"), "Cancelled")
 		self.assertEqual(frappe.db.get_value("Billing Waiver", used.name, "status"), "Active")
 		self.assertIn(invoice.name, str(refusal.exception))
+
+	def test_only_an_operator_creates_or_cancels_a_waiver(self):
+		name = waive([self.sub], "2026-06-05", "2026-06-14").name
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(make_user())
+
+		with self.subTest("create"), self.assertRaises(frappe.PermissionError):
+			waive([self.sub], "2026-06-20", "2026-06-25")
+		with self.subTest("cancel"), self.assertRaises(frappe.PermissionError):
+			frappe.get_doc("Billing Waiver", name).cancel_waiver()
 
 	def test_a_saved_waiver_cannot_be_changed_or_deleted(self):
 		name = waive([self.sub], "2026-06-05", "2026-06-14").name
