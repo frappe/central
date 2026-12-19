@@ -125,11 +125,10 @@ class BillingWaiver(Document):
 		usage = self.get_usage_invoices("billed")
 		return [row for row in live if self.has_shared_days(row) or row.name in usage]
 
-	def has_shared_days(self, invoice) -> bool:
-		"""Whether the period of an invoice shares a day with the waiver.
-
-		The invoice comes from `get_live_invoices`, so it ends on or after the first waived day."""
-		return invoice.period_start <= frappe.utils.getdate(self.to_date)
+	def has_shared_days(self, invoice: frappe._dict) -> bool:
+		"""Whether the period of an invoice shares a day with the waiver."""
+		first, last = frappe.utils.getdate(self.from_date), frappe.utils.getdate(self.to_date)
+		return invoice.period_start <= last and invoice.period_end >= first
 
 	def get_used_invoices(self) -> list[frappe._dict]:
 		"""The team's live invoices that used this waiver, oldest first.
