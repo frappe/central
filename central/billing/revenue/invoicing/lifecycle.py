@@ -383,13 +383,13 @@ def held_drafts(team: str | None = None, held_before=None, limit: int | None = N
 def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool | None = None) -> str:
 	"""Cancel an invoice that is not paid yet (Outstanding or Overdue). A paid invoice is cancelled with a refund instead.
 
-	Issued line items are never mutated: a correction cancels and reissues. What it drew from the wallet goes back.
+	Issued line items are never mutated: a correction cancels and reissues. What the invoice drew from the wallet goes back.
 
 	`give_days_back` gives the days back, plan price and usage. None does so only for a cut whose month is
 	still open, so the month-end invoice bills them. Any other cancel forgives them (`Invoice.days_forgiven`).
 
-	Locks in order: the team, as a draft locks it; the invoice row, which a charge locks to claim its attempt; for a
-	cut, the later invoices; the wallet, if drawn; the attempts, read without a wait, so a payment being recorded refuses."""
+	Locks in order: the team, as a draft locks it; the invoice row, which a charge locks to claim its attempt; the
+	later invoices, for a cut when `give_days_back` is None; the wallet, if drawn; the attempts, read without a wait."""
 	lock_invoice_team(invoice)
 	doc = frappe.get_doc("Invoice", invoice, for_update=True)
 	if doc.status == "Paid":
@@ -471,7 +471,7 @@ def _waive_unless_wallet_drifted(team: str) -> list[str]:
 def give_back_wallet(doc) -> None:
 	"""Return what the invoice drew from the wallet, each part as the credit it was.
 
-	Every caller books inside its own transaction, so a deadlock fails that transaction and is not booked alone."""
+	Every caller books inside its own transaction, so a deadlock fails that transaction, and the credit is never booked alone."""
 	paid_in = frappe.utils.flt(doc.advance_applied)
 	promotional = frappe.utils.flt(frappe.utils.flt(doc.credit_applied) - paid_in, 2)
 	booking = {
