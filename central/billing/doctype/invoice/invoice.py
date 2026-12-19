@@ -119,7 +119,10 @@ class Invoice(Document):
 
 		1. The invoice ends before the last day of its month.
 		2. No live or forgiven invoice of the team covers a later day of that month.
-		3. The monthly run has not drafted that month, or it failed and drafts it again."""
+		3. The monthly run has not drafted that month, or it failed and drafts it again.
+
+		The caller holds the team lock (`lock_team_billing`). The reads lock, so they see a draft that committed
+		while the caller waited for that lock."""
 		if not self.is_cut_before_month_end():
 			return False
 		end = frappe.utils.getdate(self.period_end)
@@ -133,8 +136,9 @@ class Invoice(Document):
 			.where(invoice.period_start > end)
 			.where(invoice.period_end <= month_end)
 			.limit(1)
+			.for_update()
 		).run()
-		return not (later or month_end in drafted_month_ends(self.team))
+		return not (later or month_end in drafted_month_ends(self.team, for_update=True))
 
 	def validate(self):
 		self.set_period_key()
