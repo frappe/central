@@ -220,7 +220,7 @@ def _meter(subscription: str, resource_type: str, dimension: str = ""):
 def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | None:
 	"""Count the part's unbilled days and the late days of closed months onto its rated row.
 
-	A day an incident waiver covers is left out, also when its value came after its own month closed."""
+	A day an incident waiver covers is left out, also when its value came after the invoice of the day's period."""
 	month = part.month
 	rows = usage_month.locked_meter_months(meter.subscription, meter.resource_type, meter.dimension, month)
 	open_days = [day for row in rows for day in row.get_open_days() if _is_counted(day.day, part, closed)]
