@@ -97,7 +97,7 @@ A System Manager or a Support Operator uses **Impersonate Team Owner** on the Te
 
 ## Credit adjustment
 
-A System Manager uses **Adjust Credit** on the Team form to correct a wallet, for example to give goodwill credit or to take back credit given by mistake. To take the charges of an outage off the bill, use **Waive Charges**, described below. The operator selects **Credit** or **Debit**, enters the amount in the team's billing currency, which the dialog shows, and enters a reason. A team without a billing currency cannot be adjusted. `central.billing.api.admin.teams.adjust_team_credits` books one Credit Ledger Entry with the reference type `Admin` and the reason as its note. This credit does not expire and does not count as the welcome credit. A debit larger than the wallet balance fails. For promotional credit that expires, use **Grant Credit**, described in [the signups specification](../../../signups/SPEC.md).
+A System Manager uses **Adjust Credit** on the Team form to correct a wallet, for example to give goodwill credit or to take back credit given by mistake. The operator selects **Credit** or **Debit**, enters the amount in the team's billing currency, which the dialog shows, and enters a reason. A team without a billing currency cannot be adjusted. `central.billing.api.admin.teams.adjust_team_credits` books one Credit Ledger Entry with the reference type `Admin` and the reason as its note. This credit does not expire and does not count as the welcome credit. A debit larger than the wallet balance fails. For promotional credit that expires, use **Grant Credit**, described in [the signups specification](../../../signups/SPEC.md). To take the charges of an outage off the bill, use **Waive Charges**, described below.
 
 ## Invoice cut
 

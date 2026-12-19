@@ -180,7 +180,7 @@ BILLING_WAIVER = StateMachine(
 	"status",
 	{
 		"Active": {"Cancelled"},
-		"Cancelled": set(),  # terminal — waive the days again with a new waiver
+		"Cancelled": set(),  # terminal: waive the days again with a new waiver
 	},
 )
 
