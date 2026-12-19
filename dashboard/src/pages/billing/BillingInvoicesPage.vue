@@ -11,6 +11,7 @@ import {
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import InvoiceListView from '@/components/billing/InvoiceListView.vue'
+import InvoiceWaivers from '@/components/billing/InvoiceWaivers.vue'
 import RefundsCard from '@/components/billing/RefundsCard.vue'
 import StatementCard from '@/components/billing/StatementCard.vue'
 import SidePanel from '@/components/common/SidePanel.vue'
@@ -252,6 +253,10 @@ const eventDate = (at: string | null): string => String(at ?? '').split(',')[0]
 				<ChargeBreakdown
 					:lines="detail.data.items"
 					:currency="detail.data.currency"
+					class="shrink-0 px-4 pt-4"
+				/>
+				<InvoiceWaivers
+					:waivers="detail.data.waivers"
 					class="shrink-0 px-4 pt-4"
 				/>
 
