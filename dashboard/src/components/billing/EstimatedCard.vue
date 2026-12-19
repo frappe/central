@@ -38,6 +38,7 @@ const {
 } = useSpendingLimits()
 
 const loading = computed(() => forecast.loading && !forecast.data)
+const forecastFailed = computed(() => Boolean(forecast.error && !forecast.data))
 const fc = computed(() => forecast.data)
 // The headline is what the cycle will cost with tax, the same figure the card is
 // charged. The budget alert compares the cycle before tax; the spending limit is
@@ -203,130 +204,140 @@ const saveBudgetAlertErrorTitle = __("Couldn't save the budget alert")
 			</div>
 		</div>
 
-		<LoadingText v-if="loading" :lines="3" class="w-56" />
+		<LoadingText v-if="loading" :lines="2" class="w-56" />
 
-		<template v-else>
-			<div class="flex flex-col gap-1">
-				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-					<span
-						class="text-4xl-semibold leading-tight tabular-nums text-ink-gray-9"
-					>
-						{{ money(projected, currency) }}
-					</span>
-					<span v-if="!hasCycle" class="text-base text-ink-gray-5">
-						{{ __('nothing billed yet this cycle') }}
-					</span>
-					<Badge
-						v-if="hasCycle && daysRemaining != null"
-						:label="__('Bills in {0} days', [daysRemaining])"
-					/>
-				</div>
+		<div v-else-if="forecastFailed" class="flex flex-wrap items-center gap-3">
+			<span class="text-sm text-ink-red-6">
+				{{ __("Couldn't load your estimated charges.") }}
+			</span>
+			<Button
+				size="xs"
+				:label="__('Retry')"
+				:loading="forecast.loading"
+				@click="forecast.reload()"
+			/>
+		</div>
 
-				<p v-if="hasCycle" class="text-sm text-ink-gray-6">
-					<span class="tabular-nums">{{ money(subtotal, currency) }}</span>
-					<template v-if="taxAmount">
-						+
-						<span class="tabular-nums">{{ money(taxAmount, currency) }}</span>
-						{{ fc?.tax_label || fc?.tax_type || __('tax') }}
-					</template>
-					·
-					<button
-						type="button"
-						class="text-ink-gray-9 underline decoration-dotted underline-offset-[3px] transition-colors hover:decoration-solid"
-						@click="$emit('open')"
-					>
-						{{ __('See breakdown') }}
-					</button>
-				</p>
-			</div>
-
-			<p v-if="limitFailed" class="text-sm text-ink-gray-6">
-				{{ __("Couldn't load your spending limit.") }}
-			</p>
-
-			<LoadingText v-else-if="!limitKnown" :lines="2" class="w-56" />
-
-			<div v-else class="flex flex-col gap-2">
-				<div
-					class="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm text-ink-gray-6"
+		<div v-else class="flex flex-col gap-1">
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<span
+					class="text-4xl-semibold leading-tight tabular-nums text-ink-gray-9"
 				>
-					<span>
-						<TranslatedText :text="__('Running now: {0} a month before tax')">
-							<template #0>
-								<span class="tabular-nums text-ink-gray-9"
-									>{{ money(running, currency) }}</span
-								>
-							</template>
-						</TranslatedText>
-					</span>
-
-					<span v-if="overLimit" class="tabular-nums text-ink-amber-6">
-						{{ __('{0} over the limit', [money(overLimit, currency)]) }}
-					</span>
-				</div>
-
-				<div class="relative h-2 overflow-hidden rounded-2 bg-surface-gray-2">
-					<div
-						class="absolute inset-y-0 left-0 bg-surface-gray-10 transition-[width] duration-300"
-						:style="{ width: percentOf(withinLimit) }"
-					/>
-					<div
-						v-if="overLimit"
-						class="absolute inset-y-0 bg-[repeating-linear-gradient(135deg,var(--surface-amber-5)_0_6px,var(--surface-amber-7)_6px_12px)] transition-[width] duration-300"
-						:style="{ left: percentOf(limit), width: percentOf(overLimit) }"
-					/>
-					<div
-						v-if="limit"
-						class="absolute inset-y-0 -ml-px w-0.5 bg-surface-base"
-						:style="{ left: percentOf(limit) }"
-						aria-hidden="true"
-					/>
-				</div>
-
-				<div class="text-sm text-ink-gray-6">
-					<span v-if="limit && tierCurrent?.tier">
-						<TranslatedText
-							:text="__('Spending limit {0} on the {1}. Taxes are added on top.')"
-						>
-							<template #0>
-								<span class="tabular-nums text-ink-gray-9"
-									>{{ money(limit, currency) }}</span
-								>
-							</template>
-							<template #1>
-								<button
-									type="button"
-									class="text-ink-gray-9 underline decoration-dotted underline-offset-[3px] transition-colors hover:decoration-solid"
-									@click="$emit('openTiers')"
-								>
-									{{ __('{0} tier', [tierCurrent?.tier]) }}
-								</button>
-							</template>
-						</TranslatedText>
-					</span>
-					<!-- A manual limit can exist without a tier. -->
-					<span v-else-if="limit">
-						<TranslatedText
-							:text="__('Spending limit {0}. Taxes are added on top.')"
-						>
-							<template #0>
-								<span class="tabular-nums text-ink-gray-9"
-									>{{ money(limit, currency) }}</span
-								>
-							</template>
-						</TranslatedText>
-					</span>
-					<button
-						v-else
-						type="button"
-						class="text-ink-gray-9 underline underline-offset-[3px]"
-						@click="$emit('openTiers')"
-					>
-						{{ __('Spending limits') }}
-					</button>
-				</div>
+					{{ money(projected, currency) }}
+				</span>
+				<span v-if="!hasCycle" class="text-base text-ink-gray-5">
+					{{ __('nothing billed yet this cycle') }}
+				</span>
+				<Badge
+					v-if="hasCycle && daysRemaining != null"
+					:label="__('Bills in {0} days', [daysRemaining])"
+				/>
 			</div>
-		</template>
+
+			<p v-if="hasCycle" class="text-sm text-ink-gray-6">
+				<span class="tabular-nums">{{ money(subtotal, currency) }}</span>
+				<template v-if="taxAmount">
+					+
+					<span class="tabular-nums">{{ money(taxAmount, currency) }}</span>
+					{{ fc?.tax_label || fc?.tax_type || __('tax') }}
+				</template>
+				·
+				<button
+					type="button"
+					class="text-ink-gray-9 underline decoration-dotted underline-offset-[3px] transition-colors hover:decoration-solid"
+					@click="$emit('open')"
+				>
+					{{ __('See breakdown') }}
+				</button>
+			</p>
+		</div>
+
+		<p v-if="limitFailed" class="text-sm text-ink-gray-6">
+			{{ __("Couldn't load your spending limit.") }}
+		</p>
+
+		<LoadingText v-else-if="!limitKnown" :lines="2" class="w-56" />
+
+		<div v-else class="flex flex-col gap-2">
+			<div
+				class="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm text-ink-gray-6"
+			>
+				<span>
+					<TranslatedText :text="__('Running now: {0} a month before tax')">
+						<template #0>
+							<span class="tabular-nums text-ink-gray-9"
+								>{{ money(running, currency) }}</span
+							>
+						</template>
+					</TranslatedText>
+				</span>
+
+				<span v-if="overLimit" class="tabular-nums text-ink-amber-6">
+					{{ __('{0} over the limit', [money(overLimit, currency)]) }}
+				</span>
+			</div>
+
+			<div class="relative h-2 overflow-hidden rounded-2 bg-surface-gray-2">
+				<div
+					class="absolute inset-y-0 left-0 bg-surface-gray-10 transition-[width] duration-300"
+					:style="{ width: percentOf(withinLimit) }"
+				/>
+				<div
+					v-if="overLimit"
+					class="absolute inset-y-0 bg-[repeating-linear-gradient(135deg,var(--surface-amber-5)_0_6px,var(--surface-amber-7)_6px_12px)] transition-[width] duration-300"
+					:style="{ left: percentOf(limit), width: percentOf(overLimit) }"
+				/>
+				<div
+					v-if="limit"
+					class="absolute inset-y-0 -ml-px w-0.5 bg-surface-base"
+					:style="{ left: percentOf(limit) }"
+					aria-hidden="true"
+				/>
+			</div>
+
+			<div class="text-sm text-ink-gray-6">
+				<span v-if="limit && tierCurrent?.tier">
+					<TranslatedText
+						:text="__('Spending limit {0} on the {1}. Taxes are added on top.')"
+					>
+						<template #0>
+							<span class="tabular-nums text-ink-gray-9"
+								>{{ money(limit, currency) }}</span
+							>
+						</template>
+						<template #1>
+							<button
+								type="button"
+								class="text-ink-gray-9 underline decoration-dotted underline-offset-[3px] transition-colors hover:decoration-solid"
+								@click="$emit('openTiers')"
+							>
+								{{ __('{0} tier', [tierCurrent?.tier]) }}
+							</button>
+						</template>
+					</TranslatedText>
+				</span>
+				<!-- A manual limit can exist without a tier. -->
+				<span v-else-if="limit">
+					<TranslatedText
+						:text="__('Spending limit {0}. Taxes are added on top.')"
+					>
+						<template #0>
+							<span class="tabular-nums text-ink-gray-9"
+								>{{ money(limit, currency) }}</span
+							>
+						</template>
+					</TranslatedText>
+				</span>
+				<button
+					v-else
+					type="button"
+					class="text-ink-gray-9 underline underline-offset-[3px]"
+					@click="$emit('openTiers')"
+				>
+					{{ __('Spending limits') }}
+				</button>
+			</div>
+		</div>
 
 		<Dialog v-model:open="dialogOpen" :title="__('Set a budget alert')">
 			<template #default>
