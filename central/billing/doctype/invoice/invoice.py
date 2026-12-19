@@ -72,7 +72,7 @@ def bills_or_forgives_days(invoice) -> Criterion:
 def lock_team_billing(team: str) -> None:
 	"""Lock the Team row, so the drafts, reissues and incident waivers of one team run one after the other.
 
-	Each takes this lock before it locks the team's invoices, Usage Month rows or waivers, so two of them never deadlock."""
+	Each takes this lock before it locks the team's invoices, Usage Month rows or waivers, so the second waits and sees what the first committed."""
 	frappe.db.get_value("Team", team, "name", for_update=True)
 
 
