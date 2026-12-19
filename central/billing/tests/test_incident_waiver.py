@@ -124,6 +124,16 @@ class TestPlanWaiver(BillingTestBase):
 		)
 		self.assertEqual(outcome, "Below Minimum")
 
+	def test_a_row_shows_only_the_days_the_waiver_took_a_charge_off(self):
+		add_segment(self.sub, "Cancelled", None, "2026-06-10 00:00:00")
+		waive([self.sub], "2026-06-05", "2026-06-14")
+
+		(row,) = june_invoice().waivers
+		self.assertEqual(
+			(str(row.from_date), str(row.to_date), row.days, row.plan_price_waived),
+			("2026-06-05", "2026-06-09", 5, 500),
+		)
+
 	def test_a_waiver_reissues_the_outstanding_invoice_of_its_days(self):
 		issued = june_invoice()
 		with stub_adapter():
