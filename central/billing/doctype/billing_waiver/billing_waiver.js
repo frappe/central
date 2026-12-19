@@ -31,7 +31,7 @@ function cancel_waiver(frm) {
 			"Cancel this waiver? Each unpaid invoice that applied it is issued again and bills these days. A paid invoice that applied it refuses the cancel."
 		),
 		() =>
-			frm.call({ method: "cancel_waiver", freeze: true }).then(() => {
+			frm.call({ doc: frm.doc, method: "cancel_waiver", freeze: true }).then(() => {
 				frappe.show_alert({ message: __("Waiver cancelled"), indicator: "green" });
 				frm.reload_doc();
 			})
