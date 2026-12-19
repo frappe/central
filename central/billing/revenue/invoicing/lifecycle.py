@@ -406,11 +406,12 @@ def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool
 			_("A card or UPI payment for this invoice is under way or taken. Settle or refund it first."),
 			frappe.ValidationError,
 		)
+	# Read before the wallet is locked: phase 2 locks the month-end invoice and then the wallet.
+	if give_days_back is None:
+		give_days_back = doc.is_cut_in_open_month()
 	transition(doc, "Cancelled", reason=reason, actor=frappe.session.user)
 	save_billing_record(doc)
 	give_back_wallet(doc)
-	if give_days_back is None:
-		give_days_back = doc.is_cut_in_open_month()
 	if give_days_back:
 		usage_recount.release_invoice(invoice)
 	if reason:
