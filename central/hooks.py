@@ -505,6 +505,7 @@ _BILLING_TEAM_RECORDS = (
 	"Billing Projection Summary",
 	"Billing Run Team",
 	"Billing Scenario",
+	"Billing Waiver",
 	"Commitment",
 	"Credit Ledger Entry",
 	"Credit Wallet",

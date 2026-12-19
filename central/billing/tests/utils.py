@@ -83,6 +83,7 @@ class BillingTestCase(IntegrationTestCase):
 		"Gateway Customer",
 		"Entitlement Token",
 		"Commitment",
+		"Billing Waiver",
 		"Usage Day",
 		"Usage Month",
 		"Deleted Bucket",
@@ -249,6 +250,8 @@ def _delete_owned_rows(doctype: str, names: list[str]) -> None:
 		_delete_attached_files(doctype, names)
 	if doctype == "Usage Month":
 		frappe.db.delete("Usage Month Correction", {"parent": ["in", names]})
+	if doctype == "Billing Waiver":
+		frappe.db.delete("Billing Waiver Subscription", {"parent": ["in", names]})
 	if doctype == "User":
 		_delete_user_rows(names)
 
