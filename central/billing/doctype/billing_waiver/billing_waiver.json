@@ -33,7 +33,7 @@
   },
   {
    "default": "Active",
-   "description": "Active: invoices leave these days out. Cancelled: no invoice leaves them out. A waiver that a live invoice applied cannot be cancelled.",
+   "description": "Active: invoices leave these days out. Cancelled: no invoice leaves them out. Cancel Waiver issues the unpaid invoices that applied the waiver again. A paid or waived invoice that applied it refuses the cancel.",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
