@@ -12,12 +12,28 @@ base (see billing.py); it does not touch the line items or `subtotal`.
 Breach detection + clawback is issue #31.
 """
 
-import frappe
+import datetime
+from dataclasses import dataclass
 
+import frappe
+from frappe.query_builder.functions import Count, Sum
+
+from central.billing.doctype.invoice.invoice import CANCELLED
 from central.billing.revenue.usage_rating import days_in_month
 from central.billing.states import transition
 
 BUNDLE = "bundle"
+
+
+@dataclass
+class BundleSpend:
+	"""The fixed-bundle spend of some days of one month, and the commitment discount those days already got."""
+
+	amount: float
+	line_count: int
+	days: int
+	start: datetime.date
+	discount_given: float = 0.0
 
 
 def active_commitment(team: str, on_date=None) -> dict | None:
@@ -60,33 +76,34 @@ def discount_enjoyed(team: str, since) -> float:
 	return frappe.utils.flt(sum(frappe.utils.flt(r) for r in rows), 2)
 
 
-def is_floor_met(spend: float, bundle_line_count: int, floor: float, period_start, period_end) -> bool:
-	"""Whether the period's fixed-bundle spend meets the monthly floor scaled to the period's days.
+def is_floor_met(spend: BundleSpend, floor: float) -> bool:
+	"""Whether the fixed-bundle spend meets the monthly floor scaled to the days it bills.
 
 	A whole month compares with the exact floor, so a monthly invoice never sees rounding drift.
 	"""
-	period_start = frappe.utils.getdate(period_start)
-	days = (frappe.utils.getdate(period_end) - period_start).days + 1
-	month_days = days_in_month(period_start)
+	month_days = days_in_month(spend.start)
 	floor = frappe.utils.flt(floor)
-	if days == month_days:
-		return spend >= floor
+	if spend.days == month_days:
+		return spend.amount >= floor
 
 	# Each bundle line is rounded to 2 places on its own, so allow half a minor unit per line.
-	return spend + 0.005 * bundle_line_count >= floor * days / month_days
+	return spend.amount + 0.005 * spend.line_count >= floor * spend.days / month_days
 
 
 def resolve_commitment(team: str, lines: list[dict], period_start, period_end) -> dict:
-	"""Discount + clawback for this period under the team's active commitment.
+	"""Discount and clawback for an invoice under the team's active commitment.
 
-	The floor is the month's floor scaled to the period's days, so an invoice for
-	part of a month compares its part of the spend with its part of the floor.
-
-	- floor met  → discount = `bundle_spend × discount_pct/100`, no clawback.
-	- floor missed (breach, within term) → no discount; clawback repays the
-	  discount enjoyed on consumed months; the commitment name is returned so the
-	  caller can mark it Breached.
-	- no active commitment → both zero.
+	1. A month-end invoice ends on the last day of its month. It judges the whole month: its own bundle lines
+	   and those of the team's earlier live invoices of the month. The floor is scaled to the days they bill.
+	2. Any other invoice, such as a cut, judges only its own bundle lines and days.
+	3. The commitment is the one active on the first day judged. With none, discount and clawback are 0.
+	4. Floor met: discount = `discount_pct` of the bundle spend, less the commitment discount that the earlier
+	   invoices of the month got, never below 0. So the month-end invoice makes up a discount a cut missed.
+	5. Floor missed on a month-end invoice: no discount. The clawback repays the discount enjoyed since the
+	   commitment started, a cut's discount included, and the commitment name comes back so the caller marks it
+	   Breached.
+	6. Floor missed on any other invoice: no discount, no clawback and no breach. Only a month-end invoice can
+	   break a commitment.
 
 	TODO(billing-group): a commitment is team-level, but with Billing-Group
 	partitioning a team can receive several invoices in a period. Decided for v1:
@@ -96,19 +113,21 @@ def resolve_commitment(team: str, lines: list[dict], period_start, period_end) -
 	invoice's lines simply never see a discount today.
 	"""
 	result = {"discount": 0.0, "clawback": 0.0, "breach": None}
-	commitment = active_commitment(team, period_start)
+	is_month_end = _is_month_end(period_end)
+	if is_month_end:
+		spend = _month_spend(team, lines, period_start, period_end)
+	else:
+		spend = _invoice_spend(lines, period_start, period_end)
+
+	commitment = active_commitment(team, spend.start)
 	if not commitment:
 		return result
 
-	spend = fixed_bundle_spend(lines)
-	bundle_line_count = sum(1 for line in lines if line.get("resource_type") == BUNDLE)
-	if is_floor_met(spend, bundle_line_count, commitment.floor, period_start, period_end):
-		result["discount"] = frappe.utils.flt(spend * frappe.utils.flt(commitment.discount_pct) / 100.0, 2)
-		return result
-
-	# Breach: dropped below the floor before term-end.
-	result["clawback"] = discount_enjoyed(team, commitment.started_at)
-	result["breach"] = commitment.name
+	if is_floor_met(spend, commitment.floor):
+		result["discount"] = _discount(spend, commitment.discount_pct)
+	elif is_month_end:
+		result["clawback"] = discount_enjoyed(team, commitment.started_at)
+		result["breach"] = commitment.name
 	return result
 
 
@@ -122,3 +141,82 @@ def mark_breached(commitment: dict) -> None:
 		doc = frappe.get_doc("Commitment", commitment["breach"])
 		transition(doc, "Breached", actor="scheduler", reason="commitment period breached")
 		doc.save(ignore_permissions=True)
+
+
+def _is_month_end(period_end) -> bool:
+	"""Whether the period ends on the last day of its month."""
+	period_end = frappe.utils.getdate(period_end)
+	return period_end == frappe.utils.get_last_day(period_end)
+
+
+def _days(period_start, period_end) -> int:
+	"""The number of days of a period, both ends included."""
+	return (frappe.utils.getdate(period_end) - frappe.utils.getdate(period_start)).days + 1
+
+
+def _invoice_spend(lines: list[dict], period_start, period_end) -> BundleSpend:
+	"""The fixed-bundle spend of the invoice that is rated now."""
+	return BundleSpend(
+		amount=fixed_bundle_spend(lines),
+		line_count=sum(1 for line in lines if line.get("resource_type") == BUNDLE),
+		days=_days(period_start, period_end),
+		start=frappe.utils.getdate(period_start),
+	)
+
+
+def _month_spend(team: str, lines: list[dict], period_start, period_end) -> BundleSpend:
+	"""The fixed-bundle spend of this invoice and of the team's earlier live invoices of its month.
+
+	A cancelled invoice is left out, so the days it forgave are not counted against the floor.
+	"""
+	spend = _invoice_spend(lines, period_start, period_end)
+	if spend.start.day == 1:
+		return spend
+
+	for part in _earlier_parts(team, spend.start):
+		spend.amount = frappe.utils.flt(spend.amount + frappe.utils.flt(part.amount), 2)
+		spend.line_count += part.line_count
+		spend.days += _days(part.period_start, part.period_end)
+		spend.start = min(spend.start, frappe.utils.getdate(part.period_start))
+		spend.discount_given = frappe.utils.flt(
+			spend.discount_given + frappe.utils.flt(part.commitment_discount), 2
+		)
+	return spend
+
+
+def _earlier_parts(team: str, period_start: datetime.date) -> list[dict]:
+	"""The team's live invoices that end before `period_start` in its month, each with its bundle spend.
+
+	One row for each invoice. An invoice with no bundle line still gives its days and its discount.
+	"""
+	invoice = frappe.qb.DocType("Invoice")
+	item = frappe.qb.DocType("Invoice Line Item")
+	is_bundle_line = (
+		(item.parent == invoice.name) & (item.parenttype == "Invoice") & (item.resource_type == BUNDLE)
+	)
+	return (
+		frappe.qb.from_(invoice)
+		.left_join(item)
+		.on(is_bundle_line)
+		.select(
+			invoice.period_start,
+			invoice.period_end,
+			invoice.commitment_discount,
+			Sum(item.amount).as_("amount"),
+			Count(item.name).as_("line_count"),
+		)
+		.where(invoice.team == team)
+		.where(invoice.status != CANCELLED)
+		.where(invoice.period_start >= frappe.utils.get_first_day(period_start))
+		.where(invoice.period_end < period_start)
+		.groupby(invoice.name, invoice.period_start, invoice.period_end, invoice.commitment_discount)
+		.run(as_dict=True)
+	)
+
+
+def _discount(spend: BundleSpend, discount_pct: float) -> float:
+	"""`discount_pct` of the bundle spend, less the commitment discount its days already got. Never below 0."""
+	discount = frappe.utils.flt(
+		spend.amount * frappe.utils.flt(discount_pct) / 100.0 - spend.discount_given, 2
+	)
+	return max(discount, 0.0)

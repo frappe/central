@@ -152,6 +152,43 @@ class TestCommitmentDiscount(CommitmentTestBase):
 		self.assertEqual((rest.commitment_discount, rest.commitment_clawback), (290.32, 0.0))
 		self.assertEqual(frappe.db.get_value("Commitment", commitment, "status"), "Active")
 
+	def test_a_cut_never_breaks_a_commitment_and_the_month_end_invoice_judges_the_whole_month(self):
+		# June meets the 1500 floor at 1600 and gets 320. July has one rate up to the cut on the 10th, then another.
+		push_event("e1", "R1", 1600, "2026-06-01 00:00:00", "subscribed")
+		commitment = make_commitment(TEAM, floor=1500, discount_pct=20)
+		invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-30")
+
+		# Rates before and after the cut, (discount, clawback) of the cut and of the month-end, then the status.
+		# A 1000 cut bills 322.58, under its floor of 483.87; a 1600 cut bills 516.13 and gets 103.23.
+		cases = (
+			# 322.58 + 1354.84 meets the floor: 20% of 1677.42.
+			("cut misses, month meets", 1000, 2000, (0.0, 0.0), (335.48, 0.0), "Active"),
+			# 20% of 516.13 + 1354.84, less the 103.23 of the cut.
+			("both meet", 1600, 2000, (103.23, 0.0), (270.96, 0.0), "Active"),
+			# The month-end invoice repays June's discount, and the cut's when it had one.
+			("month misses, cut missed", 1000, 500, (0.0, 0.0), (0.0, 320.0), "Breached"),
+			("month misses, cut met", 1600, 500, (103.23, 0.0), (0.0, 423.23), "Breached"),
+		)
+		for case, before_cut, after_cut, cut_terms, rest_terms, status in cases:
+			with self.subTest(case):
+				frappe.db.savepoint("july")
+				try:
+					push_event("e2", "R1", before_cut, "2026-07-01 00:00:00", "changed")
+					cut = frappe.get_doc(
+						"Invoice", invoicing.generate_team_invoice(TEAM, "2026-07-01", "2026-07-10")
+					)
+					self.assertEqual((cut.commitment_discount, cut.commitment_clawback), cut_terms)
+					self.assertEqual(frappe.db.get_value("Commitment", commitment, "status"), "Active")
+
+					push_event("e3", "R1", after_cut, "2026-07-11 00:00:00", "changed")
+					rest = frappe.get_doc(
+						"Invoice", invoicing.generate_team_invoice(TEAM, "2026-07-01", "2026-07-31")
+					)
+					self.assertEqual((rest.commitment_discount, rest.commitment_clawback), rest_terms)
+					self.assertEqual(frappe.db.get_value("Commitment", commitment, "status"), status)
+				finally:
+					frappe.db.rollback(save_point="july")
+
 
 class TestCommitmentClawback(CommitmentTestBase):
 	def test_breach_below_floor_claws_back_discount_enjoyed(self):
