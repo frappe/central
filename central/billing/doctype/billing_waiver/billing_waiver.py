@@ -1,18 +1,16 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
 
+from typing import Literal
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
 
 from central.billing.authz import require_operator
 from central.billing.doctype.invoice.invoice import CANCELLED, UNSETTLED, lock_team_billing
-from central.billing.revenue.usage_month import days_of, slots_of
-from central.billing.revenue.usage_month_rows import DOCTYPE as USAGE_MONTH
+from central.billing.revenue.usage_month_days import invoices_of_days
 from central.billing.states import record_event, transition
-
-# The key of a Usage Month slot that names the invoice that billed or waived its day, for each mask.
-SLOT_INVOICE_KEYS = {"billed": "invoice", "waived": "waived"}
 
 
 class BillingWaiver(Document):
@@ -82,7 +80,7 @@ class BillingWaiver(Document):
 		settled = [row for row in self.get_billed_invoices() if row.status not in UNSETTLED]
 		if not settled:
 			return
-		overlapping = [row for row in settled if row.period_start <= frappe.utils.getdate(self.to_date)]
+		overlapping = [row for row in settled if self.has_shared_days(row)]
 		if not overlapping:
 			frappe.throw(
 				_(
@@ -125,8 +123,13 @@ class BillingWaiver(Document):
 		   closed. The Usage Month slots name it."""
 		live = self.get_live_invoices()
 		usage = self.get_usage_invoices("billed")
-		last = frappe.utils.getdate(self.to_date)
-		return [row for row in live if row.period_start <= last or row.name in usage]
+		return [row for row in live if self.has_shared_days(row) or row.name in usage]
+
+	def has_shared_days(self, invoice) -> bool:
+		"""Whether the period of an invoice shares a day with the waiver.
+
+		The invoice comes from `get_live_invoices`, so it ends on or after the first waived day."""
+		return invoice.period_start <= frappe.utils.getdate(self.to_date)
 
 	def get_used_invoices(self) -> list[frappe._dict]:
 		"""The team's live invoices that used this waiver, oldest first.
@@ -173,30 +176,12 @@ class BillingWaiver(Document):
 			).run(pluck=True)
 		)
 
-	def get_usage_invoices(self, mask: str) -> set[str]:
+	def get_usage_invoices(self, mask: Literal["billed", "waived"]) -> set[str]:
 		"""The invoices that the Usage Month slots name for a waived day of a covered subscription in `mask`.
 
 		With `billed`, the invoices that billed such a day. With `waived`, the invoices that left it out."""
 		subscriptions = [row.subscription for row in self.subscriptions]
-		if not subscriptions:
-			return set()
-		first, last = frappe.utils.getdate(self.from_date), frappe.utils.getdate(self.to_date)
-		table = frappe.qb.DocType(USAGE_MONTH)
-		rows = (
-			frappe.qb.from_(table)
-			.select(table.month, table[mask], table.slots)
-			.where(table.subscription.isin(subscriptions))
-			.where(table.month.between(first.replace(day=1), last))
-			.where(table[mask] != 0)
-			.for_update()
-		).run(as_dict=True)
-		key = SLOT_INVOICE_KEYS[mask]
-		return {
-			slots_of(row.slots).get(str(number), {}).get(key)
-			for row in rows
-			for number in days_of(frappe.utils.cint(row[mask]))
-			if first <= row.month.replace(day=number) <= last
-		} - {None}
+		return invoices_of_days(subscriptions, self.from_date, self.to_date, mask)
 
 	@frappe.whitelist(methods=["POST"])
 	def cancel_waiver(self) -> None:
