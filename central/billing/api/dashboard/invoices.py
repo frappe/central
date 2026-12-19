@@ -419,6 +419,16 @@ def get_invoice(name: str) -> dict:
 		"payment_in_progress": payment_in_progress,
 		"paid_with": paid_with,
 		"items": [_describe_line(doc.team, li, (doc.period_start, doc.period_end)) for li in doc.items],
+		# The days an incident waiver took off. Their plan price and usage are not in the items.
+		"waivers": [
+			{
+				"service": w.service,
+				"from_date": str(w.from_date),
+				"to_date": str(w.to_date),
+				"reason": w.reason,
+			}
+			for w in doc.waivers
+		],
 		"activity": _invoice_activity(doc),
 	}
 
