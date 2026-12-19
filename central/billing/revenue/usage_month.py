@@ -136,18 +136,19 @@ def carrier_of(meter, month, from_day: int = 1) -> frappe._dict:
 	return next((row for row in part if row.counted_at), part[0])
 
 
-def month_allowance_and_used(meter, month, from_day: int) -> tuple[float | None, float]:
-	"""The monthly allowance a rated part of the month kept (None before any part is rated), and how much of it the billed parts other than the one from `from_day` used."""
+def rated_part_and_used(meter, month, from_day: int) -> tuple[frappe._dict | None, float]:
+	"""A rated part of the month, whose rate and monthly allowance every part shares (None before any part is rated), and how much of the allowance the billed parts other than the one from `from_day` used."""
 	# A locking read sees a part that a draft billed after this transaction began.
 	rated = [row for row in rated_rows(meter, month) if row.counted_at]
-	kept = next((row.month_allowance for row in rated), None)
-	return kept, used_by_other_parts(rated, from_day)
+	return next(iter(rated), None), used_by_other_parts(rated, from_day)
 
 
 def drop_unbilled_parts(meter, month, keep: int) -> None:
 	"""Delete the unbilled later parts of a month other than the one from day `keep`.
 
-	A part is left this way when the invoice cut before it is reissued, and must not bill its days twice."""
+	A part is left this way when the invoice cut before it is reissued, and must not bill its days twice.
+	It loses no terms: the first part, from day 1, is never deleted, and it keeps the rate and monthly allowance
+	that every part shares and that every correction updates."""
 	frappe.db.delete(
 		DOCTYPE,
 		{
