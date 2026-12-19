@@ -88,21 +88,23 @@ def invoices_of_days(subscriptions: list[str], first, last, mask: Literal["bille
 	} - {None}
 
 
-def open_usage_days(subscriptions: set, start, end) -> dict[str, set]:
-	"""The days from `start` to `end`, in one month, with usage of each subscription that no invoice billed or wrote off yet."""
-	start, end = frappe.utils.getdate(start), frappe.utils.getdate(end)
+def open_usage_days(subscriptions: set[str], first, last) -> dict[str, set]:
+	"""The days from `first` to `last` with usage of each subscription that no invoice billed or wrote off yet."""
+	if not subscriptions:
+		return {}
+	first, last = frappe.utils.getdate(first), frappe.utils.getdate(last)
 	table = frappe.qb.DocType(DOCTYPE)
 	rows = (
 		frappe.qb.from_(table)
-		.select(table.subscription, table.open_days)
+		.select(table.subscription, table.month, table.open_days)
 		.where(table.subscription.isin(list(subscriptions)))
-		.where(table.month == start.replace(day=1))
+		.where(table.month.between(first.replace(day=1), last))
 		.where(table.resource_type.isnotnull() & (table.open_days != 0))
 	).run(as_dict=True)
 	days: dict[str, set] = {}
 	for row in rows:
-		found = {start.replace(day=number) for number in days_of(frappe.utils.cint(row.open_days))}
-		days.setdefault(row.subscription, set()).update(day for day in found if start <= day <= end)
+		found = {row.month.replace(day=number) for number in days_of(frappe.utils.cint(row.open_days))}
+		days.setdefault(row.subscription, set()).update(day for day in found if first <= day <= last)
 	return days
 
 
