@@ -854,7 +854,8 @@ class TestTrialLifecycle(TrialOnAMachine):
 		frappe.enqueue.assert_any_call(
 			trial.finish_conversion,
 			site=self.site().name,
-			queue="long",
+			queue="short",
+			timeout=trial.CONVERSION_JOB_TIMEOUT_SECONDS,
 			enqueue_after_commit=True,
 			job_id=f"trial-convert:{self.site().name}",
 			deduplicate=True,

@@ -40,6 +40,10 @@ BACKUP_TASK_SECONDS = 60 * 60
 BACKUP_FAILED = "failed"
 # The daily job sends its emails in jobs of this many, so a busy night does not fill the queue.
 NOTICE_BATCH_SIZE = 50
+# The conversion runs on the short queue, so the nightly close and backup jobs on the long queue do
+# not hold a paid site closed. Opening the site can wait for a server to start (15 minutes) and for
+# Pilot to wake, longer than the short queue's default timeout.
+CONVERSION_JOB_TIMEOUT_SECONDS = 25 * 60
 FAILED_TASK_STATES = ("failed", "killed")
 DOWNLOADABLE_BACKUP_KINDS = ("database", "public-file", "private-file", "site_config")
 # The site config file also holds the server's database credentials, as Pilot keeps from a trial. A
@@ -228,7 +232,7 @@ class Trial:
 		if server.status in ("Running", "Paused"):
 			server.ensure_subscription_enabled()
 
-		self.enqueue_job(finish_conversion, "trial-convert")
+		self.queue_conversion()
 
 	def finish_conversion(self) -> None:
 		"""Open the site that the ended trial closed, and move the server off its trial plan, or else
@@ -274,7 +278,7 @@ class Trial:
 	def advance(self, today) -> None:
 		"""Run today's step: convert, warn, end, close or delete."""
 		if self.state == "Converted":
-			self.enqueue_job(finish_conversion, "trial-convert")
+			self.queue_conversion()
 		elif self.is_server_terminated():
 			self.delete()
 		elif self.state == "Active":
@@ -811,14 +815,20 @@ class Trial:
 		# A trial that ended before Central kept backups gets none, so their servers do not all wake at once.
 		return getdate(self.site.trial_ends_on) >= getdate("2026-12-13")
 
-	def enqueue_job(self, job, prefix: str) -> None:
+	def enqueue_job(self, job, prefix: str, queue: str = "long", timeout: int | None = None) -> None:
 		frappe.enqueue(
 			job,
 			site=self.site.name,
-			queue="long",
+			queue=queue,
+			timeout=timeout,
 			enqueue_after_commit=True,
 			job_id=f"{prefix}:{self.site.name}",
 			deduplicate=True,
+		)
+
+	def queue_conversion(self) -> None:
+		self.enqueue_job(
+			finish_conversion, "trial-convert", queue="short", timeout=CONVERSION_JOB_TIMEOUT_SECONDS
 		)
 
 	def record_error(self, reason: str, title: str = "Trial step failed") -> None:
