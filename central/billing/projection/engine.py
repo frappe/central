@@ -136,6 +136,7 @@ def _invoice(rated) -> dict | None:
 		"total": payload["total"],
 		"expected_collection": payload["expected_collection"],
 		"invoice_type": payload["invoice_type"],
+		"has_waivers": bool(payload["waivers"]),
 		# Never a bare total: a bill that is part guesswork must not read like a bill.
 		"measured": totals["measured"],
 		"estimated": totals["estimated"],
