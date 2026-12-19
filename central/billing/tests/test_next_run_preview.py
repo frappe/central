@@ -25,8 +25,14 @@ PLAN = "bundle-next-run"
 MINIMUM = "central.billing.revenue.invoicing.generate.settings.minimum_invoice_amount"
 
 
-def projection(total=1000.0, currency="INR", invoice_type="Billable"):
-	invoice = {"total": total, "tds_amount": 0, "output_tax_amount": 0, "invoice_type": invoice_type}
+def projection(total=1000.0, currency="INR", invoice_type="Billable", has_waivers=False):
+	invoice = {
+		"total": total,
+		"tds_amount": 0,
+		"output_tax_amount": 0,
+		"invoice_type": invoice_type,
+		"has_waivers": has_waivers,
+	}
 	return {
 		"invoice": invoice if total else None,
 		"currency": currency,
@@ -53,6 +59,13 @@ class TestNextRunPreview(BillingTestCase):
 			("no bill", READY, projection(total=0), next_run.NOTHING_TO_BILL, None),
 			("no currency", READY, projection(currency=None), next_run.WILL_FAIL, None),
 			("below minimum", READY, projection(total=5), next_run.BELOW_MINIMUM, None),
+			(
+				"waived period below minimum",
+				READY,
+				projection(total=5, has_waivers=True),
+				next_run.WILL_CHARGE,
+				None,
+			),
 			("free trial", READY, projection(invoice_type="Cost Report"), next_run.NOTHING_TO_BILL, None),
 			("no billing details", UNREADY, projection(), next_run.HELD, "Billing Details"),
 			("card on file", READY, projection(), next_run.WILL_CHARGE, None),

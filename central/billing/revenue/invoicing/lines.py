@@ -24,6 +24,7 @@ from central.billing.doctype.subscription_change.subscription_change import (
 	OPENING_CHANGE_TYPES,
 	SEGMENT_CHANGE_TYPES,
 )
+from central.billing.revenue import waivers
 from central.billing.revenue.invoicing import service_plans
 from central.billing.revenue.usage_rating import days_in_month
 
@@ -67,18 +68,22 @@ def compute_line_items(
 	# All these subscriptions' changes in one query, grouped by subscription — not a
 	# query per subscription.
 	changes_by_sub = _resolve_changes([s.name for s in subscriptions], changes)
+	waived = waivers.waived_dates(team, period_start, period_end)
 
 	bounds = _period_bounds(period_start, period_end)
 	lines = []
 	for sub in subscriptions:
-		lines += _subscription_lines(sub, cluster, changes_by_sub.get(sub.name, []), bounds, explain)
+		sub_changes = changes_by_sub.get(sub.name, [])
+		lines += _subscription_lines(sub, cluster, sub_changes, bounds, explain, waived.get(sub.name, set()))
 	# Assembled per subscription in whatever order the query returned them, which is
 	# creation-desc — so a team's newest machine printed first and its oldest last.
 	# One rule for the whole invoice instead.
 	return _ordered(lines)
 
 
-def team_line_items(team: str, period_start, period_end, explain: bool = False, changes=None) -> list[dict]:
+def team_line_items(
+	team: str, period_start, period_end, explain: bool = False, changes=None, lock_waivers: bool = False
+) -> list[dict]:
 	"""Every fixed line item for a team across all the clusters it runs in, from ONE
 	read of its subscriptions, their server clusters and their changes.
 
@@ -86,30 +91,81 @@ def team_line_items(team: str, period_start, period_end, explain: bool = False, 
 	team's lines together. It reads the team once and tags each line with its own
 	subscription's cluster. It also bills a service plan with no server, snapshot or
 	public IP when the plan's category is Fixed (ADR 0031). `compute_line_items` does not.
+	A day an incident waiver covers is left out of its subscription's lines. A draft reads the waivers with `lock_waivers`.
 	"""
-	subscriptions = frappe.get_all(
-		"Subscription",
-		filters={"team": team},
-		fields=["name", "plan", "server_id", "service_subject", "vm_snapshot", "public_ip_server"],
-	)
-	clusters = _subscription_clusters(subscriptions)
-	intervals = service_plans.fixed_intervals(subscriptions)
-	changes_by_sub = _resolve_changes([s.name for s in subscriptions], changes)
-
-	bounds = _period_bounds(period_start, period_end)
+	plans = _team_plans(team, period_start, period_end, changes)
+	waived = waivers.waived_dates(team, period_start, period_end, lock_waivers)
 	lines = []
-	for sub in subscriptions:
-		sub_changes = changes_by_sub.get(sub.name, [])
-		if sub.name in clusters:
-			lines += _subscription_lines(sub, clusters[sub.name], sub_changes, bounds, explain)
-		elif intervals.get(sub.name) == service_plans.MONTHLY:
-			lines += service_plans.month_lines(sub, sub_changes, bounds, explain)
-		elif sub.name in intervals:
-			# A service plan with no server that bills by time, as a server's plan does.
-			lines += _subscription_lines(sub, None, sub_changes, bounds, explain)
+	for sub in plans.subscriptions:
+		lines += _plan_lines(sub, plans, waived.get(sub.name, set()), explain)
 	# Assembled per subscription in whatever order the query returned them, which is
 	# creation-desc — so a team's newest machine printed first and its oldest last.
 	return _ordered(lines)
+
+
+class PlanLines:
+	"""The plan lines of some subscriptions of a team in a period, from one read, with any days left out."""
+
+	def __init__(self, team: str, period_start, period_end, names: list[str], changes=None):
+		self.plans = _team_plans(team, period_start, period_end, changes, names=names)
+		self.found = {sub.name: sub for sub in self.plans.subscriptions}
+
+	def get_lines(self, name: str, left_out: set = frozenset()) -> list[dict]:
+		"""The plan lines of the subscription `name` without its `left_out` days."""
+		sub = self.found.get(name)
+		return _plan_lines(sub, self.plans, left_out) if sub else []
+
+	def get_total(self, name: str, left_out: set = frozenset()) -> float:
+		return _total(self.get_lines(name, left_out))
+
+	def get_days(self, name: str) -> set:
+		"""The days a plan of the subscription held in the period."""
+		return _plan_days(self.get_lines(name), self.plans.bounds)
+
+
+def _plan_days(lines: list[dict], b) -> set:
+	"""The days that plan lines with no day left out bill. A monthly line bills each day of the period."""
+	days = set()
+	for line in lines:
+		if line["unit"] == "month":
+			days.update(_dates_touched(b.period_start_dt, b.period_end_excl_dt))
+		else:
+			days.update(_dates_touched(line["period_from"], line["period_to"]))
+	return days
+
+
+def _team_plans(team: str, period_start, period_end, changes=None, names: list | None = None) -> frappe._dict:
+	"""The team's subscriptions, or only `names`, with their clusters, intervals and changes, read once."""
+	filters = {"team": team} if names is None else {"team": team, "name": ["in", names]}
+	subscriptions = frappe.get_all(
+		"Subscription",
+		filters=filters,
+		fields=["name", "plan", "server_id", "service_subject", "vm_snapshot", "public_ip_server"],
+	)
+	return frappe._dict(
+		subscriptions=subscriptions,
+		clusters=_subscription_clusters(subscriptions),
+		intervals=service_plans.fixed_intervals(subscriptions),
+		changes=_resolve_changes([s.name for s in subscriptions], changes),
+		bounds=_period_bounds(period_start, period_end),
+	)
+
+
+def _plan_lines(sub, plans, waived: set, explain: bool = False) -> list[dict]:
+	"""One subscription's fixed lines, without its `waived` days."""
+	sub_changes = plans.changes.get(sub.name, [])
+	if sub.name in plans.clusters:
+		return _subscription_lines(sub, plans.clusters[sub.name], sub_changes, plans.bounds, explain, waived)
+	if plans.intervals.get(sub.name) == service_plans.MONTHLY:
+		return service_plans.month_lines(sub, sub_changes, plans.bounds, explain, waived)
+	if sub.name in plans.intervals:
+		# A service plan with no server that bills by time, as a server's plan does.
+		return _subscription_lines(sub, None, sub_changes, plans.bounds, explain, waived)
+	return []
+
+
+def _total(lines: list[dict]) -> float:
+	return frappe.utils.flt(sum(line["amount"] for line in lines), 2)
 
 
 def _subscription_clusters(subscriptions: list) -> dict[str, str]:
@@ -170,25 +226,28 @@ def _period_bounds(period_start, period_end):
 	)
 
 
-def _subscription_lines(sub, cluster: str | None, changes: list, b, explain: bool = False) -> list[dict]:
+def _subscription_lines(
+	sub, cluster: str | None, changes: list, b, explain: bool = False, waived: set = frozenset()
+) -> list[dict]:
 	"""The daily/hourly fixed lines for one subscription in one cluster.
 
 	Splits the subscription's rate-snapshot changes into billable segments, marks the
 	dates of mid-day plan changes as hourly, then bills each date either daily or
 	hourly — never both — so the two passes partition the period and the total stays exact.
+	A `waived` date bills nothing: no whole day, and no hours on a start, stop or resize date.
 	"""
 	segs = _segments(sub, cluster, changes, b)
 	hourly_dates = {s["start"].date() for s in segs if s["resized_mid_day"]}
+	not_daily = hourly_dates | waived
 
 	lines = []
 	for s in segs:
-		partial = _partial_days(s, hourly_dates)
-		billed_by_hour = hourly_dates | partial.keys()
-		billed_dates = [d for d in _owned_dates(s, b) if d not in billed_by_hour]
-		if billed_dates:
-			lines.append(_daily_line(s, len(billed_dates), b.day_units, explain, billed_dates))
+		partial = _partial_days(s, not_daily)
+		# Each run of days is a line of its own, so a waived gap keeps every line's dates true.
+		for run in waivers.runs_without(_owned_dates(s, b), not_daily | partial.keys()):
+			lines.append(_daily_line(s, len(run), b.day_units, explain, run))
 		lines.extend(_partial_day_lines(s, partial, b, explain))
-		lines.extend(_resize_day_lines(s, segs, hourly_dates, b, explain))
+		lines.extend(_resize_day_lines(s, segs, hourly_dates - waived, b, explain))
 
 	# Grouped by server, chronological within each. A resize chain only means
 	# anything against one machine, so sorting purely by time would shuffle three
@@ -255,17 +314,17 @@ def _owned_dates(seg: dict, b) -> list:
 	return dates
 
 
-def _partial_days(seg: dict, hourly_dates: set) -> dict:
+def _partial_days(seg: dict, left_out: set) -> dict:
 	"""The date a resource started and the date it stopped, when either was mid-day,
-	mapped to the window of that date it ran. A plan-change date already bills by the
-	hour, so it is left out."""
+	mapped to the window of that date it ran. A date in `left_out` is left out: a
+	plan-change date already bills by the hour, and a waived date bills nothing."""
 	out = {}
 	start, end = seg["start"], seg["end"]
 	if seg["opens"] and start.time() != time.min:
 		out[start.date()] = (start, min(end, datetime.combine(start.date() + timedelta(days=1), time.min)))
 	if seg["closes"] and end.time() != time.min:
 		out[end.date()] = (max(start, datetime.combine(end.date(), time.min)), end)
-	return {day: window for day, window in out.items() if day not in hourly_dates}
+	return {day: window for day, window in out.items() if day not in left_out}
 
 
 def _partial_day_lines(seg: dict, partial: dict, b, explain: bool) -> list[dict]:

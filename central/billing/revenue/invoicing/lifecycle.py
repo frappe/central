@@ -11,9 +11,12 @@ from central.billing.doctype.invoice.invoice import (
 	UNSETTLED,
 	is_owed,
 	is_unissued,
+	lock_invoice_team,
+	lock_team_billing,
 	owed_filters,
 	unissued_filters,
 )
+from central.billing.doctype.payment_attempt.payment_attempt import has_live_attempt
 from central.billing.platform.records import save_billing_record
 from central.billing.revenue import credits, usage_recount
 from central.billing.revenue.dunning import get_suspension_date_after
@@ -61,8 +64,7 @@ def open_and_collect(invoice: str, collect: bool = True, refuse_without_method: 
 		# Re-read now, not at drafting: a GSTIN checked since then changes the tax.
 		_retax(doc)
 
-	# Free/trial: a cost_report is computed, never collected — no credits, no
-	# charge. It is opened as a record of the subsidy cost.
+	# Free/trial: a cost_report is computed, never collected: no credits, no charge. It is opened as a record of the subsidy cost.
 	if doc.invoice_type == "Cost Report":
 		doc.credit_applied = 0
 		doc.expected_collection = 0
@@ -76,8 +78,7 @@ def open_and_collect(invoice: str, collect: bool = True, refuse_without_method: 
 	draw = _draw_wallet(doc, collectable, frappe.utils.flt(doc.output_tax_amount))
 	_apply_draw(doc, draw)
 	applied = draw.wallet
-	# Auto-charge target = gross total, less withheld TDS, less credits and the GST
-	# already paid with the top-ups those credits came from.
+	# Auto-charge target = gross total, less withheld TDS, less credits and the GST already paid with the top-ups those credits came from.
 	doc.expected_collection = frappe.utils.flt(collectable - draw.wallet - draw.gst, 2)
 	_set_collection_dates(doc)
 
@@ -380,18 +381,16 @@ def held_drafts(team: str | None = None, held_before=None, limit: int | None = N
 
 
 def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool | None = None) -> str:
-	"""Cancel an invoice that is not paid yet (Outstanding or Overdue).
+	"""Cancel an invoice that is not paid yet (Outstanding or Overdue). A paid invoice is cancelled with a refund instead.
 
-	Issued line items are never mutated — a correction cancels the whole invoice
-	and reissues a fresh one. What the invoice drew from the wallet goes back to it.
-	A paid invoice is cancelled with a refund instead.
+	Issued line items are never mutated: a correction cancels and reissues. What the invoice drew from the wallet goes back.
 
 	`give_days_back` gives the days back, plan price and usage. None does so only for a cut whose month is
 	still open, so the month-end invoice bills them. Any other cancel forgives them (`Invoice.days_forgiven`).
 
-	The invoice row is locked before the checks, the same row a charge locks to claim
-	its attempt, so a charge cannot start between the check and the cancel.
-	"""
+	Locks in order: the team, as a draft locks it; the invoice row, which a charge locks to claim its attempt; the
+	later invoices, for a cut when `give_days_back` is None; the wallet, if drawn; the attempts, read without a wait."""
+	lock_invoice_team(invoice)
 	doc = frappe.get_doc("Invoice", invoice, for_update=True)
 	if doc.status == "Paid":
 		frappe.throw(
@@ -400,9 +399,12 @@ def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool
 		)
 	if doc.status == "Cancelled":
 		return invoice
-	if frappe.db.exists(
-		"Payment Attempt", {"invoice": invoice, "status": ["in", ["Initiated", "Authorised", "Captured"]]}
-	):
+	# Phase 2 locks the month-end invoice, the wallet, then inserts its attempt, so the cancel locks in that order.
+	if give_days_back is None:
+		give_days_back = doc.is_cut_in_open_month()
+	if frappe.utils.flt(doc.credit_applied) > 0:
+		credits.lock_team_wallet(doc.team, doc.currency)
+	if has_live_attempt(invoice):
 		frappe.throw(
 			_("A card or UPI payment for this invoice is under way or taken. Settle or refund it first."),
 			frappe.ValidationError,
@@ -410,8 +412,6 @@ def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool
 	transition(doc, "Cancelled", reason=reason, actor=frappe.session.user)
 	save_billing_record(doc)
 	give_back_wallet(doc)
-	if give_days_back is None:
-		give_days_back = doc.is_cut_in_open_month()
 	if give_days_back:
 		usage_recount.release_invoice(invoice)
 	if reason:
@@ -469,31 +469,32 @@ def _waive_unless_wallet_drifted(team: str) -> list[str]:
 
 
 def give_back_wallet(doc) -> None:
-	"""Return what the invoice drew from the wallet, each part as the credit it was."""
+	"""Return what the invoice drew from the wallet, each part as the credit it was.
+
+	Every caller books inside its own transaction, so a deadlock fails that transaction, and the credit is never booked alone."""
 	paid_in = frappe.utils.flt(doc.advance_applied)
 	promotional = frappe.utils.flt(frappe.utils.flt(doc.credit_applied) - paid_in, 2)
-	note = f"Returned from cancelled invoice {doc.name}"
+	booking = {
+		"currency": doc.currency,
+		"reference_type": "Invoice",
+		"reference_name": doc.name,
+		"note": f"Returned from cancelled invoice {doc.name}",
+		"retry_deadlock": False,
+	}
 	if paid_in > 0:
-		credits.return_credit(
-			doc.team,
-			paid_in,
-			doc.currency,
-			"Invoice",
-			doc.name,
-			note,
-			paid_in=True,
-			tax_amount=frappe.utils.flt(doc.advance_tax_applied),
-		)
+		tax = frappe.utils.flt(doc.advance_tax_applied)
+		credits.return_credit(doc.team, paid_in, **booking, paid_in=True, tax_amount=tax)
 	if promotional > 0:
-		credits.return_credit(doc.team, promotional, doc.currency, "Invoice", doc.name, note)
+		credits.return_credit(doc.team, promotional, **booking)
 
 
 def reissue_invoice(invoice: str, reason: str | None = None) -> str | None:
 	"""Cancel an invoice and give its days back, so a new invoice bills the same period again from current data.
 
-	The cancelled invoice is excluded from the idempotency check. A cut is never skipped as below the minimum,
+	The team is locked first, as a draft and a waiver lock it. A cut is never skipped as below the minimum,
 	so neither is its reissue. Returns the new invoice name, or None when there is nothing to bill."""
 	doc = frappe.get_doc("Invoice", invoice)
+	lock_team_billing(doc.team)
 	cancel_invoice(invoice, reason=reason, give_days_back=True)
 	is_cut = doc.is_cut_before_month_end()
 	return generate_team_invoice(doc.team, doc.period_start, doc.period_end, issue_below_minimum=is_cut)

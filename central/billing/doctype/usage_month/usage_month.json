@@ -61,6 +61,7 @@
   "filled",
   "billed",
   "written_off",
+  "waived",
   "column_break_state",
   "estimated",
   "open_days",
@@ -430,6 +431,14 @@
    "read_only": 1
   },
   {
+   "default": "0",
+   "description": "Days an incident waiver took off the bill. The invoice that applied the waiver marks them. They are not billed and not open, so a later value of such a day is not billed either.",
+   "fieldname": "waived",
+   "fieldtype": "Int",
+   "label": "Waived Days",
+   "read_only": 1
+  },
+  {
    "fieldname": "column_break_state",
    "fieldtype": "Column Break"
   },
@@ -440,7 +449,7 @@
    "read_only": 1
   },
   {
-   "description": "Filled days that are not billed and not written off.",
+   "description": "Filled days that are not billed, not written off and not waived.",
    "fieldname": "open_days",
    "fieldtype": "Int",
    "label": "Open Days",
@@ -607,7 +616,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-18 14:00:00.000000",
+ "modified": "2026-12-19 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Usage Month",
