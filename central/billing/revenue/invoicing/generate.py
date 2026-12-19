@@ -346,8 +346,9 @@ def _generate_team_invoice(team: str, period_start, period_end, issue_below_mini
 		frappe.throw(
 			_("Team {0} has no billing currency. Add its Billing Profile to draft its invoice.").format(team)
 		)
-	# A cut, and a period with waived days, is issued at any total, so the customer sees what was waived.
-	if not (issue_below_minimum or rated.payload["waivers"]) and is_below_minimum(rated.payload):
+	if not issue_below_minimum and is_skipped_below_minimum(
+		rated.payload["total"], rated.payload["currency"], bool(rated.payload["waivers"])
+	):
 		_forgive(team, period_end, rated.payload)
 		return None
 
@@ -359,9 +360,11 @@ def _generate_team_invoice(team: str, period_start, period_end, issue_below_mini
 	return name
 
 
-def is_below_minimum(payload: dict) -> bool:
-	"""Whether the month totals less than the smallest amount worth invoicing in its currency."""
-	return frappe.utils.flt(payload["total"]) < settings.minimum_invoice_amount(payload["currency"])
+def is_skipped_below_minimum(total: float, currency: str, has_waivers: bool) -> bool:
+	"""Whether the run skips the period because it totals less than the smallest amount worth invoicing.
+
+	A period with waiver rows is issued at any total, so the customer sees what was waived."""
+	return not has_waivers and frappe.utils.flt(total) < settings.minimum_invoice_amount(currency)
 
 
 def _forgive(team: str, period_end, payload: dict) -> None:
