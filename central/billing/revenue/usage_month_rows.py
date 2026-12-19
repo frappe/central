@@ -41,6 +41,7 @@ def month_for(months: dict, row: dict) -> "MonthRow | None":
 		if month.has_day(day):
 			return month
 	# A row inserted by a worker that committed after this transaction began is not seen.
+	# `months` holds only the part from day 1 (`_locked_months`), so a later part of a month never takes a day.
 	return next((month for month in candidates if month.record["subscription"] == row["subscription"]), None)
 
 
