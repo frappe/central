@@ -381,16 +381,17 @@ def held_drafts(team: str | None = None, held_before=None, limit: int | None = N
 def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool | None = None) -> str:
 	"""Cancel an invoice that is not paid yet (Outstanding or Overdue).
 
-	Issued line items are never mutated — a correction cancels the whole invoice
-	and reissues a fresh one. What the invoice drew from the wallet goes back to it.
-	A paid invoice is cancelled with a refund instead.
+	Issued line items are never mutated — a correction cancels the whole invoice and reissues a fresh one.
+	What the invoice drew from the wallet goes back to it. A paid invoice is cancelled with a refund instead.
 
 	`give_days_back` gives the days back, plan price and usage. None does so only for a cut whose month is
 	still open, so the month-end invoice bills them. Any other cancel forgives them (`Invoice.days_forgiven`).
 
-	The invoice row is locked before the checks, the same row a charge locks to claim
-	its attempt, so a charge cannot start between the check and the cancel.
+	The team is locked first, as a draft locks it, so a month-end draft and the cancel of a cut see each other.
+	The invoice row is locked next, the row a charge locks to claim its attempt, so no charge starts before the cancel.
 	"""
+	if team := frappe.db.get_value("Invoice", invoice, "team"):
+		lock_team_billing(team)
 	doc = frappe.get_doc("Invoice", invoice, for_update=True)
 	if doc.status == "Paid":
 		frappe.throw(
