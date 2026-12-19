@@ -144,8 +144,8 @@ class BillingWaiver(Document):
 		"""The team's live invoices that end on or after the first waived day, oldest first.
 
 		This read and the reads after it lock, so they see an invoice that a draft committed after this transaction
-		began. The invoices are locked first, then their waiver rows and the Usage Month rows, in the order a draft
-		locks them."""
+		began. The invoices are locked first, then, on a cancel, their waiver rows, then the Usage Month rows, in the
+		order a draft locks them."""
 		invoice = frappe.qb.DocType("Invoice")
 		return (
 			frappe.qb.from_(invoice)
