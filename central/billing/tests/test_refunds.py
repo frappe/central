@@ -10,7 +10,7 @@ import frappe
 
 from central.billing.catalog import subscriptions
 from central.billing.gateways.base import RefundResult
-from central.billing.payments import refunds
+from central.billing.payments import corrections, refunds
 from central.billing.revenue import credits, invoicing
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
@@ -176,6 +176,16 @@ class TestPartialOvercharge(RefundTestBase):
 		self.assertEqual(entry[0]["amount"], 150)
 		self.assertEqual(frappe.db.get_value("Invoice", inv, "status"), "Paid")
 
+	def test_a_deadlock_fails_the_partial_wallet_refund_step_without_a_retry_alone(self):
+		inv, _ = self._paid_invoice_with_attempt(1000)
+		with patch.object(corrections, "enqueue_steps"):
+			corrections.refund_part(inv, 150, "goodwill")
+
+		with patch.object(credits, "_book_entry_once", side_effect=frappe.QueryDeadlockError) as book:
+			with self.assertRaises(frappe.QueryDeadlockError):
+				corrections.run_cancellation(inv)
+		book.assert_called_once()
+
 	def test_churning_customer_partial_to_source(self):
 		_inv, attempt = self._paid_invoice_with_attempt(1000)
 		with stub_refund(success=True, refund_id="rfnd_part") as adapter:
@@ -214,6 +224,16 @@ class TestPrePaymentCorrection(RefundTestBase):
 		inv, _ = self._paid_invoice_with_attempt(1000)
 		with self.assertRaises(frappe.ValidationError):
 			invoicing.cancel_invoice(inv)
+
+	def test_a_deadlock_fails_the_cancel_without_a_retry_alone(self):
+		inv, attempt = self._paid_invoice_with_attempt(1000)
+		frappe.db.set_value("Invoice", inv, {"status": "Outstanding", "credit_applied": 100})
+		frappe.db.set_value("Payment Attempt", attempt, "status", "Failed")
+
+		with patch.object(credits, "_book_entry_once", side_effect=frappe.QueryDeadlockError) as book:
+			with self.assertRaises(frappe.QueryDeadlockError):
+				invoicing.cancel_invoice(inv)
+		book.assert_called_once()
 
 	def test_a_cancel_refuses_at_once_while_a_payment_is_recorded(self):
 		inv, attempt = self._paid_invoice_with_attempt(1000)
