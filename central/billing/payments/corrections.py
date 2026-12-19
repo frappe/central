@@ -68,10 +68,11 @@ def cancel_and_refund(invoice: str, reason: str, dispute: dict | None = None) ->
 
 	`dispute` is a lost chargeback ({id, payment_id}): that charge is recorded as
 	lost to the dispute rather than refunded.
-	The team is locked first, as a draft locks it, so a refunded cut and a month-end draft see each other.
+	The team is locked first, as a draft locks it, so a refunded cut and a month-end draft see each other. The invoice
+	is read with a lock next, so a second refund that waited sees the first one's cancel.
 	"""
 	lock_invoice_team(invoice)
-	doc = frappe.get_doc("Invoice", invoice)
+	doc = frappe.get_doc("Invoice", invoice, for_update=True)
 	if doc.status != "Paid":
 		frappe.throw(_("Only a paid invoice can be cancelled and refunded."), frappe.ValidationError)
 	_check_credit_note_deadline(doc)
