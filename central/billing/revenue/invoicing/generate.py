@@ -402,6 +402,7 @@ def generate_team_invoice(team: str, period_start, period_end, issue_below_minim
 	"""
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
 		# The team is locked first, as a waiver locks it, so a waiver that is being saved or cancelled is waited for.
+		# It is outside the retry: a cut takes no lock before it and a reissue holds it already, so it cannot deadlock.
 		lock_team_billing(team)
 		# Each attempt reads the start again: an invoice cut while the last one waited moves it.
 		# A cut bills the current month and the month-end draft a closed one, so they never pick the same start.
