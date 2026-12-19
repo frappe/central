@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_to_date, now_datetime
+from frappe.utils.password import set_encrypted_password
 
 from central.errors import throw_action_error
 from central.integrations.mailroom import MailroomClient
@@ -20,6 +21,8 @@ if TYPE_CHECKING:
 UNFINISHED_TIMEOUT_MINUTES = 15
 # Supported SMTP submission ports and whether each uses SSL/TLS.
 SMTP_PORTS = {587: False, 465: True}
+# The mailbox has no password of its own: the server sends with this app password.
+APP_PASSWORD_DESCRIPTION = "Frappe Cloud"
 
 
 class MailboxPoolEmpty(frappe.ValidationError):
@@ -53,20 +56,20 @@ class UserMailAccount(Document):
 		# Without credentials, this fails before it leaves a Pending record.
 		client = MailroomClient(service)
 		email = f"notifications-{secrets.token_hex(6)}@{service.domain}"
-		password = secrets.token_urlsafe(24)
 		# The system fills the pool for a FrappeMail Service; no customer creates a mailbox.
 		mailbox = frappe.get_doc(
 			{
 				"doctype": "User Mail Account",
 				"email": email,
-				"password": password,
 				"frappemail_service": service.name,
 			}
 		).insert(ignore_permissions=True)
 		# Commit first, so that a failed call leaves a Pending record to clean up.
 		frappe.db.commit()  # nosemgrep
 
-		client.create_send_only_account(email, password)
+		client.create_send_only_account(email)
+		app_password = client.create_app_password(email, APP_PASSWORD_DESCRIPTION)
+		set_encrypted_password(mailbox.doctype, mailbox.name, app_password, "password")
 		mailbox.db_set("status", "Available", commit=True)
 
 		return mailbox

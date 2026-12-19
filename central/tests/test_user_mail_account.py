@@ -41,7 +41,8 @@ class TestServerMailbox(IntegrationTestCase):
 		self.replies = {
 			"ping": response(200, {"data": {"mail_hostname": "c1.example.test"}}),
 			"get_domain": response(200, {"data": {"enabled": True, "is_verified": True}}),
-			"create_account": response(201, {"data": {"app_password": "unused"}}),
+			"create_account": response(201, {"data": {"email": "unused"}}),
+			"create_app_password": response(201, {"data": {"id": "credential-1", "secret": "app-secret"}}),
 			"delete_account": response(204),
 		}
 		self.request = self.enterContext(
@@ -77,19 +78,29 @@ class TestServerMailbox(IntegrationTestCase):
 
 		self.assertEqual(self.statuses(), ["Available"] * 3)
 
-	def test_a_mailbox_is_created_as_the_tenant_with_the_password_central_keeps(self):
+	def test_a_mailbox_has_no_password_and_central_keeps_its_app_password(self):
 		mailbox = self.available_mailbox()
 
+		create_account, create_app_password = self.request.call_args_list[-2:]
 		self.assertEqual(
-			self.request.call_args.args,
+			create_account.args,
 			("POST", f"{MAILROOM_URL}/api/v2/method/mailroom.api.mail.accounts.create_account"),
 		)
-		options = self.request.call_args.kwargs
+		options = create_account.kwargs
 		self.assertEqual(options["headers"]["Authorization"], "Tenant tenant-1:secret")
 		self.assertFalse(options["allow_redirects"])
 		self.assertEqual(options["json"]["email"], mailbox.email)
-		self.assertEqual(options["json"]["password"], mailbox.get_password())
+		self.assertNotIn("password", options["json"])
 		self.assertIs(options["json"]["disable_receiving"], True)
+		self.assertEqual(
+			create_app_password.args,
+			("POST", f"{MAILROOM_URL}/api/v2/method/mailroom.api.mail.accounts.create_app_password"),
+		)
+		self.assertEqual(
+			create_app_password.kwargs["json"], {"email": mailbox.email, "description": "Frappe Cloud"}
+		)
+		self.assertEqual(mailbox.get_password(), "app-secret")
+		self.assertEqual(frappe.db.get_value("User Mail Account", mailbox.name, "status"), "Available")
 
 	def test_refill_creates_at_most_one_batch(self):
 		with patch(f"{FRAPPEMAIL_SERVICE}.REFILL_BATCH_SIZE", 2):

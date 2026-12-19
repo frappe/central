@@ -39,17 +39,19 @@ class MailroomClient:
 	def get_domain(self, domain: str) -> dict:
 		return self.call("GET", "mail.domains.get_domain", {"domain": domain})
 
-	def create_send_only_account(self, email: str, password: str) -> None:
+	def create_send_only_account(self, email: str) -> None:
+		"""The account has no password of its own: it sends with an app password."""
 		self.call(
 			"POST",
 			"mail.accounts.create_account",
-			{
-				"email": email,
-				"password": password,
-				"display_name": email.split("@", 1)[0],
-				"disable_receiving": True,
-			},
+			{"email": email, "display_name": email.split("@", 1)[0], "disable_receiving": True},
 		)
+
+	def create_app_password(self, email: str, description: str) -> str:
+		"""Mint an app password for the account: its secret, which Mailroom never sends again."""
+		return self.call(
+			"POST", "mail.accounts.create_app_password", {"email": email, "description": description}
+		)["secret"]
 
 	def delete_account(self, email: str) -> None:
 		"""Delete the account. An account that is already gone counts as deleted."""
