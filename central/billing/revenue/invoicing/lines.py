@@ -81,7 +81,9 @@ def compute_line_items(
 	return _ordered(lines)
 
 
-def team_line_items(team: str, period_start, period_end, explain: bool = False, changes=None) -> list[dict]:
+def team_line_items(
+	team: str, period_start, period_end, explain: bool = False, changes=None, lock_waivers: bool = False
+) -> list[dict]:
 	"""Every fixed line item for a team across all the clusters it runs in, from ONE
 	read of its subscriptions, their server clusters and their changes.
 
@@ -89,10 +91,10 @@ def team_line_items(team: str, period_start, period_end, explain: bool = False, 
 	team's lines together. It reads the team once and tags each line with its own
 	subscription's cluster. It also bills a service plan with no server, snapshot or
 	public IP when the plan's category is Fixed (ADR 0031). `compute_line_items` does not.
-	A day an incident waiver covers is left out of its subscription's lines.
+	A day an incident waiver covers is left out of its subscription's lines. A draft reads the waivers with `lock_waivers`.
 	"""
 	plans = _team_plans(team, period_start, period_end, changes)
-	waived = waivers.waived_dates(team, period_start, period_end)
+	waived = waivers.waived_dates(team, period_start, period_end, lock_waivers)
 	lines = []
 	for sub in plans.subscriptions:
 		lines += _plan_lines(sub, plans, waived.get(sub.name, set()), explain)

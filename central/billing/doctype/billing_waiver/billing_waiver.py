@@ -7,7 +7,7 @@ from frappe.model.document import Document
 from pypika.terms import Criterion
 
 from central.billing.authz import require_operator
-from central.billing.doctype.invoice.invoice import CANCELLED, UNSETTLED
+from central.billing.doctype.invoice.invoice import CANCELLED, UNSETTLED, lock_team_billing
 from central.billing.states import record_event, transition
 
 
@@ -18,6 +18,8 @@ class BillingWaiver(Document):
 
 	def before_insert(self):
 		self.approved_by = frappe.session.user
+		# Locked before the invoices are read, as a draft locks it, so the two wait for each other.
+		lock_team_billing(self.team)
 
 	def validate(self):
 		if not self.is_new():
@@ -102,7 +104,9 @@ class BillingWaiver(Document):
 			)
 
 	def get_overlapping_invoices(self, status: Criterion) -> list[frappe._dict]:
-		"""The team's invoices in a `status` whose period shares a day with the waiver, oldest first."""
+		"""The team's invoices in a `status` whose period shares a day with the waiver, oldest first.
+
+		The read locks, so it sees an invoice that a draft committed after this transaction began."""
 		invoice = frappe.qb.DocType("Invoice")
 		return (
 			frappe.qb.from_(invoice)
@@ -113,10 +117,11 @@ class BillingWaiver(Document):
 			.where(invoice.period_end >= self.from_date)
 			.orderby(invoice.period_start)
 			.orderby(invoice.creation)
+			.for_update()
 		).run(as_dict=True)
 
 	def get_live_invoice(self) -> str | None:
-		"""A live invoice that applied this waiver, or None."""
+		"""A live invoice that applied this waiver, or None. The read locks, as `get_overlapping_invoices` does."""
 		invoice = frappe.qb.DocType("Invoice")
 		row = frappe.qb.DocType("Invoice Waiver")
 		found = (
@@ -125,7 +130,9 @@ class BillingWaiver(Document):
 			.on(invoice.name == row.parent)
 			.select(invoice.name)
 			.where((row.parenttype == "Invoice") & (row.waiver == self.name) & (invoice.status != CANCELLED))
+			.where(invoice.team == self.team)
 			.limit(1)
+			.for_update()
 		).run(pluck=True)
 		return found[0] if found else None
 
@@ -136,6 +143,7 @@ class BillingWaiver(Document):
 		1. Only an operator cancels a waiver.
 		2. A waiver that a live invoice applied stays. A reissue applies it again, so that invoice is cancelled first."""
 		require_operator()
+		lock_team_billing(self.team)
 		if invoice := self.get_live_invoice():
 			frappe.throw(
 				_(

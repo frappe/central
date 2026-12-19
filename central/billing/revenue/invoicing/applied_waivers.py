@@ -11,13 +11,13 @@ from central.billing.revenue.invoicing.lines import plan_totals
 SERVICE_NAME_LENGTH = 140
 
 
-def invoice_rows(team: str, start, end, changes=None) -> list[dict]:
+def invoice_rows(team: str, start, end, changes=None, lock: bool = False) -> list[dict]:
 	"""The waivers an invoice for `start` to `end` applies: one row for each waiver and subscription.
 
 	1. A day that two waivers of one subscription cover counts on the older waiver.
 	2. The plan price of a row is what its days take off the subscription's plan lines. The rows of one
 	   subscription add up to its plan lines with no waived day less its plan lines without its waived days."""
-	rows = [row for row in _attributed(waivers.covering(team, start, end), start, end) if row.dates]
+	rows = [row for row in _attributed(waivers.covering(team, start, end, lock), start, end) if row.dates]
 	if not rows:
 		return []
 	cases = _cumulative(rows)
