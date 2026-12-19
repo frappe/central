@@ -4,7 +4,7 @@
 frappe.ui.form.on("Billing Waiver", {
 	setup(frm) {
 		frm.set_query("subscription", "subscriptions", () => ({
-			query: "central.billing.doctype.billing_waiver.billing_waiver.search_team_subscriptions",
+			query: "central.billing.api.admin.corrections.search_team_subscriptions",
 			filters: { team: frm.doc.team },
 		}));
 	},
