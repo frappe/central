@@ -328,6 +328,7 @@ def _generate_team_invoice(team: str, period_start, period_end, issue_below_mini
 	counted = usage_recount.recount_team(team, period_end)
 	rated = rate_team_period(team, period_start, period_end, adjustments=counted.corrections.lines)
 	if not rated:
+		# A cut keeps this row to show the operator what it found. The hourly retry takes only Failed rows.
 		record_outcome(team, period_end, NOTHING_TO_BILL, reason="Nothing billable in this month.")
 		return None
 	if not rated.payload["currency"]:

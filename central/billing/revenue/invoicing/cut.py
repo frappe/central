@@ -24,7 +24,8 @@ def cut_invoice(team: str, reason: str) -> dict:
 	4. Credits pay it first. The saved payment method is charged today for the rest.
 	5. When credits do not pay all of it and the team has no payment method, the cut refuses.
 	A refusal rolls back the request, so the draft and the credits it drew go too.
-	The month-end invoice bills the days after the cut. A cut with nothing to bill makes no invoice."""
+	The month-end invoice bills the days after the cut. A cut with nothing to bill makes no invoice.
+	Its Billing Run Team row is on the cut day, so it counts as a month-end draft only on the last day."""
 	today = frappe.utils.getdate()
 	_refuse_billed_day(team, today)
 	_refuse_hold(team)
