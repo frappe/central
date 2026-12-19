@@ -707,7 +707,7 @@ The new invoices bill the days again, plan price and usage: the reissue gives ba
 
 - A waiver and a draft of the same team queue on the Team row, so the second sees what the first committed.
 - The draft reads its first unbilled day (`generate.first_unbilled_day`) and the waivers (`waivers.covering` with `lock`) with locking reads. The waiver reads the team's invoices first, then the Usage Month rows, with locking reads, in the order a draft locks them. A cancel also reads the waiver rows of those invoices, after the invoices and before the Usage Month rows.
-- A rare database deadlock can still occur, for example when two neighbouring teams lock the same index gap. A snapshot read error can also occur: the server raises it when a locking read finds a row that changed after the transaction began, and Frappe handles it as a deadlock. A draft then retries (`generate.generate_team_invoice`). A waiver save or cancel fails with a message, and the operator saves or cancels the waiver again.
+- A rare database deadlock can still occur, for example when two neighbouring teams lock the same index gap. A snapshot read error can also occur: the server raises it when a locking read finds a row that changed after the transaction began, and Frappe handles it as a deadlock. A draft then retries (`generate.generate_team_invoice`). A waiver save or cancel fails with a message, and the operator saves or cancels the waiver again. A deadlock also fails an invoice cancel, and the operator cancels the invoice again.
 - The forecast reads the waivers without a lock.
 
 **Console.** The console shows the waiver rows below the invoice lines: the service, the plan price waived when it is more than 0, the dates and the reason.
