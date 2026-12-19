@@ -33,7 +33,8 @@ from central.billing.doctype.billing_run_team.billing_run_team import (
 	record_outcome,
 )
 from central.billing.doctype.invoice.invoice import CANCELLED, bills_or_forgives_days
-from central.billing.revenue import usage_recount, waivers
+from central.billing.revenue import usage_recount
+from central.billing.revenue.invoicing import waiver_rows
 from central.billing.revenue.invoicing.lines import compute_line_items, team_line_items
 from central.billing.states import record_team_event
 
@@ -195,7 +196,7 @@ def _rate(team: str, lines: list[dict], period_start, period_end, waived: list[d
 	is handed back rather than acted on because marking a commitment breached is a
 	write, and this function does not do those.
 
-	`waived` are the incident waivers the period applies (`waivers.invoice_rows`). The plan price they
+	`waived` are the incident waivers the period applies (`waiver_rows.invoice_rows`). The plan price they
 	take off counts toward a commitment floor, and the invoice keeps them as its waiver rows.
 	"""
 	from central.billing.catalog.trials import invoice_type_for
@@ -311,7 +312,7 @@ def rate_team_period(
 	else:
 		lines += list(metered)
 	lines += list(adjustments or [])
-	waived = waivers.invoice_rows(team, period_start, period_end, changes)
+	waived = waiver_rows.invoice_rows(team, period_start, period_end, changes)
 	if not lines and not waived:
 		return None
 	return _rate(team, lines, period_start, period_end, waived)
