@@ -17,8 +17,12 @@ from central.billing.platform.invariants import check_no_day_billed_twice
 from central.billing.revenue import credits, invoicing
 from central.billing.revenue.invoicing import generate, run
 from central.billing.revenue.invoicing.cut import cut_invoice
+from central.billing.tests.accounting_fake import sync_mode
 from central.billing.tests.test_billing import TEAM, BillingTestBase
-from central.billing.tests.utils import add_segment
+from central.billing.tests.test_charges import stub_adapter
+from central.billing.tests.utils import add_segment, give_team_a_card
+
+CUT_DAY = "2026-06-18 10:00:00"
 
 
 class TestPartialPeriod(BillingTestBase):
@@ -74,11 +78,13 @@ class TestPartialPeriod(BillingTestBase):
 
 	def test_an_operator_cut_bills_up_to_today_at_any_total_and_charges_today(self):
 		credits.purchase(TEAM, 400, "INR")
+		give_team_a_card(TEAM)
 
 		with (
 			self.billing_profile(payment_day=25),
-			self.freeze_time("2026-06-18 10:00:00"),
+			self.freeze_time(CUT_DAY),
 			patch.object(settings, "minimum_invoice_amount", return_value=10_000),
+			stub_adapter(),
 		):
 			cut = frappe.get_doc("Invoice", cut_invoice(TEAM, "address change")["invoice"])
 			with self.assertRaises(frappe.ValidationError):
@@ -95,6 +101,47 @@ class TestPartialPeriod(BillingTestBase):
 			)
 		)
 
+	def test_a_cut_that_would_be_held_is_refused_and_makes_nothing(self):
+		unchecked_gstin = {"gstin": "27AAPFU0939F1ZV", "gst_status": None}
+		# Sync mode, the billing details, what the refusal names, and the jobs it queues at once.
+		holds = (
+			("Off", {"city": ""}, "city", []),
+			("Automatic", {"profile_id": None}, "accounting system", []),
+			("Manual", unchecked_gstin, "GSTIN", ["central.billing.revenue.gst_status.refresh"]),
+		)
+		for mode, details, named, jobs in holds:
+			with self.subTest(named=named), self.billing_profile(**details):
+				with (
+					self.freeze_time(CUT_DAY),
+					sync_mode(mode),
+					patch("frappe.enqueue") as enqueue,
+					self.assertRaises(frappe.ValidationError) as refusal,
+				):
+					cut_invoice(TEAM, "address change")
+
+				self.assertIn(named, str(refusal.exception))
+				self.assert_nothing_cut()
+				# A job queued at the commit would go with the rollback of the refusal.
+				queued = [
+					c.args[0] for c in enqueue.call_args_list if not c.kwargs.get("enqueue_after_commit")
+				]
+				self.assertEqual(queued, jobs)
+
+	def test_a_cut_without_a_payment_method_is_refused_unless_credits_pay_all_of_it(self):
+		credits.purchase(TEAM, 400, "INR")
+		frappe.db.savepoint("cut")
+		with self.freeze_time(CUT_DAY), self.assertRaises(frappe.ValidationError) as refusal:
+			cut_invoice(TEAM, "address change")
+		# As the request does. A commit inside the cut would lose the savepoint and fail here.
+		frappe.db.rollback(save_point="cut")
+
+		self.assertIn(frappe.utils.fmt_money(1400, currency="INR"), str(refusal.exception))
+		self.assert_nothing_cut()
+
+		credits.purchase(TEAM, 1400, "INR")
+		with self.freeze_time(CUT_DAY):
+			self.assertEqual(cut_invoice(TEAM, "address change")["status"], "Paid")
+
 	def test_a_cut_released_later_is_charged_on_the_day_it_opens(self):
 		# A held cut, or one issued again after a cancel, waits as a draft until a release or the run opens it.
 		cut = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16", issue_below_minimum=True)
@@ -104,6 +151,11 @@ class TestPartialPeriod(BillingTestBase):
 
 		# Not on the team's payment day, the 8th.
 		self.assertEqual(str(frappe.db.get_value("Invoice", cut, "payment_date")), "2026-07-03")
+
+	def assert_nothing_cut(self):
+		self.assertFalse(frappe.db.exists("Invoice", {"team": TEAM}))
+		self.assertFalse(frappe.db.exists("Credit Ledger Entry", {"team": TEAM, "entry_type": "Debit"}))
+		self.assertFalse(frappe.db.exists("Billing Run Team", {"team": TEAM, "period_end": "2026-06-18"}))
 
 	def test_a_reissued_cut_is_issued_below_the_minimum(self):
 		cut = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16", issue_below_minimum=True)
