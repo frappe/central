@@ -19,10 +19,11 @@ def cut_invoice(team: str, reason: str) -> dict:
 	1. An invoice that already bills or forgives today refuses the cut.
 	2. A cut that would be held refuses before it bills: missing billing details, customer records not in
 	   the accounting system yet, or a GSTIN not checked yet. A GSTIN refusal queues the check.
+	   A cut is never held: when its invoice opens held all the same, the cut refuses.
 	3. The invoice is issued at any total, with the tax of the current billing details.
 	4. Credits pay it first. The saved payment method is charged today for the rest.
-	5. When credits do not pay all of it and the team has no payment method, the cut refuses. The request
-	   rolls back, so the draft and the credits it drew go too.
+	5. When credits do not pay all of it and the team has no payment method, the cut refuses.
+	A refusal rolls back the request, so the draft and the credits it drew go too.
 	The month-end invoice bills the days after the cut. A cut with nothing to bill makes no invoice."""
 	today = frappe.utils.getdate()
 	_refuse_billed_day(team, today)
@@ -34,7 +35,7 @@ def cut_invoice(team: str, reason: str) -> dict:
 	doc = frappe.get_doc("Invoice", invoice)
 	record_event(doc, "Invoice Cut", reason=reason)
 	doc.add_comment("Info", f"Cut by an operator: {reason}")
-	return open_and_collect(invoice, refuse_without_method=True)
+	return _refuse_if_held(team, open_and_collect(invoice, refuse_without_method=True))
 
 
 def _refuse_billed_day(team: str, day) -> None:
@@ -53,6 +54,21 @@ def _refuse_billed_day(team: str, day) -> None:
 			_("Invoice {0} already bills or forgives {1} for team {2}.").format(billed[0][0], day, team),
 			frappe.ValidationError,
 		)
+
+
+def _refuse_if_held(team: str, opened: dict) -> dict:
+	"""Refuse a cut whose invoice opened held, so the request rolls back and leaves no draft.
+
+	A deadlock retry in the draft reads a new snapshot, so this hold can differ from the check before it."""
+	if not opened.get("held"):
+		return opened
+	_refuse_hold(team)
+	frappe.throw(
+		_("The invoice of team {0} would be held for {1}. Nothing is cut. Try again.").format(
+			team, opened["held"]
+		),
+		frappe.ValidationError,
+	)
 
 
 def _refuse_hold(team: str) -> None:
