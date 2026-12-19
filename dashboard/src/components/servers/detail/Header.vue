@@ -3,6 +3,7 @@ import { Badge, Button, Dropdown, Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 import ProviderAvatar from '@/components/servers/ProviderAvatar.vue'
 import ServerStatusBadge from '@/components/servers/ServerStatusBadge.vue'
+import { useAskCompass } from '@/composables/useAskCompass'
 import type {
 	ConsoleMode,
 	ServerCommand,
@@ -164,6 +165,26 @@ const operatorItems = computed(() => {
 	]
 })
 
+const { canAsk, asking: isAskingCompass, askAboutServer } = useAskCompass()
+
+const compassItems = computed(() =>
+	canAsk
+		? [
+				{
+					group: 'Compass',
+					hideLabel: true,
+					options: [
+						{
+							label: __('Ask Compass'),
+							icon: 'lucide-compass',
+							onClick: () => askAboutServer(props.server),
+						},
+					],
+				},
+			]
+		: [],
+)
+
 const menu = computed(() => {
 	const groups = getServerMenu(
 		props.server,
@@ -174,9 +195,10 @@ const menu = computed(() => {
 			isOnServerPage: true,
 		},
 	)
-	if (!operatorItems.value.length) return groups
+	if (!operatorItems.value.length) return [...compassItems.value, ...groups]
 
 	return [
+		...compassItems.value,
 		...groups,
 		{ group: 'Operator', hideLabel: true, options: operatorItems.value },
 	]
@@ -266,7 +288,7 @@ const menu = computed(() => {
 				<Button
 					label="Actions"
 					icon-right="lucide-chevron-down"
-					:loading="busy"
+					:loading="busy || isAskingCompass"
 				/>
 			</Dropdown>
 

@@ -2,6 +2,7 @@
 import {
 	BottomSheet,
 	Breadcrumbs,
+	Button,
 	DesktopShell,
 	Dialogs,
 	MobileNav,
@@ -26,6 +27,7 @@ import OnboardingDialog from '@/components/onboarding/OnboardingDialog.vue'
 import SettingsModal from '@/components/settings/SettingsModal.vue'
 import SuspendedTeamNotice from '@/components/team/SuspendedTeamNotice.vue'
 import { useBreadcrumbs } from '@/composables/useBreadcrumbs'
+import { useCompassPage } from '@/composables/useCompassPage'
 import { useIsMobile } from '@/composables/useIsMobile'
 import { useNotificationsRealtime } from '@/composables/useNotifications'
 import {
@@ -52,9 +54,13 @@ const SupportDialog = defineAsyncComponent(
 )
 // Mount the dialog on first use: it reads the team's server and site lists.
 const supportMounted = ref(false)
-watch(supportDialogOpen, (isOpen) => {
-	if (isOpen) supportMounted.value = true
-})
+watch(
+	supportDialogOpen,
+	(isOpen) => {
+		if (isOpen) supportMounted.value = true
+	},
+	{ immediate: true },
+)
 
 useNotificationsRealtime()
 useTeamRemovalRealtime()
@@ -70,6 +76,8 @@ const route = useRoute()
 const { items, resetBreadcrumbs } = useBreadcrumbs()
 const isMobile = useIsMobile()
 
+const hasFlow = Boolean(window.flow_launcher)
+if (hasFlow) useCompassPage()
 const mobileNavDrawer = ref(false)
 watch(teamSwitcherOpen, (open) => {
 	if (open && isMobile.value) mobileNavDrawer.value = true
@@ -115,7 +123,17 @@ onUnmounted(() => {
 				<Breadcrumbs :items="breadcrumbs" />
 				<span class="lucide-chevron-down size-4 text-ink-gray-5" />
 			</button>
-			<div id="header-actions" class="flex shrink-0 items-center gap-2" />
+			<div class="flex shrink-0 items-center gap-2">
+				<!-- Flow's launcher opens its chat panel on a click of any data-flow-toggle element. -->
+				<Button
+					v-if="hasFlow"
+					data-flow-toggle
+					variant="ghost"
+					icon="lucide-compass"
+					:aria-label="__('Compass')"
+				/>
+				<div id="header-actions" class="flex shrink-0 items-center gap-2" />
+			</div>
 		</header>
 
 		<main
@@ -154,7 +172,17 @@ onUnmounted(() => {
 			class="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-outline-gray-1 px-4"
 		>
 			<Breadcrumbs :items="breadcrumbs" />
-			<div id="header-actions" class="flex shrink-0 items-center gap-2" />
+			<div class="flex shrink-0 items-center gap-2">
+				<!-- Flow's launcher opens its chat panel on a click of any data-flow-toggle element. -->
+				<Button
+					v-if="hasFlow"
+					data-flow-toggle
+					variant="ghost"
+					icon-left="lucide-compass"
+					:label="__('Compass')"
+				/>
+				<div id="header-actions" class="flex shrink-0 items-center gap-2" />
+			</div>
 		</header>
 
 		<div

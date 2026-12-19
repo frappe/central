@@ -2,6 +2,7 @@
 title: Resize, stop, and terminate
 description: Start, stop, restart, rename, resize, protect, and terminate a server.
 sidebar_position: 11
+console: /servers/:server/settings
 ---
 
 This page shows how to change the power state, size, and name of a server, and how to delete it. You find these actions in the **Actions** menu and on the **Settings** tab of the server.

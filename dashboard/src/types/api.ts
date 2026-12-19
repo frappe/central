@@ -29,6 +29,8 @@ export interface Team {
 	is_read_only?: boolean
 	/** Servers whose console a customer's Support Access lets this support session open. */
 	support_servers?: { name: string; title: string | null }[]
+	/** The owner lets Compass make changes that each member approves. */
+	compass_actions: boolean
 }
 
 export type MemberStatus = 'Active' | 'Suspended'

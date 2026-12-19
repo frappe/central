@@ -2,6 +2,7 @@
 title: Connect with SSH
 description: Add team SSH keys, choose the keys for a server, and sign in as root.
 sidebar_position: 6
+console: /settings/ssh-keys
 ---
 
 You sign in to a server with SSH as the `root` user. The server accepts only the team SSH keys that you select for it. Passwords do not work over SSH.

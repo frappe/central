@@ -22,6 +22,33 @@ CUSTOMER_FRAPPE_METHODS = frozenset(
 		"frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.confirm_deletion",
 	}
 )
+# Setup, model, sharing and secret methods stay staff only.
+COMPASS_FLOW_METHODS = frozenset(
+	{
+		*(
+			f"frappe.flow.api.{name}"
+			for name in (
+				"abort",
+				"boot",
+				"cancel_pending",
+				"create_session",
+				"delete_session",
+				"entries",
+				"list_sessions",
+				"resume",
+				"run",
+				"session",
+				"set_approval_mode",
+				"set_prefs",
+				"set_title",
+				"skills",
+				"submit_feedback",
+				"sync_session",
+			)
+		),
+		"frappe.flow.daemon.callback.callback",
+	}
+)
 CUSTOMER_METHOD_PREFIXES = ("central.", "frappe.integrations.oauth2.")
 # Frappe's print pages render any document the user can read. The console does not use them.
 PRINT_PAGES = ("/printview", "/printpreview")
@@ -35,7 +62,8 @@ def validate_request() -> None:
 	3. A Website User or Guest may not open the print pages.
 	4. A request whose path is not under `/api/` passes: pages, assets and files.
 	5. A Website User or Guest may call a method under `central.` through `/api/method/<name>` or `/api/v2/method/<name>`.
-	6. A Website User or Guest may call a method in `CUSTOMER_FRAPPE_METHODS` or under `frappe.integrations.oauth2.`.
+	6. A Website User or Guest may call a method in `CUSTOMER_FRAPPE_METHODS`, in `COMPASS_FLOW_METHODS` or under
+	`frappe.integrations.oauth2.`.
 	7. Every other request is logged and refused.
 	8. With `api_allowlist_report_only` in the site config, such a request is logged and passes."""
 	user_type = frappe.get_cached_value("User", frappe.session.user, "user_type")
@@ -63,4 +91,8 @@ def is_customer_path(path: str) -> bool:
 
 	match = METHOD_PATH.fullmatch(path)
 	method = match.group(1) if match else ""
-	return method in CUSTOMER_FRAPPE_METHODS or method.startswith(CUSTOMER_METHOD_PREFIXES)
+	return (
+		method in CUSTOMER_FRAPPE_METHODS
+		or method in COMPASS_FLOW_METHODS
+		or method.startswith(CUSTOMER_METHOD_PREFIXES)
+	)

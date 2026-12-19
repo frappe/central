@@ -2,6 +2,7 @@
 title: Servers overview
 description: What a server is, the images it can run, its plan, and its status.
 sidebar_position: 0
+console: /servers
 ---
 
 A server is a virtual machine that your team runs in one [region](/servers/regions). It has its own CPU, memory, disk, and network addresses. Your team pays for each server every month.

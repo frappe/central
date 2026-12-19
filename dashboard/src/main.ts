@@ -18,6 +18,52 @@ app.directive('focus', vFocus)
 app.config.globalProperties.__ = __
 
 if (window.system_timezone) setConfig('systemTimezone', window.system_timezone)
+
+// Flow adds its chat launcher only to Desk and apps-screen pages, so the console loads it here.
+if (window.flow_launcher) {
+	const script = document.createElement('script')
+	script.src = window.flow_launcher.src
+	script.defer = true
+	script.dataset.island = window.flow_launcher.island
+	script.dataset.islandCss = window.flow_launcher.island_css
+	document.body.append(script)
+
+	// Capture runs before the chat's handlers, so a console link opens in this tab, not a new one.
+	window.addEventListener(
+		'click',
+		(event) => {
+			const path = event.composedPath()
+			const link = path.find(
+				(node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement,
+			)
+			const inChat = path.some(
+				(node) =>
+					node instanceof HTMLElement && node.localName === 'flow-launcher',
+			)
+			if (!link || !inChat || event.defaultPrevented) return
+			if (
+				event.button !== 0 ||
+				event.metaKey ||
+				event.ctrlKey ||
+				event.shiftKey
+			)
+				return
+
+			const url = new URL(link.href)
+			if (
+				url.origin !== location.origin ||
+				!url.pathname.startsWith('/dashboard/')
+			)
+				return
+			event.preventDefault()
+			event.stopPropagation()
+			void router.push(
+				url.pathname.slice('/dashboard'.length) + url.search + url.hash,
+			)
+		},
+		true,
+	)
+}
 if (window.max_file_size) setConfig('maxFileSize', window.max_file_size)
 
 // Where Socket.IO listens: what Frappe put on the page when it served it, else the

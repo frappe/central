@@ -1,0 +1,45 @@
+from frappe.utils.translations import N_
+
+EXTRA_READS = {
+	"billing.get_forecast": "central.billing.api.dashboard.invoices.get_forecast",
+	"billing.list_invoices": "central.billing.api.dashboard.invoices.list_invoices",
+	"billing.get_next_payment": "central.billing.api.dashboard.outlook.get_next_payment",
+	"billing.get_spend_history": "central.billing.api.dashboard.reports.get_spend_history",
+	"billing.get_cycle_costs": "central.billing.api.dashboard.spend.get_cycle_costs",
+	"sites.get_site": "central.api.sites.get_site",
+	"support.list_tickets": "central.api.support.list_tickets",
+	"server_backups.list_backups": "central.api.server_backups.list_backups",
+	"teams.list_team_members": "central.api.teams.list_team_members",
+	"wireguard.list_wireguard_devices": "central.api.wireguard.list_wireguard_devices",
+}
+
+
+READ_LABELS = {
+	"identity.my_capabilities": N_("My permissions"),
+	"identity.my_teams": N_("My teams"),
+	"servers.registry": N_("Servers and sites"),
+	"servers.server_overview": N_("Server details"),
+	"servers.server_metrics": N_("Server usage"),
+	"servers.list_instances": N_("Regions for a new server"),
+	"servers.action_status": N_("Progress of a server change"),
+	"images.list_offerings": N_("Server offerings"),
+	"images.list_images": N_("Server images"),
+	"images.list_apps": N_("Apps for a new server"),
+	"images.get_app_requirements": N_("App requirements"),
+	"images.eligible_plans": N_("Plans for a new server"),
+	"snapshots.list_snapshots": N_("Snapshots"),
+	"firewall_rulesets.list_firewall_rulesets": N_("Firewall rules"),
+	"ssh_keys.list_team_ssh_keys": N_("SSH keys"),
+	"activity.server_activity": N_("Server activity"),
+	"activity.team_activity": N_("Team activity"),
+	"billing.get_forecast": N_("Bill forecast"),
+	"billing.list_invoices": N_("Invoices"),
+	"billing.get_next_payment": N_("Next payment"),
+	"billing.get_spend_history": N_("Spend history"),
+	"billing.get_cycle_costs": N_("Costs this month"),
+	"sites.get_site": N_("Site details"),
+	"support.list_tickets": N_("Support tickets"),
+	"server_backups.list_backups": N_("Backups of a deleted server"),
+	"teams.list_team_members": N_("Team members"),
+	"wireguard.list_wireguard_devices": N_("WireGuard devices"),
+}

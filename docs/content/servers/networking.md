@@ -2,6 +2,7 @@
 title: Networking and firewall
 description: Server addresses, public IPv4 and IPv6, IPv4 internet access, the public domain, and firewall rules.
 sidebar_position: 7
+console: /settings/firewall-rulesets
 ---
 
 The **Networking** tab of a server shows its addresses, its public domain, its firewall, and the domains that point to it. Go to **Servers**, click a server, then click **Networking**.

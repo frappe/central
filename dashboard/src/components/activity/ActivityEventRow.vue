@@ -6,6 +6,7 @@ import ActivityDetailValue from '@/components/activity/ActivityDetailValue.vue'
 import ActivityResourceName from '@/components/activity/ActivityResourceName.vue'
 import ActivitySummary from '@/components/activity/ActivitySummary.vue'
 import TimestampTooltip from '@/components/common/TimestampTooltip.vue'
+import { useAskCompass } from '@/composables/useAskCompass'
 import {
 	getEventIcon,
 	getEventSummary,
@@ -52,6 +53,8 @@ const showStatus = computed(
 const isFailed = computed(
 	() => Boolean(event.value.error) || statusTheme.value === 'red',
 )
+
+const { canAsk, asking, askAboutFailure } = useAskCompass()
 
 // Open only when several changes, or repeats with something to show, exist.
 const canExpand = computed(() =>
@@ -139,6 +142,17 @@ function toggle() {
 						<span class="font-medium text-ink-red-6">{{ event.error }}</span>
 					</template>
 				</div>
+
+				<button
+					v-if="isFailed && canAsk"
+					type="button"
+					class="-ml-1.5 mt-1 inline-flex h-6 items-center gap-1 rounded-4 px-1.5 text-xs font-medium text-ink-gray-6 transition-colors hover:bg-surface-gray-2 hover:text-ink-gray-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 disabled:text-ink-gray-4"
+					:disabled="asking"
+					@click.stop="askAboutFailure(event)"
+				>
+					<span class="lucide-compass size-3" aria-hidden="true" />
+					{{ asking ? __('Asking Compass…') : __('Ask Compass') }}
+				</button>
 			</div>
 
 			<div v-if="canExpand" class="shrink-0 pt-1">
