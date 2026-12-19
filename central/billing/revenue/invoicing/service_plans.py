@@ -9,6 +9,7 @@ import frappe
 
 from central.billing.doctype.subscription_change.subscription_change import CLOSING_CHANGE_TYPES
 from central.billing.revenue import waivers
+from central.billing.revenue.usage_ledger import utc_day_start
 
 # A Fixed category with this interval bills the plan held when the period ends, for its days of the month.
 MONTHLY = "Monthly"
@@ -54,20 +55,18 @@ def month_lines(sub, changes: list, bounds, explain: bool = False, waived: set =
 	3. The month is UTC, because the services count a plan's allowance by the UTC month.
 	4. A `waived` day bills nothing. Each run of the other days is a line of its own, so its dates stay true.
 	"""
-	from central.billing.revenue.usage_ledger import utc_day_start
-
 	period_end = utc_day_start(bounds.pe + timedelta(days=1))
 	held = _held_before(changes, period_end)
 	if not held:
 		return []
 	days = [bounds.ps + timedelta(days=number) for number in range((bounds.pe - bounds.ps).days + 1)]
-	return [_month_line(sub, held, run, bounds, explain) for run in waivers.runs_without(days, waived)]
+	return [
+		_month_line(sub, held, run, bounds, period_end, explain) for run in waivers.runs_without(days, waived)
+	]
 
 
-def _month_line(sub, held, run: list, bounds, explain: bool) -> dict:
+def _month_line(sub, held, run: list, bounds, period_end, explain: bool) -> dict:
 	"""The plan's price for the share of the month that one run of days makes up."""
-	from central.billing.revenue.usage_ledger import utc_day_start
-
 	rate = frappe.utils.flt(held.locked_rate)
 	share = len(run) / bounds.day_units
 	line = {
@@ -93,7 +92,7 @@ def _month_line(sub, held, run: list, bounds, explain: bool) -> dict:
 			"locked_rate": rate,
 			"days": len(run),
 			"days_in_month": bounds.day_units,
-			"period_ends_at": str(utc_day_start(bounds.pe + timedelta(days=1))),
+			"period_ends_at": str(period_end),
 		}
 	return line
 
