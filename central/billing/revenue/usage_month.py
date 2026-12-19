@@ -14,10 +14,12 @@ from central.billing.revenue.usage_month_rows import (
 	KEY_FIELDS,
 	corrections_of,
 	insert_missing,
+	meter_filters,
 	month_for,
 	month_of,
 	rated_rows,
 	row_key,
+	used_by_other_parts,
 )
 from central.billing.revenue.usage_reports import ESTIMATED
 
@@ -115,22 +117,46 @@ def locked_meter_months(subscription: str, resource_type: str, dimension: str, m
 	)
 
 
-def insert_month(meter, month) -> None:
-	"""Insert an empty row for a meter's month, to carry a month that has only late days."""
+def insert_month(meter, month, from_day: int = 1) -> None:
+	"""Insert an empty row for a meter's month, to carry a month that has only late days, or a later part of it."""
 	row = {
 		name: meter.get(name) for name in (*CONTEXT_FIELDS, "service", "meter", "dimension", "subscription")
 	}
-	insert_missing([{**row, "subject": meter.day_subject, "day": month}], frappe.utils.now_datetime())
+	row = {**row, "subject": meter.day_subject, "day": month, "from_day": from_day}
+	insert_missing([row], frappe.utils.now_datetime())
 
 
-def carrier_of(meter, month) -> frappe._dict:
-	"""The locked month row that carries a meter's rating for a month: the one already rated, else the first by name."""
-	rows = rated_rows(meter, month)
-	if not rows:
-		# Only late days of closed months: the month gets a row with no days of its own.
-		insert_month(meter, month)
-		rows = rated_rows(meter, month)
-	return next((row for row in rows if row.counted_at), rows[0])
+def carrier_of(meter, month, from_day: int = 1) -> frappe._dict:
+	"""The locked row that carries a meter's rating for the part of a month from `from_day`: the one already rated, else the first by name."""
+	part = rated_rows(meter, month, from_day)
+	if not part:
+		# Only late days of closed months, or the days after a cut: the part gets a row with no days of its own.
+		insert_month(meter, month, from_day)
+		part = rated_rows(meter, month, from_day)
+	return next((row for row in part if row.counted_at), part[0])
+
+
+def month_allowance_and_used(meter, month, from_day: int) -> tuple[float | None, float]:
+	"""The monthly allowance a rated part of the month kept (None before any part is rated), and how much of it the billed parts other than the one from `from_day` used."""
+	# A locking read sees a part that a draft billed after this transaction began.
+	rated = [row for row in rated_rows(meter, month) if row.counted_at]
+	kept = next((row.month_allowance for row in rated), None)
+	return kept, used_by_other_parts(rated, from_day)
+
+
+def drop_unbilled_parts(meter, month, keep: int) -> None:
+	"""Delete the unbilled later parts of a month other than the one from day `keep`.
+
+	A part is left this way when the invoice cut before it is reissued, and must not bill its days twice."""
+	frappe.db.delete(
+		DOCTYPE,
+		{
+			**meter_filters(meter),
+			"month": month,
+			"from_day": ["not in", [1, keep]],
+			"invoice": ["is", "not set"],
+		},
+	)
 
 
 def release_days(invoice: str, team: str, since) -> None:
@@ -422,7 +448,9 @@ def _locked_months(rows: list[dict]) -> dict[tuple, list[MonthRow]]:
 	found = _locked(
 		table.service.isin(list({row["service"] for row in rows}))
 		& table.subject.isin(list({row["subject"] for row in rows}))
-		& table.month.isin(list({month_of(row["day"]) for row in rows})),
+		& table.month.isin(list({month_of(row["day"]) for row in rows}))
+		# A later part of a month only carries a rating; its days stay on the month's own row.
+		& (table.from_day == 1),
 		with_corrections=True,
 	)
 	months: dict[tuple, list[MonthRow]] = {}
