@@ -39,7 +39,9 @@ class BillingWaiver(Document):
 		frappe.throw(_("A waiver cannot be deleted. Cancel it instead."), frappe.ValidationError)
 
 	def refuse_change(self):
-		"""1. A saved waiver keeps its team, days, subscriptions and reason: they are set only once.
+		"""1. A saved waiver keeps its team, days, subscriptions and reason: they are set only once. Frappe refuses a
+		   change to a set-only-once field, the subscriptions table included (`Document.validate_set_only_once`).
+		   `test_a_saved_waiver_cannot_be_changed_or_deleted` covers it.
 		2. Its status changes only through Cancel Waiver."""
 		if self.has_value_changed("status") and not self.flags.cancelling:
 			frappe.throw(_("Use Cancel Waiver to cancel a waiver."), frappe.ValidationError)
