@@ -52,6 +52,7 @@ def record_payment(site, invoice, held, release):
 				"amount": 1000,
 				"currency": "INR",
 				"status": "Initiated",
+				# The test's own attempt holds the uncommitted key of retry 0; that key would make this insert wait.
 				"retry_number": 1,
 			}
 		)
