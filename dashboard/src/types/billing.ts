@@ -311,6 +311,8 @@ export interface InvoiceWaiver {
 	service: string
 	from_date: string
 	to_date: string
+	/** What the waived days take off the plan price, in the invoice currency. Waived usage is not in it. */
+	plan_price_waived: number
 	reason: string
 }
 

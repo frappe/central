@@ -4,6 +4,7 @@
 
 import frappe
 
+from central.billing.api import dashboard
 from central.billing.revenue import credits, invoicing
 from central.billing.revenue.invoicing.cut import cut_invoice
 from central.billing.revenue.invoicing.lifecycle import open_and_collect
@@ -79,6 +80,8 @@ class TestPlanWaiver(BillingTestBase):
 			(waiver.name, self.sub, "2026-06-05", "2026-06-14", 10, 1000),
 		)
 		self.assertEqual((invoice.subtotal, invoice.plan_price_waived), (3500, 1000))
+		(shown,) = dashboard.get_invoice(invoice.name)["waivers"]
+		self.assertEqual((shown["from_date"], shown["plan_price_waived"]), ("2026-06-05", 1000))
 
 	def test_a_fully_waived_month_is_issued_at_zero_as_paid_and_is_not_sent_to_accounting(self):
 		waive([self.sub], "2026-06-01", "2026-06-30")
