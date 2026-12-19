@@ -1,12 +1,6 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
-"""Phase 2 (light/parallel) + pre-payment corrections — one invoice at a time.
-
-`open_and_collect` runs the credits-then-card waterfall and claims the start of collection
-atomically. `cancel_invoice` / `reissue_invoice` are the pre-payment correction path — issued
-line items are never mutated; a whole invoice is cancelled and reissued from current data.
-Who calls these across a whole period, and on which worker, is `run.py`'s business.
-"""
+"""Phase 2 and the pre-payment corrections, one invoice at a time. `run.py` calls them across a whole period."""
 
 import frappe
 from frappe import _
@@ -29,21 +23,17 @@ from central.billing.revenue.tax import is_internal_team
 from central.billing.states import record_event, transition
 
 
-def open_and_collect(invoice: str, collect: bool = True) -> dict:
+def open_and_collect(invoice: str, collect: bool = True, refuse_without_method: bool = False) -> dict:
 	"""Run the credits-then-card waterfall and claim the invoice for collection atomically.
 
-	1. Apply wallet credits first (under the wallet `FOR UPDATE`), reducing the
-	   amount due — `credit_applied` recorded on the invoice.
-	2. If credits cover the bill in full, the invoice is settled (`Paid`) with no
-	   gateway round-trip.
-	3. Otherwise charge the **remainder** to the card (#10) on the team's payment day, or on the
-	   day it opens for a cut. A credits-only team with a shortfall is left `Outstanding` for
-	   dunning (#14) — never stopped here.
+	1. Apply wallet credits first, under the wallet `FOR UPDATE`, and record `credit_applied` on the invoice.
+	2. If credits cover the bill in full, the invoice is settled (`Paid`) with no gateway round-trip.
+	3. Otherwise charge the **remainder** to the card (#10) on the team's payment day, or on the day it opens
+	   for a cut. A credits-only team with a shortfall is left `Outstanding` for dunning (#14), unless
+	   `refuse_without_method` refuses the invoice before it is issued.
 
-	Concurrency: the invoice row is locked FOR UPDATE and only an Outstanding invoice
-	with no due date is claimed, so parallel workers never process the same invoice
-	twice — the loser sees the due date and returns.
-	"""
+	Concurrency: the invoice row is locked FOR UPDATE and only an Outstanding invoice with no due date is
+	claimed, so parallel workers never process the same invoice twice. The loser sees the due date and returns."""
 	invoice_tbl = frappe.qb.DocType("Invoice")
 	rows = (
 		frappe.qb.from_(invoice_tbl)
@@ -83,11 +73,7 @@ def open_and_collect(invoice: str, collect: bool = True) -> dict:
 
 	# Leg 1 — credits first (only against the collectable amount, gross less TDS).
 	collectable = frappe.utils.flt(doc.total) - frappe.utils.flt(doc.tds_amount)
-	draw = (
-		_draw_wallet(doc, collectable, frappe.utils.flt(doc.output_tax_amount))
-		if collectable > 0
-		else frappe._dict(wallet=0, advance=0, gst=0)
-	)
+	draw = _draw_wallet(doc, collectable, frappe.utils.flt(doc.output_tax_amount))
 	_apply_draw(doc, draw)
 	applied = draw.wallet
 	# Auto-charge target = gross total, less withheld TDS, less credits and the GST
@@ -95,7 +81,6 @@ def open_and_collect(invoice: str, collect: bool = True) -> dict:
 	doc.expected_collection = frappe.utils.flt(collectable - draw.wallet - draw.gst, 2)
 	_set_collection_dates(doc)
 
-	# Credits cover it in full — settled, no card charge needed.
 	if doc.expected_collection <= 0:
 		_settle_paid_by_credit(doc, "credits covered in full", applied)
 		return {
@@ -106,6 +91,8 @@ def open_and_collect(invoice: str, collect: bool = True) -> dict:
 			"status": "Paid",
 		}
 
+	if refuse_without_method:
+		_refuse_without_method(doc)
 	record_event(doc, "Invoice Issued", reason="collection started", amount=doc.expected_collection)
 	save_billing_record(doc)
 
@@ -139,6 +126,18 @@ def _set_collection_dates(doc) -> None:
 	doc.due_date = get_due_date_for(today, doc.payment_date)
 	doc.dunning_starts_on = doc.payment_date
 	doc.suspends_on = get_suspension_date_after(today, doc.due_date)
+
+
+def _refuse_without_method(doc) -> None:
+	"""Refuse to issue an invoice that credits do not pay in full when the team has no payment method."""
+	from central.billing.payments.collection import ordered_methods
+
+	if not ordered_methods(doc.team):
+		left = frappe.utils.fmt_money(doc.expected_collection, currency=doc.currency)
+		message = _(
+			"Team {0} has no payment method, and its credits do not pay this cut. {1} is left to pay. Ask the customer to add a payment method or top up credits."
+		)
+		frappe.throw(message.format(doc.team, left), frappe.ValidationError)
 
 
 def _notify_payment_scheduled(invoice: str, collect_started) -> None:
@@ -254,7 +253,9 @@ HOLD_KEYS = {
 
 def _draw_wallet(doc, collectable: float, gst_due: float) -> frappe._dict:
 	"""What the wallet pays of `collectable`, of which `gst_due` is GST. The wallet stays
-	locked until this commits."""
+	locked until this commits. Nothing to collect draws nothing and locks nothing."""
+	if collectable <= 0:
+		return frappe._dict(wallet=0, advance=0, gst=0)
 	credits.lock_team_wallet(doc.team, doc.currency)
 	return wallet_draw.plan_draw(
 		credits.credit_lots(doc.team, doc.currency),
