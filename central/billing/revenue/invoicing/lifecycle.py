@@ -16,6 +16,7 @@ from central.billing.doctype.invoice.invoice import (
 	owed_filters,
 	unissued_filters,
 )
+from central.billing.doctype.payment_attempt.payment_attempt import has_live_attempt
 from central.billing.platform.records import save_billing_record
 from central.billing.revenue import credits, usage_recount
 from central.billing.revenue.dunning import get_suspension_date_after
@@ -390,7 +391,7 @@ def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool
 
 	The team is locked first, as a draft locks it, so a month-end draft and the cancel of a cut see each other.
 	The invoice row is locked next, the row a charge locks to claim its attempt, so no charge starts before the cancel.
-	The attempts are read with a lock, so the cancel sees an attempt that a charge claimed while it waited."""
+	The attempts are read with a lock that does not wait (`has_live_attempt`): a payment being recorded refuses at once."""
 	lock_invoice_team(invoice)
 	doc = frappe.get_doc("Invoice", invoice, for_update=True)
 	if doc.status == "Paid":
@@ -403,8 +404,7 @@ def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool
 	# Read before the attempts and the wallet: phase 2 locks the month-end invoice, the wallet, then inserts its attempt.
 	if give_days_back is None:
 		give_days_back = doc.is_cut_in_open_month()
-	attempts = {"invoice": invoice, "status": ["in", ["Initiated", "Authorised", "Captured"]]}
-	if frappe.db.get_value("Payment Attempt", attempts, "name", for_update=True):
+	if has_live_attempt(invoice):
 		frappe.throw(
 			_("A card or UPI payment for this invoice is under way or taken. Settle or refund it first."),
 			frappe.ValidationError,
