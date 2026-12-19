@@ -154,7 +154,6 @@ class TestPlanWaiver(BillingTestBase):
 
 		frappe.db.set_value("Invoice", invoice.name, "status", "Paid")
 		with self.assertRaises(frappe.ValidationError) as refusal:
-			# The desk button loads the waiver, as here.
 			frappe.get_doc("Billing Waiver", waiver.name).cancel_waiver()
 		self.assertIn(invoice.name, str(refusal.exception))
 		self.assertEqual(frappe.db.get_value("Billing Waiver", waiver.name, "status"), "Active")
