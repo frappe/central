@@ -6,6 +6,7 @@ import datetime
 from typing import TYPE_CHECKING
 
 import frappe
+from frappe import _
 
 if TYPE_CHECKING:
 	from central.billing.revenue.usage_month import MonthRow
@@ -93,6 +94,7 @@ def rated_rows(meter, month, from_day: int | None = None) -> list[frappe._dict]:
 			"billed_quantity",
 			"month_allowance",
 			"locked_rate",
+			"locked_allowance",
 		],
 		order_by="name asc",
 		for_update=True,
@@ -108,16 +110,30 @@ def used_by_other_parts(rows: list[frappe._dict], from_day: int) -> float:
 	)
 
 
-def set_month_terms(name: str, rate: float | None = None, allowance: float | None = None) -> float | None:
-	"""Give every rated part of the month of row `name` this rate and monthly allowance, so its later parts and reissues use them.
+def locked_month(name: str) -> tuple[frappe._dict, list[frappe._dict]]:
+	"""Row `name` and every part of its month, locked in name order as a recount locks them, so the two cannot deadlock.
 
-	A corrected allowance marks every rated part, so a recount gives each part the allowance and not its daily bundle.
-	Return what is left of the allowance for the part of row `name`: the allowance less what the other billed parts
-	used, never below zero. None when no allowance is given."""
-	row = frappe.db.get_value(
-		DOCTYPE, name, ["subscription", "resource_type", "dimension", "month", "from_day"], as_dict=True
+	Row `name` comes from the locking read, so it holds the terms that committed last."""
+	key = frappe.db.get_value(
+		DOCTYPE, name, ["subscription", "resource_type", "dimension", "month"], as_dict=True
 	)
-	parts = rated_rows(row, row.month)
+	parts = rated_rows(key, key.month)
+	row = next((part for part in parts if part.name == name), None)
+	if not row:
+		# A reissue can delete an unbilled later part after this request read its key.
+		frappe.throw(_("Usage Month {0} does not exist.").format(name), frappe.DoesNotExistError)
+	return row, parts
+
+
+def set_month_terms(
+	parts: list[frappe._dict], from_day: int, rate: float | None = None, allowance: float | None = None
+) -> float | None:
+	"""Give every rated part of a month this rate and monthly allowance, so its later parts and reissues use them.
+
+	`parts` are the rows of the month that `locked_month` locked.
+	A corrected allowance marks every rated part, so a recount gives each part the allowance and not its daily bundle.
+	Return what is left of the allowance for the part from `from_day`: the allowance less what the other billed parts
+	used, never below zero. None when no allowance is given."""
 	rated = [part.name for part in parts if part.counted_at]
 	terms = {"locked_rate": rate, "month_allowance": allowance}
 	values = {field: frappe.utils.flt(value) for field, value in terms.items() if value is not None}
@@ -127,7 +143,7 @@ def set_month_terms(name: str, rate: float | None = None, allowance: float | Non
 		frappe.db.set_value(DOCTYPE, {"name": ["in", rated]}, values, update_modified=False)
 	if allowance is None:
 		return None
-	return max(0.0, frappe.utils.flt(allowance) - used_by_other_parts(parts, row.from_day))
+	return max(0.0, frappe.utils.flt(allowance) - used_by_other_parts(parts, from_day))
 
 
 def corrections_of(names: list[str]) -> dict[str, list]:
