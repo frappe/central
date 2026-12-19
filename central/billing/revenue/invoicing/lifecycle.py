@@ -381,17 +381,15 @@ def held_drafts(team: str | None = None, held_before=None, limit: int | None = N
 
 
 def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool | None = None) -> str:
-	"""Cancel an invoice that is not paid yet (Outstanding or Overdue).
+	"""Cancel an invoice that is not paid yet (Outstanding or Overdue). A paid invoice is cancelled with a refund instead.
 
-	Issued line items are never mutated — a correction cancels the whole invoice and reissues a fresh one.
-	What the invoice drew from the wallet goes back to it. A paid invoice is cancelled with a refund instead.
+	Issued line items are never mutated: a correction cancels and reissues. What it drew from the wallet goes back.
 
 	`give_days_back` gives the days back, plan price and usage. None does so only for a cut whose month is
 	still open, so the month-end invoice bills them. Any other cancel forgives them (`Invoice.days_forgiven`).
 
-	The team is locked first, as a draft locks it, so a month-end draft and the cancel of a cut see each other.
-	The invoice row is locked next, the row a charge locks to claim its attempt, so no charge starts before the cancel.
-	The attempts are read with a lock that does not wait (`has_live_attempt`): a payment being recorded refuses at once."""
+	Locks in order: the team, as a draft locks it; the invoice row, which a charge locks to claim its attempt; for a
+	cut, the later invoices; the wallet, if drawn; the attempts, read without a wait, so a payment being recorded refuses."""
 	lock_invoice_team(invoice)
 	doc = frappe.get_doc("Invoice", invoice, for_update=True)
 	if doc.status == "Paid":
@@ -401,9 +399,11 @@ def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool
 		)
 	if doc.status == "Cancelled":
 		return invoice
-	# Read before the attempts and the wallet: phase 2 locks the month-end invoice, the wallet, then inserts its attempt.
+	# Phase 2 locks the month-end invoice, the wallet, then inserts its attempt, so the cancel locks in that order.
 	if give_days_back is None:
 		give_days_back = doc.is_cut_in_open_month()
+	if frappe.utils.flt(doc.credit_applied) > 0:
+		credits.lock_team_wallet(doc.team, doc.currency)
 	if has_live_attempt(invoice):
 		frappe.throw(
 			_("A card or UPI payment for this invoice is under way or taken. Settle or refund it first."),
