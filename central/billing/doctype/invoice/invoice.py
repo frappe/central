@@ -76,6 +76,12 @@ def lock_team_billing(team: str) -> None:
 	frappe.db.get_value("Team", team, "name", for_update=True)
 
 
+def lock_invoice_team(invoice: str) -> None:
+	"""Lock the Team row of an invoice (`lock_team_billing`). A missing invoice locks nothing, so the caller's read of it fails."""
+	if team := frappe.db.get_value("Invoice", invoice, "team"):
+		lock_team_billing(team)
+
+
 def period_key_for(team: str, period_start, period_end) -> str:
 	"""The live-invoice slot for a (team, period).
 
