@@ -390,6 +390,9 @@ const revokeText = __(
 					<th scope="col" class="hidden w-1/5 pb-2 font-normal md:table-cell">
 						{{ __('Created') }}
 					</th>
+					<th scope="col" class="hidden w-32 pb-2 font-normal lg:table-cell">
+						{{ __('Expires') }}
+					</th>
 					<th v-if="prepaid" scope="col" class="w-36 pb-2 font-normal">
 						{{ __('This month') }}
 					</th>
@@ -416,14 +419,14 @@ const revokeText = __(
 							<Badge v-if="key.status === 'revoked'" :label="__('Revoked')" />
 						</span>
 						<span
-							class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-gray-5"
+							class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-ink-gray-5"
 						>
 							<span class="whitespace-nowrap font-mono">{{ key.masked }}</span>
 							<Tooltip
 								v-if="key.status === 'active' && key.expires_at"
 								:text="formatDateTime(key.expires_at)"
 							>
-								<span class="whitespace-nowrap">
+								<span class="whitespace-nowrap lg:hidden">
 									{{ __('Expires {0}', [formatCalendarDate(key.expires_at)]) }}
 								</span>
 							</Tooltip>
@@ -446,6 +449,20 @@ const revokeText = __(
 						<Tooltip :text="formatDateTime(key.creation)">
 							<span>{{ timeAgo(key.creation) }}</span>
 						</Tooltip>
+					</td>
+
+					<td
+						class="hidden border-t border-outline-gray-1 py-2.5 pr-3 text-sm lg:table-cell"
+						:class="key.status === 'active' && 'text-ink-gray-6'"
+					>
+						<template v-if="key.status === 'revoked'">—</template>
+						<Tooltip
+							v-else-if="key.expires_at"
+							:text="formatDateTime(key.expires_at)"
+						>
+							<span>{{ formatCalendarDate(key.expires_at) }}</span>
+						</Tooltip>
+						<template v-else>{{ __('Never') }}</template>
 					</td>
 
 					<td v-if="prepaid" class="border-t border-outline-gray-1 py-2.5 pr-3">
