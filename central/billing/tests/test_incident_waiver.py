@@ -2,6 +2,8 @@
 # For license information, please see license.txt
 """An incident waiver takes the plan price and the usage of some days off a team's bill."""
 
+from unittest.mock import patch
+
 import frappe
 
 from central.billing.api import dashboard
@@ -16,6 +18,7 @@ from central.billing.tests.test_usage_month_invoicing import JULY_PERIOD, JUNE_P
 from central.billing.tests.utils import BillingTestCase, add_segment, make_billing_subscription, make_user
 
 OTHER_TEAM = "team-waiver-other"
+MINIMUM = "central.billing.settings.minimum_invoice_amount"
 
 
 def waive(subscriptions, from_date, to_date, team=TEAM):
@@ -104,6 +107,19 @@ class TestPlanWaiver(BillingTestBase):
 
 		# 2000 billed and 1000 waived meet the floor. The discount is on what is billed only.
 		self.assertEqual((invoice.subtotal, invoice.commitment_discount), (2000, 200))
+
+	def test_a_waiver_on_days_the_subscription_did_not_run_makes_no_row_and_the_period_is_written_off(self):
+		add_segment(self.sub, "Cancelled", None, "2026-06-10 00:00:00")
+		waive([self.sub], "2026-06-15", "2026-06-20")
+
+		# The 900 of June 1 to 9 is below the minimum, and the waiver takes no charge off.
+		with patch(MINIMUM, return_value=5000):
+			self.assertIsNone(invoicing.generate_team_invoice(TEAM, *JUNE_PERIOD))
+
+		outcome = frappe.db.get_value(
+			"Billing Run Team", {"team": TEAM, "period_end": JUNE_PERIOD[1]}, "outcome"
+		)
+		self.assertEqual(outcome, "Below Minimum")
 
 	def test_a_waiver_reissues_the_outstanding_invoice_of_its_days(self):
 		issued = june_invoice()
@@ -200,7 +216,7 @@ class TestUsageWaiver(StorageMonthsFixture, BillingTestCase):
 
 	def test_waived_usage_days_are_not_billed_and_a_late_value_on_one_is_not_billed_later(self):
 		subscription = self.team_bucket.subscription
-		waive([subscription], "2026-06-01", "2026-06-10", team=BUCKET_TEAM)
+		waiver = waive([subscription], "2026-06-01", "2026-06-10", team=BUCKET_TEAM)
 		for day in range(1, 31):
 			if day != 5:
 				self.read_team_bucket(f"2026-06-{day:02d}", 30)
@@ -210,6 +226,8 @@ class TestUsageWaiver(StorageMonthsFixture, BillingTestCase):
 		july = self.storage_amounts(JULY_PERIOD)
 
 		self.assertEqual((june.get(self.team_subject), july.get(self.team_subject)), (50, None))
+		# The bucket has no plan, so its row counts the 9 waived days with usage, not June 5.
+		self.assertEqual(frappe.get_all("Invoice Waiver", {"waiver": waiver.name}, pluck="days"), [9])
 		month = frappe.get_value(
 			"Usage Month",
 			{"subscription": subscription, "month": JUNE_PERIOD[0], "counted_at": ["is", "set"]},
