@@ -229,9 +229,7 @@ def _unsent_top_ups(team: str, fields: list[str]) -> list:
 
 
 def _unsent_invoices(team: str, fields: list[str]) -> list:
-	"""Paid billable invoices that have no Sales Invoice yet, or whose last try failed, oldest first.
-
-	An invoice with a total of 0 sells nothing, so it is never sent."""
+	"""Paid billable invoices that have no Sales Invoice yet, or whose last try failed, oldest first."""
 	return frappe.get_all(
 		"Invoice",
 		filters={
@@ -239,7 +237,6 @@ def _unsent_invoices(team: str, fields: list[str]) -> list:
 			"invoice_type": "Billable",
 			"status": "Paid",
 			"erpnext_sync_status": ["in", ("Pending", "Failed")],
-			"total": ["!=", 0],
 		},
 		fields=fields,
 		order_by="period_start asc",

@@ -119,9 +119,9 @@ def _settled_there(inv) -> bool:
 
 
 def _sells_nothing(inv) -> str | None:
-	"""Why the invoice has no sale to record, or None: a total of 0, such as a fully waived invoice, or promotional credit."""
-	if not frappe.utils.flt(inv.total):
-		return "zero_total"
+	"""Why the invoice has no sale to record, or None: `Invoice.set_sync_not_required` marked it, or promotional credit paid it."""
+	if inv.erpnext_sync_status == "Not Required":
+		return "not_required"
 	if is_paid_by_free_credit(inv):
 		return "free_credit"
 	return None
