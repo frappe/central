@@ -2,8 +2,11 @@
 # For license information, please see license.txt
 """The waiver rows of an invoice. `generate.rate_team_period` calls it for each period it rates."""
 
+from dataclasses import dataclass, field
+
 import frappe
 
+from central.billing.catalog.commitments import BUNDLE
 from central.billing.revenue import waivers
 from central.billing.revenue.invoicing.lines import PlanLines
 from central.billing.revenue.usage_month_days import open_usage_days
@@ -12,7 +15,16 @@ from central.billing.revenue.usage_month_days import open_usage_days
 SERVICE_NAME_LENGTH = 140
 
 
-def invoice_rows(team: str, start, end, changes=None, lock: bool = False) -> list[dict]:
+@dataclass
+class InvoiceWaivers:
+	"""The waiver rows of an invoice, and the plan lines that its subscriptions with a plan price waived have with no
+	waived day. The commitment floor allows rounding for each of those lines."""
+
+	rows: list[dict] = field(default_factory=list)
+	plan_lines_before_waiver: int = 0
+
+
+def invoice_rows(team: str, start, end, changes=None, lock: bool = False) -> InvoiceWaivers:
 	"""The waivers an invoice for `start` to `end` applies: one row for each run of consecutive days of a waiver
 	and subscription.
 
@@ -22,17 +34,22 @@ def invoice_rows(team: str, start, end, changes=None, lock: bool = False) -> lis
 	3. The days that a waiver counts on a subscription make one row for each run of consecutive days.
 	4. The plan price of a row is what its days take off the subscription's plan lines after the days of the rows
 	   before it: the rows of older waivers, then the earlier runs. The rows of one subscription add up to its plan
-	   lines with no waived day less its plan lines without its waived days."""
+	   lines with no waived day less its plan lines without its waived days.
+	5. `plan_lines_before_waiver` counts the plan lines with no day left out of each subscription whose rows take
+	   a plan price off."""
 	rows = [row for row in _attributed(waivers.covering(team, start, end, lock), start, end) if row.dates]
 	if not rows:
-		return []
+		return InvoiceWaivers()
 	plans = PlanLines(team, start, end, list({row.subscription for row in rows}), changes)
 	rows = _runs(_charged(rows, plans, start, end))
 	if not rows:
-		return []
+		return InvoiceWaivers()
 	_price(rows, plans)
 	names = _service_names({row.subscription for row in rows})
-	return [_invoice_row(row, names.get(row.subscription)) for row in rows]
+	return InvoiceWaivers(
+		rows=[_invoice_row(row, names.get(row.subscription)) for row in rows],
+		plan_lines_before_waiver=_plan_lines_before_waiver(rows, plans),
+	)
 
 
 def _attributed(rows: list, start, end) -> list:
@@ -74,6 +91,12 @@ def _price(rows: list, plans: PlanLines) -> None:
 		rest = plans.get_total(row.subscription, days)
 		row.price = frappe.utils.flt(total - rest, 2)
 		before[row.subscription] = (days, rest)
+
+
+def _plan_lines_before_waiver(rows: list, plans: PlanLines) -> int:
+	"""The plan lines that the subscriptions with a plan price waived have with no waived day."""
+	waived = {row.subscription for row in rows if row.price > 0}
+	return sum(1 for name in waived for line in plans.get_lines(name) if line["resource_type"] == BUNDLE)
 
 
 def _invoice_row(row, service: str | None) -> dict:

@@ -179,7 +179,13 @@ def generate_draft_invoice(subscription: str, period_start, period_end):
 	return name
 
 
-def _rate(team: str, lines: list[dict], period_start, period_end, waiver_rows: list[dict] | None = None):
+def _rate(
+	team: str,
+	lines: list[dict],
+	period_start,
+	period_end,
+	waivers: applied_waivers.InvoiceWaivers | None = None,
+):
 	"""Price a set of billable lines into an invoice payload. Reads only.
 
 	The arithmetic every draft shares: gross subtotal, the commitment adjustment,
@@ -196,7 +202,7 @@ def _rate(team: str, lines: list[dict], period_start, period_end, waiver_rows: l
 	is handed back rather than acted on because marking a commitment breached is a
 	write, and this function does not do those.
 
-	`waiver_rows` are the incident waivers the period applies (`applied_waivers.invoice_rows`). The plan price they
+	`waivers` holds the incident waivers the period applies (`applied_waivers.invoice_rows`). The plan price they
 	take off counts toward a commitment floor, and the invoice keeps them as its waiver rows.
 	"""
 	from central.billing.catalog.trials import invoice_type_for
@@ -204,11 +210,13 @@ def _rate(team: str, lines: list[dict], period_start, period_end, waiver_rows: l
 
 	_tag_projects(lines, team)
 	subtotal = frappe.utils.flt(sum(line["amount"] for line in lines), 2)
-	waiver_rows = waiver_rows or []
-	plan_price_waived = frappe.utils.flt(sum(row["plan_price_waived"] for row in waiver_rows), 2)
+	waivers = waivers or applied_waivers.InvoiceWaivers()
+	plan_price_waived = frappe.utils.flt(sum(row["plan_price_waived"] for row in waivers.rows), 2)
 	# Commitment (#30 discount / #31 clawback) adjusts the taxable base; subtotal
 	# stays gross. Discount reduces it; a breach clawback adds the repaid discount.
-	commitment = commitments.resolve_commitment(team, lines, period_start, period_end, plan_price_waived)
+	commitment = commitments.resolve_commitment(
+		team, lines, period_start, period_end, plan_price_waived, waivers.plan_lines_before_waiver
+	)
 	discount = commitment["discount"]
 	clawback = commitment["clawback"]
 	taxable_base = frappe.utils.flt(subtotal - discount + clawback, 2)
@@ -231,8 +239,9 @@ def _rate(team: str, lines: list[dict], period_start, period_end, waiver_rows: l
 			"period_end": period_end,
 			"currency": currency,
 			"items": lines,
-			"waivers": waiver_rows,
+			"waivers": waivers.rows,
 			"plan_price_waived": plan_price_waived,
+			"plan_lines_before_waiver": waivers.plan_lines_before_waiver,
 			"subtotal": subtotal,
 			"commitment_discount": discount,
 			"commitment_clawback": clawback,
@@ -316,10 +325,10 @@ def rate_team_period(
 	else:
 		lines += list(metered)
 	lines += list(adjustments or [])
-	waiver_rows = applied_waivers.invoice_rows(team, period_start, period_end, changes, lock_waivers)
-	if not lines and not waiver_rows:
+	waivers = applied_waivers.invoice_rows(team, period_start, period_end, changes, lock_waivers)
+	if not lines and not waivers.rows:
 		return None
-	return _rate(team, lines, period_start, period_end, waiver_rows)
+	return _rate(team, lines, period_start, period_end, waivers)
 
 
 def _generate_team_invoice(team: str, period_start, period_end, issue_below_minimum: bool = False):
