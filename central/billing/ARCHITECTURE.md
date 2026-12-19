@@ -676,7 +676,7 @@ When a service was down, an operator waives the charges of a team for a date ran
 - The usage recount never counts a waived day of a covered subscription, also when its value comes late (`usage_recount._split_waived`). The invoice marks such a day in the Usage Month `waived` mask, so the day is not open and not billed. A cancel that gives the days back also clears this mark.
 - The monthly allowance stays whole for the billed days.
 
-**Invoice rows and plan price waived.** Each invoice keeps a read-only row for each waiver and subscription it applied (`Invoice.waivers`, from `applied_waivers.invoice_rows`): the dates clipped to the invoice period, the days, the reason, and the plan price waived.
+**Invoice rows and plan price waived.** Each invoice keeps a read-only row for each waiver and subscription it applied (`Invoice.waivers`, from `applied_waivers.invoice_rows`): the first and the last day on which the waiver took a charge off the subscription in the period, the days, the reason, and the plan price waived.
 
 - A row counts only the days on which the waiver takes a charge off the subscription. Such a day is a day in the period on which a plan of the subscription was held (`lines.plan_cases`), or a day in the period with usage that no invoice billed yet, which the usage recount leaves out (the Usage Month `open_days` mask, `usage_month_days.open_usage_days`). A waiver with no such day makes no row.
 - The plan price waived is the plan lines of the subscription with no day left out, less its plan lines with the waived days left out, so it is exact. `Invoice.plan_price_waived` is the sum.
