@@ -23,6 +23,7 @@ KEY_FIELDS = (
 	"gateway_url",
 	"cap",
 	"month_spent",
+	"expires_at",
 )
 
 # Grove owns the keys. Central keeps none: a secret is shown once, in the answer that mints it.
@@ -61,8 +62,8 @@ def enable_ai(team: str | None = None) -> dict:
 @require_capability("service:view", VIEW_DENIED)
 def list_api_keys(team: str | None = None) -> list[dict]:
 	"""The team's keys, newest first, masked, each with its geography and the gateway it
-	calls, its monthly cap and its spend this month. Rate limits are the team's: the overview's
-	`spend.limits`."""
+	calls, its monthly cap, its spend this month and when it expires. Rate limits are the team's:
+	the overview's `spend.limits`."""
 	require_ai(team)
 	keys = GroveClient.from_settings().get_figures(team)["keys"]
 	return [{field: row.get(field) for field in KEY_FIELDS} for row in keys]
@@ -70,9 +71,13 @@ def list_api_keys(team: str | None = None) -> list[dict]:
 
 @frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
-def create_api_key(label: str, geography: str, cap: int, team: str | None = None) -> dict:
+def create_api_key(
+	label: str, geography: str, cap: int, team: str | None = None, expiry: str | None = None
+) -> dict:
 	"""Mint a key for the team in `geography` with `cap` whole USD to spend a month, and return
 	its secret. This is the only time it is shown. `models` is what it may call, for the quickstart.
+	`expiry` is one of Grove's rules (1 Day, 7 Days, 14 Days, 30 Days), counted from the mint: Grove
+	revokes the key then, and refuses any other rule. None or Never: the key does not expire.
 	Refused while a converted trial's key is on its way to the team, and while the team is behind
 	on payment."""
 	require_ai(team)
@@ -84,7 +89,7 @@ def create_api_key(label: str, geography: str, cap: int, team: str | None = None
 		frappe.throw(_("Enter a name for the API key so you can identify it later."))
 	if not geography:
 		frappe.throw(_("Pick a geography for the API key."))
-	key = ai.create_key(team, label, geography, whole_dollars(cap))
+	key = ai.create_key(team, label, geography, whole_dollars(cap), expiry)
 	return {
 		"name": key["name"],
 		"label": label,
