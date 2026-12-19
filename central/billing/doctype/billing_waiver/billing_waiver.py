@@ -11,6 +11,9 @@ from central.billing.revenue.usage_month import days_of, slots_of
 from central.billing.revenue.usage_month_rows import DOCTYPE as USAGE_MONTH
 from central.billing.states import record_event, transition
 
+# The key of a Usage Month slot that names the invoice that billed or waived its day, for each mask.
+SLOT_INVOICE_KEYS = {"billed": "invoice", "waived": "waived"}
+
 
 class BillingWaiver(Document):
 	"""An operator takes the charges of some subscriptions of a team off the bill for some days after an incident.
@@ -119,11 +122,30 @@ class BillingWaiver(Document):
 
 		1. An invoice whose period shares a day with the waiver.
 		2. A later invoice that billed the usage of a waived day of a covered subscription after the day's month
-		   closed. The Usage Month slots name it.
-		Both reads lock, so they see an invoice that a draft committed after this transaction began. The invoices
-		are locked before the Usage Month rows, in the order a draft locks them."""
+		   closed. The Usage Month slots name it."""
+		live = self.get_live_invoices()
+		usage = self.get_usage_invoices("billed")
+		last = frappe.utils.getdate(self.to_date)
+		return [row for row in live if row.period_start <= last or row.name in usage]
+
+	def get_used_invoices(self) -> list[frappe._dict]:
+		"""The team's live invoices that used this waiver, oldest first.
+
+		1. An invoice with an Invoice Waiver row for the waiver.
+		2. A later invoice that left out the usage of a waived day of a covered subscription after the day's month
+		   closed. The day is not in its period, so it has no row. The Usage Month slots name it."""
+		live = self.get_live_invoices()
+		used = self.get_invoices_with_rows() | self.get_usage_invoices("waived")
+		return [row for row in live if row.name in used]
+
+	def get_live_invoices(self) -> list[frappe._dict]:
+		"""The team's live invoices that end on or after the first waived day, oldest first.
+
+		This read and the reads after it lock, so they see an invoice that a draft committed after this transaction
+		began. The invoices are locked first, then their waiver rows and the Usage Month rows, in the order a draft
+		locks them."""
 		invoice = frappe.qb.DocType("Invoice")
-		from_first_day = (
+		return (
 			frappe.qb.from_(invoice)
 			.select(invoice.name, invoice.status, invoice.period_start, invoice.period_end)
 			.where(invoice.team == self.team)
@@ -133,12 +155,28 @@ class BillingWaiver(Document):
 			.orderby(invoice.creation)
 			.for_update()
 		).run(as_dict=True)
-		usage = self.get_usage_invoices()
-		last = frappe.utils.getdate(self.to_date)
-		return [row for row in from_first_day if row.period_start <= last or row.name in usage]
 
-	def get_usage_invoices(self) -> set[str]:
-		"""The invoices that the Usage Month slots name as having billed a waived day of a covered subscription."""
+	def get_invoices_with_rows(self) -> set[str]:
+		"""The team's live invoices that have an Invoice Waiver row for this waiver."""
+		invoice = frappe.qb.DocType("Invoice")
+		row = frappe.qb.DocType("Invoice Waiver")
+		return set(
+			(
+				frappe.qb.from_(invoice)
+				.join(row)
+				.on((row.parent == invoice.name) & (row.parenttype == "Invoice"))
+				.select(invoice.name)
+				.where(invoice.team == self.team)
+				.where(invoice.status != CANCELLED)
+				.where(row.waiver == self.name)
+				.for_update()
+			).run(pluck=True)
+		)
+
+	def get_usage_invoices(self, mask: str) -> set[str]:
+		"""The invoices that the Usage Month slots name for a waived day of a covered subscription in `mask`.
+
+		With `billed`, the invoices that billed such a day. With `waived`, the invoices that left it out."""
 		subscriptions = [row.subscription for row in self.subscriptions]
 		if not subscriptions:
 			return set()
@@ -146,44 +184,26 @@ class BillingWaiver(Document):
 		table = frappe.qb.DocType(USAGE_MONTH)
 		rows = (
 			frappe.qb.from_(table)
-			.select(table.month, table.billed, table.slots)
+			.select(table.month, table[mask], table.slots)
 			.where(table.subscription.isin(subscriptions))
 			.where(table.month.between(first.replace(day=1), last))
-			.where(table.billed != 0)
+			.where(table[mask] != 0)
 			.for_update()
 		).run(as_dict=True)
+		key = SLOT_INVOICE_KEYS[mask]
 		return {
-			slots_of(row.slots).get(str(number), {}).get("invoice")
+			slots_of(row.slots).get(str(number), {}).get(key)
 			for row in rows
-			for number in days_of(frappe.utils.cint(row.billed))
+			for number in days_of(frappe.utils.cint(row[mask]))
 			if first <= row.month.replace(day=number) <= last
 		} - {None}
 
-	def get_used_invoices(self) -> list[frappe._dict]:
-		"""The live invoices that applied this waiver, oldest first. The read locks, as `get_billed_invoices` does."""
-		invoice = frappe.qb.DocType("Invoice")
-		row = frappe.qb.DocType("Invoice Waiver")
-		found = (
-			frappe.qb.from_(invoice)
-			.join(row)
-			.on((row.parent == invoice.name) & (row.parenttype == "Invoice"))
-			.select(invoice.name, invoice.status)
-			.where(invoice.team == self.team)
-			.where(invoice.status != CANCELLED)
-			.where(row.waiver == self.name)
-			.orderby(invoice.period_start)
-			.orderby(invoice.creation)
-			.for_update()
-		).run(as_dict=True)
-		# An invoice has one row for each subscription of the waiver.
-		return list({used.name: used for used in found}.values())
-
 	@frappe.whitelist(methods=["POST"])
 	def cancel_waiver(self) -> None:
-		"""Cancel the waiver, and reissue the unpaid invoices that applied it, so the new invoices bill its days.
+		"""Cancel the waiver, and reissue the unpaid invoices that used it, so the new invoices bill its days.
 
 		1. Only an operator cancels a waiver.
-		2. A live invoice that applied the waiver and is not Outstanding or Overdue refuses the cancel, because a
+		2. A live invoice that used the waiver and is not Outstanding or Overdue refuses the cancel, because a
 		   reissue cannot bill settled days again.
 		3. The team is locked first, as a draft locks it, so no draft applies the waiver while it is cancelled."""
 		require_operator()
