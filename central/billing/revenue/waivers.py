@@ -14,12 +14,10 @@ MAXIMUM_SERVICE = 140
 def covering(team: str, start, end) -> list[frappe._dict]:
 	"""Each subscription of the team's Active waivers that cover a day from `start` to `end`, oldest waiver first.
 
-	This module is the one place that tells which days an incident waiver takes off a team's bill.
-
-	With no `start`, every waiver that starts by `end` is read."""
+	This module is the one place that tells which days an incident waiver takes off a team's bill."""
 	waiver = frappe.qb.DocType(DOCTYPE)
 	row = frappe.qb.DocType("Billing Waiver Subscription")
-	query = (
+	return (
 		frappe.qb.from_(waiver)
 		.join(row)
 		.on((row.parent == waiver.name) & (row.parenttype == DOCTYPE))
@@ -27,13 +25,11 @@ def covering(team: str, start, end) -> list[frappe._dict]:
 		.where(waiver.team == team)
 		.where(waiver.status == ACTIVE)
 		.where(waiver.from_date <= frappe.utils.getdate(end))
+		.where(waiver.to_date >= frappe.utils.getdate(start))
 		.orderby(waiver.creation)
 		.orderby(waiver.name)
 		.orderby(row.idx)
-	)
-	if start:
-		query = query.where(waiver.to_date >= frappe.utils.getdate(start))
-	return query.run(as_dict=True)
+	).run(as_dict=True)
 
 
 def waived_dates(team: str, start, end) -> dict[str, set[datetime.date]]:
@@ -84,7 +80,7 @@ def invoice_rows(team: str, start, end, changes=None) -> list[dict]:
 
 def _days(row, start, end) -> set[datetime.date]:
 	"""The days of a waiver from `start` to `end`, both included."""
-	first = max(row.from_date, frappe.utils.getdate(start)) if start else row.from_date
+	first = max(row.from_date, frappe.utils.getdate(start))
 	last = min(row.to_date, frappe.utils.getdate(end))
 	return {first + datetime.timedelta(days=n) for n in range((last - first).days + 1)}
 
