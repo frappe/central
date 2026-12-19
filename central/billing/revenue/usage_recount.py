@@ -247,8 +247,13 @@ def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | No
 
 
 def _split_waived(meter, part: Part, days: list) -> tuple[list, list]:
-	"""The days to count, and the days an incident waiver of the meter's subscription leaves out."""
-	waived = waivers.waived_dates(meter.team, None, part.last).get(meter.subscription, set())
+	"""The days to count, and the days an incident waiver of the meter's subscription leaves out.
+
+	The late days of closed months come before the part, so the waivers are read from the first of `days`."""
+	if not days:
+		return [], []
+	first = min(day.day for day in days)
+	waived = waivers.waived_dates(meter.team, first, part.last).get(meter.subscription, set())
 	return [day for day in days if day.day not in waived], [day for day in days if day.day in waived]
 
 
