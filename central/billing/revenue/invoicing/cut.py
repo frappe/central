@@ -26,7 +26,7 @@ def cut_invoice(team: str, reason: str) -> dict:
 	doc = frappe.get_doc("Invoice", invoice)
 	record_event(doc, "Invoice Cut", reason=reason)
 	doc.add_comment("Info", f"Cut by an operator: {reason}")
-	return open_and_collect(invoice, payment_date=today)
+	return open_and_collect(invoice)
 
 
 def _refuse_billed_day(team: str, day) -> None:
