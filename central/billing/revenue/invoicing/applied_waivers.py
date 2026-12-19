@@ -23,7 +23,9 @@ def invoice_rows(team: str, start, end, changes=None, lock: bool = False) -> lis
 	rows = [row for row in _attributed(waivers.covering(team, start, end, lock), start, end) if row.dates]
 	if not rows:
 		return []
-	rows = _charged(rows, plan_cases(team, start, end, _cumulative(rows), changes), start, end)
+	plans = plan_cases(team, start, end, _cumulative(rows), changes)
+	_price(rows, plans)
+	rows = _charged(rows, plans, start, end)
 	if not rows:
 		return []
 	names = _service_names({row.subscription for row in rows})
@@ -50,9 +52,8 @@ def _cumulative(rows: list) -> dict[str, list[set]]:
 
 
 def _charged(rows: list, plans: dict, start, end) -> list:
-	"""The priced rows that take a charge off, each with only the days on which it does."""
+	"""The rows that take a charge off, each with only the days on which it does."""
 	usage = open_usage_days({row.subscription for row in rows}, start, end)
-	_price(rows, plans)
 	for row in rows:
 		row.dates &= plans[row.subscription].days | usage.get(row.subscription, set())
 	return [row for row in rows if row.dates]
