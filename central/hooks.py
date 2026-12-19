@@ -586,6 +586,7 @@ auth_hooks = [
 	"central.identity.doctype.api_key.api_key.authenticate",
 	"central.identity.api_access.validate_request",
 ]
+on_login = ["central.identity.api_access.validate_staff_login"]
 
 # Automatically update python controller files with type annotations for this app.
 export_python_type_annotations = True
