@@ -6,15 +6,16 @@ Naming is INV-YYYY-MM-NNNNN keyed on the billing month (period_end). Line items
 are generated once and never updated; corrections are by state (cancel+reissue
 before payment; refund / wallet credit after), never by mutation.
 
-`period_key` enforces the invariant a billing system may not get wrong: **a team is
-billed at most once for a period** (ADR 0018, invariant I6). It is a derived column
-with a unique index, so a second bill for the same (team, period) is refused by the
-database rather than by whoever remembered to check first. A team's Project tags
-show up as a breakdown on the invoice's own line items (`Invoice Line Item.project`),
-not as separate invoices.
+`period_key` and `refuse_overlapping_period` enforce the invariant a billing system may
+not get wrong: **a team is billed for a day at most once** (ADR 0018, invariant I6). The
+key is a derived column with a unique index, so a second bill for the same (team,
+period) is refused by the database rather than by whoever remembered to check first. A
+team's Project tags show up as a breakdown on the invoice's own line items (`Invoice
+Line Item.project`), not as separate invoices.
 """
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 from frappe.model.naming import make_autoname
 
@@ -87,8 +88,39 @@ class Invoice(Document):
 			self.set_onload("refundable", refundable(self))
 			self.set_onload("card_refundable", card_refundable(self.name))
 
+	def before_insert(self):
+		self.refuse_overlapping_period()
+
 	def validate(self):
 		self.set_period_key()
+
+	def refuse_overlapping_period(self):
+		"""A team is billed for a day at most once.
+
+		1. An invoice for exactly the period of a live invoice is left to the unique
+		   `period_key`, so a worker that loses an insert race yields to the winner.
+		2. An invoice that shares any other day with a live invoice is refused."""
+		# Locked, so two inserts for one team check one after the other.
+		frappe.db.get_value("Team", self.team, "name", for_update=True)
+		invoice = frappe.qb.DocType("Invoice")
+		overlap = (
+			frappe.qb.from_(invoice)
+			.select(invoice.name)
+			.where(invoice.team == self.team)
+			.where(invoice.status != CANCELLED)
+			.where(invoice.period_start <= self.period_end)
+			.where(invoice.period_end >= self.period_start)
+			.where((invoice.period_start != self.period_start) | (invoice.period_end != self.period_end))
+			.limit(1)
+			.for_update()
+		).run()
+		if overlap:
+			frappe.throw(
+				_("Invoice {0} already bills some days of {1} to {2} for team {3}.").format(
+					overlap[0][0], self.period_start, self.period_end, self.team
+				),
+				frappe.ValidationError,
+			)
 
 	def update_child_table(self, fieldname, df=None):
 		# A status save leaves the lines as they were, so they are not written again.
