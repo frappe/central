@@ -8,8 +8,6 @@ line items are never mutated; a whole invoice is cancelled and reissued from cur
 Who calls these across a whole period, and on which worker, is `run.py`'s business.
 """
 
-from datetime import date
-
 import frappe
 from frappe import _
 
@@ -31,15 +29,15 @@ from central.billing.revenue.tax import is_internal_team
 from central.billing.states import record_event, transition
 
 
-def open_and_collect(invoice: str, collect: bool = True, payment_date: date | None = None) -> dict:
+def open_and_collect(invoice: str, collect: bool = True) -> dict:
 	"""Run the credits-then-card waterfall and claim the invoice for collection atomically.
 
 	1. Apply wallet credits first (under the wallet `FOR UPDATE`), reducing the
 	   amount due — `credit_applied` recorded on the invoice.
 	2. If credits cover the bill in full, the invoice is settled (`Paid`) with no
 	   gateway round-trip.
-	3. Otherwise charge the **remainder** to the card (#10) on `payment_date`, else on the
-	   team's payment day. A credits-only team with a shortfall is left `Outstanding` for
+	3. Otherwise charge the **remainder** to the card (#10) on the team's payment day, or on the
+	   day it opens for a cut. A credits-only team with a shortfall is left `Outstanding` for
 	   dunning (#14) — never stopped here.
 
 	Concurrency: the invoice row is locked FOR UPDATE and only an Outstanding invoice
@@ -95,7 +93,7 @@ def open_and_collect(invoice: str, collect: bool = True, payment_date: date | No
 	# Auto-charge target = gross total, less withheld TDS, less credits and the GST
 	# already paid with the top-ups those credits came from.
 	doc.expected_collection = frappe.utils.flt(collectable - draw.wallet - draw.gst, 2)
-	_set_collection_dates(doc, payment_date)
+	_set_collection_dates(doc)
 
 	# Credits cover it in full — settled, no card charge needed.
 	if doc.expected_collection <= 0:
@@ -131,13 +129,13 @@ def open_and_collect(invoice: str, collect: bool = True, payment_date: date | No
 	}
 
 
-def _set_collection_dates(doc, payment_date: date | None) -> None:
+def _set_collection_dates(doc) -> None:
 	"""Set the payment, due and suspension dates from today, so a late run never shortens the customer's window.
 
-	The card waits for `payment_date`, else the team's payment day. due_date stays put, while
-	dunning.defer_dunning moves dunning_starts_on and suspends_on if we fail to ask."""
+	A cut is charged on the day it opens, also after a hold. Any other invoice waits for the team's payment day.
+	due_date stays put, while dunning.defer_dunning moves dunning_starts_on and suspends_on if we fail to ask."""
 	today = frappe.utils.nowdate()
-	doc.payment_date = payment_date or get_payment_date(doc.team, today)
+	doc.payment_date = today if doc.is_cut_before_month_end() else get_payment_date(doc.team, today)
 	doc.due_date = get_due_date_for(today, doc.payment_date)
 	doc.dunning_starts_on = doc.payment_date
 	doc.suspends_on = get_suspension_date_after(today, doc.due_date)

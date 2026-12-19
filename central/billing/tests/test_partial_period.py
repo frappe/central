@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
 
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
@@ -14,7 +15,7 @@ from central.billing.doctype.billing_run_team.billing_run_team import (
 )
 from central.billing.platform.invariants import check_no_day_billed_twice
 from central.billing.revenue import credits, invoicing
-from central.billing.revenue.invoicing import generate
+from central.billing.revenue.invoicing import generate, run
 from central.billing.revenue.invoicing.cut import cut_invoice
 from central.billing.tests.test_billing import TEAM, BillingTestBase
 from central.billing.tests.utils import add_segment
@@ -26,6 +27,16 @@ class TestPartialPeriod(BillingTestBase):
 	def setUp(self):
 		super().setUp()
 		add_segment(self.sub, "Created", 3000, "2026-06-01 00:00:00")
+
+	@contextmanager
+	def billing_profile(self, **values):
+		"""Change the team's billing profile for the block. tearDown commits, so the old values go back first."""
+		old = frappe.db.get_value("Billing Profile", TEAM, list(values), as_dict=True)
+		frappe.db.set_value("Billing Profile", TEAM, values)
+		try:
+			yield
+		finally:
+			frappe.db.set_value("Billing Profile", TEAM, old)
 
 	def test_part_of_a_month_bills_its_days_and_a_cross_month_period_is_refused(self):
 		first = frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16"))
@@ -62,12 +73,10 @@ class TestPartialPeriod(BillingTestBase):
 		self.assertEqual(str(rest.period_start), "2026-06-17")
 
 	def test_an_operator_cut_bills_up_to_today_at_any_total_and_charges_today(self):
-		payment_day = frappe.db.get_value("Billing Profile", TEAM, "payment_day")
-		self.addCleanup(frappe.db.set_value, "Billing Profile", TEAM, "payment_day", payment_day)
-		frappe.db.set_value("Billing Profile", TEAM, "payment_day", 25)
 		credits.purchase(TEAM, 400, "INR")
 
 		with (
+			self.billing_profile(payment_day=25),
 			self.freeze_time("2026-06-18 10:00:00"),
 			patch.object(settings, "minimum_invoice_amount", return_value=10_000),
 		):
@@ -85,6 +94,16 @@ class TestPartialPeriod(BillingTestBase):
 				{"subject": cut.name, "event_type": "Invoice Cut", "reason": "address change"},
 			)
 		)
+
+	def test_a_cut_released_later_is_charged_on_the_day_it_opens(self):
+		# A held cut, or one issued again after a cancel, waits as a draft until a release or the run opens it.
+		cut = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16", issue_below_minimum=True)
+
+		with self.billing_profile(payment_day=8), self.freeze_time("2026-07-03 10:00:00"):
+			run.settle_held_drafts(TEAM)
+
+		# Not on the team's payment day, the 8th.
+		self.assertEqual(str(frappe.db.get_value("Invoice", cut, "payment_date")), "2026-07-03")
 
 	def test_a_reissued_cut_is_issued_below_the_minimum(self):
 		cut = invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-16", issue_below_minimum=True)
