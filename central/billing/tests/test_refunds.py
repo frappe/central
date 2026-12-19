@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 """Refunds — full->source, partial->wallet (issue #15)."""
 
+import threading
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
@@ -34,6 +35,34 @@ def stub_refund(success=True, refund_id="rfnd_1"):
 	)
 	with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 		yield adapter
+
+
+def record_payment(site, invoice, held, release):
+	"""Insert a payment attempt in a transaction of its own and keep it open until `release` is set, as a charge does."""
+	frappe.init(site=site)
+	frappe.connect()
+	frappe.set_user("Administrator")
+	try:
+		attempt = frappe.get_doc(
+			{
+				"doctype": "Payment Attempt",
+				"invoice": invoice,
+				"team": TEAM,
+				"gateway": GATEWAY,
+				"amount": 1000,
+				"currency": "INR",
+				"status": "Initiated",
+				"retry_number": 1,
+			}
+		)
+		# The invoice is not committed, so this transaction cannot see it.
+		attempt.flags.ignore_links = True
+		attempt.insert(ignore_permissions=True)
+		held.set()
+		release.wait(10)
+	finally:
+		frappe.db.rollback()
+		frappe.destroy()
 
 
 class RefundTestBase(IntegrationTestCase):
@@ -184,3 +213,23 @@ class TestPrePaymentCorrection(RefundTestBase):
 		inv, _ = self._paid_invoice_with_attempt(1000)
 		with self.assertRaises(frappe.ValidationError):
 			invoicing.cancel_invoice(inv)
+
+	def test_a_cancel_refuses_at_once_while_a_payment_is_recorded(self):
+		inv, attempt = self._paid_invoice_with_attempt(1000)
+		frappe.db.set_value("Invoice", inv, "status", "Outstanding")
+		frappe.db.set_value("Payment Attempt", attempt, "status", "Failed")
+		held, release = threading.Event(), threading.Event()
+		worker = threading.Thread(target=record_payment, args=(frappe.local.site, inv, held, release))
+		worker.start()
+		self.addCleanup(worker.join)
+		self.addCleanup(release.set)
+		self.assertTrue(held.wait(10))
+
+		with self.assertRaisesRegex(frappe.ValidationError, "being recorded"):
+			invoicing.cancel_invoice(inv)
+		release.set()
+		worker.join()
+
+		# The charge rolled back, so the cancel goes through.
+		invoicing.cancel_invoice(inv)
+		self.assertEqual(frappe.db.get_value("Invoice", inv, "status"), "Cancelled")
