@@ -425,6 +425,7 @@ def get_invoice(name: str) -> dict:
 				"service": w.service,
 				"from_date": str(w.from_date),
 				"to_date": str(w.to_date),
+				"plan_price_waived": frappe.utils.flt(w.plan_price_waived),
 				"reason": w.reason,
 			}
 			for w in doc.waivers

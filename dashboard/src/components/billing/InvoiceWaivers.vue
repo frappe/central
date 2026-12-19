@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { shortDate } from '@/lib/date'
+import { money } from '@/lib/format'
 import { __ } from '@/lib/translate'
 import type { InvoiceWaiver } from '@/types/billing'
 
@@ -7,6 +8,7 @@ import type { InvoiceWaiver } from '@/types/billing'
 // them out, so this says why a service bills fewer days than the period has.
 interface InvoiceWaiversProps {
 	waivers: InvoiceWaiver[]
+	currency: string
 }
 
 defineProps<InvoiceWaiversProps>()
@@ -28,10 +30,15 @@ function days(waiver: InvoiceWaiver): string {
 			>
 				<div class="flex items-center justify-between gap-3">
 					<p class="truncate text-sm text-ink-gray-8">{{ waiver.service }}</p>
-					<span class="shrink-0 pl-3 text-p-sm tabular-nums text-ink-gray-5">
-						{{ days(waiver) }}
+					<!-- A row that waived only usage has no plan price, so it shows no amount. -->
+					<span
+						v-if="waiver.plan_price_waived"
+						class="shrink-0 pl-3 text-p-sm tabular-nums text-ink-gray-6"
+					>
+						{{ money(waiver.plan_price_waived, currency) }}
 					</span>
 				</div>
+				<p class="text-p-sm tabular-nums text-ink-gray-5">{{ days(waiver) }}</p>
 				<p class="break-words text-p-sm text-ink-gray-5">{{ waiver.reason }}</p>
 			</li>
 		</ul>

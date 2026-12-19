@@ -257,6 +257,7 @@ const eventDate = (at: string | null): string => String(at ?? '').split(',')[0]
 				/>
 				<InvoiceWaivers
 					:waivers="detail.data.waivers"
+					:currency="detail.data.currency"
 					class="shrink-0 px-4 pt-4"
 				/>
 
