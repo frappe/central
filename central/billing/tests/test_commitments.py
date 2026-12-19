@@ -94,7 +94,7 @@ class TestCommitmentDiscount(CommitmentTestBase):
 		self.assertEqual(inv.commitment_discount, 0.0)
 		self.assertEqual(inv.total, 500.0)
 
-	def _metered_rollup(self, resource_id, resource_type, quantity, rate):
+	def _metered_rollup(self, resource_id, resource_type, quantity, rate, month_end="2026-06-30"):
 		frappe.get_doc(
 			{
 				"doctype": "Usage Rollup",
@@ -103,14 +103,14 @@ class TestCommitmentDiscount(CommitmentTestBase):
 				"cluster": CLUSTER,
 				"resource_type": resource_type,
 				"meter_type": "Counter",
-				"period_start": "2026-06-01",
-				"period_end": "2026-06-30",
+				"period_start": frappe.utils.get_first_day(month_end),
+				"period_end": month_end,
 				"quantity": quantity,
 				"unit": "GB",
 				"currency": "INR",
 				"locked_allowance": 0,
 				"locked_rate": rate,
-				"idempotency_key": f"{resource_id}-2026-06",
+				"idempotency_key": f"{resource_id}-{month_end}",
 			}
 		).insert(ignore_permissions=True)
 
@@ -188,6 +188,20 @@ class TestCommitmentDiscount(CommitmentTestBase):
 					self.assertEqual(frappe.db.get_value("Commitment", commitment, "status"), status)
 				finally:
 					frappe.db.rollback(save_point="july")
+
+	def test_a_month_end_make_up_never_exceeds_its_own_bundle_spend(self):
+		# A cut to Jul 30 bills 1403.23, under its floor of 1451.61. With 100 of bundle on Jul 31 the month meets
+		# the 1500 floor, and 20% of 1503.23 is 300.65: more than the month-end invoice bills on bundles.
+		push_event("e1", "R1", 1450, "2026-07-01 00:00:00", "subscribed")
+		self._metered_rollup("R-transfer", "Transfer", quantity=300, rate=1, month_end="2026-07-31")
+		make_commitment(TEAM, floor=1500, discount_pct=20)
+		invoicing.generate_team_invoice(TEAM, "2026-07-01", "2026-07-30")
+		push_event("e2", "R1", 3100, "2026-07-31 00:00:00", "changed")
+
+		rest = frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, "2026-07-01", "2026-07-31"))
+
+		# The discount stops at the 100 of bundle, so the 300 of usage still bills in full.
+		self.assertEqual((rest.subtotal, rest.commitment_discount, rest.total), (400.0, 100.0, 300.0))
 
 
 class TestCommitmentClawback(CommitmentTestBase):

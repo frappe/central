@@ -27,9 +27,13 @@ BUNDLE = "bundle"
 
 @dataclass
 class BundleSpend:
-	"""The fixed-bundle spend of some days of one month, and the commitment discount those days already got."""
+	"""The fixed-bundle spend of some days of one month, and the commitment discount those days already got.
+
+	`invoice_amount` is the part of the spend that the rated invoice bills.
+	"""
 
 	amount: float
+	invoice_amount: float
 	line_count: int
 	days: int
 	start: datetime.date
@@ -99,6 +103,7 @@ def resolve_commitment(team: str, lines: list[dict], period_start, period_end) -
 	3. The commitment is the one active on the first day judged. With none, discount and clawback are 0.
 	4. Floor met: discount = `discount_pct` of the bundle spend, less the commitment discount that the earlier
 	   invoices of the month got, never below 0. So the month-end invoice makes up a discount a cut missed.
+	   The discount is never more than the invoice's own bundle spend.
 	5. Floor missed on a month-end invoice: no discount. The clawback repays the discount enjoyed since the
 	   commitment started, a cut's discount included, and the commitment name comes back so the caller marks it
 	   Breached.
@@ -156,8 +161,10 @@ def _days(period_start, period_end) -> int:
 
 def _invoice_spend(lines: list[dict], period_start, period_end) -> BundleSpend:
 	"""The fixed-bundle spend of the invoice that is rated now."""
+	amount = fixed_bundle_spend(lines)
 	return BundleSpend(
-		amount=fixed_bundle_spend(lines),
+		amount=amount,
+		invoice_amount=amount,
 		line_count=sum(1 for line in lines if line.get("resource_type") == BUNDLE),
 		days=_days(period_start, period_end),
 		start=frappe.utils.getdate(period_start),
@@ -215,8 +222,12 @@ def _earlier_parts(team: str, period_start: datetime.date) -> list[dict]:
 
 
 def _discount(spend: BundleSpend, discount_pct: float) -> float:
-	"""`discount_pct` of the bundle spend, less the commitment discount its days already got. Never below 0."""
+	"""`discount_pct` of the bundle spend, less the commitment discount its days already got.
+
+	The result is never below 0. It is never more than the bundle spend of the rated invoice, so the discount
+	does not decrease the other lines of that invoice.
+	"""
 	discount = frappe.utils.flt(
 		spend.amount * frappe.utils.flt(discount_pct) / 100.0 - spend.discount_given, 2
 	)
-	return max(discount, 0.0)
+	return max(min(discount, spend.invoice_amount), 0.0)
