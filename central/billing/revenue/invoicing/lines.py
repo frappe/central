@@ -106,13 +106,15 @@ def team_line_items(
 def plan_cases(
 	team: str, period_start, period_end, cases: dict[str, list[set]], changes=None
 ) -> dict[str, frappe._dict]:
-	"""For each subscription in `cases`, the total of its plan lines in the period with each set of days left out
-	(`totals`), and the days a plan of it held in the period (`days`). The first set of each subscription is empty."""
+	"""For each subscription in `cases`, the total of its plan lines in the period with no day left out and then
+	with each set of days left out (`totals`), and the days a plan of it held in the period (`days`)."""
 	plans = _team_plans(team, period_start, period_end, changes, names=list(cases))
 	found = {sub.name: sub for sub in plans.subscriptions}
 	out = {}
 	for name, left_out in cases.items():
-		lines = [_plan_lines(found[name], plans, days) if name in found else [] for days in left_out]
+		lines = [
+			_plan_lines(found[name], plans, days) if name in found else [] for days in [set(), *left_out]
+		]
 		out[name] = frappe._dict(
 			totals=[_total(case) for case in lines], days=_plan_days(lines[0], plans.bounds)
 		)

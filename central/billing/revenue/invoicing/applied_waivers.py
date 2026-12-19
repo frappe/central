@@ -43,11 +43,11 @@ def _attributed(rows: list, start, end) -> list:
 
 
 def _cumulative(rows: list) -> dict[str, list[set]]:
-	"""For each subscription, the waived days to price: none, then those of its first row, then its first two, and on."""
+	"""For each subscription, the waived days to price: those of its first row, then of its first two, and on."""
 	cases: dict[str, list[set]] = {}
 	for row in rows:
-		days = cases.setdefault(row.subscription, [set()])
-		days.append(days[-1] | row.dates)
+		days = cases.setdefault(row.subscription, [])
+		days.append((days[-1] if days else set()) | row.dates)
 	return cases
 
 
