@@ -5,7 +5,7 @@
 import frappe
 
 from central.billing.revenue import waivers
-from central.billing.revenue.invoicing.lines import plan_cases
+from central.billing.revenue.invoicing.lines import PlanLines
 from central.billing.revenue.usage_month_days import open_usage_days
 
 # The length of the Data field that keeps the service name on the invoice.
@@ -13,21 +13,24 @@ SERVICE_NAME_LENGTH = 140
 
 
 def invoice_rows(team: str, start, end, changes=None, lock: bool = False) -> list[dict]:
-	"""The waivers an invoice for `start` to `end` applies: one row for each waiver and subscription.
+	"""The waivers an invoice for `start` to `end` applies: one row for each run of consecutive days of a waiver
+	and subscription.
 
 	1. A day that two waivers of one subscription cover counts on the older waiver.
 	2. A row counts only the days on which it takes a charge off its subscription: a day a plan of it held, or a
 	   day with usage that no invoice billed yet, which the usage recount leaves out. A waiver with none makes no row.
-	3. The plan price of a row is what its days take off the subscription's plan lines. The rows of one
-	   subscription add up to its plan lines with no waived day less its plan lines without its waived days."""
+	3. The days that a waiver counts on a subscription make one row for each run of consecutive days.
+	4. The plan price of a row is what its days take off the subscription's plan lines after the days of the rows
+	   before it: the rows of older waivers, then the earlier runs. The rows of one subscription add up to its plan
+	   lines with no waived day less its plan lines without its waived days."""
 	rows = [row for row in _attributed(waivers.covering(team, start, end, lock), start, end) if row.dates]
 	if not rows:
 		return []
-	plans = plan_cases(team, start, end, _cumulative(rows), changes)
-	_price(rows, plans)
-	rows = _charged(rows, plans, start, end)
+	plans = PlanLines(team, start, end, list({row.subscription for row in rows}), changes)
+	rows = _runs(_charged(rows, plans, start, end))
 	if not rows:
 		return []
+	_price(rows, plans)
 	names = _service_names({row.subscription for row in rows})
 	return [_invoice_row(row, names.get(row.subscription)) for row in rows]
 
@@ -42,37 +45,38 @@ def _attributed(rows: list, start, end) -> list:
 	return rows
 
 
-def _cumulative(rows: list) -> dict[str, list[set]]:
-	"""For each subscription, the waived days to price: those of its first row, then of its first two, and on."""
-	cases: dict[str, list[set]] = {}
-	for row in rows:
-		days = cases.setdefault(row.subscription, [])
-		days.append((days[-1] if days else set()) | row.dates)
-	return cases
-
-
-def _charged(rows: list, plans: dict, start, end) -> list:
+def _charged(rows: list, plans: PlanLines, start, end) -> list:
 	"""The rows that take a charge off, each with only the days on which it does."""
-	usage = open_usage_days({row.subscription for row in rows}, start, end)
+	subscriptions = {row.subscription for row in rows}
+	usage = open_usage_days(subscriptions, start, end)
+	charged = {name: plans.get_days(name) | usage.get(name, set()) for name in subscriptions}
 	for row in rows:
-		row.dates &= plans[row.subscription].days | usage.get(row.subscription, set())
+		row.dates &= charged[row.subscription]
 	return [row for row in rows if row.dates]
 
 
-def _price(rows: list, plans: dict) -> None:
-	"""Set the plan price each row takes off: its subscription's plan lines without the days of its older rows,
+def _runs(rows: list) -> list:
+	"""Each row as one row for each run of its consecutive days, in date order."""
+	return [
+		frappe._dict(row, dates=set(run))
+		for row in rows
+		for run in waivers.runs_without(sorted(row.dates), set())
+	]
+
+
+def _price(rows: list, plans: PlanLines) -> None:
+	"""Set the plan price each row takes off: its subscription's plan lines without the days of the rows before it,
 	less those lines without its own days too."""
-	position: dict[str, int] = {}
+	before: dict[str, tuple[set, float]] = {}
 	for row in rows:
-		index = position.get(row.subscription, 0)
-		position[row.subscription] = index + 1
-		totals = plans[row.subscription].totals
-		row.price = frappe.utils.flt(totals[index] - totals[index + 1], 2)
+		days, total = before.get(row.subscription) or (set(), plans.get_total(row.subscription))
+		days = days | row.dates
+		rest = plans.get_total(row.subscription, days)
+		row.price = frappe.utils.flt(total - rest, 2)
+		before[row.subscription] = (days, rest)
 
 
 def _invoice_row(row, service: str | None) -> dict:
-	# A day in the range that the row does not count had no charge to take off, so the customer pays nothing
-	# for any day of the range.
 	return {
 		"waiver": row.waiver,
 		"subscription": row.subscription,

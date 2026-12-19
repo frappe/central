@@ -2,7 +2,7 @@
  "actions": [],
  "allow_rename": 0,
  "creation": "2026-12-19 12:00:00.000000",
- "description": "One Billing Waiver that an invoice applied to one subscription, written once when the invoice is made.",
+ "description": "One run of consecutive days on which a Billing Waiver took a charge off one subscription of an invoice, written once when the invoice is made.",
  "doctype": "DocType",
  "editable_grid": 0,
  "engine": "InnoDB",
@@ -48,7 +48,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "The first day in the period of this invoice on which this waiver took a charge off the subscription.",
+   "description": "The first day of this run of consecutive days on which this waiver took a charge off the subscription.",
    "fieldname": "from_date",
    "fieldtype": "Date",
    "in_list_view": 1,
@@ -56,7 +56,7 @@
    "read_only": 1
   },
   {
-   "description": "The last day in the period of this invoice on which this waiver took a charge off the subscription.",
+   "description": "The last day of this run of consecutive days on which this waiver took a charge off the subscription.",
    "fieldname": "to_date",
    "fieldtype": "Date",
    "in_list_view": 1,
@@ -64,7 +64,7 @@
    "read_only": 1
   },
   {
-   "description": "The days of the period that this waiver took off the bill. A day that an older waiver of the same subscription also covers counts on the older waiver.",
+   "description": "The days of this run that this waiver took off the bill. A day that an older waiver of the same subscription also covers counts on the older waiver.",
    "fieldname": "days",
    "fieldtype": "Int",
    "in_list_view": 1,
@@ -72,7 +72,7 @@
    "read_only": 1
   },
   {
-   "description": "The plan price these days do not bill. The usage of these days is not billed either, and it is not in this amount.",
+   "description": "The plan price that the days of this run do not bill. The usage of these days is not billed either, and it is not in this amount.",
    "fieldname": "plan_price_waived",
    "fieldtype": "Currency",
    "in_list_view": 1,

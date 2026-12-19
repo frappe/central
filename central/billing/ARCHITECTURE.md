@@ -676,10 +676,10 @@ When a service was down, an operator waives the charges of a team for a date ran
 - The usage recount never counts a waived day of a covered subscription, also when its value comes late (`usage_recount._split_waived`). The invoice marks such a day in the Usage Month `waived` mask, so the day is not open and not billed. A cancel that gives the days back also clears this mark.
 - The monthly allowance stays whole for the billed days.
 
-**Invoice rows and plan price waived.** Each invoice keeps a read-only row for each waiver and subscription it applied (`Invoice.waivers`, from `applied_waivers.invoice_rows`): the first and the last day on which the waiver took a charge off the subscription in the period, the days, the reason, and the plan price waived.
+**Invoice rows and plan price waived.** Each invoice keeps a read-only row for each run of consecutive days on which a waiver took a charge off a subscription in the period (`Invoice.waivers`, from `applied_waivers.invoice_rows`): the first and the last day of the run, the days, the reason, and the plan price waived. A pause inside the waiver, for example, gives one row for the days before the pause and one row for the days after it.
 
-- A row counts only the days on which the waiver takes a charge off the subscription. Such a day is a day in the period on which a plan of the subscription was held (`lines.plan_cases`), or a day in the period with usage that no invoice billed yet, which the usage recount leaves out (the Usage Month `open_days` mask, `usage_month_days.open_usage_days`). A waiver with no such day makes no row.
-- The plan price waived is the plan lines of the subscription with no day left out, less its plan lines with the waived days left out, so it is exact. `Invoice.plan_price_waived` is the sum.
+- A row counts only the days on which the waiver takes a charge off the subscription. Such a day is a day in the period on which a plan of the subscription was held (`lines.PlanLines.get_days`), or a day in the period with usage that no invoice billed yet, which the usage recount leaves out (the Usage Month `open_days` mask, `usage_month_days.open_usage_days`). A waiver with no such day makes no row.
+- The plan price waived of a row is the plan lines of the subscription without the days of the rows before it, less those lines without the days of the row too. The rows of older waivers come first, then the earlier runs. So the rows of a subscription add up to its plan lines with no day left out, less its plan lines with the waived days left out, and the sum is exact. `Invoice.plan_price_waived` is the sum.
 - The usage of waived days shows as days, not as money. An invoice never gets a negative line.
 
 **Minimum and zero total.** A period with a waiver row is issued at any total, as a cut is. The run, the "nothing to bill" check of `rate_team_period` and the forecast flag `has_waivers` read the same rows, so the forecast agrees with the run. A total of 0 opens as Paid and is not sent to the accounting system (`Invoice.set_sync_not_required`).
@@ -710,7 +710,7 @@ The new invoices bill the days again, plan price and usage: the reissue gives ba
 - A rare database deadlock can still occur, for example when two neighbouring teams lock the same index gap. A snapshot read error can also occur: the server raises it when a locking read finds a row that changed after the transaction began, and Frappe handles it as a deadlock. A draft then retries (`generate.generate_team_invoice`). A waiver save or cancel fails with a message, and the operator saves or cancels the waiver again.
 - The forecast reads the waivers without a lock.
 
-**Console.** The console shows the applied waivers below the invoice lines: the service, the plan price waived when it is more than 0, the dates and the reason.
+**Console.** The console shows the waiver rows below the invoice lines: the service, the plan price waived when it is more than 0, the dates and the reason.
 
 ### C. Collect / settle a charge
 ```mermaid

@@ -103,22 +103,24 @@ def team_line_items(
 	return _ordered(lines)
 
 
-def plan_cases(
-	team: str, period_start, period_end, cases: dict[str, list[set]], changes=None
-) -> dict[str, frappe._dict]:
-	"""For each subscription in `cases`, the total of its plan lines in the period with no day left out and then
-	with each set of days left out (`totals`), and the days a plan of it held in the period (`days`)."""
-	plans = _team_plans(team, period_start, period_end, changes, names=list(cases))
-	found = {sub.name: sub for sub in plans.subscriptions}
-	out = {}
-	for name, left_out in cases.items():
-		lines = [
-			_plan_lines(found[name], plans, days) if name in found else [] for days in [set(), *left_out]
-		]
-		out[name] = frappe._dict(
-			totals=[_total(case) for case in lines], days=_plan_days(lines[0], plans.bounds)
-		)
-	return out
+class PlanLines:
+	"""The plan lines of some subscriptions of a team in a period, from one read, with any days left out."""
+
+	def __init__(self, team: str, period_start, period_end, names: list[str], changes=None):
+		self.plans = _team_plans(team, period_start, period_end, changes, names=names)
+		self.found = {sub.name: sub for sub in self.plans.subscriptions}
+
+	def get_lines(self, name: str, left_out: set = frozenset()) -> list[dict]:
+		"""The plan lines of the subscription `name` without its `left_out` days."""
+		sub = self.found.get(name)
+		return _plan_lines(sub, self.plans, left_out) if sub else []
+
+	def get_total(self, name: str, left_out: set = frozenset()) -> float:
+		return _total(self.get_lines(name, left_out))
+
+	def get_days(self, name: str) -> set:
+		"""The days a plan of the subscription held in the period."""
+		return _plan_days(self.get_lines(name), self.plans.bounds)
 
 
 def _plan_days(lines: list[dict], b) -> set:
