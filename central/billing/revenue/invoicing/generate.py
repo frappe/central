@@ -195,8 +195,8 @@ def _rate(team: str, lines: list[dict], period_start, period_end, waived: list[d
 	is handed back rather than acted on because marking a commitment breached is a
 	write, and this function does not do those.
 
-	`waived` are the incident waivers the period applies (`waivers.invoice_rows`). The invoice keeps
-	them as its waiver rows.
+	`waived` are the incident waivers the period applies (`waivers.invoice_rows`). The plan price they
+	take off counts toward a commitment floor, and the invoice keeps them as its waiver rows.
 	"""
 	from central.billing.catalog.trials import invoice_type_for
 	from central.billing.revenue.tax import resolve_tax
@@ -207,7 +207,7 @@ def _rate(team: str, lines: list[dict], period_start, period_end, waived: list[d
 	plan_price_waived = frappe.utils.flt(sum(row["plan_price_waived"] for row in waived), 2)
 	# Commitment (#30 discount / #31 clawback) adjusts the taxable base; subtotal
 	# stays gross. Discount reduces it; a breach clawback adds the repaid discount.
-	commitment = commitments.resolve_commitment(team, lines, period_start, period_end)
+	commitment = commitments.resolve_commitment(team, lines, period_start, period_end, plan_price_waived)
 	discount = commitment["discount"]
 	clawback = commitment["clawback"]
 	taxable_base = frappe.utils.flt(subtotal - discount + clawback, 2)
