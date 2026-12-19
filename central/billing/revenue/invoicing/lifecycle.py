@@ -390,7 +390,7 @@ def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool
 
 	The team is locked first, as a draft locks it, so a month-end draft and the cancel of a cut see each other.
 	The invoice row is locked next, the row a charge locks to claim its attempt, so no charge starts before the cancel.
-	"""
+	The attempts are read with a lock, so the cancel sees an attempt that a charge claimed while it waited."""
 	lock_invoice_team(invoice)
 	doc = frappe.get_doc("Invoice", invoice, for_update=True)
 	if doc.status == "Paid":
@@ -400,9 +400,8 @@ def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool
 		)
 	if doc.status == "Cancelled":
 		return invoice
-	if frappe.db.exists(
-		"Payment Attempt", {"invoice": invoice, "status": ["in", ["Initiated", "Authorised", "Captured"]]}
-	):
+	attempts = {"invoice": invoice, "status": ["in", ["Initiated", "Authorised", "Captured"]]}
+	if frappe.db.get_value("Payment Attempt", attempts, "name", for_update=True):
 		frappe.throw(
 			_("A card or UPI payment for this invoice is under way or taken. Settle or refund it first."),
 			frappe.ValidationError,

@@ -76,7 +76,7 @@ def cancel_and_refund(invoice: str, reason: str, dispute: dict | None = None) ->
 	if doc.status != "Paid":
 		frappe.throw(_("Only a paid invoice can be cancelled and refunded."), frappe.ValidationError)
 	_check_credit_note_deadline(doc)
-	if _partly_refunded(invoice):
+	if _is_partly_refunded(invoice):
 		frappe.throw(
 			_("Part of this invoice is already refunded. Refund the rest in parts instead."),
 			frappe.ValidationError,
@@ -746,8 +746,10 @@ def _refunds(invoice: str) -> list:
 	)
 
 
-def _partly_refunded(invoice: str) -> bool:
-	return bool(frappe.db.exists("Refund", {"invoice": invoice, "partial": 1, "status": ["!=", "Failed"]}))
+def _is_partly_refunded(invoice: str) -> bool:
+	# A locking read, so a cancel that waited for the team sees a part refund booked meanwhile.
+	part = {"invoice": invoice, "partial": 1, "status": ["!=", "Failed"]}
+	return bool(frappe.db.get_value("Refund", part, "name", for_update=True))
 
 
 def _split_money_and_promotional(doc, amount: float, destination: str) -> dict:
