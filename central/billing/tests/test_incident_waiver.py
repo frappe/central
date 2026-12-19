@@ -235,3 +235,32 @@ class TestUsageWaiver(StorageMonthsFixture, BillingTestCase):
 			as_dict=True,
 		)
 		self.assertEqual((month.waived, month.open_days), ((1 << 10) - 1, 0))
+
+	def test_a_later_invoice_that_billed_late_usage_of_a_waived_day_is_reissued_and_a_paid_one_refuses(self):
+		subscription = self.team_bucket.subscription
+		for day in range(1, 31):
+			if day != 5:
+				self.read_team_bucket(f"2026-06-{day:02d}", 30)
+		self.storage_amounts(JUNE_PERIOD)
+		self.read_team_bucket("2026-06-05", 30)
+		# June is closed, so the July invoice bills the late value of June 5: 30 GB for a day is 2.5.
+		self.assertEqual(self.storage_amounts(JULY_PERIOD).get(self.team_subject), 2.5)
+		july = frappe.db.get_value("Invoice", {"team": BUCKET_TEAM, "period_start": JULY_PERIOD[0]})
+
+		frappe.db.set_value("Invoice", july, "status", "Paid")
+		with self.assertRaises(frappe.ValidationError) as refusal:
+			waive([subscription], "2026-06-05", "2026-06-05", team=BUCKET_TEAM)
+		self.assertIn(july, str(refusal.exception))
+		self.assertFalse(frappe.db.exists("Billing Waiver", {"team": BUCKET_TEAM}))
+
+		frappe.db.set_value("Invoice", july, "status", "Outstanding")
+		waive([subscription], "2026-06-05", "2026-06-05", team=BUCKET_TEAM)
+
+		reissued = frappe.db.get_value(
+			"Invoice", {"team": BUCKET_TEAM, "period_start": JULY_PERIOD[0], "status": ["!=", "Cancelled"]}
+		)
+		storage = frappe.get_all(
+			"Invoice Line Item",
+			{"parent": reissued, "subscription_resource": self.team_subject, "resource_type": "Storage"},
+		)
+		self.assertEqual((frappe.db.get_value("Invoice", july, "status"), storage), ("Cancelled", []))

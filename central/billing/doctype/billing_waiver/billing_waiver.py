@@ -4,10 +4,11 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from pypika.terms import Criterion
 
 from central.billing.authz import require_operator
 from central.billing.doctype.invoice.invoice import CANCELLED, UNSETTLED, lock_team_billing
+from central.billing.revenue.usage_month import days_of, slots_of
+from central.billing.revenue.usage_month_rows import DOCTYPE as USAGE_MONTH
 from central.billing.states import record_event, transition
 
 
@@ -73,13 +74,20 @@ class BillingWaiver(Document):
 	def refuse_settled_invoices(self):
 		"""Refuse the waiver when a paid or waived invoice of the team bills some of its days.
 
-		A reissue cannot give back money that is already settled, so the operator waives only the later days."""
-		invoice = frappe.qb.DocType("Invoice")
-		settled = self.get_overlapping_invoices(invoice.status.notin([CANCELLED, *UNSETTLED]))
+		A reissue cannot give back money that is already settled. When a settled invoice shares a day with the
+		waiver, the message names the latest one, so the operator waives only the days after it."""
+		settled = [row for row in self.get_billed_invoices() if row.status not in UNSETTLED]
 		if not settled:
 			return
-		# The latest one, so the days after it are free of settled invoices.
-		latest = settled[-1]
+		overlapping = [row for row in settled if row.period_start <= frappe.utils.getdate(self.to_date)]
+		if not overlapping:
+			frappe.throw(
+				_(
+					"Invoice {0} is {1} and bills usage of some of these days that came after their month closed. Leave those days out of the waiver, and use Refund Part on invoice {0} for that usage."
+				).format(settled[0].name, settled[0].status),
+				frappe.ValidationError,
+			)
+		latest = overlapping[-1]
 		frappe.throw(
 			_(
 				"Invoice {0} is {1} and bills some of these days. Waive only the days after {2}, and use Refund Part on invoice {0} for the rest."
@@ -94,34 +102,62 @@ class BillingWaiver(Document):
 		every reissue go together."""
 		from central.billing.revenue.invoicing.lifecycle import reissue_invoice
 
-		invoice = frappe.qb.DocType("Invoice")
-		for unpaid in self.get_overlapping_invoices(invoice.status.isin(UNSETTLED)):
-			reissue_invoice(unpaid.name, reason=f"Incident waiver {self.name}")
+		for unpaid in self.get_billed_invoices():
+			if unpaid.status in UNSETTLED:
+				reissue_invoice(unpaid.name, reason=f"Incident waiver {self.name}")
 		# A deadlock retry in a reissue rolls back the whole transaction, this waiver too.
 		if not frappe.db.exists(self.doctype, self.name):
 			frappe.throw(
 				_("Another job changed the invoices of team {0}. Save the waiver again.").format(self.team)
 			)
 
-	def get_overlapping_invoices(self, status: Criterion) -> list[frappe._dict]:
-		"""The team's invoices in a `status` whose period shares a day with the waiver, oldest first.
+	def get_billed_invoices(self) -> list[frappe._dict]:
+		"""The team's live invoices that bill some of these days, oldest first.
 
-		The read locks, so it sees an invoice that a draft committed after this transaction began."""
+		1. An invoice whose period shares a day with the waiver.
+		2. A later invoice that billed the usage of a waived day of a covered subscription after the day's month
+		   closed. The Usage Month slots name it.
+		Both reads lock, so they see an invoice that a draft committed after this transaction began. The invoices
+		are locked before the Usage Month rows, in the order a draft locks them."""
 		invoice = frappe.qb.DocType("Invoice")
-		return (
+		from_first_day = (
 			frappe.qb.from_(invoice)
-			.select(invoice.name, invoice.status, invoice.period_end)
+			.select(invoice.name, invoice.status, invoice.period_start, invoice.period_end)
 			.where(invoice.team == self.team)
-			.where(status)
-			.where(invoice.period_start <= self.to_date)
+			.where(invoice.status != CANCELLED)
 			.where(invoice.period_end >= self.from_date)
 			.orderby(invoice.period_start)
 			.orderby(invoice.creation)
 			.for_update()
 		).run(as_dict=True)
+		usage = self.get_usage_invoices()
+		last = frappe.utils.getdate(self.to_date)
+		return [row for row in from_first_day if row.period_start <= last or row.name in usage]
+
+	def get_usage_invoices(self) -> set[str]:
+		"""The invoices that the Usage Month slots name as having billed a waived day of a covered subscription."""
+		subscriptions = [row.subscription for row in self.subscriptions]
+		if not subscriptions:
+			return set()
+		first, last = frappe.utils.getdate(self.from_date), frappe.utils.getdate(self.to_date)
+		table = frappe.qb.DocType(USAGE_MONTH)
+		rows = (
+			frappe.qb.from_(table)
+			.select(table.month, table.billed, table.slots)
+			.where(table.subscription.isin(subscriptions))
+			.where(table.month.between(first.replace(day=1), last))
+			.where(table.billed != 0)
+			.for_update()
+		).run(as_dict=True)
+		return {
+			slots_of(row.slots).get(str(number), {}).get("invoice")
+			for row in rows
+			for number in days_of(frappe.utils.cint(row.billed))
+			if first <= row.month.replace(day=number) <= last
+		} - {None}
 
 	def get_live_invoice(self) -> str | None:
-		"""A live invoice that applied this waiver, or None. The read locks, as `get_overlapping_invoices` does."""
+		"""A live invoice that applied this waiver, or None. The read locks, as `get_billed_invoices` does."""
 		invoice = frappe.qb.DocType("Invoice")
 		row = frappe.qb.DocType("Invoice Waiver")
 		found = (
