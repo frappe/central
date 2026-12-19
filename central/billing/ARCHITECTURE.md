@@ -668,7 +668,7 @@ The customer changes the payment day at most twice in a billing cycle (`BillingP
 
 When a service was down, an operator waives the charges of a team for a date range.
 
-**Save.** The Team form shows **Waive Charges** to a System Manager. It opens a new **Billing Waiver** with the team set (`doctype/billing_waiver`). The operator names the subscriptions, the first and the last waived day and a reason. The subscription list shows every subscription of the team, also a paused or cancelled one (`billing_waiver.search_team_subscriptions`). Both days are included, and a future day is allowed. The waiver records the operator as `approved_by`. A saved waiver cannot change and cannot be deleted. Only **Cancel Waiver** changes its status. Each waiver writes a Billing Event "Charges Waived".
+**Save.** The Team form shows **Waive Charges** to a System Manager. It opens a new **Billing Waiver** with the team set (`doctype/billing_waiver`). The operator names the subscriptions, the first and the last waived day and a reason. The subscription search shows every subscription of the team. This includes a paused or a cancelled subscription (`billing_waiver.search_team_subscriptions`). Both days are included, and a future day is allowed. The waiver records the operator as `approved_by`. A saved waiver cannot change and cannot be deleted. Only **Cancel Waiver** changes its status. Each waiver writes a Billing Event "Charges Waived".
 
 **Waived days.** `revenue/waivers.py` is the one place that tells which days of which subscription an Active waiver covers. Two waivers that cover the same day add up.
 
