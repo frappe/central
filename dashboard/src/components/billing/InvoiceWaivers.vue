@@ -4,8 +4,6 @@ import { money } from '@/lib/format'
 import { __ } from '@/lib/translate'
 import type { InvoiceWaiver } from '@/types/billing'
 
-// The days an incident waiver took off the invoice. The receipt above leaves
-// them out, so this says why a service bills fewer days than the period has.
 interface InvoiceWaiversProps {
 	waivers: InvoiceWaiver[]
 	currency: string
