@@ -169,6 +169,8 @@ class TestPlanWaiver(BillingTestBase):
 		self.assertEqual(frappe.db.get_value("Billing Waiver", waiver.name, "status"), "Active")
 
 		frappe.db.set_value("Invoice", invoice.name, "status", "Outstanding")
+		# A copy loaded before the cancel, as a second request that waited for the team holds.
+		stale = frappe.get_doc("Billing Waiver", waiver.name)
 		frappe.get_doc("Billing Waiver", waiver.name).cancel_waiver()
 
 		reissued = frappe.get_doc("Invoice", {"team": TEAM, "status": ["!=", "Cancelled"]})
@@ -178,8 +180,8 @@ class TestPlanWaiver(BillingTestBase):
 		)
 		self.assertEqual(frappe.db.get_value("Billing Waiver", waiver.name, "status"), "Cancelled")
 
-		with self.assertRaises(frappe.ValidationError):
-			frappe.get_doc("Billing Waiver", waiver.name).cancel_waiver()
+		with self.assertRaisesRegex(frappe.ValidationError, "already cancelled"):
+			stale.cancel_waiver()
 		self.assertEqual(
 			frappe.get_all("Invoice", {"team": TEAM, "status": ["!=", "Cancelled"]}, pluck="name"),
 			[reissued.name],
