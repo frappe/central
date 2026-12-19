@@ -418,6 +418,21 @@ class TestAI(IntegrationTestCase):
 		self.assertEqual((created["api_key"], created["models"]), (MINTED["api_key"], []))
 		self.assertNotIn("Grove", str(frappe.local.message_log), "the swallowed refusal leaves no message")
 
+	def test_a_key_is_minted_with_an_expiry_and_lists_when_it_expires(self):
+		self.enabled()
+		with (
+			patch.object(GroveClient, "provision_key", return_value=MINTED) as provision_key,
+			patch.object(GroveClient, "list_models", return_value=MODELS),
+		):
+			api.create_api_key("app", "eu", "5", self.team, "7 Days")
+		provision_key.assert_called_once_with(self.team, "app", "eu", 5, "7 Days")
+		self.assertIn({"label": "Expiry", "from": None, "to": "7 Days"}, self.ai_events()[-1][3])
+
+		keys = [{**LISTED, "expires_at": "2026-10-13T10:00:00Z"}]
+		with patch.object(GroveClient, "get_figures", return_value={"keys": keys}):
+			[listed] = api.list_api_keys(self.team)
+		self.assertEqual(listed["expires_at"], "2026-10-13T10:00:00Z")
+
 	def test_a_key_is_minted_in_a_geography_with_a_cap_and_its_secret_is_returned_once(self):
 		self.enabled()
 		with (
@@ -438,7 +453,7 @@ class TestAI(IntegrationTestCase):
 					self.assertRaises(frappe.ValidationError),
 				):
 					api.create_api_key(label, geography, cap, self.team)
-		provision_key.assert_called_once_with(self.team, "app", "eu", 5)
+		provision_key.assert_called_once_with(self.team, "app", "eu", 5, None)
 		list_models.assert_called_once_with(team=self.team, geography="eu")
 		self.assertEqual(
 			self.ai_events()[-1],
