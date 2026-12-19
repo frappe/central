@@ -127,6 +127,20 @@ class TestPartialPeriod(BillingTestBase):
 				]
 				self.assertEqual(queued, jobs)
 
+	def test_a_cut_that_opens_held_after_the_check_is_refused_and_makes_nothing(self):
+		# A deadlock retry reads a new snapshot, so the hold can start after the check before the draft.
+		frappe.db.savepoint("cut")
+		with (
+			self.freeze_time(CUT_DAY),
+			patch("central.billing.revenue.invoicing.cut.get_hold_reason", return_value=None),
+			patch("central.billing.revenue.invoicing.lifecycle._hold_reason", return_value="Billing Details"),
+			self.assertRaises(frappe.ValidationError),
+		):
+			cut_invoice(TEAM, "address change")
+		frappe.db.rollback(save_point="cut")
+
+		self.assert_nothing_cut()
+
 	def test_a_cut_without_a_payment_method_is_refused_unless_credits_pay_all_of_it(self):
 		credits.purchase(TEAM, 400, "INR")
 		frappe.db.savepoint("cut")
