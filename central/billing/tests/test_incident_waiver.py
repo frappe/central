@@ -152,15 +152,16 @@ class TestPlanWaiver(BillingTestBase):
 
 	def test_a_saved_waiver_cannot_be_changed_or_deleted(self):
 		name = waive([self.sub], "2026-06-05", "2026-06-14").name
+		other = make_billing_subscription(TEAM, CLUSTER, PLAN)
 
-		for field, value in (
-			("reason", "Another reason"),
-			("to_date", "2026-06-20"),
-			("status", "Cancelled"),
+		for field, change in (
+			("reason", lambda doc: doc.set("reason", "Another reason")),
+			("subscriptions", lambda doc: doc.append("subscriptions", {"subscription": other})),
+			("status", lambda doc: doc.set("status", "Cancelled")),
 		):
 			with self.subTest(field=field), self.assertRaises(frappe.ValidationError):
 				doc = frappe.get_doc("Billing Waiver", name)
-				doc.set(field, value)
+				change(doc)
 				doc.save()
 		with self.assertRaises(frappe.ValidationError):
 			# The System Manager has no delete permission; the controller refuses a forced delete too.
