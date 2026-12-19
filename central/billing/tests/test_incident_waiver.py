@@ -5,8 +5,10 @@
 from unittest.mock import patch
 
 import frappe
+from frappe.client import validate_link_and_fetch
 
 from central.billing.api import dashboard
+from central.billing.doctype.billing_waiver.billing_waiver import search_team_subscriptions
 from central.billing.revenue import credits, invoicing
 from central.billing.revenue.invoicing.cut import cut_invoice
 from central.billing.revenue.invoicing.lifecycle import open_and_collect
@@ -19,6 +21,7 @@ from central.billing.tests.utils import BillingTestCase, add_segment, make_billi
 
 OTHER_TEAM = "team-waiver-other"
 MINIMUM = "central.billing.settings.minimum_invoice_amount"
+SUBSCRIPTION_SEARCH = "central.billing.doctype.billing_waiver.billing_waiver.search_team_subscriptions"
 
 
 def waive(subscriptions, from_date, to_date, team=TEAM):
@@ -175,6 +178,28 @@ class TestPlanWaiver(BillingTestBase):
 			waive([self.sub], "2026-06-20", "2026-06-25")
 		with self.subTest("cancel"), self.assertRaises(frappe.PermissionError):
 			frappe.get_doc("Billing Waiver", name).cancel_waiver()
+
+	def test_the_subscription_search_finds_a_paused_subscription_of_the_team_for_an_operator_only(self):
+		frappe.db.set_value("Subscription", self.sub, "enabled", 0)
+		other_team = make_billing_subscription(OTHER_TEAM, CLUSTER, PLAN)
+		team_filter = {"team": TEAM}
+
+		picker = search_team_subscriptions("Subscription", "", "name", 0, 20, team_filter)
+		self.assertEqual([row[0] for row in picker], [self.sub])
+		# The form checks a typed name through the same query.
+		for name, found in ((self.sub, {"name": self.sub}), (other_team, {})):
+			with self.subTest(typed=name):
+				self.assertEqual(
+					validate_link_and_fetch(
+						"Subscription", name, query=SUBSCRIPTION_SEARCH, filters=team_filter
+					),
+					found,
+				)
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(make_user())
+		with self.assertRaises(frappe.PermissionError):
+			search_team_subscriptions("Subscription", "", "name", 0, 20, team_filter)
 
 	def test_a_saved_waiver_cannot_be_changed_or_deleted(self):
 		name = waive([self.sub], "2026-06-05", "2026-06-14").name
