@@ -67,6 +67,7 @@ def month_lines(sub, changes: list, bounds, explain: bool = False) -> list[dict]
 		"cluster": None,
 		"resource_type": "bundle",
 		"unit": "month",
+		# The share of the month, rounded. The amount bills the exact share; the accounting sync sends quantity 1.
 		"quantity": frappe.utils.flt(share, 4),
 		"rate": rate,
 		"days": None if share == 1 else days,

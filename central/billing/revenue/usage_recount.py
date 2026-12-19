@@ -7,11 +7,10 @@ from dataclasses import dataclass, field
 
 import frappe
 from frappe.query_builder import Case
-from pypika.terms import ExistsCriterion
 
 from central.billing.doctype.billing_profile.billing_profile import get_team_currency
-from central.billing.doctype.billing_run_team.billing_run_team import FAILED
-from central.billing.doctype.invoice.invoice import CANCELLED
+from central.billing.doctype.billing_run_team.billing_run_team import drafted_month_ends
+from central.billing.doctype.invoice.invoice import bills_or_forgives_days
 from central.billing.platform.jobs import each_isolated
 from central.billing.revenue import usage_corrections, usage_fold, usage_month, usage_segments
 from central.billing.revenue.exchange_rates import fix_month_rate
@@ -120,7 +119,8 @@ def stamp_invoice(counted: Counted, invoice: str, team: str) -> None:
 
 
 def release_invoice(invoice: str) -> None:
-	"""Unmark what a cancelled invoice billed, so the invoice that replaces it bills it again."""
+	"""Give back the days of a cancelled invoice, so a later invoice bills them again, plan price and usage."""
+	frappe.db.set_value("Invoice", invoice, "days_forgiven", 0, update_modified=False)
 	table = frappe.qb.DocType(DOCTYPE)
 	(
 		frappe.qb.update(table)
@@ -153,15 +153,23 @@ def recount_month(
 	for _ in range(MONTHS_AHEAD):
 		from_day = None if month in closed else _first_open_day(meter, month)
 		if from_day:
-			last = (
-				frappe.utils.getdate(through) if through and month_of(through) == month else _month_end(month)
-			)
+			last = _last_counted_day(month, through)
+			if from_day > last.day:
+				# Invoices bill every day up to `through`, so the draft has no part of the month to count.
+				return None
 			part = Part(month, from_day, last)
 			return _write_month(meter, part, closed, final=month == drafted)
 		closed.add(month)
 		month = _next_month(month)
 	frappe.logger("billing").warning(f"Usage of {subscription} has no open month before {month}")
 	return None
+
+
+def _last_counted_day(month: datetime.date, through) -> datetime.date:
+	"""The last day of the month a recount counts: `through` when it falls in the month, else the month's end."""
+	if through and month_of(through) == month:
+		return frappe.utils.getdate(through)
+	return _month_end(month)
 
 
 def _recount_encoded(encoded: str) -> MonthCount | None:
@@ -210,12 +218,9 @@ def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | No
 	currency = get_team_currency(meter.team)
 	quantity = sum(day_weight(day) for day in days)
 	bundle = _bundle(meter, days, quantity)
-	# A daily bundle counts on each part's own days. A monthly allowance is used up part by part.
-	kept, used = (None, 0) if bundle else usage_month.month_allowance_and_used(meter, month, part.from_day)
 	counted = {
 		**bundle,
-		"allowance_used": used,
-		"month_allowance": kept,
+		**_shared_terms(meter, part, bundle),
 		"resource_id": meter.subject,
 		"resource_type": meter.resource_type,
 		"team": meter.team,
@@ -245,8 +250,7 @@ def _rate(carrier, counted: dict) -> str | None:
 			"currency": terms["currency"],
 			"cluster": terms["cluster"],
 			**_first_allowance(terms, counted),
-			"locked_rate": terms["rate"],
-			"rate_date": terms.get("rate_date"),
+			**_first_rate(terms, counted),
 			"resource_id": counted["resource_id"],
 		}
 	else:
@@ -256,25 +260,52 @@ def _rate(carrier, counted: dict) -> str | None:
 	return carrier.name
 
 
+def _shared_terms(meter, part: Part, bundle: dict) -> dict:
+	"""What a part takes from a part of its month rated before it, and how much of the monthly allowance the other billed parts used.
+
+	A daily bundle counts on each part's own days, so it takes only the rate, until an operator corrects the allowance."""
+	rated, used = usage_month.rated_part_and_used(meter, part.month, part.from_day)
+	is_shared = bool(rated) and (bool(rated.terms_corrected) or not bundle)
+	return {
+		"rated_part": rated,
+		"month_allowance": rated.month_allowance if is_shared else None,
+		"allowance_used": used,
+	}
+
+
+def _first_rate(terms: dict, counted: dict) -> dict:
+	"""The rate a part is first rated at: the rate of a part of its month rated before it, so a month bills at one rate."""
+	rated = counted["rated_part"]
+	if rated:
+		return {"locked_rate": rated.locked_rate, "rate_date": rated.rate_date}
+	return {"locked_rate": terms["rate"], "rate_date": terms.get("rate_date")}
+
+
 def _first_allowance(terms: dict, counted: dict) -> dict:
 	"""The allowance a part is first rated with, and the monthly allowance it keeps for later parts and reissues.
 
-	1. On a daily bundle the terms already carry the counted bundle, and it is the part's own allowance.
-	2. A part of a month that another part rated first shares the monthly allowance that part kept.
+	1. A part of a month that another part rated first shares the monthly allowance that part kept, and an operator's correction of it.
+	2. On a daily bundle the terms already carry the counted bundle, and it is the part's own allowance.
 	3. Otherwise the plan's allowance is the month's."""
-	kept = counted["month_allowance"]
-	month_allowance = frappe.utils.flt(terms["allowance"]) if kept is None else kept
-	return {"month_allowance": month_allowance, "locked_allowance": _allowance_left(month_allowance, counted)}
+	kept, rated = counted["month_allowance"], counted["rated_part"]
+	if kept is None:
+		# The part shares no allowance, so what the other parts used does not lower it.
+		allowance = frappe.utils.flt(terms["allowance"])
+		return {"month_allowance": allowance, "locked_allowance": max(0.0, allowance)}
+	return {
+		"month_allowance": kept,
+		"locked_allowance": _allowance_left(kept, counted),
+		"terms_corrected": rated.terms_corrected,
+	}
 
 
 def _rerated_allowance(carrier, counted: dict) -> dict:
 	"""The allowance a rated part gets again: the bundle a recount counted, or what the other billed parts left of the monthly allowance.
 
-	A whole month that no other part shares gets all of its monthly allowance, the one it was first rated with."""
-	# An operator's corrected allowance outranks the recount's.
-	is_corrected = bool(carrier.terms_corrected)
-	if is_corrected or "counted_allowance" in counted:
-		return recounted_allowance(counted, is_corrected=is_corrected)
+	A whole month that no other part shares gets all of its monthly allowance, the one it was first rated with.
+	An operator's corrected allowance replaces the daily bundle, so a corrected part gets what is left of it."""
+	if "counted_allowance" in counted and not carrier.terms_corrected:
+		return recounted_allowance(counted)
 	return {"locked_allowance": _allowance_left(carrier.month_allowance, counted)}
 
 
@@ -310,33 +341,24 @@ def _first_open_day(meter, month: datetime.date) -> int | None:
 
 
 def _closed_months(meter, keep_open: datetime.date | None) -> set[datetime.date]:
-	"""Months whose every day an invoice of the team bills, and months whose last day the team's draft has run for."""
-	# Any outcome but a failure closes the month, so a day that lands after it goes on the next one.
-	# An invoice cut before the month ends leaves it open. The month a draft bills stays open.
-	drafted = frappe.get_all(
-		"Billing Run Team",
-		filters={"team": meter.team, "outcome": ["!=", FAILED]},
-		pluck="period_end",
-	)
-	ended = {month_of(on) for on in drafted if frappe.utils.getdate(on) == _month_end(month_of(on))}
+	"""Months whose every day an invoice of the team bills or forgives, and months whose run drafted the team."""
+	# A day that lands after the run drafted its month goes on the next one. The month a draft bills stays open.
+	ended = {month_of(on) for on in drafted_month_ends(meter.team)}
 	periods = _billing_periods(meter.team)
 	billed = {month_of(end) for _, end in periods if _open_day(periods, month_of(end)) is None}
 	return billed | (ended - {keep_open})
 
 
 def _billing_periods(team: str, month: datetime.date | None = None, lock: bool = False) -> list[tuple]:
-	"""The periods of the team's invoices that bill usage, only those that bill days of `month` when it is given.
+	"""The periods of the team's invoices whose days no later invoice bills, only those with days of `month` when it is given.
 
-	1. An invoice that is not cancelled bills its days.
-	2. A cancelled invoice bills them while a month row still names it: a refund, and a cancel of an
-	   invoice that is not cut before its month ends, keep its usage billed."""
+	1. A live invoice bills its days.
+	2. A cancelled invoice marked Days Forgiven forgives them. A cancel that gives the days back clears the mark."""
 	invoice = frappe.qb.DocType("Invoice")
-	usage = frappe.qb.DocType(DOCTYPE)
-	kept = frappe.qb.from_(usage).select(usage.name).where(usage.invoice == invoice.name)
 	query = (
 		frappe.qb.from_(invoice)
 		.select(invoice.period_start, invoice.period_end)
-		.where((invoice.team == team) & ((invoice.status != CANCELLED) | ExistsCriterion(kept)))
+		.where((invoice.team == team) & bills_or_forgives_days(invoice))
 	)
 	if month:
 		query = query.where((invoice.period_start <= _month_end(month)) & (invoice.period_end >= month))

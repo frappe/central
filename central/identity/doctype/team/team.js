@@ -55,6 +55,7 @@ frappe.ui.form.on("Team", {
 		if (is_operator) {
 			frm.add_custom_button(__("Grant Credit"), () => grant_credit(frm), actions);
 			frm.add_custom_button(__("Adjust Credit"), () => adjust_credit(frm), actions);
+			frm.add_custom_button(__("Cut Invoice Now"), () => cut_invoice(frm), actions);
 			if (frm.doc.status === "Active") {
 				frm.add_custom_button(__("Suspend Team"), () => suspend_team(frm), actions);
 				frm.add_custom_button(__("Archive Team"), () => archive_team(frm), actions);
@@ -187,6 +188,46 @@ function archive_team(frm) {
 			frappe.show_alert({ message: __("Team archived"), indicator: "orange" }, 5);
 			frm.reload_doc();
 		},
+	);
+}
+
+function cut_invoice(frm) {
+	frappe.prompt(
+		[
+			{
+				fieldtype: "HTML",
+				options: `<p class="text-muted">${__(
+					"Bills this team now for the days of this month that no invoice bills or forgives yet, up to today. Credits pay first, then the saved payment method is charged today. The month-end invoice bills the rest of the month.",
+				)}</p>`,
+			},
+			{
+				fieldname: "reason",
+				fieldtype: "Small Text",
+				label: __("Reason"),
+				reqd: 1,
+				description: __("Recorded on the invoice for staff, for example the ticket number."),
+			},
+		],
+		async ({ reason }) => {
+			const { message } = await frappe.call({
+				method: "central.billing.api.admin.corrections.cut_invoice",
+				args: { team: frm.doc.name, reason },
+				freeze: true,
+				freeze_message: __("Cutting the invoice…"),
+			});
+			if (!message.invoice) {
+				frappe.msgprint(
+					__(
+						"This team has nothing to bill for the days of this month that no invoice bills or forgives yet, up to today.",
+					),
+				);
+				return;
+			}
+			frappe.show_alert({ message: __("Invoice {0} cut", [message.invoice]), indicator: "green" }, 5);
+			frappe.set_route("Form", "Invoice", message.invoice);
+		},
+		__("Cut Invoice Now"),
+		__("Cut Invoice"),
 	);
 }
 

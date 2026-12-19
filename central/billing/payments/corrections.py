@@ -25,6 +25,7 @@ import frappe
 from frappe import _
 
 from central.billing.platform.records import save_billing_record
+from central.billing.revenue import usage_recount
 from central.billing.states import transition
 
 # CGST Act section 34: a credit note is issued by 30 November after the end of the
@@ -93,9 +94,16 @@ def cancel_and_refund(invoice: str, reason: str, dispute: dict | None = None) ->
 
 	transition(doc, "Cancelled", reason=reason, actor=frappe.session.user)
 	save_billing_record(doc)
+	_give_cut_days_back(doc, dispute)
 	doc.add_comment("Info", f"Cancelled and refunded: {reason}")
 	enqueue_steps(invoice)
 	return {"invoice": invoice, "refunds": _refunds(invoice)}
+
+
+def _give_cut_days_back(doc, dispute: dict | None) -> None:
+	"""A refunded cut gives its days to the month-end invoice, as a cancelled one does. A lost dispute forgives them."""
+	if not dispute and doc.is_cut_in_open_month():
+		usage_recount.release_invoice(doc.name)
 
 
 def refund_part(
