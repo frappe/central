@@ -418,6 +418,8 @@ def generate_team_invoice(team: str, period_start, period_end, issue_below_minim
 		try:
 			return _generate_team_invoice(team, start, period_end, issue_below_minimum)
 		except frappe.QueryDeadlockError:
+			# The monthly run commits after each team (`run.draft_team_page`, the page job that
+			# `run.draft_monthly_invoices` enqueues), so the rollback discards only this team's work.
 			frappe.db.rollback()
 			if attempt == _INVOICE_DEADLOCK_RETRIES - 1:
 				existing = _live_invoice(team, start, period_end, for_update=True)
