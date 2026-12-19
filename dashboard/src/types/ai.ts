@@ -154,6 +154,8 @@ export interface AIApiKey {
 	// USD: what the key may spend a month and what it spent this month.
 	cap: number
 	month_spent: number
+	// When Grove revokes the key on its own, UTC. Null: the key does not expire.
+	expires_at: string | null
 }
 
 // What a new key is minted with.
@@ -161,6 +163,9 @@ export interface NewKey {
 	label: string
 	geography: string
 	cap: number
+	// One of Grove's rules ('1 Day', '7 Days', '14 Days', '30 Days'), counted from the mint.
+	// Left out: the key does not expire.
+	expiry?: string
 }
 
 // A key just minted: the only answer that carries its secret, with what it may call.
