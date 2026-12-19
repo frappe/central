@@ -32,7 +32,7 @@ from central.billing.doctype.billing_run_team.billing_run_team import (
 	has_same_outcome,
 	record_outcome,
 )
-from central.billing.doctype.invoice.invoice import CANCELLED, bills_or_forgives_days
+from central.billing.doctype.invoice.invoice import CANCELLED, bills_or_forgives_days, lock_team_billing
 from central.billing.revenue import usage_recount
 from central.billing.revenue.invoicing import applied_waivers
 from central.billing.revenue.invoicing.lines import compute_line_items, team_line_items
@@ -285,6 +285,7 @@ def rate_team_period(
 	explain: bool = False,
 	changes=None,
 	adjustments: list[dict] | None = None,
+	lock_waivers: bool = False,
 ):
 	"""What the team would bill for the period, across every cluster. Reads only.
 
@@ -298,13 +299,16 @@ def rate_team_period(
 
 	`adjustments` are corrections of days an earlier invoice billed, each its own line.
 	A period with waived days is rated even when the waivers leave no line, so its invoice shows them.
+	A draft passes `lock_waivers`, so it reads the waivers with a lock. The forecast does not lock.
 	"""
 	from central.billing.revenue.metering import metered_line_items_for_clusters
 
 	# Read the team once, not once per cluster: team_line_items pulls every
 	# subscription's fixed lines in one pass, and the metered rollups for all the
 	# team's clusters come back in a single query.
-	lines = team_line_items(team, period_start, period_end, explain=explain, changes=changes)
+	lines = team_line_items(
+		team, period_start, period_end, explain=explain, changes=changes, lock_waivers=lock_waivers
+	)
 	if metered is None:
 		lines += metered_line_items_for_clusters(
 			team, team_clusters(team), period_start, period_end, explain=explain
@@ -312,7 +316,7 @@ def rate_team_period(
 	else:
 		lines += list(metered)
 	lines += list(adjustments or [])
-	waiver_rows = applied_waivers.invoice_rows(team, period_start, period_end, changes)
+	waiver_rows = applied_waivers.invoice_rows(team, period_start, period_end, changes, lock_waivers)
 	if not lines and not waiver_rows:
 		return None
 	return _rate(team, lines, period_start, period_end, waiver_rows)
@@ -336,7 +340,9 @@ def _generate_team_invoice(team: str, period_start, period_end, issue_below_mini
 
 	# Usage months are recomputed from the days first; the invoice then marks exactly what it billed.
 	counted = usage_recount.recount_team(team, period_end)
-	rated = rate_team_period(team, period_start, period_end, adjustments=counted.corrections.lines)
+	rated = rate_team_period(
+		team, period_start, period_end, adjustments=counted.corrections.lines, lock_waivers=True
+	)
 	if not rated:
 		# A cut keeps this row to show the operator what it found. The hourly retry takes only Failed rows.
 		record_outcome(team, period_end, NOTHING_TO_BILL, reason="Nothing billable in this month.")
@@ -395,6 +401,8 @@ def generate_team_invoice(team: str, period_start, period_end, issue_below_minim
 	`issue_below_minimum` issues an invoice of any total, as an operator's cut does.
 	"""
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
+		# The team is locked first, as a waiver locks it, so a waiver that is being saved or cancelled is waited for.
+		lock_team_billing(team)
 		# Each attempt reads the start again: an invoice cut while the last one waited moves it.
 		# A cut bills the current month and the month-end draft a closed one, so they never pick the same start.
 		# If a reissued cut races the draft, the draft fails the overlap check and the hourly retry drafts again.

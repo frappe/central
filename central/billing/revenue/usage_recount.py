@@ -224,7 +224,7 @@ def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | No
 	month = part.month
 	rows = usage_month.locked_meter_months(meter.subscription, meter.resource_type, meter.dimension, month)
 	open_days = [day for row in rows for day in row.get_open_days() if _is_counted(day.day, part, closed)]
-	days, left_out = _split_waived(meter, part, open_days)
+	days, left_out = _split_waived(meter, part, open_days, lock=final)
 	currency = get_team_currency(meter.team)
 	quantity = sum(day_weight(day) for day in days)
 	bundle = _bundle(meter, days, quantity)
@@ -246,14 +246,14 @@ def _write_month(meter, part: Part, closed: set, final: bool) -> MonthCount | No
 	return MonthCount(month, carrier.name, _masks(days), quantity, _masks(left_out))
 
 
-def _split_waived(meter, part: Part, days: list) -> tuple[list, list]:
+def _split_waived(meter, part: Part, days: list, lock: bool) -> tuple[list, list]:
 	"""The days to count, and the days an incident waiver of the meter's subscription leaves out.
 
-	The late days of closed months come before the part, so the waivers are read from the first of `days`."""
+	The late days of closed months come before the part, so the waivers are read from the first of `days`. A draft reads them with `lock`."""
 	if not days:
 		return [], []
 	first = min(day.day for day in days)
-	waived = waivers.waived_dates(meter.team, first, part.last).get(meter.subscription, set())
+	waived = waivers.waived_dates(meter.team, first, part.last, lock).get(meter.subscription, set())
 	return [day for day in days if day.day not in waived], [day for day in days if day.day in waived]
 
 

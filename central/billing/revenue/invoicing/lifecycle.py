@@ -11,6 +11,7 @@ from central.billing.doctype.invoice.invoice import (
 	UNSETTLED,
 	is_owed,
 	is_unissued,
+	lock_team_billing,
 	owed_filters,
 	unissued_filters,
 )
@@ -61,8 +62,7 @@ def open_and_collect(invoice: str, collect: bool = True, refuse_without_method: 
 		# Re-read now, not at drafting: a GSTIN checked since then changes the tax.
 		_retax(doc)
 
-	# Free/trial: a cost_report is computed, never collected — no credits, no
-	# charge. It is opened as a record of the subsidy cost.
+	# Free/trial: a cost_report is computed, never collected: no credits, no charge. It is opened as a record of the subsidy cost.
 	if doc.invoice_type == "Cost Report":
 		doc.credit_applied = 0
 		doc.expected_collection = 0
@@ -76,8 +76,7 @@ def open_and_collect(invoice: str, collect: bool = True, refuse_without_method: 
 	draw = _draw_wallet(doc, collectable, frappe.utils.flt(doc.output_tax_amount))
 	_apply_draw(doc, draw)
 	applied = draw.wallet
-	# Auto-charge target = gross total, less withheld TDS, less credits and the GST
-	# already paid with the top-ups those credits came from.
+	# Auto-charge target = gross total, less withheld TDS, less credits and the GST already paid with the top-ups those credits came from.
 	doc.expected_collection = frappe.utils.flt(collectable - draw.wallet - draw.gst, 2)
 	_set_collection_dates(doc)
 
@@ -491,9 +490,10 @@ def give_back_wallet(doc) -> None:
 def reissue_invoice(invoice: str, reason: str | None = None) -> str | None:
 	"""Cancel an invoice and give its days back, so a new invoice bills the same period again from current data.
 
-	The cancelled invoice is excluded from the idempotency check. A cut is never skipped as below the minimum,
+	The team is locked first, as a draft and a waiver lock it. A cut is never skipped as below the minimum,
 	so neither is its reissue. Returns the new invoice name, or None when there is nothing to bill."""
 	doc = frappe.get_doc("Invoice", invoice)
+	lock_team_billing(doc.team)
 	cancel_invoice(invoice, reason=reason, give_days_back=True)
 	is_cut = doc.is_cut_before_month_end()
 	return generate_team_invoice(doc.team, doc.period_start, doc.period_end, issue_below_minimum=is_cut)

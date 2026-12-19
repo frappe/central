@@ -69,6 +69,13 @@ def bills_or_forgives_days(invoice) -> Criterion:
 	return (invoice.status != CANCELLED) | (invoice.days_forgiven == 1)
 
 
+def lock_team_billing(team: str) -> None:
+	"""Lock the Team row, so the drafts, reissues and incident waivers of one team run one after the other.
+
+	Each takes this lock before it locks the team's invoices, Usage Month rows or waivers, so two of them never deadlock."""
+	frappe.db.get_value("Team", team, "name", for_update=True)
+
+
 def period_key_for(team: str, period_start, period_end) -> str:
 	"""The live-invoice slot for a (team, period).
 
@@ -161,7 +168,7 @@ class Invoice(Document):
 		2. An invoice that shares any other day with a live invoice is refused.
 		3. An invoice that shares any day with a cancelled invoice marked Days Forgiven is refused."""
 		# Locked, so two inserts for one team check one after the other.
-		frappe.db.get_value("Team", self.team, "name", for_update=True)
+		lock_team_billing(self.team)
 		invoice = frappe.qb.DocType("Invoice")
 		other_period = (invoice.period_start != self.period_start) | (invoice.period_end != self.period_end)
 		overlap = (

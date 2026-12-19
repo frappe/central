@@ -9,13 +9,14 @@ DOCTYPE = "Billing Waiver"
 ACTIVE = "Active"
 
 
-def covering(team: str, start, end) -> list[frappe._dict]:
+def covering(team: str, start, end, lock: bool = False) -> list[frappe._dict]:
 	"""Each subscription of the team's Active waivers that cover a day from `start` to `end`, oldest waiver first.
 
-	This module is the one place that tells which days an incident waiver takes off a team's bill."""
+	This module is the one place that tells which days an incident waiver takes off a team's bill.
+	A draft reads with `lock`, so it sees a waiver saved or cancelled after its transaction began. The forecast does not lock."""
 	waiver = frappe.qb.DocType(DOCTYPE)
 	row = frappe.qb.DocType("Billing Waiver Subscription")
-	return (
+	query = (
 		frappe.qb.from_(waiver)
 		.join(row)
 		.on((row.parent == waiver.name) & (row.parenttype == DOCTYPE))
@@ -27,13 +28,14 @@ def covering(team: str, start, end) -> list[frappe._dict]:
 		.orderby(waiver.creation)
 		.orderby(waiver.name)
 		.orderby(row.idx)
-	).run(as_dict=True)
+	)
+	return (query.for_update() if lock else query).run(as_dict=True)
 
 
-def waived_dates(team: str, start, end) -> dict[str, set[datetime.date]]:
+def waived_dates(team: str, start, end, lock: bool = False) -> dict[str, set[datetime.date]]:
 	"""The waived days of each subscription of the team from `start` to `end`, both included. Overlapping waivers add up."""
 	dates: dict[str, set[datetime.date]] = {}
-	for row in covering(team, start, end):
+	for row in covering(team, start, end, lock):
 		dates.setdefault(row.subscription, set()).update(covered_days(row, start, end))
 	return dates
 
