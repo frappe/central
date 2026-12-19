@@ -8,6 +8,7 @@ from datetime import timedelta
 import frappe
 
 from central.billing.doctype.subscription_change.subscription_change import CLOSING_CHANGE_TYPES
+from central.billing.revenue import waivers
 
 # A Fixed category with this interval bills the plan held when the period ends, for its days of the month.
 MONTHLY = "Monthly"
@@ -44,13 +45,14 @@ def _has_server_resource(sub) -> bool:
 	return bool(sub.server_id or sub.vm_snapshot or sub.public_ip_server)
 
 
-def month_lines(sub, changes: list, bounds, explain: bool = False) -> list[dict]:
+def month_lines(sub, changes: list, bounds, explain: bool = False, waived: set = frozenset()) -> list[dict]:
 	"""The price of the plan held when the period ends, at its locked rate, for the period's share of the UTC month.
 
 	1. A whole month bills the full price. An invoice cut before the month ends bills its days
 	   at the price of the plan held at the cut, and the next invoice bills the rest of the month.
 	2. A plan whose end took effect before the period ended bills nothing for that period.
 	3. The month is UTC, because the services count a plan's allowance by the UTC month.
+	4. A `waived` day bills nothing. Each run of the other days is a line of its own, so its dates stay true.
 	"""
 	from central.billing.revenue.usage_ledger import utc_day_start
 
@@ -58,9 +60,16 @@ def month_lines(sub, changes: list, bounds, explain: bool = False) -> list[dict]
 	held = _held_before(changes, period_end)
 	if not held:
 		return []
+	days = [bounds.ps + timedelta(days=number) for number in range((bounds.pe - bounds.ps).days + 1)]
+	return [_month_line(sub, held, run, bounds, explain) for run in waivers.runs_without(days, waived)]
+
+
+def _month_line(sub, held, run: list, bounds, explain: bool) -> dict:
+	"""The plan's price for the share of the month that one run of days makes up."""
+	from central.billing.revenue.usage_ledger import utc_day_start
+
 	rate = frappe.utils.flt(held.locked_rate)
-	days = (bounds.pe - bounds.ps).days + 1
-	share = days / bounds.day_units
+	share = len(run) / bounds.day_units
 	line = {
 		"subscription_resource": sub.server_id or sub.service_subject,
 		"plan": held.new_value,
@@ -70,10 +79,10 @@ def month_lines(sub, changes: list, bounds, explain: bool = False) -> list[dict]
 		# The share of the month, rounded. The amount bills the exact share; the accounting sync sends quantity 1.
 		"quantity": frappe.utils.flt(share, 4),
 		"rate": rate,
-		"days": None if share == 1 else days,
+		"days": None if share == 1 else len(run),
 		"hours": None,
-		"period_from": utc_day_start(bounds.ps),
-		"period_to": period_end,
+		"period_from": utc_day_start(run[0]),
+		"period_to": utc_day_start(run[-1] + timedelta(days=1)),
 		"amount": frappe.utils.flt(rate * share, 2),
 	}
 	if explain:
@@ -82,11 +91,11 @@ def month_lines(sub, changes: list, bounds, explain: bool = False) -> list[dict]
 			"why": "the plan's category bills the price of the plan held when the period ends, for its days of the month",
 			"rate_locked_at": str(held.effective_at),
 			"locked_rate": rate,
-			"days": days,
+			"days": len(run),
 			"days_in_month": bounds.day_units,
-			"period_ends_at": str(period_end),
+			"period_ends_at": str(utc_day_start(bounds.pe + timedelta(days=1))),
 		}
-	return [line]
+	return line
 
 
 def _held_before(changes: list, moment):

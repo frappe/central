@@ -40,7 +40,7 @@ SETTLED = (BILLED, CREDITED, CREDIT_DUE, NO_CHARGE, BILLED_BY_HAND)
 DAY_FIELDS = tuple(f"d{day:02d}" for day in range(1, 32))
 WRITTEN = "written"
 CORRECTED = "corrected"
-MASKS = ("filled", "billed", "written_off", "estimated", "open_days", "unreported", "underived")
+MASKS = ("filled", "billed", "written_off", "waived", "estimated", "open_days", "unreported", "underived")
 
 READ_FIELDS = (
 	*KEY_FIELDS,
@@ -95,14 +95,19 @@ def write_lines(rows: list[dict], report: str | None, source: str) -> Written:
 	return written
 
 
-def stamp_days(masks: dict[str, int], invoice: str) -> None:
-	"""Mark the counted days of these month rows as billed by the invoice. A billed day keeps its invoice."""
-	if not masks:
+def stamp_days(masks: dict[str, int], invoice: str, waived: dict[str, int] | None = None) -> None:
+	"""Mark the counted days of these month rows as billed by the invoice, and the `waived` days as waived by it.
+
+	A billed day keeps its invoice."""
+	waived = waived or {}
+	if not (masks or waived):
 		return
 	now = frappe.utils.now_datetime()
 	table = frappe.qb.DocType(DOCTYPE)
-	for month in _locked(table.name.isin(list(masks))):
-		month.stamp(masks[month.record["name"]] & ~month.record["billed"], invoice, now)
+	for month in _locked(table.name.isin(list(set(masks) | set(waived)))):
+		name, billed = month.record["name"], month.record["billed"]
+		month.stamp(masks.get(name, 0) & ~billed, invoice, now)
+		month.waive(waived.get(name, 0) & ~billed, invoice, now)
 		month.save(now)
 
 
@@ -229,18 +234,33 @@ class MonthRow:
 
 	def stamp(self, mask: int, invoice: str, now) -> None:
 		"""Mark the days of `mask` as billed by the invoice."""
+		self._mark(mask, "billed", "invoice", invoice, now)
+
+	def waive(self, mask: int, invoice: str, now) -> None:
+		"""Mark the days of `mask` as waived by the invoice that applied the waiver."""
+		self._mark(mask, "waived", "waived", invoice, now)
+
+	def release(self, invoice: str) -> None:
+		"""Unmark the days the invoice billed or waived."""
+		self._unmark("billed", "invoice", invoice)
+		self._unmark("waived", "waived", invoice)
+
+	def _mark(self, mask: int, field: str, key: str, invoice: str, now) -> None:
+		"""Set the days of `mask` in the mask `field`, and name the invoice under `key` in their slots."""
+		if not mask:
+			return
 		for day in days_of(mask):
-			self.slots[str(day)]["invoice"] = invoice
-		self.record["billed"] |= mask
+			self.slots[str(day)][key] = invoice
+		self.record[field] = frappe.utils.cint(self.record[field]) | mask
 		self.stamped_at = now
 		self.is_changed = True
 
-	def release(self, invoice: str) -> None:
-		"""Unmark the days the invoice billed."""
-		for day in days_of(self.record["billed"]):
-			if self.slots.get(str(day), {}).get("invoice") == invoice:
-				del self.slots[str(day)]["invoice"]
-				self.record["billed"] &= ~bit(day)
+	def _unmark(self, field: str, key: str, invoice: str) -> None:
+		for day in days_of(frappe.utils.cint(self.record[field])):
+			slot = self.slots.get(str(day), {})
+			if slot.get(key) == invoice:
+				del slot[key]
+				self.record[field] &= ~bit(day)
 				self.is_changed = True
 
 	def save(self, now) -> None:
@@ -248,7 +268,9 @@ class MonthRow:
 			return
 		table = frappe.qb.DocType(DOCTYPE)
 		record = self.record
-		record["open_days"] = record["filled"] & ~record["billed"] & ~record["written_off"]
+		record["open_days"] = (
+			record["filled"] & ~record["billed"] & ~record["written_off"] & ~record["waived"]
+		)
 		record["unreported"] = record["billed"] & ~_answerable_days(self.slots)
 		query = frappe.qb.update(table).set(table.slots, json.dumps(self.slots, sort_keys=True))
 		for name in (*MASKS, "carries_bundle", *(DAY_FIELDS[day - 1] for day in self.changed_days)):
