@@ -1,0 +1,205 @@
+# Copyright (c) 2026, Frappe and contributors
+# For license information, please see license.txt
+"""An incident waiver takes the plan price and the usage of some days off a team's bill."""
+
+import frappe
+
+from central.billing.revenue import credits, invoicing
+from central.billing.revenue.invoicing.cut import cut_invoice
+from central.billing.revenue.invoicing.lifecycle import open_and_collect
+from central.billing.tests.test_billing import CLUSTER, PLAN, TEAM, BillingTestBase
+from central.billing.tests.test_bundled_buckets import TEAM as BUCKET_TEAM
+from central.billing.tests.test_charges import stub_adapter
+from central.billing.tests.test_commitments import make_commitment
+from central.billing.tests.test_usage_month_invoicing import JULY_PERIOD, JUNE_PERIOD, StorageMonthsFixture
+from central.billing.tests.utils import BillingTestCase, add_segment, make_billing_subscription
+
+OTHER_TEAM = "team-waiver-other"
+
+
+def waive(subscriptions, from_date, to_date, team=TEAM):
+	return frappe.get_doc(
+		{
+			"doctype": "Billing Waiver",
+			"team": team,
+			"from_date": from_date,
+			"to_date": to_date,
+			"reason": "Region outage",
+			"subscriptions": [{"subscription": name} for name in subscriptions],
+		}
+	).insert()
+
+
+def june_invoice():
+	return frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, *JUNE_PERIOD))
+
+
+class TestPlanWaiver(BillingTestBase):
+	"""The server runs all of June at 3000 a month, so a day costs 100."""
+
+	def setUp(self):
+		super().setUp()
+		add_segment(self.sub, "Created", 3000, "2026-06-01 00:00:00")
+
+	def plan_lines(self, invoice, subscription):
+		server = frappe.db.get_value("Subscription", subscription, "server_id")
+		return sorted(
+			(str(line.period_from), str(line.period_to), line.amount)
+			for line in invoice.items
+			if line.subscription_resource == server
+		)
+
+	def test_waived_days_split_the_plan_line_and_another_subscription_bills_in_full(self):
+		other = make_billing_subscription(TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
+		add_segment(other, "Created", 1500, "2026-06-01 00:00:00")
+		waiver = waive([self.sub], "2026-06-05", "2026-06-14")
+
+		invoice = june_invoice()
+
+		self.assertEqual(
+			self.plan_lines(invoice, self.sub),
+			[
+				("2026-06-01 00:00:00", "2026-06-05 00:00:00", 400),
+				("2026-06-15 00:00:00", "2026-07-01 00:00:00", 1600),
+			],
+		)
+		self.assertEqual(
+			self.plan_lines(invoice, other), [("2026-06-01 00:00:00", "2026-07-01 00:00:00", 1500)]
+		)
+		(row,) = invoice.waivers
+		self.assertEqual(
+			(
+				row.waiver,
+				row.subscription,
+				str(row.from_date),
+				str(row.to_date),
+				row.days,
+				row.plan_price_waived,
+			),
+			(waiver.name, self.sub, "2026-06-05", "2026-06-14", 10, 1000),
+		)
+		self.assertEqual((invoice.subtotal, invoice.plan_price_waived), (3500, 1000))
+
+	def test_a_fully_waived_month_is_issued_at_zero_as_paid_and_is_not_sent_to_accounting(self):
+		waive([self.sub], "2026-06-01", "2026-06-30")
+
+		invoice = june_invoice()
+		open_and_collect(invoice.name)
+
+		invoice.reload()
+		self.assertEqual(
+			(invoice.total, invoice.status, invoice.erpnext_sync_status, invoice.plan_price_waived),
+			(0, "Paid", "Not Required", 3000),
+		)
+
+	def test_the_plan_price_waived_counts_toward_the_commitment_floor(self):
+		make_commitment(TEAM, floor=3000, discount_pct=10)
+		self.addCleanup(frappe.db.delete, "Commitment", {"team": TEAM})
+		waive([self.sub], "2026-06-21", "2026-06-30")
+
+		invoice = june_invoice()
+
+		# 2000 billed and 1000 waived meet the floor. The discount is on what is billed only.
+		self.assertEqual((invoice.subtotal, invoice.commitment_discount), (2000, 200))
+
+	def test_a_waiver_reissues_the_outstanding_invoice_of_its_days(self):
+		issued = june_invoice()
+		with stub_adapter():
+			open_and_collect(issued.name, collect=False)
+
+		waiver = waive([self.sub], "2026-06-05", "2026-06-14")
+
+		self.assertEqual(frappe.db.get_value("Invoice", issued.name, "status"), "Cancelled")
+		reissued = frappe.get_doc("Invoice", {"team": TEAM, "status": ["!=", "Cancelled"]})
+		self.assertEqual((reissued.subtotal, [row.waiver for row in reissued.waivers]), (2000, [waiver.name]))
+
+	def test_a_paid_invoice_of_its_days_refuses_the_waiver_and_nothing_is_made(self):
+		credits.purchase(TEAM, 3000, "INR")
+		paid = june_invoice()
+		open_and_collect(paid.name)
+
+		with self.assertRaises(frappe.ValidationError) as refusal:
+			waive([self.sub], "2026-06-05", "2026-06-14")
+
+		self.assertIn(paid.name, str(refusal.exception))
+		self.assertIn("Refund Part", str(refusal.exception))
+		self.assertFalse(frappe.db.exists("Billing Waiver", {"team": TEAM}))
+		self.assertEqual(frappe.db.get_value("Invoice", paid.name, "status"), "Paid")
+
+	def test_a_waiver_is_cancelled_only_while_no_live_invoice_applied_it(self):
+		unused = waive([self.sub], "2026-08-01", "2026-08-05")
+		used = waive([self.sub], "2026-06-05", "2026-06-14")
+		invoice = june_invoice()
+
+		# The desk button loads the waiver, as here.
+		frappe.get_doc("Billing Waiver", unused.name).cancel_waiver()
+		with self.assertRaises(frappe.ValidationError) as refusal:
+			frappe.get_doc("Billing Waiver", used.name).cancel_waiver()
+
+		self.assertEqual(frappe.db.get_value("Billing Waiver", unused.name, "status"), "Cancelled")
+		self.assertEqual(frappe.db.get_value("Billing Waiver", used.name, "status"), "Active")
+		self.assertIn(invoice.name, str(refusal.exception))
+
+	def test_a_saved_waiver_cannot_be_changed_or_deleted(self):
+		name = waive([self.sub], "2026-06-05", "2026-06-14").name
+
+		for field, value in (
+			("reason", "Another reason"),
+			("to_date", "2026-06-20"),
+			("status", "Cancelled"),
+		):
+			with self.subTest(field=field), self.assertRaises(frappe.ValidationError):
+				doc = frappe.get_doc("Billing Waiver", name)
+				doc.set(field, value)
+				doc.save()
+		with self.assertRaises(frappe.ValidationError):
+			# The System Manager has no delete permission; the controller refuses a forced delete too.
+			frappe.delete_doc("Billing Waiver", name, ignore_permissions=True)
+
+	def test_a_waiver_refuses_reversed_dates_a_repeated_and_another_teams_subscription(self):
+		other_team = make_billing_subscription(OTHER_TEAM, CLUSTER, PLAN)
+		for case, subscriptions, from_date in (
+			("reversed dates", [self.sub], "2026-06-15"),
+			("repeated subscription", [self.sub, self.sub], "2026-06-01"),
+			("another team", [self.sub, other_team], "2026-06-01"),
+		):
+			with self.subTest(case), self.assertRaises(frappe.ValidationError):
+				waive(subscriptions, from_date, "2026-06-14")
+
+	def test_a_cut_bills_the_days_around_the_waiver_and_the_month_end_bills_the_rest(self):
+		credits.purchase(TEAM, 800, "INR")
+		waive([self.sub], "2026-06-05", "2026-06-14")
+
+		with self.freeze_time("2026-06-18 10:00:00"), stub_adapter():
+			cut = frappe.get_doc("Invoice", cut_invoice(TEAM, "address change")["invoice"])
+		rest = june_invoice()
+
+		self.assertEqual((cut.subtotal, cut.plan_price_waived, cut.status), (800, 1000, "Paid"))
+		self.assertEqual((str(rest.period_start), rest.subtotal, rest.waivers), ("2026-06-19", 1200, []))
+
+
+class TestUsageWaiver(StorageMonthsFixture, BillingTestCase):
+	"""The team bucket holds 30 GB at 2.5 a GB-month, so a whole month bills 75."""
+
+	def setUp(self):
+		self.set_up_storage_months()
+
+	def test_waived_usage_days_are_not_billed_and_a_late_value_on_one_is_not_billed_later(self):
+		subscription = self.team_bucket.subscription
+		waive([subscription], "2026-06-01", "2026-06-10", team=BUCKET_TEAM)
+		for day in range(1, 31):
+			if day != 5:
+				self.read_team_bucket(f"2026-06-{day:02d}", 30)
+
+		june = self.storage_amounts(JUNE_PERIOD)
+		self.read_team_bucket("2026-06-05", 30)
+		july = self.storage_amounts(JULY_PERIOD)
+
+		self.assertEqual((june.get(self.team_subject), july.get(self.team_subject)), (50, None))
+		month = frappe.get_value(
+			"Usage Month",
+			{"subscription": subscription, "month": JUNE_PERIOD[0], "counted_at": ["is", "set"]},
+			["waived", "open_days"],
+			as_dict=True,
+		)
+		self.assertEqual((month.waived, month.open_days), ((1 << 10) - 1, 0))
