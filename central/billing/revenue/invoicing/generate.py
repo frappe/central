@@ -20,6 +20,7 @@ import time
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Max
 
 from central.billing import settings
 from central.billing.catalog import commitments
@@ -30,6 +31,7 @@ from central.billing.doctype.billing_run_team.billing_run_team import (
 	has_same_outcome,
 	record_outcome,
 )
+from central.billing.doctype.invoice.invoice import CANCELLED
 from central.billing.revenue import usage_recount
 from central.billing.revenue.invoicing.lines import compute_line_items, team_line_items
 from central.billing.states import record_team_event
@@ -199,7 +201,7 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 	subtotal = frappe.utils.flt(sum(line["amount"] for line in lines), 2)
 	# Commitment (#30 discount / #31 clawback) adjusts the taxable base; subtotal
 	# stays gross. Discount reduces it; a breach clawback adds the repaid discount.
-	commitment = commitments.resolve_commitment(team, lines, period_start)
+	commitment = commitments.resolve_commitment(team, lines, period_start, period_end)
 	discount = commitment["discount"]
 	clawback = commitment["clawback"]
 	taxable_base = frappe.utils.flt(subtotal - discount + clawback, 2)
@@ -372,16 +374,38 @@ def generate_team_invoice(team: str, period_start, period_end):
 
 	The unique period key still decides the winner. A database deadlock is merely the
 	lock manager picking a loser before that key can report the winner, so retry it and
-	return the already-created invoice just like a duplicate-key race.
+	return the already-created invoice just like a duplicate-key race. The period starts at
+	the first day that no live invoice of the team has billed.
 	"""
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
+		# Each attempt reads the start again: an invoice cut while the last one waited moves it.
+		start = first_unbilled_day(team, period_start, period_end)
 		try:
-			return _generate_team_invoice(team, period_start, period_end)
+			return _generate_team_invoice(team, start, period_end)
 		except frappe.QueryDeadlockError:
 			frappe.db.rollback()
 			if attempt == _INVOICE_DEADLOCK_RETRIES - 1:
-				existing = _live_invoice(team, period_start, period_end, for_update=True)
+				existing = _live_invoice(team, start, period_end, for_update=True)
 				if existing:
 					return existing
 				raise
 			time.sleep(0.05 * (attempt + 1))
+
+
+def first_unbilled_day(team: str, period_start, period_end):
+	"""The first day of the period that no live invoice of the team has billed yet.
+
+	An invoice cut before the month ends bills its first days, so the month-end invoice
+	starts on the day after the last one billed."""
+	invoice = frappe.qb.DocType("Invoice")
+	billed_through = (
+		frappe.qb.from_(invoice)
+		.select(Max(invoice.period_end))
+		.where(invoice.team == team)
+		.where(invoice.status != CANCELLED)
+		.where(invoice.period_start >= period_start)
+		.where(invoice.period_end < period_end)
+	).run()[0][0]
+	if not billed_through:
+		return frappe.utils.getdate(period_start)
+	return frappe.utils.add_days(billed_through, 1)
