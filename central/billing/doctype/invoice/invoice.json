@@ -26,6 +26,7 @@
   "section_break_waivers",
   "waivers",
   "plan_price_waived",
+  "plan_lines_before_waiver",
   "section_break_totals",
   "currency",
   "subtotal",
@@ -194,6 +195,15 @@
    "label": "Plan Price Waived",
    "no_copy": 1,
    "options": "currency",
+   "read_only": 1
+  },
+  {
+   "description": "The number of plan lines that the subscriptions with a waived plan price would have on this invoice with no waived day. The commitment floor allows rounding for each of them.",
+   "fieldname": "plan_lines_before_waiver",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Plan Lines Before Waiver",
+   "no_copy": 1,
    "read_only": 1
   },
   {

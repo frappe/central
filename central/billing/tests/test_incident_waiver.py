@@ -275,6 +275,20 @@ class TestPlanWaiver(BillingTestBase):
 		self.assertEqual((str(rest.period_start), rest.subtotal, rest.waivers), ("2026-06-19", 1200, []))
 
 
+class TestWaiverCommitment(BillingTestBase):
+	def test_a_fully_waived_part_month_meets_a_floor_equal_to_its_plan_price(self):
+		add_segment(self.sub, "Created", 1500, "2026-07-16 00:00:00")
+		commitment = make_commitment(TEAM, floor=1500, discount_pct=10, started_at="2026-07-16")
+		self.addCleanup(frappe.db.delete, "Commitment", {"team": TEAM})
+		waive([self.sub], "2026-07-16", "2026-07-31")
+
+		invoice = frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, "2026-07-16", "2026-07-31"))
+
+		# 16 of 31 days: the plan line rounds to 774.19, below the floor share of 774.1935.
+		self.assertEqual((invoice.plan_price_waived, invoice.commitment_clawback), (774.19, 0))
+		self.assertEqual(frappe.db.get_value("Commitment", commitment, "status"), "Active")
+
+
 class TestUsageWaiver(StorageMonthsFixture, BillingTestCase):
 	"""The team bucket holds 30 GB at 2.5 a GB-month, so a whole month bills 75."""
 

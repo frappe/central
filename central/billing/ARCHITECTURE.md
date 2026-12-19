@@ -684,7 +684,7 @@ When a service was down, an operator waives the charges of a team for a date ran
 
 **Minimum and zero total.** A period with a waiver row is issued at any total, as a cut is. The run, the "nothing to bill" check of `rate_team_period` and the forecast flag `has_waivers` read the same rows, so the forecast agrees with the run. A total of 0 opens as Paid and is not sent to the accounting system (`Invoice.set_sync_not_required`).
 
-**Commitment.** The plan price waived counts toward a commitment floor. The month-end invoice adds the plan price waived of the earlier invoices of its month (`commitments.resolve_commitment`). The discount is only on the billed fixed-bundle spend.
+**Commitment.** The plan price waived counts toward a commitment floor. The month-end invoice adds the plan price waived of the earlier invoices of its month (`commitments.resolve_commitment`). The discount is only on the billed fixed-bundle spend. For a part of a month, the floor allows half a minor unit of rounding for each bundle line. It also allows it for each plan line that a subscription with a plan price waived has with no waived day (`Invoice.plan_lines_before_waiver`), so a fully waived subscription meets a floor equal to its plan price.
 
 **Reissue on save.** When the waiver is saved, each unpaid invoice of the team that bills one of its days is issued again, oldest first (`lifecycle.reissue_invoice`): Outstanding or Overdue, issued or not. The new invoice applies the waiver. The waiver and the reissues are one transaction. `BillingWaiver.get_billed_invoices` finds two kinds of invoice:
 

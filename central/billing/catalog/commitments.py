@@ -31,6 +31,7 @@ class BundleSpend:
 
 	`invoice_amount` is the part of the spend that the rated invoice bills. `plan_price_waived` is the plan price
 	that incident waivers took off these days: it counts toward the floor, but no discount is given on it.
+	`line_count` counts the bundle lines, and the plan lines that the waived subscriptions have with no waived day.
 	"""
 
 	amount: float
@@ -93,18 +94,26 @@ def is_floor_met(spend: BundleSpend, floor: float) -> bool:
 	if spend.days == month_days:
 		return amount >= floor
 
-	# Each bundle line is rounded to 2 places on its own, so allow half a minor unit per line.
+	# Each bundle line, and each plan line under the plan price waived, is rounded to 2 places on its own,
+	# so allow half a minor unit per line.
 	return amount + 0.005 * spend.line_count >= floor * spend.days / month_days
 
 
 def resolve_commitment(
-	team: str, lines: list[dict], period_start, period_end, plan_price_waived: float = 0.0
+	team: str,
+	lines: list[dict],
+	period_start,
+	period_end,
+	plan_price_waived: float = 0.0,
+	plan_lines_before_waiver: int = 0,
 ) -> dict:
 	"""Discount and clawback for an invoice under the team's active commitment.
 
 	1. A month-end invoice ends on the last day of its month. It judges the whole month: its own bundle lines
 	   and those of the team's earlier live invoices of the month. The floor is scaled to the days they bill.
 	   The plan price that incident waivers took off (`plan_price_waived` for this invoice) counts toward the floor.
+	   The floor allows rounding for each plan line that the waived subscriptions have with no waived day
+	   (`plan_lines_before_waiver` for this invoice).
 	2. Any other invoice, such as a cut, judges only its own bundle lines and days.
 	3. The commitment is the one active on the first day judged. With none, discount and clawback are 0.
 	4. Floor met: discount = `discount_pct` of the billed bundle spend, less the commitment discount that the earlier
@@ -126,9 +135,11 @@ def resolve_commitment(
 	result = {"discount": 0.0, "clawback": 0.0, "breach": None}
 	is_month_end = _is_month_end(period_end)
 	if is_month_end:
-		spend = _month_spend(team, lines, period_start, period_end, plan_price_waived)
+		spend = _month_spend(
+			team, lines, period_start, period_end, plan_price_waived, plan_lines_before_waiver
+		)
 	else:
-		spend = _invoice_spend(lines, period_start, period_end, plan_price_waived)
+		spend = _invoice_spend(lines, period_start, period_end, plan_price_waived, plan_lines_before_waiver)
 
 	commitment = active_commitment(team, spend.start)
 	if not commitment:
@@ -166,14 +177,18 @@ def _days(period_start, period_end) -> int:
 
 
 def _invoice_spend(
-	lines: list[dict], period_start, period_end, plan_price_waived: float = 0.0
+	lines: list[dict],
+	period_start,
+	period_end,
+	plan_price_waived: float = 0.0,
+	plan_lines_before_waiver: int = 0,
 ) -> BundleSpend:
 	"""The fixed-bundle spend and the plan price waived of the invoice that is rated now."""
 	amount = fixed_bundle_spend(lines)
 	return BundleSpend(
 		amount=amount,
 		invoice_amount=amount,
-		line_count=sum(1 for line in lines if line.get("resource_type") == BUNDLE),
+		line_count=sum(1 for line in lines if line.get("resource_type") == BUNDLE) + plan_lines_before_waiver,
 		days=_days(period_start, period_end),
 		start=frappe.utils.getdate(period_start),
 		plan_price_waived=frappe.utils.flt(plan_price_waived),
@@ -181,13 +196,18 @@ def _invoice_spend(
 
 
 def _month_spend(
-	team: str, lines: list[dict], period_start, period_end, plan_price_waived: float = 0.0
+	team: str,
+	lines: list[dict],
+	period_start,
+	period_end,
+	plan_price_waived: float = 0.0,
+	plan_lines_before_waiver: int = 0,
 ) -> BundleSpend:
 	"""The fixed-bundle spend and the plan price waived of this invoice and of the team's earlier live invoices of its month.
 
 	A cancelled invoice is left out, so the days it forgave are not counted against the floor.
 	"""
-	spend = _invoice_spend(lines, period_start, period_end, plan_price_waived)
+	spend = _invoice_spend(lines, period_start, period_end, plan_price_waived, plan_lines_before_waiver)
 	if spend.start.day == 1:
 		return spend
 
@@ -196,7 +216,7 @@ def _month_spend(
 		spend.plan_price_waived = frappe.utils.flt(
 			spend.plan_price_waived + frappe.utils.flt(part.plan_price_waived), 2
 		)
-		spend.line_count += part.line_count
+		spend.line_count += part.line_count + frappe.utils.cint(part.plan_lines_before_waiver)
 		spend.days += _days(part.period_start, part.period_end)
 		spend.start = min(spend.start, frappe.utils.getdate(part.period_start))
 		spend.discount_given = frappe.utils.flt(
@@ -208,7 +228,8 @@ def _month_spend(
 def _earlier_parts(team: str, period_start: datetime.date) -> list[dict]:
 	"""The team's live invoices that end before `period_start` in its month, each with its bundle spend.
 
-	One row for each invoice. An invoice with no bundle line still gives its days, its discount and its plan price waived.
+	One row for each invoice. An invoice with no bundle line still gives its days, its discount, its plan price waived
+	and its plan lines before the waiver.
 	"""
 	invoice = frappe.qb.DocType("Invoice")
 	item = frappe.qb.DocType("Invoice Line Item")
@@ -224,6 +245,7 @@ def _earlier_parts(team: str, period_start: datetime.date) -> list[dict]:
 			invoice.period_end,
 			invoice.commitment_discount,
 			invoice.plan_price_waived,
+			invoice.plan_lines_before_waiver,
 			Sum(item.amount).as_("amount"),
 			Count(item.name).as_("line_count"),
 		)
@@ -237,6 +259,7 @@ def _earlier_parts(team: str, period_start: datetime.date) -> list[dict]:
 			invoice.period_end,
 			invoice.commitment_discount,
 			invoice.plan_price_waived,
+			invoice.plan_lines_before_waiver,
 		)
 		.run(as_dict=True)
 	)
