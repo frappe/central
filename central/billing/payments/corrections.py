@@ -24,6 +24,7 @@ and it gets its own credit note for just that amount.
 import frappe
 from frappe import _
 
+from central.billing.doctype.invoice.invoice import lock_invoice_team
 from central.billing.platform.records import save_billing_record
 from central.billing.revenue import usage_recount
 from central.billing.states import transition
@@ -67,7 +68,9 @@ def cancel_and_refund(invoice: str, reason: str, dispute: dict | None = None) ->
 
 	`dispute` is a lost chargeback ({id, payment_id}): that charge is recorded as
 	lost to the dispute rather than refunded.
+	The team is locked first, as a draft locks it, so a refunded cut and a month-end draft see each other.
 	"""
+	lock_invoice_team(invoice)
 	doc = frappe.get_doc("Invoice", invoice)
 	if doc.status != "Paid":
 		frappe.throw(_("Only a paid invoice can be cancelled and refunded."), frappe.ValidationError)

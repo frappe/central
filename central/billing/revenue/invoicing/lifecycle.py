@@ -11,6 +11,7 @@ from central.billing.doctype.invoice.invoice import (
 	UNSETTLED,
 	is_owed,
 	is_unissued,
+	lock_invoice_team,
 	lock_team_billing,
 	owed_filters,
 	unissued_filters,
@@ -390,8 +391,7 @@ def cancel_invoice(invoice: str, reason: str | None = None, give_days_back: bool
 	The team is locked first, as a draft locks it, so a month-end draft and the cancel of a cut see each other.
 	The invoice row is locked next, the row a charge locks to claim its attempt, so no charge starts before the cancel.
 	"""
-	if team := frappe.db.get_value("Invoice", invoice, "team"):
-		lock_team_billing(team)
+	lock_invoice_team(invoice)
 	doc = frappe.get_doc("Invoice", invoice, for_update=True)
 	if doc.status == "Paid":
 		frappe.throw(
