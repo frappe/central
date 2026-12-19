@@ -1,0 +1,106 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-19 12:00:00.000000",
+ "description": "One Billing Waiver that an invoice applied to one subscription, written once when the invoice is made.",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "waiver",
+  "subscription",
+  "service",
+  "column_break_days",
+  "from_date",
+  "to_date",
+  "days",
+  "plan_price_waived",
+  "section_break_reason",
+  "reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "waiver",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Waiver",
+   "options": "Billing Waiver",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "subscription",
+   "fieldtype": "Link",
+   "label": "Subscription",
+   "options": "Subscription",
+   "read_only": 1
+  },
+  {
+   "description": "The plan and the server, or the plan alone for a service with no server.",
+   "fieldname": "service",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Service",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_days",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The first day of the waiver inside the period of this invoice.",
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "From Date",
+   "read_only": 1
+  },
+  {
+   "description": "The last day of the waiver inside the period of this invoice.",
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "To Date",
+   "read_only": 1
+  },
+  {
+   "description": "The days of the period that this waiver took off the bill. A day that an older waiver of the same subscription also covers counts on the older waiver.",
+   "fieldname": "days",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Days Waived",
+   "read_only": 1
+  },
+  {
+   "description": "The plan price these days do not bill. The usage of these days is not billed either, and it is not in this amount.",
+   "fieldname": "plan_price_waived",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Plan Price Waived",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_reason",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fetch_from": "waiver.reason",
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-19 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Billing",
+ "name": "Invoice Waiver",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

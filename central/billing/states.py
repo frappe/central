@@ -174,6 +174,16 @@ COMMITMENT = StateMachine(
 	},
 )
 
+# An operator's incident waiver. It is cancelled only while no live invoice applied it.
+BILLING_WAIVER = StateMachine(
+	"Billing Waiver",
+	"status",
+	{
+		"Active": {"Cancelled"},
+		"Cancelled": set(),  # terminal — waive the days again with a new waiver
+	},
+)
+
 # A later value for a day an invoice already billed (ADR 0028).
 USAGE_MONTH_CORRECTION = StateMachine(
 	"Usage Month Correction",
@@ -222,6 +232,7 @@ _MACHINES = {
 		BILLING_RUN,
 		RERATING_RUN,
 		COMMITMENT,
+		BILLING_WAIVER,
 		USAGE_MONTH_CORRECTION,
 	)
 }
