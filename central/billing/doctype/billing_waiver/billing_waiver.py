@@ -216,8 +216,9 @@ def search_team_subscriptions(
 ) -> list[list[str | None]]:
 	"""The link query of the waiver form: the team's subscriptions, with the server or service and the plan.
 
-	A waiver can also cover a server that the customer paused or cancelled after the incident. Subscriptions are
-	named by a hash, so the list also shows and searches the server or service and the plan.
+	The standard link search hides a disabled subscription, but a waiver can also cover a server that the customer
+	paused or cancelled after the incident. Subscriptions are named by a hash, so the list also shows and searches
+	the server or service and the plan.
 
 	1. Only an operator searches.
 	2. Without a team in `filters`, the list is empty.
