@@ -73,7 +73,7 @@ def dispatch(
 			frappe.DoesNotExistError,
 		)
 
-	if _is_duplicate(team, event_type, reference_name, server):
+	if not event.is_repeat_allowed and _is_duplicate(team, event_type, reference_name, server):
 		return {
 			"created": False,
 			"reason": "duplicate",
@@ -163,6 +163,7 @@ def get_event_type(event_type: str):
 			"secondary_action_route",
 			"create_in_app",
 			"is_critical",
+			"is_repeat_allowed",
 			"reportable_by",
 		],
 		as_dict=True,

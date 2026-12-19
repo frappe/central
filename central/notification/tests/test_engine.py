@@ -76,6 +76,7 @@ class EngineTestBase(IntegrationTestCase):
 		action_label=None,
 		action_route=None,
 		is_critical=False,
+		is_repeat_allowed=False,
 		reportable_by="Pilot",
 	):
 		if frappe.db.exists("Notification Event Type", event_type):
@@ -102,6 +103,7 @@ class EngineTestBase(IntegrationTestCase):
 				"action_label": action_label,
 				"action_route": action_route,
 				"is_critical": int(is_critical),
+				"is_repeat_allowed": int(is_repeat_allowed),
 				"reportable_by": reportable_by,
 			}
 		).insert(ignore_permissions=True)
@@ -246,6 +248,17 @@ class TestDeduplication(EngineTestBase):
 			TEAM, "backup_failure", message="third", reference_doctype="Site", reference_name="my-site"
 		)
 		self.assertTrue(third["created"])
+
+	def test_an_event_that_allows_repeats_records_every_repeat(self):
+		self._ensure_event_type("repeatable_event", is_repeat_allowed=True)
+
+		from central.notification.engine import dispatch
+
+		for message in ("first", "second"):
+			result = dispatch(TEAM, "repeatable_event", message=message, reference_name="bench-01")
+			self.assertTrue(result["created"])
+
+		self.assertEqual(frappe.db.count("Team Notification", {"team": TEAM}), 2)
 
 	def test_allows_different_reference_name(self):
 		"""Different reference_name values are not considered duplicates."""

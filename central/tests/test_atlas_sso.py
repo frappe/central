@@ -139,12 +139,14 @@ class TestAtlasSSO(IntegrationTestCase):
 	def test_pilot_token_is_signed_with_the_pilot_key(self):
 		atlas_key = jwt.PyJWK.from_dict(self.initialize().get_jwks("atlas")["keys"][0])
 		CentralSSOSettings.instance().initialize_signing_key("pilot")
-		token = mint_bench_login("pilot-audience")
+		token = mint_bench_login("pilot-audience", "jane@example.com")
 		pilot_key = jwt.PyJWK.from_dict(jwks_document()["keys"][0])
 
 		self.assertEqual(jwt.get_unverified_header(token)["alg"], "EdDSA")
 		claims = jwt.decode(token, pilot_key.key, algorithms=["EdDSA"], audience="pilot-audience")
-		self.assertEqual(claims["scope"], "bench")
+		self.assertEqual(
+			(claims["scope"], claims["sub"], claims["email"]), ("bench", "admin", "jane@example.com")
+		)
 		with self.assertRaises(jwt.InvalidSignatureError):
 			jwt.decode(token, atlas_key.key, algorithms=["EdDSA"], audience="pilot-audience")
 
