@@ -469,23 +469,23 @@ def _waive_unless_wallet_drifted(team: str) -> list[str]:
 
 
 def give_back_wallet(doc) -> None:
-	"""Return what the invoice drew from the wallet, each part as the credit it was."""
+	"""Return what the invoice drew from the wallet, each part as the credit it was.
+
+	Every caller books inside its own transaction, so a deadlock fails that transaction and is not booked alone."""
 	paid_in = frappe.utils.flt(doc.advance_applied)
 	promotional = frappe.utils.flt(frappe.utils.flt(doc.credit_applied) - paid_in, 2)
-	note = f"Returned from cancelled invoice {doc.name}"
+	booking = {
+		"currency": doc.currency,
+		"reference_type": "Invoice",
+		"reference_name": doc.name,
+		"note": f"Returned from cancelled invoice {doc.name}",
+		"retry_deadlock": False,
+	}
 	if paid_in > 0:
-		credits.return_credit(
-			doc.team,
-			paid_in,
-			doc.currency,
-			"Invoice",
-			doc.name,
-			note,
-			paid_in=True,
-			tax_amount=frappe.utils.flt(doc.advance_tax_applied),
-		)
+		tax = frappe.utils.flt(doc.advance_tax_applied)
+		credits.return_credit(doc.team, paid_in, **booking, paid_in=True, tax_amount=tax)
 	if promotional > 0:
-		credits.return_credit(doc.team, promotional, doc.currency, "Invoice", doc.name, note)
+		credits.return_credit(doc.team, promotional, **booking)
 
 
 def reissue_invoice(invoice: str, reason: str | None = None) -> str | None:
