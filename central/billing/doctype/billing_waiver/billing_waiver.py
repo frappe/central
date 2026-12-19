@@ -98,18 +98,21 @@ class BillingWaiver(Document):
 	def reissue_unpaid_invoices(self):
 		"""Reissue the team's unpaid invoices that bill some of these days, so each new invoice applies the waiver.
 
-		The waiver is saved first, so the reissue reads it. A failure rolls back the request: the waiver and
-		every reissue go together."""
+		The waiver is saved first, so the reissue reads it."""
+		unpaid = [row.name for row in self.get_billed_invoices() if row.status in UNSETTLED]
+		self.reissue_invoices(unpaid, reason=f"Incident waiver {self.name}")
+
+	def reissue_invoices(self, invoices: list[str], reason: str) -> None:
+		"""Reissue these invoices in their order, so each new invoice reads the waiver as this request leaves it.
+
+		A failure rolls back the request: the waiver change and every reissue go together."""
 		from central.billing.revenue.invoicing.lifecycle import reissue_invoice
 
-		for unpaid in self.get_billed_invoices():
-			if unpaid.status in UNSETTLED:
-				reissue_invoice(unpaid.name, reason=f"Incident waiver {self.name}")
-		# A deadlock retry in a reissue rolls back the whole transaction, this waiver too.
-		if not frappe.db.exists(self.doctype, self.name):
-			frappe.throw(
-				_("Another job changed the invoices of team {0}. Save the waiver again.").format(self.team)
-			)
+		for invoice in invoices:
+			reissue_invoice(invoice, reason=reason)
+		# A deadlock retry in a reissue rolls back the whole transaction, this waiver change too.
+		if frappe.db.get_value(self.doctype, self.name, "status") != self.status:
+			frappe.throw(_("Another job changed the invoices of team {0}. Try again.").format(self.team))
 
 	def get_billed_invoices(self) -> list[frappe._dict]:
 		"""The team's live invoices that bill some of these days, oldest first.
@@ -156,35 +159,41 @@ class BillingWaiver(Document):
 			if first <= row.month.replace(day=number) <= last
 		} - {None}
 
-	def get_live_invoice(self) -> str | None:
-		"""A live invoice that applied this waiver, or None. The read locks, as `get_billed_invoices` does."""
+	def get_used_invoices(self) -> list[frappe._dict]:
+		"""The live invoices that applied this waiver, oldest first. The read locks, as `get_billed_invoices` does."""
 		invoice = frappe.qb.DocType("Invoice")
 		row = frappe.qb.DocType("Invoice Waiver")
 		found = (
-			frappe.qb.from_(row)
-			.join(invoice)
-			.on(invoice.name == row.parent)
-			.select(invoice.name)
-			.where((row.parenttype == "Invoice") & (row.waiver == self.name) & (invoice.status != CANCELLED))
+			frappe.qb.from_(invoice)
+			.join(row)
+			.on((row.parent == invoice.name) & (row.parenttype == "Invoice"))
+			.select(invoice.name, invoice.status)
 			.where(invoice.team == self.team)
-			.limit(1)
+			.where(invoice.status != CANCELLED)
+			.where(row.waiver == self.name)
+			.orderby(invoice.period_start)
+			.orderby(invoice.creation)
 			.for_update()
-		).run(pluck=True)
-		return found[0] if found else None
+		).run(as_dict=True)
+		# An invoice has one row for each subscription of the waiver.
+		return list({used.name: used for used in found}.values())
 
 	@frappe.whitelist(methods=["POST"])
 	def cancel_waiver(self) -> None:
-		"""Cancel the waiver, so invoices made after it bill its days again.
+		"""Cancel the waiver, and reissue the unpaid invoices that applied it, so the new invoices bill its days.
 
 		1. Only an operator cancels a waiver.
-		2. A waiver that a live invoice applied stays. A reissue applies it again, so that invoice is cancelled first."""
+		2. A live invoice that applied the waiver and is not Outstanding or Overdue refuses the cancel, because a
+		   reissue cannot bill settled days again.
+		3. The team is locked first, as a draft locks it, so no draft applies the waiver while it is cancelled."""
 		require_operator()
 		lock_team_billing(self.team)
-		if invoice := self.get_live_invoice():
+		used = self.get_used_invoices()
+		if settled := next((invoice for invoice in used if invoice.status not in UNSETTLED), None):
 			frappe.throw(
-				_(
-					"Invoice {0} applied this waiver, so it cannot be cancelled. Cancel the invoice first."
-				).format(invoice),
+				_("Invoice {0} is {1} and applied this waiver, so the waiver cannot be cancelled.").format(
+					settled.name, settled.status
+				),
 				frappe.ValidationError,
 			)
 		self.flags.cancelling = True
@@ -192,6 +201,9 @@ class BillingWaiver(Document):
 		self.flags.ignore_links = True
 		transition(self, "Cancelled", reason="cancelled by an operator", actor=frappe.session.user)
 		self.save()
+		self.reissue_invoices(
+			[invoice.name for invoice in used], reason=f"Incident waiver {self.name} cancelled"
+		)
 
 
 def on_doctype_update() -> None:
