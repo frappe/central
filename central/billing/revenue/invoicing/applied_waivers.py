@@ -5,7 +5,9 @@
 import frappe
 
 from central.billing.revenue import waivers
-from central.billing.revenue.invoicing.lines import plan_totals
+from central.billing.revenue.invoicing.lines import plan_cases
+from central.billing.revenue.usage_month import days_of
+from central.billing.revenue.usage_month_rows import DOCTYPE as USAGE_MONTH
 
 # The length of the Data field that keeps the service name on the invoice.
 SERVICE_NAME_LENGTH = 140
@@ -15,23 +17,23 @@ def invoice_rows(team: str, start, end, changes=None, lock: bool = False) -> lis
 	"""The waivers an invoice for `start` to `end` applies: one row for each waiver and subscription.
 
 	1. A day that two waivers of one subscription cover counts on the older waiver.
-	2. The plan price of a row is what its days take off the subscription's plan lines. The rows of one
+	2. A row counts only the days on which it takes a charge off its subscription: a day a plan of it held, or a
+	   day with usage that no invoice billed yet, which the usage recount leaves out. A waiver with none makes no row.
+	3. The plan price of a row is what its days take off the subscription's plan lines. The rows of one
 	   subscription add up to its plan lines with no waived day less its plan lines without its waived days."""
 	rows = [row for row in _attributed(waivers.covering(team, start, end, lock), start, end) if row.dates]
 	if not rows:
 		return []
-	cases = _cumulative(rows)
-	totals = plan_totals(team, start, end, cases, changes)
-	names = _service_names({row.subscription for row in rows})
-	position: dict[str, int] = {}
-	out = []
+	plans = plan_cases(team, start, end, _cumulative(rows), changes)
+	usage = _usage_days({row.subscription for row in rows}, start, end)
+	_price(rows, plans)
 	for row in rows:
-		index = position.get(row.subscription, 0)
-		position[row.subscription] = index + 1
-		amounts = totals[row.subscription]
-		price = frappe.utils.flt(amounts[index] - amounts[index + 1], 2)
-		out.append(_invoice_row(row, start, end, price, names.get(row.subscription)))
-	return out
+		row.dates &= plans[row.subscription].days | usage.get(row.subscription, set())
+	rows = [row for row in rows if row.dates]
+	if not rows:
+		return []
+	names = _service_names({row.subscription for row in rows})
+	return [_invoice_row(row, start, end, names.get(row.subscription)) for row in rows]
 
 
 def _attributed(rows: list, start, end) -> list:
@@ -53,7 +55,36 @@ def _cumulative(rows: list) -> dict[str, list[set]]:
 	return cases
 
 
-def _invoice_row(row, start, end, price: float, service: str | None) -> dict:
+def _price(rows: list, plans: dict) -> None:
+	"""Set the plan price each row takes off: its subscription's plan lines without the days of its older rows,
+	less those lines without its own days too."""
+	position: dict[str, int] = {}
+	for row in rows:
+		index = position.get(row.subscription, 0)
+		position[row.subscription] = index + 1
+		totals = plans[row.subscription].totals
+		row.price = frappe.utils.flt(totals[index] - totals[index + 1], 2)
+
+
+def _usage_days(subscriptions: set, start, end) -> dict[str, set]:
+	"""The days from `start` to `end` with usage of each subscription that no invoice billed or wrote off yet."""
+	start, end = frappe.utils.getdate(start), frappe.utils.getdate(end)
+	table = frappe.qb.DocType(USAGE_MONTH)
+	rows = (
+		frappe.qb.from_(table)
+		.select(table.subscription, table.open_days)
+		.where(table.subscription.isin(list(subscriptions)))
+		.where(table.month == start.replace(day=1))
+		.where(table.resource_type.isnotnull() & (table.open_days != 0))
+	).run(as_dict=True)
+	days: dict[str, set] = {}
+	for row in rows:
+		found = {start.replace(day=number) for number in days_of(frappe.utils.cint(row.open_days))}
+		days.setdefault(row.subscription, set()).update(day for day in found if start <= day <= end)
+	return days
+
+
+def _invoice_row(row, start, end, service: str | None) -> dict:
 	return {
 		"waiver": row.waiver,
 		"subscription": row.subscription,
@@ -61,7 +92,7 @@ def _invoice_row(row, start, end, price: float, service: str | None) -> dict:
 		"from_date": max(row.from_date, frappe.utils.getdate(start)),
 		"to_date": min(row.to_date, frappe.utils.getdate(end)),
 		"days": len(row.dates),
-		"plan_price_waived": price,
+		"plan_price_waived": row.price,
 		"reason": row.reason,
 	}
 

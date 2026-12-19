@@ -103,14 +103,31 @@ def team_line_items(
 	return _ordered(lines)
 
 
-def plan_totals(team: str, period_start, period_end, cases: dict[str, list[set]], changes=None) -> dict:
-	"""For each subscription in `cases`, the total of its plan lines in the period with each set of days left out."""
+def plan_cases(
+	team: str, period_start, period_end, cases: dict[str, list[set]], changes=None
+) -> dict[str, frappe._dict]:
+	"""For each subscription in `cases`, the total of its plan lines in the period with each set of days left out
+	(`totals`), and the days a plan of it held in the period (`days`). The first set of each subscription is empty."""
 	plans = _team_plans(team, period_start, period_end, changes, names=list(cases))
 	found = {sub.name: sub for sub in plans.subscriptions}
-	return {
-		name: [_total(_plan_lines(found[name], plans, days)) if name in found else 0.0 for days in left_out]
-		for name, left_out in cases.items()
-	}
+	out = {}
+	for name, left_out in cases.items():
+		lines = [_plan_lines(found[name], plans, days) if name in found else [] for days in left_out]
+		out[name] = frappe._dict(
+			totals=[_total(case) for case in lines], days=_plan_days(lines[0], plans.bounds)
+		)
+	return out
+
+
+def _plan_days(lines: list[dict], b) -> set:
+	"""The days that plan lines with no day left out bill. A monthly line bills each day of the period."""
+	days = set()
+	for line in lines:
+		if line["unit"] == "month":
+			days.update(_dates_touched(b.period_start_dt, b.period_end_excl_dt))
+		else:
+			days.update(_dates_touched(line["period_from"], line["period_to"]))
+	return days
 
 
 def _team_plans(team: str, period_start, period_end, changes=None, names: list | None = None) -> frappe._dict:

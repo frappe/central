@@ -298,7 +298,7 @@ def rate_team_period(
 	as though the team used nothing.
 
 	`adjustments` are corrections of days an earlier invoice billed, each its own line.
-	A period with waived days is rated even when the waivers leave no line, so its invoice shows them.
+	A period with waiver rows is rated even when the waivers leave no line, so its invoice shows them.
 	A draft passes `lock_waivers`, so it reads the waivers with a lock. The forecast does not lock.
 	"""
 	from central.billing.revenue.metering import metered_line_items_for_clusters
