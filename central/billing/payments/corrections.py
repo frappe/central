@@ -328,6 +328,7 @@ def _settle(doc, refund) -> None:
 		from central.billing.revenue import credits
 
 		# The money part comes back as paid-in credit, with its GST to pay the GST of what it buys.
+		# A deadlock fails the whole step, which the job runner runs again, so both parts are booked or neither.
 		if frappe.utils.flt(refund.net_amount):
 			credits.return_credit(
 				doc.team,
@@ -338,6 +339,7 @@ def _settle(doc, refund) -> None:
 				f"Refund on invoice {doc.name}",
 				paid_in=True,
 				tax_amount=refund.tax_amount,
+				retry_deadlock=False,
 			)
 		if frappe.utils.flt(refund.promotional_amount):
 			credits.return_credit(
@@ -347,6 +349,7 @@ def _settle(doc, refund) -> None:
 				"Refund",
 				refund.name,
 				f"Promotional credit back from invoice {doc.name}",
+				retry_deadlock=False,
 			)
 		_finish(refund, "Completed")
 	elif refund.destination == "Wallet":
