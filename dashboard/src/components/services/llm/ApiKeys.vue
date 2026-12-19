@@ -18,7 +18,7 @@ import RowActionsMenu from '@/components/common/RowActionsMenu.vue'
 import TranslatedText from '@/components/common/TranslatedText.vue'
 import Quickstart from '@/components/services/llm/Quickstart.vue'
 import { useAI } from '@/composables/useAI'
-import { formatCalendarDate, formatDateTime, timeAgo } from '@/lib/datetime'
+import { formatCalendarDate, formatDateTime } from '@/lib/datetime'
 import { getErrorMessage, reportError } from '@/lib/feedback'
 import { limitChips } from '@/lib/limits'
 import { __ } from '@/lib/translate'
@@ -447,7 +447,7 @@ const revokeText = __(
 						:class="key.status === 'active' && 'text-ink-gray-6'"
 					>
 						<Tooltip :text="formatDateTime(key.creation)">
-							<span>{{ timeAgo(key.creation) }}</span>
+							<span>{{ formatCalendarDate(key.creation) }}</span>
 						</Tooltip>
 					</td>
 
