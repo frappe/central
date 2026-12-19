@@ -314,11 +314,7 @@ class Trial:
 			return
 
 		if self.state == "Ended":
-			# The warning waits for `trial_ended`, which goes out once the site is closed. So the
-			# order stays right, and the warning cannot follow `trial_ended` a second time.
-			days_left = date_diff(self.site.trial_deletes_on, today)
-			if self.site.trial_last_notice == "ended" and 0 < days_left <= self.settings.notice_days:
-				self.notify("trial_deletion_soon", "deletion")
+			self.send_deletion_warning(today)
 			return
 
 		days_left = date_diff(self.site.trial_ends_on, today)
@@ -332,6 +328,14 @@ class Trial:
 		elif not (self.settings.one_warning and self.site.trial_last_notice == "ending"):
 			# A second warning goes out on the last day.
 			self.notify("trial_expiring", "last day")
+
+	def send_deletion_warning(self, today) -> None:
+		"""Warn the team of an ended trial before its site is deleted."""
+		# The warning waits for `trial_ended`, which goes out once the site is closed. So the
+		# order stays right, and the warning cannot follow `trial_ended` a second time.
+		days_left = date_diff(self.site.trial_deletes_on, today)
+		if self.site.trial_last_notice == "ended" and 0 < days_left <= self.settings.notice_days:
+			self.notify("trial_deletion_soon", "deletion")
 
 	def send_early_email(self, today) -> None:
 		"""Before the warnings: the unopened reminder, then the product's tips and check-in emails.
