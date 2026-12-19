@@ -132,6 +132,18 @@ class Invoice(Document):
 	def validate(self):
 		self.set_period_key()
 		self.set_days_forgiven()
+		self.set_sync_not_required()
+
+	def set_sync_not_required(self):
+		"""An invoice paid at a total of 0 sells nothing, so the accounting system does not get it.
+
+		A fully waived invoice is one. The mark keeps it off the lists of invoices still to send."""
+		if (
+			self.status == "Paid"
+			and not frappe.utils.flt(self.total)
+			and self.erpnext_sync_status == "Pending"
+		):
+			self.erpnext_sync_status = "Not Required"
 
 	def set_days_forgiven(self):
 		"""A cancel keeps the days of the invoice off later invoices.

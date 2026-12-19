@@ -60,9 +60,9 @@ def sync_invoice(invoice: str) -> dict:
 		return {"skipped": "not_billable"}  # cost_report is not a statutory sale
 	if inv.status != "Paid":
 		return {"skipped": "not_paid"}
-	if is_paid_by_free_credit(inv):
+	if reason := _sells_nothing(inv):
 		frappe.db.set_value("Invoice", invoice, "erpnext_sync_status", "Not Required")
-		return {"skipped": "free_credit"}
+		return {"skipped": reason}
 	if inv.erpnext_invoice and _settled_there(inv):
 		return {"skipped": "already_synced"}
 
@@ -116,6 +116,15 @@ def _cannot_start(invoice: str) -> dict | None:
 def _settled_there(inv) -> bool:
 	"""The card payment, if any, is recorded in the accounting system. Promotional credit never is."""
 	return bool(inv.payment_record_id or not payment_records.card_attempt(inv))
+
+
+def _sells_nothing(inv) -> str | None:
+	"""Why the invoice has no sale to record, or None: a total of 0, such as a fully waived invoice, or promotional credit."""
+	if not frappe.utils.flt(inv.total):
+		return "zero_total"
+	if is_paid_by_free_credit(inv):
+		return "free_credit"
+	return None
 
 
 def is_paid_by_free_credit(inv) -> bool:

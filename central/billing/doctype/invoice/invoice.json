@@ -23,6 +23,9 @@
   "period_key",
   "section_break_items",
   "items",
+  "section_break_waivers",
+  "waivers",
+  "plan_price_waived",
   "section_break_totals",
   "currency",
   "subtotal",
@@ -167,6 +170,31 @@
    "fieldtype": "Table",
    "label": "Items",
    "options": "Invoice Line Item"
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval:(doc.waivers || []).length",
+   "fieldname": "section_break_waivers",
+   "fieldtype": "Section Break",
+   "label": "Waived Charges"
+  },
+  {
+   "description": "The incident waivers this invoice applied, one row for each waiver and subscription. Written when the invoice is made.",
+   "fieldname": "waivers",
+   "fieldtype": "Table",
+   "label": "Waivers",
+   "no_copy": 1,
+   "options": "Invoice Waiver",
+   "read_only": 1
+  },
+  {
+   "description": "The plan price that the waivers took off this invoice. It counts toward a commitment floor. The usage of waived days is not billed either, and it is not in this amount.",
+   "fieldname": "plan_price_waived",
+   "fieldtype": "Currency",
+   "label": "Plan Price Waived",
+   "no_copy": 1,
+   "options": "currency",
+   "read_only": 1
   },
   {
    "fieldname": "section_break_totals",
@@ -366,7 +394,7 @@
    "label": "ERPNext Sync Status",
    "options": "Pending\nSynced\nFailed\nNot Required",
    "read_only": 1,
-   "description": "Not Required: promotional credit paid the whole invoice, so it is not sent to the accounting system."
+   "description": "Not Required: the invoice total is 0, or promotional credit paid the whole invoice, so it is not sent to the accounting system."
   },
   {
    "description": "When the invoice reached the accounting system.",
@@ -443,7 +471,7 @@
    "link_fieldname": "invoice"
   }
  ],
- "modified": "2026-12-19 13:00:00.000000",
+ "modified": "2026-12-19 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Invoice",

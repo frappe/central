@@ -33,7 +33,7 @@ from central.billing.doctype.billing_run_team.billing_run_team import (
 	record_outcome,
 )
 from central.billing.doctype.invoice.invoice import CANCELLED, bills_or_forgives_days
-from central.billing.revenue import usage_recount
+from central.billing.revenue import usage_recount, waivers
 from central.billing.revenue.invoicing.lines import compute_line_items, team_line_items
 from central.billing.states import record_team_event
 
@@ -178,7 +178,7 @@ def generate_draft_invoice(subscription: str, period_start, period_end):
 	return name
 
 
-def _rate(team: str, lines: list[dict], period_start, period_end):
+def _rate(team: str, lines: list[dict], period_start, period_end, waived: list[dict] | None = None):
 	"""Price a set of billable lines into an invoice payload. Reads only.
 
 	The arithmetic every draft shares: gross subtotal, the commitment adjustment,
@@ -194,12 +194,17 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 	Returns the payload alongside the commitment verdict that shaped it. The verdict
 	is handed back rather than acted on because marking a commitment breached is a
 	write, and this function does not do those.
+
+	`waived` are the incident waivers the period applies (`waivers.invoice_rows`). The invoice keeps
+	them as its waiver rows.
 	"""
 	from central.billing.catalog.trials import invoice_type_for
 	from central.billing.revenue.tax import resolve_tax
 
 	_tag_projects(lines, team)
 	subtotal = frappe.utils.flt(sum(line["amount"] for line in lines), 2)
+	waived = waived or []
+	plan_price_waived = frappe.utils.flt(sum(row["plan_price_waived"] for row in waived), 2)
 	# Commitment (#30 discount / #31 clawback) adjusts the taxable base; subtotal
 	# stays gross. Discount reduces it; a breach clawback adds the repaid discount.
 	commitment = commitments.resolve_commitment(team, lines, period_start, period_end)
@@ -225,6 +230,8 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 			"period_end": period_end,
 			"currency": currency,
 			"items": lines,
+			"waivers": waived,
+			"plan_price_waived": plan_price_waived,
 			"subtotal": subtotal,
 			"commitment_discount": discount,
 			"commitment_clawback": clawback,
@@ -289,6 +296,7 @@ def rate_team_period(
 	as though the team used nothing.
 
 	`adjustments` are corrections of days an earlier invoice billed, each its own line.
+	A period with waived days is rated even when the waivers leave no line, so its invoice shows them.
 	"""
 	from central.billing.revenue.metering import metered_line_items_for_clusters
 
@@ -303,9 +311,10 @@ def rate_team_period(
 	else:
 		lines += list(metered)
 	lines += list(adjustments or [])
-	if not lines:
+	waived = waivers.invoice_rows(team, period_start, period_end, changes)
+	if not lines and not waived:
 		return None
-	return _rate(team, lines, period_start, period_end)
+	return _rate(team, lines, period_start, period_end, waived)
 
 
 def _generate_team_invoice(team: str, period_start, period_end, issue_below_minimum: bool = False):
@@ -336,7 +345,8 @@ def _generate_team_invoice(team: str, period_start, period_end, issue_below_mini
 		frappe.throw(
 			_("Team {0} has no billing currency. Add its Billing Profile to draft its invoice.").format(team)
 		)
-	if not issue_below_minimum and is_below_minimum(rated.payload):
+	# A cut, and a period with waived days, is issued at any total, so the customer sees what was waived.
+	if not (issue_below_minimum or rated.payload["waivers"]) and is_below_minimum(rated.payload):
 		_forgive(team, period_end, rated.payload)
 		return None
 
