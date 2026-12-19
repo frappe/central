@@ -45,9 +45,9 @@ def month_for(months: dict, row: dict) -> "MonthRow | None":
 
 
 def insert_missing(rows: list[dict], now) -> None:
-	"""Insert an empty month row for each line's month and subscription that has none."""
+	"""Insert an empty month row for each line's month, subscription and part that has none."""
 	user = frappe.session.user
-	keys = {(*row_key(row), row["subscription"]): row for row in rows}
+	keys = {(*row_key(row), row["subscription"], row.get("from_day") or 1): row for row in rows}
 	values = [
 		(
 			frappe.generate_hash(length=12),
@@ -62,22 +62,63 @@ def insert_missing(rows: list[dict], now) -> None:
 	]
 	frappe.db.bulk_insert(
 		DOCTYPE,
-		[*META_FIELDS, *KEY_FIELDS, *CONTEXT_FIELDS],
+		[*META_FIELDS, *KEY_FIELDS, "from_day", *CONTEXT_FIELDS],
 		values,
 		ignore_duplicates=True,
 	)
 
 
-def rated_rows(meter, month) -> list[frappe._dict]:
-	"""A meter's month rows of `month`, locked in name order, with how they were rated."""
-	meter_month = {key: meter[key] for key in ("subscription", "resource_type", "dimension")}
+def meter_filters(meter) -> dict:
+	"""The filters that select one meter's month rows."""
+	return {key: meter[key] for key in ("subscription", "resource_type", "dimension")}
+
+
+def rated_rows(meter, month, from_day: int | None = None) -> list[frappe._dict]:
+	"""A meter's month rows of `month`, only the part from `from_day` when it is given, locked in name order, with how they were rated."""
+	filters = {**meter_filters(meter), "month": month}
+	if from_day:
+		filters["from_day"] = from_day
 	return frappe.qb.get_query(
 		DOCTYPE,
-		filters={**meter_month, "month": month},
-		fields=["name", "counted_at", "invoice", "rate_date", "terms_corrected"],
+		filters=filters,
+		fields=[
+			"name",
+			"from_day",
+			"counted_at",
+			"invoice",
+			"rate_date",
+			"terms_corrected",
+			"quantity",
+			"billed_quantity",
+			"month_allowance",
+		],
 		order_by="name asc",
 		for_update=True,
 	).run(as_dict=True)
+
+
+def used_by_other_parts(rows: list[frappe._dict], from_day: int) -> float:
+	"""How much of the monthly allowance the month's billed parts other than the one from `from_day` used."""
+	return sum(
+		max(0.0, frappe.utils.flt(row.quantity) - frappe.utils.flt(row.billed_quantity))
+		for row in rows
+		if row.counted_at and row.invoice and row.from_day != from_day
+	)
+
+
+def set_month_allowance(name: str, allowance: float) -> float:
+	"""Give every rated part of the month of row `name` this monthly allowance, so its later parts and reissues use it.
+
+	Return what is left of it for the part of row `name`: the allowance less what the other billed parts used, never below zero."""
+	row = frappe.db.get_value(
+		DOCTYPE, name, ["subscription", "resource_type", "dimension", "month", "from_day"], as_dict=True
+	)
+	parts = rated_rows(row, row.month)
+	rated = [part.name for part in parts if part.counted_at]
+	if rated:
+		table = frappe.qb.DocType(DOCTYPE)
+		frappe.qb.update(table).set(table.month_allowance, allowance).where(table.name.isin(rated)).run()
+	return max(0.0, allowance - used_by_other_parts(parts, row.from_day))
 
 
 def corrections_of(names: list[str]) -> dict[str, list]:

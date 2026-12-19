@@ -4,6 +4,8 @@
 import frappe
 from frappe import _
 
+from central.billing.revenue.usage_month_rows import set_month_allowance
+
 
 def apply_report(existing, mode: str, qty: float, seq: int, refuse_lower: bool) -> None:
 	"""Apply a report to a locked rollup: Incremental adds a new batch, Authoritative replaces the total."""
@@ -107,13 +109,18 @@ def override_month_terms(name: str, rate=None, allowance=None, reason: str | Non
 	if rate is not None:
 		updates["locked_rate"] = frappe.utils.flt(rate)
 	if allowance is not None:
+		# The correction covers the whole month, so a later part or a reissue does not get the old allowance,
+		# and this part gets only what the month's other billed parts left of it.
+		# It locks the month's rows in name order first, as a recount does, so the two cannot deadlock.
+		left = set_month_allowance(name, frappe.utils.flt(allowance))
 		# A recount keeps an allowance an operator set.
-		updates.update(locked_allowance=frappe.utils.flt(allowance), terms_corrected=1)
+		updates.update(locked_allowance=left, terms_corrected=1)
 	frappe.db.set_value("Usage Month", name, updates, update_modified=False)
 	new = frappe._dict(old, **updates)
+	of_month = f" of a monthly allowance of {frappe.utils.flt(allowance)}" if allowance is not None else ""
 	frappe.get_doc("Usage Month", name).add_comment(
 		"Info",
 		f"Terms corrected: rate {old.locked_rate} to {new.locked_rate}, allowance "
-		f"{old.locked_allowance} to {new.locked_allowance}. Reason: {reason or 'none given'}",
+		f"{old.locked_allowance} to {new.locked_allowance}{of_month}. Reason: {reason or 'none given'}",
 	)
 	return name
