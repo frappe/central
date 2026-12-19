@@ -179,7 +179,7 @@
    "label": "Waived Charges"
   },
   {
-   "description": "The incident waivers this invoice applied, one row for each waiver and subscription. Written when the invoice is made.",
+   "description": "The incident waivers this invoice applied, one row for each run of consecutive days of a waiver and subscription. Written when the invoice is made.",
    "fieldname": "waivers",
    "fieldtype": "Table",
    "label": "Waivers",

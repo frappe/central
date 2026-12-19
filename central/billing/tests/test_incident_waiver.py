@@ -134,6 +134,23 @@ class TestPlanWaiver(BillingTestBase):
 			("2026-06-05", "2026-06-09", 5, 500),
 		)
 
+	def test_a_pause_inside_the_waiver_makes_a_row_for_each_run_of_waived_days(self):
+		add_segment(self.sub, "Paused", 0, "2026-06-07 00:00:00")
+		add_segment(self.sub, "Resumed", 6000, "2026-06-13 00:00:00")
+		waive([self.sub], "2026-06-05", "2026-06-14")
+
+		invoice = june_invoice()
+
+		# A day costs 100 before the pause and 200 after it. With no waiver, June bills 4200.
+		self.assertEqual(
+			[
+				(str(row.from_date), str(row.to_date), row.days, row.plan_price_waived)
+				for row in invoice.waivers
+			],
+			[("2026-06-05", "2026-06-06", 2, 200), ("2026-06-13", "2026-06-14", 2, 400)],
+		)
+		self.assertEqual((invoice.subtotal, invoice.plan_price_waived), (3600, 600))
+
 	def test_a_waiver_reissues_the_outstanding_invoice_of_its_days(self):
 		issued = june_invoice()
 		with stub_adapter():
@@ -276,8 +293,11 @@ class TestUsageWaiver(StorageMonthsFixture, BillingTestCase):
 		july = self.storage_amounts(JULY_PERIOD)
 
 		self.assertEqual((june.get(self.team_subject), july.get(self.team_subject)), (50, None))
-		# The bucket has no plan, so its row counts the 9 waived days with usage, not June 5.
-		self.assertEqual(frappe.get_all("Invoice Waiver", {"waiver": waiver.name}, pluck="days"), [9])
+		# The bucket has no plan, so its rows count the 9 waived days with usage, June 1 to 4 and 6 to 10, not June 5.
+		self.assertEqual(
+			frappe.get_all("Invoice Waiver", {"waiver": waiver.name}, pluck="days", order_by="idx asc"),
+			[4, 5],
+		)
 		month = frappe.get_value(
 			"Usage Month",
 			{"subscription": subscription, "month": JUNE_PERIOD[0], "counted_at": ["is", "set"]},
