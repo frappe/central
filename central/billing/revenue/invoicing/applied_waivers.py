@@ -71,6 +71,8 @@ def _price(rows: list, plans: dict) -> None:
 
 
 def _invoice_row(row, service: str | None) -> dict:
+	# A day in the range that the row does not count had no charge to take off, so the customer pays nothing
+	# for any day of the range.
 	return {
 		"waiver": row.waiver,
 		"subscription": row.subscription,
