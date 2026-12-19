@@ -48,7 +48,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "The first day of the waiver inside the period of this invoice.",
+   "description": "The first day in the period of this invoice on which this waiver took a charge off the subscription.",
    "fieldname": "from_date",
    "fieldtype": "Date",
    "in_list_view": 1,
@@ -56,7 +56,7 @@
    "read_only": 1
   },
   {
-   "description": "The last day of the waiver inside the period of this invoice.",
+   "description": "The last day in the period of this invoice on which this waiver took a charge off the subscription.",
    "fieldname": "to_date",
    "fieldtype": "Date",
    "in_list_view": 1,

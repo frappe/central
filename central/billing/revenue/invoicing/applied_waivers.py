@@ -29,7 +29,7 @@ def invoice_rows(team: str, start, end, changes=None, lock: bool = False) -> lis
 	if not rows:
 		return []
 	names = _service_names({row.subscription for row in rows})
-	return [_invoice_row(row, start, end, names.get(row.subscription)) for row in rows]
+	return [_invoice_row(row, names.get(row.subscription)) for row in rows]
 
 
 def _attributed(rows: list, start, end) -> list:
@@ -70,13 +70,13 @@ def _price(rows: list, plans: dict) -> None:
 		row.price = frappe.utils.flt(totals[index] - totals[index + 1], 2)
 
 
-def _invoice_row(row, start, end, service: str | None) -> dict:
+def _invoice_row(row, service: str | None) -> dict:
 	return {
 		"waiver": row.waiver,
 		"subscription": row.subscription,
 		"service": (service or row.subscription)[:SERVICE_NAME_LENGTH],
-		"from_date": max(row.from_date, frappe.utils.getdate(start)),
-		"to_date": min(row.to_date, frappe.utils.getdate(end)),
+		"from_date": min(row.dates),
+		"to_date": max(row.dates),
 		"days": len(row.dates),
 		"plan_price_waived": row.price,
 		"reason": row.reason,
