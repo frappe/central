@@ -195,7 +195,8 @@ class BillingWaiver(Document):
 		4. The team is locked first, as a draft locks it, so no draft applies the waiver while it is cancelled."""
 		require_operator()
 		lock_team_billing(self.team)
-		if self.status != "Active":
+		# A locking read, so a cancel that committed while this one waited for the team is seen.
+		if frappe.db.get_value(self.doctype, self.name, "status", for_update=True) != "Active":
 			frappe.throw(_("Waiver {0} is already cancelled.").format(self.name), frappe.ValidationError)
 		used = self.get_used_invoices()
 		if settled := next((invoice for invoice in used if invoice.status not in UNSETTLED), None):
