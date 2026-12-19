@@ -101,6 +101,24 @@ class TestPartialPeriod(BillingTestBase):
 			)
 		)
 
+	def test_a_second_cut_that_gets_the_issued_invoice_of_the_first_is_refused(self):
+		credits.purchase(TEAM, 1800, "INR")
+		with self.freeze_time(CUT_DAY):
+			cut = cut_invoice(TEAM, "address change")["invoice"]
+			before = frappe.get_doc("Invoice", cut).as_dict()
+			# A cut at the same moment passes this check before the first commits, and gets its invoice.
+			with (
+				patch("central.billing.revenue.invoicing.cut._refuse_billed_day"),
+				self.assertRaises(frappe.ValidationError) as refusal,
+			):
+				cut_invoice(TEAM, "again")
+
+		self.assertIn("Nothing is cut", str(refusal.exception))
+		self.assertEqual(frappe.get_doc("Invoice", cut).as_dict(), before)
+		self.assertEqual(frappe.db.count("Billing Event", {"subject": cut, "event_type": "Invoice Cut"}), 1)
+		cut_comments = {"reference_name": cut, "content": ["like", "Cut by an operator%"]}
+		self.assertEqual(frappe.db.count("Comment", cut_comments), 1)
+
 	def test_a_cut_that_would_be_held_is_refused_and_makes_nothing(self):
 		unchecked_gstin = {"gstin": "27AAPFU0939F1ZV", "gst_status": None}
 		# Sync mode, the billing details, what the refusal names, and the jobs it queues at once.

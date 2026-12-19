@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 
 from central.billing.doctype.billing_profile.billing_profile import get_missing_field_labels
-from central.billing.doctype.invoice.invoice import bills_or_forgives_days
+from central.billing.doctype.invoice.invoice import bills_or_forgives_days, is_unissued
 from central.billing.revenue import gst_status
 from central.billing.revenue.invoicing.generate import generate_team_invoice
 from central.billing.revenue.invoicing.lifecycle import get_hold_reason, open_and_collect
@@ -16,7 +16,8 @@ from central.billing.states import record_event
 def cut_invoice(team: str, reason: str) -> dict:
 	"""Bill the team now for the days of this month up to the end of today, and start to collect it.
 
-	1. An invoice that already bills or forgives today refuses the cut.
+	1. An invoice that already bills or forgives today refuses the cut. So does an invoice that a cut at the
+	   same moment issued.
 	2. A cut that would be held refuses before it bills: missing billing details, customer records not in
 	   the accounting system yet, or a GSTIN not checked yet. A GSTIN refusal queues the check.
 	   A cut is never held: when its invoice opens held all the same, the cut refuses.
@@ -33,6 +34,7 @@ def cut_invoice(team: str, reason: str) -> dict:
 	if not invoice:
 		return {"invoice": None}
 
+	_refuse_issued(invoice, team, today)
 	doc = frappe.get_doc("Invoice", invoice)
 	record_event(doc, "Invoice Cut", reason=reason)
 	doc.add_comment("Info", f"Cut by an operator: {reason}")
@@ -55,6 +57,20 @@ def _refuse_billed_day(team: str, day) -> None:
 			_("Invoice {0} already bills or forgives {1} for team {2}.").format(billed[0][0], day, team),
 			frappe.ValidationError,
 		)
+
+
+def _refuse_issued(invoice: str, team: str, day) -> None:
+	"""Refuse a cut that gets an issued invoice, before the cut records an event or a comment on it.
+
+	When two cuts of a team run at the same moment, the generator gives the second cut the invoice of the first.
+	The read locks, because the invoice of the other request can be newer than the snapshot of this one."""
+	row = frappe.db.get_value("Invoice", invoice, ["status", "due_date"], as_dict=True, for_update=True)
+	if is_unissued(row):
+		return
+	frappe.throw(
+		_("Invoice {0} already bills {1} for team {2}. Nothing is cut.").format(invoice, day, team),
+		frappe.ValidationError,
+	)
 
 
 def _refuse_if_held(team: str, opened: dict) -> dict:
