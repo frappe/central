@@ -409,23 +409,24 @@ def generate_team_invoice(team: str, period_start, period_end, issue_below_minim
 	The period starts at `first_unbilled_day`; when it gives None, the outcome is Nothing to Bill and no invoice is made.
 	`issue_below_minimum` issues an invoice of any total, as an operator's cut does.
 	"""
+	start = period_start
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
 		# The team is locked first, as a waiver locks it, so a waiver that is being saved or cancelled is waited for.
-		# It is outside the retry: a cut takes no lock before it and a reissue holds it already, so it cannot deadlock.
+		# The lock is outside the try: a cut takes no lock before it and a reissue holds it already, so it cannot deadlock.
 		lock_team_billing(team)
-		# Each attempt reads the start again: an invoice cut while the last one waited moves it.
-		# A cut bills the current month and the month-end draft a closed one, so they never pick the same start.
-		# If a reissued cut races the draft, the draft fails the overlap check and the hourly retry drafts again.
-		start = first_unbilled_day(team, period_start, period_end)
-		if not start:
-			record_outcome(
-				team,
-				period_end,
-				NOTHING_TO_BILL,
-				reason="A cancelled invoice forgives the days of this period up to its last day.",
-			)
-			return None
 		try:
+			# Each attempt reads the start again with a lock: an invoice cut or cancelled while it waited moves it.
+			# A cut bills the current month and the month-end draft a closed one, so they never pick the same start.
+			# If a reissued cut races the draft, the draft fails the overlap check and the hourly retry drafts again.
+			start = first_unbilled_day(team, period_start, period_end)
+			if not start:
+				record_outcome(
+					team,
+					period_end,
+					NOTHING_TO_BILL,
+					reason="A cancelled invoice forgives the days of this period up to its last day.",
+				)
+				return None
 			return _generate_team_invoice(team, start, period_end, issue_below_minimum)
 		except frappe.QueryDeadlockError:
 			# The monthly run commits after each team (`run.draft_team_page`, the page job that
@@ -445,7 +446,10 @@ def first_unbilled_day(team: str, period_start, period_end) -> datetime.date | N
 	1. A cut bills the first days of a month, so the month-end invoice starts on the day after the last one billed.
 	2. A cancelled invoice marked Days Forgiven moves the start the same way, so no later invoice bills its days.
 	   The result is None only when a forgiven invoice covers the last day of the period.
-	3. A live invoice that ends on the last day of the period does not move the start, so `_live_invoice` finds it."""
+	3. A live invoice that ends on the last day of the period does not move the start, so `_live_invoice` finds it.
+
+	The caller holds the team lock (`lock_team_billing`). The read locks, so it sees an invoice that was cut or
+	cancelled while the caller waited for that lock."""
 	invoice = frappe.qb.DocType("Invoice")
 	billed_through = (
 		frappe.qb.from_(invoice)
@@ -455,6 +459,7 @@ def first_unbilled_day(team: str, period_start, period_end) -> datetime.date | N
 		.where(invoice.period_start >= period_start)
 		.where(invoice.period_end <= period_end)
 		.where((invoice.period_end < period_end) | (invoice.status == CANCELLED))
+		.for_update()
 	).run()[0][0]
 	if not billed_through:
 		return frappe.utils.getdate(period_start)
