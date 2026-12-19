@@ -187,11 +187,14 @@ class BillingWaiver(Document):
 		"""Cancel the waiver, and reissue the unpaid invoices that used it, so the new invoices bill its days.
 
 		1. Only an operator cancels a waiver.
-		2. A live invoice that used the waiver and is not Outstanding or Overdue refuses the cancel, because a
+		2. Only an Active waiver is cancelled.
+		3. A live invoice that used the waiver and is not Outstanding or Overdue refuses the cancel, because a
 		   reissue cannot bill settled days again.
-		3. The team is locked first, as a draft locks it, so no draft applies the waiver while it is cancelled."""
+		4. The team is locked first, as a draft locks it, so no draft applies the waiver while it is cancelled."""
 		require_operator()
 		lock_team_billing(self.team)
+		if self.status != "Active":
+			frappe.throw(_("Waiver {0} is already cancelled.").format(self.name), frappe.ValidationError)
 		used = self.get_used_invoices()
 		if settled := next((invoice for invoice in used if invoice.status not in UNSETTLED), None):
 			frappe.throw(

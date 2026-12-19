@@ -168,6 +168,13 @@ class TestPlanWaiver(BillingTestBase):
 		)
 		self.assertEqual(frappe.db.get_value("Billing Waiver", waiver.name, "status"), "Cancelled")
 
+		with self.assertRaises(frappe.ValidationError):
+			frappe.get_doc("Billing Waiver", waiver.name).cancel_waiver()
+		self.assertEqual(
+			frappe.get_all("Invoice", {"team": TEAM, "status": ["!=", "Cancelled"]}, pluck="name"),
+			[reissued.name],
+		)
+
 	def test_only_an_operator_creates_or_cancels_a_waiver(self):
 		name = waive([self.sub], "2026-06-05", "2026-06-14").name
 		self.addCleanup(frappe.set_user, "Administrator")
