@@ -52,10 +52,7 @@ const apiKeysCall = useCall<AIApiKey[], { team: string }>({
 	immediate: false,
 })
 
-const createKeyCall = useCall<
-	MintedKey,
-	{ team: string; label: string; geography: string; cap: number }
->({
+const createKeyCall = useCall<MintedKey, NewKey & { team: string }>({
 	url: method(API.createAIApiKey),
 	method: 'POST',
 	immediate: false,
