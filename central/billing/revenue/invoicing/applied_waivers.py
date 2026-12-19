@@ -6,8 +6,7 @@ import frappe
 
 from central.billing.revenue import waivers
 from central.billing.revenue.invoicing.lines import plan_cases
-from central.billing.revenue.usage_month import days_of
-from central.billing.revenue.usage_month_rows import DOCTYPE as USAGE_MONTH
+from central.billing.revenue.usage_month_days import open_usage_days
 
 # The length of the Data field that keeps the service name on the invoice.
 SERVICE_NAME_LENGTH = 140
@@ -52,7 +51,7 @@ def _cumulative(rows: list) -> dict[str, list[set]]:
 
 def _charged(rows: list, plans: dict, start, end) -> list:
 	"""The priced rows that take a charge off, each with only the days on which it does."""
-	usage = _usage_days({row.subscription for row in rows}, start, end)
+	usage = open_usage_days({row.subscription for row in rows}, start, end)
 	_price(rows, plans)
 	for row in rows:
 		row.dates &= plans[row.subscription].days | usage.get(row.subscription, set())
@@ -68,24 +67,6 @@ def _price(rows: list, plans: dict) -> None:
 		position[row.subscription] = index + 1
 		totals = plans[row.subscription].totals
 		row.price = frappe.utils.flt(totals[index] - totals[index + 1], 2)
-
-
-def _usage_days(subscriptions: set, start, end) -> dict[str, set]:
-	"""The days from `start` to `end` with usage of each subscription that no invoice billed or wrote off yet."""
-	start, end = frappe.utils.getdate(start), frappe.utils.getdate(end)
-	table = frappe.qb.DocType(USAGE_MONTH)
-	rows = (
-		frappe.qb.from_(table)
-		.select(table.subscription, table.open_days)
-		.where(table.subscription.isin(list(subscriptions)))
-		.where(table.month == start.replace(day=1))
-		.where(table.resource_type.isnotnull() & (table.open_days != 0))
-	).run(as_dict=True)
-	days: dict[str, set] = {}
-	for row in rows:
-		found = {start.replace(day=number) for number in days_of(frappe.utils.cint(row.open_days))}
-		days.setdefault(row.subscription, set()).update(day for day in found if start <= day <= end)
-	return days
 
 
 def _invoice_row(row, start, end, service: str | None) -> dict:

@@ -41,6 +41,8 @@ DAY_FIELDS = tuple(f"d{day:02d}" for day in range(1, 32))
 WRITTEN = "written"
 CORRECTED = "corrected"
 MASKS = ("filled", "billed", "written_off", "waived", "estimated", "open_days", "unreported", "underived")
+# For each mask that an invoice sets, the key of the day slot that names that invoice.
+INVOICE_KEYS = {"billed": "invoice", "waived": "waived"}
 
 READ_FIELDS = (
 	*KEY_FIELDS,
@@ -234,28 +236,29 @@ class MonthRow:
 
 	def stamp(self, mask: int, invoice: str, now) -> None:
 		"""Mark the days of `mask` as billed by the invoice."""
-		self._mark(mask, "billed", "invoice", invoice, now)
+		self._mark(mask, "billed", invoice, now)
 
 	def waive(self, mask: int, invoice: str, now) -> None:
 		"""Mark the days of `mask` as waived by the invoice that applied the waiver."""
-		self._mark(mask, "waived", "waived", invoice, now)
+		self._mark(mask, "waived", invoice, now)
 
 	def release(self, invoice: str) -> None:
 		"""Unmark the days the invoice billed or waived."""
-		self._unmark("billed", "invoice", invoice)
-		self._unmark("waived", "waived", invoice)
+		for mask in INVOICE_KEYS:
+			self._unmark(mask, invoice)
 
-	def _mark(self, mask: int, field: str, key: str, invoice: str, now) -> None:
-		"""Set the days of `mask` in the mask `field`, and name the invoice under `key` in their slots."""
+	def _mark(self, mask: int, field: str, invoice: str, now) -> None:
+		"""Set the days of `mask` in the mask `field`, and name the invoice in their slots under the key of `field`."""
 		if not mask:
 			return
 		for day in days_of(mask):
-			self.slots[str(day)][key] = invoice
+			self.slots[str(day)][INVOICE_KEYS[field]] = invoice
 		self.record[field] = frappe.utils.cint(self.record[field]) | mask
 		self.stamped_at = now
 		self.is_changed = True
 
-	def _unmark(self, field: str, key: str, invoice: str) -> None:
+	def _unmark(self, field: str, invoice: str) -> None:
+		key = INVOICE_KEYS[field]
 		for day in days_of(frappe.utils.cint(self.record[field])):
 			slot = self.slots.get(str(day), {})
 			if slot.get(key) == invoice:
