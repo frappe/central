@@ -8,7 +8,7 @@ import frappe
 from frappe.client import validate_link_and_fetch
 
 from central.billing.api import dashboard
-from central.billing.doctype.billing_waiver.billing_waiver import search_team_subscriptions
+from central.billing.api.admin.corrections import search_team_subscriptions
 from central.billing.revenue import credits, invoicing
 from central.billing.revenue.invoicing.cut import cut_invoice
 from central.billing.revenue.invoicing.lifecycle import open_and_collect
@@ -21,7 +21,7 @@ from central.billing.tests.utils import BillingTestCase, add_segment, make_billi
 
 OTHER_TEAM = "team-waiver-other"
 MINIMUM = "central.billing.settings.minimum_invoice_amount"
-SUBSCRIPTION_SEARCH = "central.billing.doctype.billing_waiver.billing_waiver.search_team_subscriptions"
+SUBSCRIPTION_SEARCH = "central.billing.api.admin.corrections.search_team_subscriptions"
 
 
 def waive(subscriptions, from_date, to_date, team=TEAM):
