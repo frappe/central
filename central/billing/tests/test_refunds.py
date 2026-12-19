@@ -4,6 +4,7 @@
 
 import threading
 from contextlib import contextmanager
+from itertools import chain, repeat
 from unittest.mock import MagicMock, patch
 
 import frappe
@@ -185,6 +186,24 @@ class TestPartialOvercharge(RefundTestBase):
 			with self.assertRaises(frappe.QueryDeadlockError):
 				corrections.run_cancellation(inv)
 		book.assert_called_once()
+
+	def test_a_deadlock_on_the_promotional_part_fails_the_whole_refund_step(self):
+		# 1,000 + 180 GST: 1,000 promotional credit, 180 by card. A refund of 500 is 180 money, 320 promotional.
+		inv, _ = self._paid_invoice_with_attempt(1180)
+		frappe.db.set_value(
+			"Invoice",
+			inv,
+			{"subtotal": 1000, "output_tax_amount": 180, "credit_applied": 1000, "amount_paid": 180},
+		)
+		with patch.object(corrections, "enqueue_steps"):
+			corrections.refund_part(inv, 500, "goodwill")
+
+		# The money part is booked; every booking after it deadlocks.
+		bookings = chain([(MagicMock(), 0)], repeat(frappe.QueryDeadlockError))
+		with patch.object(credits, "_book_entry_once", side_effect=bookings) as book:
+			with self.assertRaises(frappe.QueryDeadlockError):
+				corrections.run_cancellation(inv)
+		self.assertEqual(book.call_count, 2)
 
 	def test_churning_customer_partial_to_source(self):
 		_inv, attempt = self._paid_invoice_with_attempt(1000)
