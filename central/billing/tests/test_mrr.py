@@ -48,6 +48,18 @@ class TestMRR(BillingTestCase):
 		self.assertEqual(payers[CARD_ONLY], _mrr.Payer(_mrr.NOT_CHARGED_YET, 0.0))
 		self.assertEqual(payers[FREE], _mrr.Payer(_mrr.FREE_CREDIT_ONLY, 0.0))
 
+	def test_the_money_share_counts_the_cut_and_the_month_end_invoice(self):
+		invoice(PAYING, 6000, credit_applied=6000, period_end="2026-10-19")
+		invoice(PAYING, 4000, amount_paid=4000, period_start="2026-10-20")
+
+		self.assertEqual(_mrr.payer_states({PAYING})[PAYING], _mrr.Payer(_mrr.PAYING, 0.4))
+
+	def test_an_overdue_cut_makes_the_team_owing_next_to_a_paid_month_end_invoice(self):
+		invoice(OWING, 6000, status="Overdue", due_date="2026-10-24", period_end="2026-10-19")
+		invoice(OWING, 4000, amount_paid=4000, period_start="2026-10-20")
+
+		self.assertEqual(_mrr.payer_states({OWING})[OWING], _mrr.Payer(_mrr.OWING, 0.0))
+
 	def test_mrr_counts_money_only_and_the_payer_states_add_up_to_the_run_rate(self):
 		before = _mrr.mrr_now(set())
 		invoice(PAYING, 1000, amount_paid=300, credit_applied=700)

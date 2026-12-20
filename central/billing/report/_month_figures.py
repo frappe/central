@@ -284,7 +284,7 @@ def margins(inventory: Inventory) -> dict:
 	"""The live servers' monthly margin at list price against the cash margin, with the gap per funding class.
 
 	List value prices every server at its rate. Revenue is what paying customers pay in money:
-	list rate times the money share of their latest invoice. Both carry the whole metal bill:
+	list rate times the money share of their latest invoices. Both carry the whole metal bill:
 	the servers' vCPU share and the idle capacity."""
 	by_funding = {funding: {"servers": 0, "cost": 0.0, "list_value": 0.0} for funding in FUNDING_CLASSES}
 	for server in inventory.servers:

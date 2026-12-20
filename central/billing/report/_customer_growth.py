@@ -46,7 +46,7 @@ def customer_size(run_rate: float, limits: tuple[float, float] | None) -> str | 
 class MonthMovement:
 	"""How each team's MRR moved from the start of one month to its end, or to now for the open month.
 
-	MRR is the run rate times the money share of the team's latest invoice at each end. The server
+	MRR is the run rate times the money share of the team's latest invoices at each end. The server
 	bridge stays on the run rate. Both ends turn into INR at the rate of the month."""
 
 	def __init__(self, month, at=None):
