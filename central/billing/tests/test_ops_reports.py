@@ -215,6 +215,18 @@ class TestDunningRecovery(BillingTestCase):
 		row = self._june_row()
 		self.assertEqual((row["waived"], row["still_owed"], row["recovery_rate"]), (1, 1, 0.0))
 
+	def test_an_overdue_cut_that_gave_its_days_back_follows_the_month_end_invoice(self):
+		_event(
+			"Invoice", self._invoice("Cancelled", 300, ("2026-05-01", "2026-05-10")), "Outstanding", "Overdue"
+		)
+		month_end = self._invoice("Outstanding", 800)  # bills the cut's days again, from the 1st
+
+		row = self._june_row()
+		self.assertEqual((row["still_owed"], row["waived"]), (1, 0))
+
+		frappe.db.set_value("Invoice", month_end, "status", "Paid")
+		self.assertEqual(self._june_row()["recovered"], 1)
+
 	def test_a_month_with_every_overdue_invoice_waived_has_no_recovery_rate(self):
 		_event("Invoice", self._invoice("Cancelled", 500), "Outstanding", "Overdue")
 		self._invoice("Paid", 0)
