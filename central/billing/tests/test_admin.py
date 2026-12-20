@@ -128,8 +128,12 @@ class TestAggregates(AdminTestBase):
 		s = admin.get_summary("2099-01-01", "2099-01-31")
 		self.assertEqual(s["total_billed"], 1500)
 		self.assertEqual(s["total_collected"], 1000)
-		trend = {row["month"]: row["billed"] for row in admin.get_revenue_trend()}
+		with self.freeze_time("2099-02-01"):
+			trend = {row["month"]: row["billed"] for row in admin.get_revenue_trend()}
 		self.assertEqual(trend["2099-01"], 1500)
+		# A month still billing is not on the trend.
+		with self.freeze_time("2099-01-31"):
+			self.assertNotIn("2099-01", {row["month"] for row in admin.get_revenue_trend()})
 		# An invoice not yet issued is not owed.
 		self.assertEqual(s["outstanding"], 0)
 

@@ -85,9 +85,10 @@ class TestRevenueReports(IntegrationTestCase):
 		# Jun: MRR 1500 (two bundles), no usage; YTD accumulates 1200 + 1500 = 2700.
 		self.assertEqual(rows["2026-06"]["mrr"], 1500.0)
 		self.assertEqual(rows["2026-06"]["ytd"], 2700.0)
-		# The MRR card shows the latest closed month.
-		*_, summary = mrr_execute({"team": TEAM, "from_date": "2026-01-01"})
+		# The MRR card and the chart show closed months only.
+		*_, chart, summary = mrr_execute({"team": TEAM, "from_date": "2026-01-01"})
 		self.assertEqual(next(card["value"] for card in summary if card["label"] == "MRR (INR)"), 1500)
+		self.assertNotIn(str(this_month)[:7], chart["data"]["labels"])
 
 	def test_cluster_wise(self):
 		rows = {r["cluster"]: r for r in self._rows(cluster_execute)}

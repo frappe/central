@@ -52,12 +52,14 @@ def get_revenue_trend(months: int = 12) -> list[dict]:
 
 	Invoices carry mixed currencies, so each is converted to INR at a flat demo FX
 	rate before bucketing by billing month, giving one comparable revenue axis.
+	Closed months only: this month is still billing, so a cut has billed only part of it.
 	"""
 	require_operator()
 	buckets = {}
+	this_month = frappe.utils.get_first_day(frappe.utils.nowdate())
 	for inv in frappe.get_all(
 		"Invoice",
-		filters=live_filters(),
+		filters=[*live_filters(), ["period_start", "<", this_month]],
 		fields=["period_start", "total", "amount_paid", "currency"],
 	):
 		if not inv.period_start:

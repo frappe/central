@@ -93,7 +93,7 @@ Revenue is the pre-tax amount of the Billable invoices of external teams. Cancel
 
 | Report | Question it answers |
 |---|---|
-| MRR and YTD Revenue | What is the monthly recurring revenue, and the revenue for the year so far? |
+| MRR and YTD Revenue | What is the monthly recurring revenue, and the revenue for the year so far? The MRR card and the chart show closed months only, because a cut bills only part of the current month. The rows and the YTD card include the current month. |
 | Services Revenue | How much revenue comes from metered services such as AI tokens, email and PDF? |
 | Revenue by Region | How much revenue does each region earn, recurring and usage, and what share of its currency's total is that? |
 | Service Profitability | Which services to push, fix, reprice or drop? Revenue, direct cost, gross profit, margin, customers and usage per service, with price and cost per unit. |
