@@ -167,16 +167,6 @@ class TestPlanWaiver(BillingTestBase):
 		reissued = frappe.get_doc("Invoice", {"team": TEAM, "status": ["!=", "Cancelled"]})
 		self.assertEqual((reissued.subtotal, [row.waiver for row in reissued.waivers]), (2000, [waiver.name]))
 
-	def test_the_report_shows_each_run_of_waived_days_with_its_plan_price(self):
-		waiver = waive([self.sub], "2026-06-05", "2026-06-14")
-		invoice = june_invoice()
-
-		(row,) = report_rows()
-		self.assertEqual(
-			(row.invoice, row.waiver, row.subscription, row.days, row.plan_price_waived),
-			(invoice.name, waiver.name, self.sub, 10, 1000),
-		)
-
 	def test_the_report_shows_the_runs_of_a_reissued_invoice_once(self):
 		first = waive([self.sub], "2026-06-05", "2026-06-14")
 		issued = june_invoice()
@@ -188,9 +178,16 @@ class TestPlanWaiver(BillingTestBase):
 		rows = report_rows()
 		reissued = frappe.db.get_value("Invoice", {"team": TEAM, "status": ["!=", "Cancelled"]})
 		self.assertEqual(
-			[(row.invoice, row.waiver, row.days) for row in rows],
-			[(reissued, first.name, 10), (reissued, second.name, 5)],
+			[(row.invoice, row.waiver, row.subscription, row.days, row.plan_price_waived) for row in rows],
+			[(reissued, first.name, self.sub, 10, 1000), (reissued, second.name, self.sub, 5, 500)],
 		)
+
+	def test_the_report_leaves_out_a_waived_invoice_as_the_month_snapshot_does(self):
+		waive([self.sub], "2026-06-05", "2026-06-14")
+		invoice = june_invoice()
+		frappe.db.set_value("Invoice", invoice.name, "status", "Waived")  # as for an internal team
+
+		self.assertEqual(report_rows(), [])
 
 	def test_a_paid_invoice_of_its_days_refuses_the_waiver_and_nothing_is_made(self):
 		credits.purchase(TEAM, 3000, "INR")
