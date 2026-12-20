@@ -18,6 +18,8 @@ unpriced-overage guard all live in `metering`, and this drives that same code ov
 window that *did* happen, then scales the result.
 """
 
+import datetime
+
 import frappe
 
 from central.billing.projection.basis import ESTIMATED, MEASURED, mark
@@ -45,7 +47,7 @@ def metered_lines(team: str, clusters, period_start, period_end, today=None) -> 
 	if end < today:
 		return mark(metered_line_items_for_clusters(team, clusters, start, end, explain=True), MEASURED)
 
-	days = _Days(team, start, end, today)
+	days = _LineDays(team, start, end, today)
 	if start <= today:
 		landed = metered_line_items_for_clusters(team, clusters, start, end, explain=True)
 		return _scaled(landed, days)
@@ -53,7 +55,7 @@ def metered_lines(team: str, clusters, period_start, period_end, today=None) -> 
 	return _from_trailing(team, clusters, start, days)
 
 
-class _Days:
+class _LineDays:
 	"""The days of the period that a line's usage covers, less the days an incident waiver takes off its subscription.
 
 	A usage month bills its part from the first day of the period, the day after a cut. A reported total
@@ -67,19 +69,21 @@ class _Days:
 
 	def get_elapsed_and_total(self, line: dict) -> tuple[int, int]:
 		"""The days up to today that the line's landed usage covers, and the days its period has."""
-		key = _meter_key(line)
-		if key not in self.subscriptions:
-			return _count(self.month_start, self.today), _count(self.month_start, self.end)
-		left_out = self.waived.get(self.subscriptions[key], set())
-		return _count(self.start, self.today, left_out), _count(self.start, self.end, left_out)
+		first, left_out = self._get_first_day_and_left_out(line)
+		return _count(first, self.today, left_out), _count(first, self.end, left_out)
 
 	def get_share(self, line: dict) -> float:
 		"""The part of a whole month of the line's usage that the period bills."""
+		first, left_out = self._get_first_day_and_left_out(line)
+		month_days = _count(self.month_start, frappe.utils.get_last_day(self.start))
+		return _count(first, self.end, left_out) / month_days
+
+	def _get_first_day_and_left_out(self, line: dict) -> tuple[datetime.date, set]:
+		"""The first day that the line's usage covers, and the days that it leaves out."""
 		key = _meter_key(line)
 		if key not in self.subscriptions:
-			return 1.0
-		month_days = _count(self.month_start, frappe.utils.get_last_day(self.start))
-		return _count(self.start, self.end, self.waived.get(self.subscriptions[key], set())) / month_days
+			return self.month_start, frozenset()
+		return self.start, self.waived.get(self.subscriptions[key], set())
 
 
 def _day_billed_meters(team: str, month_start) -> dict[tuple, str | None]:
@@ -106,7 +110,7 @@ def _count(first, last, left_out: set = frozenset()) -> int:
 	return max(0, days - sum(1 for day in left_out if first <= day <= last))
 
 
-def _scaled(lines: list[dict], days: _Days) -> list[dict]:
+def _scaled(lines: list[dict], days: _LineDays) -> list[dict]:
 	"""Project the usage that has landed across the rest of the period.
 
 	The result is an estimate even when the arithmetic is exact, because the days it
@@ -148,7 +152,7 @@ def _window(period_start, months: int = TRAILING_MONTHS):
 
 
 def _from_trailing(
-	team: str, clusters, period_start, days: _Days, months: int = TRAILING_MONTHS
+	team: str, clusters, period_start, days: _LineDays, months: int = TRAILING_MONTHS
 ) -> list[dict]:
 	"""Average the trailing window's real, priced metered lines into one projected month, then take the period's share of it.
 
