@@ -35,6 +35,7 @@ from central.billing.doctype.billing_profile.billing_profile import (
 )
 from central.billing.gateways import capabilities
 from central.billing.revenue.metered_lines import reported_in, starts_in
+from central.billing.revenue.metering import USAGE_ROLLUP, metered_plan_for
 from central.iam import can, has_team_console_access, resolve_team, user_has_operator_bypass
 
 # Tier caps (max_spend) are stored in INR; convert to the team's billing currency
@@ -296,8 +297,6 @@ def _describe_line(team: str, li, period: tuple) -> dict:
 
 def _describe_metered(team: str, li, period: tuple) -> dict:
 	"""The item, kind and detail of a metered line."""
-	from central.billing.revenue.metering import metered_plan_for
-
 	metered_plan = metered_plan_for(li.resource_type)
 	title = frappe.db.get_value("Plan", metered_plan.name, "title") if metered_plan else None
 	item = title or f"{li.resource_type.title()} overage"
@@ -332,9 +331,13 @@ def _metered_detail(team: str, li, period: tuple) -> str:
 
 
 def _rollup_allowance(team: str, li, period: tuple) -> float:
-	"""The allowance of the usage month, or else the rollup, that the line billed in its own period."""
+	"""The allowance of the usage month, or else the rollup, that the line billed in its own period.
+
+	A forecast line names the doctype its usage came from, so a reported total reads only its rollup.
+	A line of a stored invoice names none, so it reads the usage month first."""
 	start, end = (frappe.utils.getdate(on) for on in period)
-	month = _month_allowance(team, li, start, end)
+	is_reported = li.get("usage_source") == USAGE_ROLLUP
+	month = None if is_reported else _month_allowance(team, li, start, end)
 	if month is not None:
 		return frappe.utils.flt(month)
 	return frappe.utils.flt(_reported_allowance(team, li, start, end))
