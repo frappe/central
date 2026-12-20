@@ -21,6 +21,7 @@ window that *did* happen, then scales the result.
 import frappe
 
 from central.billing.projection.basis import ESTIMATED, MEASURED, mark
+from central.billing.revenue import waivers
 from central.billing.revenue.metering import metered_line_items_for_clusters
 
 TRAILING_MONTHS = 3
@@ -44,43 +45,99 @@ def metered_lines(team: str, clusters, period_start, period_end, today=None) -> 
 	if end < today:
 		return mark(metered_line_items_for_clusters(team, clusters, start, end, explain=True), MEASURED)
 
+	days = _Days(team, start, end, today)
 	if start <= today:
 		landed = metered_line_items_for_clusters(team, clusters, start, end, explain=True)
-		elapsed = (today - start).days + 1
-		total = (end - start).days + 1
-		return _scaled(landed, elapsed, total)
+		return _scaled(landed, days)
 
-	return _from_trailing(team, clusters, start)
+	return _from_trailing(team, clusters, start, days)
 
 
-def _scaled(lines: list[dict], elapsed: int, total: int) -> list[dict]:
-	"""Project a part-month's usage across the whole month.
+class _Days:
+	"""The days of the period that a line's usage covers, less the days an incident waiver takes off its subscription.
+
+	A usage month bills its part from the first day of the period, the day after a cut. A reported total
+	has no days and bills on the month-end invoice, so it covers the days from the first of the month."""
+
+	def __init__(self, team: str, start, end, today):
+		self.start, self.end, self.today = start, end, today
+		self.month_start = frappe.utils.get_first_day(start)
+		self.subscriptions = _day_billed_meters(team, self.month_start)
+		self.waived = waivers.waived_dates(team, start, end)
+
+	def get_elapsed_and_total(self, line: dict) -> tuple[int, int]:
+		"""The days up to today that the line's landed usage covers, and the days its period has."""
+		key = _meter_key(line)
+		if key not in self.subscriptions:
+			return _count(self.month_start, self.today), _count(self.month_start, self.end)
+		left_out = self.waived.get(self.subscriptions[key], set())
+		return _count(self.start, self.today, left_out), _count(self.start, self.end, left_out)
+
+	def get_share(self, line: dict) -> float:
+		"""The part of a whole month of the line's usage that the period bills."""
+		key = _meter_key(line)
+		if key not in self.subscriptions:
+			return 1.0
+		month_days = _count(self.month_start, frappe.utils.get_last_day(self.start))
+		return _count(self.start, self.end, self.waived.get(self.subscriptions[key], set())) / month_days
+
+
+def _day_billed_meters(team: str, month_start) -> dict[tuple, str | None]:
+	"""The subscription of each meter of the team that bills by day, from its usage months of the trailing window and this month."""
+	rows = frappe.get_all(
+		"Usage Month",
+		filters={
+			"team": team,
+			"month": ["between", [frappe.utils.add_months(month_start, -TRAILING_MONTHS), month_start]],
+		},
+		fields=["resource_id", "resource_type", "dimension", "subscription"],
+		distinct=True,
+	)
+	return {(row.resource_id, row.resource_type, row.dimension or ""): row.subscription for row in rows}
+
+
+def _meter_key(line: dict) -> tuple:
+	return (line.get("subscription_resource"), line.get("resource_type"), line.get("dimension") or "")
+
+
+def _count(first, last, left_out: set = frozenset()) -> int:
+	"""The days from `first` to `last`, both included, that are not in `left_out`."""
+	days = (last - first).days + 1
+	return max(0, days - sum(1 for day in left_out if first <= day <= last))
+
+
+def _scaled(lines: list[dict], days: _Days) -> list[dict]:
+	"""Project the usage that has landed across the rest of the period.
 
 	The result is an estimate even when the arithmetic is exact, because the days it
 	covers have not happened — a customer who doubles their traffic tomorrow makes this
-	wrong, and the label is what says so.
+	wrong, and the label is what says so. A line with no day of usage yet has nothing to scale.
 	"""
-	if not lines or elapsed <= 0:
-		return []
-	factor = total / elapsed
 	out = []
 	for line in lines:
-		projected = dict(line)
-		projected["quantity"] = frappe.utils.flt(line.get("quantity") * factor, 4)
-		projected["amount"] = frappe.utils.flt(line.get("amount") * factor, 2)
-		projected["basis"] = ESTIMATED
-		projected["estimated_from"] = f"run rate over {elapsed} of {total} days"
-		projected["derivation"] = {
-			"mode": "Estimated",
-			"why": "the month is part elapsed, so what has landed is projected across it",
-			"observed_amount": frappe.utils.flt(line.get("amount"), 2),
-			"elapsed_days": elapsed,
-			"period_days": total,
-			"arithmetic": f"{frappe.utils.flt(line.get('amount'), 2)} × {total} ÷ {elapsed}",
-			"measured_basis": line.get("derivation"),
-		}
-		out.append(projected)
+		elapsed, total = days.get_elapsed_and_total(line)
+		if elapsed > 0:
+			out.append(_scaled_line(line, elapsed, total))
 	return out
+
+
+def _scaled_line(line: dict, elapsed: int, total: int) -> dict:
+	factor = total / elapsed
+	projected = dict(line)
+	projected["quantity"] = frappe.utils.flt(line.get("quantity") * factor, 4)
+	projected["amount"] = frappe.utils.flt(line.get("amount") * factor, 2)
+	projected["basis"] = ESTIMATED
+	projected["estimated_from"] = f"run rate over {elapsed} of {total} days"
+	projected["derivation"] = {
+		"mode": "Estimated",
+		"why": "the month is part elapsed, so what has landed is projected across it",
+		"observed_amount": frappe.utils.flt(line.get("amount"), 2),
+		"elapsed_days": elapsed,
+		"period_days": total,
+		"arithmetic": f"{frappe.utils.flt(line.get('amount'), 2)} × {total} ÷ {elapsed}",
+		"measured_basis": line.get("derivation"),
+	}
+	return projected
 
 
 def _window(period_start, months: int = TRAILING_MONTHS):
@@ -90,8 +147,12 @@ def _window(period_start, months: int = TRAILING_MONTHS):
 	return start, end
 
 
-def _from_trailing(team: str, clusters, period_start, months: int = TRAILING_MONTHS) -> list[dict]:
-	"""Average the trailing window's real, priced metered lines into one projected month.
+def _from_trailing(
+	team: str, clusters, period_start, days: _Days, months: int = TRAILING_MONTHS
+) -> list[dict]:
+	"""Average the trailing window's real, priced metered lines into one projected month, then take the period's share of it.
+
+	The share is 1 for a whole month. After a cut, a usage month bills only the days of the period that no waiver takes off.
 
 	Averaging *amounts* rather than quantities is deliberate: the allowance is monthly, so
 	each historical month has already had its own allowance applied by the real pricing
@@ -118,8 +179,9 @@ def _from_trailing(team: str, clusters, period_start, months: int = TRAILING_MON
 
 	out = []
 	for key, line in merged.items():
-		line["quantity"] = frappe.utils.flt(line["quantity"] / months, 4)
-		line["amount"] = frappe.utils.flt(line["amount"] / months, 2)
+		share = days.get_share(line)
+		line["quantity"] = frappe.utils.flt(line["quantity"] / months * share, 4)
+		line["amount"] = frappe.utils.flt(line["amount"] / months * share, 2)
 		line["basis"] = ESTIMATED
 		line["estimated_from"] = f"{months}-month average to {end}"
 		line["derivation"] = {
@@ -129,7 +191,8 @@ def _from_trailing(team: str, clusters, period_start, months: int = TRAILING_MON
 			"window_to": str(end),
 			"months": months,
 			"observed_total": frappe.utils.flt(observed[key], 2),
-			"arithmetic": f"{frappe.utils.flt(observed[key], 2)} ÷ {months}",
+			"period_share": frappe.utils.flt(share, 4),
+			"arithmetic": f"{frappe.utils.flt(observed[key], 2)} ÷ {months} × {frappe.utils.flt(share, 4)}",
 			# Keep how the underlying usage was priced. Estimating the *quantity* does not
 			# change where the *rate* comes from, and dropping it would make a live-priced
 			# family look grandfathered — reporting that a price change misses usage it
