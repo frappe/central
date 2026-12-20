@@ -11,6 +11,7 @@ from central.billing.payments.top_up_reminders import _get_unissued_last_bill
 from central.billing.projection import engine, estimate, next_run
 from central.billing.revenue import usage_recount
 from central.billing.revenue.invoicing.generate import generate_team_invoice, team_clusters
+from central.billing.revenue.rollup_updates import correct_terms
 from central.billing.tests.test_bundled_buckets import CLUSTER, SERVER, STORAGE_PLAN, TEAM
 from central.billing.tests.test_incident_waiver import waive
 from central.billing.tests.test_usage_month_invoicing import StorageMonthsFixture
@@ -174,6 +175,18 @@ class TestUsageInParts(ForecastFixture, BillingTestCase):
 		)
 		# The backup bucket's daily bundle gives each part the bundle of its own days: 40 GB over 20 days.
 		self.assertAlmostEqual(usage[SERVER]["allowance"], 40 * 20 / 30, places=2)
+
+	def test_the_usage_bar_shows_an_allowance_an_operator_corrected_to_zero(self):
+		later = frappe.db.get_value(
+			"Usage Month", {"subscription": self.team_bucket.subscription, "from_day": 16}, "name"
+		)
+		correct_terms(later, allowance=0, reason="test")
+
+		with self.freeze_time(TODAY):
+			usage = spend._metered_usage(TEAM)
+
+		# The cut's part keeps the 20 GB it billed with, but the month has no allowance now, so it has no bar.
+		self.assertNotIn(self.team_subject, usage)
 
 	def test_a_line_names_the_allowance_of_the_part_its_invoice_billed(self):
 		line = frappe._dict(subscription_resource=self.team_subject, resource_type="Storage")
