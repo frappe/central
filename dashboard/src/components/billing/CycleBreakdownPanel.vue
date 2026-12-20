@@ -6,6 +6,7 @@ import SidePanel from '@/components/common/SidePanel.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
 import { billingPeriod } from '@/lib/date'
 import { money } from '@/lib/format'
+import { __ } from '@/lib/translate'
 import type { BillingLine } from '@/types/billing'
 
 // The tray behind "This cycle": every line that makes up the projection, each
@@ -20,8 +21,8 @@ const fc = computed(() => forecast.data)
 const lines = computed<BillingLine[]>(() => fc.value?.line_items ?? [])
 const emptyText = computed(() =>
 	fc.value?.is_month_billed
-		? 'This month is already invoiced.'
-		: 'Nothing is being billed this cycle yet.',
+		? __('This month is already invoiced.')
+		: __('Nothing is being billed this cycle yet.'),
 )
 
 const period = computed(() =>
