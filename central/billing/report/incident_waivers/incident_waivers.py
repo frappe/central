@@ -4,16 +4,19 @@
 import frappe
 from frappe import _
 
-from central.billing.doctype.invoice.invoice import CANCELLED
+from central.billing.doctype.invoice.invoice import live_criterion
 from central.billing.report._currency import split_currency_columns
+from central.billing.report._revenue import revenue_criterion
 
 MONEY_FIELDS = ("plan_price_waived",)
 
 
 def execute(filters: dict | None = None):
-	"""Each run of days that an incident waiver took off a live invoice, and the plan price those days did not bill.
+	"""Each run of days that an incident waiver took off a customer's invoice, and the plan price those days did not bill.
 
-	A waiver reissues an unpaid invoice and cancels the old one, so only live invoices count and no run shows twice.
+	1. A waiver reissues an unpaid invoice and cancels the old one, so only live invoices count and no run shows twice.
+	2. The invoice is revenue: not waived, and not of an internal team. The `incident_waived` figure of the month
+	   snapshot reads the same invoices, so the two agree for a month.
 	The period filters read the period start of the invoice."""
 	filters = filters or {}
 	rows = _rows(filters)
@@ -46,7 +49,8 @@ def _rows(filters: dict) -> list[dict]:
 			waived.plan_price_waived,
 			waived.reason,
 		)
-		.where(invoice.status != CANCELLED)
+		.where(live_criterion(invoice))
+		.where(revenue_criterion(invoice))
 		.orderby(invoice.period_start, order=frappe.qb.desc)
 		.orderby(invoice.team)
 		.orderby(waived.from_date)
