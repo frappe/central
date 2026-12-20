@@ -29,7 +29,9 @@ NOT_THEIR_FAULT = ("Cancelled", "Waived")
 
 
 def summary(team: str, months: int = 6, on=None) -> dict:
-	"""One team's payment record over the trailing window."""
+	"""One team's payment record over the trailing window.
+
+	An invoice of 0, such as one an incident waiver covers in full, asks nothing of the team, so it is left out."""
 	on = frappe.utils.getdate(on or frappe.utils.nowdate())
 	since = frappe.utils.add_months(on, -months)
 
@@ -40,6 +42,7 @@ def summary(team: str, months: int = 6, on=None) -> dict:
 			"invoice_type": BILLABLE,
 			"due_date": [">=", since],
 			"status": ["not in", NOT_THEIR_FAULT],
+			"total": [">", 0],
 		},
 		fields=["name", "status", "due_date", "currency", "total", "expected_collection"],
 		order_by="due_date asc",
