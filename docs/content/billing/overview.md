@@ -44,7 +44,7 @@ The panel at the top of **Billing > Overview** shows the current cycle.
 
 | Item | Meaning |
 | --- | --- |
-| Cycle and amount | The projected total for this cycle with tax, and the days until it is billed. Below it are the amount before tax and the tax. Click **See breakdown** to see each line. |
+| Cycle and amount | The projected total for this cycle with tax, and the days until it is billed. Below it are the amount before tax and the tax. Click **See breakdown** to see each line. When you got an invoice for the first days of the month, the cycle starts on the day after that invoice. When an invoice already covers the whole month, the card says that the month is already invoiced. |
 | Running now and spending limit | What everything your team runs now costs a month before tax, against your spending limit. This line is separate from the cycle amount above it, which includes tax. Taxes are added on top of the limit. Click the tier to see all tiers. See [Credits and spend limits](/billing/limits). |
 | Due now | The amount of your unpaid invoices. This row shows only when an invoice is unpaid. |
 | Payment in progress | The date Frappe Cloud started a charge that your bank has not confirmed yet. This row shows from the day of the charge until the bank confirms or refuses the payment, or until the suspension date. |
@@ -85,7 +85,7 @@ The **Spend** card shows what your team was invoiced in the last 3, 6, or 12 mon
 </picture>
 
 - The top row shows the total invoiced, the monthly average, the amount paid by credits, and the tax.
-- The dark bars are invoiced months. The light bar is the current cycle. The bars are before tax. Taxes are added on top.
+- The dark bars are invoiced months. The light bar is the current month: what you were already invoiced for this month, plus the projection of the rest. The bars are before tax. Taxes are added on top.
 - The chart shows spend history only. To compare what you run with your spending limit, see the summary panel or the **Limits** card.
 - **By product** splits the total, such as servers and AI tokens.
 - Click the download icon to export the data as a CSV file.
