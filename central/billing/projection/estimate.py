@@ -59,9 +59,10 @@ def metered_lines(team: str, clusters, period_start, period_end, today=None) -> 
 class _LineDays:
 	"""The days of the period that a line's usage covers, less the days an incident waiver takes off its subscription.
 
-	The line's `usage_source` tells the two kinds apart. A usage month bills its part from the first day of
-	the period, the day after a cut. A reported total has no days and bills on the month-end invoice, so it
-	covers the days from the first of the month and no waiver takes a day off it."""
+	The line's `usage_source`, which metering sets in explain mode, tells the two kinds apart. A usage month
+	bills its part from the first day of the period, the day after a cut. A reported total has no days and
+	bills on the month-end invoice, so it covers the days from the first of the month and no waiver takes a
+	day off it."""
 
 	def __init__(self, team: str, start, end, today):
 		self.start, self.end, self.today = start, end, today
@@ -82,7 +83,7 @@ class _LineDays:
 
 	def _get_first_day_and_left_out(self, line: dict) -> tuple[datetime.date, set]:
 		"""The first day that the line's usage covers, and the days that it leaves out."""
-		if line.get("usage_source") != USAGE_MONTH:
+		if line["usage_source"] != USAGE_MONTH:
 			return self.month_start, frozenset()
 		subscription = self.subscriptions.get(_meter_key(line))
 		return self.start, self.waived.get(subscription, set())
