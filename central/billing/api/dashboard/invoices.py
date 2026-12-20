@@ -69,8 +69,10 @@ def get_forecast(team: str | None = None) -> dict:
 	shortfall = wallet_draw.get_wallet_shortfall(team, currency, collectable, tax_amount, pay_on)
 
 	return {
-		"period_start": str(month_start),
+		# After a cut, the forecast covers only the days the month-end invoice bills.
+		"period_start": projection["period_start"],
 		"period_end": str(month_end),
+		"is_month_billed": projection["is_billed"],
 		"projected_total": projected_total,
 		"subtotal": subtotal,
 		# Never quote the projection as a bare number: the engine already knows which
@@ -95,7 +97,10 @@ def get_forecast(team: str | None = None) -> dict:
 		# Warn when the projected bill outruns the wallet (a top-up may be due).
 		"credit_alert": shortfall > 0,
 		# Spell out each service/plan + metered overage driving the projection.
-		"line_items": [_describe_line(team, frappe._dict(li), (month_start, month_end)) for li in line_items],
+		"line_items": [
+			_describe_line(team, frappe._dict(li), (projection["period_start"], month_end))
+			for li in line_items
+		],
 	}
 
 
@@ -113,22 +118,22 @@ def _tax_names(team: str, invoice: dict | None) -> dict:
 def _previous_month(team: str, month_start) -> dict:
 	"""What the month before this one actually came to, and what to call it.
 
-	Compared like for like: a full projected month against a full billed one, both
-	inclusive of tax. Cancelled invoices are not a bill anyone paid, and a period
-	the team was not billed for is simply absent — a comparison against zero would
-	read as though spend had exploded.
+	Every invoice of the month adds up, a cut and the month-end invoice alike, inclusive of tax. Cancelled invoices
+	are not a bill anyone paid, and a period the team was not billed for is simply absent — a comparison against zero
+	would read as though spend had exploded.
 	"""
 	previous_start = frappe.utils.add_months(month_start, -1)
-	total = frappe.db.get_value(
+	totals = frappe.get_all(
 		"Invoice",
-		{
+		filters={
 			"team": team,
 			"invoice_type": "Billable",
 			"status": ["!=", "Cancelled"],
-			"period_start": previous_start,
+			"period_start": ["between", [previous_start, frappe.utils.get_last_day(previous_start)]],
 		},
-		"total",
+		pluck="total",
 	)
+	total = sum(frappe.utils.flt(amount) for amount in totals)
 	if not total:
 		return {"previous_total": None, "previous_label": None}
 	return {
