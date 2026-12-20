@@ -77,12 +77,16 @@ class TestForecastAfterACut(ForecastFixture, BillingTestCase):
 		self.assertEqual(days, {15})
 
 	def test_the_forecast_names_what_the_cut_billed_so_an_alert_reads_the_whole_month(self):
+		# A budget alert compares spend before tax, so the cut is taxed to tell its subtotal from its total.
+		frappe.db.set_value("Tax Profile", TEAM, "output_tax_rate", 18)
 		cut = self.cut_then_read_to_today()
 
 		with self.freeze_time(TODAY):
 			forecast = get_forecast(TEAM)
 
-		self.assertEqual(forecast["invoiced_subtotal"], frappe.db.get_value("Invoice", cut, "subtotal"))
+		subtotal, total = frappe.db.get_value("Invoice", cut, ["subtotal", "total"])
+		self.assertEqual(forecast["invoiced_subtotal"], subtotal)
+		self.assertNotEqual(forecast["invoiced_subtotal"], total)
 
 	def test_a_month_an_invoice_bills_to_its_last_day_has_nothing_left_to_forecast(self):
 		self.read_days(1, 3)
