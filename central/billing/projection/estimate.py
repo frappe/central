@@ -100,7 +100,8 @@ def _meter_subscriptions(team: str, month_start) -> dict[tuple, str | None]:
 			"month": ["between", [frappe.utils.add_months(month_start, -TRAILING_MONTHS), month_start]],
 		},
 		fields=["resource_id", "resource_type", "dimension", "subscription"],
-		order_by="month asc, from_day asc",
+		# A subscription made again for the same meter can start a part on the same day; the newer row wins.
+		order_by="month asc, from_day asc, creation asc",
 	)
 	return {(row.resource_id, row.resource_type, row.dimension or ""): row.subscription for row in rows}
 
