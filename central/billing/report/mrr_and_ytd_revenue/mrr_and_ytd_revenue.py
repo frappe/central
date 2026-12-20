@@ -103,6 +103,8 @@ def get_data(filters: dict) -> list[dict]:
 
 
 def get_chart(rows: list[dict]) -> dict | None:
+	"""One revenue line per currency over the closed months (`_closed_months`)."""
+	rows = _closed_months(rows)
 	if not rows:
 		return None
 	months = sorted({r["month"] for r in rows})
@@ -122,10 +124,14 @@ def get_chart(rows: list[dict]) -> dict | None:
 	}
 
 
-def _latest_closed_month(rows: list[dict]) -> str | None:
-	"""The latest month before this one. This month is still billing, so a cut has billed only part of it."""
+def _closed_months(rows: list[dict]) -> list[dict]:
+	"""The rows of the months before this one. This month is still billing, so a cut has billed only part of it."""
 	this_month = _month_key(getdate())
-	return max((r["month"] for r in rows if r["month"] < this_month), default=None)
+	return [r for r in rows if r["month"] < this_month]
+
+
+def _latest_closed_month(rows: list[dict]) -> str | None:
+	return max((r["month"] for r in _closed_months(rows)), default=None)
 
 
 def get_summary(rows: list[dict]) -> list[dict]:
