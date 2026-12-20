@@ -152,6 +152,24 @@ class TestForecastAfterACut(ForecastFixture, BillingTestCase):
 		server = {line["subscription_resource"]: line["amount"] for line in lines}[SERVER]
 		self.assertEqual(server, 65.0)
 
+	def test_a_newer_subscription_wins_over_a_part_from_the_same_day(self):
+		self.cut_then_read_to_today()
+		# The meter's newer subscription has a part from the same day, written before the old one's part.
+		newer = self.team_bucket.subscription
+		frappe.db.set_value("Subscription", newer, "creation", "2030-01-01", update_modified=False)
+		part = frappe.get_doc(
+			"Usage Month", {"subscription": self.subscription, "resource_type": "Storage", "from_day": 16}
+		)
+		tie = frappe.copy_doc(part)
+		tie.update({"name": "aa-tie", "subscription": newer, "counted_at": None, "creation": "2026-06-01"})
+		tie.db_insert()
+		waive([newer], "2026-06-22", "2026-06-23", team=TEAM)
+
+		lines = estimate.metered_lines(TEAM, team_clusters(TEAM), "2026-06-16", "2026-06-30", today=TODAY)
+
+		server = {line["subscription_resource"]: line["amount"] for line in lines}[SERVER]
+		self.assertEqual(server, 65.0)
+
 	def test_a_part_month_inferred_from_history_bills_its_share_of_the_month(self):
 		self.read_days(1, 30)
 		generate_team_invoice(TEAM, *JUNE)
