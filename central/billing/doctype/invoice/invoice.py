@@ -48,6 +48,11 @@ def is_owed(invoice) -> bool:
 	return invoice.status in UNSETTLED and is_issued(invoice)
 
 
+def is_paid_at_zero(invoice) -> bool:
+	"""Paid at a total of 0, so it collected nothing. An incident waiver that covers the whole invoice opens it so."""
+	return invoice.status == "Paid" and frappe.utils.flt(invoice.total) <= 0
+
+
 def issued_filters() -> list[list]:
 	"""Invoices collection has started on, settled ones included."""
 	return [["due_date", "is", "set"]]
@@ -66,6 +71,13 @@ def live_filters() -> list[list]:
 def live_criterion(invoice) -> Criterion:
 	"""`live_filters` as a query condition on the Invoice table."""
 	return (invoice.invoice_type == BILLABLE) & (invoice.status != CANCELLED)
+
+
+def live_in_month(invoice, month) -> Criterion:
+	"""Query condition on the Invoice table: the live invoices of the month that starts on `month`.
+
+	Each invoice of a month starts in it: a cut on the 1st, and the month-end invoice on the day after the cut."""
+	return live_criterion(invoice) & invoice.period_start.between(month, frappe.utils.get_last_day(month))
 
 
 def is_unissued(invoice) -> bool:
@@ -132,10 +144,6 @@ class Invoice(Document):
 	def before_insert(self):
 		self.refuse_overlapping_period()
 
-	def is_cut_before_month_end(self) -> bool:
-		"""`is_cut_before_month_end` for this invoice."""
-		return is_cut_before_month_end(self)
-
 	def is_cut_in_open_month(self) -> bool:
 		"""Whether a later invoice can still bill the days of this invoice once it is cancelled.
 
@@ -145,7 +153,7 @@ class Invoice(Document):
 
 		The caller holds the team lock (`lock_team_billing`). The reads lock, so they see a draft that committed
 		while the caller waited for that lock."""
-		if not self.is_cut_before_month_end():
+		if not is_cut_before_month_end(self):
 			return False
 		end = frappe.utils.getdate(self.period_end)
 		month_end = frappe.utils.get_last_day(end)

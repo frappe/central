@@ -201,7 +201,7 @@ def _owed_cards(invoices: list[dict]) -> list[dict]:
 	"""What the team still has to pay on issued invoices, one card per currency. A held draft is not owed yet."""
 	owed: dict[str, float] = {}
 	overdue: set[str] = set()
-	for i in (i for i in invoices if _has_amount_to_collect(i)):
+	for i in (i for i in invoices if is_owed(i)):
 		owed[i.currency] = owed.get(i.currency, 0.0) + flt(i.expected_collection)
 		if i.status == OVERDUE:
 			overdue.add(i.currency)
@@ -217,10 +217,6 @@ def _owed_cards(invoices: list[dict]) -> list[dict]:
 		}
 		for currency, amount in sorted(owed.items())
 	]
-
-
-def _has_amount_to_collect(invoice) -> bool:
-	return is_owed(invoice) and flt(invoice.expected_collection) > 0
 
 
 def _wallet_cards(team: str) -> list[dict]:

@@ -13,6 +13,7 @@ import frappe
 from frappe import _
 
 from central.billing.catalog.signing import sign_payload
+from central.billing.doctype.invoice.invoice import BILLABLE
 
 # Currency-independent rung fields (money limits live per-currency on the
 # Thresholds child table — see threshold_for()).
@@ -83,7 +84,7 @@ def paid_invoice_filters(team: str) -> dict:
 	"""The team's paid Billable invoices of more than 0, which move it up the trust ladder.
 
 	An invoice of 0, such as one an incident waiver covers in full, opens paid but is not a payment."""
-	return {"team": team, "status": "Paid", "invoice_type": "Billable", "total": [">", 0]}
+	return {"team": team, "status": "Paid", "invoice_type": BILLABLE, "total": [">", 0]}
 
 
 def get_paid_months(team: str) -> set[datetime.date]:
