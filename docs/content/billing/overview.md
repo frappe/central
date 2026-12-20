@@ -73,7 +73,7 @@ Each amount in these emails that includes tax names the tax, for example `₹11,
 
 ### Budget alerts
 
-Click the bell icon on the summary panel to set a budget alert. Type an amount and click **Set alert**. The amount excludes tax. The team gets a notification when the projected spend for the cycle, before tax, goes above that amount. Set `0` to turn the alert off.
+Click the bell icon on the summary panel to set a budget alert. Type an amount and click **Set alert**. The amount excludes tax. The team gets a notification when the month's spend, before tax, goes above that amount. The month's spend is what this month's invoices already billed plus the projected spend for the rest of the month. Set `0` to turn the alert off.
 
 ## The spend chart
 

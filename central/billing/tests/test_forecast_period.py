@@ -6,7 +6,7 @@ import frappe
 
 from central.billing.api.dashboard import spend
 from central.billing.api.dashboard._shared import _rollup_allowance
-from central.billing.api.dashboard.invoices import _previous_month
+from central.billing.api.dashboard.invoices import _previous_month, get_forecast
 from central.billing.payments.top_up_reminders import _get_unissued_last_bill
 from central.billing.projection import engine, estimate, next_run
 from central.billing.revenue import usage_recount
@@ -75,6 +75,14 @@ class TestForecastAfterACut(ForecastFixture, BillingTestCase):
 		self.assertEqual(storage_lines(projection), {SERVER: 75.0})
 		days = {line["days"] for line in projection["invoice"]["lines"] if line["resource_type"] != "Storage"}
 		self.assertEqual(days, {15})
+
+	def test_the_forecast_names_what_the_cut_billed_so_an_alert_reads_the_whole_month(self):
+		cut = self.cut_then_read_to_today()
+
+		with self.freeze_time(TODAY):
+			forecast = get_forecast(TEAM)
+
+		self.assertEqual(forecast["invoiced_subtotal"], frappe.db.get_value("Invoice", cut, "subtotal"))
 
 	def test_a_month_an_invoice_bills_to_its_last_day_has_nothing_left_to_forecast(self):
 		self.read_days(1, 3)

@@ -75,6 +75,9 @@ def get_forecast(team: str | None = None) -> dict:
 		"is_month_billed": projection["is_billed"],
 		"projected_total": projected_total,
 		"subtotal": subtotal,
+		# What this month's invoices, such as a cut, already billed before tax: a budget alert
+		# compares the whole month.
+		"invoiced_subtotal": _month_sum(team, month_start, "subtotal"),
 		# Never quote the projection as a bare number: the engine already knows which
 		# part of it is owed and which is inferred, and the customer is owed the split
 		# (projection/basis.py).
@@ -116,30 +119,35 @@ def _tax_names(team: str, invoice: dict | None) -> dict:
 
 
 def _previous_month(team: str, month_start) -> dict:
-	"""What the month before this one actually came to, and what to call it.
+	"""What the month before this one actually came to, inclusive of tax, and what to call it.
 
-	Every invoice of the month adds up, a cut and the month-end invoice alike, inclusive of tax. Cancelled invoices
-	are not a bill anyone paid, and a period the team was not billed for is simply absent — a comparison against zero
-	would read as though spend had exploded.
+	A month the team was not billed for has no total: a comparison against zero would read as though spend had
+	exploded.
 	"""
 	previous_start = frappe.utils.add_months(month_start, -1)
-	totals = frappe.get_all(
+	total = _month_sum(team, previous_start, "total")
+	if not total:
+		return {"previous_total": None, "previous_label": None}
+	return {
+		"previous_total": total,
+		"previous_label": frappe.utils.getdate(previous_start).strftime("%B"),
+	}
+
+
+def _month_sum(team: str, month_start, field: str) -> float:
+	"""The sum of `field` over the team's invoices of one month: a cut and the month-end invoice alike. A
+	Cancelled invoice is not a bill anyone pays."""
+	amounts = frappe.get_all(
 		"Invoice",
 		filters={
 			"team": team,
 			"invoice_type": "Billable",
 			"status": ["!=", "Cancelled"],
-			"period_start": ["between", [previous_start, frappe.utils.get_last_day(previous_start)]],
+			"period_start": ["between", [month_start, frappe.utils.get_last_day(month_start)]],
 		},
-		pluck="total",
+		pluck=field,
 	)
-	total = sum(frappe.utils.flt(amount) for amount in totals)
-	if not total:
-		return {"previous_total": None, "previous_label": None}
-	return {
-		"previous_total": frappe.utils.flt(total),
-		"previous_label": frappe.utils.getdate(previous_start).strftime("%B"),
-	}
+	return sum(frappe.utils.flt(amount) for amount in amounts)
 
 
 @frappe.whitelist(allow_website_user=True)
