@@ -453,7 +453,7 @@
    },
    "description": null,
    "folder": null,
-   "info": "This month's invoices by how they ended: paid, nothing to collect, waived or still unpaid.",
+   "info": "Last month's run invoices by how they ended: paid, nothing to collect, waived or still unpaid.",
    "name": "billing-how-this-month-s-invoices-settled",
    "query": "billing-how-the-run-settled-query",
    "sort_order": 35,
@@ -855,7 +855,7 @@
    },
    "description": null,
    "folder": null,
-   "info": "For each billing run, the share of invoiced teams that paid, and the share of payments that failed.",
+   "info": "For each billing run, the share of its invoices above 0 that were paid, and the share of payments that failed. A fully waived invoice has nothing to collect, so it is left out.",
    "name": "billing-paid-share-and-payment-failure-rate-per-run",
    "query": "billing-run-history-query",
    "sort_order": 38,
@@ -6555,7 +6555,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-20 22:00:00.000000",
+ "modified": "2026-12-20 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -6955,7 +6955,7 @@
    "operations": [
     {
      "data_source": "Site DB",
-     "raw_sql": "SELECT i.period_end AS month,\n  COUNT(*) AS invoices,\n  SUM(i.status = 'Paid') / COUNT(*) AS paid_share,\n  (SELECT SUM(pa.status = 'Failed') / NULLIF(COUNT(*), 0) FROM `tabPayment Attempt` pa\n    JOIN `tabInvoice` x ON x.name = pa.invoice WHERE x.period_end = i.period_end) AS failure_rate,\n  (SELECT ROUND(TIMESTAMPDIFF(MINUTE, br.started_at, br.completed_at) / 60, 1)\n    FROM `tabBilling Run` br WHERE br.period_end = i.period_end) AS run_hours\nFROM `tabInvoice` i\nWHERE i.invoice_type = 'Billable' AND i.status != 'Cancelled'\n  AND i.period_end = LAST_DAY(i.period_end)\n  AND i.period_end >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)\nGROUP BY i.period_end\nORDER BY i.period_end\n",
+     "raw_sql": "SELECT i.period_end AS month,\n  COUNT(*) AS invoices,\n  SUM(i.status = 'Paid' AND i.total > 0) / NULLIF(SUM(i.total > 0), 0) AS paid_share,\n  (SELECT SUM(pa.status = 'Failed') / NULLIF(COUNT(*), 0) FROM `tabPayment Attempt` pa\n    JOIN `tabInvoice` x ON x.name = pa.invoice WHERE x.period_end = i.period_end) AS failure_rate,\n  (SELECT ROUND(TIMESTAMPDIFF(MINUTE, br.started_at, br.completed_at) / 60, 1)\n    FROM `tabBilling Run` br WHERE br.period_end = i.period_end) AS run_hours\nFROM `tabInvoice` i\nWHERE i.invoice_type = 'Billable' AND i.status != 'Cancelled'\n  AND i.period_end = LAST_DAY(i.period_end)\n  AND i.period_end >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)\nGROUP BY i.period_end\nORDER BY i.period_end\n",
      "type": "sql"
     }
    ],

@@ -166,6 +166,13 @@ class TestBillingRunCoverage(IntegrationTestCase):
 
 		self.assertEqual((row["stage"], row["invoice"], row["amount"]), ("Invoiced", month_end, 500))
 
+	def test_a_fully_waived_invoice_has_nothing_to_collect(self):
+		self._invoice(*PERIOD, 0)
+
+		row = self._row(TEAM)
+
+		self.assertEqual((row["stage"], row["reason"]), ("Invoiced", "Nothing to collect."))
+
 	def test_a_failed_month_end_draft_after_a_cut_needs_action(self):
 		cut = self._invoice("2026-06-01", "2026-06-20", 300)
 		record_outcome(TEAM, PERIOD[1], "Failed", reason="No rate for Storage")
