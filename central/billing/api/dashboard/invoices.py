@@ -344,7 +344,8 @@ def list_invoices(team: str | None = None) -> list[dict]:
 			"erpnext_invoice",
 			*tax.LABEL_FIELDS,
 		],
-		order_by="period_start desc",
+		# A cancelled invoice and the one that replaced it share a period start, so the newer one comes first.
+		order_by="period_start desc, creation desc",
 	)
 	names = tax.TaxNames(team)
 	for row in rows:
