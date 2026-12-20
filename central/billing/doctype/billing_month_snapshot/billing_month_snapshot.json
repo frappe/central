@@ -440,7 +440,7 @@
    "label": "Run Rate: Owing",
    "options": "currency",
    "read_only": 1,
-   "description": "One of the team's latest invoices is issued and unpaid."
+   "description": "One of the team's latest invoices is issued and unpaid, and money paid none of it."
   },
   {
    "fieldname": "run_rate_not_charged_yet",
@@ -474,7 +474,7 @@
    "fieldtype": "Int",
    "label": "Teams: Owing",
    "read_only": 1,
-   "description": "One of the team's latest invoices is issued and unpaid."
+   "description": "One of the team's latest invoices is issued and unpaid, and money paid none of it."
   },
   {
    "fieldname": "teams_not_charged_yet",
@@ -628,7 +628,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-20 23:00:00.000000",
+ "modified": "2026-12-20 23:40:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Month Snapshot",
