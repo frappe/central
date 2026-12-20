@@ -2,8 +2,6 @@
 # For license information, please see license.txt
 """A forecast prices only the days that no invoice bills yet, and reads a month of usage in its parts."""
 
-from unittest.mock import patch
-
 import frappe
 
 from central.billing.api.dashboard import spend
@@ -138,8 +136,7 @@ class TestUsageInParts(ForecastFixture, BillingTestCase):
 		).insert()
 
 	def test_the_usage_bar_adds_the_parts_of_the_month(self):
-		real_getdate = frappe.utils.getdate
-		with patch.object(frappe.utils, "getdate", side_effect=lambda on=None: real_getdate(on or TODAY)):
+		with self.freeze_time(TODAY):
 			usage = spend._metered_usage(TEAM)
 
 		# The team bucket's parts share the plan's 20 GB once: 15 GB-months up to the cut, then 5.
@@ -160,7 +157,7 @@ class TestUsageInParts(ForecastFixture, BillingTestCase):
 		transfer = frappe._dict(subscription_resource=SERVER, resource_type="Transfer")
 		self.assertEqual(_rollup_allowance(TEAM, transfer, ("2026-06-16", "2026-06-30")), 100)
 
-	def test_last_months_bill_is_the_month_end_draft_after_an_issued_cut(self):
+	def test_last_month_reads_the_month_end_draft_and_adds_the_cut(self):
 		frappe.db.set_value("Invoice", self.cut, "due_date", "2026-06-20")
 		month_end = frappe.get_doc("Invoice", generate_team_invoice(TEAM, *JUNE))
 
