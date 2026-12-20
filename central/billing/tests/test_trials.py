@@ -37,7 +37,7 @@ class TrialTestBase(IntegrationTestCase):
 		# INR Billing Profile, clears the auto 'Created' segment); the trust tier is
 		# then pinned to the entry tier on that profile.
 		self.sub = make_billing_subscription(TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)  # entry tier t0
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)  # entry tier t0
 
 	def tearDown(self):
 		self._purge()

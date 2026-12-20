@@ -193,7 +193,8 @@ export interface TrustTier {
 	running_monthly: number
 	progress: {
 		resources_used: number
-		paid_invoices: number
+		/** Months in which the team paid an invoice of more than 0. */
+		paid_months: number
 		cumulative_paid: number
 		first_paid_at: string | null
 		last_paid_invoice_amount: number

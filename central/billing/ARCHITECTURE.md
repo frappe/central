@@ -1138,6 +1138,8 @@ catalog.entitlements.recompute_trust_tier(team)
   → issue_token → catalog.signing (Ed25519) → Entitlement Token (offline cluster enforcement)
 get_team_caps resolves caps live (no per-team Trust Tier doctype — dropped)
 ```
+**Paid months.** A tier counts months, not invoices. `entitlements.get_paid_months` gives the months, by period start, in which the team paid a Billable invoice of more than 0. A cut and the month-end invoice of one month count once. An invoice that an incident waiver covers in full does not count. The Trust Tier Level field `min_paid_invoices` holds the number of months. The console progress (`get_trust_tier`) and the projection (`projection.state`) use the same count.
+
 **Mandate ceiling.** A bill at the tier cap is debited with its GST. So `payments.mandate_ceiling` registers a new Stripe card (`payments.initiate_payment_method_setup`) or UPI Autopay mandate (`mandates.setup_mandate`) for `min(silent-debit ceiling, tier cap + tax.resolve_tax on it)`. A Razorpay recurring card (`mandates.setup_card`) registers `CARD_TOKEN_MAX`; its off-session charges are held to the rail's silent-debit ceiling (₹15,000) by `collection_mode.method_limit`. An SEZ team with a live GSTIN adds no GST.
 
 Razorpay registers a UPI Autopay mandate in whole rupees only, so `mandates.upi_mandate_ceiling` rounds the ceiling down to whole rupees. A new mandate, `reconcile_mandates_to_cap` and the console use this amount.

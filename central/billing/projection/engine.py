@@ -322,7 +322,7 @@ def _roll_one(team, carried, period_start, period_end, today, mode, assume, even
 	invoice = _rated_invoice(team, start, period_end, today, events) if start else None
 	calendar = _calendar(team, period_end, today)
 
-	settlement_result = _settle(carried, invoice, calendar, mode, assume)
+	settlement_result = _settle(carried, invoice, period_start, calendar, mode, assume)
 	findings = (
 		outcomes.derive(team, settlement_result["shortfall"], carried.currency, calendar["due_on"], today)
 		if mode == outcomes.DERIVED and invoice
@@ -349,7 +349,7 @@ def _roll_one(team, carried, period_start, period_end, today, mode, assume, even
 	}
 
 
-def _settle(carried, invoice, calendar, mode, assume) -> dict | None:
+def _settle(carried, invoice, period_start, calendar, mode, assume) -> dict | None:
 	"""Draw the projected wallet down, then say what is left owing.
 
 	Credits first, then whatever a card would have to cover — the same waterfall the
@@ -367,7 +367,7 @@ def _settle(carried, invoice, calendar, mode, assume) -> dict | None:
 	# in — and settled invoices are what move a team up the trust ladder.
 	settled = shortfall <= 0 or (mode == outcomes.ASSUMED and assume == "pays_on_time")
 	if settled:
-		carried.record_paid(invoice["total"])
+		carried.record_paid(invoice["total"], period_start)
 
 	return {
 		"owed": owed,
