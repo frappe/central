@@ -457,7 +457,7 @@
    "name": "billing-how-this-month-s-invoices-settled",
    "query": "billing-how-the-run-settled-query",
    "sort_order": 35,
-   "title": "How this month's invoices settled",
+   "title": "How last month's run invoices settled",
    "workbook": "billing"
   },
   "billing-idle-bare-metal-per-month": {
@@ -601,7 +601,7 @@
    },
    "description": null,
    "folder": null,
-   "info": "A gap in the bars while invoices wait for collection means the run stopped.",
+   "info": "A gap in the bars while invoices wait for collection means the run stopped. Paid counts only invoices of more than 0: a fully waived invoice opens paid but collects nothing.",
    "name": "billing-invoices-drafted-and-paid-per-hour",
    "query": "billing-run-progress-by-hour-query",
    "sort_order": 36,
@@ -6555,7 +6555,7 @@
  "folders": [],
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-20 23:10:00.000000",
+ "modified": "2026-12-20 23:20:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "billing",
@@ -6973,7 +6973,7 @@
    "operations": [
     {
      "data_source": "Site DB",
-     "raw_sql": "SELECT hour, SUM(drafted) AS drafted, SUM(paid) AS paid FROM (\n  SELECT TIMESTAMP(DATE(creation), MAKETIME(HOUR(creation), 0, 0)) AS hour, 1 AS drafted, 0 AS paid\n  FROM `tabInvoice` WHERE period_end = LAST_DAY(CURDATE() - INTERVAL 1 MONTH) AND invoice_type = 'Billable' AND status != 'Cancelled'\n  UNION ALL\n  SELECT TIMESTAMP(DATE(paid_at), MAKETIME(HOUR(paid_at), 0, 0)), 0, 1\n  FROM `tabInvoice` WHERE period_end = LAST_DAY(CURDATE() - INTERVAL 1 MONTH) AND invoice_type = 'Billable' AND status != 'Cancelled' AND paid_at IS NOT NULL\n) progress\nGROUP BY hour ORDER BY hour\n",
+     "raw_sql": "SELECT hour, SUM(drafted) AS drafted, SUM(paid) AS paid FROM (\n  SELECT TIMESTAMP(DATE(creation), MAKETIME(HOUR(creation), 0, 0)) AS hour, 1 AS drafted, 0 AS paid\n  FROM `tabInvoice` WHERE period_end = LAST_DAY(CURDATE() - INTERVAL 1 MONTH) AND invoice_type = 'Billable' AND status != 'Cancelled'\n  UNION ALL\n  SELECT TIMESTAMP(DATE(paid_at), MAKETIME(HOUR(paid_at), 0, 0)), 0, 1\n  FROM `tabInvoice` WHERE period_end = LAST_DAY(CURDATE() - INTERVAL 1 MONTH) AND invoice_type = 'Billable' AND status != 'Cancelled' AND paid_at IS NOT NULL AND total > 0\n) progress\nGROUP BY hour ORDER BY hour\n",
      "type": "sql"
     }
    ],
