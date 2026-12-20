@@ -19,7 +19,13 @@ The test for which side a datum falls on is one question: does my projection cha
 
 import frappe
 
-from central.billing.catalog.entitlements import cap_for, evaluate_tier, get_ladder, get_paid_months
+from central.billing.catalog.entitlements import (
+	cap_for,
+	evaluate_tier,
+	get_ladder,
+	get_paid_months,
+	paid_invoice_filters,
+)
 from central.billing.revenue import credits
 
 
@@ -207,11 +213,7 @@ def seed(team: str, today=None) -> ProjectedState:
 		)
 	)
 
-	paid = frappe.get_all(
-		"Invoice",
-		filters={"team": team, "status": "Paid", "invoice_type": "Billable"},
-		fields=["total"],
-	)
+	paid = frappe.get_all("Invoice", filters=paid_invoice_filters(team), fields=["total"])
 	standings = frappe.get_all("Subscription", filters={"team": team}, pluck="account_standing")
 
 	from central.billing.catalog.entitlements import get_team_caps
