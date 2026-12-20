@@ -7,7 +7,12 @@ from frappe import _
 from frappe.utils import flt, get_first_day
 
 from central.billing.doctype.billing_run_team import billing_run_team
-from central.billing.doctype.invoice.invoice import is_cut_before_month_end, is_issued, live_filters
+from central.billing.doctype.invoice.invoice import (
+	is_cut_before_month_end,
+	is_issued,
+	is_paid_at_zero,
+	live_filters,
+)
 from central.billing.revenue.invoicing.run import billing_period
 
 INVOICED = "Invoiced"
@@ -99,9 +104,10 @@ class _Facts:
 	def _invoice_result(self, invoice) -> tuple[str, str]:
 		if invoice.status == "Waived":
 			return WAIVED, _("Internal team. The invoice is rated for the record and never collected.")
+		if is_paid_at_zero(invoice):
+			return INVOICED, _("Nothing to collect.")
 		if invoice.status == "Paid":
-			# A fully waived invoice opens paid at 0, as in the Invoice Register.
-			return INVOICED, _("Paid.") if flt(invoice.total) > 0 else _("Nothing to collect.")
+			return INVOICED, _("Paid.")
 		if is_issued(invoice):
 			return INVOICED, _("{0}, due {1}.").format(invoice.status, invoice.due_date)
 		if invoice.hold_reason:

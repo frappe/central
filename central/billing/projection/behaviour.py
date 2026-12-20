@@ -20,9 +20,7 @@ for our outages.
 
 import frappe
 
-# Trials are a computed subsidy cost, not a sale — counting them would flatter or
-# distort every rate here.
-BILLABLE = "Billable"
+from central.billing.doctype.invoice.invoice import BILLABLE
 
 # Statuses that mean the invoice was never collectable through no fault of the customer.
 NOT_THEIR_FAULT = ("Cancelled", "Waived")
@@ -39,6 +37,7 @@ def summary(team: str, months: int = 6, on=None) -> dict:
 		"Invoice",
 		filters={
 			"team": team,
+			# A trial's Cost Report is a subsidy cost, not a sale: it would distort every rate here.
 			"invoice_type": BILLABLE,
 			"due_date": [">=", since],
 			"status": ["not in", NOT_THEIR_FAULT],

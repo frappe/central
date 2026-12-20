@@ -9,6 +9,7 @@ from central.billing.doctype.billing_profile.billing_profile import get_due_date
 from central.billing.doctype.invoice.invoice import (
 	OUTSTANDING,
 	UNSETTLED,
+	is_cut_before_month_end,
 	is_owed,
 	is_unissued,
 	lock_invoice_team,
@@ -123,7 +124,7 @@ def _set_collection_dates(doc) -> None:
 	A cut is charged on the day it opens, also after a hold. Any other invoice waits for the team's payment day.
 	due_date stays put, while dunning.defer_dunning moves dunning_starts_on and suspends_on if we fail to ask."""
 	today = frappe.utils.nowdate()
-	doc.payment_date = today if doc.is_cut_before_month_end() else get_payment_date(doc.team, today)
+	doc.payment_date = today if is_cut_before_month_end(doc) else get_payment_date(doc.team, today)
 	doc.due_date = get_due_date_for(today, doc.payment_date)
 	doc.dunning_starts_on = doc.payment_date
 	doc.suspends_on = get_suspension_date_after(today, doc.due_date)
@@ -496,5 +497,4 @@ def reissue_invoice(invoice: str, reason: str | None = None) -> str | None:
 	doc = frappe.get_doc("Invoice", invoice)
 	lock_team_billing(doc.team)
 	cancel_invoice(invoice, reason=reason, give_days_back=True)
-	is_cut = doc.is_cut_before_month_end()
-	return generate_team_invoice(doc.team, doc.period_start, doc.period_end, issue_below_minimum=is_cut)
+	return generate_team_invoice(doc.team, doc.period_start, doc.period_end, is_cut_before_month_end(doc))

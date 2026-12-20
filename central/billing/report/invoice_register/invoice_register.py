@@ -13,7 +13,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, getdate
 
-from central.billing.doctype.invoice.invoice import CANCELLED, is_owed
+from central.billing.doctype.invoice.invoice import CANCELLED, is_owed, is_paid_at_zero
 from central.billing.report._currency import split_currency_columns
 from central.billing.report._paging import first_rows
 
@@ -174,10 +174,8 @@ def get_summary(rows: list[dict]) -> list[dict]:
 
 
 def _summary_status(row) -> str:
-	"""The status the summary counts the invoice under.
-
-	A paid invoice of 0, such as one an incident waiver covers in full, collected nothing, so it is not counted as Paid."""
-	if row.status == "Paid" and flt(row.total) <= 0:
+	"""The status the summary counts the invoice under. A paid invoice of 0 is not counted as Paid (`is_paid_at_zero`)."""
+	if is_paid_at_zero(row):
 		return NOTHING_TO_COLLECT
 	return row.status
 

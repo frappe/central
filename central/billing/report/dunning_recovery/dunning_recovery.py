@@ -12,7 +12,12 @@ from frappe import _
 from frappe.utils import flt, get_last_day
 
 from central.billing.doctype.billing_run_team.billing_run_team import FAILED
-from central.billing.doctype.invoice.invoice import CANCELLED, is_cut_before_month_end, live_filters
+from central.billing.doctype.invoice.invoice import (
+	CANCELLED,
+	is_cut_before_month_end,
+	is_paid_at_zero,
+	live_filters,
+)
 
 RECOVERED = "recovered"
 WAIVED = "waived"
@@ -79,11 +84,9 @@ def _result(overdue: frappe._dict, live: frappe._dict | None, drafted: set) -> s
 	"""How an overdue invoice ended, from the live invoice of its days, or None while the team still owes it."""
 	if not live:
 		return None if _is_given_back_until_draft(overdue, drafted) else WAIVED
-	if live.status == "Waived":
+	if live.status == "Waived" or is_paid_at_zero(live):
 		return WAIVED
-	if live.status != "Paid":
-		return None
-	return RECOVERED if flt(live.total) > 0 else WAIVED
+	return RECOVERED if live.status == "Paid" else None
 
 
 def _is_given_back_until_draft(overdue: frappe._dict, drafted: set) -> bool:

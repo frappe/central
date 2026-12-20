@@ -3,10 +3,9 @@
 
 import frappe
 from frappe.utils import add_months, flt, get_first_day, get_last_day, getdate
-from pypika.terms import Criterion
 
 from central.billing.catalog.commitments import BUNDLE
-from central.billing.doctype.invoice.invoice import live_criterion
+from central.billing.doctype.invoice.invoice import live_in_month
 from central.billing.report._inventory import cost_per_vcpu, region_capacity
 from central.billing.report._revenue import is_revenue
 from central.billing.revenue.exchange_rates import to_inr
@@ -19,13 +18,6 @@ def billing_month(filters: dict) -> tuple:
 	"""The month a report reads: `filters.month`, else the last closed month."""
 	month = getdate(filters.get("month")) if filters.get("month") else add_months(getdate(), -1)
 	return get_first_day(month), get_last_day(month)
-
-
-def of_month(invoice, month) -> Criterion:
-	"""Query condition on the Invoice table: the live invoices of the month that starts on `month`.
-
-	Each invoice of a month starts in it: a cut on the 1st, and the month-end invoice on the day after the cut."""
-	return live_criterion(invoice) & invoice.period_start.between(month, get_last_day(month))
 
 
 class BilledMonth:
@@ -130,8 +122,8 @@ class BilledMonth:
 		return rows
 
 	def _of_month_invoices(self, query, invoice):
-		"""`query` kept to the invoices of the month (`of_month`), and of the team the filters name."""
-		query = query.where(of_month(invoice, self.start))
+		"""`query` kept to the live invoices of the month (`live_in_month`), and of the team the filters name."""
+		query = query.where(live_in_month(invoice, self.start))
 		if self.filters.get("team"):
 			query = query.where(invoice.team == self.filters["team"])
 		return query
