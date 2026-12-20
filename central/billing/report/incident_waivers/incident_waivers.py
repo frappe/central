@@ -16,7 +16,7 @@ def execute(filters: dict | None = None):
 
 	1. A waiver reissues an unpaid invoice and cancels the old one, so only live invoices count and no run shows twice.
 	2. The invoice is revenue: not waived, and not of an internal team. The `incident_waived` figure of the month
-	   snapshot reads the same invoices, so the two agree for a month.
+	   snapshot reads the same invoices, so the two agree until the snapshot freezes on the 10th of the next month.
 	The period filters read the period start of the invoice."""
 	filters = filters or {}
 	rows = _rows(filters)
