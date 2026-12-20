@@ -14,6 +14,7 @@ import frappe
 
 from central.billing.api.dashboard._shared import _resolve_team, _team_currency
 from central.billing.catalog.subscriptions import team_active_segments
+from central.billing.revenue.usage_month_rows import get_month_allowance
 
 
 @frappe.whitelist(allow_website_user=True)
@@ -117,9 +118,9 @@ def _metered_usage(team: str) -> dict:
 	meters: dict = {}
 	for part in parts:
 		meters.setdefault((part.resource_id, part.resource_type, part.dimension), []).append(part)
-	for (resource_id, *_meter), rows in meters.items():
+	for rows in meters.values():
 		quantity = sum(frappe.utils.flt(row.quantity) for row in rows)
-		_add_usage(usage, resource_id, quantity, get_month_allowance(rows), rows[0].unit)
+		_add_usage(usage, rows[0].resource_id, quantity, get_month_allowance(rows), rows[0].unit)
 
 	for entry in usage.values():
 		entry["over"] = entry["used"] > entry["allowance"]
@@ -134,18 +135,6 @@ def _add_usage(usage: dict, resource_id: str, quantity, allowance, unit: str) ->
 		resource_id, {"used": 0.0, "allowance": frappe.utils.flt(allowance), "unit": unit}
 	)
 	current["used"] = frappe.utils.flt(current["used"] + frappe.utils.flt(quantity), 2)
-
-
-def get_month_allowance(parts: list) -> float:
-	"""The allowance of a usage month across the parts a cut made of it.
-
-	The parts share the plan's monthly allowance, so it counts once. A daily bundle gives each part the bundle
-	of its own days, so those add up, unless an operator corrected the allowance of the month."""
-	if any(part.carries_bundle and not part.terms_corrected for part in parts):
-		return sum(frappe.utils.flt(part.locked_allowance) for part in parts)
-	return max(
-		frappe.utils.flt(part.month_allowance) or frappe.utils.flt(part.locked_allowance) for part in parts
-	)
 
 
 def _title_for(resource_id: str, segment) -> str:

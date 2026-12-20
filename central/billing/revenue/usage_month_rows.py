@@ -110,6 +110,18 @@ def used_by_other_parts(rows: list[frappe._dict], from_day: int) -> float:
 	)
 
 
+def get_month_allowance(parts: list[frappe._dict]) -> float:
+	"""The allowance of a usage month across the parts a cut made of it.
+
+	The parts share the plan's monthly allowance, so it counts once. A daily bundle gives each part the bundle
+	of its own days, so those add up, unless an operator corrected the allowance of the month."""
+	if any(part.carries_bundle and not part.terms_corrected for part in parts):
+		return sum(frappe.utils.flt(part.locked_allowance) for part in parts)
+	return max(
+		frappe.utils.flt(part.month_allowance) or frappe.utils.flt(part.locked_allowance) for part in parts
+	)
+
+
 def locked_month(name: str) -> tuple[frappe._dict, list[frappe._dict]]:
 	"""Row `name` and every part of its month, locked in name order as a recount locks them, so the two cannot deadlock.
 
