@@ -13,6 +13,7 @@ import { openTeamSwitcher } from '@/composables/useTeamSwitcher'
 import { getServerActions } from '@/lib/capabilities'
 import { billingPeriod } from '@/lib/date'
 import { money } from '@/lib/format'
+import { invoiceToOpen } from '@/lib/invoiceToOpen'
 import {
 	getServerMenuGroups,
 	type ServerMenuVerb,
@@ -61,11 +62,9 @@ export function useSearchIndex() {
 
 		const actions: SearchItem[] = []
 
-		// The invoice you'd actually come here for — the newest one still owing.
-		// list_invoices is newest-first, so the first unsettled row is it.
-		const owing = invoices.value.find(
-			(inv) => !['paid', 'void'].includes(String(inv.status).toLowerCase()),
-		)
+		// The owed invoice the billing alert opens too: overdue first, then the oldest issued one.
+		const owingName = invoiceToOpen(invoices.value)
+		const owing = invoices.value.find((inv) => inv.name === owingName)
 		if (canViewBilling.value && owing) {
 			actions.push({
 				name: 'Current invoice',
