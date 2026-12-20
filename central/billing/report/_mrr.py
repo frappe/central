@@ -78,7 +78,8 @@ def _money_paid(invoice) -> float:
 
 
 def _latest_invoices(teams: list, at) -> dict[str, list]:
-	"""Each team's live invoices with a total above 0 of its latest month, for a period that began before `at`.
+	"""Each team's Outstanding, Overdue or Paid invoices with a total above 0 of its latest month,
+	for a period that began before `at`.
 
 	A cut and the month-end invoice after it both start in the month, so both count."""
 	invoice = frappe.qb.DocType("Invoice")

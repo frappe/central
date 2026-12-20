@@ -124,7 +124,7 @@
    "read_only": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "How the team pays at the end of the month, from its latest invoices: those of its latest month. Owing: one of them is issued and unpaid. Paying: money paid part of them. Not Charged Yet: it has a payment method or bought credit, and money has not paid an invoice. Free Credit Only: none of these."
+   "description": "How the team pays at the end of the month, from its latest invoices: those of its latest month. Owing: one of them is issued and unpaid, and money paid none of it. Paying: money paid part of them. Not Charged Yet: it has a payment method or bought credit, and money has not paid an invoice. Free Credit Only: none of these."
   },
   {
    "fieldname": "section_mrr",
@@ -286,7 +286,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-20 23:00:00.000000",
+ "modified": "2026-12-20 23:40:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Customer Month",

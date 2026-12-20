@@ -92,7 +92,7 @@ def _result(overdue: frappe._dict, live: frappe._dict | None, drafted: set) -> s
 def _is_given_back_until_draft(overdue: frappe._dict, drafted: set) -> bool:
 	"""Whether a cancelled cut gave its days back and the run has not drafted the month-end invoice that bills them.
 
-	This is rule 3 of `Invoice.is_cut_in_open_month`: a failed draft does not count, because the run drafts again."""
+	This follows rules 1 and 3 of `Invoice.is_cut_in_open_month`: a failed draft does not count, because the run drafts again."""
 	# A clear Days Forgiven alone does not mean a later invoice bills the days: a reissue with nothing to bill clears it too.
 	return (
 		overdue.status == CANCELLED
