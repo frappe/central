@@ -85,7 +85,7 @@ The **Spend** card shows what your team was invoiced in the last 3, 6, or 12 mon
 </picture>
 
 - The top row shows the total invoiced, the monthly average, the amount paid by credits, and the tax.
-- The dark bars are invoiced months. The light bar is the current month: what you were already invoiced for this month, plus the projection of the rest. The bars are before tax. Taxes are added on top.
+- The dark bars are invoiced months. This month's bar shows what this month's invoices already billed in dark, plus the projected spend for the rest of the month in light. The bars are before tax. Taxes are added on top.
 - The chart shows spend history only. To compare what you run with your spending limit, see the summary panel or the **Limits** card.
 - **By product** splits the total, such as servers and AI tokens.
 - Click the download icon to export the data as a CSV file.
