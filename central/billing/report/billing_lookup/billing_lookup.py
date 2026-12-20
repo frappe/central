@@ -123,19 +123,16 @@ def _methods(team: str) -> tuple[list, list]:
 
 
 def _invoices(team: str) -> tuple[list, list]:
-	rows = _open_invoices(team)
-	for row in rows:
-		row.still_owed = flt(row.total) - flt(row.amount_paid)
 	return [
 		column(_("Invoice"), "name", "Link", 170, options="Invoice"),
 		column(_("Status"), "status", "Data", 110),
 		column(_("Held For"), "hold_reason", "Data", 140),
-		column(_("Still Owed"), "still_owed", "Currency", 130, options="currency"),
+		column(_("Still Owed"), "expected_collection", "Currency", 130, options="currency"),
 		column(_("Due On"), "due_date", "Date", 110),
 		column(_("Period Start"), "period_start", "Date", 110),
 		column(_("Period End"), "period_end", "Date", 110),
 		column(_("Currency"), "currency", "Link", 90, options="Currency"),
-	], rows
+	], _open_invoices(team)
 
 
 VIEWS = {
@@ -148,7 +145,8 @@ VIEWS = {
 
 
 def _open_invoices(team: str) -> list[dict]:
-	"""Unsettled invoices, held drafts included; a held draft has no due date yet."""
+	"""Unsettled invoices, held drafts included; a held draft has no due date yet.
+	`expected_collection` is what is still to collect: the total less TDS, and less the credit drawn once issued."""
 	return frappe.get_all(
 		"Invoice",
 		filters={"team": team, "status": ["in", UNSETTLED]},
@@ -156,8 +154,7 @@ def _open_invoices(team: str) -> list[dict]:
 			"name",
 			"status",
 			"hold_reason",
-			"total",
-			"amount_paid",
+			"expected_collection",
 			"currency",
 			"due_date",
 			"period_start",
@@ -205,7 +202,7 @@ def _owed_cards(invoices: list[dict]) -> list[dict]:
 	owed: dict[str, float] = {}
 	overdue: set[str] = set()
 	for i in (i for i in invoices if i.due_date):
-		owed[i.currency] = owed.get(i.currency, 0.0) + flt(i.total) - flt(i.amount_paid)
+		owed[i.currency] = owed.get(i.currency, 0.0) + flt(i.expected_collection)
 		if i.status == OVERDUE:
 			overdue.add(i.currency)
 	if not owed:

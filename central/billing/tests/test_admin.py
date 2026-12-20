@@ -43,8 +43,17 @@ class AdminTestBase(IntegrationTestCase):
 		frappe.db.commit()
 
 	def _invoice(
-		self, team, total, status="Paid", itype="Billable", cluster="ap-south-1", due_date=None, paid=None
+		self,
+		team,
+		total,
+		status="Paid",
+		itype="Billable",
+		cluster="ap-south-1",
+		due_date=None,
+		paid=None,
+		credit=0,
 	):
+		amount_paid = paid if paid is not None else (total if status == "Paid" else 0)
 		return (
 			frappe.get_doc(
 				{
@@ -57,7 +66,9 @@ class AdminTestBase(IntegrationTestCase):
 					"currency": "INR",
 					"subtotal": total,
 					"total": total,
-					"amount_paid": paid if paid is not None else (total if status == "Paid" else 0),
+					"amount_paid": amount_paid,
+					"credit_applied": credit,
+					"expected_collection": total - credit - amount_paid,
 					"due_date": due_date,
 					"items": [
 						{
@@ -112,7 +123,7 @@ class TestAdminGating(AdminTestBase):
 class TestAggregates(AdminTestBase):
 	def test_summary_billed_collected_outstanding(self):
 		self._invoice(TEAM_A, 1000, status="Paid")
-		invoice = self._invoice(TEAM_B, 500, status="Outstanding", paid=0)
+		invoice = self._invoice(TEAM_B, 500, status="Outstanding", paid=0, credit=200)
 		self._invoice(TEAM_B, 700, status="Cancelled", paid=0)
 		s = admin.get_summary("2099-01-01", "2099-01-31")
 		self.assertEqual(s["total_billed"], 1500)
@@ -123,7 +134,7 @@ class TestAggregates(AdminTestBase):
 		self.assertEqual(s["outstanding"], 0)
 
 		frappe.db.set_value("Invoice", invoice, "due_date", "2099-02-15")
-		self.assertEqual(admin.get_summary("2099-01-01", "2099-01-31")["outstanding"], 500)
+		self.assertEqual(admin.get_summary("2099-01-01", "2099-01-31")["outstanding"], 300)
 
 	def test_cluster_and_team_breakdown(self):
 		self._invoice(TEAM_A, 1000, cluster="ap-south-1")
@@ -174,10 +185,10 @@ class TestPanels(AdminTestBase):
 		frappe.db.delete("Payment Attempt", {"team": TEAM_A})
 
 	def test_overdue_aging_buckets(self):
-		self._invoice(TEAM_A, 1000, status="Overdue", due_date="2099-01-06", paid=0)  # ~9 days at 6-10
+		self._invoice(TEAM_A, 1000, status="Overdue", due_date="2099-01-06", paid=0, credit=400)  # ~9 days
 		buckets = admin.get_overdue_aging(now="2099-01-15")
 		self.assertEqual(buckets["8-15"]["count"], 1)
-		self.assertEqual(buckets["8-15"]["amount"], 1000)
+		self.assertEqual(buckets["8-15"]["amount"], 600)
 
 	def test_team_lookup_returns_full_picture(self):
 		self._invoice(TEAM_A, 1000)
