@@ -440,7 +440,7 @@ def generate_team_invoice(team: str, period_start, period_end, issue_below_minim
 			time.sleep(0.05 * (attempt + 1))
 
 
-def first_unbilled_day(team: str, period_start, period_end) -> datetime.date | None:
+def first_unbilled_day(team: str, period_start, period_end, lock: bool = True) -> datetime.date | None:
 	"""The first day of the period that no invoice of the team bills or forgives, or None.
 
 	1. A cut bills the first days of a month, so the month-end invoice starts on the day after the last one billed.
@@ -448,10 +448,10 @@ def first_unbilled_day(team: str, period_start, period_end) -> datetime.date | N
 	   The result is None only when a forgiven invoice covers the last day of the period.
 	3. A live invoice that ends on the last day of the period does not move the start, so `_live_invoice` finds it.
 
-	The caller holds the team lock (`lock_team_billing`). The read locks, so it sees an invoice that was cut or
-	cancelled while the caller waited for that lock."""
+	The run holds the team lock (`lock_team_billing`) and reads with `lock`, so it sees an invoice that was cut or
+	cancelled while it waited for that lock. A forecast reads without it (`get_unbilled_start`)."""
 	invoice = frappe.qb.DocType("Invoice")
-	billed_through = (
+	query = (
 		frappe.qb.from_(invoice)
 		.select(Max(invoice.period_end))
 		.where(invoice.team == team)
@@ -459,10 +459,20 @@ def first_unbilled_day(team: str, period_start, period_end) -> datetime.date | N
 		.where(invoice.period_start >= period_start)
 		.where(invoice.period_end <= period_end)
 		.where((invoice.period_end < period_end) | (invoice.status == CANCELLED))
-		.for_update()
-	).run()[0][0]
+	)
+	billed_through = (query.for_update() if lock else query).run()[0][0]
 	if not billed_through:
 		return frappe.utils.getdate(period_start)
 	if frappe.utils.getdate(billed_through) >= frappe.utils.getdate(period_end):
 		return None
 	return frappe.utils.add_days(billed_through, 1)
+
+
+def get_unbilled_start(team: str, period_start, period_end) -> datetime.date | None:
+	"""The day the run would start the period, or None when an invoice already bills or forgives its last day.
+
+	A forecast prices the period from this day, so it never bills a day of a cut again. It reads without a lock."""
+	start = first_unbilled_day(team, period_start, period_end, lock=False)
+	if start and _live_invoice(team, start, period_end):
+		return None
+	return start

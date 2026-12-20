@@ -35,6 +35,8 @@ def failed(error: str) -> dict:
 
 def _before_collection(team: str, projection: dict) -> dict | None:
 	invoice, currency = projection["invoice"], projection["currency"]
+	if projection.get("is_billed"):
+		return _result(NOTHING_TO_BILL, _("Invoices already bill or forgive the last day of the month."))
 	if not invoice:
 		return _result(NOTHING_TO_BILL)
 	if not currency:
