@@ -46,6 +46,12 @@ const projected = computed(() => Number(fc.value?.projected_total ?? 0))
 const taxAmount = computed(() => Number(fc.value?.tax_amount ?? 0))
 const subtotal = computed(() => Number(fc.value?.subtotal ?? 0))
 const hasCycle = computed(() => projected.value > 0)
+// A cut can invoice the whole month, so nothing is left to bill this cycle.
+const emptyCycleText = computed(() =>
+	fc.value?.is_month_billed
+		? __('this month is already invoiced')
+		: __('nothing billed yet this cycle'),
+)
 const daysRemaining = computed(() => fc.value?.days_remaining ?? null)
 
 const cycleLabel = computed(() => {
@@ -214,7 +220,7 @@ const saveBudgetAlertErrorTitle = __("Couldn't save the budget alert")
 						{{ money(projected, currency) }}
 					</span>
 					<span v-if="!hasCycle" class="text-base text-ink-gray-5">
-						{{ __('nothing billed yet this cycle') }}
+						{{ emptyCycleText }}
 					</span>
 					<Badge
 						v-if="hasCycle && daysRemaining != null"
