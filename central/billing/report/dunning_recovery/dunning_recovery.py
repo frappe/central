@@ -4,17 +4,14 @@
 
 Read off the billing event stream: an invoice enters dunning when it moves to
 Overdue. Only transitions recorded on the stream are visible here, so months before
-it existed read as empty. Whether it was recovered follows its days, because nothing
-else links an overdue invoice to the invoice that bills its days now. A correction or
-an incident waiver reissues an unpaid invoice for the same team and period, and a cut
-cancelled in its open month gives its days back to the month-end invoice.
+it existed read as empty.
 """
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import flt, get_first_day, today
 
-from central.billing.doctype.invoice.invoice import live_filters
+from central.billing.doctype.invoice.invoice import CANCELLED, live_filters
 
 RECOVERED = "recovered"
 WAIVED = "waived"
@@ -58,26 +55,41 @@ def _period_results(invoices: list[str]) -> dict[str, str]:
 	1. The live invoice is the Billable invoice of the same team, not cancelled, whose period holds the
 	   overdue invoice's period: the overdue invoice itself, the invoice that reissued it, or the month-end
 	   invoice that bills the days of a cancelled cut again.
-	2. Recovered: the live invoice is Paid with a total above 0.
-	3. Waived: the live invoice is Paid with a total of 0, as after an incident waiver.
-	4. Waived: no live invoice holds the period, as when the cancel forgave its days. The team owes
+	2. Waived: the live invoice is Waived, as for an internal team.
+	3. Recovered: the live invoice is Paid with a total above 0.
+	4. Waived: the live invoice is Paid with a total of 0, as after an incident waiver.
+	5. Still owed: no live invoice holds the period yet, because the cancel gave the days back in a month that
+	   is still open. The month-end invoice bills them.
+	6. Waived: no live invoice holds the period, as when the cancel forgave its days. The team owes
 	   nothing on it.
 	An invoice with no result is still owed."""
 	overdue = _invoice_periods(invoices)
 	if not overdue:
 		return {}
 	live = _live_invoices(overdue)
-	results = {row.name: _result(_holding_invoice(live.get(row.team, []), row)) for row in overdue}
+	results = {row.name: _result(row, _holding_invoice(live.get(row.team, []), row)) for row in overdue}
 	return {invoice: result for invoice, result in results.items() if result}
 
 
-def _result(live: frappe._dict | None) -> str | None:
+def _result(overdue: frappe._dict, live: frappe._dict | None) -> str | None:
 	"""How an overdue invoice ended, from the live invoice of its days, or None while the team still owes it."""
 	if not live:
+		return None if _is_given_back_in_open_month(overdue) else WAIVED
+	if live.status == "Waived":
 		return WAIVED
 	if live.status != "Paid":
 		return None
 	return RECOVERED if flt(live.total) > 0 else WAIVED
+
+
+def _is_given_back_in_open_month(overdue: frappe._dict) -> bool:
+	# A clear Days Forgiven alone does not mean a later invoice bills the days: a reissue with nothing to bill clears it
+	# too. Only while the month is open does the month-end invoice still bill given-back days.
+	return (
+		overdue.status == CANCELLED
+		and not overdue.days_forgiven
+		and overdue.period_end >= get_first_day(today())
+	)
 
 
 def _invoice_periods(invoices: list[str]) -> list[frappe._dict]:
@@ -86,7 +98,7 @@ def _invoice_periods(invoices: list[str]) -> list[frappe._dict]:
 	return frappe.get_all(
 		"Invoice",
 		filters={"name": ["in", invoices]},
-		fields=["name", "team", "period_start", "period_end"],
+		fields=["name", "team", "status", "days_forgiven", "period_start", "period_end"],
 	)
 
 
@@ -160,7 +172,7 @@ def _message(rows: list[dict]) -> str | None:
 	if not rows:
 		return _("No invoice went overdue in this window.")
 	return _(
-		"An invoice counts as recovered once the live invoice that bills its days is paid, also after a reissue or when a cancelled cut gave its days back to the month-end invoice, however long that took. Waived counts an invoice reissued at 0, or cancelled with no live invoice that bills its days, and the recovery rate leaves it out. A month with every overdue invoice waived has no recovery rate."
+		"An overdue invoice follows the live invoice that bills its days: Recovered once it is paid, Waived when the team owes nothing on it. The recovery rate leaves out Waived."
 	)
 
 
