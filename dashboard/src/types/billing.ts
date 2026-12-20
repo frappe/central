@@ -49,8 +49,11 @@ export interface BillingLine {
 
 /** get_forecast — current-cycle projection vs wallet. */
 export interface Forecast {
+	/** The first day the next invoice bills: the 1st, or the day after a cut. */
 	period_start: string
 	period_end: string
+	/** True when invoices already bill every day of the month, so nothing is left to forecast. */
+	is_month_billed: boolean
 	projected_total: number
 	subtotal: number
 	tax_amount: number
