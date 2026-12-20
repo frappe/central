@@ -11,6 +11,7 @@ from central.billing.payments.top_up_reminders import _get_unissued_last_bill
 from central.billing.projection import engine, estimate, next_run
 from central.billing.revenue import usage_recount
 from central.billing.revenue.invoicing.generate import generate_team_invoice, team_clusters
+from central.billing.revenue.metering import USAGE_ROLLUP
 from central.billing.revenue.rollup_updates import correct_terms
 from central.billing.tests.test_bundled_buckets import CLUSTER, SERVER, STORAGE_PLAN, TEAM
 from central.billing.tests.test_incident_waiver import waive
@@ -218,6 +219,13 @@ class TestUsageInParts(ForecastFixture, BillingTestCase):
 		self.report_total("Transfer", "2026-06-01", 175, allowance=100)
 		transfer = frappe._dict(subscription_resource=SERVER, resource_type="Transfer")
 		self.assertEqual(_rollup_allowance(TEAM, transfer, ("2026-06-16", "2026-06-30")), 100)
+
+	def test_a_forecast_line_of_a_reported_total_names_the_allowance_of_the_total(self):
+		# The server's backup bucket bills by day, and a service reports a total of the same meter too.
+		self.report_total("Storage", "2026-06-01", 160, allowance=100)
+		line = frappe._dict(subscription_resource=SERVER, resource_type="Storage", usage_source=USAGE_ROLLUP)
+
+		self.assertEqual(_rollup_allowance(TEAM, line, ("2026-06-16", "2026-06-30")), 100)
 
 	def test_last_month_reads_the_month_end_draft_and_adds_the_cut(self):
 		frappe.db.set_value("Invoice", self.cut, "due_date", "2026-06-20")
