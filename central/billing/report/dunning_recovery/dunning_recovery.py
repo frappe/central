@@ -9,9 +9,10 @@ it existed read as empty.
 
 import frappe
 from frappe import _
-from frappe.utils import flt, get_first_day, today
+from frappe.utils import flt, get_last_day
 
-from central.billing.doctype.invoice.invoice import CANCELLED, live_filters
+from central.billing.doctype.billing_run_team.billing_run_team import FAILED
+from central.billing.doctype.invoice.invoice import CANCELLED, is_cut_before_month_end, live_filters
 
 RECOVERED = "recovered"
 WAIVED = "waived"
@@ -58,8 +59,8 @@ def _period_results(invoices: list[str]) -> dict[str, str]:
 	2. Waived: the live invoice is Waived, as for an internal team.
 	3. Recovered: the live invoice is Paid with a total above 0.
 	4. Waived: the live invoice is Paid with a total of 0, as after an incident waiver.
-	5. Still owed: no live invoice holds the period yet, because the cancel gave the days back in a month that
-	   is still open. The month-end invoice bills them.
+	5. Still owed: no live invoice holds the period yet, because the cancel of a cut gave the days back and the
+	   run has not drafted the month-end invoice that bills them.
 	6. Waived: no live invoice holds the period, as when the cancel forgave its days. The team owes
 	   nothing on it.
 	An invoice with no result is still owed."""
@@ -67,14 +68,17 @@ def _period_results(invoices: list[str]) -> dict[str, str]:
 	if not overdue:
 		return {}
 	live = _live_invoices(overdue)
-	results = {row.name: _result(row, _holding_invoice(live.get(row.team, []), row)) for row in overdue}
+	drafted = _drafted_month_ends(overdue)
+	results = {
+		row.name: _result(row, _holding_invoice(live.get(row.team, []), row), drafted) for row in overdue
+	}
 	return {invoice: result for invoice, result in results.items() if result}
 
 
-def _result(overdue: frappe._dict, live: frappe._dict | None) -> str | None:
+def _result(overdue: frappe._dict, live: frappe._dict | None, drafted: set) -> str | None:
 	"""How an overdue invoice ended, from the live invoice of its days, or None while the team still owes it."""
 	if not live:
-		return None if _is_given_back_in_open_month(overdue) else WAIVED
+		return None if _is_given_back_until_draft(overdue, drafted) else WAIVED
 	if live.status == "Waived":
 		return WAIVED
 	if live.status != "Paid":
@@ -82,13 +86,33 @@ def _result(overdue: frappe._dict, live: frappe._dict | None) -> str | None:
 	return RECOVERED if flt(live.total) > 0 else WAIVED
 
 
-def _is_given_back_in_open_month(overdue: frappe._dict) -> bool:
-	# A clear Days Forgiven alone does not mean a later invoice bills the days: a reissue with nothing to bill clears it
-	# too. Only while the month is open does the month-end invoice still bill given-back days.
+def _is_given_back_until_draft(overdue: frappe._dict, drafted: set) -> bool:
+	"""Whether a cancelled cut gave its days back and the run has not drafted the month-end invoice that bills them.
+
+	This is rule 3 of `Invoice.is_cut_in_open_month`: a failed draft does not count, because the run drafts again."""
+	# A clear Days Forgiven alone does not mean a later invoice bills the days: a reissue with nothing to bill clears it too.
 	return (
 		overdue.status == CANCELLED
 		and not overdue.days_forgiven
-		and overdue.period_end >= get_first_day(today())
+		and is_cut_before_month_end(overdue)
+		and (overdue.team, get_last_day(overdue.period_end)) not in drafted
+	)
+
+
+def _drafted_month_ends(overdue: list[frappe._dict]) -> set[tuple]:
+	"""The (team, last day of the month) pairs the run drafted, as `billing_run_team.drafted_month_ends` counts them."""
+	# The run makes no row for a team with no subscription, so its month stays open, as in `Invoice.is_cut_in_open_month`.
+	return set(
+		frappe.get_all(
+			"Billing Run Team",
+			filters={
+				"team": ["in", list({row.team for row in overdue})],
+				"period_end": ["in", list({get_last_day(row.period_end) for row in overdue})],
+				"outcome": ["!=", FAILED],
+			},
+			fields=["team", "period_end"],
+			as_list=True,
+		)
 	)
 
 
