@@ -62,6 +62,16 @@ def _invoice(team: str, subtotal=10000, rate=18, sez=False, **kw) -> str:
 	)
 
 
+def _projection(invoice: dict | None) -> dict:
+	"""What `engine.project` returns for this month, not yet billed, around `invoice`."""
+	return {
+		"invoice": invoice,
+		"currency": "INR",
+		"period_start": str(frappe.utils.get_first_day(frappe.utils.today())),
+		"is_billed": False,
+	}
+
+
 class TaxLabelTestCase(IntegrationTestCase):
 	team = TEAM
 
@@ -203,8 +213,7 @@ class TestForecastIsNamedByItsBill(TaxLabelTestCase):
 			"total": tax_amount,
 			"expected_collection": tax_amount,
 		}
-		projection = {"invoice": block, "currency": "INR"}
-		with patch("central.billing.projection.engine.project", return_value=projection):
+		with patch("central.billing.projection.engine.project", return_value=_projection(block)):
 			return invoice_api.get_forecast(TEAM)
 
 	def test_a_forecast_with_no_gst_charged_names_none(self):
@@ -216,8 +225,7 @@ class TestForecastIsNamedByItsBill(TaxLabelTestCase):
 		self.assertEqual(self._forecast(zero_rating_reason="SEZ")["tax_label"], "No GST (SEZ)")
 
 	def test_a_forecast_with_no_projected_bill_names_none(self):
-		projection = {"invoice": None, "currency": "INR"}
-		with patch("central.billing.projection.engine.project", return_value=projection):
+		with patch("central.billing.projection.engine.project", return_value=_projection(None)):
 			forecast = invoice_api.get_forecast(TEAM)
 
 		self.assertIsNone(forecast["tax_label"])
@@ -227,8 +235,7 @@ class TestForecastIsNamedByItsBill(TaxLabelTestCase):
 
 class TestProjectedNextPaymentIsNamedByItsBill(TaxLabelTestCase):
 	def _note(self, invoice):
-		projection = {"invoice": invoice, "currency": "INR"}
-		with patch("central.billing.projection.engine.project", return_value=projection):
+		with patch("central.billing.projection.engine.project", return_value=_projection(invoice)):
 			return outlook.get_next_payment(TEAM)["tax_note"]
 
 	def _block(self, tax_amount):
