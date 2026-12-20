@@ -227,6 +227,26 @@ class TestDunningRecovery(BillingTestCase):
 		frappe.db.set_value("Invoice", month_end, "status", "Paid")
 		self.assertEqual(self._june_row()["recovered"], 1)
 
+	def test_an_overdue_invoice_waived_for_an_internal_team_is_waived(self):
+		_event("Invoice", self._invoice("Waived", 500), "Outstanding", "Overdue")
+
+		row = self._june_row()
+		self.assertEqual((row["waived"], row["still_owed"]), (1, 0))
+
+	def test_an_overdue_cut_that_gave_its_days_back_is_owed_until_its_month_closes(self):
+		cut = self._invoice("Cancelled", 300, ("2026-06-01", "2026-06-10"))
+		_event("Invoice", cut, "Outstanding", "Overdue", day="2026-06-15")
+
+		# The month-end invoice bills the days again once the run drafts June.
+		with self.freeze_time("2026-06-20"):
+			row = self._june_row()
+		self.assertEqual((row["still_owed"], row["waived"]), (1, 0))
+
+		# June closed with no invoice that bills the days, so the team owes nothing on it.
+		with self.freeze_time("2026-07-05"):
+			row = self._june_row()
+		self.assertEqual((row["still_owed"], row["waived"]), (0, 1))
+
 	def test_a_month_with_every_overdue_invoice_waived_has_no_recovery_rate(self):
 		_event("Invoice", self._invoice("Cancelled", 500), "Outstanding", "Overdue")
 		self._invoice("Paid", 0)
