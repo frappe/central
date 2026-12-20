@@ -27,7 +27,7 @@ from central.billing.revenue.dunning import (
 	get_ladder_dates_by_invoice,
 	get_opening_ladder_dates,
 )
-from central.billing.revenue.invoicing.generate import rate_team_period, team_clusters
+from central.billing.revenue.invoicing.generate import get_unbilled_start, rate_team_period, team_clusters
 
 
 def project(
@@ -64,25 +64,11 @@ def _project(
 	events: list | None = None,
 ) -> dict:
 	today = frappe.utils.getdate(today or frappe.utils.nowdate())
-	start = frappe.utils.getdate(period_start)
 	end = frappe.utils.getdate(period_end)
+	# The run starts the period on the day after a cut, so the forecast does too.
+	start = get_unbilled_start(team, frappe.utils.getdate(period_start), end)
 
-	metered = estimate.metered_lines(team, team_clusters(team), start, end, today=today)
-	rated = rate_team_period(
-		team,
-		start,
-		end,
-		metered=metered,
-		explain=True,
-		changes=injected.merged_changes(events, start, end),
-	)
-
-	invoice = _invoice(rated)
-	if invoice and events:
-		# A line that only exists because somebody invented an event is not a
-		# measurement, and the totals must not let it read as one.
-		injected.mark_assumed(invoice["lines"], events, start)
-		invoice.update(split_totals(invoice["lines"]))
+	invoice = _rated_invoice(team, start, end, today, events) if start else None
 	currency = frappe.db.get_value("Billing Profile", team, "currency")
 	calendar = injected.apply_declines(_calendar(team, end, today), team, events)
 
@@ -97,8 +83,10 @@ def _project(
 
 	return {
 		"team": team,
-		"period_start": str(start),
+		"period_start": str(start or frappe.utils.getdate(period_start)),
 		"period_end": str(end),
+		# Invoices already bill or forgive the last day of the period, so the run bills nothing more.
+		"is_billed": not start,
 		"as_of": str(today),
 		"currency": currency,
 		"invoice": invoice,
@@ -111,6 +99,26 @@ def _project(
 		# payment and the opposite for one that is late every month.
 		"behaviour": behaviour.with_verdict(team, on=today),
 	}
+
+
+def _rated_invoice(team: str, start, end, today, events: list | None) -> dict | None:
+	"""The invoice the run would draft from `start` to `end`, with the lines an injected event made marked."""
+	metered = estimate.metered_lines(team, team_clusters(team), start, end, today=today)
+	rated = rate_team_period(
+		team,
+		start,
+		end,
+		metered=metered,
+		explain=True,
+		changes=injected.merged_changes(events, start, end),
+	)
+	invoice = _invoice(rated)
+	if invoice and events:
+		# A line that only exists because somebody invented an event is not a
+		# measurement, and the totals must not let it read as one.
+		injected.mark_assumed(invoice["lines"], events, start)
+		invoice.update(split_totals(invoice["lines"]))
+	return invoice
 
 
 def _invoice(rated) -> dict | None:
@@ -310,19 +318,8 @@ def _roll_one(team, carried, period_start, period_end, today, mode, assume, even
 			"outcome": None,
 		}
 
-	metered = estimate.metered_lines(team, team_clusters(team), period_start, period_end, today=today)
-	rated = rate_team_period(
-		team,
-		period_start,
-		period_end,
-		metered=metered,
-		explain=True,
-		changes=injected.merged_changes(events, period_start, period_end),
-	)
-	invoice = _invoice(rated)
-	if invoice and events:
-		injected.mark_assumed(invoice["lines"], events, period_start)
-		invoice.update(split_totals(invoice["lines"]))
+	start = get_unbilled_start(team, period_start, period_end)
+	invoice = _rated_invoice(team, start, period_end, today, events) if start else None
 	calendar = _calendar(team, period_end, today)
 
 	settlement_result = _settle(carried, invoice, calendar, mode, assume)
@@ -340,7 +337,7 @@ def _roll_one(team, carried, period_start, period_end, today, mode, assume, even
 			carried.suspend(suspend["date"])
 
 	return {
-		"period_start": str(period_start),
+		"period_start": str(start or period_start),
 		"period_end": str(period_end),
 		"suspended": False,
 		"invoice": invoice,

@@ -14,6 +14,7 @@ import frappe
 
 from central.billing.api.dashboard._shared import _resolve_team, _team_currency
 from central.billing.catalog.subscriptions import team_active_segments
+from central.billing.revenue.usage_month_rows import get_month_allowance
 
 
 @frappe.whitelist(allow_website_user=True)
@@ -88,27 +89,52 @@ def _cost_by_resource(lines) -> dict:
 
 
 def _metered_usage(team: str) -> dict:
-	"""Usage against the locked allowance, per metered subject, for this period."""
+	"""Usage against the allowance, per metered subject, for this month."""
 	usage: dict = {}
 	month_start = frappe.utils.get_first_day(frappe.utils.getdate())
-	rows = frappe.get_all(
+	rollups = frappe.get_all(
 		"Usage Rollup",
 		filters={"team": team, "period_start": [">=", month_start], "superseded_by": ["is", "not set"]},
 		fields=["resource_id", "quantity", "unit", "locked_allowance"],
-	) + frappe.get_all(
+	)
+	for row in rollups:
+		_add_usage(usage, row.resource_id, row.quantity, row.locked_allowance, row.unit)
+
+	parts = frappe.get_all(
 		"Usage Month",
 		filters={"team": team, "month": [">=", month_start], "counted_at": ["is", "set"]},
-		fields=["resource_id", "quantity", "unit", "locked_allowance"],
+		fields=[
+			"resource_id",
+			"resource_type",
+			"dimension",
+			"quantity",
+			"unit",
+			"locked_allowance",
+			"month_allowance",
+			"carries_bundle",
+			"terms_corrected",
+		],
 	)
-	for row in rows:
-		allowance = frappe.utils.flt(row.locked_allowance)
-		if not allowance:
-			continue
-		current = usage.setdefault(row.resource_id, {"used": 0.0, "allowance": allowance, "unit": row.unit})
-		current["used"] = frappe.utils.flt(current["used"] + frappe.utils.flt(row.quantity), 2)
+	meters: dict = {}
+	for part in parts:
+		meters.setdefault((part.resource_id, part.resource_type, part.dimension), []).append(part)
+	for rows in meters.values():
+		quantity = sum(frappe.utils.flt(row.quantity) for row in rows)
+		_add_usage(usage, rows[0].resource_id, quantity, get_month_allowance(rows), rows[0].unit)
+
 	for entry in usage.values():
 		entry["over"] = entry["used"] > entry["allowance"]
 	return usage
+
+
+def _add_usage(usage: dict, resource_id: str, quantity, allowance, unit: str) -> None:
+	# A draw-down bar is meaningless without a ceiling.
+	if not frappe.utils.flt(allowance):
+		return
+	current = usage.setdefault(
+		resource_id, {"used": 0.0, "allowance": frappe.utils.flt(allowance), "unit": unit}
+	)
+	current["used"] = frappe.utils.flt(current["used"] + frappe.utils.flt(quantity), 2)
 
 
 def _title_for(resource_id: str, segment) -> str:
