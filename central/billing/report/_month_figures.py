@@ -25,6 +25,7 @@ INVOICE_FIELDS = (
 	"advance_applied",
 	"expected_collection",
 	"hold_reason",
+	"plan_price_waived",
 )
 
 
@@ -52,11 +53,22 @@ def month_figures(month=None) -> dict:
 
 
 def headline(billed: BilledMonth, invoices: list, internal: set) -> dict:
-	"""Billed revenue, and how the month's invoices were paid, held or waived."""
+	"""Billed revenue, and how the month's invoices were paid, held or waived.
+
+	`incident_waived` is the plan price that incident waivers took off the revenue invoices. The usage of a
+	waived day has no amount, so it is not in it."""
 	figures = {"billed": sum((flt(line.revenue_inr) for line in billed.lines), 0.0)}
 	figures.update(
 		dict.fromkeys(
-			("cash_collected", "advance_applied", "paid_by_free_credit", "held", "waived", "waived_internal"),
+			(
+				"cash_collected",
+				"advance_applied",
+				"paid_by_free_credit",
+				"held",
+				"waived",
+				"waived_internal",
+				"incident_waived",
+			),
 			0.0,
 		)
 	)
@@ -79,6 +91,7 @@ def _add_invoice(figures: dict, invoice, internal: set, month) -> None:
 	figures["cash_collected"] += _inr(flt(invoice.amount_paid) + advance, invoice.currency, month)
 	figures["advance_applied"] += _inr(advance, invoice.currency, month)
 	figures["paid_by_free_credit"] += _inr(flt(invoice.credit_applied) - advance, invoice.currency, month)
+	figures["incident_waived"] += _inr(invoice.plan_price_waived, invoice.currency, month)
 	if invoice.hold_reason:
 		figures["held"] += _inr(invoice.expected_collection, invoice.currency, month)
 		figures["held_invoices"] += 1
