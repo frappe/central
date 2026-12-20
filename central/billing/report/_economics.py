@@ -4,6 +4,7 @@
 import frappe
 from frappe.utils import add_months, flt, get_first_day, get_last_day, getdate
 
+from central.billing.catalog.commitments import BUNDLE
 from central.billing.report._inventory import cost_per_vcpu, region_capacity
 from central.billing.report._revenue import is_revenue
 from central.billing.revenue.exchange_rates import to_inr
@@ -23,7 +24,9 @@ class BilledMonth:
 
 	Revenue is the pre-tax line amount of an external team's invoice that was not waived. Cost is
 	the server's vCPU share of its region's bare metal for a VM bundle, or the quantity times
-	the Resource Type's cost per unit for anything metered."""
+	the Resource Type's cost per unit for anything metered. A server costs us on each day its plan was
+	held, so each run of days that an incident waiver took off its plan adds a line that bills nothing
+	and costs those days (`is_incident_waiver`)."""
 
 	def __init__(self, filters: dict):
 		self.start, self.end = billing_month(filters)
@@ -35,6 +38,17 @@ class BilledMonth:
 		self.lines = self._load()
 
 	def _load(self) -> list:
+		rows = self._billed_lines() + self._waived_days()
+		days_in_month = (self.end - self.start).days + 1
+		internal = internal_teams()
+		for row in rows:
+			row.service = row.category or (VM_SERVICE if row.resource_type == BUNDLE else row.resource_type)
+			revenue = is_revenue(row.status, row.team, internal)
+			row.revenue_inr = to_inr(row.amount, row.currency, self.start) if revenue else 0.0
+			row.cost_inr = self._cost(row, days_in_month)
+		return rows
+
+	def _billed_lines(self) -> list:
 		line = frappe.qb.DocType("Invoice Line Item")
 		invoice = frappe.qb.DocType("Invoice")
 		plan = frappe.qb.DocType("Plan")
@@ -64,24 +78,61 @@ class BilledMonth:
 				server.vcpus,
 			)
 			.where(line.parenttype == "Invoice")
-			.where(invoice.invoice_type == "Billable")
+		)
+		return self._of_month_invoices(query, invoice).run(as_dict=True)
+
+	def _waived_days(self) -> list:
+		"""Each run of days that an incident waiver took off a server's plan, as a line of the server that bills nothing.
+
+		The Invoice Waiver rows of a live invoice name the subscription, and its server gives the vCPUs and region."""
+		waived = frappe.qb.DocType("Invoice Waiver")
+		invoice = frappe.qb.DocType("Invoice")
+		subscription = frappe.qb.DocType("Subscription")
+		plan = frappe.qb.DocType("Plan")
+		server = frappe.qb.DocType("Virtual Machine")
+		query = (
+			frappe.qb.from_(waived)
+			.join(invoice)
+			.on(invoice.name == waived.parent)
+			.join(subscription)
+			.on(subscription.name == waived.subscription)
+			.join(server)
+			.on(server.name == subscription.server_id)
+			.left_join(plan)
+			.on(plan.name == subscription.plan)
+			.select(
+				invoice.team,
+				invoice.status,
+				invoice.currency,
+				subscription.plan,
+				plan.category,
+				waived.days,
+				server.name.as_("server"),
+				server.region,
+				server.vcpus,
+			)
+			.where(waived.parenttype == "Invoice")
+		)
+		rows = self._of_month_invoices(query, invoice).run(as_dict=True)
+		for row in rows:
+			row.update(
+				resource_type=BUNDLE, unit="day", quantity=0, amount=0.0, hours=0, is_incident_waiver=True
+			)
+		return rows
+
+	def _of_month_invoices(self, query, invoice):
+		"""`query` kept to the live Billable invoices of the month, and of the team the filters name."""
+		query = (
+			query.where(invoice.invoice_type == "Billable")
 			.where(invoice.status != "Cancelled")
 			.where(invoice.period_start.between(self.start, self.end))
 		)
 		if self.filters.get("team"):
 			query = query.where(invoice.team == self.filters["team"])
-		rows = query.run(as_dict=True)
-		days_in_month = (self.end - self.start).days + 1
-		internal = internal_teams()
-		for row in rows:
-			row.service = row.category or (VM_SERVICE if row.resource_type == "bundle" else row.resource_type)
-			revenue = is_revenue(row.status, row.team, internal)
-			row.revenue_inr = to_inr(row.amount, row.currency, self.start) if revenue else 0.0
-			row.cost_inr = self._cost(row, days_in_month)
-		return rows
+		return query
 
 	def _cost(self, row, days_in_month: int) -> float:
-		if row.resource_type == "bundle":
+		if row.resource_type == BUNDLE:
 			share = (flt(row.days) + flt(row.hours) / 24) / days_in_month
 			return flt(row.vcpus) * cost_per_vcpu(self.capacity.get(row.region)) * share
 		return flt(row.quantity) * flt(self.unit_costs.get(row.resource_type))

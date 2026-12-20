@@ -90,6 +90,57 @@ class TestMoneyReports(BillingTestCase):
 		self.assertEqual((rows[0]["revenue"], rows[0]["cost"]), (0, 50))
 
 
+class TestWaivedDaysCost(BillingTestCase):
+	"""ue-paid holds 4 of the region's 100 vCPUs at 40,000 a month, so October costs it 1600."""
+
+	def setUp(self):
+		seed_fleet()
+		self.subscription = frappe.db.get_value("Subscription", {"server_id": "ue-paid"}, "name")
+
+	def bill_october(self, billed_days: int, waived_days: int):
+		amount = 100 * billed_days
+		line = {
+			"resource_type": "bundle",
+			"subscription_resource": "ue-paid",
+			"days": billed_days,
+			"amount": amount,
+		}
+		frappe.get_doc(
+			{
+				"doctype": "Invoice",
+				"team": "team-ue-paid",
+				"invoice_type": "Billable",
+				"status": "Paid",
+				"period_start": "2026-10-01",
+				"period_end": "2026-10-31",
+				"currency": "INR",
+				"subtotal": amount,
+				"total": amount,
+				"items": [line] if billed_days else [],
+				"waivers": [{"subscription": self.subscription, "days": waived_days}],
+			}
+		).insert(ignore_permissions=True)
+
+	def test_a_server_with_waived_days_costs_every_day_its_plan_was_held(self):
+		self.bill_october(billed_days=21, waived_days=10)
+
+		lines = BilledMonth({"month": "2026-10-01", "team": "team-ue-paid"}).lines
+
+		self.assertEqual(sum(line.revenue_inr for line in lines), 2100)
+		self.assertEqual(frappe.utils.flt(sum(line.cost_inr for line in lines), 2), 1600)
+
+	def test_a_server_waived_all_month_shows_its_cost_with_no_revenue(self):
+		self.bill_october(billed_days=0, waived_days=31)
+		filters = {"month": "2026-10-01", "team": "team-ue-paid", "group_by": "Server"}
+
+		with no_telemetry():
+			_, rows, *_ = customer_profitability.execute(filters)
+
+		(row,) = rows
+		self.assertEqual((row["group"], row["revenue"], row["cost"]), ("ue-paid", 0, 1600))
+		self.assertIsNone(row["margin"])
+
+
 class TestCapacityReports(BillingTestCase):
 	def setUp(self):
 		seed_fleet()

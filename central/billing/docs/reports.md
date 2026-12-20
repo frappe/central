@@ -161,6 +161,7 @@ These reports open from Capacity.
 
 - A region's monthly cost is the sum of `cost_per_month_inr` on its Active Metal Servers. A live server carries its vCPUs times the region's cost per vCPU.
 - A metered line costs its quantity times its Resource Type's cost per unit. A service whose Resource Type has no cost shows cost 0.
+- A server costs its vCPU share on each day its plan was held. A day that an incident waiver took off bills nothing, but it still costs. Customer Profitability, Service Profitability and Customer Month show these days as a line of the server with revenue 0, and Service Profitability counts them in the usage of VM Plans. A server waived for its whole month has only this line.
 - Who pays is checked in this order, and the first match wins: Our Own Team (Billing Profile marked internal), Free Trial (the server runs a free trial site), Paying Customer (the team's payer state is Paying, see [MRR and run rate](#mrr-and-run-rate)), Not Paying Yet (anything else). A Paying Customer's server earns its list rate times the money share of the team's latest invoice.
 - Sellable capacity is physical less the host reserve. vCPUs are then multiplied by the CPU overcommit ratio.
 - Potential revenue prices each sellable vCPU, GiB of memory and GiB of disk at the region's INR component rate card (Resource Types Compute, Memory and Disk). A resource with no INR rate counts at 0.
