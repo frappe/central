@@ -206,6 +206,27 @@ class TestDunningRecovery(BillingTestCase):
 		row = self._june_row()
 		self.assertEqual((row["recovered"], row["still_owed"]), (1, 0))
 
+	def test_a_cancelled_overdue_invoice_with_no_invoice_in_its_place_is_waived(self):
+		_event("Invoice", self._invoice("Cancelled", 500), "Outstanding", "Overdue")
+		_event(
+			"Invoice", self._invoice("Overdue", 500, ("2026-04-01", "2026-04-30")), "Outstanding", "Overdue"
+		)
+
+		row = self._june_row()
+		self.assertEqual((row["waived"], row["still_owed"], row["recovery_rate"]), (1, 1, 0.0))
+
+	def test_a_month_with_every_overdue_invoice_waived_has_no_recovery_rate(self):
+		_event("Invoice", self._invoice("Cancelled", 500), "Outstanding", "Overdue")
+		self._invoice("Paid", 0)
+
+		_columns, rows, _msg, chart, summary = dunning_recovery.execute(
+			{"from_date": "2026-06-01", "to_date": "2026-06-30"}
+		)
+
+		self.assertEqual((_row(rows)["waived"], _row(rows)["recovery_rate"]), (1, None))
+		self.assertIsNone(chart)
+		self.assertIsNone(summary[-1]["value"])
+
 
 class TestGatewayAuthRateOverTime(BillingTestCase):
 	def setUp(self):
