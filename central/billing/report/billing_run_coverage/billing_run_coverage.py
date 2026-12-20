@@ -7,7 +7,7 @@ from frappe import _
 from frappe.utils import flt, get_first_day, getdate
 
 from central.billing.doctype.billing_run_team import billing_run_team
-from central.billing.doctype.invoice.invoice import CANCELLED, is_issued
+from central.billing.doctype.invoice.invoice import is_issued, live_filters
 from central.billing.revenue.invoicing.run import billing_period
 
 INVOICED = "Invoiced"
@@ -128,17 +128,13 @@ class _Facts:
 
 
 def _month_invoices(period_end) -> dict[str, list]:
-	"""The live Billable invoices that end in the month, per team, the latest last.
+	"""The live invoices that end in the month, per team, the latest last.
 
 	A cut ends on its cut day, so a month can hold a cut and the month-end invoice after it."""
 	invoices: dict[str, list] = {}
 	for row in frappe.get_all(
 		"Invoice",
-		filters={
-			"period_end": ["between", [get_first_day(period_end), period_end]],
-			"invoice_type": "Billable",
-			"status": ["!=", CANCELLED],
-		},
+		filters=[*live_filters(), ["period_end", "between", [get_first_day(period_end), period_end]]],
 		fields=[
 			"name",
 			"team",

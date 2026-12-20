@@ -14,7 +14,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from central.billing.doctype.invoice.invoice import CANCELLED
+from central.billing.doctype.invoice.invoice import live_filters
 
 RECOVERED = "recovered"
 WAIVED = "waived"
@@ -91,17 +91,16 @@ def _invoice_periods(invoices: list[str]) -> list[frappe._dict]:
 
 
 def _live_invoices(overdue: list[frappe._dict]) -> dict[str, list[frappe._dict]]:
-	"""The live Billable invoices of the overdue invoices' teams in their date span, per team."""
+	"""The live invoices of the overdue invoices' teams in their date span, per team."""
 	live: dict[str, list[frappe._dict]] = {}
 	for row in frappe.get_all(
 		"Invoice",
-		filters={
-			"team": ["in", list({row.team for row in overdue})],
-			"invoice_type": "Billable",
-			"status": ["!=", CANCELLED],
-			"period_start": ["<=", max(row.period_end for row in overdue)],
-			"period_end": [">=", min(row.period_start for row in overdue)],
-		},
+		filters=[
+			*live_filters(),
+			["team", "in", list({row.team for row in overdue})],
+			["period_start", "<=", max(row.period_end for row in overdue)],
+			["period_end", ">=", min(row.period_start for row in overdue)],
+		],
 		fields=["team", "period_start", "period_end", "status", "total"],
 	):
 		live.setdefault(row.team, []).append(row)
