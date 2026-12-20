@@ -100,7 +100,8 @@ class _Facts:
 		if invoice.status == "Waived":
 			return WAIVED, _("Internal team. The invoice is rated for the record and never collected.")
 		if invoice.status == "Paid":
-			return INVOICED, _("Paid.")
+			# A fully waived invoice opens paid at 0, as in the Invoice Register.
+			return INVOICED, _("Paid.") if flt(invoice.total) > 0 else _("Nothing to collect.")
 		if is_issued(invoice):
 			return INVOICED, _("{0}, due {1}.").format(invoice.status, invoice.due_date)
 		if invoice.hold_reason:
