@@ -9,6 +9,7 @@ import type { ServerActions } from '@/lib/capabilities'
 import { canStart, isUnavailable } from '@/lib/status'
 import IdleSleepSection from './IdleSleepSection.vue'
 import KernelSection from './KernelSection.vue'
+import UsageAlertsSection from './UsageAlertsSection.vue'
 
 interface Props {
 	server: VirtualMachineRow
@@ -83,6 +84,13 @@ const isLocked = computed(
 			:resource-id="server.resource_id"
 			:can-change="actions.resize"
 			:is-trial="!!actions.isAccessLocked"
+			:is-locked="isLocked"
+		/>
+
+		<UsageAlertsSection
+			v-if="server.pilot_audience"
+			:resource-id="server.resource_id"
+			:can-change="actions.resize"
 			:is-locked="isLocked"
 		/>
 

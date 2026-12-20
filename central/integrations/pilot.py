@@ -41,6 +41,9 @@ SITE_PING_TIMEOUT_SECONDS = (0.5, 1.5)
 PILOT_WAKE_DELAYS_SECONDS = (5, 10, 20, 40, 60, 60, 60)
 # The regional proxy answers 502 or 503 for a server until its Pilot starts.
 PILOT_STARTING_STATUS_CODES = (502, 503)
+USAGE_ALERT_LIMIT_FIELDS = ("cpu_usage_limit", "memory_usage_limit", "disk_space_limit")
+# An alert above this fires with no room left to act.
+USAGE_ALERT_LIMIT_MAXIMUM = 95
 
 
 def get_bootstrap_metadata(action) -> dict[str, str]:
@@ -186,6 +189,18 @@ def delete_bundled_bucket(action: str) -> None:
 			ObjectStorageClient.from_region(request.region).delete_bucket(name)
 		except ObjectStorageNotFound:
 			pass
+
+
+def get_usage_alert_limits(server: str) -> dict[str, int]:
+	"""Read the usage alert percentages that a server's Pilot holds."""
+	settings = read_pilot(server, "/api/v1/settings")
+
+	return {key: settings["resource_limits"][key] for key in USAGE_ALERT_LIMIT_FIELDS}
+
+
+def set_usage_alert_limits(server: str, limits: dict[str, int]) -> None:
+	"""Set the usage alert percentages that a server's Pilot holds."""
+	write_pilot(server, "PATCH", "/api/v1/settings", {"resource_limits": limits})
 
 
 def get_telemetry_configuration(action) -> dict:
