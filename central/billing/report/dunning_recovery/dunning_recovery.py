@@ -57,22 +57,32 @@ def _period_results(invoices: list[str]) -> dict[str, str]:
 	1. The live invoice is the overdue invoice itself, or the invoice that reissued it.
 	2. Recovered: the live invoice is Paid with a total above 0.
 	3. Waived: the live invoice is Paid with a total of 0, as after an incident waiver.
-	An invoice with neither result is still owed."""
+	4. Waived: no invoice is live for the period, because the overdue invoice was cancelled and nothing
+	   reissued it. The team owes nothing on it.
+	An invoice with no result is still owed."""
 	keys = _period_keys(invoices)
 	if not keys:
 		return {}
 	# A cancelled invoice keeps a key of its own, so a period key finds only the live invoice.
-	paid = {
-		row.period_key: row.total
+	live = {
+		row.period_key: row
 		for row in frappe.get_all(
 			"Invoice",
-			filters={"period_key": ["in", list(set(keys.values()))], "status": "Paid"},
-			fields=["period_key", "total"],
+			filters={"period_key": ["in", list(set(keys.values()))]},
+			fields=["period_key", "status", "total"],
 		)
 	}
-	return {
-		invoice: RECOVERED if flt(paid[key]) > 0 else WAIVED for invoice, key in keys.items() if key in paid
-	}
+	results = {invoice: _result(live.get(key)) for invoice, key in keys.items()}
+	return {invoice: result for invoice, result in results.items() if result}
+
+
+def _result(live: frappe._dict | None) -> str | None:
+	"""How an overdue invoice ended, from the live invoice of its period, or None while the team still owes it."""
+	if not live:
+		return WAIVED
+	if live.status != "Paid":
+		return None
+	return RECOVERED if flt(live.total) > 0 else WAIVED
 
 
 def _period_keys(invoices: list[str]) -> dict[str, str]:
@@ -107,12 +117,12 @@ def _by_month(overdue: dict, results: dict) -> list[dict]:
 	return rows
 
 
-def _recovery_rate(went_overdue: int, recovered: int, waived: int) -> float:
-	"""Recovered over the overdue invoices less the waived ones.
+def _recovery_rate(went_overdue: int, recovered: int, waived: int) -> float | None:
+	"""Recovered over the overdue invoices less the waived ones, or None when every one was waived.
 
 	A waived invoice asked the team for nothing in the end, so it says nothing about how well we collect."""
 	to_collect = went_overdue - waived
-	return flt(recovered / to_collect * 100, 2) if to_collect else 0.0
+	return flt(recovered / to_collect * 100, 2) if to_collect else None
 
 
 def _columns() -> list[dict]:
@@ -130,14 +140,15 @@ def _message(rows: list[dict]) -> str | None:
 	if not rows:
 		return _("No invoice went overdue in this window.")
 	return _(
-		"An invoice counts as recovered once the invoice of its team and period is paid, also after a reissue, however long that took. Waived counts an invoice reissued at 0, and the recovery rate leaves it out."
+		"An invoice counts as recovered once the invoice of its team and period is paid, also after a reissue, however long that took. Waived counts an invoice reissued at 0, or cancelled with no invoice in its place, and the recovery rate leaves it out. A month with every overdue invoice waived has no recovery rate."
 	)
 
 
 def _chart(rows: list[dict]) -> dict | None:
-	if not rows:
+	# A month with every overdue invoice waived has no rate, so it has no point.
+	ordered = [r for r in reversed(rows) if r["recovery_rate"] is not None]
+	if not ordered:
 		return None
-	ordered = list(reversed(rows))
 	return {
 		"data": {
 			"labels": [r["month"] for r in ordered],
@@ -160,6 +171,12 @@ def _summary(rows: list[dict]) -> list[dict]:
 			"label": _("Recovery Rate"),
 			"value": rate,
 			"datatype": "Percent",
-			"indicator": "green" if rate >= 70 else "orange" if rate >= 40 else "red",
+			"indicator": _rate_indicator(rate),
 		},
 	]
+
+
+def _rate_indicator(rate: float | None) -> str | None:
+	if rate is None:
+		return None
+	return "green" if rate >= 70 else "orange" if rate >= 40 else "red"

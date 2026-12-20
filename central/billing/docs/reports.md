@@ -76,7 +76,7 @@ These reports open from Collections.
 | Collection Outlook | Which teams are about to be suspended for non-payment, and on what date? |
 | AR Collections Aging | How much is still to collect, and how many days past due is it? |
 | Failed Payments | Which payment attempts failed, and why? |
-| Dunning Recovery | Of the invoices that became overdue, how many were paid later? An overdue invoice is Recovered when the live invoice of its team and period is paid with a total above 0. This is also true when a correction or an incident waiver reissued the invoice. It is Waived when that live invoice is paid with a total of 0. Other overdue invoices are Still Owed. The recovery rate is Recovered divided by Went Overdue less Waived. |
+| Dunning Recovery | Of the invoices that became overdue, how many were paid later? An overdue invoice is Recovered when the live invoice of its team and period is paid with a total above 0. This is also true when a correction or an incident waiver reissued the invoice. It is Waived when that live invoice is paid with a total of 0, or when the invoice was cancelled and no live invoice took its period. Other overdue invoices are Still Owed. The recovery rate is Recovered divided by Went Overdue less Waived. A month in which every overdue invoice is Waived has no recovery rate. |
 | Payment Method Mix | Which payment methods do teams use, in which state, and how many need authorisation again? |
 | Gateway Payment Success Ratio | What share of attempts succeed on each gateway, month by month? |
 | Refunds Report | Which refunds were made, to where, and for how much? |
