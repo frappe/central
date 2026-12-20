@@ -50,11 +50,11 @@ def month_rows(team: str, clusters: list, period_start, period_end, team_level: 
 		.where(in_scope)
 		# Only the row a recount rated bills; the other rows of the month only hold days.
 		.where(table.counted_at.isnotnull())
-		.where(_starts_in(table, frappe.utils.getdate(period_start), frappe.utils.getdate(period_end)))
+		.where(starts_in(table, frappe.utils.getdate(period_start), frappe.utils.getdate(period_end)))
 	).run(as_dict=True)
 
 
-def _starts_in(table, start, end):
+def starts_in(table, start, end):
 	"""A rated part of a month whose first day lies from `start` to `end`.
 
 	An invoice cut before the month ends bills the part from day 1; the next one bills the part from the day after."""
