@@ -33,6 +33,7 @@ from central.billing.doctype.billing_profile.billing_profile import (
 	require_billing_profile,
 )
 from central.billing.gateways import capabilities
+from central.billing.revenue.metered_lines import starts_in
 from central.iam import can, has_team_console_access, resolve_team, user_has_operator_bypass
 
 # Tier caps (max_spend) are stored in INR; convert to the team's billing currency
@@ -331,22 +332,8 @@ def _metered_detail(team: str, li, period: tuple) -> str:
 
 def _rollup_allowance(team: str, li, period: tuple) -> float:
 	"""The allowance of the usage month, or else the rollup, that the line billed in its own period."""
-	# Each month of a server has its own row and its own bundle. A period lies inside one month, and
-	# after a cut each part of the month bills on the invoice whose period holds its first day.
 	start, end = (frappe.utils.getdate(on) for on in period)
-	month = frappe.db.get_value(
-		"Usage Month",
-		[
-			["team", "=", team],
-			["resource_id", "=", li.subscription_resource],
-			["resource_type", "=", li.resource_type],
-			["counted_at", "is", "set"],
-			["month", "=", frappe.utils.get_first_day(start)],
-			["from_day", "between", [start.day, end.day]],
-		],
-		"locked_allowance",
-		order_by="from_day asc",
-	)
+	month = _month_allowance(team, li, start, end)
 	if month is not None:
 		return frappe.utils.flt(month)
 	filters = [
@@ -360,6 +347,26 @@ def _rollup_allowance(team: str, li, period: tuple) -> float:
 	return frappe.utils.flt(
 		frappe.db.get_value("Usage Rollup", filters, "locked_allowance", order_by="period_start desc")
 	)
+
+
+def _month_allowance(team: str, li, start, end) -> float | None:
+	"""The allowance of the first part of a usage month that the invoice from `start` to `end` billed."""
+	# Each month of a server has its own row and its own bundle, and each part of a month bills on the
+	# invoice whose period holds its first day.
+	table = frappe.qb.DocType("Usage Month")
+	allowance = (
+		frappe.qb.from_(table)
+		.select(table.locked_allowance)
+		.where(table.team == team)
+		.where(table.resource_id == li.subscription_resource)
+		.where(table.resource_type == li.resource_type)
+		.where(table.counted_at.isnotnull())
+		.where(starts_in(table, start, end))
+		.orderby(table.month)
+		.orderby(table.from_day)
+		.limit(1)
+	).run(pluck=True)
+	return allowance[0] if allowance else None
 
 
 def _plan_line_server(li) -> tuple[str | None, str | None]:
