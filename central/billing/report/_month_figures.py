@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe.utils import add_days, add_months, flt, get_datetime, getdate, today
+from frappe.utils import add_days, add_months, flt, get_datetime, get_last_day, getdate, today
 
 from central.billing.doctype.invoice.invoice import UNSETTLED, owed_filters
 from central.billing.report._economics import BilledMonth
@@ -300,9 +300,14 @@ def _count_paying_teams(inventory: Inventory) -> int:
 
 
 def month_invoices(month) -> list:
+	"""Every live invoice of the month that starts on `month`: a cut and the month-end invoice alike."""
 	return frappe.get_all(
 		"Invoice",
-		filters={"invoice_type": "Billable", "status": ["!=", "Cancelled"], "period_start": month},
+		filters={
+			"invoice_type": "Billable",
+			"status": ["!=", "Cancelled"],
+			"period_start": ["between", [month, get_last_day(month)]],
+		},
 		fields=list(INVOICE_FIELDS),
 	)
 

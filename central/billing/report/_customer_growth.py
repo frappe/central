@@ -195,11 +195,12 @@ def _add_payment(row: dict, invoice, month) -> None:
 
 
 def first_paid_months(teams: set) -> dict:
-	"""The cohort of each team: the first month whose invoice it paid in cash."""
+	"""The cohort of each team: the 1st of the first month with an invoice it paid in cash.
+	A month-end invoice after a cut starts later in the month."""
 	if not teams:
 		return {}
 	invoice = frappe.qb.DocType("Invoice")
-	return dict(
+	first_starts = (
 		frappe.qb.from_(invoice)
 		.select(invoice.team, Min(invoice.period_start))
 		.where(invoice.team.isin(list(teams)))
@@ -209,3 +210,4 @@ def first_paid_months(teams: set) -> dict:
 		.groupby(invoice.team)
 		.run()
 	)
+	return {team: get_first_day(start) for team, start in first_starts}

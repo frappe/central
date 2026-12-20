@@ -66,7 +66,7 @@ class BilledMonth:
 			.where(line.parenttype == "Invoice")
 			.where(invoice.invoice_type == "Billable")
 			.where(invoice.status != "Cancelled")
-			.where(invoice.period_start == self.start)
+			.where(invoice.period_start.between(self.start, self.end))
 		)
 		if self.filters.get("team"):
 			query = query.where(invoice.team == self.filters["team"])
