@@ -11,6 +11,8 @@ from typing import NoReturn
 
 import frappe
 from frappe import _
+from frappe.query_builder import Order
+from frappe.query_builder.functions import Coalesce
 
 from central.billing import authz
 from central.billing.catalog.subscriptions import team_active_segments
@@ -336,17 +338,7 @@ def _rollup_allowance(team: str, li, period: tuple) -> float:
 	month = _month_allowance(team, li, start, end)
 	if month is not None:
 		return frappe.utils.flt(month)
-	filters = [
-		["team", "=", team],
-		["resource_id", "=", li.subscription_resource],
-		["resource_type", "=", li.resource_type],
-		["superseded_by", "is", "not set"],
-		["period_start", ">=", start],
-		["period_start", "<", frappe.utils.add_days(end, 1)],
-	]
-	return frappe.utils.flt(
-		frappe.db.get_value("Usage Rollup", filters, "locked_allowance", order_by="period_start desc")
-	)
+	return frappe.utils.flt(_reported_allowance(team, li, start, end))
 
 
 def _month_allowance(team: str, li, start, end) -> float | None:
@@ -364,6 +356,27 @@ def _month_allowance(team: str, li, start, end) -> float | None:
 		.where(starts_in(table, start, end))
 		.orderby(table.month)
 		.orderby(table.from_day)
+		.limit(1)
+	).run(pluck=True)
+	return allowance[0] if allowance else None
+
+
+def _reported_allowance(team: str, li, start, end) -> float | None:
+	"""The allowance of the reported total that the invoice from `start` to `end` billed."""
+	# Metering bills a reported total on the invoice whose period holds its period end, so after a cut
+	# the month-end invoice bills it. The period fields are Datetimes, so the upper bound is the next day.
+	table = frappe.qb.DocType("Usage Rollup")
+	billed_on = Coalesce(table.period_end, table.period_start)
+	allowance = (
+		frappe.qb.from_(table)
+		.select(table.locked_allowance)
+		.where(table.team == team)
+		.where(table.resource_id == li.subscription_resource)
+		.where(table.resource_type == li.resource_type)
+		.where(table.superseded_by.isnull())
+		.where(billed_on >= start)
+		.where(billed_on < frappe.utils.add_days(end, 1))
+		.orderby(table.period_start, order=Order.desc)
 		.limit(1)
 	).run(pluck=True)
 	return allowance[0] if allowance else None

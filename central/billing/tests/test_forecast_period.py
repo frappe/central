@@ -13,7 +13,7 @@ from central.billing.payments.top_up_reminders import _get_unissued_last_bill
 from central.billing.projection import engine, estimate, next_run
 from central.billing.revenue import usage_recount
 from central.billing.revenue.invoicing.generate import generate_team_invoice, team_clusters
-from central.billing.tests.test_bundled_buckets import SERVER, STORAGE_PLAN, TEAM
+from central.billing.tests.test_bundled_buckets import CLUSTER, SERVER, STORAGE_PLAN, TEAM
 from central.billing.tests.test_incident_waiver import waive
 from central.billing.tests.test_usage_month_invoicing import StorageMonthsFixture
 from central.billing.tests.utils import BillingTestCase
@@ -116,6 +116,27 @@ class TestUsageInParts(ForecastFixture, BillingTestCase):
 		self.set_up_forecast()
 		self.cut = self.cut_then_read_to_today()
 
+	def report_transfer(self, quantity: float, allowance: float) -> None:
+		frappe.get_doc(
+			{
+				"doctype": "Usage Rollup",
+				"resource_id": SERVER,
+				"team": TEAM,
+				"cluster": CLUSTER,
+				"resource_type": "Transfer",
+				"meter_type": "Counter",
+				"period_start": "2026-06-01 00:00:00",
+				"period_end": "2026-06-30 23:59:59",
+				"quantity": quantity,
+				"unit": "GB",
+				"currency": "INR",
+				"locked_allowance": allowance,
+				"locked_rate": 0.5,
+				"idempotency_key": f"{SERVER}:Counter:2026-06-01:",
+				"sequence": 0,
+			}
+		).insert()
+
 	def test_the_usage_bar_adds_the_parts_of_the_month(self):
 		real_getdate = frappe.utils.getdate
 		with patch.object(frappe.utils, "getdate", side_effect=lambda on=None: real_getdate(on or TODAY)):
@@ -133,6 +154,11 @@ class TestUsageInParts(ForecastFixture, BillingTestCase):
 
 		self.assertEqual(_rollup_allowance(TEAM, line, CUT), 20)
 		self.assertEqual(_rollup_allowance(TEAM, line, ("2026-06-16", "2026-06-30")), 5)
+
+		# A reported total bills on the month-end invoice, which starts on the day after the cut.
+		self.report_transfer(175, allowance=100)
+		transfer = frappe._dict(subscription_resource=SERVER, resource_type="Transfer")
+		self.assertEqual(_rollup_allowance(TEAM, transfer, ("2026-06-16", "2026-06-30")), 100)
 
 	def test_last_months_bill_is_the_month_end_draft_after_an_issued_cut(self):
 		frappe.db.set_value("Invoice", self.cut, "due_date", "2026-06-20")
