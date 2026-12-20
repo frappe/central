@@ -199,7 +199,7 @@ The run rates of the four states add up to the run rate. Example: a team runs se
 
 | Section | What it contains | Read from |
 |---|---|---|
-| `headline`, `previous` | Billed revenue, cash collected, paid by free credit, held and waived, for the month and for the month before | The month's invoices and lines |
+| `headline`, `previous` | Billed revenue, cash collected, paid by free credit, held and waived, and the plan price that incident waivers took off, for the month and for the month before | The month's invoices and lines |
 | `mrr` | MRR, the run rate, and the run rate and team count of each payer state | The Subscription Change ledger and each team's latest invoice, today |
 | `customers` | Customers who paid cash, first payments, failed invoices, teams with a payment method, payment success rate, share of revenue from the 5 largest customers | Invoices, Billing Run Team, Payment Method, Payment Attempt |
 | `credit` | Bought and free credit left, free credit that expires in 30 and 60 days, teams on free credit | The wallet lots, today |
@@ -215,9 +215,11 @@ Billing Month Snapshot keeps the month figures, one row per month, so a dashboar
 
 | Fields | When the job writes them |
 |---|---|
-| Month Figures: billed, cash collected, paid from bought credit, free credit, held, waived and the part our own teams used, customers, failed invoices, payment success, money in and out | For the last closed month, every day until the 10th of the next month. On the 10th the job sets Month Figures Frozen On, and the figures do not change after that. |
+| Month Figures: billed, cash collected, paid from bought credit, free credit, held, waived and the part our own teams used, plan price waived for incidents, customers, failed invoices, payment success, money in and out | For the last closed month, every day until the 10th of the next month. On the 10th the job sets Month Figures Frozen On, and the figures do not change after that. |
 | Month End State: MRR, run rate, who pays, customer size limits, customers who pay, money owed, credit left, bare metal cost by who uses it, our own teams at list price, and margins | For the current month, every day. The last write in the month is the state at the month's end. MRR, run rate and who pays are written again from the [Customer Month](#customer-month) rows of the last closed month until the 10th of the next month, so they use the month's own invoice. |
 | Money In and Out: advance received, refunded, disputes opened and lost with their amounts | With the month figures for the last closed month, and with the month end state for the current month, to today. |
+
+Plan Price Waived for Incidents is the plan price that incident waivers took off the customers' live invoices of the month, before tax, in INR. The usage of a waived day is not billed and has no amount, so this figure does not include it.
 
 Advance received is money customers paid into their wallets. It is an advance, not revenue: it becomes revenue only when an invoice uses it, as Paid From Bought Credit. Disputes come from [Payment Dispute](#payment-dispute).
 

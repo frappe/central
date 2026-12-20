@@ -23,6 +23,7 @@
   "held_invoices",
   "waived",
   "waived_internal",
+  "incident_waived",
   "column_break_month",
   "paying_customers",
   "first_payments",
@@ -195,6 +196,14 @@
    "label": "Waived: Our Own Teams",
    "read_only": 1,
    "description": "The part of Waived that our own teams used.",
+   "options": "currency"
+  },
+  {
+   "fieldname": "incident_waived",
+   "fieldtype": "Currency",
+   "label": "Plan Price Waived for Incidents",
+   "read_only": 1,
+   "description": "The plan price that incident waivers took off customers' invoices of the month, before tax. The usage of a waived day is not billed and has no amount, so it is not in this figure.",
    "options": "currency"
   },
   {
@@ -619,7 +628,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-10 14:00:00.000000",
+ "modified": "2026-12-20 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Month Snapshot",
