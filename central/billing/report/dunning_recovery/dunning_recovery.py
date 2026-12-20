@@ -3,24 +3,31 @@
 """Of the invoices that went overdue, how many did we eventually collect.
 
 Read off the billing event stream: an invoice enters dunning when it moves to
-Overdue, and is recovered if it later reaches Paid. Only transitions recorded on the
-stream are visible here, so months before it existed read as empty.
+Overdue. Only transitions recorded on the stream are visible here, so months before
+it existed read as empty. Whether it was recovered follows its period, because a
+correction or an incident waiver reissues an unpaid invoice as a new invoice for the
+same team and period, and nothing else links the two.
 """
 
 import frappe
 from frappe import _
 from frappe.utils import flt
 
+from central.billing.doctype.invoice.invoice import period_key_for
+
+RECOVERED = "recovered"
+WAIVED = "waived"
+
 
 def execute(filters: dict | None = None):
 	filters = filters or {}
-	overdue, paid = _invoice_events(filters)
-	rows = _by_month(overdue, paid)
+	overdue = _overdue_invoices(filters)
+	rows = _by_month(overdue, _period_results(list(overdue)))
 	return _columns(), rows, _message(rows), _chart(rows), _summary(rows)
 
 
-def _invoice_events(filters: dict) -> tuple[dict, set]:
-	"""When each invoice in the window first went overdue, and which of them were paid.
+def _overdue_invoices(filters: dict) -> dict[str, str]:
+	"""When each invoice in the window first went overdue.
 
 	The window picks the invoices that entered dunning. Whether they were recovered is
 	then asked without a date bound, because a December overdue settled in January is
@@ -41,40 +48,71 @@ def _invoice_events(filters: dict) -> tuple[dict, set]:
 		limit_page_length=0,
 	):
 		overdue.setdefault(e.subject, e.occurred_at)
+	return overdue
 
-	if not overdue:
-		return {}, set()
-	paid = set(
-		frappe.get_all(
-			"Billing Event",
-			filters=[
-				["subject_doctype", "=", "Invoice"],
-				["to_state", "=", "Paid"],
-				["subject", "in", list(overdue)],
-			],
-			pluck="subject",
-			limit_page_length=0,
+
+def _period_results(invoices: list[str]) -> dict[str, str]:
+	"""How each overdue invoice ended, read from the live invoice of its team and period.
+
+	1. The live invoice is the overdue invoice itself, or the invoice that reissued it.
+	2. Recovered: the live invoice is Paid with a total above 0.
+	3. Waived: the live invoice is Paid with a total of 0, as after an incident waiver.
+	An invoice with neither result is still owed."""
+	keys = _period_keys(invoices)
+	if not keys:
+		return {}
+	# A cancelled invoice keeps a key of its own, so a period key finds only the live invoice.
+	paid = {
+		row.period_key: row.total
+		for row in frappe.get_all(
+			"Invoice",
+			filters={"period_key": ["in", list(set(keys.values()))], "status": "Paid"},
+			fields=["period_key", "total"],
 		)
-	)
-	return overdue, paid
+	}
+	return {
+		invoice: RECOVERED if flt(paid[key]) > 0 else WAIVED for invoice, key in keys.items() if key in paid
+	}
 
 
-def _by_month(overdue: dict, paid: set) -> list[dict]:
+def _period_keys(invoices: list[str]) -> dict[str, str]:
+	"""The period key of each invoice: the slot of the live invoice of its team and period."""
+	if not invoices:
+		return {}
+	return {
+		row.name: period_key_for(row.team, row.period_start, row.period_end)
+		for row in frappe.get_all(
+			"Invoice",
+			filters={"name": ["in", invoices]},
+			fields=["name", "team", "period_start", "period_end"],
+		)
+	}
+
+
+def _by_month(overdue: dict, results: dict) -> list[dict]:
 	buckets: dict[str, dict] = {}
 	for invoice, when in overdue.items():
 		month = frappe.utils.getdate(when).strftime("%Y-%m")
-		bucket = buckets.setdefault(month, {"month": month, "went_overdue": 0, "recovered": 0})
+		bucket = buckets.setdefault(month, {"month": month, "went_overdue": 0, RECOVERED: 0, WAIVED: 0})
 		bucket["went_overdue"] += 1
-		if invoice in paid:
-			bucket["recovered"] += 1
+		if invoice in results:
+			bucket[results[invoice]] += 1
 
 	rows = []
 	for month in sorted(buckets, reverse=True):
 		b = buckets[month]
-		b["still_owed"] = b["went_overdue"] - b["recovered"]
-		b["recovery_rate"] = flt(b["recovered"] / b["went_overdue"] * 100, 2) if b["went_overdue"] else 0.0
+		b["still_owed"] = b["went_overdue"] - b[RECOVERED] - b[WAIVED]
+		b["recovery_rate"] = _recovery_rate(b["went_overdue"], b[RECOVERED], b[WAIVED])
 		rows.append(b)
 	return rows
+
+
+def _recovery_rate(went_overdue: int, recovered: int, waived: int) -> float:
+	"""Recovered over the overdue invoices less the waived ones.
+
+	A waived invoice asked the team for nothing in the end, so it says nothing about how well we collect."""
+	to_collect = went_overdue - waived
+	return flt(recovered / to_collect * 100, 2) if to_collect else 0.0
 
 
 def _columns() -> list[dict]:
@@ -82,6 +120,7 @@ def _columns() -> list[dict]:
 		{"label": _("Month"), "fieldname": "month", "fieldtype": "Data", "width": 110},
 		{"label": _("Went Overdue"), "fieldname": "went_overdue", "fieldtype": "Int", "width": 130},
 		{"label": _("Recovered"), "fieldname": "recovered", "fieldtype": "Int", "width": 110},
+		{"label": _("Waived"), "fieldname": "waived", "fieldtype": "Int", "width": 100},
 		{"label": _("Still Owed"), "fieldname": "still_owed", "fieldtype": "Int", "width": 110},
 		{"label": _("Recovery Rate"), "fieldname": "recovery_rate", "fieldtype": "Percent", "width": 130},
 	]
@@ -90,7 +129,9 @@ def _columns() -> list[dict]:
 def _message(rows: list[dict]) -> str | None:
 	if not rows:
 		return _("No invoice went overdue in this window.")
-	return _("An invoice counts as recovered once it reaches Paid, however long that took.")
+	return _(
+		"An invoice counts as recovered once the invoice of its team and period is paid, also after a reissue, however long that took. Waived counts an invoice reissued at 0, and the recovery rate leaves it out."
+	)
 
 
 def _chart(rows: list[dict]) -> dict | None:
@@ -108,11 +149,13 @@ def _chart(rows: list[dict]) -> dict | None:
 
 def _summary(rows: list[dict]) -> list[dict]:
 	overdue = sum(r["went_overdue"] for r in rows)
-	recovered = sum(r["recovered"] for r in rows)
-	rate = flt(recovered / overdue * 100, 2) if overdue else 0.0
+	recovered = sum(r[RECOVERED] for r in rows)
+	waived = sum(r[WAIVED] for r in rows)
+	rate = _recovery_rate(overdue, recovered, waived)
 	return [
 		{"label": _("Went Overdue"), "value": overdue, "datatype": "Int"},
 		{"label": _("Recovered"), "value": recovered, "datatype": "Int", "indicator": "green"},
+		{"label": _("Waived"), "value": waived, "datatype": "Int", "indicator": "blue"},
 		{
 			"label": _("Recovery Rate"),
 			"value": rate,
