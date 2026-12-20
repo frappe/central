@@ -256,11 +256,13 @@ def _add_line(group: dict, line) -> None:
 	group["revenue"] += flt(line.revenue_inr)
 	group["cost"] += flt(line.cost_inr)
 	group["teams"].add(line.team)
-	group["free_lines"] += 0 if flt(line.amount) else 1
+	group["free_lines"] += 0 if flt(line.amount) or line.is_incident_waiver else 1
 
 
 def _finish_group(group: dict) -> dict:
-	"""`free_lines` counts lines billed at 0: included in a plan, or a rate of 0."""
+	"""`free_lines` counts lines billed at 0: included in a plan, or a rate of 0.
+
+	A day an incident waiver took off is not billed, so it does not count."""
 	customers = len(group.pop("teams"))
 	return _rounded({**group, "customers": customers, "margin": group["revenue"] - group["cost"]})
 
