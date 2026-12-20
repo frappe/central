@@ -4,9 +4,10 @@
 
 import frappe
 from frappe import _
+from frappe.utils import flt, get_first_day, getdate
 
 from central.billing.doctype.billing_run_team import billing_run_team
-from central.billing.doctype.invoice.invoice import is_issued
+from central.billing.doctype.invoice.invoice import CANCELLED, is_issued
 from central.billing.revenue.invoicing.run import billing_period
 
 INVOICED = "Invoiced"
@@ -47,14 +48,7 @@ class _Facts:
 
 	def __init__(self, period_end):
 		self.period_end = period_end
-		self.invoices = {
-			row.team: row
-			for row in frappe.get_all(
-				"Invoice",
-				filters={"period_end": period_end, "invoice_type": "Billable", "status": ["!=", "Cancelled"]},
-				fields=["name", "team", "status", "total", "currency", "due_date", "hold_reason"],
-			)
-		}
+		self.invoices = _month_invoices(period_end)
 		self.outcomes = {
 			row.team: row
 			for row in frappe.get_all(
@@ -70,18 +64,37 @@ class _Facts:
 		return joined_by_month_end or team.name in self.invoices or team.name in self.outcomes
 
 	def row_for(self, team) -> dict:
-		invoice = self.invoices.get(team.name)
-		stage, reason = self._invoice_result(invoice) if invoice else self._no_invoice_result(team)
+		invoices = self.invoices.get(team.name, [])
+		latest = invoices[-1] if invoices else None
+		stage, reason = self._month_result(team, invoices) if invoices else self._no_invoice_result(team)
 		return {
 			"team": team.name,
 			"team_name": team.team_name,
 			"is_internal": int(team.name in self.internal),
 			"stage": stage,
 			"reason": reason,
-			"invoice": invoice.name if invoice else None,
-			"amount": invoice.total if invoice else None,
-			"currency": invoice.currency if invoice else None,
+			"invoice": latest.name if latest else None,
+			"amount": sum(flt(invoice.total) for invoice in invoices) if invoices else None,
+			"currency": latest.currency if latest else None,
 		}
+
+	def _month_result(self, team, invoices: list) -> tuple[str, str]:
+		"""The result of a team with live invoices in the month.
+
+		1. A failed month-end draft needs action, also when a cut billed the first days.
+		2. Otherwise the latest invoice gives the result.
+		Each cut of the month is named in the reason."""
+		outcome = self.outcomes.get(team.name)
+		if outcome and outcome.outcome == billing_run_team.FAILED:
+			stage, reason = self._no_invoice_result(team)
+		else:
+			stage, reason = self._invoice_result(invoices[-1])
+		cuts = [
+			_("Cut {0} billed {1} to {2}.").format(invoice.name, invoice.period_start, invoice.period_end)
+			for invoice in invoices
+			if getdate(invoice.period_end) < self.period_end
+		]
+		return stage, " ".join([reason, *cuts])
 
 	def _invoice_result(self, invoice) -> tuple[str, str]:
 		if invoice.status == "Waived":
@@ -112,6 +125,35 @@ class _Facts:
 				"Free trial servers only. A trial has no subscription, so it is not billed."
 			)
 		return NO_SUBSCRIPTION, _("Never created a server.")
+
+
+def _month_invoices(period_end) -> dict[str, list]:
+	"""The live Billable invoices that end in the month, per team, the latest last.
+
+	A cut ends on its cut day, so a month can hold a cut and the month-end invoice after it."""
+	invoices: dict[str, list] = {}
+	for row in frappe.get_all(
+		"Invoice",
+		filters={
+			"period_end": ["between", [get_first_day(period_end), period_end]],
+			"invoice_type": "Billable",
+			"status": ["!=", CANCELLED],
+		},
+		fields=[
+			"name",
+			"team",
+			"status",
+			"total",
+			"currency",
+			"due_date",
+			"hold_reason",
+			"period_start",
+			"period_end",
+		],
+		order_by="period_end asc",
+	):
+		invoices.setdefault(row.team, []).append(row)
+	return invoices
 
 
 def _summary(rows: list[dict]) -> list[dict]:
