@@ -122,9 +122,15 @@ def get_chart(rows: list[dict]) -> dict | None:
 	}
 
 
+def _latest_closed_month(rows: list[dict]) -> str | None:
+	"""The latest month before this one. This month is still billing, so a cut has billed only part of it."""
+	this_month = _month_key(getdate())
+	return max((r["month"] for r in rows if r["month"] < this_month), default=None)
+
+
 def get_summary(rows: list[dict]) -> list[dict]:
-	# Headline the latest month's MRR and the year's YTD, per currency.
-	latest_month = max((r["month"] for r in rows), default=None)
+	# Headline the latest closed month's MRR and the year's YTD, per currency.
+	latest_month = _latest_closed_month(rows)
 	summary = []
 	for currency in sorted({r["currency"] for r in rows}):
 		mrr = sum(flt(r["mrr"]) for r in rows if r["currency"] == currency and r["month"] == latest_month)

@@ -10,6 +10,7 @@ report be asserted against known totals.
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, get_first_day, today
 
 from central.billing.report.invoice_register.invoice_register import execute as register_execute
 from central.billing.report.monthly_usage_vs_invoiced.monthly_usage_vs_invoiced import (
@@ -72,6 +73,10 @@ class TestRevenueReports(IntegrationTestCase):
 		return rows
 
 	def test_mrr_and_ytd(self):
+		# A cut bills the first days of this month, which is still open.
+		this_month = get_first_day(today())
+		_invoice(this_month, add_days(this_month, 11), [_bundle(300)])
+
 		rows = {r["month"]: r for r in self._rows(mrr_execute)}
 		# May: MRR 1000 (bundle), usage 200 (tokens), revenue 1200.
 		self.assertEqual(rows["2026-05"]["mrr"], 1000.0)
@@ -80,6 +85,9 @@ class TestRevenueReports(IntegrationTestCase):
 		# Jun: MRR 1500 (two bundles), no usage; YTD accumulates 1200 + 1500 = 2700.
 		self.assertEqual(rows["2026-06"]["mrr"], 1500.0)
 		self.assertEqual(rows["2026-06"]["ytd"], 2700.0)
+		# The MRR card shows the latest closed month.
+		*_, summary = mrr_execute({"team": TEAM, "from_date": "2026-01-01"})
+		self.assertEqual(next(card["value"] for card in summary if card["label"] == "MRR (INR)"), 1500)
 
 	def test_cluster_wise(self):
 		rows = {r["cluster"]: r for r in self._rows(cluster_execute)}
