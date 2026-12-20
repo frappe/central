@@ -4,16 +4,17 @@
 
 Read off the billing event stream: an invoice enters dunning when it moves to
 Overdue. Only transitions recorded on the stream are visible here, so months before
-it existed read as empty. Whether it was recovered follows its period, because a
-correction or an incident waiver reissues an unpaid invoice as a new invoice for the
-same team and period, and nothing else links the two.
+it existed read as empty. Whether it was recovered follows its days, because nothing
+else links an overdue invoice to the invoice that bills its days now. A correction or
+an incident waiver reissues an unpaid invoice for the same team and period, and a cut
+cancelled in its open month gives its days back to the month-end invoice.
 """
 
 import frappe
 from frappe import _
 from frappe.utils import flt
 
-from central.billing.doctype.invoice.invoice import period_key_for
+from central.billing.doctype.invoice.invoice import CANCELLED
 
 RECOVERED = "recovered"
 WAIVED = "waived"
@@ -52,32 +53,26 @@ def _overdue_invoices(filters: dict) -> dict[str, str]:
 
 
 def _period_results(invoices: list[str]) -> dict[str, str]:
-	"""How each overdue invoice ended, read from the live invoice of its team and period.
+	"""How each overdue invoice ended, read from the live invoice that bills its days.
 
-	1. The live invoice is the overdue invoice itself, or the invoice that reissued it.
+	1. The live invoice is the Billable invoice of the same team, not cancelled, whose period holds the
+	   overdue invoice's period: the overdue invoice itself, the invoice that reissued it, or the month-end
+	   invoice that bills the days of a cancelled cut again.
 	2. Recovered: the live invoice is Paid with a total above 0.
 	3. Waived: the live invoice is Paid with a total of 0, as after an incident waiver.
-	4. Waived: no invoice is live for the period, because the overdue invoice was cancelled and nothing
-	   reissued it. The team owes nothing on it.
+	4. Waived: no live invoice holds the period, as when the cancel forgave its days. The team owes
+	   nothing on it.
 	An invoice with no result is still owed."""
-	keys = _period_keys(invoices)
-	if not keys:
+	overdue = _invoice_periods(invoices)
+	if not overdue:
 		return {}
-	# A cancelled invoice keeps a key of its own, so a period key finds only the live invoice.
-	live = {
-		row.period_key: row
-		for row in frappe.get_all(
-			"Invoice",
-			filters={"period_key": ["in", list(set(keys.values()))]},
-			fields=["period_key", "status", "total"],
-		)
-	}
-	results = {invoice: _result(live.get(key)) for invoice, key in keys.items()}
+	live = _live_invoices(overdue)
+	results = {row.name: _result(_holding_invoice(live.get(row.team, []), row)) for row in overdue}
 	return {invoice: result for invoice, result in results.items() if result}
 
 
 def _result(live: frappe._dict | None) -> str | None:
-	"""How an overdue invoice ended, from the live invoice of its period, or None while the team still owes it."""
+	"""How an overdue invoice ended, from the live invoice of its days, or None while the team still owes it."""
 	if not live:
 		return WAIVED
 	if live.status != "Paid":
@@ -85,18 +80,44 @@ def _result(live: frappe._dict | None) -> str | None:
 	return RECOVERED if flt(live.total) > 0 else WAIVED
 
 
-def _period_keys(invoices: list[str]) -> dict[str, str]:
-	"""The period key of each invoice: the slot of the live invoice of its team and period."""
+def _invoice_periods(invoices: list[str]) -> list[frappe._dict]:
 	if not invoices:
-		return {}
-	return {
-		row.name: period_key_for(row.team, row.period_start, row.period_end)
-		for row in frappe.get_all(
-			"Invoice",
-			filters={"name": ["in", invoices]},
-			fields=["name", "team", "period_start", "period_end"],
-		)
-	}
+		return []
+	return frappe.get_all(
+		"Invoice",
+		filters={"name": ["in", invoices]},
+		fields=["name", "team", "period_start", "period_end"],
+	)
+
+
+def _live_invoices(overdue: list[frappe._dict]) -> dict[str, list[frappe._dict]]:
+	"""The live Billable invoices of the overdue invoices' teams in their date span, per team."""
+	live: dict[str, list[frappe._dict]] = {}
+	for row in frappe.get_all(
+		"Invoice",
+		filters={
+			"team": ["in", list({row.team for row in overdue})],
+			"invoice_type": "Billable",
+			"status": ["!=", CANCELLED],
+			"period_start": ["<=", max(row.period_end for row in overdue)],
+			"period_end": [">=", min(row.period_start for row in overdue)],
+		},
+		fields=["team", "period_start", "period_end", "status", "total"],
+	):
+		live.setdefault(row.team, []).append(row)
+	return live
+
+
+def _holding_invoice(candidates: list[frappe._dict], overdue: frappe._dict) -> frappe._dict | None:
+	# Live invoices never share a day, so at most one holds the overdue invoice's period.
+	return next(
+		(
+			row
+			for row in candidates
+			if row.period_start <= overdue.period_start and row.period_end >= overdue.period_end
+		),
+		None,
+	)
 
 
 def _by_month(overdue: dict, results: dict) -> list[dict]:
@@ -140,7 +161,7 @@ def _message(rows: list[dict]) -> str | None:
 	if not rows:
 		return _("No invoice went overdue in this window.")
 	return _(
-		"An invoice counts as recovered once the invoice of its team and period is paid, also after a reissue, however long that took. Waived counts an invoice reissued at 0, or cancelled with no invoice in its place, and the recovery rate leaves it out. A month with every overdue invoice waived has no recovery rate."
+		"An invoice counts as recovered once the live invoice that bills its days is paid, also after a reissue or when a cancelled cut gave its days back to the month-end invoice, however long that took. Waived counts an invoice reissued at 0, or cancelled with no live invoice that bills its days, and the recovery rate leaves it out. A month with every overdue invoice waived has no recovery rate."
 	)
 
 
