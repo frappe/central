@@ -131,6 +131,26 @@ class TestForecastAfterACut(ForecastFixture, BillingTestCase):
 		# 16 unwaived days landed at 5 a day, projected over the 26 unwaived days of June.
 		self.assertEqual(storage_lines(projection)[SERVER], 130.0)
 
+	def test_a_meter_that_moved_subscription_takes_the_waived_days_of_its_latest(self):
+		self.cut_then_read_to_today()
+		# The backup bucket billed up to the cut on another subscription. Its old parts sort after the part
+		# from the 16th, so a read in name order meets them last.
+		old_parts = frappe.get_all(
+			"Usage Month",
+			filters={"subscription": self.subscription, "resource_type": "Storage", "from_day": 1},
+			pluck="name",
+		)
+		for index, name in enumerate(old_parts):
+			moved = {"name": f"zz-moved-{index}", "subscription": self.team_bucket.subscription}
+			frappe.db.set_value("Usage Month", name, moved, update_modified=False)
+		waive([self.subscription], "2026-06-22", "2026-06-23", team=TEAM)
+
+		lines = estimate.metered_lines(TEAM, team_clusters(TEAM), "2026-06-16", "2026-06-30", today=TODAY)
+
+		# 5 days landed at 5 a day, projected over the 13 days from the 16th that the waiver leaves.
+		server = {line["subscription_resource"]: line["amount"] for line in lines}[SERVER]
+		self.assertEqual(server, 65.0)
+
 	def test_a_part_month_inferred_from_history_bills_its_share_of_the_month(self):
 		self.read_days(1, 30)
 		generate_team_invoice(TEAM, *JUNE)

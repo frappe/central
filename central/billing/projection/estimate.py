@@ -90,7 +90,9 @@ class _LineDays:
 
 
 def _meter_subscriptions(team: str, month_start) -> dict[tuple, str | None]:
-	"""The subscription of each meter of the team, from its usage months of the trailing window and this month."""
+	"""The subscription each meter of the team bills its next part under: the one of its latest usage month part.
+
+	The parts come from the trailing window and this month, oldest first, so a later part replaces an earlier one."""
 	rows = frappe.get_all(
 		"Usage Month",
 		filters={
@@ -98,7 +100,7 @@ def _meter_subscriptions(team: str, month_start) -> dict[tuple, str | None]:
 			"month": ["between", [frappe.utils.add_months(month_start, -TRAILING_MONTHS), month_start]],
 		},
 		fields=["resource_id", "resource_type", "dimension", "subscription"],
-		distinct=True,
+		order_by="month asc, from_day asc",
 	)
 	return {(row.resource_id, row.resource_type, row.dimension or ""): row.subscription for row in rows}
 
