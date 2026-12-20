@@ -1,15 +1,20 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
-"""Revenue reports — MRR/YTD, cluster-wise, and services revenue.
+"""Revenue reports — MRR/YTD, cluster-wise, services revenue, the Invoice Register and
+Monthly Usage vs Invoiced.
 
-All three read Invoice Line Items joined to their parent invoice, so one small
-fixture (two months, two clusters, a bundle line + a metered token line) exercises
-every cut and lets each report be asserted against known totals.
+All of them read invoices or their lines, so one small fixture (two months, two
+clusters, a bundle line + a metered token line) exercises every cut and lets each
+report be asserted against known totals.
 """
 
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from central.billing.report.invoice_register.invoice_register import execute as register_execute
+from central.billing.report.monthly_usage_vs_invoiced.monthly_usage_vs_invoiced import (
+	execute as usage_execute,
+)
 from central.billing.report.mrr_and_ytd_revenue.mrr_and_ytd_revenue import execute as mrr_execute
 from central.billing.report.revenue_by_region.revenue_by_region import execute as cluster_execute
 from central.billing.report.services_revenue.services_revenue import execute as services_execute
@@ -111,3 +116,36 @@ class TestRevenueReports(IntegrationTestCase):
 			return sum(r["revenue"] for r in rows)
 
 		self.assertEqual(july() + 800.0, july(include_internal_and_waived=1))
+
+	def test_a_cancelled_invoice_stays_listed_but_is_not_invoiced(self):
+		_invoice("2026-07-01", "2026-07-31", [_bundle(999)], status="Cancelled")
+
+		_columns, rows, _message, _chart, summary = register_execute({"team": TEAM})
+
+		self.assertEqual(len(rows), 3)
+		self.assertEqual(next(card["value"] for card in summary if card["label"] == "Invoiced (INR)"), 2700)
+
+	def test_usage_vs_invoiced_leaves_out_a_cancel_and_a_replaced_rollup(self):
+		_invoice("2026-07-01", "2026-07-31", [_meter(100)], status="Cancelled")
+		cancelled = frappe.db.get_value("Invoice", {"team": TEAM, "status": "Cancelled"})
+		usage = {"team": TEAM, "quantity": 10, "locked_rate": 10, "currency": "INR"}
+		# A cancel that forgives its days keeps the month's link to the cancelled invoice.
+		frappe.get_doc(
+			{
+				"doctype": "Usage Month",
+				**usage,
+				"month": "2026-07-01",
+				"counted_at": frappe.utils.now(),
+				"invoice": cancelled,
+			}
+		).db_insert()
+		frappe.get_doc(
+			{
+				"doctype": "Usage Rollup",
+				**usage,
+				"period_start": "2026-07-01",
+				"superseded_by": "a-newer-rollup",
+			}
+		).db_insert()
+
+		self.assertEqual(self._rows(usage_execute, from_date="2026-07-01", to_date="2026-07-31"), [])

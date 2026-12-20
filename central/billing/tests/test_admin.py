@@ -113,9 +113,12 @@ class TestAggregates(AdminTestBase):
 	def test_summary_billed_collected_outstanding(self):
 		self._invoice(TEAM_A, 1000, status="Paid")
 		invoice = self._invoice(TEAM_B, 500, status="Outstanding", paid=0)
+		self._invoice(TEAM_B, 700, status="Cancelled", paid=0)
 		s = admin.get_summary("2099-01-01", "2099-01-31")
 		self.assertEqual(s["total_billed"], 1500)
 		self.assertEqual(s["total_collected"], 1000)
+		trend = {row["month"]: row["billed"] for row in admin.get_revenue_trend()}
+		self.assertEqual(trend["2099-01"], 1500)
 		# An invoice not yet issued is not owed.
 		self.assertEqual(s["outstanding"], 0)
 
@@ -125,6 +128,7 @@ class TestAggregates(AdminTestBase):
 	def test_cluster_and_team_breakdown(self):
 		self._invoice(TEAM_A, 1000, cluster="ap-south-1")
 		self._invoice(TEAM_B, 400, cluster="us-east-1")
+		self._invoice(TEAM_A, 600, status="Cancelled", paid=0, cluster="ap-south-1")
 		clusters = {
 			r["cluster"]: r["amount"] for r in admin.get_cluster_breakdown("2099-01-01", "2099-01-31")
 		}
