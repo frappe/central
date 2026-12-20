@@ -133,6 +133,15 @@ class TestRevenueReports(IntegrationTestCase):
 		self.assertEqual(len(rows), 3)
 		self.assertEqual(next(card["value"] for card in summary if card["label"] == "Invoiced (INR)"), 2700)
 
+	def test_a_paid_invoice_of_zero_counts_as_nothing_to_collect(self):
+		# An incident waiver that covers the whole invoice leaves a total of 0, which opens as Paid.
+		_invoice("2026-07-01", "2026-07-31", [_bundle(0)])
+
+		*_rest, summary = register_execute({"team": TEAM})
+
+		cards = {card["label"]: card["value"] for card in summary}
+		self.assertEqual((cards["Paid"], cards["Nothing to Collect"]), (2, 1))
+
 	def test_usage_vs_invoiced_leaves_out_a_cancel_and_a_replaced_rollup(self):
 		_invoice("2026-07-01", "2026-07-31", [_meter(100)], status="Cancelled")
 		cancelled = frappe.db.get_value("Invoice", {"team": TEAM, "status": "Cancelled"})
