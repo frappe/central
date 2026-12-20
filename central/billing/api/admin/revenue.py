@@ -15,9 +15,14 @@ from central.billing.api.admin._shared import (
 	_to_inr,
 )
 from central.billing.authz import require_operator
-from central.billing.doctype.invoice.invoice import is_owed, owed_filters
+from central.billing.doctype.invoice.invoice import CANCELLED, is_owed, owed_filters
 from central.billing.report.money_update import money_update
 from central.billing.revenue.usage_evidence import DayEvidence
+
+
+def _live_billable() -> list[list]:
+	"""Billable invoices that still bill: a cancelled invoice bills nothing."""
+	return [["invoice_type", "=", "Billable"], ["status", "!=", CANCELLED]]
 
 
 @frappe.whitelist()
@@ -26,7 +31,7 @@ def get_summary(from_date: str | None = None, to_date: str | None = None) -> dic
 	require_operator()
 	invoices = frappe.get_all(
 		"Invoice",
-		filters=[["invoice_type", "=", "Billable"], *_period_filter("period_start", from_date, to_date)],
+		filters=[*_live_billable(), *_period_filter("period_start", from_date, to_date)],
 		fields=["status", "total", "amount_paid", "currency", "due_date"],
 	)
 	billed = sum(_to_inr(i.total, i.currency) for i in invoices)
@@ -59,7 +64,7 @@ def get_revenue_trend(months: int = 12) -> list[dict]:
 	buckets = {}
 	for inv in frappe.get_all(
 		"Invoice",
-		filters={"invoice_type": "Billable"},
+		filters=_live_billable(),
 		fields=["period_start", "total", "amount_paid", "currency"],
 	):
 		if not inv.period_start:
@@ -89,7 +94,7 @@ def get_cluster_breakdown(from_date: str | None = None, to_date: str | None = No
 	require_operator()
 	invoices = frappe.get_all(
 		"Invoice",
-		filters=[["invoice_type", "=", "Billable"], *_period_filter("period_start", from_date, to_date)],
+		filters=[*_live_billable(), *_period_filter("period_start", from_date, to_date)],
 		pluck="name",
 	)
 	if not invoices:
@@ -109,7 +114,7 @@ def get_team_breakdown(from_date: str | None = None, to_date: str | None = None)
 	totals = {}
 	for i in frappe.get_all(
 		"Invoice",
-		filters=[["invoice_type", "=", "Billable"], *_period_filter("period_start", from_date, to_date)],
+		filters=[*_live_billable(), *_period_filter("period_start", from_date, to_date)],
 		fields=["team", "total"],
 	):
 		totals[i.team] = totals.get(i.team, 0) + frappe.utils.flt(i.total)

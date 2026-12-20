@@ -13,7 +13,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, getdate
 
-from central.billing.doctype.invoice.invoice import is_owed
+from central.billing.doctype.invoice.invoice import CANCELLED, is_owed
 from central.billing.report._currency import split_currency_columns
 from central.billing.report._paging import first_rows
 
@@ -128,7 +128,9 @@ def get_summary(rows: list[dict]) -> list[dict]:
 	for r in rows:
 		counts[r.status] = counts.get(r.status, 0) + 1
 		g = by_currency.setdefault(r.currency or "INR", {"invoiced": 0.0, "outstanding": 0.0})
-		g["invoiced"] += flt(r.total)
+		# A cancelled invoice stays listed, but it bills nothing.
+		if r.status != CANCELLED:
+			g["invoiced"] += flt(r.total)
 		# Owed only: an invoice not yet issued is not a receivable.
 		if is_owed(r):
 			g["outstanding"] += flt(r.expected_collection)
