@@ -156,7 +156,7 @@ def _from_trailing(
 ) -> list[dict]:
 	"""Average the trailing window's real, priced metered lines into one projected month, then take the period's share of it.
 
-	The share is 1 for a whole month. After a cut, a usage month bills only the days of the period that no waiver takes off.
+	A usage month gets the share of the period's days that no waiver takes off. A reported total gets all of it.
 
 	Averaging *amounts* rather than quantities is deliberate: the allowance is monthly, so
 	each historical month has already had its own allowance applied by the real pricing
