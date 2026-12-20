@@ -21,7 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from central.billing.doctype.invoice.invoice import CANCELLED
+from central.billing.doctype.invoice.invoice import CANCELLED, live_filters
 from central.billing.report._currency import split_currency_columns
 
 
@@ -102,19 +102,19 @@ def get_data(filters: dict):
 	to_date = filters.get("to_date")
 
 	usage_conditions = {}
-	invoice_conditions = {"invoice_type": "Billable", "status": ["!=", CANCELLED]}
+	invoice_conditions = live_filters()
 	if team:
 		usage_conditions["team"] = team
-		invoice_conditions["team"] = team
+		invoice_conditions.append(["team", "=", team])
 	if from_date and to_date:
 		usage_conditions["period_start"] = ["between", [from_date, to_date]]
-		invoice_conditions["period_start"] = ["between", [from_date, to_date]]
+		invoice_conditions.append(["period_start", "between", [from_date, to_date]])
 	elif from_date:
 		usage_conditions["period_start"] = [">=", from_date]
-		invoice_conditions["period_start"] = [">=", from_date]
+		invoice_conditions.append(["period_start", ">=", from_date])
 	elif to_date:
 		usage_conditions["period_start"] = ["<=", to_date]
-		invoice_conditions["period_start"] = ["<=", to_date]
+		invoice_conditions.append(["period_start", "<=", to_date])
 
 	# (month, team) -> aggregate. Currency comes from whichever source has it; a team
 	# bills in one currency so the two agree.

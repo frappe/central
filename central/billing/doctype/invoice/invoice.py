@@ -22,6 +22,7 @@ from pypika.terms import Criterion
 
 from central.billing.doctype.billing_run_team.billing_run_team import drafted_month_ends
 
+BILLABLE = "Billable"
 CANCELLED = "Cancelled"
 OUTSTANDING = "Outstanding"
 OVERDUE = "Overdue"
@@ -49,6 +50,16 @@ def issued_filters() -> list[list]:
 def owed_filters() -> list[list]:
 	"""Invoices the customer owes: issued and not settled."""
 	return [["status", "in", UNSETTLED], *issued_filters()]
+
+
+def live_filters() -> list[list]:
+	"""Billable invoices that still bill: a cancelled invoice bills nothing, and a Cost Report only records the cost of a trial."""
+	return [["invoice_type", "=", BILLABLE], ["status", "!=", CANCELLED]]
+
+
+def live_criterion(invoice) -> Criterion:
+	"""`live_filters` as a query condition on the Invoice table."""
+	return (invoice.invoice_type == BILLABLE) & (invoice.status != CANCELLED)
 
 
 def is_unissued(invoice) -> bool:
