@@ -3,9 +3,19 @@
 
 import frappe
 
-from central.billing.catalog.entitlements import evaluate_tier, get_ladder, recompute_trust_tier
+from central.billing.catalog.entitlements import (
+	evaluate_tier,
+	get_ladder,
+	get_paid_months,
+	recompute_trust_tier,
+)
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
-from central.billing.tests.utils import clear_team_tier, complete_billing_profile, ensure_team
+from central.billing.tests.utils import (
+	clear_team_tier,
+	complete_billing_profile,
+	ensure_team,
+	insert_bare_row,
+)
 
 # Money limits are INR here; make_ladder seeds them as the level's INR threshold.
 LADDER = [
@@ -95,6 +105,28 @@ class TestEvaluateTier(IntegrationTestCase):
 		self.assertEqual(evaluate_tier(6, 1000, "USD", levels).tier, "t0")
 
 
+class TestPaidMonths(IntegrationTestCase):
+	def _paid(self, period_start, period_end, total):
+		insert_bare_row(
+			"Invoice",
+			team="team-entitle",
+			invoice_type="Billable",
+			status="Paid",
+			period_start=period_start,
+			period_end=period_end,
+			total=total,
+		)
+
+	def test_a_month_counts_once_and_an_invoice_of_zero_never(self):
+		ensure_team("team-entitle")
+		self._paid("2026-06-01", "2026-06-10", 100)  # a cut
+		self._paid("2026-06-11", "2026-06-20", 100)  # a second cut
+		self._paid("2026-06-21", "2026-06-30", 100)  # the month-end invoice
+		self._paid("2026-07-01", "2026-07-31", 0)  # an incident waiver covers all of it
+
+		self.assertEqual(get_paid_months("team-entitle"), {frappe.utils.getdate("2026-06-01")})
+
+
 class TestRecomputeTrustTier(IntegrationTestCase):
 	def setUp(self):
 		make_ladder()
@@ -103,23 +135,23 @@ class TestRecomputeTrustTier(IntegrationTestCase):
 		clear_team_tier("team-entitle")
 
 	def test_promotion_fires_and_records_basis(self):
-		tier = recompute_trust_tier("team-entitle", paid_invoice_count=3, cumulative_paid=300)
+		tier = recompute_trust_tier("team-entitle", paid_months=3, cumulative_paid=300)
 		self.assertEqual(tier.tier, "t1")
 		self.assertEqual(tier.max_spend, 300)
 		self.assertTrue(tier.promoted_at)
 		self.assertTrue(tier.promotion_basis)
 
 	def test_manual_override_is_exempt(self):
-		recompute_trust_tier("team-entitle", paid_invoice_count=6, cumulative_paid=1000)  # t2
+		recompute_trust_tier("team-entitle", paid_months=6, cumulative_paid=1000)  # t2
 		frappe.db.set_value("Billing Profile", "team-entitle", "manual_override", 1)
 
-		tier = recompute_trust_tier("team-entitle", paid_invoice_count=0, cumulative_paid=0)
+		tier = recompute_trust_tier("team-entitle", paid_months=0, cumulative_paid=0)
 		self.assertEqual(tier.tier, "t2")  # not demoted
 		self.assertEqual(tier.max_spend, 1000)
 
 	def test_demotion_lowers_cap_only(self):
-		recompute_trust_tier("team-entitle", paid_invoice_count=6, cumulative_paid=1000)  # t2
-		tier = recompute_trust_tier("team-entitle", paid_invoice_count=0, cumulative_paid=0)
+		recompute_trust_tier("team-entitle", paid_months=6, cumulative_paid=1000)  # t2
+		tier = recompute_trust_tier("team-entitle", paid_months=0, cumulative_paid=0)
 		# Cap drops to entry; demotion limits growth, it does not stop running resources
 		# (no suspend is issued here — that is a non-payment directive on the token).
 		self.assertEqual(tier.tier, "t0")

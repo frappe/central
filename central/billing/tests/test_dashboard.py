@@ -298,9 +298,16 @@ class TestCustomerReads(CustomerDataBase):
 		self.assertEqual(progress["cumulative_paid"], 3180)
 
 	def test_get_trust_tier_progress_is_blank_with_no_paid_invoices(self):
+		# An invoice of 0, such as one an incident waiver covers in full, is not a payment.
+		invoice = self._invoice()
+		frappe.db.set_value(
+			"Invoice", invoice, {"total": 0, "amount_paid": 0, "paid_at": frappe.utils.now_datetime()}
+		)
+
 		progress = dashboard.get_trust_tier(TEAM)["progress"]
 		self.assertIsNone(progress["first_paid_at"])
 		self.assertEqual(progress["last_paid_invoice_amount"], 0)
+		self.assertEqual(progress["paid_months"], 0)
 
 	def test_get_trust_tier_ignores_legacy_invoices_without_paid_at(self):
 		# An invoice paid before paid_at existed has no reliable settlement time — it
@@ -973,7 +980,7 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		complete_billing_profile(self.TEAM)
 		frappe.db.set_value("Billing Profile", self.TEAM, "currency", "INR")
 		clear_team_tier(self.TEAM)
-		recompute_trust_tier(self.TEAM, paid_invoice_count=0, cumulative_paid=0)
+		recompute_trust_tier(self.TEAM, paid_months=0, cumulative_paid=0)
 
 	def test_india_saves_card_and_upi_on_razorpay(self):
 		from central.billing.api.dashboard import methods

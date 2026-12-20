@@ -19,7 +19,7 @@ The test for which side a datum falls on is one question: does my projection cha
 
 import frappe
 
-from central.billing.catalog.entitlements import cap_for, evaluate_tier, get_ladder
+from central.billing.catalog.entitlements import cap_for, evaluate_tier, get_ladder, get_paid_months
 from central.billing.revenue import credits
 
 
@@ -85,12 +85,12 @@ class ProjectedWallet:
 class ProjectedState:
 	"""Everything about a team that a projection changes as it rolls forward."""
 
-	def __init__(self, team, currency, wallets, autopay, paid_count, paid_total, standing, base_cap=0.0):
+	def __init__(self, team, currency, wallets, autopay, paid_months, paid_total, standing, base_cap=0.0):
 		self.team = team
 		self.currency = currency
 		self.wallets = wallets
 		self.autopay = autopay
-		self.paid_count = paid_count
+		self.paid_months = set(paid_months)
 		self.paid_total = paid_total
 		self.standing = standing
 		# The floor the projected cap can never fall below: whichever is higher of the cap
@@ -132,7 +132,7 @@ class ProjectedState:
 		levels = get_ladder()
 		if not levels:
 			return 0.0
-		level = evaluate_tier(self.paid_count, self.paid_total, self.currency, levels)
+		level = evaluate_tier(len(self.paid_months), self.paid_total, self.currency, levels)
 		return frappe.utils.flt(cap_for(level, self.currency)) if level else 0.0
 
 	# ---- evolution ---------------------------------------------------------
@@ -145,9 +145,12 @@ class ProjectedState:
 		"""Draw what credits can cover; the rest is somebody else's problem."""
 		return self.wallet(currency).draw(amount)
 
-	def record_paid(self, amount):
-		"""A settled invoice is what moves a team up the trust ladder."""
-		self.paid_count += 1
+	def record_paid(self, amount, month):
+		"""A settled invoice is what moves a team up the trust ladder.
+
+		Its month counts once, as `get_paid_months` counts it, and only when the invoice is more than 0."""
+		if frappe.utils.flt(amount) > 0:
+			self.paid_months.add(frappe.utils.get_first_day(month))
 		self.paid_total += frappe.utils.flt(amount)
 
 	def expire_credits(self, on_date):
@@ -219,7 +222,7 @@ def seed(team: str, today=None) -> ProjectedState:
 		base_cap=frappe.utils.flt(get_team_caps(team).max_spend),
 		wallets=wallets,
 		autopay=autopay,
-		paid_count=len(paid),
+		paid_months=get_paid_months(team),
 		paid_total=frappe.utils.flt(sum(frappe.utils.flt(p.total) for p in paid)),
 		# The worst standing across the team's subscriptions is the one that decides
 		# what happens next; a team is not "current" because one server still is.

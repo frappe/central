@@ -128,7 +128,7 @@
 	"src/composables/useServerWireGuardAccess.ts": 1,
 	"src/composables/useServers.ts": 7,
 	"src/composables/useSettings.ts": 22,
-	"src/composables/useSpendingLimits.ts": 4,
+	"src/composables/useSpendingLimits.ts": 3,
 	"src/composables/useTeamRoles.ts": 2,
 	"src/composables/useTeamSettings.ts": 12,
 	"src/composables/useTerminationProtection.ts": 1,
