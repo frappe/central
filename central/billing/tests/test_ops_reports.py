@@ -4,6 +4,7 @@
 
 import frappe
 
+from central.billing.doctype.billing_run_team.billing_run_team import FAILED, NOTHING_TO_BILL, record_outcome
 from central.billing.doctype.invoice.invoice import period_key_for
 from central.billing.report.dunning_recovery import dunning_recovery
 from central.billing.report.gateway_payment_success_ratio import gateway_payment_success_ratio
@@ -233,18 +234,20 @@ class TestDunningRecovery(BillingTestCase):
 		row = self._june_row()
 		self.assertEqual((row["waived"], row["still_owed"]), (1, 0))
 
-	def test_an_overdue_cut_that_gave_its_days_back_is_owed_until_its_month_closes(self):
+	def test_an_overdue_cut_that_gave_its_days_back_is_owed_until_the_run_drafts_its_month(self):
 		cut = self._invoice("Cancelled", 300, ("2026-06-01", "2026-06-10"))
 		_event("Invoice", cut, "Outstanding", "Overdue", day="2026-06-15")
 
-		# The month-end invoice bills the days again once the run drafts June.
-		with self.freeze_time("2026-06-20"):
-			row = self._june_row()
+		# June has ended, but the run has not drafted the month-end invoice that bills the days again.
+		row = self._june_row()
+		self.assertEqual((row["still_owed"], row["waived"]), (1, 0))
+		record_outcome(self.TEAM, "2026-06-30", FAILED, reason="No rate for Storage")
+		row = self._june_row()
 		self.assertEqual((row["still_owed"], row["waived"]), (1, 0))
 
-		# June closed with no invoice that bills the days, so the team owes nothing on it.
-		with self.freeze_time("2026-07-05"):
-			row = self._june_row()
+		# The run drafted June with no invoice that bills the days, so the team owes nothing on it.
+		record_outcome(self.TEAM, "2026-06-30", NOTHING_TO_BILL, reason="Nothing billable in this month.")
+		row = self._june_row()
 		self.assertEqual((row["still_owed"], row["waived"]), (0, 1))
 
 	def test_a_month_with_every_overdue_invoice_waived_has_no_recovery_rate(self):
