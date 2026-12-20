@@ -270,9 +270,10 @@ def _get_unissued_last_bill(team: str, today) -> dict | None:
 	"""Last month's bill while it is not issued: a held draft's amount due, or the projection
 	when no invoice is drafted yet. None once it is issued or it is not billed."""
 	start = frappe.utils.getdate(frappe.utils.add_months(frappe.utils.get_first_day(today), -1))
+	# The month-end invoice ends on the last day of the month. A cut before it is issued at once.
 	draft = frappe.db.get_value(
 		"Invoice",
-		{"team": team, "period_start": start, "status": ["!=", "Cancelled"]},
+		{"team": team, "period_end": frappe.utils.get_last_day(start), "status": ["!=", "Cancelled"]},
 		["invoice_type", "total", "tds_amount", "output_tax_amount", "due_date"],
 		as_dict=True,
 	)

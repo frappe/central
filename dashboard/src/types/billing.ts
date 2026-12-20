@@ -49,10 +49,15 @@ export interface BillingLine {
 
 /** get_forecast — current-cycle projection vs wallet. */
 export interface Forecast {
+	/** The first day the next invoice bills: the 1st, or the day after a cut. It is the 1st when the month is already invoiced (`is_month_billed`). */
 	period_start: string
 	period_end: string
+	/** True when invoices already bill every day of the month, so nothing is left to forecast. */
+	is_month_billed: boolean
 	projected_total: number
 	subtotal: number
+	/** What this month's live invoices, such as a cut, already billed before tax. */
+	invoiced_subtotal: number
 	tax_amount: number
 	tax_type: string | null
 	/** The GST named as invoices name it, e.g. "IGST 18%"; null when no GST applies. */

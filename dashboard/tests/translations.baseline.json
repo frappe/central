@@ -11,7 +11,7 @@
 	"src/components/billing/BillingDetailsCard.vue": 12,
 	"src/components/billing/ChargeBreakdown.vue": 6,
 	"src/components/billing/CollectionActionBanner.vue": 2,
-	"src/components/billing/CycleBreakdownPanel.vue": 6,
+	"src/components/billing/CycleBreakdownPanel.vue": 5,
 	"src/components/billing/EditBillingProfileDialog.vue": 3,
 	"src/components/billing/GstStatusBanner.vue": 10,
 	"src/components/billing/InvoiceListView.vue": 14,
