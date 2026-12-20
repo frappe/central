@@ -254,6 +254,8 @@ export interface InvoiceSummary {
 	invoice_type: string
 	total: number
 	amount_paid: number
+	/** What is still to collect: the total less TDS and the credit drawn. */
+	expected_collection: number
 	currency: Currency
 	due_date: string | null
 	/** Issued in the accounting system, so its PDF can be downloaded. */

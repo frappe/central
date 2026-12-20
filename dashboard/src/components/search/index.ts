@@ -19,6 +19,7 @@ import {
 	type ServerMenuVerb,
 	withSubmenuItems,
 } from '@/lib/serverMenu'
+import { __ } from '@/lib/translate'
 
 export interface SearchItem {
 	name: string
@@ -67,8 +68,8 @@ export function useSearchIndex() {
 		const owing = invoices.value.find((inv) => inv.name === owingName)
 		if (canViewBilling.value && owing) {
 			actions.push({
-				name: 'Current invoice',
-				description: `${billingPeriod(owing.period_start, owing.period_end)} · ${money(owing.total, owing.currency)}`,
+				name: __('Invoice to pay'),
+				description: `${billingPeriod(owing.period_start, owing.period_end)} · ${money(owing.expected_collection, owing.currency)}`,
 				icon: 'lucide-receipt',
 				route: `/billing/invoices?invoice=${owing.name}`,
 			})

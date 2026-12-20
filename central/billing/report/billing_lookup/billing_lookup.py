@@ -8,7 +8,7 @@ from frappe.utils.translations import _lt
 
 from central.billing.authz import is_operator
 from central.billing.doctype.billing_profile.billing_profile import get_missing_field_labels
-from central.billing.doctype.invoice.invoice import OVERDUE, UNSETTLED
+from central.billing.doctype.invoice.invoice import BILLABLE, OVERDUE, UNSETTLED, is_owed
 from central.billing.payments import collection_mode
 from central.billing.report.billing_lookup import subscriptions
 from central.billing.report.billing_lookup.layout import column
@@ -145,11 +145,11 @@ VIEWS = {
 
 
 def _open_invoices(team: str) -> list[dict]:
-	"""Unsettled invoices, held drafts included; a held draft has no due date yet.
+	"""Unsettled Billable invoices, held drafts included; a held draft has no due date yet. A Cost Report is never collected.
 	`expected_collection` is what is still to collect: the total less TDS, and less the credit drawn once issued."""
 	return frappe.get_all(
 		"Invoice",
-		filters={"team": team, "status": ["in", UNSETTLED]},
+		filters={"team": team, "invoice_type": BILLABLE, "status": ["in", UNSETTLED]},
 		fields=[
 			"name",
 			"status",
@@ -198,10 +198,10 @@ def _collection_cards(team: str) -> list[dict]:
 
 
 def _owed_cards(invoices: list[dict]) -> list[dict]:
-	"""What the team owes on issued invoices, one card per currency. A held draft is not owed yet."""
+	"""What the team still has to pay on issued invoices, one card per currency. A held draft is not owed yet."""
 	owed: dict[str, float] = {}
 	overdue: set[str] = set()
-	for i in (i for i in invoices if i.due_date):
+	for i in (i for i in invoices if _has_amount_to_collect(i)):
 		owed[i.currency] = owed.get(i.currency, 0.0) + flt(i.expected_collection)
 		if i.status == OVERDUE:
 			overdue.add(i.currency)
@@ -217,6 +217,10 @@ def _owed_cards(invoices: list[dict]) -> list[dict]:
 		}
 		for currency, amount in sorted(owed.items())
 	]
+
+
+def _has_amount_to_collect(invoice) -> bool:
+	return is_owed(invoice) and flt(invoice.expected_collection) > 0
 
 
 def _wallet_cards(team: str) -> list[dict]:

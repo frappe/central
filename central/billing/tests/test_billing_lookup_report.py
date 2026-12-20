@@ -62,6 +62,15 @@ class TestBillingLookupReport(BillingTestCase):
 		owed = self._card("Owed (INR)")
 		self.assertEqual((owed["value"], owed["indicator"]), (70, "red"))
 
+	def test_a_cost_report_is_not_owed(self):
+		complete_billing_profile(TEAM)
+		# A trial's Cost Report opens issued and stays Outstanding with nothing to collect.
+		self._invoice("Outstanding", invoice_type="Cost Report", due_date="2099-01-31", expected_collection=0)
+
+		summary = billing_lookup.execute({"team": TEAM})[4]
+		owed = [(card["label"], card["value"]) for card in summary if card["label"].startswith("Owed")]
+		self.assertEqual(owed, [("Owed", "Nothing")])
+
 	def test_events_stop_at_the_latest_twenty(self):
 		for n in range(22):
 			record_team_event(TEAM, "Invoice Failed", "Invoice", reason=f"run {n}", outcome="Failed")

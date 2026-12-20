@@ -339,6 +339,7 @@ def list_invoices(team: str | None = None) -> list[dict]:
 			"invoice_type",
 			"total",
 			"amount_paid",
+			"expected_collection",
 			"currency",
 			"due_date",
 			"erpnext_invoice",
