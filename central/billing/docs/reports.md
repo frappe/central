@@ -269,7 +269,7 @@ The report gives each team the first outcome that the run reaches:
 | Below Minimum | The bill is below the minimum invoice amount, so the run skips it. |
 | Nothing to Bill | The team has nothing billable, is an internal team, or gets a cost report only. This is also the outcome when invoices already bill or forgive the last day of the month, for example a cut on the last day. |
 
-To Charge is the bill less withheld TDS and less the credit that the run draws first, in the same order as the run. The bill starts on the first day that no invoice bills, which is the day after a cut. It uses the usage so far, scaled to the days of the bill that no incident waiver takes off.
+To Charge is the bill less withheld TDS and less the credit that the run draws first, in the same order as the run. The bill starts on the first day that no invoice bills, which is the day after a cut. It uses the usage so far, scaled to the days of the bill that no incident waiver takes off. A reported total from a service has no days, so the bill scales it over the days from the first day of the month, and an incident waiver does not change it.
 
 
 ## Money update
