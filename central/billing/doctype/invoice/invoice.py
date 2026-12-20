@@ -37,6 +37,12 @@ def is_issued(invoice) -> bool:
 	return bool(invoice.get("due_date"))
 
 
+def is_cut_before_month_end(invoice) -> bool:
+	"""Whether the invoice ends before the last day of its month, so a later invoice bills the rest of the month."""
+	end = frappe.utils.getdate(invoice.get("period_end"))
+	return end < frappe.utils.get_last_day(end)
+
+
 def is_owed(invoice) -> bool:
 	"""Issued and not settled: what the customer owes."""
 	return invoice.status in UNSETTLED and is_issued(invoice)
@@ -127,9 +133,8 @@ class Invoice(Document):
 		self.refuse_overlapping_period()
 
 	def is_cut_before_month_end(self) -> bool:
-		"""Whether the invoice ends before the last day of its month, so a later invoice bills the rest of the month."""
-		end = frappe.utils.getdate(self.period_end)
-		return end < frappe.utils.get_last_day(end)
+		"""`is_cut_before_month_end` for this invoice."""
+		return is_cut_before_month_end(self)
 
 	def is_cut_in_open_month(self) -> bool:
 		"""Whether a later invoice can still bill the days of this invoice once it is cancelled.
