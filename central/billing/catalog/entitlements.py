@@ -79,14 +79,20 @@ def entry_level():
 	return _entry_tier(get_ladder())
 
 
-def get_paid_months(team: str) -> set[datetime.date]:
-	"""The months, by their first day, in which the team paid a Billable invoice of more than 0.
+def paid_invoice_filters(team: str) -> dict:
+	"""The team's paid Billable invoices of more than 0, which move it up the trust ladder.
 
-	A tier counts months, not invoices: a cut and the month-end invoice of one month count once,
-	and an invoice that an incident waiver covers in full never counts."""
+	An invoice of 0, such as one an incident waiver covers in full, opens paid but is not a payment."""
+	return {"team": team, "status": "Paid", "invoice_type": "Billable", "total": [">", 0]}
+
+
+def get_paid_months(team: str) -> set[datetime.date]:
+	"""The months, by their first day, in which the team paid an invoice (`paid_invoice_filters`).
+
+	A tier counts months, not invoices: a cut and the month-end invoice of one month count once."""
 	starts = frappe.get_all(
 		"Invoice",
-		filters={"team": team, "status": "Paid", "invoice_type": "Billable", "total": [">", 0]},
+		filters=paid_invoice_filters(team),
 		pluck="period_start",
 		distinct=True,
 	)

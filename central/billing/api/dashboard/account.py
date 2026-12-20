@@ -374,10 +374,9 @@ def get_trust_tier(team: str | None = None) -> dict:
 	# paid invoices are already in that currency — sum them directly.
 	resources_used = _team_resource_count(team)
 	paid_months = len(entitlements.get_paid_months(team))
-	# An invoice of 0, such as one an incident waiver covers in full, is not a payment.
 	paid_rows = frappe.get_all(
 		"Invoice",
-		{"team": team, "status": "Paid", "invoice_type": "Billable", "total": [">", 0]},
+		entitlements.paid_invoice_filters(team),
 		["amount_paid", "credit_applied", "paid_at"],
 	)
 	# "Paid to date" is what actually settled each invoice — the card-collected
