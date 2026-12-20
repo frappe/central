@@ -56,6 +56,8 @@ export interface Forecast {
 	is_month_billed: boolean
 	projected_total: number
 	subtotal: number
+	/** What this month's live invoices, such as a cut, already billed before tax. */
+	invoiced_subtotal: number
 	tax_amount: number
 	tax_type: string | null
 	/** The GST named as invoices name it, e.g. "IGST 18%"; null when no GST applies. */

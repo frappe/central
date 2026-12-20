@@ -40,11 +40,15 @@ const {
 const loading = computed(() => forecast.loading && !forecast.data)
 const fc = computed(() => forecast.data)
 // The headline is what the cycle will cost with tax, the same figure the card is
-// charged. The budget alert compares the cycle before tax; the spending limit is
-// compared with what runs now, the figure the server-create check uses.
+// charged. The budget alert compares the month before tax: what the month's
+// invoices billed plus the forecast of the rest. The spending limit is compared
+// with what runs now, the figure the server-create check uses.
 const projected = computed(() => Number(fc.value?.projected_total ?? 0))
 const taxAmount = computed(() => Number(fc.value?.tax_amount ?? 0))
 const subtotal = computed(() => Number(fc.value?.subtotal ?? 0))
+const monthSubtotal = computed(
+	() => subtotal.value + Number(fc.value?.invoiced_subtotal ?? 0),
+)
 const hasCycle = computed(() => projected.value > 0)
 // A cut can invoice the whole month, so nothing is left to bill this cycle.
 const emptyCycleText = computed(() =>
@@ -114,14 +118,14 @@ watch(
 // Alert relationship to the current estimate, so the button says something useful
 // at a glance and only tints when it's worth noticing.
 const crossed = computed(
-	() => spendAlert.value > 0 && subtotal.value >= spendAlert.value,
+	() => spendAlert.value > 0 && monthSubtotal.value >= spendAlert.value,
 )
 
 const near = computed(
 	() =>
 		spendAlert.value > 0 &&
 		!crossed.value &&
-		subtotal.value >= 0.8 * spendAlert.value,
+		monthSubtotal.value >= 0.8 * spendAlert.value,
 )
 
 const alertLabel = computed(() => {
