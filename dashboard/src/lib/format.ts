@@ -85,3 +85,11 @@ export function formatUnixTime(seconds: number | null | undefined): string {
 		minute: '2-digit',
 	})
 }
+
+const compactFormat = new Intl.NumberFormat('en', {
+	notation: 'compact',
+	maximumFractionDigits: 1,
+})
+
+export const compactMoney = (value: number, currency: string): string =>
+	`${currencySymbol(currency)}${compactFormat.format(value).toLowerCase()}`

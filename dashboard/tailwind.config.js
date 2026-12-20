@@ -13,4 +13,11 @@ export default {
 		// grid, for one — never compile, and the component silently mis-sizes.
 		'./node_modules/frappe-ui/experimental/**/*.{vue,js,ts,jsx,tsx}',
 	],
+	theme: {
+		extend: {
+			borderColor: {
+				'outline-gray-1.5': 'var(--outline-gray-1-5)',
+			},
+		},
+	},
 }

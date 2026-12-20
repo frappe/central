@@ -8,6 +8,7 @@ import { useServers } from '@/composables/useServers'
 import { useSession } from '@/composables/useSession'
 import { getErrorMessage, successToast } from '@/lib/feedback'
 import { plural } from '@/lib/format'
+import { __ } from '@/lib/translate'
 
 const { canPowerServer } = useCapabilities()
 const { activeTeamLabel } = useSession()
@@ -63,38 +64,29 @@ const suspendAll = async () => {
 </script>
 
 <template>
-	<div
-		class="flex flex-wrap items-center justify-between gap-3 border-t border-outline-gray-1 px-4 py-3"
-	>
-		<p class="text-p-sm text-ink-gray-5">
-			<template v-if="running.length">
-				Stop {{ serverCount }} at once. Data is retained, and you can restart
-				them.
-			</template>
-			<template v-else>No servers are running.</template>
-		</p>
-		<Button
-			v-if="canPowerServer"
-			theme="red"
-			label="Stop all servers"
-			:disabled="!running.length"
-			@click="openConfirmation"
-		/>
+	<Button
+		v-if="canPowerServer"
+		class="enabled:hover:!text-ink-red-6"
+		icon-left="lucide-power"
+		:label="__('Stop all servers')"
+		:tooltip="running.length ? undefined : __('No servers to stop')"
+		:disabled="!running.length"
+		@click="openConfirmation"
+	/>
 
-		<ConfirmDialog
-			v-model:target="stopTarget"
-			:title="`Stop ${running.length === 1 ? 'your server' : `all ${serverCount}`}?`"
-			confirm-label="Stop servers"
-			theme="red"
-			:loading="suspending"
-			:error="error"
-			:confirm-text="activeTeamLabel"
-			@confirm="suspendAll"
-		>
-			<p class="text-p-base text-ink-gray-6">
-				Sites on these servers will be unavailable until you restart them. Data,
-				snapshots, and configuration are retained.
-			</p>
-		</ConfirmDialog>
-	</div>
+	<ConfirmDialog
+		v-model:target="stopTarget"
+		:title="`Stop ${running.length === 1 ? 'your server' : `all ${serverCount}`}?`"
+		confirm-label="Stop servers"
+		theme="red"
+		:loading="suspending"
+		:error="error"
+		:confirm-text="activeTeamLabel"
+		@confirm="suspendAll"
+	>
+		<p class="text-p-base text-ink-gray-6">
+			Sites on these servers will be unavailable until you restart them. Data,
+			snapshots, and configuration are retained.
+		</p>
+	</ConfirmDialog>
 </template>

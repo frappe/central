@@ -15,6 +15,11 @@ import { money } from '@/lib/format'
 import { __ } from '@/lib/translate'
 import type { CollectionStatus, TopUpDue } from '@/types/billing'
 
+interface Props {
+	hideTopUp: boolean
+}
+
+const props = defineProps<Props>()
 const emit = defineEmits<{ 'add-credit': [amount: number] }>()
 
 const { activeTeam } = useSession()
@@ -34,7 +39,9 @@ const currency = computed(() => s.value?.currency || 'INR')
 
 // The card or UPI would be asked for more than it may pay automatically: ask for the
 // credit that lets the wallet pay the whole bill. Services keep running either way.
-const topUp = computed(() => (show.value ? null : s.value?.top_up_due))
+const topUp = computed(() =>
+	show.value || props.hideTopUp ? null : s.value?.top_up_due,
+)
 const topUpTitle = __('Add credit before your payment date')
 // The amounts and the date come formatted from the server, as the reminder email shows them.
 const topUpText = computed(() => {

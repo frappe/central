@@ -83,7 +83,6 @@ export function usePayingFor() {
 		() =>
 			cycleCosts.data?.currency ?? subscriptions.data?.[0]?.currency ?? 'INR',
 	)
-	const total = computed(() => Number(cycleCosts.data?.total ?? 0))
 
 	function openServer(sub: SubscriptionRow): void {
 		if (sub.gateway_url) window.open(sub.gateway_url, '_blank', 'noopener')
@@ -111,7 +110,6 @@ export function usePayingFor() {
 		rows,
 		loading,
 		currency,
-		total,
 		busy,
 		pendingPause,
 		pendingAssignProject,

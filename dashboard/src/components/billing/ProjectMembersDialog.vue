@@ -24,7 +24,7 @@ const emit = defineEmits<{ changed: [] }>()
 
 const { subscriptions, reloadSubscriptionGrouping } = useBillingOverview()
 
-// Servers only — the same set PayingForCard's row action can tag (a team-level
+// Servers only — the same set SubscriptionsCard's row action can tag (a team-level
 // metered service has no "Move to project" entry point yet either).
 const members = computed<SubscriptionRow[]>(() =>
 	(subscriptions.data ?? []).filter(

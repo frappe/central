@@ -16,7 +16,7 @@ defineProps<{
 <template>
 	<section
 		class="flex flex-col"
-		:class="flat ? '' : 'rounded-6 border border-outline-gray-1 bg-surface-base'"
+		:class="flat ? '' : 'rounded-6 border border-outline-gray-1.5 bg-surface-base'"
 	>
 		<header
 			class="flex items-center justify-between gap-3"

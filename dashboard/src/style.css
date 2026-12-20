@@ -37,6 +37,11 @@ body {
 :root {
 	--route-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 	--route-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+	--outline-gray-1-5: color-mix(
+		in srgb,
+		var(--outline-gray-1) 50%,
+		var(--outline-gray-2)
+	);
 }
 
 /* Servers <-> New server. Both pages name their map card alike, so the browser morphs it

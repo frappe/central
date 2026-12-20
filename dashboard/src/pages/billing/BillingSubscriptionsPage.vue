@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ScrollArea } from 'frappe-ui'
-import PayingForCard from '@/components/billing/PayingForCard.vue'
+import SubscriptionsCard from '@/components/billing/SubscriptionsCard.vue'
 </script>
 
 <template>
 	<ScrollArea class="h-full">
 		<div class="p-3 md:p-4">
-			<PayingForCard full />
+			<SubscriptionsCard full />
 		</div>
 	</ScrollArea>
 </template>

@@ -126,11 +126,11 @@ const action = computed(() => ({
 	<section
 		v-if="hasOutstanding"
 		role="alert"
-		class="flex flex-wrap items-center gap-3.5 rounded-6 border px-4 py-3.5"
+		class="flex flex-wrap items-center gap-3.5 rounded-6 px-4 py-3.5"
 		:class="
 			isOverdue
-				? 'border-outline-red-2 bg-surface-red-1'
-				: 'border-outline-amber-2 bg-surface-amber-1'
+				? 'bg-surface-red-1'
+				: 'bg-surface-amber-1'
 		"
 	>
 		<span

@@ -4,14 +4,6 @@ import { money } from '@/lib/format'
 import { spendLimitRatio } from '@/lib/spendShare'
 import type { TierLevel } from '@/types/billing'
 
-interface Gate {
-	label: string
-	done: boolean
-	ratio: number
-	have: string
-	need: string
-}
-
 interface Requirement {
 	text: string
 	met: boolean
@@ -71,44 +63,6 @@ export function useSpendingLimits() {
 			.filter(Boolean)
 			.join(' · '),
 	)
-
-	const gates = computed<Gate[]>(() => {
-		const level = nextLevel.value
-		const values = progress.value
-		if (!level || !values) return []
-
-		const result: Gate[] = []
-		const addGate = (
-			label: string,
-			have: number,
-			need: number,
-			format: (value: number) => string = String,
-		) => {
-			const done = have >= need
-			result.push({
-				label,
-				done,
-				ratio: Math.min(1, need ? have / need : 1),
-				have: format(done ? need : have),
-				need: format(need),
-			})
-		}
-
-		if (level.min_paid_invoices)
-			addGate(
-				'Paid invoices',
-				Number(values.paid_invoices ?? 0),
-				level.min_paid_invoices,
-			)
-		if (level.min_cumulative_paid)
-			addGate(
-				'Paid to date',
-				Number(values.cumulative_paid ?? 0),
-				Number(level.min_cumulative_paid),
-				(value) => money(value, currency.value, { trimTrailingZeros: true }),
-			)
-		return result
-	})
 
 	function requirementsFor(level: TierLevel): Requirement[] {
 		const paid = Number(progress.value?.paid_invoices ?? 0)
@@ -180,7 +134,6 @@ export function useSpendingLimits() {
 		resourcesUsed,
 		resourceRatio,
 		record,
-		gates,
 		levels,
 		requirementsFor,
 		tierLabel,

@@ -2,20 +2,21 @@
 import { Alert, ScrollArea } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import BillReceipt from '@/components/billing/BillReceipt.vue'
+import BreakdownCard from '@/components/billing/BreakdownCard.vue'
 import CollectionActionBanner from '@/components/billing/CollectionActionBanner.vue'
 import CycleBreakdownPanel from '@/components/billing/CycleBreakdownPanel.vue'
-import CycleFacts from '@/components/billing/CycleFacts.vue'
 import EditBillingProfileDialog from '@/components/billing/EditBillingProfileDialog.vue'
-import EstimatedCard from '@/components/billing/EstimatedCard.vue'
 import GstStateBanner from '@/components/billing/GstStateBanner.vue'
 import GstStatusBanner from '@/components/billing/GstStatusBanner.vue'
 import LimitsCard from '@/components/billing/LimitsCard.vue'
 import OutstandingAlert from '@/components/billing/OutstandingAlert.vue'
-import PayingForCard from '@/components/billing/PayingForCard.vue'
 import PaymentSchedulePanel from '@/components/billing/PaymentSchedulePanel.vue'
+import PaymentsPanel from '@/components/billing/PaymentsPanel.vue'
 import ProjectsPanel from '@/components/billing/ProjectsPanel.vue'
 import ReplaceCardBanner from '@/components/billing/ReplaceCardBanner.vue'
 import SpendCard from '@/components/billing/SpendCard.vue'
+import SubscriptionsCard from '@/components/billing/SubscriptionsCard.vue'
 import TiersPanel from '@/components/billing/TiersPanel.vue'
 import TrialBillingBanner from '@/components/billing/TrialBillingBanner.vue'
 import WalletHistoryPanel from '@/components/billing/WalletHistoryPanel.vue'
@@ -34,6 +35,7 @@ const { complete, profile, setupDialogOpen, requireSetup } = useBillingSetup()
 // Until the profile loads `complete` is false, so the banner waits for it.
 const needsDetails = computed(() => !!profile.value && !complete.value)
 const { currency, reloadMoney } = useBillingOverview()
+
 const reports = useBillingReports()
 
 const outstanding = computed(() => {
@@ -114,7 +116,7 @@ watch(
 	<div class="relative flex h-full min-h-0">
 		<ScrollArea class="min-w-0 flex-1">
 			<div
-				class="grid auto-rows-max grid-cols-[min(64rem,100%)] content-start justify-center gap-3 px-3 pb-24 pt-3 [container-type:inline-size] md:gap-4 md:px-6 md:pt-4 lg:pt-8"
+				class="grid auto-rows-max grid-cols-1 content-start gap-4 p-4 pb-24 [container-type:inline-size]"
 			>
 				<OutstandingAlert
 					:statement="reports.statement.data ?? null"
@@ -127,34 +129,37 @@ watch(
 					description="Currency, legal name, and address are needed to add credit, save a payment method, and provision servers."
 					:primary-action="{ label: 'Add billing details', onClick: () => { setupDialogOpen = true } }"
 				/>
-				<CollectionActionBanner @add-credit="onAddCredits" />
+				<CollectionActionBanner
+					:hide-top-up="reports.statementLoading.value || outstanding > 0"
+					@add-credit="onAddCredits"
+				/>
+
 				<TrialBillingBanner @upgrade="upgradeServerName = $event" />
 				<ReplaceCardBanner />
 				<GstStatusBanner @edit="setupDialogOpen = true" />
 				<GstStateBanner @edit="setupDialogOpen = true" />
 
-				<div class="grid gap-3 md:gap-4 lg:grid-cols-3">
-					<EstimatedCard
-						class="rounded-6 border border-outline-gray-1 lg:col-span-2"
-						:active="showCycleBreakdown"
-						@open="showCycleBreakdown = true"
-						@open-tiers="showTiers = true"
-					/>
-					<CycleFacts
-						class="rounded-6 border border-outline-gray-1"
+				<div class="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+					<BillReceipt @open="showCycleBreakdown = true" />
+
+					<BreakdownCard />
+
+					<PaymentsPanel
 						:outstanding="outstanding"
 						:wallet-active="showWalletHistory"
 						@open-schedule="showSchedule = true"
 						@open-wallet="showWalletHistory = true"
-						@add-credit="onAddCredits()"
+						@add-credit="onAddCredits"
 					/>
 				</div>
 
-				<PayingForCard @open-projects="showProjects = true" />
+				<SubscriptionsCard @open-projects="showProjects = true" />
 
-				<SpendCard :reports="reports">
+				<div class="grid gap-4 xl:grid-cols-3">
+					<SpendCard :reports="reports" class="xl:col-span-2" />
+
 					<LimitsCard @open-tiers="showTiers = true" />
-				</SpendCard>
+				</div>
 			</div>
 		</ScrollArea>
 
