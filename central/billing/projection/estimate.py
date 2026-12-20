@@ -24,12 +24,13 @@ import frappe
 
 from central.billing.projection.basis import ESTIMATED, MEASURED, mark
 from central.billing.revenue import waivers
-from central.billing.revenue.metering import metered_line_items_for_clusters
+from central.billing.revenue.metering import USAGE_MONTH, metered_line_items_for_clusters
 
 TRAILING_MONTHS = 3
 
-# Identity of a metered line across periods — what we merge trailing history on.
-_KEY = ("subscription_resource", "resource_type", "dimension", "cluster", "unit")
+# Identity of a metered line across periods, which trailing history merges on. A usage month and a reported
+# total of one meter cover different days, so a meter that changed source stays one line for each source.
+_KEY = ("subscription_resource", "resource_type", "dimension", "cluster", "unit", "usage_source")
 
 
 def metered_lines(team: str, clusters, period_start, period_end, today=None) -> list[dict]:
@@ -58,13 +59,14 @@ def metered_lines(team: str, clusters, period_start, period_end, today=None) -> 
 class _LineDays:
 	"""The days of the period that a line's usage covers, less the days an incident waiver takes off its subscription.
 
-	A usage month bills its part from the first day of the period, the day after a cut. A reported total
-	has no days and bills on the month-end invoice, so it covers the days from the first of the month."""
+	The line's `usage_source` tells the two kinds apart. A usage month bills its part from the first day of
+	the period, the day after a cut. A reported total has no days and bills on the month-end invoice, so it
+	covers the days from the first of the month and no waiver takes a day off it."""
 
 	def __init__(self, team: str, start, end, today):
 		self.start, self.end, self.today = start, end, today
 		self.month_start = frappe.utils.get_first_day(start)
-		self.subscriptions = _day_billed_meters(team, self.month_start)
+		self.subscriptions = _meter_subscriptions(team, self.month_start)
 		self.waived = waivers.waived_dates(team, start, end)
 
 	def get_elapsed_and_total(self, line: dict) -> tuple[int, int]:
@@ -80,14 +82,14 @@ class _LineDays:
 
 	def _get_first_day_and_left_out(self, line: dict) -> tuple[datetime.date, set]:
 		"""The first day that the line's usage covers, and the days that it leaves out."""
-		key = _meter_key(line)
-		if key not in self.subscriptions:
+		if line.get("usage_source") != USAGE_MONTH:
 			return self.month_start, frozenset()
-		return self.start, self.waived.get(self.subscriptions[key], set())
+		subscription = self.subscriptions.get(_meter_key(line))
+		return self.start, self.waived.get(subscription, set())
 
 
-def _day_billed_meters(team: str, month_start) -> dict[tuple, str | None]:
-	"""The subscription of each meter of the team that bills by day, from its usage months of the trailing window and this month."""
+def _meter_subscriptions(team: str, month_start) -> dict[tuple, str | None]:
+	"""The subscription of each meter of the team, from its usage months of the trailing window and this month."""
 	rows = frappe.get_all(
 		"Usage Month",
 		filters={
@@ -158,6 +160,7 @@ def _from_trailing(
 
 	A usage month gets the share of the period's days that no waiver takes off. A reported total gets the share
 	from the first of the month to the period end, which is all of it when the period ends on the last day of the month.
+	A meter that changed source in the window gives one averaged line for each source, and each line takes its own share.
 
 	Averaging *amounts* rather than quantities is deliberate: the allowance is monthly, so
 	each historical month has already had its own allowance applied by the real pricing

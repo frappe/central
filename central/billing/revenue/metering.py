@@ -32,6 +32,10 @@ from central.billing.revenue.rollup_updates import (
 	rerated,
 )
 
+# Where a rated line's usage was read from. A forecast reads from it which days the line covers.
+USAGE_ROLLUP = "Usage Rollup"
+USAGE_MONTH = "Usage Month"
+
 
 def metered_plan_for(resource_type: str):
 	"""The active metered single-resource Plan for a resource_type, with its family's
@@ -326,7 +330,8 @@ def _metered_lines(
 ) -> list[dict]:
 	"""One line per overage rollup for `team` in any of `clusters` (see the two public
 	wrappers). The rollup carries its own cluster, so a multi-cluster run tags each line
-	correctly and prices Live plans against the rollup's cluster."""
+	correctly and prices Live plans against the rollup's cluster. An explained line names
+	the doctype that its usage was read from in `usage_source`."""
 	Rollup = frappe.qb.DocType("Usage Rollup")
 	in_scope = rollups_in(Rollup, clusters, team_level)
 	if in_scope is None:
@@ -356,7 +361,8 @@ def _metered_lines(
 		.where(reported_in(Rollup, frappe.utils.getdate(period_start), frappe.utils.getdate(period_end)))
 	).run(as_dict=True)
 	# A usage month the ledger counted bills alongside the totals services report directly.
-	rollups += month_rows(team, clusters, period_start, period_end, team_level)
+	months = month_rows(team, clusters, period_start, period_end, team_level)
+	rollups = _from_source(rollups, USAGE_ROLLUP) + _from_source(months, USAGE_MONTH)
 	if not rollups:
 		return []
 
@@ -429,6 +435,7 @@ def _metered_lines(
 		}
 		if explain:
 			live = bool(plan and plan.pricing_mode == "Live")
+			line["usage_source"] = r.usage_source
 			line["derivation"] = {
 				"mode": "Metered",
 				"why": (
@@ -458,3 +465,10 @@ def _metered_lines(
 			)
 		)
 	return lines
+
+
+def _from_source(rows: list, source: str) -> list:
+	"""The rows, each marked with the doctype that it was read from."""
+	for row in rows:
+		row.usage_source = source
+	return rows

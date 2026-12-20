@@ -52,6 +52,28 @@ class ForecastFixture(StorageMonthsFixture):
 	def project(self) -> dict:
 		return engine.project(TEAM, *JUNE, today=TODAY, guarded=False)
 
+	def report_total(self, resource_type: str, month: str, quantity: float, allowance: float) -> None:
+		"""A total that a service reports for the server's whole month at 0.5 a GB. `month` is its first day."""
+		frappe.get_doc(
+			{
+				"doctype": "Usage Rollup",
+				"resource_id": SERVER,
+				"team": TEAM,
+				"cluster": CLUSTER,
+				"resource_type": resource_type,
+				"meter_type": "Counter",
+				"period_start": f"{month} 00:00:00",
+				"period_end": f"{frappe.utils.get_last_day(month)} 23:59:59",
+				"quantity": quantity,
+				"unit": "GB",
+				"currency": "INR",
+				"locked_allowance": allowance,
+				"locked_rate": 0.5,
+				"idempotency_key": f"{SERVER}:{resource_type}:{month}:",
+				"sequence": 0,
+			}
+		).insert()
+
 
 def storage_lines(projection: dict) -> dict:
 	lines = (projection["invoice"] or {}).get("lines") or []
@@ -120,32 +142,27 @@ class TestForecastAfterACut(ForecastFixture, BillingTestCase):
 		part = {line["subscription_resource"]: line["amount"] for line in after_cut}[SERVER]
 		self.assertEqual(part, frappe.utils.flt(server * 16 / 31, 2))
 
+	def test_a_reported_total_after_usage_months_is_scaled_from_the_first_with_no_waived_day(self):
+		# The backup bucket bills by day in June, then a service reports its July usage as a total.
+		self.read_days(1, 1)
+		self.recount()
+		self.report_total("Storage", "2026-07-01", 160, allowance=100)
+		waive([self.subscription], "2026-07-17", "2026-07-18", team=TEAM)
+
+		lines = estimate.metered_lines(
+			TEAM, team_clusters(TEAM), "2026-07-16", "2026-07-31", today="2026-07-20"
+		)
+
+		# The period starts after a cut, but the total covers the month: 60 GB over the allowance at 0.5 is 30
+		# for the 20 days from the 1st, projected over the 31 days of July with no waived day.
+		server = {line["subscription_resource"]: line["amount"] for line in lines}[SERVER]
+		self.assertEqual(server, frappe.utils.flt(30 * 31 / 20, 2))
+
 
 class TestUsageInParts(ForecastFixture, BillingTestCase):
 	def setUp(self):
 		self.set_up_forecast()
 		self.cut = self.cut_then_read_to_today()
-
-	def report_transfer(self, quantity: float, allowance: float) -> None:
-		frappe.get_doc(
-			{
-				"doctype": "Usage Rollup",
-				"resource_id": SERVER,
-				"team": TEAM,
-				"cluster": CLUSTER,
-				"resource_type": "Transfer",
-				"meter_type": "Counter",
-				"period_start": "2026-06-01 00:00:00",
-				"period_end": "2026-06-30 23:59:59",
-				"quantity": quantity,
-				"unit": "GB",
-				"currency": "INR",
-				"locked_allowance": allowance,
-				"locked_rate": 0.5,
-				"idempotency_key": f"{SERVER}:Counter:2026-06-01:",
-				"sequence": 0,
-			}
-		).insert()
 
 	def test_the_usage_bar_adds_the_parts_of_the_month(self):
 		with self.freeze_time(TODAY):
@@ -165,7 +182,7 @@ class TestUsageInParts(ForecastFixture, BillingTestCase):
 		self.assertEqual(_rollup_allowance(TEAM, line, ("2026-06-16", "2026-06-30")), 5)
 
 		# A reported total bills on the month-end invoice, which starts on the day after the cut.
-		self.report_transfer(175, allowance=100)
+		self.report_total("Transfer", "2026-06-01", 175, allowance=100)
 		transfer = frappe._dict(subscription_resource=SERVER, resource_type="Transfer")
 		self.assertEqual(_rollup_allowance(TEAM, transfer, ("2026-06-16", "2026-06-30")), 100)
 
