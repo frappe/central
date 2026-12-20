@@ -12,7 +12,6 @@ from typing import NoReturn
 import frappe
 from frappe import _
 from frappe.query_builder import Order
-from frappe.query_builder.functions import Coalesce
 
 from central.billing import authz
 from central.billing.catalog.subscriptions import team_active_segments
@@ -35,7 +34,7 @@ from central.billing.doctype.billing_profile.billing_profile import (
 	require_billing_profile,
 )
 from central.billing.gateways import capabilities
-from central.billing.revenue.metered_lines import starts_in
+from central.billing.revenue.metered_lines import reported_in, starts_in
 from central.iam import can, has_team_console_access, resolve_team, user_has_operator_bypass
 
 # Tier caps (max_spend) are stored in INR; convert to the team's billing currency
@@ -363,10 +362,7 @@ def _month_allowance(team: str, li, start, end) -> float | None:
 
 def _reported_allowance(team: str, li, start, end) -> float | None:
 	"""The allowance of the reported total that the invoice from `start` to `end` billed."""
-	# Metering bills a reported total on the invoice whose period holds its period end, so after a cut
-	# the month-end invoice bills it. The period fields are Datetimes, so the upper bound is the next day.
 	table = frappe.qb.DocType("Usage Rollup")
-	billed_on = Coalesce(table.period_end, table.period_start)
 	allowance = (
 		frappe.qb.from_(table)
 		.select(table.locked_allowance)
@@ -374,8 +370,7 @@ def _reported_allowance(team: str, li, start, end) -> float | None:
 		.where(table.resource_id == li.subscription_resource)
 		.where(table.resource_type == li.resource_type)
 		.where(table.superseded_by.isnull())
-		.where(billed_on >= start)
-		.where(billed_on < frappe.utils.add_days(end, 1))
+		.where(reported_in(table, start, end))
 		.orderby(table.period_start, order=Order.desc)
 		.limit(1)
 	).run(pluck=True)
