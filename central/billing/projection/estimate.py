@@ -93,16 +93,20 @@ def _meter_subscriptions(team: str, month_start) -> dict[tuple, str | None]:
 	"""The subscription each meter of the team bills its next part under: the one of its latest usage month part.
 
 	The parts come from the trailing window and this month, oldest first, so a later part replaces an earlier one."""
-	rows = frappe.get_all(
-		"Usage Month",
-		filters={
-			"team": team,
-			"month": ["between", [frappe.utils.add_months(month_start, -TRAILING_MONTHS), month_start]],
-		},
-		fields=["resource_id", "resource_type", "dimension", "subscription"],
-		# A subscription made again for the same meter can start a part on the same day; the newer row wins.
-		order_by="month asc, from_day asc, creation asc",
-	)
+	part, subscription = frappe.qb.DocType("Usage Month"), frappe.qb.DocType("Subscription")
+	rows = (
+		frappe.qb.from_(part)
+		.join(subscription)
+		.on(subscription.name == part.subscription)
+		.select(part.resource_id, part.resource_type, part.dimension, part.subscription)
+		.where(part.team == team)
+		.where(part.month.between(frappe.utils.add_months(month_start, -TRAILING_MONTHS), month_start))
+		.orderby(part.month)
+		.orderby(part.from_day)
+		# A cut starts the part of every subscription on the same day. The age of the subscription breaks the tie,
+		# because a late report can write the part of an old subscription last.
+		.orderby(subscription.creation)
+	).run(as_dict=True)
 	return {(row.resource_id, row.resource_type, row.dimension or ""): row.subscription for row in rows}
 
 
