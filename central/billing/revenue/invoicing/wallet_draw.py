@@ -57,12 +57,18 @@ def get_charge_shares(
 
 	The collector draws the wallet when it opens an invoice. The unissued `drafts` (`collectable` and
 	`gst` each), then the invoice of `collectable`, of which `gst_due` is GST, open on `opens_on` and
-	draw the wallet in that order, less promotional credit that expires by then. `drafts` holds each
-	draft's share, `invoice` the invoice's and `total` all of them."""
+	draw the wallet in that order (`get_charges`), less promotional credit that expires by then.
+	`drafts` holds each draft's share, `invoice` the invoice's and `total` all of them."""
 	lots, gst_left = get_wallet_on(team, currency, opens_on)
-	charges = [*drafts, {"collectable": collectable, "gst": gst_due}]
+	charges = get_charges(drafts, collectable, gst_due)
 	owed = [frappe.utils.flt(draw.owed, 2) for draw in draw_in_order(lots, charges, gst_left)]
 	return frappe._dict(drafts=owed[:-1], invoice=owed[-1], total=frappe.utils.flt(sum(owed), 2))
+
+
+def get_charges(drafts: list[dict], collectable: float, gst_due: float) -> list[dict]:
+	"""The charges in the order the collector opens them and draws the wallet for them: the unissued
+	`drafts` (`collectable` and `gst` each), then the invoice of `collectable`, of which `gst_due` is GST."""
+	return [*drafts, {"collectable": collectable, "gst": gst_due}]
 
 
 def draw_in_order(lots: list, charges: list[dict], gst_left: float) -> list[frappe._dict]:
