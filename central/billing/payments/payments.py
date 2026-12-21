@@ -38,8 +38,8 @@ def _adapter(gateway: str):
 def gateway_customer_info(team: str) -> "frappe._dict":
 	"""Customer details for the gateway, sourced from the team's Billing Profile
 	(name, email, phone) — NOT the Team doc, which carries no phone. The keys
-	mirror what the adapters read off a Team-like object (`name` / `owner_user` /
-	`phone`), so create_customer needs no change. Phone matters: Razorpay rejects a
+	mirror what the adapters read off a Team-like object (`name` / `team` /
+	`owner_user` / `phone`), so create_customer needs no change. Phone matters: Razorpay rejects a
 	recurring order whose customer has no contact."""
 	p = (
 		frappe.db.get_value("Billing Profile", team, ["legal_name", "email", "phone"], as_dict=True)
@@ -47,6 +47,7 @@ def gateway_customer_info(team: str) -> "frappe._dict":
 	)
 	return frappe._dict(
 		name=p.legal_name or team,
+		team=team,
 		owner_user=p.email or _owner_email(team),
 		phone=p.phone,
 	)

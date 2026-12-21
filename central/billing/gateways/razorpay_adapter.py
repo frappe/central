@@ -25,7 +25,7 @@ from central.billing.gateways.base import (
 )
 from central.billing.gateways.razorpay_recurring import recurring_charge, recurring_result, refused
 from central.billing.gateways.razorpay_setup import TRANSIENT as _TRANSIENT
-from central.billing.gateways.razorpay_setup import RazorpaySetup
+from central.billing.gateways.razorpay_setup import RazorpaySetup, customer_name
 from central.billing.gateways.razorpay_setup import order_payments as _order_payments
 from central.billing.gateways.razorpay_setup import with_answer as _with_answer
 
@@ -399,7 +399,7 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 		# has for it instead of an error; it must be the string "0", as int 0 means fail.
 		customer = self._client().customer.create(
 			{
-				"name": getattr(team, "name", None),
+				"name": customer_name(team.get("name"), team.get("team")),
 				"email": team.get("owner_user") if hasattr(team, "get") else None,
 				"contact": team.get("phone") if hasattr(team, "get") else None,
 				"fail_existing": "0",
@@ -410,6 +410,7 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 	def update_customer(self, customer_id: str, info: dict) -> None:
 		"""Set the non-empty name, email and contact. A clash with a customer that owns the same email
 		and contact is raised, because the caller recovers by switching to that customer."""
+		info = {**info, "name": customer_name(info.get("name"), info.get("team"))}
 		fields = {k: info.get(k) for k in ("name", "email", "contact") if info.get(k)}
 		if fields:
 			self._client().customer.edit(customer_id, fields)
