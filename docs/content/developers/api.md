@@ -103,6 +103,8 @@ curl "https://<your Frappe Cloud URL>/api/method/central.api.activity.team_activ
 
 Each event has a `server` with the `id` and `label` of the server it belongs to. The value is `null` when the event is not about a server. An `actor` has `id` set to `null` when the system or Frappe Cloud staff did the action.
 
+Each event also has a `cursor`. Pass it as `cursor` to read the events before that event. `central.api.activity.server_activity` also takes `newer=1`, which returns the events after the cursor instead, still newest first. Use its `next_cursor` with `newer=1` to read further forward.
+
 ## Errors
 
 | Status | Meaning |

@@ -37,12 +37,23 @@ def server_activity(
 	search: str | None = None,
 	since: str | None = None,
 	until: str | None = None,
+	newer: bool = False,
 ) -> ActivityFeed:
 	"""One server's activity, including its sites, domains and snapshots, newest first. `actor`
-	is a member's user ID. `search` matches the name of the resource an event is about."""
+	is a member's user ID. `search` matches the name of the resource an event is about. With
+	`newer`, the page holds the events just after `cursor` instead of before it."""
 	server = get_team_server_name(team, resource_id)
 	return get_activity(
-		team, cursor, limit, category, since, until, server=server, actor=actor, search=search
+		team,
+		cursor,
+		limit,
+		category,
+		since,
+		until,
+		server=server,
+		actor=actor,
+		search=search,
+		newer=bool(newer),
 	)
 
 
@@ -74,6 +85,7 @@ def get_activity(
 	server: str | None = None,
 	actor: str | None = None,
 	search: str | None = None,
+	newer: bool = False,
 ) -> dict:
 	if category and category not in CATEGORIES:
 		frappe.throw(_("Choose a valid activity type."), frappe.ValidationError)
@@ -89,21 +101,27 @@ def get_activity(
 		since=_parse_instant(since),
 		until=_parse_instant(until),
 		after=_decode_cursor(cursor) if cursor else None,
+		newer=newer,
 	)
 	page = rows[:page_size]
+	next_cursor = _encode_cursor(page[-1]) if len(rows) > page_size else None
+	if newer:
+		page.reverse()
+
 	initiators = get_initiators(page)
 	actors = _get_actors({row.actor for row in page} | set(initiators.values()))
 	servers = _get_servers({row.server for row in page})
 
 	return {
 		"events": [_to_event(row, actors, initiators.get(row.name), servers) for row in page],
-		"next_cursor": _encode_cursor(page[-1]) if len(rows) > page_size else None,
+		"next_cursor": next_cursor,
 	}
 
 
 def _to_event(row, actors: dict[str, dict], initiator: str | None, servers: dict[str, dict]) -> dict:
 	return {
 		"id": row.name,
+		"cursor": _encode_cursor(row),
 		"event": row.event,
 		"category": row.category,
 		"occurred_at": str(row.creation),

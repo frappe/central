@@ -72,6 +72,9 @@
      "category": {
       "type": "string"
      },
+     "cursor": {
+      "type": "string"
+     },
      "details": {
       "items": {
        "type": "object"
@@ -129,6 +132,7 @@
     "required": [
      "actor",
      "category",
+     "cursor",
      "details",
      "error",
      "event",
@@ -143,7 +147,7 @@
     "type": "object"
    },
    "ActivityFeed": {
-    "description": "Newest first. Pass `next_cursor` as `cursor` for the next page while it is set.",
+    "description": "Newest first. Pass `next_cursor` as `cursor` for the next page while it is set. Each\nevent's own `cursor` pages from that event, older by default and newer with `newer`.",
     "properties": {
      "events": {
       "items": {
@@ -2005,7 +2009,7 @@
   "/api/method/central.api.activity.server_activity": {
    "get": {
     "deprecated": false,
-    "description": "One server's activity, including its sites, domains and snapshots, newest first. `actor`\nis a member's user ID. `search` matches the name of the resource an event is about.\n\nRead-only.",
+    "description": "One server's activity, including its sites, domains and snapshots, newest first. `actor`\nis a member's user ID. `search` matches the name of the resource an event is about. With\n`newer`, the page holds the events just after `cursor` instead of before it.\n\nRead-only.",
     "operationId": "activity.server_activity",
     "parameters": [
      {
@@ -2096,6 +2100,14 @@
         "string",
         "null"
        ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "newer",
+      "required": false,
+      "schema": {
+       "type": "boolean"
       }
      }
     ],

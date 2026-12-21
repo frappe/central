@@ -323,6 +323,29 @@ class TestActivity(IntegrationTestCase):
 		self.assertEqual(labels, ["Three", "Two", "One"])
 		self.assertIsNone(second["next_cursor"])
 
+	def test_an_event_pages_both_ways_from_its_own_cursor(self):
+		for title in ("One", "Two", "Three", "Four", "Five"):
+			self._rename_server(title)
+
+		frappe.set_user(self.admin)
+		feed = server_activity(team=self.team.name, resource_id=self.server.resource_id)["events"]
+		two = next(event for event in feed if event["details"][0]["to"] == "Two")
+
+		def read(cursor: str, newer: bool) -> tuple[list[str], str | None]:
+			page = server_activity(
+				team=self.team.name, resource_id=self.server.resource_id, limit=2, cursor=cursor, newer=newer
+			)
+			return [event["details"][0]["to"] for event in page["events"]], page["next_cursor"]
+
+		newer, cursor = read(two["cursor"], newer=True)
+		newest, last = read(cursor, newer=True)
+		older, _ = read(two["cursor"], newer=False)
+
+		self.assertEqual(newer, ["Four", "Three"])
+		self.assertEqual(newest, ["Five"])
+		self.assertIsNone(last)
+		self.assertEqual(older, ["One"])
+
 	def test_a_cached_feed_shows_a_new_event(self):
 		self.assertEqual(self._team_events(self.viewer), [])
 

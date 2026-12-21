@@ -110,16 +110,19 @@ class ActivityEvent(Document):
 		since: datetime | None = None,
 		until: datetime | None = None,
 		after: tuple[str, str] | None = None,
+		newer: bool = False,
 	) -> list[dict]:
 		"""Newest first, the events of `team` the session user may see. `search` matches the
-		resource's name. `after` is the (creation, name) of the last event on the previous page."""
+		resource's name. `after` is the (creation, name) of the last event on the previous page.
+		With `newer`, the events after `after` instead, oldest first, so the closest come first."""
 		table = frappe.qb.DocType("Activity Event")
+		order = Order.asc if newer else Order.desc
 		query = (
 			frappe.qb.from_(table)
 			.select(*FEED_FIELDS)
 			.where(table.team == team)
-			.orderby(table.creation, order=Order.desc)
-			.orderby(table.name, order=Order.desc)
+			.orderby(table.creation, order=order)
+			.orderby(table.name, order=order)
 			.limit(limit)
 		)
 		user = frappe.session.user
@@ -135,7 +138,12 @@ class ActivityEvent(Document):
 			query = query.where(table.creation >= since)
 		if until:
 			query = query.where(table.creation < until)
-		if after:
+		if after and newer:
+			created, name = after
+			query = query.where(
+				(table.creation > created) | ((table.creation == created) & (table.name > name))
+			)
+		elif after:
 			created, name = after
 			query = query.where(
 				(table.creation < created) | ((table.creation == created) & (table.name < name))

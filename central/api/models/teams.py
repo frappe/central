@@ -218,6 +218,7 @@ class ActivityServer(TypedDict):
 
 class ActivityEvent(TypedDict):
 	id: str
+	cursor: str
 	event: str
 	category: str
 	occurred_at: str
@@ -232,7 +233,8 @@ class ActivityEvent(TypedDict):
 
 
 class ActivityFeed(TypedDict):
-	"""Newest first. Pass `next_cursor` as `cursor` for the next page while it is set."""
+	"""Newest first. Pass `next_cursor` as `cursor` for the next page while it is set. Each
+	event's own `cursor` pages from that event, older by default and newer with `newer`."""
 
 	events: list[ActivityEvent]
 	next_cursor: str | None
