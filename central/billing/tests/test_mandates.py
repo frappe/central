@@ -14,11 +14,16 @@ from unittest.mock import MagicMock, patch
 import frappe
 
 from central.billing.catalog.entitlements import recompute_trust_tier
-from central.billing.gateways.base import MandateState, TokenState
+from central.billing.gateways.base import GatewayError, GatewayTimeout, MandateState, TokenState
 from central.billing.payments import mandates
 from central.billing.tests.test_entitlements import make_ladder
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
-from central.billing.tests.utils import clear_team_tier, complete_billing_profile, ensure_team
+from central.billing.tests.utils import (
+	clear_team_tier,
+	complete_billing_profile,
+	ensure_team,
+	run_enqueued_inline,
+)
 
 TEAM = "team-mandate"
 GATEWAY = "Razorpay"
@@ -455,6 +460,33 @@ class TestRazorpayCardSetup(MandateTestBase):
 		with stub_adapter():
 			result = mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")
 		self.assertTrue(result["payment_method"])
+
+	@contextmanager
+	def operator_alerts(self):
+		with (
+			patch("frappe.enqueue", side_effect=run_enqueued_inline),
+			patch("central.billing.platform.alerts.notify_operators") as notify,
+		):
+			yield notify
+
+	def test_refused_setup_tells_the_customer_and_alerts_operators(self):
+		with stub_adapter() as adapter, self.operator_alerts() as notify:
+			adapter.create_customer.side_effect = GatewayError("The name format is invalid.")
+			with self.assertRaisesRegex(frappe.ValidationError, "Our team has been notified"):
+				mandates.setup_card(TEAM, GATEWAY)
+
+		alert = notify.call_args.args[1][0]
+		self.assertEqual(alert["team"], TEAM)
+		self.assertIn("The name format is invalid.", alert["detail"])
+		self.assertFalse(frappe.db.exists("Payment Method", {"team": TEAM}))
+
+	def test_setup_timeout_asks_to_retry_without_an_alert(self):
+		with stub_adapter() as adapter, self.operator_alerts() as notify:
+			adapter.setup_payment_method.side_effect = GatewayTimeout("read timed out")
+			with self.assertRaisesRegex(frappe.ValidationError, "Try again in a few minutes"):
+				mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")
+
+		notify.assert_not_called()
 
 
 class TestAddMethodGatewayResolution(IntegrationTestCase):
