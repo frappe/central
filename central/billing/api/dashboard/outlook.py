@@ -78,6 +78,7 @@ def get_next_payment(team: str | None = None) -> dict:
 	payment date has passed, its place on the dunning ladder is reported beside it.
 	"""
 	from central.billing.payments import collection_mode
+	from central.billing.projection import engine
 
 	team = _resolve_team(team)
 	currency = _team_currency(team)
@@ -86,23 +87,24 @@ def get_next_payment(team: str | None = None) -> dict:
 	owed = _owed_invoices(team)
 	invoice = owed[0] if owed else None
 	amount, unissued, period_end, bill = _amount_due(team, invoice, today)
+	# Each invoice is charged on its own, so the method and the checks of each charge read the largest.
+	largest = engine.get_largest_charge(amount, unissued)
+	total = frappe.utils.flt(amount + unissued["collectable"], 2)
 
 	debit_held = not collection_mode.is_debit_allowed(team)
 	charge_on = _scheduled_charge_on(team, owed, today)
 	missed = _missed_payment(team, invoice, today)
-	blockers = _blockers(
-		team, amount, amount + unissued, currency, missed["next_retry_on"] or charge_on, today
-	)
+	blockers = _blockers(team, largest, total, currency, missed["next_retry_on"] or charge_on, today)
 	return {
 		"currency": currency,
-		"amount": frappe.utils.flt(amount + unissued, 2),
+		"amount": total,
 		"tax_note": _tax_note(team, bill),
 		"charge_on": str(charge_on) if charge_on else None,
 		"invoice": invoice.name if invoice else None,
 		"period_end": str(period_end) if period_end else None,
 		"collection_mode": frappe.db.get_value("Billing Profile", team, "collection_mode"),
 		"debit_held": debit_held,
-		"method": _charging_method(team, amount, invoice.name if invoice else None),
+		"method": _charging_method(team, largest, invoice.name if invoice else None),
 		# Empty blockers is not a promise the charge succeeds — only that nothing in
 		# the data decides otherwise. The UI says "we'll charge", never "it will work".
 		"will_auto_charge": not (blockers or debit_held),
@@ -125,11 +127,12 @@ def get_payment_schedule(team: str | None = None) -> dict:
 	}
 
 
-def _amount_due(team: str, invoice, today) -> tuple[float, float, object, object]:
-	"""The amount, what drafts collect ahead of it, the period end and the bill of the next debit:
-	the owed invoice, else the projection (`_projected_collectable`)."""
+def _amount_due(team: str, invoice, today) -> tuple[float, dict, object, object]:
+	"""The amount, the unissued drafts that collect ahead of it (`engine.get_unissued`), the period end
+	and the bill of the next debit: the owed invoice, else the projection (`_projected_collectable`)."""
 	if invoice:
-		return frappe.utils.flt(invoice.expected_collection), 0.0, invoice.period_end, invoice
+		unissued = {"collectable": 0.0, "gst": 0.0, "drafts": []}
+		return frappe.utils.flt(invoice.expected_collection), unissued, invoice.period_end, invoice
 	return _projected_collectable(team, today)
 
 
@@ -264,10 +267,10 @@ def _suspended_since(team: str):
 	)
 
 
-def _projected_collectable(team: str, today) -> tuple[float, float, object, dict | None]:
-	"""What the current period would collect if it closed as projected, what the unissued drafts
-	that the run opens before it collect, its end, and the projected invoice (None when nothing is
-	billable)."""
+def _projected_collectable(team: str, today) -> tuple[float, dict, object, dict | None]:
+	"""What the current period would collect if it closed as projected, the unissued drafts that the
+	run opens before it (`engine.get_unissued`), its end, and the projected invoice (None when nothing
+	is billable)."""
 	from central.billing.projection import engine
 
 	month_start = frappe.utils.get_first_day(today)
@@ -277,14 +280,15 @@ def _projected_collectable(team: str, today) -> tuple[float, float, object, dict
 	projection = engine.project(team, month_start, month_end, today=today, guarded=False)
 	invoice = projection["invoice"]
 	amount = frappe.utils.flt((invoice or {}).get("expected_collection"))
-	return amount, projection["unissued"]["collectable"], month_end, invoice
+	return amount, projection["unissued"], month_end, invoice
 
 
 def _blockers(team: str, amount: float, credits_due: float, currency: str, charge_on, today) -> list[dict]:
 	"""The engine's findings, said the way a customer would say them.
 
-	Each invoice is charged on its own, so the findings read its `amount`. Only the credits check
-	reads `credits_due`, which adds the drafts that share the credit balance."""
+	Each invoice is charged on its own, so the findings read the largest charge, `amount`. Only the
+	credits check reads `credits_due`, the total of the invoice and the drafts that share the credit
+	balance."""
 	from central.billing.projection import outcomes
 
 	findings = outcomes.derive(team, amount, currency, charge_on, today, credits_due=credits_due)
@@ -304,9 +308,9 @@ def _blockers(team: str, amount: float, credits_due: float, currency: str, charg
 def _charging_method(team: str, amount: float, invoice: str | None = None) -> dict | None:
 	"""The method the bill would be charged on, and the most it may take off-session.
 
-	The first method, primary first, whose own limit covers `amount`. None when none does:
-	the bill is then paid by hand, and a blocker says so. None too for a team whose
-	methods are never charged off-session."""
+	The first method, primary first, whose own limit covers `amount`, the largest charge, so it can
+	take every charge. None when none does: the bill is then paid by hand, and a blocker says so.
+	None too for a team whose methods are never charged off-session."""
 	from central.billing.payments import collection, collection_mode
 
 	if not collection_mode.is_debit_allowed(team):

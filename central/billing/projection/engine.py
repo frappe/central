@@ -76,9 +76,10 @@ def _project(
 	# Derived findings are read off the amount we would actually try to collect, not the
 	# headline total: credits and withholding both change what the gateway is asked for.
 	collectable = invoice["expected_collection"] if invoice else 0.0
+	largest = get_largest_charge(collectable, unissued)
 	credits_due = collectable + unissued["collectable"]
 	findings = (
-		outcomes.derive(team, collectable, currency, calendar["due_on"], today, credits_due=credits_due)
+		outcomes.derive(team, largest, currency, calendar["due_on"], today, credits_due=credits_due)
 		if mode == outcomes.DERIVED
 		else []
 	)
@@ -135,6 +136,13 @@ def get_unissued(team: str, period_end) -> dict:
 		"gst": frappe.utils.flt(sum(draft["gst"] for draft in drafts), 2),
 		"drafts": drafts,
 	}
+
+
+def get_largest_charge(collectable: float, unissued: dict) -> float:
+	"""The largest charge before credit: the invoice that collects `collectable`, or one of the unissued
+	drafts (`get_unissued`). The run charges each on its own, so when any charge is more than a limit,
+	the largest charge is more than it too."""
+	return max([frappe.utils.flt(collectable), *(draft["collectable"] for draft in unissued["drafts"])])
 
 
 def _rated_invoice(team: str, start, end, today, events: list | None) -> dict | None:
