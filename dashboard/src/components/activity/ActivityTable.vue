@@ -2,15 +2,13 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import ActivityActorAvatar from '@/components/activity/ActivityActorAvatar.vue'
 import ActivityEventMark from '@/components/activity/ActivityEventMark.vue'
+import ActivityEventSummary from '@/components/activity/ActivityEventSummary.vue'
 import TimestampTooltip from '@/components/common/TimestampTooltip.vue'
 import {
 	formatClock,
-	formatDetailValue,
-	getEventServerLabel,
 	getEventTitle,
 	getPersonLabel,
 	getResourceKind,
-	getSummaryDetails,
 	groupByDay,
 } from '@/lib/activity'
 import { __ } from '@/lib/translate'
@@ -29,17 +27,8 @@ const selected = defineModel<string | null>({ default: null })
 const root = ref<HTMLElement>()
 const days = computed(() => groupByDay(props.events))
 
-const getChange = (event: ActivityEvent) => {
-	const [first, ...rest] = getSummaryDetails(event)
-
-	return { first, more: rest.length }
-}
-
 const getEventCount = (count: number) =>
 	count === 1 ? __('1 event') : __('{0} events', [count])
-
-const formatValue = (label: string, value: string | null) =>
-	value ? formatDetailValue(label, value) : ''
 
 watch(selected, () =>
 	nextTick(() =>
@@ -89,57 +78,7 @@ watch(selected, () =>
 							<span class="truncate text-base-medium text-ink-gray-9">
 								{{ getEventTitle(event) }}
 							</span>
-							<span
-								v-if="event.error"
-								class="truncate text-sm text-ink-red-6"
-								:title="event.error"
-							>
-								{{ event.error }}
-							</span>
-							<span
-								v-else-if="getChange(event).first"
-								class="flex min-w-0 items-center gap-1.5 text-sm tabular-nums"
-							>
-								<span class="shrink-0 text-ink-gray-6">
-									{{ getChange(event).first.label }}
-								</span>
-								<template
-									v-if="getChange(event).first.from && getChange(event).first.to"
-								>
-									<span class="min-w-0 truncate text-ink-gray-6">
-										{{ formatValue(getChange(event).first.label, getChange(event).first.from) }}
-									</span>
-									<span
-										class="lucide-arrow-right size-3.5 shrink-0 text-ink-gray-4"
-										role="img"
-										:aria-label="__('changed to')"
-									/>
-								</template>
-								<span
-									v-if="getChange(event).first.to || getChange(event).first.from"
-									class="min-w-0 truncate text-ink-gray-8"
-								>
-									{{ formatValue(getChange(event).first.label, getChange(event).first.to ?? getChange(event).first.from) }}
-								</span>
-								<span v-else class="shrink-0 text-ink-gray-6">
-									{{ __('changed') }}
-								</span>
-								<span
-									v-if="getChange(event).more"
-									class="shrink-0 text-ink-gray-6"
-								>
-									+{{ getChange(event).more }}
-								</span>
-							</span>
-							<span
-								v-else-if="getEventServerLabel(event)"
-								class="flex min-w-0 gap-1.5 text-sm"
-							>
-								<span class="shrink-0 text-ink-gray-6">{{ __('Server') }}</span>
-								<span class="min-w-0 truncate text-ink-gray-8">
-									{{ getEventServerLabel(event) }}
-								</span>
-							</span>
+							<ActivityEventSummary :event="event" with-server />
 						</span>
 					</span>
 

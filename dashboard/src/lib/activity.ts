@@ -357,7 +357,7 @@ export const formatClock = (value: string): string =>
 	dayjsLocal(value).format('HH:mm')
 
 export const formatExactTime = (value: string): string =>
-	dayjsLocal(value).format('dddd, D MMMM YYYY, HH:mm')
+	dayjsLocal(value).format('D MMMM YYYY, HH:mm')
 
 export const formatShortDate = (value: string): string =>
 	dayjsLocal(value).format('D MMM')

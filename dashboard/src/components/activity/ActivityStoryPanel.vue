@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import { Button, ScrollArea, Skeleton } from 'frappe-ui'
-import { computed } from 'vue'
+import { computed, toRef } from 'vue'
 import ActivityEventFacts from '@/components/activity/ActivityEventFacts.vue'
 import ActivityEventMark from '@/components/activity/ActivityEventMark.vue'
-import { useActivityFeed } from '@/composables/useActivity'
+import ActivityEventSummary from '@/components/activity/ActivityEventSummary.vue'
+import { useEventWindow } from '@/composables/useActivity'
 import {
 	formatShortDate,
 	getEventHeadline,
+	getEventTitle,
 	getResourceKind,
 	isEventFailed,
 } from '@/lib/activity'
 import { __ } from '@/lib/translate'
 import type { ActivityEvent, ActivityServer } from '@/types/activity'
 
-/** Everything that happened to the selected event's server, with that event open. */
 interface Props {
 	event: ActivityEvent
 	/** True while the table already shows only this server. */
@@ -27,19 +28,11 @@ const emit = defineEmits<{
 	filter: [server: ActivityServer]
 }>()
 
-const serverId = computed(() => props.event.server?.id ?? null)
-const story = useActivityFeed(
-	computed(() => 'server'),
-	serverId,
-)
+const story = useEventWindow(toRef(props, 'event'))
+const events = story.events
 
-const events = computed(() => {
-	const others = story.events.value.filter((item) => item.id !== props.event.id)
-
-	return [props.event, ...others].sort((first, second) =>
-		second.occurred_at.localeCompare(first.occurred_at),
-	)
-})
+const hasSummary = (item: ActivityEvent) =>
+	item.id !== props.event.id && getEventHeadline(item) === getEventTitle(item)
 
 const title = computed(
 	() => props.event.server?.label ?? props.event.resource.label,
@@ -90,6 +83,15 @@ const subtitle = computed(() =>
 		</header>
 
 		<ScrollArea class="min-h-0 flex-1">
+			<div v-if="story.newerCursor.value" class="px-4 pt-4">
+				<Button
+					:label="__('Show newer')"
+					icon-left="lucide-arrow-up"
+					:loading="story.loadingNewer.value"
+					@click="story.loadNewer"
+				/>
+			</div>
+
 			<ol class="flex flex-col p-4">
 				<li
 					v-for="(item, index) in events"
@@ -110,16 +112,20 @@ const subtitle = computed(() =>
 							:aria-expanded="item.id === event.id"
 							@click="emit('select', item)"
 						>
-							<span
-								class="min-w-0 flex-1 truncate"
-								:class="[
-									item.id === event.id
-										? 'text-base-medium text-ink-gray-9'
-										: 'text-base text-ink-gray-7 group-hover:text-ink-gray-9',
-									isEventFailed(item) && 'text-ink-red-6',
-								]"
-							>
-								{{ getEventHeadline(item) }}
+							<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+								<span
+									class="truncate"
+									:class="[
+										item.id === event.id
+											? 'text-base-medium text-ink-gray-9'
+											: 'text-base text-ink-gray-7 group-hover:text-ink-gray-9',
+										isEventFailed(item) && 'text-ink-red-6',
+									]"
+								>
+									{{ getEventHeadline(item) }}
+								</span>
+
+								<ActivityEventSummary v-if="hasSummary(item)" :event="item" />
 							</span>
 							<span class="text-sm tabular-nums text-ink-gray-6">
 								{{ formatShortDate(item.occurred_at) }}
@@ -157,11 +163,12 @@ const subtitle = computed(() =>
 				<Button :label="__('Retry')" @click="story.reload" />
 			</div>
 
-			<div v-else-if="story.nextCursor.value" class="px-4 pb-6">
+			<div v-else-if="story.olderCursor.value" class="px-4 pb-6">
 				<Button
-					:label="__('Load older')"
-					:loading="story.loadingMore.value"
-					@click="story.loadMore"
+					:label="__('Show older')"
+					icon-left="lucide-arrow-down"
+					:loading="story.loadingOlder.value"
+					@click="story.loadOlder"
 				/>
 			</div>
 		</ScrollArea>

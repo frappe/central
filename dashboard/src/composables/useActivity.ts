@@ -3,7 +3,11 @@ import { computed, onScopeDispose, type Ref, ref, watch } from 'vue'
 import { API, methodV1 } from '@/api/methods'
 import { useFrappeDocEventListener } from '@/composables/useFrappeRealtime'
 import { useSession } from '@/composables/useSession'
-import { backgroundErrorToast, getErrorMessage } from '@/lib/feedback'
+import {
+	backgroundErrorToast,
+	getErrorMessage,
+	reportError,
+} from '@/lib/feedback'
 import type { ActivityEvent, ActivityPage } from '@/types/activity'
 
 export type ActivityScope = 'server' | 'team'
@@ -166,5 +170,133 @@ function periodParams([from, to]: string[]): {
 	return {
 		since: dayjs(from).startOf('day').toISOString(),
 		until: dayjs(to).add(1, 'day').startOf('day').toISOString(),
+	}
+}
+
+const WINDOW_SIDE = 5
+const WINDOW_STEP = 10
+
+export const useEventWindow = (event: Ref<ActivityEvent>) => {
+	const { activeTeam } = useSession()
+	const newer = ref<ActivityEvent[]>([])
+	const older = ref<ActivityEvent[]>([])
+	const newerCursor = ref<string | null>(null)
+	const olderCursor = ref<string | null>(null)
+	const anchor = ref<ActivityEvent | null>(null)
+	const loading = ref(false)
+	const loadingNewer = ref(false)
+	const loadingOlder = ref(false)
+	const error = ref('')
+	let generation = 0
+
+	const events = computed(() =>
+		anchor.value ? [...newer.value, anchor.value, ...older.value] : [],
+	)
+
+	const requestSide = (cursor: string, isNewer: boolean, limit: number) =>
+		frappeRequest<ActivityPage>({
+			url: methodV1(API.serverActivity),
+			method: 'GET',
+			params: {
+				team: activeTeam.value,
+				resource_id: anchor.value?.server?.id,
+				cursor,
+				limit,
+				...(isNewer ? { newer: 1 } : {}),
+			},
+		})
+
+	const load = async (center: ActivityEvent) => {
+		generation += 1
+		const current = generation
+
+		anchor.value = center
+		newer.value = []
+		older.value = []
+		newerCursor.value = null
+		olderCursor.value = null
+		error.value = ''
+
+		if (!center.server) return
+
+		loading.value = true
+
+		try {
+			const [after, before] = await Promise.all([
+				requestSide(center.cursor, true, WINDOW_SIDE),
+				requestSide(center.cursor, false, WINDOW_SIDE),
+			])
+			if (current !== generation) return
+
+			newer.value = after.events
+			newerCursor.value = after.next_cursor
+			older.value = before.events
+			olderCursor.value = before.next_cursor
+		} catch (failure) {
+			if (current === generation)
+				error.value = getErrorMessage(failure, "Activity couldn't be loaded.")
+		} finally {
+			if (current === generation) loading.value = false
+		}
+	}
+
+	const loadNewer = async () => {
+		if (!newerCursor.value || loadingNewer.value) return
+
+		const current = generation
+		loadingNewer.value = true
+
+		try {
+			const page = await requestSide(newerCursor.value, true, WINDOW_STEP)
+			if (current !== generation) return
+
+			newer.value = [...page.events, ...newer.value]
+			newerCursor.value = page.next_cursor
+		} catch (failure) {
+			reportError(failure, { title: "Newer activity couldn't be loaded" })
+		} finally {
+			loadingNewer.value = false
+		}
+	}
+
+	const loadOlder = async () => {
+		if (!olderCursor.value || loadingOlder.value) return
+
+		const current = generation
+		loadingOlder.value = true
+
+		try {
+			const page = await requestSide(olderCursor.value, false, WINDOW_STEP)
+			if (current !== generation) return
+
+			older.value = [...older.value, ...page.events]
+			olderCursor.value = page.next_cursor
+		} catch (failure) {
+			reportError(failure, { title: "Older activity couldn't be loaded" })
+		} finally {
+			loadingOlder.value = false
+		}
+	}
+
+	watch(
+		() => event.value.id,
+		() => {
+			const isInWindow = events.value.some((item) => item.id === event.value.id)
+			if (!isInWindow) load(event.value)
+		},
+		{ immediate: true },
+	)
+
+	return {
+		events,
+		newerCursor,
+		olderCursor,
+		loading,
+		loadingNewer,
+		loadingOlder,
+		error,
+		reload: () => load(event.value),
+		loadNewer,
+		loadOlder,
 	}
 }

@@ -40,6 +40,7 @@ export interface ActivityServer {
 
 export interface ActivityEvent {
 	id: string
+	cursor: string
 	event: string
 	category: ActivityCategory
 	occurred_at: string
