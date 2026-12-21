@@ -233,6 +233,22 @@ class TestRounding(TopUpCreditTestCase):
 		self.assertIsNone(ask.credit(100))
 
 
+class TestSeveralCharges(TopUpCreditTestCase):
+	def test_the_ask_pays_every_charge_past_the_sum_of_their_covers(self):
+		"""A draft and then a bill, after purchased credit with no GST left and then promotional
+		credit. The covers of the two charges add up to 52,915.25, but the top-up's GST moves the
+		promotional credit from the bill to the draft, so only 60,000 pays both."""
+		lots = [frappe._dict(remaining=56000.0, paid_in=1), frappe._dict(remaining=6000.0, paid_in=0)]
+		charges = [{"collectable": 8260.0, "gst": 1260.0}, {"collectable": 68440.0, "gst": 10440.0}]
+		ask = wallet_draw.TopUpAsk(lots, charges, 0.0, 0.18)
+
+		credit = ask.credit(100)
+
+		self.assertEqual(credit, 60000)
+		self.assertTrue(ask.is_paid_with(credit))
+		self.assertFalse(ask.is_paid_with(credit - 100))
+
+
 EARLIER_GST_NOTE = "This includes GST on earlier credit that had none."
 
 
