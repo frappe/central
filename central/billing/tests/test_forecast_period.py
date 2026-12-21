@@ -291,3 +291,16 @@ class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
 		self.assertIn("not issued yet", outcome["next_run_reason"])
 		self.issue_cut()
 		self.assertEqual(next_run.outcome(TEAM, self.project())["next_run"], next_run.CREDIT_COVERS_IT)
+
+	def test_the_console_forecast_counts_the_cut_in_the_shortfall(self):
+		left = self.grant_all_but_half_the_cut()
+
+		with self.freeze_time(TODAY):
+			forecast = get_forecast(TEAM)
+
+		self.assertEqual((forecast["shortfall"], forecast["credit_alert"]), (left, True))
+		self.assertEqual(forecast["unissued_collection"], self.drafted)
+		self.issue_cut()
+		with self.freeze_time(TODAY):
+			forecast = get_forecast(TEAM)
+		self.assertEqual((forecast["shortfall"], forecast["credit_alert"]), (0, False))
