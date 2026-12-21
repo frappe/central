@@ -16,6 +16,8 @@ see mandates.py). This module never imports a gateway SDK — it resolves the
 adapter through the registry, keeping the gateway seam intact.
 """
 
+from contextlib import contextmanager
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -23,6 +25,7 @@ from frappe.utils import get_email_address
 
 from central.billing.doctype.billing_event import billing_event
 from central.billing.gateways import capabilities
+from central.billing.gateways.base import GatewayError, GatewayTimeout
 from central.billing.payments import decline, setup_expiry, setup_lockout
 from central.billing.states import record_event, transition
 
@@ -104,6 +107,68 @@ def ensure_gateway_customer(team: str, gateway: str, adapter, customer_id: str |
 	return cid
 
 
+@contextmanager
+def setup_gateway_errors(team: str, gateway: str):
+	"""Turn a gateway failure at payment method setup into a message the customer can act on.
+
+	1. Every gateway failure goes to the Error Log. Any other error passes through unchanged.
+	2. A timeout asks the customer to try again in a few minutes.
+	3. A refusal also goes to the operators with the gateway's full message, because no
+	   Payment Method exists yet to show it on, and tells the customer what to do next.
+	"""
+	try:
+		yield
+	except GatewayError as error:
+		frappe.log_error(
+			title=f"Payment method setup failed on {gateway}: {type(error).__name__}",
+			reference_doctype="Billing Profile",
+			reference_name=team,
+		)
+		if isinstance(error, GatewayTimeout):
+			frappe.throw(
+				_("We could not reach the payment provider. Try again in a few minutes."),
+				frappe.ValidationError,
+			)
+		_queue_setup_refusal_alert(team, gateway, str(error))
+		frappe.throw(
+			_(
+				"We could not set up this payment method. Our team has been notified. Check that your billing details are correct and try again, or contact support."
+			),
+			frappe.ValidationError,
+		)
+
+
+def _queue_setup_refusal_alert(team: str, gateway: str, message: str) -> None:
+	# Queued now, not after commit: the refusal rolls the request back.
+	try:
+		frappe.enqueue(
+			"central.billing.payments.payments.send_setup_refusal_alert",
+			team=team,
+			gateway=gateway,
+			message=message,
+		)
+	except Exception:
+		frappe.log_error(title="Payment method setup refusal alert not queued")
+
+
+def send_setup_refusal_alert(team: str, gateway: str, message: str) -> None:
+	"""Send one setup refusal to the operators. A failed send goes to the Error Log."""
+	from central.billing.platform.alerts import notify_operators
+
+	alert = {
+		"alert": "payment_method_setup_refused",
+		"meaning": _("A payment gateway refused a payment method setup, so the customer could not add it."),
+		"doctype": "Billing Profile",
+		"subject": team,
+		"team": team,
+		"detail": _("Gateway {0}: {1}").format(gateway, message),
+	}
+	try:
+		notify_operators(_("Billing: payment method setup refused"), [alert])
+	except Exception:
+		frappe.log_error(title="Payment method setup refusal alert not sent")
+
+
 def initiate_payment_method_setup(team: str, gateway: str, gateway_customer_id: str | None = None) -> dict:
 	"""Begin adding a card: open a SetupIntent and a pending Payment Method.
 
@@ -113,13 +178,14 @@ def initiate_payment_method_setup(team: str, gateway: str, gateway_customer_id: 
 	setup_lockout.check(team, frappe.session.user)
 	_cancel_abandoned_setups(team, gateway)
 	adapter = _adapter(gateway)
-	gateway_customer_id = ensure_gateway_customer(team, gateway, adapter, gateway_customer_id)
-	currency = frappe.db.get_value("Billing Profile", team, "currency")
-	ceiling = mandate_ceiling(team, gateway, currency)
-	handles = adapter.setup_payment_method(
-		team,
-		{"customer_id": gateway_customer_id, "currency": currency, "max_amount": ceiling},
-	)
+	with setup_gateway_errors(team, gateway):
+		gateway_customer_id = ensure_gateway_customer(team, gateway, adapter, gateway_customer_id)
+		currency = frappe.db.get_value("Billing Profile", team, "currency")
+		ceiling = mandate_ceiling(team, gateway, currency)
+		handles = adapter.setup_payment_method(
+			team,
+			{"customer_id": gateway_customer_id, "currency": currency, "max_amount": ceiling},
+		)
 
 	method = frappe.get_doc(
 		{

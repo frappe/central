@@ -9,6 +9,7 @@ import frappe
 import razorpay
 import requests
 
+from central.billing.gateways.base import GatewayError
 from central.billing.gateways.razorpay_adapter import RazorpayAdapter
 from central.billing.gateways.razorpay_setup import customer_name
 from central.billing.tests.gateway_contract import GatewayAdapterContract
@@ -411,6 +412,21 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 			adapter.update_customer("cust_new", {"name": "RL", "team": "TEAM-1"})
 		self.assertEqual(c.customer.create.call_args.args[0]["name"], "TEAM-1")
 		self.assertEqual(c.customer.edit.call_args.args[1]["name"], "TEAM-1")
+
+	def test_a_refused_customer_is_a_gateway_error_with_the_answer_razorpay_sent(self):
+		"""Drives the real SDK client. Callers read Razorpay's text in the message."""
+		adapter = self.make_adapter()
+		client = adapter._client()
+		answer = {"error": {"code": "BAD_REQUEST_ERROR", "description": "The name format is invalid."}}
+		client.session.mount("https://", _Answer(400, answer))
+		with (
+			patch.object(RazorpayAdapter, "_client", return_value=client),
+			self.assertRaises(GatewayError) as raised,
+		):
+			adapter.create_customer(frappe._dict(name="Team-1", owner_user="a@b.com"))
+
+		self.assertIs(type(raised.exception), GatewayError)
+		self.assertIn("The name format is invalid. | Razorpay answer:", str(raised.exception))
 
 	def test_update_customer_edits_contact(self):
 		adapter = self.make_adapter()
