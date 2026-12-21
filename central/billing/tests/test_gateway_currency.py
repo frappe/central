@@ -193,6 +193,39 @@ class TestRazorpayIsAnInrRail(GatewayCurrencyTestCase):
 			configure_gateway("Razorpay", [("USD", 1)], is_enabled=1)
 
 
+class TestPayPalSavesNoPaymentMethod(GatewayCurrencyTestCase):
+	def setUp(self):
+		super().setUp()
+		configure_gateway("Stripe", [("USD", 1)], is_enabled=1)
+
+	def test_paypal_is_never_offered_to_save_a_payment_method(self):
+		"""A saved method is charged later without the customer, which PayPal cannot do."""
+		import inspect
+		from unittest.mock import MagicMock, patch
+
+		from central.billing.api import billing_api
+		from central.billing.tests.test_paypal_adapter import make_paypal_gateway
+		from central.billing.tests.utils import complete_billing_profile, ensure_team
+
+		team = ensure_team("team-usd-paypal")
+		complete_billing_profile(team, currency="USD")
+		frappe.local.pilot_credential = frappe._dict(team=team)
+		make_paypal_gateway([("USD", 0)])
+		frappe.db.set_value(
+			"Payment Gateway",
+			{"name": ("in", ADAPTERS)},
+			"credentials_validated_at",
+			frappe.utils.now_datetime(),
+		)
+		get_adapter = self.enterContext(patch("central.billing.gateways.registry.get_adapter", MagicMock()))
+
+		offered = [option["adapter_key"] for option in inspect.unwrap(billing_api.get_payment_gateways)()]
+		self.assertEqual(offered, ["Stripe"])
+		with self.assertRaises(frappe.ValidationError):
+			inspect.unwrap(billing_api.add_payment_method)(gateway="Paypal")
+		get_adapter.assert_not_called()
+
+
 class TestRazorpayBecomesTheInrDefault(GatewayCurrencyTestCase):
 	"""The patch of ADR 0029, run on the gateway setup production had before it."""
 

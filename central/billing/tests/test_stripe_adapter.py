@@ -10,7 +10,7 @@ import stripe
 from central.billing.gateways.base import GatewayError, GatewayTimeout, GatewayUnsupported
 from central.billing.gateways.stripe_adapter import ExportDetailsMissing, StripeAdapter
 from central.billing.payments.decline import REQUEST_REFUSED
-from central.billing.tests.gateway_contract import GatewayAdapterContract
+from central.billing.tests.gateway_contract import SavedMethodContract
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 
 EXPORT_READY_PROFILE = frappe._dict(
@@ -47,7 +47,7 @@ def stub_billing_address(test_case, profile=EXPORT_READY_PROFILE):
 	test_case.addCleanup(patcher.stop)
 
 
-class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
+class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
 	def setUp(self):
 		super().setUp()
 		stub_billing_address(self)

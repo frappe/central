@@ -20,7 +20,7 @@ SETUP_RELEASE_DAYS = 7
 CANCELLED_SETUP_RELEASE_DELAY_MINUTES = 30
 NOTICE = "Payment Method Setup Expired"
 EXPIRED_REASON = "setup not finished in time"
-# Card and UPI setups only. PayPal setups are not offered in the console.
+# Card and UPI setups only. PayPal saves no payment method, so a PayPal row is left alone.
 SETUP_METHOD_TYPES = ("Card", "UPI Autopay")
 PAYPAL_GATEWAY = "Paypal"
 # Only a UPI setup ends Failed after a failed try, and is released then: its approval can still

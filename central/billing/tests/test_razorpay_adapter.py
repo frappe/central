@@ -12,7 +12,7 @@ import requests
 from central.billing.gateways.base import GatewayError
 from central.billing.gateways.razorpay_adapter import RazorpayAdapter
 from central.billing.gateways.razorpay_setup import customer_name
-from central.billing.tests.gateway_contract import GatewayAdapterContract
+from central.billing.tests.gateway_contract import SavedMethodContract
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import complete_billing_profile, ensure_team
 
@@ -49,7 +49,7 @@ def make_razorpay_gateway(currencies=(("INR", 1),)):
 	)
 
 
-class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
+class TestRazorpayAdapter(SavedMethodContract, IntegrationTestCase):
 	def make_adapter(self):
 		return RazorpayAdapter(make_razorpay_gateway())
 

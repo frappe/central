@@ -29,6 +29,7 @@ from central.billing.api.dashboard._shared import (
 )
 from central.billing.doctype.payment_method.payment_method import held_method_filters, without_expired_setups
 from central.billing.gateways import capabilities
+from central.billing.payments import collection_mode
 from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES
 
 
@@ -221,6 +222,7 @@ def _gateway_options(currency: str) -> list[dict]:
 			gw
 			and capabilities.is_hosted_card_setup_allowed(gw.adapter_key, currency)
 			and capabilities.is_rail_for(gw.adapter_key, currency)
+			and collection_mode.is_off_session_gateway(gw.name)
 		):
 			continue
 		if gw.is_enabled and gw.credentials_validated_at and gw.adapter_key not in seen:
@@ -251,6 +253,9 @@ def _resolve_add_gateway(currency: str, chosen: str | None):
 	# here (a clear message) instead of 500-ing deep in the gateway SDK.
 	if not gw.credentials_validated_at:
 		_refuse_gateway(chosen, currency)
+	# A method is saved to be charged later without the customer, which PayPal cannot do.
+	if not collection_mode.is_off_session_gateway(gw.name):
+		frappe.throw(_("{0} cannot save a payment method.").format(gw.adapter_key), frappe.ValidationError)
 	return gw
 
 
