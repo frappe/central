@@ -276,7 +276,7 @@ def get_collection_status(team: str | None = None) -> dict:
 	wallet = frappe.utils.flt(credits.get_balance(team)["balance"])
 	return {
 		**st,
-		"top_up_due": None if st["action_required"] else _top_up_due(team, projected),
+		"top_up_due": None if st["action_required"] else _top_up_due(team, forecast),
 		"projected_total": projected,
 		"tax_note": forecast["tax_note"],
 		# The tax the amounts the limit caps include, as the Action Required notice names it.
@@ -288,11 +288,11 @@ def get_collection_status(team: str | None = None) -> dict:
 	}
 
 
-def _top_up_due(team: str, projected: float) -> dict | None:
+def _top_up_due(team: str, forecast: dict) -> dict | None:
 	"""The top-up the banner asks for before the next payment date (#191)."""
 	from central.billing.payments import top_up_reminders
 
-	due = top_up_reminders.get_top_up_due(team, forecast=projected)
+	due = top_up_reminders.get_top_up_due(team, forecast=forecast)
 	if not due:
 		return None
 	# `labels` are formatted as the reminder email shows them, so both read the same.

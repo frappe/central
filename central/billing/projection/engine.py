@@ -15,7 +15,7 @@ guarantee rather than a convention — see `guard`.
 
 import frappe
 
-from central.billing.doctype.invoice.invoice import owed_filters
+from central.billing.doctype.invoice.invoice import owed_filters, unissued_filters
 from central.billing.projection import behaviour, estimate, outcomes, state
 from central.billing.projection import events as injected
 from central.billing.projection.basis import MEASURED, mark, split_totals
@@ -71,12 +71,15 @@ def _project(
 	invoice = _rated_invoice(team, start, end, today, events) if start else None
 	currency = frappe.db.get_value("Billing Profile", team, "currency")
 	calendar = injected.apply_declines(_calendar(team, end, today), team, events)
+	unissued = get_unissued(team, end)
 
 	# Derived findings are read off the amount we would actually try to collect, not the
 	# headline total: credits and withholding both change what the gateway is asked for.
 	collectable = invoice["expected_collection"] if invoice else 0.0
+	largest = get_largest_charge(collectable, unissued)
+	credits_due = collectable + unissued["collectable"]
 	findings = (
-		outcomes.derive(team, collectable, currency, calendar["due_on"], today)
+		outcomes.derive(team, largest, currency, calendar["due_on"], today, credits_due=credits_due)
 		if mode == outcomes.DERIVED
 		else []
 	)
@@ -90,6 +93,7 @@ def _project(
 		"as_of": str(today),
 		"currency": currency,
 		"invoice": invoice,
+		"unissued": unissued,
 		"calendar": calendar,
 		"outcome": outcomes.verdict(mode, findings, assume),
 		"in_flight": _in_flight(team, today),
@@ -99,6 +103,46 @@ def _project(
 		# payment and the opposite for one that is late every month.
 		"behaviour": behaviour.with_verdict(team, on=today),
 	}
+
+
+def get_unissued(team: str, period_end) -> dict:
+	"""The team's drafts that the run opens before the invoice of the period that ends on `period_end`.
+
+	A cut that a waiver or a re-rating reissued, and an earlier month-end draft that a hold keeps, have no
+	due date yet. `collect_due_invoices` runs hourly over invoices that end by the month that just closed,
+	so its first sweep after the month opens them before the 08:00 draft tick makes the month-end invoice,
+	and they take the credits first. `drafts` holds what each collects after TDS (`collectable`) and its
+	GST (`gst`), in the order the sweep opens them, and `collectable` and `gst` are their sums."""
+	rows = frappe.get_all(
+		"Invoice",
+		filters=[
+			*unissued_filters(),
+			["team", "=", team],
+			["invoice_type", "=", "Billable"],
+			["period_end", "<=", period_end],
+		],
+		fields=["expected_collection", "output_tax_amount"],
+		order_by="name asc",
+	)
+	drafts = [
+		{
+			"collectable": frappe.utils.flt(row.expected_collection),
+			"gst": frappe.utils.flt(row.output_tax_amount),
+		}
+		for row in rows
+	]
+	return {
+		"collectable": frappe.utils.flt(sum(draft["collectable"] for draft in drafts), 2),
+		"gst": frappe.utils.flt(sum(draft["gst"] for draft in drafts), 2),
+		"drafts": drafts,
+	}
+
+
+def get_largest_charge(collectable: float, unissued: dict) -> float:
+	"""The largest charge before credit: the invoice that collects `collectable`, or one of the unissued
+	drafts (`get_unissued`). The run charges each on its own, so when any charge is more than a limit,
+	the largest charge is more than it too."""
+	return max([frappe.utils.flt(collectable), *(draft["collectable"] for draft in unissued["drafts"])])
 
 
 def _rated_invoice(team: str, start, end, today, events: list | None) -> dict | None:
@@ -264,12 +308,17 @@ def _project_months(team, start, months, today=None, mode=outcomes.DERIVED, assu
 	today = frappe.utils.getdate(today or frappe.utils.nowdate())
 	carried = state.seed(team, today)
 	period_start = frappe.utils.get_first_day(start)
+	# The drafts open once, after the first month, so only that month draws them.
+	unissued = get_unissued(team, frappe.utils.get_last_day(period_start))
 
 	periods = []
 	for _ in range(max(1, frappe.utils.cint(months))):
 		period_end = frappe.utils.get_last_day(period_start)
-		periods.append(_roll_one(team, carried, period_start, period_end, today, mode, assume, events))
+		periods.append(
+			_roll_one(team, carried, period_start, period_end, today, mode, assume, events, unissued)
+		)
 		period_start = frappe.utils.add_days(period_end, 1)
+		unissued = None
 
 	return {
 		"team": team,
@@ -288,22 +337,18 @@ def _project_months(team, start, months, today=None, mode=outcomes.DERIVED, assu
 	}
 
 
-def _roll_one(team, carried, period_start, period_end, today, mode, assume, events=None) -> dict:
+def _roll_one(
+	team, carried, period_start, period_end, today, mode, assume, events=None, unissued=None
+) -> dict:
 	"""One month, against the state the months before it left behind."""
-	# Money an operator says arrives lands before the month is settled, so the wallet it
-	# is meant to rescue actually has it when the bill is drawn.
-	for top_up in injected.top_ups(events):
-		if period_start <= top_up["on_date"] <= period_end:
-			carried.wallet(top_up["currency"]).credit(top_up["amount"])
-			carried.events.append(
-				{"date": str(top_up["on_date"]), "event": "Topped up", "amount": top_up["amount"]}
-			)
+	_land_top_ups(carried, events, period_start, period_end)
 
 	# Promotional credit dies on its date whether or not anyone spent it. Sweep at the
 	# start of the month, not the end: a grant expiring on the 30th is the customer's to
 	# spend right up to the 30th, and destroying it before the month it covers would
 	# under-credit them by a whole period.
 	carried.expire_credits(frappe.utils.add_days(period_start, -1))
+	drawn = _draw_unissued(carried, unissued, period_end)
 
 	# A suspended resource is stopped, and a stopped resource is not billed on. The
 	# accrual ends at the suspension, not at the end of the projection.
@@ -313,6 +358,7 @@ def _roll_one(team, carried, period_start, period_end, today, mode, assume, even
 			"period_end": str(period_end),
 			"suspended": True,
 			"invoice": None,
+			"unissued": drawn,
 			"settlement": None,
 			"calendar": None,
 			"outcome": None,
@@ -322,31 +368,104 @@ def _roll_one(team, carried, period_start, period_end, today, mode, assume, even
 	invoice = _rated_invoice(team, start, period_end, today, events) if start else None
 	calendar = _calendar(team, period_end, today)
 
-	settlement_result = _settle(carried, invoice, period_start, calendar, mode, assume)
-	findings = (
-		outcomes.derive(team, settlement_result["shortfall"], carried.currency, calendar["due_on"], today)
-		if mode == outcomes.DERIVED and invoice
-		else []
-	)
+	settlement = _settle(carried, invoice, period_start, calendar, mode, assume)
+	findings = _roll_findings(team, carried, settlement, unissued, drawn, calendar, today, mode)
 	verdict = outcomes.verdict(mode, findings, assume)
-
-	# Nothing recovered means the ladder runs, and the ladder ends in suspension.
-	if invoice and settlement_result["shortfall"] > 0 and verdict.entailed_branch == "if_never_paid":
-		suspend = next((s for s in calendar["if_never_paid"] if s["stage"] == "Suspend"), None)
-		if suspend:
-			carried.suspend(suspend["date"])
+	_suspend_if_unpaid(carried, settlement, drawn, verdict, calendar)
 
 	return {
 		"period_start": str(start or period_start),
 		"period_end": str(period_end),
 		"suspended": False,
 		"invoice": invoice,
-		"settlement": settlement_result,
+		"unissued": drawn,
+		"settlement": settlement,
 		"calendar": calendar,
 		"outcome": verdict,
 		"balance_after": carried.wallet().balance,
 		"standing": carried.standing,
 	}
+
+
+def _land_top_ups(carried, events: list | None, period_start, period_end) -> None:
+	"""Money an operator says arrives lands before the month is settled, so the wallet it
+	is meant to rescue actually has it when the bill is drawn."""
+	for top_up in injected.top_ups(events):
+		if period_start <= top_up["on_date"] <= period_end:
+			carried.wallet(top_up["currency"]).credit(top_up["amount"])
+			carried.events.append(
+				{"date": str(top_up["on_date"]), "event": "Topped up", "amount": top_up["amount"]}
+			)
+
+
+def _draw_unissued(carried, unissued: dict | None, period_end) -> dict | None:
+	"""Draw the projected wallet for the drafts the run opens before this month's invoice (`get_unissued`).
+
+	None when there are none to draw."""
+	owed = frappe.utils.flt((unissued or {}).get("collectable"))
+	if owed <= 0:
+		return None
+
+	drawn = carried.settle(owed)
+	if drawn:
+		carried.events.append(
+			{"date": str(_opens_on(period_end)), "event": "Unissued invoices drawn", "amount": drawn}
+		)
+	return {"owed": owed, "from_credits": drawn, "shortfall": max(0.0, frappe.utils.flt(owed - drawn, 2))}
+
+
+def _roll_findings(team, carried, settlement, unissued, drawn, calendar, today, mode) -> list:
+	"""The findings of the month's charges: the month-end invoice (`settlement`, None without one) and,
+	in the first month, the unissued drafts (`unissued`, drawn as `drawn`). None without a charge, or in
+	a mode that does not derive. The amounts come from `_unpaid_charges`."""
+	if mode != outcomes.DERIVED or not (settlement or drawn):
+		return []
+	amount, credits_due = _unpaid_charges(settlement, unissued, drawn)
+	return outcomes.derive(team, amount, carried.currency, calendar["due_on"], today, credits_due=credits_due)
+
+
+def _unpaid_charges(settlement, unissued, drawn) -> tuple[float, float | None]:
+	"""The largest charge that the projected wallet leaves unpaid, and the total of the credits check.
+
+	1. The largest charge is the invoice's shortfall, or the largest part of one draft that the wallet
+	   leaves unpaid (`_largest_unpaid_draft`).
+	2. The first month holds the credit balance to the invoice and its drafts, as `_project` does, but
+	   to nothing once the projected wallet pays them all, for example after an injected top-up.
+	3. A later month holds it to the invoice's own shortfall: None, so `derive` reads the amount."""
+	invoice_short = settlement["shortfall"] if settlement else 0.0
+	drafts_short = drawn["shortfall"] if drawn else 0.0
+	amount = max(invoice_short, _largest_unpaid_draft(unissued, drawn))
+	if unissued is None:
+		return amount, None
+	if invoice_short <= 0 and drafts_short <= 0:
+		return amount, 0.0
+	return amount, (settlement["owed"] if settlement else 0.0) + unissued["collectable"]
+
+
+def _largest_unpaid_draft(unissued, drawn) -> float:
+	"""The largest part of one draft (`get_unissued`) that the projected wallet leaves unpaid.
+
+	The run opens the drafts in order and each draws what the drafts before it leave, so the credit
+	`_draw_unissued` drew pays them in that order."""
+	if not drawn:
+		return 0.0
+	credit, largest = drawn["from_credits"], 0.0
+	for draft in unissued["drafts"]:
+		paid = min(credit, draft["collectable"])
+		credit -= paid
+		largest = max(largest, draft["collectable"] - paid)
+	return frappe.utils.flt(largest, 2)
+
+
+def _suspend_if_unpaid(carried, settlement, drawn, verdict, calendar) -> None:
+	"""Nothing recovered means the ladder runs, and the ladder ends in suspension. A draft that the
+	projected wallet leaves unpaid runs it as the month-end invoice does."""
+	shortfall = (settlement["shortfall"] if settlement else 0.0) + (drawn["shortfall"] if drawn else 0.0)
+	if shortfall <= 0 or verdict.entailed_branch != "if_never_paid":
+		return
+	suspend = next((s for s in calendar["if_never_paid"] if s["stage"] == "Suspend"), None)
+	if suspend:
+		carried.suspend(suspend["date"])
 
 
 def _settle(carried, invoice, period_start, calendar, mode, assume) -> dict | None:

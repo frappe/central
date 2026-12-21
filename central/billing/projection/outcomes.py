@@ -36,21 +36,28 @@ MODES = (OPTIMISTIC, ASSUMED, DERIVED)
 ON_SESSION_MODES = collection_mode.DEBIT_HELD_MODES
 
 
-def derive(team: str, amount: float, currency: str, due_on, today) -> list[frappe._dict]:
+def derive(
+	team: str, amount: float, currency: str, due_on, today, credits_due: float | None = None
+) -> list[frappe._dict]:
 	"""Everything about this team's state that already decides the outcome.
 
 	Returns findings, worst first. An empty list is not a prediction of success — it
 	means nothing in the data settles the question, and the honest answer is that the
 	charge may or may not go through.
+
+	`amount` is one charge: each invoice is charged on its own. `credits_due` is the total the
+	credit balance must cover, such as unissued drafts and this invoice together, and only the
+	credits check reads it. It defaults to `amount`.
 	"""
 	amount = frappe.utils.flt(amount)
+	credits_due = amount if credits_due is None else frappe.utils.flt(credits_due)
 	sources = settlement.settlement_sources(team)
 	return [
 		*_on_session_mode(team),
 		*_over_silent_threshold(team, amount, currency),
 		*_no_way_to_pay(team, sources),
 		*_mandate_reauth_pending(team, amount),
-		*_credits_shortfall(team, amount, currency, sources),
+		*_credits_shortfall(team, credits_due, currency, sources),
 		*_expiring_cards(team, due_on),
 	]
 
@@ -124,18 +131,18 @@ def _mandate_reauth_pending(team: str, amount: float) -> list[frappe._dict]:
 	return [finding]
 
 
-def _credits_shortfall(team: str, amount: float, currency: str, sources: dict) -> list[frappe._dict]:
-	"""A credits-only team whose balance will not cover the bill."""
-	if not (sources["credits_only"] and amount):
+def _credits_shortfall(team: str, due: float, currency: str, sources: dict) -> list[frappe._dict]:
+	"""A credits-only team whose balance will not cover what is `due`."""
+	if not (sources["credits_only"] and due):
 		return []
 	balance = frappe.utils.flt(settlement.credits.get_balance(team, currency)["balance"])
-	if balance >= amount:
+	if balance >= due:
 		return []
 	finding = _finding(
 		"credits_shortfall",
 		"Credits will not cover it",
-		f"{_money(balance, currency)} against {_money(amount, currency)} — "
-		f"short by {_money(amount - balance, currency)}, with no card behind it.",
+		f"{_money(balance, currency)} against {_money(due, currency)} — "
+		f"short by {_money(due - balance, currency)}, with no card behind it.",
 	)
 	return [finding]
 
