@@ -64,9 +64,13 @@ def get_forecast(team: str | None = None) -> dict:
 	currency = projection["currency"] or _team_currency(team)
 	tax_amount = frappe.utils.flt(invoice.get("output_tax_amount"))
 	collectable = frappe.utils.flt(invoice.get("expected_collection"))
-	# This month's bill is charged on next month's payment date.
+	unissued = projection["unissued"]
+	# This month's bill is charged on next month's payment date. The drafts the run opens
+	# before it draw the same wallet first, so the shortfall counts them too.
 	pay_on = get_payment_date(team, frappe.utils.add_days(month_end, 1))
-	shortfall = wallet_draw.get_wallet_shortfall(team, currency, collectable, tax_amount, pay_on)
+	shortfall = wallet_draw.get_wallet_shortfall(
+		team, currency, collectable + unissued["collectable"], tax_amount + unissued["gst"], pay_on
+	)
 
 	return {
 		# After a cut, the forecast covers only the days the month-end invoice bills.
@@ -92,8 +96,11 @@ def get_forecast(team: str | None = None) -> dict:
 		"tax_type": invoice.get("output_tax_type"),
 		**_tax_names(team, projection["invoice"]),
 		"credit_balance": credit_balance,
-		# What is collected after TDS, the amount the shortfall is measured against.
+		# What is collected after TDS. The shortfall is measured against it and the drafts.
 		"expected_collection": collectable,
+		# What the drafts that open before this month's invoice collect, and their tax.
+		"unissued_collection": unissued["collectable"],
+		"unissued_tax_amount": unissued["gst"],
 		"shortfall": shortfall,
 		"days_remaining": (month_end - today).days,
 		"currency": currency,

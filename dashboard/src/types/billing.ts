@@ -69,7 +69,11 @@ export interface Forecast {
 	credit_balance: number
 	/** What is collected after TDS; the shortfall is part of it. */
 	expected_collection: number
-	/** What the card or UPI pays after the wallet, drawn as the bill draws it. */
+	/** What invoices not issued yet collect after TDS. They open before this cycle's invoice and use the wallet first. */
+	unissued_collection: number
+	/** The tax that `unissued_collection` includes. */
+	unissued_tax_amount: number
+	/** What the card or UPI pays after the wallet, drawn as the bills draw it, for the invoices not issued yet and this cycle's invoice. */
 	shortfall: number
 	days_remaining: number
 	currency: Currency
