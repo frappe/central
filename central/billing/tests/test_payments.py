@@ -308,6 +308,8 @@ class TestStripeTestModeIntegration(CardTestBase):
 	def test_add_validate_active_via_stripe_adapter(self):
 		import stripe
 
+		# The card check charges in USD, an export that needs the billing address.
+		complete_billing_profile(TEAM, currency="USD")
 		with (
 			patch.object(stripe.SetupIntent, "create") as setup_create,
 			patch.object(stripe.Customer, "create") as customer_create,
