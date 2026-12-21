@@ -844,8 +844,10 @@ def get_billing_summary(site: str | None = None) -> dict:
 		"estimate": {"amount": _money(projected, currency), "note": _estimate_note(forecast)},
 		"credit": {
 			"amount": _money(balance, currency),
-			"note": frappe._("Insufficient balance") if balance < projected else frappe._("Available credit"),
-			"warning": balance < projected,
+			"note": frappe._("Insufficient balance")
+			if forecast["credit_alert"]
+			else frappe._("Available credit"),
+			"warning": forecast["credit_alert"],
 			"available": balance > 0,
 		},
 		"next_bill": next_bill,
