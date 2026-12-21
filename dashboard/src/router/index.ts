@@ -60,6 +60,12 @@ const routes = [
 		component: () => import('@/pages/onboarding/SiteReadyPage.vue'),
 	},
 	{
+		// A closed trial's site and its emails send the team here, to upgrade or download.
+		path: '/trial-ended',
+		name: 'TrialEnded',
+		component: () => import('@/pages/servers/TrialEndedPage.vue'),
+	},
+	{
 		path: '/github/connect/:attempt?',
 		name: 'ConnectGitHub',
 		component: () => import('@/pages/github/ConnectGitHubPage.vue'),
