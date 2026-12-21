@@ -327,7 +327,10 @@ class TestCRMLeadSync(IntegrationTestCase):
 
 		self.sync.run()
 
-		self.assertEqual(frappe.db.get_value("Site", site.name, "crm_lead"), "Error")
+		crm_lead, diagnostic = frappe.db.get_value("Site", site.name, ["crm_lead", "crm_diagnostic"])
+		self.assertEqual(crm_lead, "Error")
+		self.assertTrue(diagnostic.startswith("CRM Lead Creation from Central Error\n\n"))
+		self.assertIn("POST /api/method/create_lead_from_fc: 500", diagnostic)
 		# Error Log lives in the log database, so read it through its controller, not SQL.
 		logs = frappe.get_all(
 			"Error Log",

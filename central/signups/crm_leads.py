@@ -177,15 +177,16 @@ def record_outcomes(
 	fieldname: str,
 	title: str,
 ) -> None:
-	"""Save `action`'s outcome on each record. One failed record is logged as Error and does not stop the rest."""
+	"""Save `action`'s outcome on each record. A failed record keeps Error, its CRM Diagnostic and an
+	Error Log, and does not stop the rest."""
 	for record in records:
 		try:
-			outcome = action(record)
+			values = {fieldname: action(record)}
 		except Exception:
-			outcome = "Error"
 			frappe.log_error(title=title, reference_doctype=doctype, reference_name=record.name)
+			values = {fieldname: "Error", "crm_diagnostic": f"{title}\n\n{frappe.get_traceback()}"}
 
-		frappe.db.set_value(doctype, record.name, fieldname, outcome, update_modified=False)
+		frappe.db.set_value(doctype, record.name, values, update_modified=False)
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each outcome if a later record fails
 
 

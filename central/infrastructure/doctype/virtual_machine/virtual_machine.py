@@ -79,6 +79,7 @@ class VirtualMachine(SystemRecord):
 		atlas_image_id: DF.Data | None
 		atlas_host_id: DF.Data | None
 		atlas_vm_id: DF.Data | None
+		crm_diagnostic: DF.Code | None
 		crm_lead: DF.Data | None
 		crm_paid_update: DF.Data | None
 		disk_gigabytes: DF.Float

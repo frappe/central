@@ -339,7 +339,7 @@ The lead and the paid update carry `FCv2` as the platform, so the sales team can
 
 ### Failure
 
-When a call fails, the Site's CRM Lead or CRM Paid Update keeps Error, and an Error Log with the title "CRM Lead Creation from Central Error" or "CRM Paid Update from Central Error" refers to the Site or the Virtual Machine. An answer of `Error` from `create_lead_from_fc` is a failed call too. Central does not send an Error site again.
+When a call fails, the Site's CRM Lead or CRM Paid Update keeps Error, and an Error Log with the title "CRM Lead Creation from Central Error" or "CRM Paid Update from Central Error" refers to the Site or the Virtual Machine. The record's CRM Diagnostic keeps that title and the traceback, so the reason stays on the record after Frappe clears the Error Log. Only a System Manager reads it. An answer of `Error` from `create_lead_from_fc` is a failed call too. Central does not send an Error site again.
 
 ## Affiliates
 
