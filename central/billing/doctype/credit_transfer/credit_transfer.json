@@ -13,6 +13,9 @@
   "column_break_amount",
   "amount",
   "currency",
+  "to_currency",
+  "exchange_rate",
+  "received_amount",
   "status",
   "section_break_reason",
   "reason",
@@ -61,6 +64,29 @@
    "label": "Currency",
    "options": "Currency",
    "read_only": 1
+  },
+  {
+   "fieldname": "to_currency",
+   "fieldtype": "Link",
+   "label": "Received in",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "exchange_rate",
+   "fieldtype": "Float",
+   "label": "Exchange rate",
+   "precision": "9",
+   "read_only": 1,
+   "description": "The month's billing rate when the transfer was requested. 1 when both teams bill in one currency."
+  },
+  {
+   "fieldname": "received_amount",
+   "fieldtype": "Currency",
+   "label": "Amount received",
+   "options": "to_currency",
+   "read_only": 1,
+   "description": "Credit booked on the receiving team, without GST."
   },
   {
    "fieldname": "status",

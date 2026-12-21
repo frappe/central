@@ -78,14 +78,9 @@ def _post_journal(doc) -> str:
 	if not source or not destination:
 		frappe.throw(_("Both teams need a customer in the accounting system first."))
 	settings = accounting_settings()
-	account = advance_account(doc.currency)
-	gst = frappe.db.get_value(
-		"Credit Ledger Entry",
-		{"reference_type": doc.doctype, "reference_name": doc.name, "entry_type": "Debit"},
-		"tax_amount",
-	)
-	moved = frappe.utils.flt(frappe.utils.flt(doc.amount) + frappe.utils.flt(gst), 2)
-	party = {"account": account, "party_type": "Customer", "is_advance": "Yes"}
+	company_currency = None
+	if doc.to_currency != doc.currency:
+		company_currency = (connection.fetch("Company", settings.company) or {}).get("default_currency")
 	return connection.post(
 		"api/resource/Journal Entry",
 		{
@@ -98,9 +93,39 @@ def _post_journal(doc) -> str:
 			"cheque_date": frappe.utils.nowdate(),
 			"multi_currency": 1,
 			"user_remark": f"Credit transfer {doc.name} from {doc.team} to {doc.to_team}",
-			"accounts": [
-				{**party, "party": source, "debit_in_account_currency": moved},
-				{**party, "party": destination, "credit_in_account_currency": moved},
-			],
+			"accounts": journal_accounts(doc, source, destination, company_currency),
 		},
 	).name
+
+
+def journal_accounts(doc, source: str, destination: str, company_currency: str | None) -> list[dict]:
+	"""The two advance rows. A foreign row carries the transfer's rate, so both match in company currency."""
+	received, received_tax = doc.get_received()
+	sent_total = frappe.utils.flt(frappe.utils.flt(doc.amount) + doc.reserved_tax, 2)
+	received_total = frappe.utils.flt(received + received_tax, 2)
+	party = {"party_type": "Customer", "is_advance": "Yes"}
+	sent = {
+		**party,
+		"account": advance_account(doc.currency),
+		"party": source,
+		"debit_in_account_currency": sent_total,
+	}
+	got = {
+		**party,
+		"account": advance_account(doc.to_currency),
+		"party": destination,
+		"credit_in_account_currency": received_total,
+	}
+	if doc.to_currency == doc.currency:
+		return [sent, got]
+	if doc.currency == company_currency:
+		got["exchange_rate"] = sent_total / received_total
+	elif doc.to_currency == company_currency:
+		sent["exchange_rate"] = received_total / sent_total
+	else:
+		frappe.throw(
+			_("Neither team bills in the company currency {0}. Post this Journal Entry by hand.").format(
+				company_currency
+			)
+		)
+	return [sent, got]

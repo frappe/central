@@ -20,6 +20,7 @@ from central.billing.tests.accounting_fake import (
 from central.billing.tests.utils import BillingTestCase, complete_billing_profile, ensure_team, make_user
 
 SOURCE, DESTINATION, DOLLAR_TEAM = "team-transfer-from", "team-transfer-to", "team-transfer-usd"
+EURO_TEAM = "team-transfer-eur"
 
 
 class CreditTransferTestCase(BillingTestCase):
@@ -60,13 +61,23 @@ class TestRequest(CreditTransferTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self.request(to_team=SOURCE)
 
-	def test_a_missing_team_and_another_currency_read_the_same(self):
+	def test_a_missing_team_and_an_unsupported_currency_read_the_same(self):
+		ensure_team(EURO_TEAM, owner=self.owner)
+		complete_billing_profile(EURO_TEAM, "EUR")
 		errors = []
-		for to_team in (DOLLAR_TEAM, "team-that-does-not-exist"):
+		for to_team in (EURO_TEAM, "team-that-does-not-exist"):
 			with self.assertRaises(frappe.ValidationError) as caught:
 				self.request(to_team=to_team)
 			errors.append(str(caught.exception).replace(to_team, "<team>"))
 		self.assertEqual(errors[0], errors[1])
+
+	def test_the_amount_is_reserved_and_kept_in_whole_paise(self):
+		transfer = frappe.get_doc("Credit Transfer", self.request(amount=400.005))
+		reserved = frappe.db.get_value(
+			"Credit Ledger Entry", {"reference_name": transfer.name, "entry_type": "Debit"}, "amount"
+		)
+		self.assertEqual(transfer.amount, reserved)
+		self.assertEqual(transfer.amount, frappe.utils.flt(transfer.amount, 2))
 
 	def test_a_request_reserves_the_credit_and_its_gst(self):
 		self.request(amount=1000)
@@ -137,6 +148,19 @@ class TestRun(CreditTransferTestCase):
 			self.assertEqual(self.close_window(first).status, "Completed")
 			self.assertEqual(self.close_window(second).status, "Awaiting Approval")
 
+	def test_a_second_approval_from_a_stale_copy_moves_nothing(self):
+		with patch.dict(
+			"central.billing.doctype.credit_transfer.credit_transfer.APPROVAL_LIMITS", {"INR": 100}
+		):
+			first = self.close_window(self.request())
+			stale = frappe.get_doc("Credit Transfer", first.name)
+			first.approve()
+			frappe.db.savepoint("stale_approval")
+			with self.assertRaises(frappe.TimestampMismatchError):
+				stale.approve()
+			frappe.db.rollback(save_point="stale_approval")
+		self.assertEqual(credits.get_balance(DESTINATION, "INR")["balance"], 400)
+
 	def test_a_rejected_transfer_gives_back_the_credit_and_its_gst(self):
 		name = self.request(amount=1000)
 		frappe.set_user("Administrator")
@@ -144,6 +168,55 @@ class TestRun(CreditTransferTestCase):
 		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 1000)
 		self.assertEqual(credits.advance_gst_balance(SOURCE, "INR"), 180)
 		self.assertEqual(credits.get_balance(DESTINATION, "INR")["balance"], 0)
+
+
+RATE = "central.billing.doctype.credit_transfer.credit_transfer.month_rate"
+
+
+class TestOtherCurrency(CreditTransferTestCase):
+	def request_in_dollars(self, rate=0.012):
+		with patch(RATE, return_value=frappe._dict(rate=rate)):
+			return self.request(amount=500, to_team=DOLLAR_TEAM)
+
+	def test_the_rate_fixed_at_request_converts_the_credit_and_its_gst(self):
+		name = self.request_in_dollars()
+		with patch(RATE, return_value=frappe._dict(rate=0.02)):
+			transfer = self.close_window(name)
+		self.assertEqual(transfer.status, "Awaiting Approval")
+		transfer.approve()
+		self.assertEqual((transfer.exchange_rate, transfer.received_amount), (0.012, 6))
+		self.assertEqual(credits.get_balance(DOLLAR_TEAM, "USD")["balance"], 6)
+		self.assertEqual(credits.advance_gst_balance(DOLLAR_TEAM, "USD"), 1.08)
+		self.assertEqual(credits.get_balance(SOURCE, "INR")["balance"], 1000)
+
+	def test_no_rate_refuses_without_naming_a_currency(self):
+		with (
+			patch(RATE, side_effect=frappe.ValidationError("no USD rate")),
+			self.assertRaises(frappe.ValidationError) as caught,
+		):
+			self.request(amount=500, to_team=DOLLAR_TEAM)
+		self.assertNotIn("USD", str(caught.exception))
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 1000)
+
+	def test_only_the_receiver_sees_the_converted_amount(self):
+		self.request_in_dollars()
+		[sent] = api.list_credit_transfers(SOURCE)["transfers"]
+		[received] = api.list_credit_transfers(DOLLAR_TEAM)["transfers"]
+		self.assertEqual((sent.amount, sent.currency), (500, "INR"))
+		self.assertNotIn("to_currency", sent)
+		self.assertEqual((received.amount, received.currency), (6, "USD"))
+
+	def test_the_journal_rows_are_equal_in_the_company_currency(self):
+		transfer = frappe.get_doc("Credit Transfer", self.request_in_dollars())
+		with patch.object(journal, "advance_account", side_effect=lambda currency: currency):
+			for company_currency in ("INR", "USD"):
+				sent, got = journal.journal_accounts(transfer, "A", "B", company_currency)
+				self.assertEqual(
+					frappe.utils.flt(sent["debit_in_account_currency"] * sent.get("exchange_rate", 1), 2),
+					frappe.utils.flt(got["credit_in_account_currency"] * got.get("exchange_rate", 1), 2),
+				)
+			with self.assertRaises(frappe.ValidationError):
+				journal.journal_accounts(transfer, "A", "B", "EUR")
 
 
 @requires_accounting_system
