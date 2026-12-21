@@ -107,7 +107,7 @@ def _search_or_empty(search: Callable, *args) -> tuple[list, bool]:
 		return [], True
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_portal_resources(email: str) -> dict:
 	"""The servers and sites a customer may pick in the Helpdesk portal's ticket form.
 	Only the Helpdesk Caller in Central Settings, or support staff, may ask."""
