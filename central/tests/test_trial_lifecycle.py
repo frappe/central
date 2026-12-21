@@ -1150,13 +1150,26 @@ class TestTrialLifecycle(TrialOnAMachine):
 		):
 			trial.Trial(self.site()).get_backup_status()
 
-	def test_only_a_member_who_takes_snapshots_downloads_a_trial_backup(self):
+	def test_only_an_owner_or_admin_downloads_a_trial_backup(self):
 		from central.api.sites import backup_trial_site, get_trial_site_backup
+		from central.tests.test_iam import ensure_user
 
+		developer = ensure_user("trial.developer@example.test")
+		admin = ensure_user("trial.admin@example.test")
+		self.team.append("members", {"user": developer, "role": "Developer", "status": "Active"})
+		self.team.append("members", {"user": admin, "role": "Admin", "status": "Active"})
+		self.team.save()
 		self.site().db_set("trial_state", "Ended")
-		for route in (backup_trial_site, get_trial_site_backup):
-			with self.set_user("Guest"), self.assertRaises(frappe.PermissionError):
-				route(self.site().name)
+
+		for user in ("Guest", developer):
+			for route in (backup_trial_site, get_trial_site_backup):
+				with self.subTest(user=user, route=route.__name__), self.set_user(user):
+					with self.assertRaises(frappe.PermissionError):
+						route(self.site().name)
+
+		status = {"failed": False, "backup": None}
+		with self.set_user(admin), patch.object(trial.Trial, "get_backup_status", return_value=status):
+			self.assertEqual(get_trial_site_backup(self.site().name), status)
 
 	def test_an_ended_trial_cannot_be_started(self):
 		self.site().db_set("trial_state", "Ended")
@@ -1165,7 +1178,7 @@ class TestTrialLifecycle(TrialOnAMachine):
 			submit_command("start", self.team.name, self.server.name)
 		with (
 			patch("central.resource_actions.has_active_payment_method", return_value=True),
-			self.assertRaisesRegex(frappe.ValidationError, "Keep this site"),
+			self.assertRaisesRegex(frappe.ValidationError, "Upgrade from trial"),
 		):
 			submit_command("start", self.team.name, self.server.name)
 
