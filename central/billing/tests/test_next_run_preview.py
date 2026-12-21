@@ -25,7 +25,8 @@ PLAN = "bundle-next-run"
 MINIMUM = "central.billing.revenue.invoicing.generate.settings.minimum_invoice_amount"
 
 
-def projection(total=1000.0, currency="INR", invoice_type="Billable", has_waivers=False):
+def projection(total=1000.0, currency="INR", invoice_type="Billable", has_waivers=False, drafts=()):
+	"""A projected bill of `total`, after unissued `drafts` of the amounts given."""
 	invoice = {
 		"total": total,
 		"tds_amount": 0,
@@ -35,7 +36,11 @@ def projection(total=1000.0, currency="INR", invoice_type="Billable", has_waiver
 	}
 	return {
 		"invoice": invoice if total else None,
-		"unissued": {"collectable": 0.0, "gst": 0.0, "drafts": []},
+		"unissued": {
+			"collectable": sum(drafts),
+			"gst": 0.0,
+			"drafts": [{"collectable": amount, "gst": 0.0} for amount in drafts],
+		},
 		"currency": currency,
 		"calendar": {
 			"opens_on": frappe.utils.add_days(frappe.utils.nowdate(), 1),
@@ -91,6 +96,26 @@ class TestNextRunPreview(BillingTestCase):
 
 		credits.grant_promotional_credits(READY, 600, "INR")
 		self.assertEqual(next_run.outcome(READY, projection())["next_run"], next_run.CREDIT_COVERS_IT)
+
+	def test_a_team_with_only_a_draft_is_charged_for_it(self):
+		outcome = next_run.outcome(READY, projection(total=0, drafts=[500]))
+
+		self.assertEqual((outcome["next_run"], outcome["to_charge"]), (next_run.WILL_CHARGE, 500))
+		self.assertEqual(outcome["next_run_reason"], "Includes ₹ 500.00 for invoices not issued yet.")
+
+	def test_to_charge_adds_what_credit_leaves_of_the_draft_and_the_bill(self):
+		credits.grant_promotional_credits(READY, 300, "INR")
+
+		# The draft takes the 300 of credit first, and the card pays the 200 it leaves and the bill.
+		self.assertEqual(next_run.outcome(READY, projection(drafts=[500]))["to_charge"], 1200)
+
+	def test_a_draft_over_the_limit_fails_while_the_bill_fits(self):
+		frappe.db.set_value("Payment Method", {"team": READY}, "mandate_max_amount", 2000)
+
+		outcome = next_run.outcome(READY, projection(drafts=[3000]))
+
+		self.assertEqual(outcome["next_run"], next_run.WILL_FAIL)
+		self.assertEqual(outcome["next_run_reason"], "Over the silent-debit threshold")
 
 	def test_the_report_lists_last_nights_dry_run_worst_first(self):
 		real_project = engine.project

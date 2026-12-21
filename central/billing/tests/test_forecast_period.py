@@ -119,7 +119,9 @@ class TestForecastAfterACut(ForecastFixture, BillingTestCase):
 
 	def test_a_month_an_invoice_bills_to_its_last_day_has_nothing_left_to_forecast(self):
 		self.read_days(1, 3)
-		generate_team_invoice(TEAM, *JUNE)
+		# Issued, so the run has no draft of the month left to open either.
+		issued = {"due_date": TODAY, "payment_date": TODAY, "suspends_on": "2026-07-20"}
+		frappe.db.set_value("Invoice", generate_team_invoice(TEAM, *JUNE), issued)
 
 		projection = self.project()
 
@@ -293,7 +295,6 @@ class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
 		outcome = next_run.outcome(TEAM, self.project())
 
 		self.assertEqual((outcome["next_run"], outcome["to_charge"]), (next_run.WILL_CHARGE, left))
-		self.assertIn("not issued yet", outcome["next_run_reason"])
 		self.issue_cut()
 		self.assertEqual(next_run.outcome(TEAM, self.project())["next_run"], next_run.CREDIT_COVERS_IT)
 

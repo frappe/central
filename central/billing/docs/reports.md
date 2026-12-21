@@ -268,14 +268,14 @@ The report gives each team the first outcome that the run reaches:
 
 | Outcome | Meaning |
 |---|---|
-| Will Fail | The run cannot draft the invoice, for example because the team has no billing currency, or the run cannot charge it, for example because the team has no payment method or the amount is above the limit for a charge without the customer. The reason column tells which. A team that the projection could not rate is also here, with the error. |
+| Will Fail | The run cannot draft the invoice, for example because the team has no billing currency, or the run cannot charge it, for example because the team has no payment method or one charge is above the limit for a charge without the customer. The run charges each invoice on its own, so the limit applies to the largest charge, not to To Charge. The reason column tells which. A team that the projection could not rate is also here, with the error. |
 | Held | The run drafts the invoice but holds it for Billing Details, Accounting Sync or GSTIN Check. |
-| Will Charge | The run charges the amount in To Charge to the payment method in Pays With. |
-| Credit Covers It | The wallet pays the full bill. When invoices that are not issued yet use credit first, the reason column tells how much they use. |
+| Will Charge | The run charges the amount in To Charge to the payment method in Pays With. When part of it pays invoices that are not issued yet, the reason column tells how much. |
+| Credit Covers It | The wallet pays the full bill and every invoice that is not issued yet. |
 | Below Minimum | The bill is below the minimum invoice amount, so the run skips it. |
-| Nothing to Bill | The team has nothing billable, is an internal team, or gets a cost report only. This is also the outcome when invoices already bill or forgive the last day of the month, for example a cut on the last day. |
+| Nothing to Bill | The team has nothing billable, is an internal team, or gets a cost report only. This is also the outcome when invoices already bill or forgive the last day of the month, for example a cut on the last day. A team with an invoice that is not issued yet gets Will Charge or Credit Covers It for that invoice instead, unless it is an internal team. |
 
-To Charge is the bill less withheld TDS and less the credit that the run draws first, in the same order as the run. Invoices that are not issued yet, such as a reissued cut or a held draft, open before the bill and use credit first. To Charge counts them, and the reason column of a Will Charge row tells how much credit they use. The bill starts on the first day that no invoice bills, which is the day after a cut. It uses the usage so far, scaled to the days of the bill that no incident waiver takes off. A reported total from a service has no days, so the bill scales it over the days from the first day of the month, and an incident waiver does not change it.
+To Charge is what the payment method pays in the run, in the same order as the run. Invoices that are not issued yet, such as a reissued cut or a held draft, open before the bill and use credit first. To Charge is what the credit leaves of each of these invoices, and of the bill less withheld TDS. A team with no bill to charge, for example because the bill is below the minimum, still gets To Charge for these invoices. The bill starts on the first day that no invoice bills, which is the day after a cut. It uses the usage so far, scaled to the days of the bill that no incident waiver takes off. A reported total from a service has no days, so the bill scales it over the days from the first day of the month, and an incident waiver does not change it.
 
 
 ## Money update
