@@ -67,7 +67,9 @@ class CreditTransfer(Document):
 
 	def get_received(self) -> tuple[float, float]:
 		"""The credit and GST the receiving team gets, in its own currency."""
-		return credits.convert_transfer(self.amount, self.reserved_tax, self.exchange_rate)
+		return credits.convert_transfer(
+			self.amount, self.reserved_tax, self.exchange_rate, credits.top_up_gst_rate(self.to_team)
+		)
 
 	@property
 	def objection_deadline(self) -> datetime:

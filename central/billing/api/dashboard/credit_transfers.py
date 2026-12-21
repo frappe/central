@@ -63,13 +63,16 @@ def list_credit_transfers(team: str | None = None) -> dict:
 			as_list=True,
 		)
 	)
+	gst_rate = credits.top_up_gst_rate(team)
 	for row in transfers:
 		row["is_outgoing"] = row.team == team
 		row["objection_deadline"] = frappe.utils.add_to_date(row.creation, hours=OBJECTION_HOURS)
 		row["team_title"] = titles.get(row.team)
 		# The receiver sees what it gets in its own currency; the sender never sees that currency.
 		if not row.is_outgoing:
-			row["amount"] = credits.convert_transfer(row.amount, taxes.get(row.name), row.exchange_rate)[0]
+			row["amount"] = credits.convert_transfer(
+				row.amount, taxes.get(row.name), row.exchange_rate, gst_rate
+			)[0]
 			row["currency"] = row.to_currency
 		del row["to_currency"], row["exchange_rate"]
 	currency = team_currency(team)

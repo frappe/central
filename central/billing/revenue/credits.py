@@ -632,11 +632,11 @@ def reserve_transfer(team: str, amount, currency: str, reference_name: str) -> N
 	)
 
 
-def convert_transfer(amount, tax, rate: float) -> tuple[float, float]:
-	"""The credit and GST the receiver gets. The total is rounded once, as the Journal Entry does."""
+def convert_transfer(amount, tax, rate: float, gst_rate: float) -> tuple[float, float]:
+	"""The credit and GST the receiver gets: the converted total, split as its own top-up would be."""
 	total = frappe.utils.flt((frappe.utils.flt(amount) + frappe.utils.flt(tax)) * rate, 2)
-	received_tax = frappe.utils.flt(frappe.utils.flt(tax) * rate, 2)
-	return frappe.utils.flt(total - received_tax, 2), received_tax
+	credit = frappe.utils.flt(total / (1 + gst_rate), 2)
+	return credit, frappe.utils.flt(total - credit, 2)
 
 
 def settle_transfer(team: str, amount, currency: str, reference_name: str, tax_amount: float) -> None:
