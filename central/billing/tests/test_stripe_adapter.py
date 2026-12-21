@@ -212,12 +212,31 @@ class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
 			modify.call_args.kwargs["stripe_version"], "2026-08-26.dahlia"
 		)  # per request, pinned
 
-	def test_create_customer_returns_id(self):
+	def test_the_customer_carries_the_billing_profile_name_and_address(self):
 		adapter = self.make_adapter()
 		with patch.object(stripe.Customer, "create", return_value=frappe._dict(id="cus_new")) as create:
-			cid = adapter.create_customer(frappe._dict(name="Team-1", owner_user="a@b.com"))
+			cid = adapter.create_customer(frappe._dict(name="Team-1", team="TEAM-1", owner_user="a@b.com"))
+		with patch.object(stripe.Customer, "modify") as modify:
+			adapter.update_customer("cus_new", frappe._dict(name="Team-1 Ltd", team="TEAM-1"))
+
 		self.assertEqual(cid, "cus_new")
 		self.assertEqual(create.call_args.kwargs["email"], "a@b.com")
+		self.assertEqual(modify.call_args.args, ("cus_new",))
+		self.assertEqual(modify.call_args.kwargs["name"], "Team-1 Ltd")
+		for call in (create, modify):
+			self.assertEqual(call.call_args.kwargs["address"]["line1"], EXPORT_READY_PROFILE.address_line1)
+			self.assertEqual(call.call_args.kwargs["address"]["country"], "US")
+
+	def test_a_profile_without_a_street_or_a_country_code_sends_no_address(self):
+		adapter = self.make_adapter()
+		for profile in (
+			frappe._dict(EXPORT_READY_PROFILE, address_line1=None),
+			frappe._dict(EXPORT_READY_PROFILE, country="Atlantis"),
+		):
+			stub_billing_address(self, profile)
+			with patch.object(stripe.Customer, "create", return_value=frappe._dict(id="cus_new")) as create:
+				adapter.create_customer(frappe._dict(name="Team-1", team="TEAM-1", owner_user="a@b.com"))
+			self.assertNotIn("address", create.call_args.kwargs)
 
 	def test_a_rejected_key_raises_a_gateway_error_the_customer_never_sees(self):
 		"""A bad key reaches core billing as GatewayAuthError, and the customer reads a plain message."""

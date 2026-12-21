@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
+from central.billing.doctype.gateway_customer import gateway_customer
 from central.billing.gateways.base import PaymentResult
 from central.billing.payments import decline, payments, setup_expiry
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
@@ -233,6 +234,26 @@ class TestSetupAndConfirm(CardTestBase):
 			method = payments.confirm_payment_method(setup["payment_method"])
 		adapter.validate_payment_method.assert_not_called()
 		self.assertEqual(method.status, "Failed")
+
+
+class TestCustomerDetailsSync(CardTestBase):
+	def test_a_changed_name_or_address_updates_the_stripe_customer(self):
+		complete_billing_profile(TEAM, currency="USD")
+		profile = frappe.get_doc("Billing Profile", TEAM)
+		with stub_adapter() as adapter, patch("frappe.enqueue") as enqueue:
+			profile.city = "Dallas"
+			profile.save()  # the team has no Stripe customer yet
+			payments.ensure_gateway_customer(TEAM, GATEWAY, adapter)
+			profile.save()  # nothing changed
+			profile.city = "Houston"
+			profile.save()
+
+			syncs = [call for call in enqueue.call_args_list if call.args == (gateway_customer._SYNC_JOB,)]
+			self.assertEqual([call.kwargs["team"] for call in syncs], [TEAM])
+			gateway_customer.sync_details(TEAM)
+
+		customer_id, info = adapter.update_customer.call_args.args
+		self.assertEqual((customer_id, info.team, info.name), ("cus_created", TEAM, f"{TEAM} Ltd"))
 
 
 class TestDefaultAndDelete(CardTestBase):
