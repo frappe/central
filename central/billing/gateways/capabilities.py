@@ -87,9 +87,12 @@ def is_hosted_card_setup_allowed(adapter_key: str, currency: str) -> bool:
 def is_card_country_allowed(adapter_key: str, card_country: str | None, currency: str | None) -> bool:
 	"""Whether the gateway can charge a card issued in this country, in the team's currency."""
 	# Our Stripe account is based in India. Stripe charges a card issued in India only in
-	# INR, and refuses it in any other currency ("Non-INR transactions in India require a
-	# card issued outside India").
-	return not (adapter_key == "Stripe" and (card_country or "").upper() == "IN" and currency != "INR")
+	# INR ("Domestic transactions in India must present in INR"). A card issued outside
+	# India is an export, which needs a billing address outside India, and a team billed
+	# in INR always has one in India. A card of unknown country is left to the gateway.
+	if adapter_key != "Stripe" or not card_country:
+		return True
+	return (card_country.upper() == "IN") == (currency == "INR")
 
 
 def regulatory_ceiling(currency: str) -> float | None:
