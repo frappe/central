@@ -33,8 +33,10 @@ class Failure(TypedDict, total=False):
 REQUEST_REFUSED = "request_refused"
 
 # The gateway cannot charge a card issued in this country in the team's currency, so the
-# card is refused when it is saved, before any charge. Another card fixes it.
+# card is refused when it is saved, before any charge. Another card fixes it. The first
+# code is a card issued in India for a team not billed in INR, the second the reverse.
 CARD_COUNTRY_REFUSED = "card_country_not_supported"
+FOREIGN_CARD_REFUSED = "foreign_card_not_supported"
 
 # The card is refused, or the gateway refused to open the charge. Nothing was taken,
 # and charging this rail again in the same round gives the same answer.
@@ -109,6 +111,7 @@ _CUSTOMER_REASON = {
 # The same declines when a method is being added, where no payment was being made.
 _SETUP_REASON = {
 	CARD_COUNTRY_REFUSED: _lt("Cards issued in India can pay only in INR"),
+	FOREIGN_CARD_REFUSED: _lt("Cards issued outside India can't pay in INR"),
 	"card_declined": _lt("Your bank declined the card"),
 	"do_not_honor": _lt("Your bank declined the card"),
 }
