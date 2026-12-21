@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
-"""Reading and undoing a Razorpay setup, part of the Razorpay adapter."""
+"""Customer names, and reading and undoing a Razorpay setup, part of the Razorpay adapter."""
+
+import unicodedata
 
 import razorpay
 import requests
@@ -18,6 +20,14 @@ TRANSIENT = (razorpay.errors.GatewayError, razorpay.errors.ServerError, requests
 ANSWER_LIMIT = 2000
 # The fields of a failed payment an operator needs to ask Razorpay or the bank about it.
 FAILURE_DETAIL_KEYS = ("id", "error_code", "error_description", "error_reason", "error_source", "error_step")
+# Razorpay's rule for a customer name: these symbols besides letters and digits, a letter
+# or digit first, and a letter, digit, period or ")" last. It counts an accented or non-Latin
+# letter as more than one character and its error names 50 as the most, so the length is in
+# UTF-8 bytes.
+NAME_SYMBOLS = " .'/@&_-–()"
+NAME_LAST = ".)"
+NAME_LEAST_BYTES = 3
+NAME_MOST_BYTES = 50
 # Razorpay charges a recurring token only when it is `confirmed`. A status not named here,
 # such as `initiated`, still waits for the bank.
 TOKEN_STATUSES = {
@@ -84,6 +94,42 @@ class RazorpaySetup:
 		except razorpay.errors.BadRequestError as error:
 			raise GatewayError(str(error)) from error
 		return token_state(token)
+
+
+def customer_name(name: str | None, team: str | None) -> str | None:
+	"""The name Razorpay accepts for a customer: the legal name cleaned to its rule, else the
+	team ID. On Razorpay the name is only a label, so the legal name on invoices stays as typed."""
+	return _cleaned_name(unicodedata.normalize("NFC", name or "")) or team
+
+
+def _cleaned_name(name: str) -> str:
+	# Razorpay refuses vowel signs and other combining marks, as in Devanagari or Tamil.
+	if _has_combining_mark(name):
+		return ""
+	name = _trimmed(_cut_to_length(" ".join("".join(c for c in name if _is_name_character(c)).split())))
+	return name if len(name.encode()) >= NAME_LEAST_BYTES else ""
+
+
+def _has_combining_mark(name: str) -> bool:
+	return any(unicodedata.category(character).startswith("M") for character in name)
+
+
+def _cut_to_length(name: str) -> str:
+	while len(name.encode()) > NAME_MOST_BYTES:
+		name = name[:-1]
+	return name
+
+
+def _trimmed(name: str) -> str:
+	while name and not _is_name_character(name[0], symbols=""):
+		name = name[1:]
+	while name and not _is_name_character(name[-1], symbols=NAME_LAST):
+		name = name[:-1]
+	return name
+
+
+def _is_name_character(character: str, symbols: str = NAME_SYMBOLS) -> bool:
+	return character.isalpha() or character in "0123456789" or character in symbols
 
 
 def token_state(token: dict) -> TokenState:
