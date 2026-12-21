@@ -56,6 +56,11 @@ SAMPLE_CONTEXT: dict = {
 	"server": "web-prod-01",
 	"site": "acme.frappe.cloud",
 	"reason": "Check the error log",
+	"from_team": "Acme",
+	"to_team": "Northwind",
+	"request_reason": "Move the Q1 hosting budget",
+	"deadline": "21 Dec 2026",
+	"status": "Rejected",
 	"sites": [
 		{"site": "acme.frappe.cloud", "status_code": 500, "response_ms": 1230, "error": None},
 	],

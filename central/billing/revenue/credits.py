@@ -439,10 +439,9 @@ def split_top_up(team: str, paid) -> tuple[float, float]:
 def advance_gst_balance(team: str, currency: str) -> float:
 	"""GST paid with top-ups that no invoice has used yet."""
 	cle = frappe.qb.DocType("Credit Ledger Entry")
+	signed = Case().when(cle.entry_type == "Credit", cle.tax_amount).else_(-cle.tax_amount)
 	paid = (
-		frappe.qb.from_(cle)
-		.select(Sum(cle.tax_amount))
-		.where((cle.team == team) & (cle.currency == currency) & (cle.entry_type == "Credit"))
+		frappe.qb.from_(cle).select(Sum(signed)).where((cle.team == team) & (cle.currency == currency))
 	).run()[0][0]
 	inv = frappe.qb.DocType("Invoice")
 	# Cancelled invoices count too: what one gives back is booked again as credit.
@@ -602,6 +601,60 @@ def adjust_credits(
 	return {"ledger_entry": entry.name, "new_balance": new_balance}
 
 
+def transferable_credit(team: str, currency: str) -> float:
+	"""Paid credit the team still holds. Only this credit can move to another team."""
+	return frappe.utils.flt(sum(lot.remaining for lot in credit_lots(team, currency) if lot.paid_in), 2)
+
+
+def reserve_transfer(team: str, amount, currency: str, reference_name: str) -> None:
+	"""Take paid credit, with its share of top-up GST, out of the wallet until the transfer settles."""
+	amount = frappe.utils.flt(amount, 2)
+	_ensure_wallet(team, currency)
+	balance = _lock_and_read_balance(team, currency)
+	available = transferable_credit(team, currency)
+	if amount <= 0 or amount > available:
+		raise InsufficientCredits(
+			_("Enter an amount up to {0}, the paid credit this team holds.").format(
+				frappe.utils.fmt_money(available, currency=currency)
+			)
+		)
+	gst = frappe.utils.flt(advance_gst_balance(team, currency) * amount / available, 2)
+	_post_entry(
+		team,
+		"Debit",
+		amount,
+		currency,
+		balance,
+		reference_type="Credit Transfer",
+		reference_name=reference_name,
+		note=f"Credit transfer {reference_name}",
+		extra={"tax_amount": gst},
+	)
+
+
+def convert_transfer(amount, tax, rate: float, gst_rate: float) -> tuple[float, float]:
+	"""The credit and GST the receiver gets: the converted total, split as its own top-up would be."""
+	total = frappe.utils.flt((frappe.utils.flt(amount) + frappe.utils.flt(tax)) * rate, 2)
+	credit = frappe.utils.flt(total / (1 + gst_rate), 2)
+	return credit, frappe.utils.flt(total - credit, 2)
+
+
+def settle_transfer(team: str, amount, currency: str, reference_name: str, tax_amount: float) -> None:
+	"""Book reserved credit as paid credit: to the receiving team, or back to the source."""
+	_ensure_wallet(team, currency)
+	_post_entry(
+		team,
+		"Credit",
+		frappe.utils.flt(amount, 2),
+		currency,
+		_lock_and_read_balance(team, currency),
+		reference_type="Credit Transfer",
+		reference_name=reference_name,
+		note=f"Credit transfer {reference_name}",
+		extra={"tax_amount": tax_amount, "paid_in": 1},
+	)
+
+
 def get_balance(team: str, currency: str | None = None, source=None) -> dict:
 	"""The team's credit balance in one currency — read off that currency's anchor.
 
@@ -704,6 +757,7 @@ def _ledger_query(cle):
 			cle.expires_on,
 			cle.creation,
 			cle.paid_in,
+			cle.reference_type,
 		)
 		.orderby(cle.creation)
 	)
@@ -714,7 +768,7 @@ def _replay(rows: list) -> list[dict]:
 	import datetime
 
 	lots = [row for row in rows if row.entry_type == "Credit"]
-	unspent = sum(frappe.utils.flt(row.amount) for row in rows if row.entry_type == "Debit")
+	debits = [row for row in rows if row.entry_type == "Debit"]
 	lots.sort(
 		key=lambda lot: (
 			frappe.utils.getdate(lot.expires_on) if lot.expires_on else datetime.date.max,
@@ -722,10 +776,23 @@ def _replay(rows: list) -> list[dict]:
 		)
 	)
 	for lot in lots:
-		spent = min(frappe.utils.flt(lot.amount), unspent)
-		unspent -= spent
-		lot.remaining = frappe.utils.flt(lot.amount) - spent
+		lot.remaining = frappe.utils.flt(lot.amount)
+	# A transfer moves paid credit only, so it never draws a promotional lot.
+	transferred = sum(
+		frappe.utils.flt(row.amount) for row in debits if row.reference_type == "Credit Transfer"
+	)
+	_draw([lot for lot in lots if lot.paid_in], transferred)
+	_draw(
+		lots, sum(frappe.utils.flt(row.amount) for row in debits if row.reference_type != "Credit Transfer")
+	)
 	return lots
+
+
+def _draw(lots: list, unspent: float) -> None:
+	for lot in lots:
+		spent = min(lot.remaining, unspent)
+		unspent -= spent
+		lot.remaining -= spent
 
 
 def expiring_credits(team: str, currency: str | None = None, on_date=None) -> list[dict]:
