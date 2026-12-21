@@ -117,7 +117,10 @@ class TestSetupStart(NetworkPauseTestCase):
 				team=TEAM, gateway="Razorpay", method_type="Card", instrument="Card"
 			),
 			"console UPI": lambda: dashboard.setup_payment_method_order(team=TEAM, gateway="Razorpay"),
-			"Pilot": lambda: inspect.unwrap(billing_api.add_payment_method)(gateway="Razorpay"),
+			"Pilot": lambda: inspect.unwrap(billing_api.add_payment_method)(gateway="razorpay"),
+			"Pilot UPI on Stripe": lambda: inspect.unwrap(billing_api.add_payment_method)(
+				method_type="UPI Autopay", gateway="Stripe"
+			),
 		}
 		for path, start in starts.items():
 			with self.subTest(path=path), self.assertRaises(frappe.ValidationError):
@@ -166,16 +169,18 @@ class TestRazorpayConfirm(test_mandates.MandateTestBase):
 	def tearDown(self):
 		test_mandates.make_gateway()
 
-	def confirm(self, setup, network: str | None):
+	def confirm(self, setup, network: str | None, token_state=None, token: str = "token_live"):
 		payment = {
 			"id": "pay_mandate",
 			"order_id": "order_mandate",
 			"status": "captured",
-			"token_id": "token_live",
+			"token_id": token,
 			"customer_id": "cust_x",
 			"card": {"network": network} if network else None,
 		}
 		with test_mandates.stub_adapter(payment=payment) as adapter:
+			if token_state:
+				adapter.get_token_state.return_value = token_state
 			result = setup(test_mandates.TEAM, test_mandates.GATEWAY, customer_id="cust_x")
 			method = mandates.confirm_mandate(result["payment_method"], test_mandates.CALLBACK)
 		return method, adapter
@@ -192,10 +197,25 @@ class TestRazorpayConfirm(test_mandates.MandateTestBase):
 		refund.assert_not_called()
 		self.assertTrue(setup_expiry.is_released_setup(method))
 
-		method.status = "Pending Validation"
-		self.assertIn("Mastercard", mandates._reason_not_to_activate(method, "token_other"))
+		# A second refused setup of the same card gets the same token. Neither keeps it alive.
+		second, _adapter = self.confirm(mandates.setup_card, "MasterCard")
+		self.assertEqual(second.gateway_method_id, method.gateway_method_id)
+		self.assertFalse(setup_expiry._is_held_by_another_method(method, method.gateway_method_id))
 
-	def test_a_card_pause_does_not_refuse_a_upi_mandate(self):
+	def test_a_setup_that_waited_for_its_bank_is_refused_after_a_pause(self):
+		waiting = test_mandates.TokenState(test_mandates.MandateState.WAITING)
+		method, _adapter = self.confirm(mandates.setup_card, "Visa", token_state=waiting)
+		self.assertEqual((method.status, method.card_network), ("Pending Validation", "Visa"))
+
+		configure_gateway("Razorpay", [("INR", 1)], is_enabled=1, paused_networks=pause("Visa"))
+		method = mandates.activate_confirmed_mandate(method, "Administrator", confirmed_limit=None)
+		self.assertEqual((method.status, method.failure_code), ("Failed", decline.NETWORK_PAUSED))
+
+	def test_a_card_pause_spares_upi_and_a_upi_pause_spares_cards(self):
 		configure_gateway("Razorpay", [("INR", 1)], is_enabled=1, paused_networks=pause("All cards"))
 		method, _adapter = self.confirm(mandates.setup_mandate, None)
+		self.assertEqual(method.status, "Active")
+
+		configure_gateway("Razorpay", [("INR", 1)], is_enabled=1, paused_networks=pause("UPI"))
+		method, _adapter = self.confirm(mandates.setup_card, "Visa", token="token_card")
 		self.assertEqual(method.status, "Active")

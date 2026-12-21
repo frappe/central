@@ -55,17 +55,7 @@ class PaymentMethod(Document):
 		primary and a backup gives no real fallback, so it is disallowed."""
 		if not self.gateway_method_id or self.status == "Cancelled":
 			return
-		dup = frappe.get_all(
-			"Payment Method",
-			filters={
-				"team": self.team,
-				"gateway_method_id": self.gateway_method_id,
-				"status": ["!=", "Cancelled"],
-				"name": ["!=", self.name or ""],
-			},
-			limit=1,
-		)
-		if dup:
+		if has_live_holder(self.gateway_method_id, self.name or "", team=self.team):
 			frappe.throw(
 				_(
 					"This card is already on file for the team — the same card can't be "
@@ -148,3 +138,24 @@ def on_doctype_update() -> None:
 	frappe.db.add_index("Payment Method", ["setup_intent_id"])
 	# The wait after failed setups reads a user's own methods.
 	frappe.db.add_index("Payment Method", ["owner"])
+
+
+def has_live_holder(gateway_method_id: str, other_than: str, **scope) -> bool:
+	"""True when a method other than `other_than` holds the card or token and still counts:
+	one that can be charged, or a validated card past its printed month. A failed or an
+	unfinished setup that kept the token does not count, so the customer can try again."""
+	other = frappe.qb.DocType("Payment Method")
+	is_live = other.status.isin(["Active", "Pending Validation", "Paused"]) | (
+		(other.status == "Expired") & other.validated_at.notnull()
+	)
+	query = (
+		frappe.qb.from_(other)
+		.select(other.name)
+		.where(other.gateway_method_id == gateway_method_id)
+		.where(other.name != other_than)
+		.where(is_live)
+		.limit(1)
+	)
+	for field, value in scope.items():
+		query = query.where(other[field] == value)
+	return bool(query.run())

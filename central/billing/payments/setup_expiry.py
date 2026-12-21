@@ -355,19 +355,11 @@ def is_expiring_setup(method) -> bool:
 
 
 def _is_held_by_another_method(method, method_id: str) -> bool:
-	"""True when another live method on the gateway holds the same card or token.
-	Razorpay gives the same card and customer the same token."""
-	return bool(
-		frappe.db.exists(
-			"Payment Method",
-			{
-				"gateway": method.gateway,
-				"gateway_method_id": method_id,
-				"status": ["!=", "Cancelled"],
-				"name": ["!=", method.name],
-			},
-		)
-	)
+	"""True when another live method on the gateway holds the same card or token. Razorpay
+	gives the same card and customer the same token, so two refused setups must not keep it."""
+	from central.billing.doctype.payment_method.payment_method import has_live_holder
+
+	return has_live_holder(method_id, method.name, gateway=method.gateway)
 
 
 def _adapter(gateway: str):
