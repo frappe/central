@@ -244,6 +244,7 @@ doc_events = {
 			"Webhook Event",
 			"Billing Event",
 			"Top-up Order",
+			"Billing Adjustment",
 		)
 	},
 	# Activity feed. Frappe writes a Version for each save of a tracked DocType, and the feed
@@ -499,6 +500,7 @@ user_data_fields = [
 
 # Team-scoped billing records: operators only; customers use the billing API.
 _BILLING_TEAM_RECORDS = (
+	"Billing Adjustment",
 	"Billing Event",
 	"Billing Notification Log",
 	"Billing Profile",

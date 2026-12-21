@@ -137,6 +137,7 @@ Invoice Line Item ──project, ──project_title                  (snapshot 
 Invoice Waiver ──waiver─→ Billing Waiver, ──subscription      (a waiver the invoice applied: days and plan price waived)
 Billing Waiver ──team, ──subscriptions─→ [C]Billing Waiver Subscription ──subscription
                                                               (an operator's incident waiver; see Incident waiver in §4 B)
+Billing Adjustment ──team, ──against_invoice, ──invoice       (an operator's charge on the next invoice; see Billing adjustment in §4 B)
 Payment Attempt ──invoice, ──team, ──gateway, ──payment_method, gateway_order_id   (on-session and hosted payments)
 Top-up Order ──team, ──gateway, ──ledger_entry, gateway_order_id    (a wallet top-up, stored before the payer acts)
 Refund ──payment_attempt, ──invoice, ──team
@@ -713,6 +714,20 @@ The new invoices bill the days again, plan price and usage: the reissue gives ba
 - The forecast reads the waivers without a lock.
 
 **Console.** The console shows the waiver rows below the invoice lines: the service, the plan price waived when it is more than 0, the dates and the reason.
+
+#### Billing adjustment (operator)
+
+When an invoice billed a team too low, for example AI usage at the wrong rate, an operator adds the rest to the team's next invoice.
+
+**Save.** A System Manager makes a **Billing Adjustment** (`doctype/billing_adjustment`) with the team, the invoice it is against, the resource (AI Usage by default), the amount and a note. The amount is more than 0, and its currency is the currency of that invoice. The invoice belongs to the team and is not cancelled. A saved adjustment cannot change and cannot be deleted. Each adjustment writes a Billing Event "Adjustment Added".
+
+**Bill.** The next draft of the team (`generate._generate_team_invoice`) adds a line for each Open adjustment, oldest first (`billing_adjustment.get_open_lines`). The line has resource type `Adjustment` and the text "Adjustment · resource · invoice · note". It is not a bundle line, so a commitment leaves it out, and the invoice taxes it. The draft marks the adjustment Billed with the invoice (`billing_adjustment.bill`). The console shows the line as Adjustment with its text.
+
+**Cancel.** Every cancel of the invoice that billed it makes the adjustment Open again (`Invoice.reopen_adjustments_once_cancelled`): a cancel, a cancel and refund, and a reissue. A cancel that forgives the days does not forgive the adjustment, so the next invoice bills it. **Cancel Adjustment** on the form cancels an Open adjustment, and no invoice bills it.
+
+**Credit.** An adjustment only charges. To give money back on a paid invoice, use **Refund Part** (`corrections.refund_part`), or **Cancel and Refund** for all of it. For an unpaid invoice, correct the terms with `correct_rollup_terms` and re-rate with `apply_rerating`.
+
+**Concurrency.** Saving or cancelling an adjustment locks the Team row first (`invoice.lock_team_billing`), as a draft does, so a draft bills an adjustment whole or not at all.
 
 ### C. Collect / settle a charge
 ```mermaid
