@@ -2,6 +2,7 @@
 import { Skeleton, TabButtons } from 'frappe-ui'
 import { DonutChart } from 'frappe-ui/charts'
 import { computed, ref } from 'vue'
+import LoadError from '@/components/common/LoadError.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
 import { useThemeColor } from '@/composables/useThemeColor'
 import { compactMoney, money } from '@/lib/format'
@@ -26,6 +27,7 @@ const groupOptions = [
 ]
 
 const loading = computed(() => !forecast.data && !forecast.error)
+const failed = computed(() => Boolean(forecast.error && !forecast.data))
 
 const productOf = (line: BillingLine) => {
 	if (line.server_id || line.server) return __('Servers')
@@ -124,6 +126,12 @@ const ringOptions = computed(() => ({
 				</div>
 			</div>
 		</div>
+
+		<LoadError
+			v-else-if="failed"
+			:message="__('Couldn\'t load this month\'s charges.')"
+			@retry="forecast.reload()"
+		/>
 
 		<p v-else-if="!slices.length" class="text-p-sm text-ink-gray-6">
 			{{ __('Nothing is being billed this cycle yet.') }}

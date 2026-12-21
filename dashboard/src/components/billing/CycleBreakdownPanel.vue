@@ -2,6 +2,7 @@
 import { LoadingText } from 'frappe-ui'
 import { computed } from 'vue'
 import ChargeBreakdown from '@/components/billing/ChargeBreakdown.vue'
+import LoadError from '@/components/common/LoadError.vue'
 import SidePanel from '@/components/common/SidePanel.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
 import { billingPeriod } from '@/lib/date'
@@ -31,6 +32,12 @@ const period = computed(() =>
 		:subtitle="period"
 	>
 		<LoadingText v-if="loading" :lines="6" class="p-4" />
+		<LoadError
+			v-else-if="forecast.error && !fc"
+			class="p-4"
+			:message="__('Couldn\'t load this month\'s charges.')"
+			@retry="forecast.reload()"
+		/>
 
 		<div
 			v-else-if="!lines.length"

@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { Button, dayjs, Skeleton, Tooltip } from 'frappe-ui'
+import { Button, dayjs, Skeleton, Tooltip, useCall } from 'frappe-ui'
 import { computed, ref } from 'vue'
+import { API, method } from '@/api/methods'
 import AddMethodDialog from '@/components/AddMethodDialog.vue'
 import BudgetAlertDialog from '@/components/billing/BudgetAlertDialog.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
 import { useBillingSetup } from '@/composables/useBillingSetup'
 import { useCapabilities } from '@/composables/useCapabilities'
+import { teamParams, whenTeamReady } from '@/composables/useTeamScope'
 import { shortDate } from '@/lib/date'
 import { type DunningTone, getDunningSteps } from '@/lib/dunning'
 import { compactMoney, money } from '@/lib/format'
 import { __ } from '@/lib/translate'
+import type { BillingSettings } from '@/types/billing'
 
 interface Props {
 	outstanding: number
@@ -31,17 +34,36 @@ defineEmits<{
 	addCredit: [amount?: number]
 }>()
 
-const { nextPayment, credit, forecast, methods, currency, reloadMethods } =
-	useBillingOverview()
+const {
+	nextPayment,
+	credit,
+	forecast,
+	methods,
+	collection,
+	currency,
+	reloadMethods,
+} = useBillingOverview()
+
+const settings = useCall<BillingSettings, { team: string }>({
+	url: method(API.billingSettings),
+	params: teamParams,
+	immediate: false,
+	refetch: true,
+})
+
+whenTeamReady(() => settings.reload())
 
 const { canManageBilling } = useCapabilities()
 const { requireSetup } = useBillingSetup()
 
-const loading = computed(
-	() =>
-		(!nextPayment.data && !nextPayment.error) ||
-		(!credit.data && !credit.error),
+const loading = computed(() =>
+	[nextPayment, credit, methods, settings].some(
+		(call) => !call.data && !call.error,
+	),
 )
+
+const isFailed = (call: { data: unknown; error: unknown }) =>
+	Boolean(call.error && !call.data)
 
 const hasOutstanding = computed(() => props.outstanding > 0)
 const dunningSteps = computed(() =>
@@ -59,13 +81,12 @@ const shortfall = computed(() => Number(forecast.data?.shortfall ?? 0))
 const isCovered = computed(
 	() => Number(forecast.data?.projected_total ?? 0) > 0 && !shortfall.value,
 )
-const topupAmount = computed(() => Math.ceil(shortfall.value / 100) * 100)
+const topupAmount = computed(() => collection.data?.top_up_due?.amount)
 
-const primaryMethod = computed(
-	() =>
-		(methods.data ?? []).find((method) => method.status === 'Active') ??
-		methods.data?.[0],
+const activeMethod = computed(() =>
+	(methods.data ?? []).find((method) => method.status === 'Active'),
 )
+const shownMethod = computed(() => activeMethod.value ?? methods.data?.[0])
 
 const dayAndMonth = (date: string) => dayjs(date).format('D MMM')
 
@@ -74,11 +95,11 @@ const nextPaymentOn = computed(() => {
 
 	return date ? dayAndMonth(date) : '—'
 })
-const nextPaymentFailed = computed(() =>
-	Boolean(nextPayment.error && !nextPayment.data),
-)
+const nextPaymentFailed = computed(() => isFailed(nextPayment))
 
-const budgetAlert = ref(0)
+const budgetAlert = computed(() =>
+	Number(settings.data?.spend_alert_threshold ?? 0),
+)
 const showBudgetAlert = ref(false)
 
 const alertTone = computed(() => {
@@ -201,27 +222,41 @@ const onAddMethod = () => {
 				<div :class="valueClass">
 					<dt :class="labelClass">{{ __('Wallet balance') }}</dt>
 
-					<Tooltip :text="expiryNote" :disabled="!expiryNote">
-						<dd class="text-base-medium tabular-nums text-ink-gray-9">
-							{{ money(balance, currency) }}
-						</dd>
-					</Tooltip>
-
-					<dd
-						v-if="walletNote"
-						class="text-sm tabular-nums"
-						:class="isCovered ? 'text-ink-green-7' : 'text-ink-gray-6'"
-					>
-						{{ walletNote }}
+					<dd v-if="isFailed(credit)" class="text-base-medium text-ink-red-6">
+						{{ __("Couldn't load") }}
 					</dd>
+
+					<template v-else>
+						<Tooltip :text="expiryNote" :disabled="!expiryNote">
+							<dd class="text-base-medium tabular-nums text-ink-gray-9">
+								{{ money(balance, currency) }}
+							</dd>
+						</Tooltip>
+
+						<dd
+							v-if="walletNote"
+							class="text-sm tabular-nums"
+							:class="isCovered ? 'text-ink-green-7' : 'text-ink-gray-6'"
+						>
+							{{ walletNote }}
+						</dd>
+					</template>
 				</div>
 
 				<Button
-					v-if="canManageBilling"
+					v-if="isFailed(credit)"
+					class="-mr-2"
+					variant="ghost"
+					:label="__('Retry')"
+					@click="credit.reload()"
+				/>
+
+				<Button
+					v-else-if="canManageBilling"
 					class="-mr-2"
 					variant="ghost"
 					:label="__('Add credit')"
-					@click="$emit('addCredit', shortfall ? topupAmount : undefined)"
+					@click="$emit('addCredit', topupAmount)"
 				/>
 			</div>
 
@@ -233,13 +268,34 @@ const onAddMethod = () => {
 				<div :class="valueClass">
 					<dt :class="labelClass">{{ __('Payment method') }}</dt>
 
-					<dd class="min-w-0 truncate text-base text-ink-gray-7">
-						{{ primaryMethod ? primaryMethod.display_label || primaryMethod.method_type : __('None saved') }}
+					<dd v-if="isFailed(methods)" class="text-base-medium text-ink-red-6">
+						{{ __("Couldn't load") }}
 					</dd>
+
+					<template v-else>
+						<dd class="min-w-0 truncate text-base text-ink-gray-7">
+							{{ shownMethod ? shownMethod.display_label || shownMethod.method_type : __('None saved') }}
+						</dd>
+
+						<dd
+							v-if="shownMethod && !activeMethod"
+							class="text-sm text-ink-amber-8"
+						>
+							{{ shownMethod.status }}
+						</dd>
+					</template>
 				</div>
 
 				<Button
-					v-if="!primaryMethod && canManageBilling"
+					v-if="isFailed(methods)"
+					class="-mr-2"
+					variant="ghost"
+					:label="__('Retry')"
+					@click="methods.reload()"
+				/>
+
+				<Button
+					v-else-if="!activeMethod && canManageBilling"
 					class="-mr-2"
 					variant="ghost"
 					:label="__('Add card')"
@@ -291,13 +347,25 @@ const onAddMethod = () => {
 				<div :class="valueClass">
 					<dt :class="labelClass">{{ __('Budget alert') }}</dt>
 
-					<dd class="text-base tabular-nums" :class="alertTone">
+					<dd v-if="isFailed(settings)" class="text-base-medium text-ink-red-6">
+						{{ __("Couldn't load") }}
+					</dd>
+
+					<dd v-else class="text-base tabular-nums" :class="alertTone">
 						{{ budgetAlert ? money(budgetAlert, currency) : __('Off') }}
 					</dd>
 				</div>
 
 				<Button
-					v-if="canManageBilling"
+					v-if="isFailed(settings)"
+					class="-mr-2"
+					variant="ghost"
+					:label="__('Retry')"
+					@click="settings.reload()"
+				/>
+
+				<Button
+					v-else-if="canManageBilling"
 					class="-mr-2"
 					variant="ghost"
 					:label="budgetAlert ? __('Edit') : __('Set alert')"
@@ -310,7 +378,8 @@ const onAddMethod = () => {
 
 		<BudgetAlertDialog
 			v-model:open="showBudgetAlert"
-			v-model:threshold="budgetAlert"
+			:threshold="budgetAlert"
+			@saved="settings.reload()"
 		/>
 	</section>
 </template>

@@ -4,6 +4,7 @@ import { API, method } from '@/api/methods'
 import { teamParams, whenTeamReady } from '@/composables/useTeamScope'
 import type {
 	BillingProfile,
+	CollectionStatus,
 	CreditBalance,
 	CreditLedgerEntry,
 	CycleCosts,
@@ -92,6 +93,14 @@ const tierCall = useCall<TrustTier, { team: string }>({
 	refetch: true,
 })
 
+// What the server asks the team to top up, so every Add credit button offers the same amount.
+const collectionCall = useCall<CollectionStatus, { team: string }>({
+	url: method(API.collectionStatus),
+	params,
+	immediate: false,
+	refetch: true,
+})
+
 whenTeamReady(() => {
 	overviewCall.reload()
 	forecastCall.reload()
@@ -104,6 +113,7 @@ whenTeamReady(() => {
 	nextPaymentCall.reload()
 	cycleCostsCall.reload()
 	tierCall.reload()
+	collectionCall.reload()
 })
 
 export function useBillingOverview() {
@@ -119,6 +129,7 @@ export function useBillingOverview() {
 		nextPayment: nextPaymentCall,
 		cycleCosts: cycleCostsCall,
 		tier: tierCall,
+		collection: collectionCall,
 		// The team's billing currency. The Billing Profile is the source of truth
 		// (it's what the setup dialog writes), so read it FIRST: after a profile is
 		// saved, reloadProfile() re-pulls it and every consumer (top-up, add-method)
@@ -142,6 +153,7 @@ export function useBillingOverview() {
 			forecastCall.reload()
 			nextPaymentCall.reload()
 			tierCall.reload()
+			collectionCall.reload()
 		},
 		// Adding or reordering a method changes who gets charged first, and whether
 		// anything can be charged at all.

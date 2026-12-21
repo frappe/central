@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Badge, dayjs, Skeleton } from 'frappe-ui'
 import { computed } from 'vue'
+import LoadError from '@/components/common/LoadError.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
 import { shortDate } from '@/lib/date'
 import { money } from '@/lib/format'
@@ -17,6 +18,7 @@ const { forecast, currency } = useBillingOverview()
 
 const data = computed(() => forecast.data)
 const loading = computed(() => !data.value && !forecast.error)
+const failed = computed(() => Boolean(forecast.error && !data.value))
 const projected = computed(() => Number(data.value?.projected_total ?? 0))
 const month = computed(() => dayjs(data.value?.period_start).format('MMMM'))
 const taxLabel = computed(
@@ -81,6 +83,13 @@ const lines = computed(() => [
 				</div>
 			</div>
 		</template>
+
+		<LoadError
+			v-else-if="failed"
+			class="border-t border-dashed border-outline-gray-3 pt-4"
+			:message="__('Couldn\'t load this month\'s bill.')"
+			@retry="forecast.reload()"
+		/>
 
 		<template v-else>
 			<div

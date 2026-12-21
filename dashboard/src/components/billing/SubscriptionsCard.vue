@@ -8,6 +8,7 @@ import RenameProjectDialog from '@/components/billing/RenameProjectDialog.vue'
 import StopAllServersButton from '@/components/billing/StopAllServersButton.vue'
 import SubscriptionRowActions from '@/components/billing/SubscriptionRowActions.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import LoadError from '@/components/common/LoadError.vue'
 import { useCapabilities } from '@/composables/useCapabilities'
 import { usePayingFor } from '@/composables/usePayingFor'
 import { useProjects } from '@/composables/useProjects'
@@ -47,6 +48,8 @@ const {
 const {
 	rows,
 	loading,
+	failed,
+	reload,
 	currency,
 	busy,
 	pendingPause,
@@ -188,11 +191,11 @@ const columns =
 				{{ __('Subscriptions') }}
 			</h2>
 
-			<Badge v-if="rows.length" :label="String(rows.length)" />
+			<Badge v-if="rows.length && !failed" :label="String(rows.length)" />
 		</header>
 
 		<div
-			v-if="loading || rows.length"
+			v-if="!failed && (loading || rows.length)"
 			class="flex flex-wrap items-center gap-2 px-4 pb-3 first:pt-3"
 		>
 			<TextInput
@@ -232,7 +235,7 @@ const columns =
 		</div>
 
 		<div
-			v-if="loading || rows.length"
+			v-if="!failed && (loading || rows.length)"
 			:class="columns"
 			class="hidden border-t border-outline-gray-1 bg-surface-gray-1 py-2 text-sm text-ink-gray-6 sm:grid"
 		>
@@ -249,7 +252,14 @@ const columns =
 			<span />
 		</div>
 
-		<template v-if="loading">
+		<LoadError
+			v-if="failed"
+			class="border-t border-outline-gray-1 px-4 py-3 first:border-t-0"
+			:message="__('Couldn\'t load your subscriptions.')"
+			@retry="reload"
+		/>
+
+		<template v-else-if="loading">
 			<div
 				v-for="index in VISIBLE"
 				:key="index"

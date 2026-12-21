@@ -1,19 +1,17 @@
 <script setup lang="ts">
-import { Alert, useCall } from 'frappe-ui'
+import { Alert } from 'frappe-ui'
 // "Action Required" banner — shown when an INR team's bill goes over what its card
 // or UPI may pay automatically and the customer must choose how to keep paying
 // (ADR 0005 / payments-inr.md). Calm, not alarming: services keep running; this
 // is an invitation to decide. Backend feed: get_collection_status.
 import { computed, ref } from 'vue'
-import { API, method } from '@/api/methods'
 import CollectionModeDialog from '@/components/billing/CollectionModeDialog.vue'
+import { useBillingOverview } from '@/composables/useBillingOverview'
 import { useCapabilities } from '@/composables/useCapabilities'
-import { useSession } from '@/composables/useSession'
-import { whenTeamReady } from '@/composables/useTeamScope'
 import { limitText, withNote } from '@/lib/collectionText'
 import { money } from '@/lib/format'
 import { __ } from '@/lib/translate'
-import type { CollectionStatus, TopUpDue } from '@/types/billing'
+import type { TopUpDue } from '@/types/billing'
 
 interface Props {
 	hideTopUp: boolean
@@ -22,16 +20,8 @@ interface Props {
 const props = defineProps<Props>()
 const emit = defineEmits<{ 'add-credit': [amount: number] }>()
 
-const { activeTeam } = useSession()
 const { canManageBilling } = useCapabilities()
-
-const status = useCall<CollectionStatus, { team: string }>({
-	url: method(API.collectionStatus),
-	params: () => ({ team: activeTeam.value! }),
-	immediate: false,
-	refetch: true,
-})
-whenTeamReady(() => status.reload())
+const { collection: status } = useBillingOverview()
 
 const s = computed(() => status.data)
 const show = computed(() => !!s.value?.action_required)

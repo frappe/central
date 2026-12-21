@@ -46,6 +46,19 @@ export function usePayingFor() {
 			(servicesCall.loading && !servicesCall.data),
 	)
 
+	// A missing read would drop rows or show ₹0.00 costs, so the card shows the failure instead.
+	const failed = computed(() =>
+		[subscriptions, servicesCall, cycleCosts].some(
+			(call) => call.error && !call.data,
+		),
+	)
+
+	const reload = () => {
+		subscriptions.reload()
+		servicesCall.reload()
+		cycleCosts.reload()
+	}
+
 	const costById = computed(() => {
 		const map = new Map<string, number>()
 		for (const item of cycleCosts.data?.items ?? [])
@@ -109,6 +122,8 @@ export function usePayingFor() {
 	return {
 		rows,
 		loading,
+		failed,
+		reload,
 		currency,
 		busy,
 		pendingPause,
@@ -127,6 +142,5 @@ export function usePayingFor() {
 			pendingAssignProject.value = sub
 		},
 		onAssignedProject: () => reloadSubscriptionGrouping(),
-		reload: () => servicesCall.reload(),
 	}
 }

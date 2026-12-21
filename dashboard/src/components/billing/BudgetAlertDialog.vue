@@ -4,24 +4,22 @@ import { ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import { useBillingOverview } from '@/composables/useBillingOverview'
 import { useSession } from '@/composables/useSession'
-import { whenTeamReady } from '@/composables/useTeamScope'
 import { getErrorMessage, successToast } from '@/lib/feedback'
 import { currencySymbol } from '@/lib/format'
 import { __ } from '@/lib/translate'
-import type { BillingSettings } from '@/types/billing'
+
+interface Props {
+	threshold: number
+}
+
+const props = defineProps<Props>()
+
+const emit = defineEmits<{ saved: [] }>()
 
 const open = defineModel<boolean>('open', { required: true })
-const threshold = defineModel<number>('threshold', { required: true })
 
 const { currency } = useBillingOverview()
 const { activeTeam } = useSession()
-
-const settings = useCall<BillingSettings, { team: string }>({
-	url: method(API.billingSettings),
-	params: () => ({ team: activeTeam.value! }),
-	immediate: false,
-	refetch: true,
-})
 
 const save = useCall<unknown, { team: string; spend_alert_threshold: number }>({
 	url: method(API.saveBillingSettings),
@@ -29,21 +27,11 @@ const save = useCall<unknown, { team: string; spend_alert_threshold: number }>({
 	immediate: false,
 })
 
-whenTeamReady(() => settings.reload())
-
 const draft = ref(0)
 const error = ref('')
 
-watch(
-	() => settings.data,
-	(data) => {
-		if (data) threshold.value = data.spend_alert_threshold ?? 0
-	},
-	{ immediate: true },
-)
-
 watch(open, () => {
-	draft.value = threshold.value
+	draft.value = props.threshold
 	error.value = ''
 })
 
@@ -60,10 +48,9 @@ const submit = async () => {
 
 		if (save.error) throw save.error
 
-		threshold.value = amount
 		successToast(__('Billing alert saved'))
 		open.value = false
-		settings.reload()
+		emit('saved')
 	} catch (e) {
 		error.value = getErrorMessage(e, __("The budget alert couldn't be saved."))
 	}

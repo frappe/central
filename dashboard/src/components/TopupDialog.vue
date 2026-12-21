@@ -63,6 +63,7 @@ const options = useCall<
 	refetch: true,
 })
 const instruments = computed(() => options.data?.instruments ?? [])
+const optionsFailed = computed(() => Boolean(options.error && !options.data))
 // GST is charged on top of a top-up; the wallet is credited the amount entered.
 const gstRate = computed(() => options.data?.gst_rate ?? 0)
 // "IGST 18%", "CGST 9% + SGST 9%" or "No GST (SEZ)", as the invoice names it.
@@ -260,6 +261,14 @@ const topUpWalletErrorTitle = __("Couldn't top up your wallet")
 				:title="topUpWalletErrorTitle"
 				:description="visibleError"
 			/>
+
+			<Alert
+				v-else-if="optionsFailed"
+				class="mb-4"
+				theme="red"
+				:title="__('Couldn\'t load payment options')"
+				:primary-action="{ label: __('Retry'), onClick: () => options.reload() }"
+			/>
 			<!-- Stripe card entry: Element renders inside the iframe Stripe hosts. -->
 			<div v-if="cardPhase" class="space-y-3">
 				<p class="text-sm text-ink-gray-8">
@@ -428,7 +437,7 @@ const topUpWalletErrorTitle = __("Couldn't top up your wallet")
 				variant="solid"
 				:label="__('Continue to payment')"
 				:loading="loading"
-				:disabled="!amount || Number(amount) <= 0"
+				:disabled="!amount || Number(amount) <= 0 || optionsFailed"
 				class="w-full"
 				@click="submit"
 			/>

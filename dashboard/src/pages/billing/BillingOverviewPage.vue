@@ -37,9 +37,14 @@ const needsDetails = computed(() => !!profile.value && !complete.value)
 const { currency, reloadMoney } = useBillingOverview()
 
 const reports = useBillingReports()
+// The Spend range filters `reports`; what is owed must not change with it.
+const standing = useBillingReports({ statementOnly: true })
+const standingFailed = computed(() =>
+	Boolean(standing.statement.error && !standing.statement.data),
+)
 
 const outstanding = computed(() => {
-	const statement = reports.statement.data
+	const statement = standing.statement.data
 
 	return (
 		Number(statement?.closing_outstanding ?? 0) +
@@ -118,8 +123,15 @@ watch(
 			<div
 				class="grid auto-rows-max grid-cols-1 content-start gap-4 p-4 pb-24 [container-type:inline-size]"
 			>
+				<Alert
+					v-if="standingFailed"
+					title="Couldn't check for unpaid invoices"
+					:primary-action="{ label: 'Retry', onClick: standing.reload }"
+				/>
+
 				<OutstandingAlert
-					:statement="reports.statement.data ?? null"
+					v-else
+					:statement="standing.statement.data ?? null"
 					:attempts="reports.attempts.data ?? null"
 				/>
 				<Alert
@@ -130,7 +142,7 @@ watch(
 					:primary-action="{ label: 'Add billing details', onClick: () => { setupDialogOpen = true } }"
 				/>
 				<CollectionActionBanner
-					:hide-top-up="reports.statementLoading.value || outstanding > 0"
+					:hide-top-up="standing.statementLoading.value || standingFailed || outstanding > 0"
 					@add-credit="onAddCredits"
 				/>
 

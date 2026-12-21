@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Button, LoadingText } from 'frappe-ui'
 import { computed, ref } from 'vue'
+import LoadError from '@/components/common/LoadError.vue'
 import SidePanel from '@/components/common/SidePanel.vue'
 import TopupDialog from '@/components/TopupDialog.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
@@ -43,10 +44,16 @@ function isCredit(entry: CreditLedgerEntry): boolean {
 	<SidePanel
 		v-model:open="open"
 		title="Wallet history"
-		:subtitle="`Balance ${money(balance, currency)}`"
+		:subtitle="credit.error && !credit.data ? __('Balance couldn\'t load') : `Balance ${money(balance, currency)}`"
 	>
 		<!-- Ledger -->
 		<LoadingText v-if="ledger.loading && !ledger.data" :lines="5" class="p-4" />
+		<LoadError
+			v-else-if="ledger.error && !ledger.data"
+			class="p-4"
+			:message="__('Couldn\'t load your wallet history.')"
+			@retry="ledger.reload()"
+		/>
 		<div
 			v-else-if="!ledger.data?.length"
 			class="px-4 py-12 text-center text-p-sm text-ink-gray-5"
