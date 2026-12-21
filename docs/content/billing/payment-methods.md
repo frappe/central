@@ -58,7 +58,7 @@ In the secure card field, Frappe Cloud validates the card with a small temporary
 
 The dialog can ask for a phone number. A phone number is required to set up automatic card payments, and it is saved to your billing profile.
 
-The options in the dialog depend on your billing currency. Teams billed in INR see **Card** (Visa, Mastercard, or RuPay) and **UPI**, for UPI Autopay. Razorpay processes both, and you authorise them on your bank's page. A card you add in INR is saved as a Razorpay card mandate. It is authorised for a higher amount, but Frappe Cloud charges it automatically only up to ₹15,000 at a time. A card you added earlier through Stripe keeps working. That card and a UPI Autopay mandate are authorised for a maximum amount per debit: your spend limit plus GST, but not more than ₹15,000. UPI Autopay is not available when your spend limit plus GST is ₹1,00,000 or more.
+The options in the dialog depend on your billing currency. Teams billed in INR see **Card** (Visa, Mastercard, or RuPay) and **UPI**, for UPI Autopay. Razorpay processes both, and you authorise them on your bank's page. A card you add in INR is saved as a Razorpay card mandate. It is authorised for a higher amount, but Frappe Cloud charges it automatically only up to ₹15,000 at a time. A card saved through Stripe keeps working, and you do not need to add it again. That card and a UPI Autopay mandate are authorised for a maximum amount per debit: your spend limit plus GST, but not more than ₹15,000. UPI Autopay is not available when your spend limit plus GST is ₹1,00,000 or more.
 
 When you add UPI Autopay, the UPI tile shows this maximum, and the mandate is registered for it.
 
@@ -70,9 +70,11 @@ When your spend limit goes up, a UPI Autopay mandate below the new amount shows 
 
 A card you saved earlier keeps the maximum it was authorised for. A bill above that maximum is charged to your next payment method. If no payment method can take the bill, your account shows **Action Required** and you pay the bill by hand. To raise the maximum, remove the card and add it again. To authorise automatic payments, Razorpay charges ₹1. Frappe Cloud refunds it after the authorisation succeeds. Amex and Diners cards cannot be charged automatically. Add credit instead.
 
-### When you see "Add your card or UPI again"
+### When a card network has its own option
 
-Teams billed in INR that still have a card saved through Stripe see this notice in **Billing**, and the card shows **Replace**. The card keeps working. Click **Add card or UPI** and add a card or UPI Autopay. When it is active, Frappe Cloud removes the old card at Stripe, which also ends its mandate at your bank, and makes the new method your primary. Frappe Cloud usually removes the old card within a few minutes. If the old card has a payment in progress, Frappe Cloud removes it at the next daily check, after the payment finishes.
+Sometimes a payment provider cannot save one card network for automatic payments. Then the dialog shows that network as a separate option, for example **Mastercard**, and the **Card** option lists the other networks. Pick the option that shows your card's network. The card is saved through a different provider, and it keeps working there.
+
+If you see "This card can't be saved for auto-pay right now", choose another option, or add credit instead. Frappe Cloud refunds the ₹1 authorisation. Saved cards and one-time payments are not affected.
 
 ### When you see "Too many failed attempts"
 

@@ -14,8 +14,9 @@ the ₹15,000 rule. They offer different instruments, because different instrume
 can be saved: netbanking pays once and saves nothing, so it belongs to one surface
 and not the other.
 
-We never detect the card network. Each card tile says which networks its rail
-accepts. Once a Payment Method exists its own `gateway` settles it for life;
+We never ask the customer for the card network. Each card tile says which networks
+its rail accepts, and the network is read from the gateway only when a setup is
+confirmed. Once a Payment Method exists its own `gateway` settles it for life;
 nothing here is consulted at charge time.
 
 **An operator can pause a network for new auto-pay setups on one gateway.** Each
@@ -25,6 +26,8 @@ One-time payments are never paused.
 """
 
 import frappe
+
+from central.billing.gateways import capabilities
 
 RECHARGE = "recharge"
 MANDATE = "mandate"
@@ -195,8 +198,9 @@ def _networks(currency: str) -> list[str]:
 	for entry in CATALOGUE:
 		if entry["surface"] != MANDATE or (entry["currencies"] and currency not in entry["currencies"]):
 			continue
-		for on_adapter in entry["adapters"].values():
-			networks.update(dict.fromkeys(on_adapter["networks"]))
+		for adapter_key, on_adapter in entry["adapters"].items():
+			if capabilities.is_rail_for(adapter_key, currency):
+				networks.update(dict.fromkeys(on_adapter["networks"]))
 	return list(networks)
 
 

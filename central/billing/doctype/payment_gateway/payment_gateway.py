@@ -88,9 +88,10 @@ class PaymentGateway(Document):
 	@frappe.whitelist()
 	def get_routing_preview(self) -> list[dict]:
 		"""Where new auto-pay setups go, for each currency this gateway serves."""
+		from central.billing import authz
 		from central.billing.payments import instruments
 
-		frappe.only_for("System Manager")
+		authz.require_operator()
 		return [
 			{"currency": row.currency, **route}
 			for row in self.currencies or []
