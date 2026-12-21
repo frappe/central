@@ -234,6 +234,10 @@ def release_late_setup(payment_method: str) -> None:
 	if not is_released_setup(method):
 		return
 	adapter = _adapter(method.gateway)
+	# A gateway that cannot charge a saved method, such as PayPal, saves nothing to give back.
+	if not adapter.supports_off_session_charge:
+		_mark_released(method.name)
+		return
 	saved = adapter.read_finished_setup(method.setup_reference)
 	payment = saved.get("payment") or {}
 	# The setup order captures an authorised payment by itself, and an unfinished one can
@@ -247,8 +251,12 @@ def release_late_setup(payment_method: str) -> None:
 		mandate_refunds.refund_authorisation(method, payment)
 	if saved.get("payment_method"):
 		_remove_saved_method(method, adapter, saved["payment_method"], saved.get("customer"))
+	_mark_released(method.name)
+
+
+def _mark_released(name: str) -> None:
 	frappe.db.set_value(
-		"Payment Method", method.name, "setup_released_at", frappe.utils.now_datetime(), update_modified=False
+		"Payment Method", name, "setup_released_at", frappe.utils.now_datetime(), update_modified=False
 	)
 
 

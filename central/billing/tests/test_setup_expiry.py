@@ -161,13 +161,26 @@ class TestExpiry(SetupExpiryTestBase):
 
 		gateway = make_paypal_gateway().name
 		pending = self.make_method(gateway=gateway)
-		cancelled = self.make_method(gateway=gateway, status="Cancelled")
+		cancelled = self.make_method(gateway=gateway, status="Cancelled", setup_reference="setup_1")
+		active = self.make_method(gateway=gateway, status="Active", validated_at=hours_before_now(800))
+		card = self.make_method(status="Cancelled", setup_reference="seti_1")
 
 		end_paypal_payment_method_setups.execute()
 
 		self.assertEqual(self.status(pending), "Expired")
-		for name in (pending, cancelled):
-			self.assertTrue(self.released_at(name))
+		self.assertEqual(
+			[bool(self.released_at(name)) for name in (pending, cancelled, active, card)],
+			[True, True, False, False],
+		)
+
+	def test_a_setup_on_a_gateway_that_saves_nothing_is_released_without_asking_it(self):
+		method = self.make_method(
+			gateway=make_paypal_gateway().name, status="Cancelled", setup_reference="s_1"
+		)
+
+		setup_expiry.release_late_setup(method)
+
+		self.assertTrue(self.released_at(method))
 
 	def test_a_late_confirm_says_the_setup_expired(self):
 		setup = self.make_method()

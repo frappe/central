@@ -114,6 +114,14 @@ UNSAVABLE_GATEWAY = N_(
 )
 
 
+def require_savable_gateway(gateway: str) -> None:
+	"""Refuse to start saving a payment method on a gateway that cannot charge it later."""
+	from central.billing.payments.collection_mode import is_off_session_gateway
+
+	if not is_off_session_gateway(gateway):
+		frappe.throw(_(UNSAVABLE_GATEWAY), frappe.ValidationError)
+
+
 @contextmanager
 def setup_gateway_errors(team: str, gateway: str):
 	"""Turn a gateway failure at payment method setup into a message the customer can act on.
