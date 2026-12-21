@@ -39,6 +39,9 @@ CARD_COUNTRY_REFUSED = "card_country_not_supported"
 FOREIGN_CARD_REFUSED = "foreign_card_not_supported"
 # An operator paused new auto-pay setups of the card's network on its gateway.
 NETWORK_PAUSED = "network_paused"
+# Setups Central refuses itself after the gateway saved the card or token, so the
+# authorisation and the saved card or token are given back.
+REFUSED_BY_CENTRAL = (NETWORK_PAUSED, CARD_COUNTRY_REFUSED, FOREIGN_CARD_REFUSED)
 
 # The card is refused, or the gateway refused to open the charge. Nothing was taken,
 # and charging this rail again in the same round gives the same answer.

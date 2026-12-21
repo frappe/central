@@ -109,3 +109,15 @@ def is_rail_for(adapter_key: str, currency: str) -> bool:
 	"""Whether the gateway may be a team's default, card, mandate or top-up rail in this currency."""
 	allowed = RAIL_CURRENCIES.get(adapter_key)
 	return allowed is None or currency in allowed
+
+
+# Razorpay saves cards for auto-pay in USD only behind the USD default, for a network the
+# default does not take now (ADR 0032). It is never the USD default, a top-up rail or UPI.
+CARD_MANDATE_FALLBACK_CURRENCIES = {"Razorpay": ("USD",)}
+
+
+def is_card_mandate_carrier_for(adapter_key: str, currency: str) -> bool:
+	"""Whether the gateway may save a card for auto-pay in this currency."""
+	return is_rail_for(adapter_key, currency) or currency in CARD_MANDATE_FALLBACK_CURRENCIES.get(
+		adapter_key, ()
+	)
