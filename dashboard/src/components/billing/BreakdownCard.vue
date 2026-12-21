@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { Skeleton, TabButtons } from 'frappe-ui'
 import { DonutChart } from 'frappe-ui/charts'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import LoadError from '@/components/common/LoadError.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
+import { useIsMobile } from '@/composables/useIsMobile'
 import { useThemeColor } from '@/composables/useThemeColor'
 import { compactMoney, money } from '@/lib/format'
 import { __ } from '@/lib/translate'
 import type { BillingLine } from '@/types/billing'
 
 const { forecast, currency } = useBillingOverview()
+const isBelowXl = useIsMobile(1280)
+const isRedrawn = ref(false)
+
+watch(isBelowXl, () => {
+	isRedrawn.value = true
+})
 const themeColor = useThemeColor()
 
 const MAX_SLICES = 4
@@ -72,10 +79,11 @@ const slices = computed(() => {
 })
 
 const bodyClass =
-	'flex flex-1 flex-col justify-evenly gap-3 lg:flex-row lg:items-center xl:flex-col xl:items-stretch'
+	'flex flex-1 flex-col justify-evenly gap-3 lg:flex-row lg:items-center lg:gap-8 xl:flex-col xl:items-stretch xl:gap-3'
 const listClass = 'flex flex-col lg:flex-1 xl:flex-none'
 
 const ringOptions = computed(() => ({
+	animation: !isRedrawn.value,
 	series: [
 		{
 			type: 'pie',
@@ -139,7 +147,8 @@ const ringOptions = computed(() => ({
 
 		<div v-else :class="bodyClass">
 			<DonutChart
-				class="donut !h-36 lg:flex-1 xl:!h-auto xl:max-h-52 xl:min-h-36"
+				:key="String(isBelowXl)"
+				class="donut !h-36 !w-36 shrink-0 self-center xl:!h-auto xl:max-h-52 xl:min-h-36 xl:!w-52 xl:flex-1"
 				:data="slices"
 				category="label"
 				value="amount"
