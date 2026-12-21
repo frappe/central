@@ -4,6 +4,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from central.api.activity import server_activity, team_activity
+from central.api.models.teams import ActivityFeed
 from central.api.snapshots import set_automatic_snapshots
 from central.central.doctype.activity_event.activity_event import (
 	ACTION,
@@ -19,7 +20,7 @@ from central.patches.v0_0.fill_resize_activity_details import execute as fill_re
 from central.resource_actions import submit_command
 from central.tests.test_iam import ensure_user
 from central.tests.test_server_overview import make_public_key
-from central.tests.utils import ensure_atlas_instance
+from central.tests.utils import assert_matches_model, ensure_atlas_instance
 
 
 class TestActivity(IntegrationTestCase):
@@ -143,7 +144,7 @@ class TestActivity(IntegrationTestCase):
 
 		frappe.set_user(self.admin)
 		event = server_activity(team=self.team.name, resource_id=self.server.resource_id)["events"][0]
-		self.assertEqual(event["actor"]["label"], "Frappe Cloud")
+		self.assertEqual((event["actor"]["label"], event["actor"]["id"]), ("Frappe Cloud", None))
 		self.assertIsNone(event["initiator"])
 
 		frappe.set_user(operator)
@@ -168,6 +169,49 @@ class TestActivity(IntegrationTestCase):
 		)
 		self.assertEqual(
 			(event.actor, event.resource_label), (self.viewer, frappe.utils.get_fullname(self.viewer))
+		)
+
+	def test_the_feed_narrows_to_one_person_and_one_name(self):
+		self._rename_server("Renamed by a job")
+		frappe.set_user(self.admin)
+		self.server.title = "Billing_box 100%"
+		# The admin's console save goes through the servers API, which this test skips.
+		self.server.save(ignore_permissions=True, ignore_version=False)
+
+		frappe.set_user(self.viewer)
+		feed = team_activity(team=self.team.name, actor=self.admin)
+		assert_matches_model(self, feed, ActivityFeed)
+		self.assertEqual([event["actor"]["id"] for event in feed["events"]], [self.admin])
+		self.assertEqual(feed["events"][0]["server"], {"id": self.server.name, "label": "Billing_box 100%"})
+
+		searched = server_activity(
+			team=self.team.name, resource_id=self.server.resource_id, search="box 100%"
+		)
+		self.assertEqual([event["actor"]["id"] for event in searched["events"]], [self.admin])
+		self.assertEqual(team_activity(team=self.team.name, search="g%box")["events"], [])
+
+	def test_an_invitation_names_its_role_and_the_server_it_reaches(self):
+		with patch("central.identity.doctype.team_invitation.team_invitation.frappe.sendmail"):
+			frappe.get_doc(
+				{
+					"doctype": "Team Invitation",
+					"team": self.team.name,
+					"email": "activity.invitee@example.test",
+					"role": "Developer",
+					"resource_type": "Server",
+					"resource_name": self.server.name,
+				}
+			).insert()
+
+		frappe.set_user(self.admin)
+		event = team_activity(team=self.team.name, category="member")["events"][0]
+		frappe.set_user("Administrator")
+
+		server = frappe.db.get_value("Virtual Machine", self.server.name, "title") or self.server.name
+		self.assertEqual(event["event"], "invitation.created")
+		self.assertEqual(
+			[(detail["label"], detail["to"]) for detail in event["details"]],
+			[("Role", "Developer"), ("Access to", server)],
 		)
 
 	def test_a_member_of_another_team_cannot_read_the_feed(self):

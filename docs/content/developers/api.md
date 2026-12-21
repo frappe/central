@@ -83,6 +83,26 @@ Read the action again with `central.api.servers.action_status`, with `name` set 
 | `Succeeded` | The action is done. |
 | `Failed`, `Timed Out` | The action stopped. `error` tells you why. Open the server in the console to try a failed action again. |
 
+## Read activity
+
+`central.api.activity.team_activity` returns the events of your team, newest first. It takes these optional arguments:
+
+| Argument | Use |
+| --- | --- |
+| `category` | Only the events of one type, such as `action`, `configuration`, `site`, `access` or `snapshot`. |
+| `actor` | Only the events of one person. Use the `id` of an event's `actor`. |
+| `search` | Only the events whose resource name contains this text. |
+| `since`, `until` | Only the events in this period, as ISO 8601 times. |
+| `limit`, `cursor` | The page size, and the `next_cursor` of the previous page. |
+
+```bash
+curl "https://<your Frappe Cloud URL>/api/method/central.api.activity.team_activity?team=TEAM-00001&actor=zara@example.com" \
+  -H "Authorization: token <api key>:<api secret>" \
+  -H "Frappe-Authorization-Source: API Key"
+```
+
+Each event has a `server` with the `id` and `label` of the server it belongs to. The value is `null` when the event is not about a server. An `actor` has `id` set to `null` when the system or Frappe Cloud staff did the action.
+
 ## Errors
 
 | Status | Meaning |

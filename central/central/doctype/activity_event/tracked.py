@@ -44,6 +44,8 @@ class Tracked(NamedTuple):
 	initiator_field: str | None = None
 	label_field: str | None = None
 	lifecycle: bool = True
+	# The details a new record shows, such as the role an invitation grants.
+	created_details: Callable[[Document], list[dict]] | None = None
 
 	def get_kind(self, fieldname: str | None = None) -> EventKind:
 		return self.field_events.get(fieldname) or EventKind("updated", self.category, self.capability)
@@ -54,6 +56,19 @@ TEAM_MEMBERS = "team:manage_members"
 
 def get_team_owner(doc: Document) -> str | None:
 	return frappe.db.get_value("Team", doc.team, "owner_user")
+
+
+def get_invitation_details(invitation: Document) -> list[dict]:
+	"""The role a new invitation grants, and the one server or site it reaches when it is scoped."""
+	role = frappe.db.get_value("Team Role", invitation.role, "role_name") or invitation.role
+	details = [{"label": N_("Role"), "from": None, "to": role}]
+	if invitation.resource_type == "Server":
+		server = frappe.db.get_value("Virtual Machine", invitation.resource_name, "title")
+		details.append({"label": N_("Access to"), "from": None, "to": server or invitation.resource_name})
+	elif invitation.resource_type == "Site":
+		details.append({"label": N_("Access to"), "from": None, "to": invitation.resource_name})
+
+	return details
 
 
 TRACKED: dict[str, Tracked] = {
@@ -135,6 +150,7 @@ TRACKED: dict[str, Tracked] = {
 		statuses=("Accepted", "Declined", "Revoked", "Expired"),
 		label_field="email",
 		guest_actor=lambda invitation: invitation.accepted_by,
+		created_details=get_invitation_details,
 	),
 	"Team SSH Key": Tracked(
 		"ssh_key",

@@ -17,7 +17,7 @@ DEFAULT_LIMIT = 50
 MAX_LIMIT = 100
 CATEGORIES = ("action", "configuration", "snapshot", "site", "team", "member", "access", "ai")
 # A job, a schedule or a region report: the sentence names no actor.
-NO_ACTOR = {"label": "", "kind": "system", "image": None}
+NO_ACTOR = {"id": None, "label": "", "kind": "system", "image": None}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -33,12 +33,17 @@ def server_activity(
 	cursor: str | None = None,
 	limit: int = DEFAULT_LIMIT,
 	category: str | None = None,
+	actor: str | None = None,
+	search: str | None = None,
 	since: str | None = None,
 	until: str | None = None,
 ) -> ActivityFeed:
-	"""One server's activity, including its sites, domains and snapshots, newest first."""
+	"""One server's activity, including its sites, domains and snapshots, newest first. `actor`
+	is a member's user ID. `search` matches the name of the resource an event is about."""
 	server = get_team_server_name(team, resource_id)
-	return get_activity(team, cursor, limit, category, since, until, server=server)
+	return get_activity(
+		team, cursor, limit, category, since, until, server=server, actor=actor, search=search
+	)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -49,11 +54,14 @@ def team_activity(
 	cursor: str | None = None,
 	limit: int = DEFAULT_LIMIT,
 	category: str | None = None,
+	actor: str | None = None,
+	search: str | None = None,
 	since: str | None = None,
 	until: str | None = None,
 ) -> ActivityFeed:
-	"""The team's activity, newest first. Each member sees the events their capabilities allow."""
-	return get_activity(team, cursor, limit, category, since, until)
+	"""The team's activity, newest first. Each member sees the events their capabilities allow.
+	`actor` is a member's user ID. `search` matches the name of the resource an event is about."""
+	return get_activity(team, cursor, limit, category, since, until, actor=actor, search=search)
 
 
 def get_activity(
@@ -64,6 +72,8 @@ def get_activity(
 	since: str | None,
 	until: str | None,
 	server: str | None = None,
+	actor: str | None = None,
+	search: str | None = None,
 ) -> dict:
 	if category and category not in CATEGORIES:
 		frappe.throw(_("Choose a valid activity type."), frappe.ValidationError)
@@ -74,6 +84,8 @@ def get_activity(
 		limit=page_size + 1,
 		server=server,
 		category=category,
+		actor=actor,
+		search=search,
 		since=_parse_instant(since),
 		until=_parse_instant(until),
 		after=_decode_cursor(cursor) if cursor else None,
@@ -81,14 +93,15 @@ def get_activity(
 	page = rows[:page_size]
 	initiators = get_initiators(page)
 	actors = _get_actors({row.actor for row in page} | set(initiators.values()))
+	servers = _get_servers({row.server for row in page})
 
 	return {
-		"events": [_to_event(row, actors, initiators.get(row.name)) for row in page],
+		"events": [_to_event(row, actors, initiators.get(row.name), servers) for row in page],
 		"next_cursor": _encode_cursor(page[-1]) if len(rows) > page_size else None,
 	}
 
 
-def _to_event(row, actors: dict[str, dict], initiator: str | None) -> dict:
+def _to_event(row, actors: dict[str, dict], initiator: str | None, servers: dict[str, dict]) -> dict:
 	return {
 		"id": row.name,
 		"event": row.event,
@@ -98,6 +111,7 @@ def _to_event(row, actors: dict[str, dict], initiator: str | None) -> dict:
 		"sentence": _(get_sentence(row.event, has_actor=bool(row.actor))),
 		"initiator": actors[initiator] if initiator else None,
 		"resource": {"type": row.resource_type, "name": row.resource_name, "label": row.resource_label},
+		"server": servers.get(row.server),
 		"status": row.status or None,
 		"details": [
 			{**detail, "label": _(detail["label"])} for detail in frappe.parse_json(row.details or "[]")
@@ -108,8 +122,9 @@ def _to_event(row, actors: dict[str, dict], initiator: str | None) -> dict:
 
 def _actor_entry(user, is_operator_reader: bool) -> dict:
 	if not is_operator_reader and user_has_operator_bypass(user.name):
-		return {"label": _("Frappe Cloud"), "kind": "system", "image": None}
+		return {"id": None, "label": _("Frappe Cloud"), "kind": "system", "image": None}
 	return {
+		"id": user.name,
 		"label": user.full_name or user.name,
 		"kind": "user",
 		"image": user.user_image,
@@ -126,13 +141,30 @@ def _get_actors(emails: set[str | None]) -> dict[str, dict]:
 		"User", {"name": ("in", people or [""])}, ["name", "full_name", "user_image"], as_dict=True
 	)
 	actors = {
-		email: {"label": validate_email_address(email) or _("Unknown"), "kind": "user", "image": None}
+		email: {
+			"id": email,
+			"label": validate_email_address(email) or _("Unknown"),
+			"kind": "user",
+			"image": None,
+		}
 		for email in people
 	}
 	for user in users:
 		actors[user.name] = _actor_entry(user, is_operator_reader)
 
 	return actors
+
+
+def _get_servers(names: set[str | None]) -> dict[str, dict]:
+	"""The servers events name, by name. A deleted server is left out, so its events link nowhere."""
+	# The capability gate already chose the events, and the reader may view the servers they name.
+	rows = frappe.db.get_values(
+		"Virtual Machine",
+		{"name": ("in", [name for name in names if name] or [""])},
+		["name", "title"],
+		as_dict=True,
+	)
+	return {row.name: {"id": row.name, "label": row.title or row.name} for row in rows}
 
 
 def _parse_instant(value: str | None) -> datetime | None:

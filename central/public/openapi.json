@@ -35,7 +35,14 @@
     "type": "object"
    },
    "ActivityActor": {
+    "description": "`id` is the user ID of a member, and empty for Frappe Cloud and for the system.",
     "properties": {
+     "id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "image": {
       "type": [
        "string",
@@ -50,6 +57,7 @@
      }
     },
     "required": [
+     "id",
      "image",
      "kind",
      "label"
@@ -101,6 +109,16 @@
      "sentence": {
       "type": "string"
      },
+     "server": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ActivityServer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "status": {
       "type": [
        "string",
@@ -119,6 +137,7 @@
      "occurred_at",
      "resource",
      "sentence",
+     "server",
      "status"
     ],
     "type": "object"
@@ -161,6 +180,22 @@
      "label",
      "name",
      "type"
+    ],
+    "type": "object"
+   },
+   "ActivityServer": {
+    "description": "The server an event belongs to. `id` is the server's resource ID.",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "label"
     ],
     "type": "object"
    },
@@ -1970,7 +2005,7 @@
   "/api/method/central.api.activity.server_activity": {
    "get": {
     "deprecated": false,
-    "description": "One server's activity, including its sites, domains and snapshots, newest first.\n\nRead-only.",
+    "description": "One server's activity, including its sites, domains and snapshots, newest first. `actor`\nis a member's user ID. `search` matches the name of the resource an event is about.\n\nRead-only.",
     "operationId": "activity.server_activity",
     "parameters": [
      {
@@ -2011,6 +2046,28 @@
      {
       "in": "query",
       "name": "category",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "actor",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "search",
       "required": false,
       "schema": {
        "type": [
@@ -2077,7 +2134,7 @@
   "/api/method/central.api.activity.team_activity": {
    "get": {
     "deprecated": false,
-    "description": "The team's activity, newest first. Each member sees the events their capabilities allow.\n\nRead-only.",
+    "description": "The team's activity, newest first. Each member sees the events their capabilities allow.\n`actor` is a member's user ID. `search` matches the name of the resource an event is about.\n\nRead-only.",
     "operationId": "activity.team_activity",
     "parameters": [
      {
@@ -2110,6 +2167,28 @@
      {
       "in": "query",
       "name": "category",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "actor",
+      "required": false,
+      "schema": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     {
+      "in": "query",
+      "name": "search",
       "required": false,
       "schema": {
        "type": [

@@ -195,6 +195,9 @@ class DeleteCustomRoleResponse(TypedDict):
 
 
 class ActivityActor(TypedDict):
+	"""`id` is the user ID of a member, and empty for Frappe Cloud and for the system."""
+
+	id: str | None
 	label: str
 	kind: str
 	image: str | None
@@ -203,6 +206,13 @@ class ActivityActor(TypedDict):
 class ActivityResource(TypedDict):
 	type: str
 	name: str
+	label: str
+
+
+class ActivityServer(TypedDict):
+	"""The server an event belongs to. `id` is the server's resource ID."""
+
+	id: str
 	label: str
 
 
@@ -215,6 +225,7 @@ class ActivityEvent(TypedDict):
 	sentence: str
 	initiator: ActivityActor | None
 	resource: ActivityResource
+	server: ActivityServer | None
 	status: str | None
 	details: list[dict]
 	error: dict | None

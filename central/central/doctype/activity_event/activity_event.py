@@ -34,6 +34,7 @@ FEED_FIELDS = (
 	"details",
 	"error",
 	"actor",
+	"server",
 	"creation",
 )
 FEED_CACHE = "activity_feed"
@@ -104,12 +105,14 @@ class ActivityEvent(Document):
 		limit: int,
 		server: str | None = None,
 		category: str | None = None,
+		actor: str | None = None,
+		search: str | None = None,
 		since: datetime | None = None,
 		until: datetime | None = None,
 		after: tuple[str, str] | None = None,
 	) -> list[dict]:
-		"""Newest first, the events of `team` the session user may see. `after` is the
-		(creation, name) of the last event on the previous page."""
+		"""Newest first, the events of `team` the session user may see. `search` matches the
+		resource's name. `after` is the (creation, name) of the last event on the previous page."""
 		table = frappe.qb.DocType("Activity Event")
 		query = (
 			frappe.qb.from_(table)
@@ -122,10 +125,12 @@ class ActivityEvent(Document):
 		user = frappe.session.user
 		if not user_has_operator_bypass(user):
 			query = query.where(get_capability_gate(table.required_capability, table.server, team, user))
-		if server:
-			query = query.where(table.server == server)
-		if category:
-			query = query.where(table.category == category)
+		for field, value in ((table.server, server), (table.category, category), (table.actor, actor)):
+			if value:
+				query = query.where(field == value)
+		if search:
+			pattern = get_like_pattern(search)
+			query = query.where(table.resource_label.like(pattern) | table.resource_name.like(pattern))
 		if since:
 			query = query.where(table.creation >= since)
 		if until:
@@ -146,6 +151,12 @@ class ActivityEvent(Document):
 		table = frappe.qb.DocType("Activity Event")
 		frappe.db.delete(table, filters=table.creation < add_days(now_datetime(), -cint(days)))
 		frappe.cache.delete_keys(f"{FEED_CACHE}|")
+
+
+def get_like_pattern(text: str) -> str:
+	"""Match `text` anywhere, with its own % and _ read as plain characters."""
+	escaped = text.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+	return f"%{escaped}%"
 
 
 def get_retention_days() -> int:
@@ -338,7 +349,10 @@ def get_lifecycle_event(
 	if not spec.lifecycle:
 		return None
 
-	return get_event(doc, f"{spec.prefix}.{verb}", spec.get_kind(), actor=actor, occurred_at=occurred_at)
+	details = spec.created_details(doc) if verb == "created" and spec.created_details else None
+	return get_event(
+		doc, f"{spec.prefix}.{verb}", spec.get_kind(), actor=actor, details=details, occurred_at=occurred_at
+	)
 
 
 def get_action_event(action: Document, server: Document) -> dict | None:
@@ -490,6 +504,7 @@ def truncate(value) -> str | None:
 
 
 def on_doctype_update() -> None:
-	"""Index the feed's paging order for a team and for one server."""
+	"""Index the feed's paging order for a team, for one person in it and for one server."""
 	frappe.db.add_index("Activity Event", ["team", "creation", "name"])
+	frappe.db.add_index("Activity Event", ["team", "actor", "creation"])
 	frappe.db.add_index("Activity Event", ["server", "creation", "name"])
