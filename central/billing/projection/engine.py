@@ -15,7 +15,7 @@ guarantee rather than a convention — see `guard`.
 
 import frappe
 
-from central.billing.doctype.invoice.invoice import owed_filters
+from central.billing.doctype.invoice.invoice import owed_filters, unissued_filters
 from central.billing.projection import behaviour, estimate, outcomes, state
 from central.billing.projection import events as injected
 from central.billing.projection.basis import MEASURED, mark, split_totals
@@ -71,12 +71,13 @@ def _project(
 	invoice = _rated_invoice(team, start, end, today, events) if start else None
 	currency = frappe.db.get_value("Billing Profile", team, "currency")
 	calendar = injected.apply_declines(_calendar(team, end, today), team, events)
+	unissued = get_unissued(team, end)
 
 	# Derived findings are read off the amount we would actually try to collect, not the
 	# headline total: credits and withholding both change what the gateway is asked for.
 	collectable = invoice["expected_collection"] if invoice else 0.0
 	findings = (
-		outcomes.derive(team, collectable, currency, calendar["due_on"], today)
+		outcomes.derive(team, collectable, currency, calendar["due_on"], today, ahead=unissued["collectable"])
 		if mode == outcomes.DERIVED
 		else []
 	)
@@ -90,6 +91,7 @@ def _project(
 		"as_of": str(today),
 		"currency": currency,
 		"invoice": invoice,
+		"unissued": unissued,
 		"calendar": calendar,
 		"outcome": outcomes.verdict(mode, findings, assume),
 		"in_flight": _in_flight(team, today),
@@ -98,6 +100,33 @@ def _project(
 		# "Suspended on the 12th" means one thing for a team that has never missed a
 		# payment and the opposite for one that is late every month.
 		"behaviour": behaviour.with_verdict(team, on=today),
+	}
+
+
+def get_unissued(team: str, period_end) -> dict:
+	"""The team's drafts that the run opens before the invoice of the period that ends on `period_end`.
+
+	A cut that a waiver or a re-rating reissued, and an earlier month-end draft that a hold keeps, have no
+	due date yet. `collect_due_invoices` runs hourly over invoices that end by the month that just closed,
+	so its first sweep after the month opens them before the 08:00 draft tick makes the month-end invoice,
+	and they take the credits first. `collectable` is what they collect after TDS, `gst` their GST."""
+	drafts = frappe.get_all(
+		"Invoice",
+		filters=[
+			*unissued_filters(),
+			["team", "=", team],
+			["invoice_type", "=", "Billable"],
+			["period_end", "<=", period_end],
+		],
+		fields=["name", "expected_collection", "output_tax_amount"],
+		order_by="period_end asc, name asc",
+	)
+	return {
+		"collectable": frappe.utils.flt(
+			sum(frappe.utils.flt(draft.expected_collection) for draft in drafts), 2
+		),
+		"gst": frappe.utils.flt(sum(frappe.utils.flt(draft.output_tax_amount) for draft in drafts), 2),
+		"invoices": [draft.name for draft in drafts],
 	}
 
 
