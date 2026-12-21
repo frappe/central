@@ -9,7 +9,7 @@ from central.billing.api.dashboard._shared import _rollup_allowance
 from central.billing.api.dashboard.invoices import _previous_month, get_forecast
 from central.billing.payments.top_up_reminders import _get_unissued_last_bill
 from central.billing.projection import engine, estimate, next_run
-from central.billing.revenue import usage_recount
+from central.billing.revenue import credits, usage_recount
 from central.billing.revenue.invoicing.generate import generate_team_invoice, team_clusters
 from central.billing.revenue.metering import USAGE_ROLLUP
 from central.billing.revenue.rollup_updates import correct_terms
@@ -257,3 +257,37 @@ class TestUsageInParts(ForecastFixture, BillingTestCase):
 		previous = _previous_month(TEAM, "2026-07-01")
 		cut_total = frappe.db.get_value("Invoice", self.cut, "total")
 		self.assertEqual(previous["previous_total"], frappe.utils.flt(cut_total + month_end.total))
+
+
+class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
+	"""A cut that is not issued yet opens before the month-end invoice and takes the credit first."""
+
+	def setUp(self):
+		self.set_up_forecast()
+		# Taxed, so a bill's GST can be told from its total.
+		frappe.db.set_value("Tax Profile", TEAM, "output_tax_rate", 18)
+		self.cut = self.cut_then_read_to_today()
+		self.drafted, self.drafted_gst = frappe.db.get_value(
+			"Invoice", self.cut, ["expected_collection", "output_tax_amount"]
+		)
+		self.month_end = self.project()["invoice"]["expected_collection"]
+
+	def grant_all_but_half_the_cut(self) -> float:
+		"""Credit for the month-end invoice and half the cut. Returns what it leaves of the cut."""
+		half = frappe.utils.flt(self.drafted / 2, 2)
+		credits.grant_promotional_credits(TEAM, self.month_end + half, "INR")
+		return frappe.utils.flt(self.drafted - half, 2)
+
+	def issue_cut(self) -> None:
+		issued = {"due_date": TODAY, "payment_date": TODAY, "suspends_on": "2026-07-20"}
+		frappe.db.set_value("Invoice", self.cut, issued)
+
+	def test_the_next_run_preview_charges_what_the_cut_leaves_of_the_credit(self):
+		left = self.grant_all_but_half_the_cut()
+
+		outcome = next_run.outcome(TEAM, self.project())
+
+		self.assertEqual((outcome["next_run"], outcome["to_charge"]), (next_run.WILL_CHARGE, left))
+		self.assertIn("not issued yet", outcome["next_run_reason"])
+		self.issue_cut()
+		self.assertEqual(next_run.outcome(TEAM, self.project())["next_run"], next_run.CREDIT_COVERS_IT)
