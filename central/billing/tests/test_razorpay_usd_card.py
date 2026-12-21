@@ -57,6 +57,9 @@ class TestRouting(RazorpayUsdCardTestCase):
 		self.assertEqual(instruments.gateway_for(instruments.CARD, "USD", instruments.RECHARGE), "Stripe")
 		self.assertIsNone(instruments.gateway_for(instruments.UPI_AUTOPAY, "USD"))
 
+		configure_gateway("Stripe", [("USD", 1)], is_enabled=0)
+		self.assertEqual(card_tiles("USD"), [("Razorpay", ["visa", "mastercard"], "Card")])
+
 
 class TestSetupAndConfirm(RazorpayUsdCardTestCase):
 	def setup_card(self):
@@ -69,15 +72,23 @@ class TestSetupAndConfirm(RazorpayUsdCardTestCase):
 	def test_a_usd_card_is_saved_on_razorpay_only_while_stripe_has_paused_it(self):
 		with self.assertRaises(frappe.ValidationError):
 			self.setup_card()
+		# A card routed to Stripe is added in the card form, never through Razorpay Checkout.
+		with (
+			test_mandates.stub_adapter() as adapter,
+			self.assertRaisesRegex(frappe.ValidationError, "card form"),
+		):
+			dashboard.setup_payment_method_order(team=TEAM, method_type="Card", instrument="Card")
+		adapter.setup_payment_method.assert_not_called()
 
 		self.route(stripe_pauses=["All cards"])
 		result, adapter = self.setup_card()
 
 		order = adapter.setup_payment_method.call_args.args[1]
 		self.assertEqual((order["currency"], order["max_amount"]), ("USD", 10000))
-		self.assertEqual(
-			frappe.db.get_value("Payment Method", result["payment_method"], "mandate_currency"), "USD"
+		stored = frappe.db.get_value(
+			"Payment Method", result["payment_method"], ["mandate_currency", "mandate_max_amount"]
 		)
+		self.assertEqual(stored, ("USD", 10000))
 		with self.assertRaises(frappe.ValidationError):
 			dashboard.create_topup_order(team=TEAM, amount=10, gateway="Razorpay")
 

@@ -190,3 +190,5 @@ central.patches.v0_0.mark_paid_invoices_of_zero_as_not_synced
 central.patches.v0_0.round_first_paid_month_to_month_start
 # PayPal saves no payment method: its unfinished setups expire and count as released.
 central.patches.v0_0.end_paypal_payment_method_setups
+# Card setups refused for the card's country before they were given back count as released.
+central.patches.v0_0.mark_card_country_refusals_released

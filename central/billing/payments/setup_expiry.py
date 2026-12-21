@@ -150,7 +150,7 @@ def _confirm_saved_card(name: str) -> None:
 
 def _settle_waiting_token(name: str):
 	"""The setup, if it expired now. A mandate that waits for its bank is settled from its
-	token, because the ₹1 that proved it can be refunded already. A token that cannot be read
+	token, because the authorisation that proved it can be refunded already. A token that cannot be read
 	now waits for the next run."""
 	from central.billing.payments import mandate_status
 
