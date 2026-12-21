@@ -99,19 +99,17 @@ def _left_after(lots: list, spent: float) -> list:
 	return left
 
 
-# The cover formula can miss by a rounding step; a larger gap means the inputs disagree.
-MAX_EXTRA_STEPS = 3
-
-
 class TopUpAsk:
 	"""The least purchased credit, in whole steps, that makes the wallet pay each of `charges`
 	(`collectable` and `gst` each), drawn in that order, such as unissued drafts and then a bill.
 
-	The cover formula gives a credit that pays a charge (one step more when the 2-dp rounding
+	The cover formula gives a credit that pays one charge (one step more when the 2-dp rounding
 	of the draw misses by 0.01), and the search starts at the cover of each charge on what the
-	charges before it leave, added up. That can be more than needed: when the GST left is short,
-	older top-ups pay less and promotional credit more. So the steps below it are searched
-	with the collector's own draw."""
+	charges before it leave, added up. With several charges that sum can be too little, because the
+	top-up changes how GST and promotional credit split between them, so the search goes up from it
+	until a credit pays (`_first_paying`). The sum can also be more than needed: when the GST left is
+	short, older top-ups pay less and promotional credit more. So the steps below the first credit
+	that pays are searched with the collector's own draw."""
 
 	def __init__(self, lots: list, charges: list[dict], gst_left: float, top_up_rate: float):
 		self.lots, self.charges = lots, charges
@@ -138,12 +136,27 @@ class TopUpAsk:
 		)
 
 	def _first_paying(self, pays: int, step: int) -> int | None:
-		"""The first step from `pays` that pays the charges, a few steps up at most, or None
-		when none does (a charge's GST and the top-up GST disagree)."""
-		for extra in range(MAX_EXTRA_STEPS + 1):
-			if self.is_paid_with((pays + extra) * step):
-				return pays + extra
-		return None
+		"""A step from `pays` that pays the charges: each try is twice as far from `pays` as the last,
+		up to `_paying_bound`. None when the bound does not pay either, so no credit does (a charge's
+		GST and the top-up GST disagree)."""
+		bound, jump = self._paying_bound(step), 1
+		while pays < bound:
+			if self.is_paid_with(pays * step):
+				return pays
+			pays, jump = pays + jump, jump * 2
+		return bound if self.is_paid_with(bound * step) else None
+
+	def _paying_bound(self, step: int) -> int:
+		"""Steps of credit that pay every charge whenever some credit does.
+
+		Drawn last, the credit pays at most the net of each charge, and its GST at most the GST of each
+		charge, whatever the older lots pay. So credit that reaches the sum of the charges, with GST at
+		the top-up rate that reaches the sum of their GST, pays them all, and one step more absorbs the
+		2-dp rounding. Without top-up GST more credit adds no GST, so the sum of the charges is the bound."""
+		collectable = sum(max(frappe.utils.flt(charge["collectable"]), 0) for charge in self.charges)
+		gst = sum(max(frappe.utils.flt(charge["gst"]), 0) for charge in self.charges)
+		needed = max(collectable, gst / self.top_up_rate if self.top_up_rate else 0)
+		return math.ceil(needed / step) + 1
 
 	def is_paid_with(self, credit: float) -> bool:
 		"""Whether the wallet pays every charge once `credit`, with its GST, is added last."""
