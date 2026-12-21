@@ -45,7 +45,14 @@ def _add_upi(team=TEAM) -> None:
 
 def _forecast_of(total) -> dict:
 	"""A forecast of `total` that the wallet does not pay."""
-	return {"projected_total": total, "shortfall": total, "tax_note": None, "limit_tax_note": None}
+	return {
+		"projected_total": total,
+		"unissued_collection": 0.0,
+		"unissued_tax_amount": 0.0,
+		"shortfall": total,
+		"tax_note": None,
+		"limit_tax_note": None,
+	}
 
 
 def _set_mode(mode, team=TEAM) -> None:
@@ -61,7 +68,11 @@ class TopUpTestCase(IntegrationTestCase):
 		frappe.db.set_value("Billing Profile", TEAM, {"payment_day": 1, "collection_mode": "Prepaid"})
 		self._purge()
 		_add_upi()
-		forecast = patch.object(top_up_reminders, "get_forecast_total", side_effect=lambda *a: self.forecast)
+		forecast = patch.object(
+			top_up_reminders,
+			"get_forecast_bill",
+			side_effect=lambda team, *a: top_up_reminders.get_projected_bill(team, self.forecast, 0, 0),
+		)
 		forecast.start()
 		self.addCleanup(forecast.stop)
 		# No test may reach a gateway.
@@ -388,7 +399,8 @@ class TestLastMonthNotIssuedYet(TopUpTestCase):
 		self.assertIn("Add ₹ 30,000.00 of credit to your wallet by 6 December 2026.", _reminders()[0].message)
 
 	def test_with_no_draft_last_month_is_projected(self):
-		with patch.object(top_up_reminders, "get_forecast_total", return_value=20000) as forecast:
+		bill = top_up_reminders.get_projected_bill(TEAM, 20000, 0, 0)
+		with patch.object(top_up_reminders, "get_forecast_bill", return_value=bill) as forecast:
 			due = top_up_reminders.get_top_up_due(TEAM, "2026-12-04")
 
 		self.assertEqual((due["amount"], due["date"]), (20000, "2026-12-06"))

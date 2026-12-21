@@ -317,3 +317,17 @@ class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
 		self.assertEqual(payment["amount"], frappe.utils.flt(self.month_end + self.drafted, 2))
 		self.assertGreater(payment["amount"], limit)
 		self.assertNotIn("over_silent_threshold", [blocker["code"] for blocker in payment["blockers"]])
+
+	def test_the_reminder_counts_last_months_cut_once(self):
+		july = frappe.utils.getdate("2026-07-03")
+		projected = engine.project(TEAM, *JUNE, today=july, guarded=False)["invoice"]["total"]
+
+		bill = _get_unissued_last_bill(TEAM, july)
+
+		self.assertAlmostEqual(bill["amount"], projected + self.drafted, places=2)
+		# The month-end draft is one of the unissued drafts, so it is not added on top of them.
+		month_end = frappe.get_doc("Invoice", generate_team_invoice(TEAM, *JUNE))
+		bill = _get_unissued_last_bill(TEAM, july)
+		self.assertGreater(self.drafted_gst, 0)
+		self.assertEqual(bill["amount"], frappe.utils.flt(self.drafted + month_end.expected_collection, 2))
+		self.assertEqual(bill["gst"], frappe.utils.flt(self.drafted_gst + month_end.output_tax_amount, 2))
