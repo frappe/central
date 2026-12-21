@@ -368,10 +368,10 @@ def _roll_one(
 	invoice = _rated_invoice(team, start, period_end, today, events) if start else None
 	calendar = _calendar(team, period_end, today)
 
-	settlement_result = _settle(carried, invoice, period_start, calendar, mode, assume)
-	findings = _roll_findings(team, carried, settlement_result, unissued, drawn, calendar, today, mode)
+	settlement = _settle(carried, invoice, period_start, calendar, mode, assume)
+	findings = _roll_findings(team, carried, settlement, unissued, drawn, calendar, today, mode)
 	verdict = outcomes.verdict(mode, findings, assume)
-	_suspend_if_unpaid(carried, settlement_result, drawn, verdict, calendar)
+	_suspend_if_unpaid(carried, settlement, drawn, verdict, calendar)
 
 	return {
 		"period_start": str(start or period_start),
@@ -379,7 +379,7 @@ def _roll_one(
 		"suspended": False,
 		"invoice": invoice,
 		"unissued": drawn,
-		"settlement": settlement_result,
+		"settlement": settlement,
 		"calendar": calendar,
 		"outcome": verdict,
 		"balance_after": carried.wallet().balance,
@@ -414,37 +414,53 @@ def _draw_unissued(carried, unissued: dict | None, period_end) -> dict | None:
 	return {"owed": owed, "from_credits": drawn, "shortfall": max(0.0, frappe.utils.flt(owed - drawn, 2))}
 
 
-def _roll_findings(team, carried, settled, unissued, drawn, calendar, today, mode) -> list:
-	"""The findings of the month's charges: the month-end invoice (`settled`, None without one) and, in
-	the first month, the unissued drafts (`unissued`, drawn as `drawn`). None without a charge, or in a
-	mode that does not derive. The amounts come from `_unpaid_charges`."""
-	if mode != outcomes.DERIVED or not (settled or drawn):
+def _roll_findings(team, carried, settlement, unissued, drawn, calendar, today, mode) -> list:
+	"""The findings of the month's charges: the month-end invoice (`settlement`, None without one) and,
+	in the first month, the unissued drafts (`unissued`, drawn as `drawn`). None without a charge, or in
+	a mode that does not derive. The amounts come from `_unpaid_charges`."""
+	if mode != outcomes.DERIVED or not (settlement or drawn):
 		return []
-	amount, credits_due = _unpaid_charges(settled, unissued, drawn)
+	amount, credits_due = _unpaid_charges(settlement, unissued, drawn)
 	return outcomes.derive(team, amount, carried.currency, calendar["due_on"], today, credits_due=credits_due)
 
 
-def _unpaid_charges(settled, unissued, drawn) -> tuple[float, float | None]:
+def _unpaid_charges(settlement, unissued, drawn) -> tuple[float, float | None]:
 	"""The largest charge that the projected wallet leaves unpaid, and the total of the credits check.
 
-	1. The largest charge is the invoice's shortfall, or the largest draft while the drafts are short.
+	1. The largest charge is the invoice's shortfall, or the largest part of one draft that the wallet
+	   leaves unpaid (`_largest_unpaid_draft`).
 	2. The first month holds the credit balance to the invoice and its drafts, as `_project` does, but
 	   to nothing once the projected wallet pays them all, for example after an injected top-up.
 	3. A later month holds it to the invoice's own shortfall: None, so `derive` reads the amount."""
-	invoice_short = settled["shortfall"] if settled else 0.0
+	invoice_short = settlement["shortfall"] if settlement else 0.0
 	drafts_short = drawn["shortfall"] if drawn else 0.0
-	amount = max(invoice_short, get_largest_charge(0.0, unissued) if drafts_short > 0 else 0.0)
+	amount = max(invoice_short, _largest_unpaid_draft(unissued, drawn))
 	if unissued is None:
 		return amount, None
 	if invoice_short <= 0 and drafts_short <= 0:
 		return amount, 0.0
-	return amount, (settled["owed"] if settled else 0.0) + unissued["collectable"]
+	return amount, (settlement["owed"] if settlement else 0.0) + unissued["collectable"]
 
 
-def _suspend_if_unpaid(carried, settled, drawn, verdict, calendar) -> None:
+def _largest_unpaid_draft(unissued, drawn) -> float:
+	"""The largest part of one draft (`get_unissued`) that the projected wallet leaves unpaid.
+
+	The run opens the drafts in order and each draws what the drafts before it leave, so the credit
+	`_draw_unissued` drew pays them in that order."""
+	if not drawn:
+		return 0.0
+	credit, largest = drawn["from_credits"], 0.0
+	for draft in unissued["drafts"]:
+		paid = min(credit, draft["collectable"])
+		credit -= paid
+		largest = max(largest, draft["collectable"] - paid)
+	return frappe.utils.flt(largest, 2)
+
+
+def _suspend_if_unpaid(carried, settlement, drawn, verdict, calendar) -> None:
 	"""Nothing recovered means the ladder runs, and the ladder ends in suspension. A draft that the
 	projected wallet leaves unpaid runs it as the month-end invoice does."""
-	shortfall = (settled["shortfall"] if settled else 0.0) + (drawn["shortfall"] if drawn else 0.0)
+	shortfall = (settlement["shortfall"] if settlement else 0.0) + (drawn["shortfall"] if drawn else 0.0)
 	if shortfall <= 0 or verdict.entailed_branch != "if_never_paid":
 		return
 	suspend = next((s for s in calendar["if_never_paid"] if s["stage"] == "Suspend"), None)
