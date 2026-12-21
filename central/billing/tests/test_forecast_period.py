@@ -323,6 +323,19 @@ class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
 		self.assertGreater(payment["amount"], limit)
 		self.assertNotIn("over_silent_threshold", [blocker["code"] for blocker in payment["blockers"]])
 
+	def test_a_draft_over_the_mandate_maximum_is_a_finding_and_a_blocker(self):
+		# The month-end invoice fits the mandate's maximum, and the reissued cut does not.
+		frappe.db.set_value("Invoice", self.cut, "expected_collection", self.month_end + 1000)
+		frappe.db.set_value("Payment Method", {"team": TEAM}, "mandate_max_amount", self.month_end + 500)
+
+		findings = [finding["finding"] for finding in self.project()["outcome"]["findings"]]
+		with self.freeze_time(TODAY):
+			payment = get_next_payment(TEAM)
+
+		self.assertIn("over_silent_threshold", findings)
+		self.assertIn("over_silent_threshold", [blocker["code"] for blocker in payment["blockers"]])
+		self.assertIsNone(payment["method"])
+
 	def test_the_reminder_counts_last_months_cut_once(self):
 		july = frappe.utils.getdate("2026-07-03")
 		projected = engine.project(TEAM, *JUNE, today=july, guarded=False)["invoice"]["total"]
