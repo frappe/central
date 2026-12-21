@@ -64,8 +64,10 @@ def get_payment_method_options(team: str | None = None) -> dict:
 
 	The customer picks an instrument and the instrument picks the gateway. A card
 	goes to the default gateway of the currency (ADR 0029): Razorpay for INR, Stripe
-	for USD. An INR team sees a card tile and a UPI tile; elsewhere there is only the
-	card. `publishable_key` is set only where cards are saved on Stripe.
+	for USD. A network paused there for new auto-pay setups goes to the next gateway
+	that carries it, on a tile of its own (ADR 0032). An INR team sees card tiles and a
+	UPI tile; elsewhere only card tiles. `publishable_key` is set only where a card
+	tile routes to Stripe.
 
 	This is the **mandate** surface: what can be saved and debited later. Wallet
 	recharge is a different surface with its own instruments (netbanking tops up a
@@ -82,7 +84,7 @@ def get_payment_method_options(team: str | None = None) -> dict:
 
 	methods = ["Card"] if any(tile["instrument"] == instrument_catalogue.CARD for tile in tiles) else []
 	publishable_key = None
-	card_gw = _card_gateway(currency)
+	card_gw = _tile_gateway(tiles, instrument_catalogue.CARD, "Stripe")
 	if card_gw:
 		from central.billing.gateways.registry import get_adapter
 
@@ -99,7 +101,7 @@ def get_payment_method_options(team: str | None = None) -> dict:
 		"upi_last_invoice": None,
 		"can_choose_upi_limit": False,
 	}
-	upi_gateway = instrument_catalogue.gateway_for(instrument_catalogue.UPI_AUTOPAY, currency)
+	upi_gateway = _tile_gateway(tiles, instrument_catalogue.UPI_AUTOPAY)
 	if upi_gateway:
 		from central.billing.payments import mandates
 
@@ -124,6 +126,14 @@ def get_payment_method_options(team: str | None = None) -> dict:
 		"publishable_key": publishable_key,
 		**upi,
 	}
+
+
+def _tile_gateway(tiles: list[dict], instrument: str, adapter_key: str | None = None) -> str | None:
+	"""The gateway of the first tile of the instrument, on the adapter when one is named."""
+	for tile in tiles:
+		if tile["instrument"] == instrument and adapter_key in (None, tile["adapter_key"]):
+			return tile["gateway"]
+	return None
 
 
 @frappe.whitelist(methods=["POST"], allow_website_user=True)
