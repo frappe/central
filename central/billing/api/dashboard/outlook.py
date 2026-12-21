@@ -85,15 +85,15 @@ def get_next_payment(team: str | None = None) -> dict:
 
 	owed = _owed_invoices(team)
 	invoice = owed[0] if owed else None
-	amount, period_end, bill = _amount_due(team, invoice, today)
+	amount, ahead, period_end, bill = _amount_due(team, invoice, today)
 
 	debit_held = not collection_mode.is_debit_allowed(team)
 	charge_on = _scheduled_charge_on(team, owed, today)
 	missed = _missed_payment(team, invoice, today)
-	blockers = _blockers(team, amount, currency, missed["next_retry_on"] or charge_on, today)
+	blockers = _blockers(team, amount, ahead, currency, missed["next_retry_on"] or charge_on, today)
 	return {
 		"currency": currency,
-		"amount": amount,
+		"amount": frappe.utils.flt(amount + ahead, 2),
 		"tax_note": _tax_note(team, bill),
 		"charge_on": str(charge_on) if charge_on else None,
 		"invoice": invoice.name if invoice else None,
@@ -123,10 +123,11 @@ def get_payment_schedule(team: str | None = None) -> dict:
 	}
 
 
-def _amount_due(team: str, invoice, today) -> tuple[float, object, object]:
-	"""The amount, period end and bill of the next debit: the owed invoice, else the projection."""
+def _amount_due(team: str, invoice, today) -> tuple[float, float, object, object]:
+	"""The amount, what drafts collect ahead of it, the period end and the bill of the next debit:
+	the owed invoice, else the projection (`_projected_collectable`)."""
 	if invoice:
-		return frappe.utils.flt(invoice.expected_collection), invoice.period_end, invoice
+		return frappe.utils.flt(invoice.expected_collection), 0.0, invoice.period_end, invoice
 	return _projected_collectable(team, today)
 
 
@@ -261,9 +262,10 @@ def _suspended_since(team: str):
 	)
 
 
-def _projected_collectable(team: str, today) -> tuple[float, object, dict | None]:
-	"""What the current period would collect if it closed as projected, its end, and the
-	projected invoice (None when nothing is billable)."""
+def _projected_collectable(team: str, today) -> tuple[float, float, object, dict | None]:
+	"""What the current period would collect if it closed as projected, what the unissued drafts
+	that the run opens before it collect, its end, and the projected invoice (None when nothing is
+	billable)."""
 	from central.billing.projection import engine
 
 	month_start = frappe.utils.get_first_day(today)
@@ -272,14 +274,18 @@ def _projected_collectable(team: str, today) -> tuple[float, object, dict | None
 	# because the request that reached it happened to write something first.
 	projection = engine.project(team, month_start, month_end, today=today, guarded=False)
 	invoice = projection["invoice"]
-	return frappe.utils.flt((invoice or {}).get("expected_collection")), month_end, invoice
+	amount = frappe.utils.flt((invoice or {}).get("expected_collection"))
+	return amount, projection["unissued"]["collectable"], month_end, invoice
 
 
-def _blockers(team: str, amount: float, currency: str, charge_on, today) -> list[dict]:
-	"""The engine's findings, said the way a customer would say them."""
+def _blockers(team: str, amount: float, ahead: float, currency: str, charge_on, today) -> list[dict]:
+	"""The engine's findings, said the way a customer would say them.
+
+	Each invoice is charged on its own, so the findings read `amount`, and the drafts `ahead` of it
+	count only where they share the credit balance."""
 	from central.billing.projection import outcomes
 
-	findings = outcomes.derive(team, amount, currency, charge_on, today)
+	findings = outcomes.derive(team, amount, currency, charge_on, today, ahead=ahead)
 	blockers = []
 	for finding in findings:
 		copy = _BLOCKER_COPY.get(finding.finding, {})

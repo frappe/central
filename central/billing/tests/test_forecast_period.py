@@ -7,6 +7,7 @@ import frappe
 from central.billing.api.dashboard import spend
 from central.billing.api.dashboard._shared import _rollup_allowance
 from central.billing.api.dashboard.invoices import _previous_month, get_forecast
+from central.billing.api.dashboard.outlook import get_next_payment
 from central.billing.payments.top_up_reminders import _get_unissued_last_bill
 from central.billing.projection import engine, estimate, next_run
 from central.billing.revenue import credits, usage_recount
@@ -304,3 +305,15 @@ class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
 		with self.freeze_time(TODAY):
 			forecast = get_forecast(TEAM)
 		self.assertEqual((forecast["shortfall"], forecast["credit_alert"]), (0, False))
+
+	def test_the_next_payment_adds_the_cut_and_holds_each_invoice_to_the_limit_on_its_own(self):
+		# Each invoice fits the card's limit, and only the two together are over it.
+		limit = max(self.month_end, self.drafted) + 1
+		frappe.db.set_value("Payment Method", {"team": TEAM}, "mandate_max_amount", limit)
+
+		with self.freeze_time(TODAY):
+			payment = get_next_payment(TEAM)
+
+		self.assertEqual(payment["amount"], frappe.utils.flt(self.month_end + self.drafted, 2))
+		self.assertGreater(payment["amount"], limit)
+		self.assertNotIn("over_silent_threshold", [blocker["code"] for blocker in payment["blockers"]])
