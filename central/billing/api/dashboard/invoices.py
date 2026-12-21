@@ -65,12 +65,13 @@ def get_forecast(team: str | None = None) -> dict:
 	tax_amount = frappe.utils.flt(invoice.get("output_tax_amount"))
 	collectable = frappe.utils.flt(invoice.get("expected_collection"))
 	unissued = projection["unissued"]
-	# This month's bill is charged on next month's payment date. The drafts the run opens
-	# before it draw the same wallet first, so the shortfall counts them too.
-	pay_on = get_payment_date(team, frappe.utils.add_days(month_end, 1))
-	shortfall = wallet_draw.get_wallet_shortfall(
-		team, currency, collectable + unissued["collectable"], tax_amount + unissued["gst"], pay_on
-	)
+	# The drafts open on the 1st and draw the wallet first. This month's bill is charged on next
+	# month's payment date with what they leave, and the shortfall is the card's part of both.
+	opens_on = frappe.utils.add_days(month_end, 1)
+	pay_on = get_payment_date(team, opens_on)
+	shortfall = wallet_draw.get_charge_shares(
+		team, currency, unissued["drafts"], opens_on, collectable, tax_amount, pay_on
+	).total
 
 	return {
 		# After a cut, the forecast covers only the days the month-end invoice bills.

@@ -49,12 +49,26 @@ def plan_draw(lots: list, collectable: float, gst_due: float, gst_left: float) -
 	)
 
 
-def get_wallet_shortfall(team: str, currency: str, collectable: float, gst_due: float, date) -> float:
-	"""What the card or UPI is left to pay of `collectable` on `date`, once the wallet is
-	drawn the way the collector draws it: GST paid with top-ups counts, credit without it
-	pays its own GST."""
-	lots, gst_left = get_wallet_on(team, currency, date)
-	return frappe.utils.flt(plan_draw(lots, collectable, gst_due, gst_left).owed, 2)
+def get_charge_shares(
+	team: str, currency: str, drafts: list[dict], opens_on, collectable: float, gst_due: float, charge_on
+) -> frappe._dict:
+	"""What the card or UPI is asked for of each charge on its own, once the wallet has paid its part
+	the way the collector draws it: GST paid with top-ups counts, credit without it pays its own GST.
+
+	The unissued `drafts` (`collectable` and `gst` each) open on `opens_on` and draw the wallet first,
+	in order. The invoice of `collectable`, of which `gst_due` is GST, then draws what they leave on
+	`charge_on`, less promotional credit that expires by then. `drafts` holds each draft's share,
+	`invoice` the invoice's and `total` all of them."""
+	lots, gst_left = get_wallet_on(team, currency, opens_on)
+	shares = []
+	for draft in drafts:
+		draw = plan_draw(lots, draft["collectable"], draft["gst"], gst_left)
+		lots, gst_left = _left_after(lots, draw.wallet), draw.gst_spare
+		shares.append(frappe.utils.flt(draw.owed, 2))
+
+	invoice = plan_draw(_unexpired(lots, charge_on), collectable, gst_due, gst_left).owed
+	invoice = frappe.utils.flt(invoice, 2)
+	return frappe._dict(drafts=shares, invoice=invoice, total=frappe.utils.flt(sum(shares) + invoice, 2))
 
 
 def get_wallet_on(team: str, currency: str, date) -> tuple[list, float]:
@@ -62,13 +76,22 @@ def get_wallet_on(team: str, currency: str, date) -> tuple[list, float]:
 	Promotional credit that expires by then is left out."""
 	from central.billing.revenue import credits
 
+	return _unexpired(credits.credit_lots(team, currency), date), credits.advance_gst_balance(team, currency)
+
+
+def _unexpired(lots: list, date) -> list:
 	on = frappe.utils.getdate(date)
-	lots = [
-		lot
-		for lot in credits.credit_lots(team, currency)
-		if not lot.expires_on or frappe.utils.getdate(lot.expires_on) > on
-	]
-	return lots, credits.advance_gst_balance(team, currency)
+	return [lot for lot in lots if not lot.expires_on or frappe.utils.getdate(lot.expires_on) > on]
+
+
+def _left_after(lots: list, spent: float) -> list:
+	"""`lots` with `spent` taken from them. `plan_draw` empties each lot before it takes from the next."""
+	left = []
+	for lot in lots:
+		take = min(max(lot.remaining, 0), spent)
+		spent -= take
+		left.append(frappe._dict(lot, remaining=lot.remaining - take))
+	return left
 
 
 # The cover formula can miss by a rounding step; a larger gap means the inputs disagree.

@@ -37,7 +37,10 @@ def projection(total=1000.0, currency="INR", invoice_type="Billable", has_waiver
 		"invoice": invoice if total else None,
 		"unissued": {"collectable": 0.0, "gst": 0.0, "drafts": []},
 		"currency": currency,
-		"calendar": {"due_on": frappe.utils.add_days(frappe.utils.nowdate(), 30)},
+		"calendar": {
+			"opens_on": frappe.utils.add_days(frappe.utils.nowdate(), 1),
+			"due_on": frappe.utils.add_days(frappe.utils.nowdate(), 30),
+		},
 		"as_of": frappe.utils.nowdate(),
 	}
 
