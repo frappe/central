@@ -84,7 +84,7 @@ def get_shortfall_due(
 ) -> dict | None:
 	"""The top-up ask for `bill`, of which `gst` is GST, charged on `date`, after the unissued `drafts`
 	(`engine.get_unissued`). The drafts and the bill open on `opens_on` and draw the wallet as it
-	stands then. With `opens_on` None, for an issued bill or a held one, the wallet is read on `date`.
+	stands then. With `opens_on` None, for an issued bill or last month's bill not issued yet, the wallet is read on `date`.
 	None when the wallet and the card or UPI pay each of them. A team with no saved method has a limit
 	of 0.
 
