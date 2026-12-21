@@ -211,6 +211,15 @@ class TestMandateCeiling(OutcomeTestBase):
 		frappe.db.commit()
 		self.assertNotIn("over_silent_threshold", self._codes(amount=99999.0))
 
+	def test_invoices_not_issued_yet_never_push_this_invoice_over_a_limit(self):
+		# Each invoice is charged on its own, so only this one is held to the cap and the old maximum.
+		self._profile(mode="Auto Charge")
+		self._mandate(ceiling=10000, reauth=1)
+
+		findings = outcomes.derive(TEAM, 8000.0, "INR", DUE, frappe.utils.getdate(TODAY), ahead=8000.0)
+
+		self.assertEqual(findings, [])
+
 	def test_a_mandate_awaiting_reauthorisation_is_reported_only_above_its_maximum(self):
 		self._profile(mode="Auto Charge")
 		self._mandate(ceiling=5000, reauth=1)
@@ -311,6 +320,16 @@ class TestCreditsOnly(OutcomeTestBase):
 		findings = {f.finding: f for f in self._derive(amount=10000.0)}
 		self.assertIn("credits_shortfall", findings)
 		self.assertIn("short by", findings["credits_shortfall"].detail)
+
+	def test_invoices_not_issued_yet_take_their_part_of_the_balance_first(self):
+		self._profile()
+		credits.purchase(TEAM, 15000, "INR")
+
+		findings = outcomes.derive(TEAM, 10000.0, "INR", DUE, frappe.utils.getdate(TODAY), ahead=8000.0)
+
+		shortfall = next(f for f in findings if f.finding == "credits_shortfall")
+		self.assertIn("short by INR 3,000.00", shortfall.detail)
+		self.assertIn("not issued yet take INR 8,000.00", shortfall.detail)
 
 	def test_a_wallet_that_covers_it_is_not_a_shortfall(self):
 		self._profile()
