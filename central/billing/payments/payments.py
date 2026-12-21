@@ -258,8 +258,9 @@ def confirm_payment_method(payment_method: str) -> Document:
 	1. The card is read from the gateway by the setup Central stored for this method;
 	   nothing the browser sends decides the card, its label, its expiry or its mandate.
 	2. A card saved to another gateway customer fails the method, and so does a card the
-	   gateway cannot charge in the team's currency (a card issued in India on Stripe,
-	   for a team not billed in INR). Neither is charged.
+	   gateway cannot charge in the team's currency (on Stripe, a card issued in India for
+	   a team not billed in INR, or a card issued outside India for a team billed in INR).
+	   Neither is charged.
 	3. The micro-charge validation runs; the method becomes Active only on success, and
 	   the first active method for a team becomes its default.
 	4. A method already past validation is returned as it is, so a repeated confirm
@@ -314,7 +315,9 @@ def _get_card_refusal(card: dict, method) -> dict | None:
 	currency = frappe.db.get_value("Billing Profile", method.team, "currency")
 	if not capabilities.is_card_country_allowed(method.gateway, card.get("country"), currency):
 		return {
-			"failure_code": decline.CARD_COUNTRY_REFUSED,
+			"failure_code": decline.CARD_COUNTRY_REFUSED
+			if card["country"].upper() == "IN"
+			else decline.FOREIGN_CARD_REFUSED,
 			"failure_reason": f"{method.gateway} cannot charge a card issued in {card['country']} in {currency}.",
 		}
 	return None
