@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Avatar, Button } from 'frappe-ui'
+import { Avatar, Badge, Button } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
 import {
@@ -15,8 +15,10 @@ import { useCapabilities } from '@/composables/useCapabilities'
 import { useTeamMembers } from '@/composables/useTeamMembers'
 import { useTeamRoles } from '@/composables/useTeamRoles'
 import { useTeamRowSelection } from '@/composables/useTeamRowSelection'
+import { getAvatarTheme } from '@/lib/avatar'
 import { reportError } from '@/lib/feedback'
-import { roleDisplay } from '@/lib/roles'
+import { getRoleAreaAccess, ROLE_AREAS, roleDisplay } from '@/lib/roles'
+import { __ } from '@/lib/translate'
 import type { TeamMemberRow, TeamRoleRow } from '@/types/api'
 
 const newRoleDialog = ref(false)
@@ -61,9 +63,18 @@ const columns: ListViewColumn<TeamRoleRow>[] = [
 		value: (role) => role.role_name,
 		sortable: true,
 	},
-	{ key: 'members', label: 'Members' },
+	...ROLE_AREAS.map((area) => ({
+		key: area.key,
+		label: area.label,
+		width: '7rem',
+		value: (role: TeamRoleRow) =>
+			getRoleAreaAccess(role.capabilities, area.prefixes) ?? '',
+	})),
+	{ key: 'members', label: 'Members', width: '10rem' },
 	{ key: 'actions', label: '', width: '2.5rem', align: 'end' },
 ]
+
+const ACCESS_LABELS = { manage: __('Manage'), view: __('View') }
 
 const getRoleKey = (role: TeamRoleRow): string => role.name
 
@@ -87,7 +98,7 @@ const { selectedKey, selected, select, clear } = useTeamRowSelection(
 		searchable
 		search-placeholder="Search roles..."
 		item-label="role"
-		row-class="min-h-12 py-1.5"
+		row-class="min-h-14 py-2"
 		:show-page-size="false"
 		:show-count="false"
 		:active-key="selectedKey"
@@ -116,29 +127,59 @@ const { selectedKey, selected, select, clear } = useTeamRowSelection(
 
 		<template #role="{ row }">
 			<div class="flex min-w-0 items-center gap-3">
-				<div
-					class="flex size-8 shrink-0 items-center justify-center rounded-5 bg-surface-gray-2 text-ink-gray-6"
+				<span
+					class="flex size-8 shrink-0 items-center justify-center rounded-4 bg-surface-gray-2 text-ink-gray-7"
 				>
-					<span :class="`${roleDisplay(row).icon} size-4`" aria-hidden="true" />
-				</div>
+					<span
+						:class="roleDisplay(row).icon"
+						class="size-4"
+						aria-hidden="true"
+					/>
+				</span>
 
-				<div class="min-w-0">
-					<p class="truncate text-sm-medium text-ink-gray-9">
+				<div class="flex min-w-0 flex-col gap-0.5">
+					<p class="flex items-center gap-2 text-base-medium text-ink-gray-9">
 						{{ row.role_name }}
+						<Badge v-if="!row.is_system" :label="__('Custom')" />
 					</p>
-					<p class="truncate text-p-sm text-ink-gray-5">
+					<p class="text-sm text-ink-gray-6">
 						{{ roleDisplay(row).description }}
 					</p>
 				</div>
 			</div>
 		</template>
 
+		<template v-for="area in ROLE_AREAS" :key="area.key" #[area.key]="{ row }">
+			<span
+				v-if="getRoleAreaAccess(row.capabilities, area.prefixes)"
+				class="text-base"
+				:class="
+					getRoleAreaAccess(row.capabilities, area.prefixes) === 'manage'
+						? 'text-ink-gray-8'
+						: 'text-ink-gray-6'
+				"
+			>
+				{{ ACCESS_LABELS[getRoleAreaAccess(row.capabilities, area.prefixes)!] }}
+			</span>
+			<span
+				v-else
+				class="text-base text-ink-gray-4"
+				:aria-label="__('No access')"
+			>
+				–
+			</span>
+		</template>
+
 		<template #members="{ row }">
-			<div class="flex items-center">
+			<span v-if="!roleMembers(row).length" class="text-base text-ink-gray-6">
+				{{ __('Nobody yet') }}
+			</span>
+			<div v-else class="flex items-center">
 				<Avatar
 					v-for="member in roleMembers(row).slice(0, 5)"
 					:key="member.user"
 					:label="member.full_name"
+					:theme="getAvatarTheme(member.user)"
 					shape="circle"
 					class="-ml-2 ring-2 ring-[var(--surface-base)] first:ml-0"
 				/>

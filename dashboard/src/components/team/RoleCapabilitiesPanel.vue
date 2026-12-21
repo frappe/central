@@ -24,15 +24,30 @@ watch(role, (value) => {
 	<Teleport defer to="#team-page-aside">
 		<SidePanel
 			:open="!!role"
-			:title="shown?.role_name"
 			:subtitle="shown ? roleDisplay(shown).description : ''"
 			@update:open="(v: boolean) => !v && (role = null)"
 		>
+			<template #title>
+				<div v-if="shown" class="mb-1 flex items-center gap-2.5">
+					<span
+						class="flex size-7 shrink-0 items-center justify-center rounded-4 bg-surface-gray-2 text-ink-gray-7"
+					>
+						<span
+							:class="roleDisplay(shown).icon"
+							class="size-4"
+							aria-hidden="true"
+						/>
+					</span>
+					<span class="truncate text-lg-semibold text-ink-gray-9">
+						{{ shown.role_name }}
+					</span>
+				</div>
+			</template>
+
 			<CapabilityList
 				v-if="shown"
 				:caps="shown.capabilities"
 				:palette="capabilities"
-				class="p-4"
 			/>
 		</SidePanel>
 	</Teleport>

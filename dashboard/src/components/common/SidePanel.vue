@@ -32,7 +32,7 @@ const open = defineModel<boolean>('open', { default: false })
 						</div>
 					</slot>
 					<slot name="subtitle">
-						<div v-if="subtitle" class="truncate text-p-sm text-ink-gray-5">
+						<div v-if="subtitle" class="text-p-sm text-ink-gray-6">
 							{{ subtitle }}
 						</div>
 					</slot>

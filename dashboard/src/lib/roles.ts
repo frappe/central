@@ -58,3 +58,31 @@ export function roleDisplayByName(
 	const role = roles.find((r) => r.name === roleName)
 	return role ? roleDisplay(role) : FALLBACK_ROLE_DISPLAY
 }
+
+export type RoleAreaAccess = 'manage' | 'view' | null
+
+export const ROLE_AREAS = [
+	{
+		key: 'servers',
+		label: 'Servers',
+		prefixes: ['server', 'cluster', 'site', 'app'],
+	},
+	{ key: 'services', label: 'Services', prefixes: ['service'] },
+	{ key: 'billing', label: 'Billing', prefixes: ['billing'] },
+	{ key: 'team', label: 'Team', prefixes: ['team'] },
+]
+
+/** What a role can do in one area: manage when it holds any action beyond view. */
+export const getRoleAreaAccess = (
+	capabilities: string[],
+	prefixes: string[],
+): RoleAreaAccess => {
+	const actions = capabilities
+		.map((capability) => capability.split(':'))
+		.filter(([prefix]) => prefixes.includes(prefix))
+		.map(([, action]) => action)
+
+	if (!actions.length) return null
+
+	return actions.some((action) => action !== 'view') ? 'manage' : 'view'
+}

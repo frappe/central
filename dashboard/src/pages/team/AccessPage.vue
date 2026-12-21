@@ -1,18 +1,16 @@
 <script setup lang="ts">
-import { Avatar, Button, ScrollArea, TabButtons } from 'frappe-ui'
-import { computed, ref } from 'vue'
-import ActivityFeed from '@/components/activity/ActivityFeed.vue'
+import { Button, TabButtons } from 'frappe-ui'
+import { ref } from 'vue'
+import TeamActivity from '@/components/activity/TeamActivity.vue'
 import MembersPanel from '@/components/team/MembersPanel.vue'
 import RolesPanel from '@/components/team/RolesPanel.vue'
+import TeamHeader from '@/components/team/TeamHeader.vue'
 import { useCapabilities } from '@/composables/useCapabilities'
-import { useSession } from '@/composables/useSession'
 import { openSettings } from '@/composables/useSettings'
-import { useTeamMembers } from '@/composables/useTeamMembers'
+import { __ } from '@/lib/translate'
 
 // Members, roles and activity share one header, so they are tabs on one page.
 // Team settings (logo, rename, delete) open from the pencil.
-const { activeTeamLabel, activeTeamLogo } = useSession()
-const { members } = useTeamMembers()
 const { canEditTeam, canDeleteTeam } = useCapabilities()
 
 const tab = ref('team')
@@ -21,48 +19,31 @@ const tabs = [
 	{ label: 'Roles', value: 'roles' },
 	{ label: 'Activity', value: 'activity' },
 ]
-
-const memberCountText = computed(() => {
-	const count = members.value.length
-	return `${count} ${count === 1 ? 'member' : 'members'}`
-})
 </script>
 
 <template>
+	<Teleport defer to="#header-actions">
+		<Button
+			v-if="canEditTeam || canDeleteTeam"
+			variant="ghost"
+			icon="lucide-settings"
+			:label="__('Team settings')"
+			:tooltip="__('Team settings')"
+			@click="openSettings('team')"
+		/>
+	</Teleport>
+
 	<div class="relative flex h-full min-h-0">
-		<ScrollArea class="min-w-0 flex-1">
-			<main
-				class="mx-auto flex max-w-3xl flex-col gap-3 md:gap-4 p-3 md:p-4 lg:pt-8"
-			>
-				<div class="mb-5 flex items-center gap-3">
-					<!-- Square: this is the organisation, not a person. Circles stay
-					     reserved for people across the console. -->
-					<Avatar
-						:image="activeTeamLogo ?? undefined"
-						:label="activeTeamLabel"
-						size="2xl"
-						shape="square"
-					/>
-					<div>
-						<p class="text-lg-semibold text-ink-gray-9">
-							{{ activeTeamLabel }}
-						</p>
-						<p class="mt-0.5 text-p-base text-ink-gray-5">
-							{{ memberCountText }}
-						</p>
-					</div>
+		<TeamActivity v-if="tab === 'activity'" class="min-w-0">
+			<template #controls>
+				<TabButtons :options="tabs" v-model="tab" aria-label="Team sections" />
+			</template>
+		</TeamActivity>
 
-					<!-- Icon-only: renaming/deleting the team is rare. A label would
-					     outweigh the action. -->
-					<Button
-						v-if="canEditTeam || canDeleteTeam"
-						class="ml-auto my-auto"
-						icon="lucide-pencil"
-						label="Edit team"
-						@click="openSettings('team')"
-					/>
-				</div>
+		<div v-else class="flex min-h-0 min-w-0 flex-1 flex-col p-3 md:p-4">
+			<TeamHeader v-if="tab === 'team'" class="mb-4 shrink-0" />
 
+			<div class="flex min-h-0 flex-1 flex-col">
 				<MembersPanel v-if="tab === 'team'">
 					<template #controls-start>
 						<TabButtons
@@ -81,17 +62,8 @@ const memberCountText = computed(() => {
 						/>
 					</template>
 				</RolesPanel>
-				<ActivityFeed v-else scope="team">
-					<template #controls>
-						<TabButtons
-							:options="tabs"
-							v-model="tab"
-							aria-label="Team sections"
-						/>
-					</template>
-				</ActivityFeed>
-			</main>
-		</ScrollArea>
+			</div>
+		</div>
 
 		<div id="team-page-aside" class="contents" />
 	</div>

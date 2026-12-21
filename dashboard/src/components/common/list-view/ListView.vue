@@ -394,7 +394,7 @@ const loadListErrorTitle = __("Couldn't load this list")
 
 		<ScrollArea
 			v-if="isSkeleton || pageRows.length"
-			class="min-h-0 min-w-0 flex-1"
+			class="-mx-2 min-h-0 min-w-0 flex-1"
 			orientation="both"
 		>
 			<List
