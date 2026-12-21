@@ -150,14 +150,15 @@ class TestRazorpayIsAnInrRail(GatewayCurrencyTestCase):
 		configure_gateway("Razorpay", [("INR", 0), ("USD", 0)], is_enabled=1)
 
 	def test_razorpay_routes_only_inr(self):
-		from central.billing.api.dashboard._shared import _add_method_gateway, _enabled_gateway_for_currency
+		from central.billing.api.dashboard._shared import _enabled_gateway_for_currency
+		from central.billing.payments import instruments
 
 		cases = {("INR", "Razorpay"): "Razorpay", ("USD", "Razorpay"): None, ("USD", "Stripe"): "Stripe"}
 		for (currency, adapter_key), expected in cases.items():
 			with self.subTest(currency=currency, adapter_key=adapter_key):
 				self.assertEqual(_enabled_gateway_for_currency(currency, adapter_key), expected)
 
-		self.assertEqual(_add_method_gateway("USD").name, "Stripe")
+		self.assertEqual(instruments.gateway_for(instruments.CARD, "USD"), "Stripe")
 
 	def test_a_usd_team_cannot_name_razorpay_but_paypal_still_settles_on_it(self):
 		"""The rail check reads the stored row, so a case variant of the name is refused too."""
@@ -239,12 +240,10 @@ class TestPayPalSavesNoPaymentMethod(GatewayCurrencyTestCase):
 				start()
 		self.get_adapter.assert_not_called()
 
-	def test_paypal_as_the_currency_default_is_refused_too(self):
+	def test_paypal_as_the_currency_default_sends_the_card_to_stripe(self):
 		self._enable(stripe_default=0, paypal_default=1)
 
-		with self.assertRaisesRegex(frappe.ValidationError, "can't save a payment method"):
-			self.add()
-		self.get_adapter.assert_not_called()
+		self.assertEqual(billing_api._resolve_add_gateway("USD", None).name, "Stripe")
 
 
 class TestRazorpayBecomesTheInrDefault(GatewayCurrencyTestCase):

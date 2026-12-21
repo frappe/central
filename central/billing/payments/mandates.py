@@ -20,8 +20,9 @@ from frappe import _
 
 from central.billing.doctype.billing_profile.billing_profile import normalize_phone, usable_phone
 from central.billing.gateways.base import GatewayError, MandateState, TokenState
-from central.billing.payments import mandate_refunds, payments, setup_lockout
+from central.billing.payments import instruments, mandate_refunds, payments, setup_lockout
 from central.billing.payments.decline import (
+	NETWORK_PAUSED,
 	ORDER_MISMATCH,
 	PAYMENT_NOT_AUTHORISED,
 	SIGNATURE_INVALID,
@@ -462,6 +463,8 @@ def _reason_not_to_activate(method, token_id: str) -> str | None:
 	if _has_newer_mandate(method):
 		# The customer chose another UPI mandate after starting this one; the newest choice wins.
 		return "a newer mandate was confirmed after this setup started"
+	if network := instruments.get_paused_network(method):
+		return f"new {network} auto-pay setups are paused on {method.gateway}"
 	return None
 
 
@@ -554,7 +557,12 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	method.gateway_method_id = payment["token_id"]
 	method.authorisation_payment_id = payment["id"]
 	method.display_label = _mandate_label(method, payment)
+	method.card_network = (
+		instruments.network_name((payment.get("card") or {}).get("network")) or method.card_network
+	)
 	method.set_instrument_fingerprint(adapter.read_instrument_fingerprint(payment))
+	if network := instruments.get_paused_network(method):
+		return _refuse_paused_network(method, network)
 	token = _read_token_state(method, adapter)
 	if token.state in ENDED_MANDATE_STATUSES:
 		_refuse_mandate(method, TOKEN_REFUSED, token.reason or TOKEN_REFUSED_REASON)
@@ -571,6 +579,17 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	_make_active(method, actor)
 	mandate_refunds.queue_authorisation_refund(method, payment)
 	method.reload()
+	return method
+
+
+def _refuse_paused_network(method, network: str):
+	"""Fail a setup whose network was paused on its gateway, then give back its ₹1 and its
+	token. A setup started before the pause is refused too, so a pause holds at once."""
+	from central.billing.payments import setup_expiry
+
+	reason = f"New {network} auto-pay setups are paused on {method.gateway}."
+	_refuse_mandate(method, NETWORK_PAUSED, reason)
+	setup_expiry.queue_late_release(method)
 	return method
 
 

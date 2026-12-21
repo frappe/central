@@ -161,6 +161,7 @@ Money records (Invoice, Payment Attempt, Refund, Credit Ledger Entry, Credit Wal
 Billing Profile ──team, ──currency, ──country, ──trust_tier_level, is_internal   (currency = source of truth, locks after activity; `lock_currency_once_priced` in the controller also refuses a change while the team holds money, or an open segment priced above 0 in another currency, on every save path)
 Payment Method ──team, ──gateway
 Payment Gateway ──currencies─→ [C]Payment Gateway Currency
+Payment Gateway ──paused_networks─→ [C]Payment Gateway Pause   (networks paused for new auto-pay setups)
 Gateway Customer ──team, ──gateway             ((team,gateway) → customer_id)
 Tax Profile ──team
 ```
@@ -1167,6 +1168,18 @@ A chosen or bank-set limit below the ceiling sets `has_chosen_limit`. `mandates.
 
 The message continues with "Try another card, or add credit to your account instead." A card whose country Stripe does not report is not refused. `capabilities.is_card_country_allowed` holds the rule.
 
+**Pause a network for new auto-pay setups.** When a gateway cannot save one network for auto-pay, such as a card network whose tokens it refuses, or when the whole gateway is in an incident, an operator adds a row to **Paused for New Auto-Pay Setups** on the Payment Gateway: Visa, Mastercard, RuPay, All cards or UPI. A pause changes only where a new auto-pay setup goes. Saved methods keep paying on their own gateway, and one-time payments and top-ups are not paused. Amex and Diners never auto-pay, so they are not in the list. To resume, delete the row.
+
+`payments/instruments.py` routes each network on the auto-pay surface to the first enabled gateway that carries it in the team's currency and has not paused it. The currency's default gateway comes first. Each gateway that takes some networks shows one tile. The first card tile is labelled Card, and a second card tile is labelled with its networks, such as Mastercard. A network that no gateway takes is not offered. The form shows the result under **Where New Auto-Pay Setups Go**, after save.
+
+| Step | Where the pause applies |
+| --- | --- |
+| Options | `get_payment_method_options` (console tiles), Pilot `get_payment_gateways` |
+| Start | `setup_payment_method_order`, `initiate_card_setup`, Pilot `add_payment_method`: `instruments.require_routed` refuses a gateway that does not take the instrument now |
+| Confirm | Stripe `payments.confirm_payment_method` reads the card brand. Razorpay `mandates._activate_mandate` reads the payment's card network and stores it in `card_network`. A setup of a paused network fails with `network_paused`, even when it started before the pause |
+| Release | `setup_expiry.is_released_setup` covers a `network_paused` failure, so `release_late_setup` refunds the ₹1 authorisation and removes the saved card or token. The refund is not queued a second time |
+| Background activation | `mandates._reason_not_to_activate` expires and releases a setup that the token webhook, the expiry job or the token check would activate |
+
 **No saved PayPal method.** A saved payment method is charged later without the customer, and the PayPal adapter cannot do that (`supports_off_session_charge` is off). So the Pilot `get_payment_gateways` list offers only a gateway that can, through `collection_mode.is_off_session_gateway`, and `add_payment_method` and every setup refuse it with "This payment gateway can't save a payment method. Choose another one, or add credit instead." A setup that reaches such a gateway gets the same message and alerts no one (`payments.setup_gateway_errors`). The patch `end_paypal_payment_method_setups` expired the PayPal setups left unfinished and marked every unfinished PayPal setup as released. PayPal takes one-time top-ups only. The PayPal adapter has no setup, vault or charge calls.
 
 **Limits on the payment routes.** Top-up, invoice payment, checkout and their confirms allow 30 calls an hour; card setup, mandate setup, hosted card setup and the card and mandate confirms allow 20, to slow card testing. The two pilot polls, the checkout status poll and the hosted card setup poll, allow 300, because they run until the payer finishes the hosted page. Console routes count per user and pilot routes count per address. A pilot checkout returns the payer only to a site (or custom domain) on the credential's own server, over HTTPS. A pilot usage report cannot be negative, and an Authoritative total cannot go below the one already recorded. CSV exports prefix a cell that starts with `=`, `+`, `-`, `@`, tab or return with a quote. The `tests/e2e.py` endpoints answer only on a site whose own `site_config.json` sets `allow_tests`.
@@ -1219,6 +1232,7 @@ The team and the signed-in user are counted apart, and either one can lock. A us
 
 | Symptom | Start at |
 |---|---|
+| Customers cannot add a card or UPI for auto-pay, or a card tile is missing | the **Paused for New Auto-Pay Setups** table and **Where New Auto-Pay Setups Go** on each Payment Gateway. A Payment Method that failed with `network_paused` was refused by a pause |
 | Invoice never generated | The **Billing Run Coverage** report gives the reason for each team. Then read the team in **Billing Activity** |
 | Half the teams billed, half not | a partial run: read `billing_run_status()`, fix the cause, run `draft_monthly_invoices` again; the hourly `collect_due_invoices` collects the rest. Both phases are idempotent and resume |
 | Billing run never starts / jobs pile up | is there a worker on the `billing` queue? (`common_site_config.workers.billing` + `bench worker --queue billing`); the billing log warns and falls back to `long` if the queue is undeclared |

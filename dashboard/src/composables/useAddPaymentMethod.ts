@@ -60,6 +60,7 @@ export function useAddPaymentMethod({
 		instrument?: string,
 		afterDecline = false,
 		maxAmount?: number,
+		gateway?: string,
 	): Promise<MethodResult | undefined> {
 		error.value = ''
 		try {
@@ -80,6 +81,9 @@ export function useAddPaymentMethod({
 			// The UPI Autopay limit the customer chose below the most the mandate can have.
 			if (methodType === 'UPI Autopay' && maxAmount !== undefined)
 				params.max_amount = maxAmount
+			// The gateway of the tile the customer tapped. A network paused on one
+			// gateway goes to another, so the tile, not the currency, names it.
+			if (gateway) params.gateway = gateway
 			await setup.submit(params)
 			// useCall stores the failure rather than throwing it, so rethrow it here.
 			// Otherwise a generic message replaces the server's, and the customer is
