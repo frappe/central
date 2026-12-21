@@ -17,6 +17,11 @@ and not the other.
 We never detect the card network. Each card tile says which networks its rail
 accepts. Once a Payment Method exists its own `gateway` settles it for life;
 nothing here is consulted at charge time.
+
+**An operator can pause a network for new auto-pay setups on one gateway.** Each
+network then goes to the first gateway that carries it in the currency and has not
+paused it, the currency's default first. A network no gateway takes is not offered.
+One-time payments are never paused.
 """
 
 import frappe
@@ -99,6 +104,18 @@ CATALOGUE = (
 
 BY_KEY = {(entry["surface"], entry["instrument"]): entry for entry in CATALOGUE}
 
+# How people read each network the catalogue names.
+NETWORK_NAMES = {
+	"visa": "Visa",
+	"mastercard": "Mastercard",
+	"rupay": "RuPay",
+	"diners": "Diners",
+	"upi": "UPI",
+}
+# The pause that holds back every card network on a gateway, as a catalogue key.
+ALL_CARDS = "allcards"
+UPI_NETWORK = "upi"
+
 # One line that carries the limit and the way out of it. The reason a customer
 # needs is "my card isn't here and this says why"; the paragraph that explained
 # which bank rails register mandates was answering a question nobody asked.
@@ -122,9 +139,85 @@ def get(instrument: str, surface: str = MANDATE) -> dict:
 
 
 def gateway_for(instrument: str, currency: str, surface: str = MANDATE) -> str | None:
-	"""The enabled gateway that carries this instrument in this currency, if any."""
+	"""The enabled gateway that carries this instrument in this currency, if any. For a new
+	auto-pay setup it is the first gateway that takes it now."""
+	if surface == MANDATE:
+		gateways = routed_gateways(instrument, currency)
+		return gateways[0] if gateways else None
 	resolved = _resolve(get(instrument, surface), currency)
 	return resolved[1] if resolved else None
+
+
+def routed_gateways(instrument: str, currency: str) -> list[str]:
+	"""The gateways that take new auto-pay setups of this instrument in this currency."""
+	return [tile["gateway"] for tile in _routed_tiles(get(instrument, MANDATE), currency)]
+
+
+def require_routed(gateway: str | None, instrument: str, currency: str) -> None:
+	"""Refuse to start a new auto-pay setup on a gateway that does not take this instrument now."""
+	if not gateway or gateway not in routed_gateways(instrument, currency):
+		frappe.throw(
+			frappe._(
+				"This payment option isn't available right now. Choose another one, or add credit instead."
+			),
+			frappe.ValidationError,
+		)
+
+
+def instrument_for(method_type: str) -> str:
+	"""The auto-pay instrument that saves a method of this type."""
+	for entry in CATALOGUE:
+		if entry["surface"] == MANDATE and entry["method_type"] == method_type:
+			return entry["instrument"]
+	frappe.throw(frappe._("{0} is not a payment option here.").format(method_type), frappe.ValidationError)
+
+
+def is_network_paused(gateway: str, network: str | None) -> bool:
+	"""Whether new auto-pay setups of this network are paused on the gateway. A card of
+	unknown network is held back only by an "All cards" pause."""
+	return _is_paused(_paused_networks(gateway), network_key(network))
+
+
+def get_routing(currency: str) -> list[dict]:
+	"""Where a new auto-pay setup of each network goes in this currency. `gateway` is None
+	for a network no gateway takes now, which customers are not offered."""
+	routed = {
+		network: tile["gateway"] for tile in available(currency, MANDATE) for network in tile["networks"]
+	}
+	return [
+		{"network": NETWORK_NAMES[network], "gateway": routed.get(network)} for network in _networks(currency)
+	]
+
+
+def _networks(currency: str) -> list[str]:
+	"""Every network the catalogue can save for auto-pay in this currency, in catalogue order."""
+	networks = {}
+	for entry in CATALOGUE:
+		if entry["surface"] != MANDATE or (entry["currencies"] and currency not in entry["currencies"]):
+			continue
+		for on_adapter in entry["adapters"].values():
+			networks.update(dict.fromkeys(on_adapter["networks"]))
+	return list(networks)
+
+
+def get_paused_network(method) -> str | None:
+	"""The network of a setup when new auto-pay setups of it are paused on its gateway: "UPI"
+	for a UPI mandate, else the card's network, or "card" when the network is not known."""
+	network = "UPI" if method.method_type == UPI_AUTOPAY else method.card_network
+	if is_network_paused(method.gateway, network):
+		return network or "card"
+	return None
+
+
+def network_key(name: str | None) -> str | None:
+	"""The catalogue key of a network however a gateway spells it: "MasterCard",
+	"Mastercard" and "mastercard" are all "mastercard"."""
+	return (name or "").replace(" ", "").lower() or None
+
+
+def network_name(name: str | None) -> str | None:
+	"""A network as people read it, such as "Mastercard" for Razorpay's "MasterCard"."""
+	return NETWORK_NAMES.get(network_key(name), name)
 
 
 def _resolve(entry: dict, currency: str) -> tuple[str, str] | None:
@@ -168,20 +261,97 @@ def available(currency: str, surface: str = MANDATE) -> list[dict]:
 	for entry in CATALOGUE:
 		if entry["surface"] != surface:
 			continue
+		if surface == MANDATE:
+			offered.extend(_routed_tiles(entry, currency))
+			continue
 		resolved = _resolve(entry, currency)
 		if resolved:
 			offered.append(_tile(entry, *resolved, surface))
 	return offered
 
 
-def _tile(entry: dict, adapter_key: str, gateway: str, surface: str) -> dict:
+def _routed_tiles(entry: dict, currency: str) -> list[dict]:
+	"""One auto-pay tile per gateway that takes some of the entry's networks now. Each
+	network goes to the first gateway that carries it and has not paused it."""
+	routed = {}
+	taken = set()
+	for adapter_key, gateway in _carriers(entry, currency):
+		paused = _paused_networks(gateway)
+		networks = [
+			network
+			for network in entry["adapters"][adapter_key]["networks"]
+			if network not in taken and not _is_paused(paused, network)
+		]
+		if networks:
+			routed[(adapter_key, gateway)] = networks
+			taken.update(networks)
+	return [
+		_tile(entry, adapter_key, gateway, MANDATE, networks, is_first=index == 0)
+		for index, ((adapter_key, gateway), networks) in enumerate(routed.items())
+	]
+
+
+def _carriers(entry: dict, currency: str) -> list[tuple[str, str]]:
+	"""The adapters that may carry the entry in this currency, each with its enabled
+	gateway, the currency's default first."""
+	from central.billing.api.dashboard._shared import _enabled_gateway_for_currency
+
+	if entry["currencies"] and currency not in entry["currencies"]:
+		return []
+	default = _default_adapter(currency)
+	ordered = sorted(entry["adapters"], key=lambda adapter_key: adapter_key != default)
+	carriers = [
+		(adapter_key, _enabled_gateway_for_currency(currency, adapter_key)) for adapter_key in ordered
+	]
+	return [(adapter_key, gateway) for adapter_key, gateway in carriers if gateway]
+
+
+def _paused_networks(gateway: str) -> set[str]:
+	"""The networks paused for new auto-pay setups on the gateway, as catalogue keys."""
+	names = frappe.get_all(
+		"Payment Gateway Pause",
+		filters={"parent": gateway, "parenttype": "Payment Gateway", "parentfield": "paused_networks"},
+		pluck="network",
+	)
+	return {network_key(name) for name in names}
+
+
+def _is_paused(paused: set[str], network: str | None) -> bool:
+	if network == UPI_NETWORK:
+		return network in paused
+	return ALL_CARDS in paused or network in paused
+
+
+def _tile(
+	entry: dict,
+	adapter_key: str,
+	gateway: str,
+	surface: str,
+	networks: list[str] | None = None,
+	is_first: bool = True,
+) -> dict:
 	on_adapter = entry["adapters"][adapter_key]
-	return {
+	networks = list(on_adapter["networks"]) if networks is None else networks
+	tile = {
+		"key": f"{entry['instrument']}:{gateway}",
 		"instrument": entry["instrument"],
 		"label": entry["label"],
 		"description": on_adapter["description"],
-		"networks": list(on_adapter["networks"]),
+		"networks": networks,
 		"gateway": gateway,
 		"adapter_key": adapter_key,
 		"surface": surface,
+	}
+	if surface == MANDATE and entry["instrument"] == CARD:
+		tile.update(_card_words(networks, is_first))
+	return tile
+
+
+def _card_words(networks: list[str], is_first: bool) -> dict:
+	"""The label and line of an auto-pay card tile, from the networks it takes. A second
+	card tile is named by its networks, so the customer can tell the two apart."""
+	names = frappe.utils.comma_or([NETWORK_NAMES[network] for network in networks], add_quotes=False)
+	return {
+		"label": frappe._("Card") if is_first else names,
+		"description": frappe._("{0}, charged automatically each month").format(names),
 	}

@@ -536,18 +536,13 @@ class TestAddMethodGatewayResolution(IntegrationTestCase):
 			supports_mandates=1 if adapter == "Razorpay" else 0,
 		)
 
-	def test_razorpay_wins_over_default_stripe_for_inr(self):
-		from central.billing.api import dashboard
+	def test_upi_goes_to_razorpay_and_a_card_to_the_default(self):
+		from central.billing.payments import instruments
 
 		self._gw("Stripe", "INR", default=1)
 		self._gw("Razorpay", "INR", default=0)
-		self.assertEqual(dashboard._shared._add_method_gateway("INR").adapter_key, "Razorpay")
-
-	def test_stripe_when_no_razorpay_for_currency(self):
-		from central.billing.api import dashboard
-
-		self._gw("Stripe", "EUR", default=1)
-		self.assertEqual(dashboard._shared._add_method_gateway("EUR").adapter_key, "Stripe")
+		self.assertEqual(instruments.gateway_for(instruments.UPI_AUTOPAY, "INR"), "Razorpay")
+		self.assertEqual(instruments.gateway_for(instruments.CARD, "INR"), "Stripe")
 
 
 class TestMandateRevokedAtTheGateway(IntegrationTestCase):

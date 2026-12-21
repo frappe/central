@@ -410,6 +410,8 @@ export type PaymentNetwork = 'visa' | 'mastercard' | 'rupay' | 'diners' | 'upi'
  *  instrument picks the gateway (ADR 0029) — we never detect the card network.
  *  Recharge and auto-pay setup return different lists. */
 export interface PaymentInstrument {
+	/** Unique per tile: two card tiles can show when a network goes to another gateway. */
+	key: string
 	instrument: 'Card' | 'UPI' | 'UPI Autopay' | 'Netbanking' | (string & {})
 	label: string
 	description: string
