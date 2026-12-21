@@ -117,6 +117,21 @@ class TestNextRunPreview(BillingTestCase):
 		self.assertEqual(outcome["next_run"], next_run.WILL_FAIL)
 		self.assertEqual(outcome["next_run_reason"], "Over the silent-debit threshold")
 
+	def test_a_rolled_batch_adds_what_credit_leaves_of_the_drafts(self):
+		months = [
+			{"invoice": None, "settlement": {"shortfall": 100.0}, "unissued": {"shortfall": 40.0}},
+			{"invoice": None, "settlement": {"shortfall": 10.0}, "unissued": None},
+		]
+		rolled = {"months": months, "ends": {"balance": 0.0}, "currency": "INR"}
+		batch_doc = frappe._dict(
+			name="rolled", months=2, period_start="2026-09-01", as_of="2026-08-06", is_next_run=0
+		)
+
+		with patch.object(engine, "project_months", return_value=rolled):
+			row = batch._summarise_live(READY, batch_doc)
+
+		self.assertEqual(row["shortfall"], 150.0)
+
 	def test_the_report_lists_last_nights_dry_run_worst_first(self):
 		real_project = engine.project
 
