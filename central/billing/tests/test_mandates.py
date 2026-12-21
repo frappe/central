@@ -14,7 +14,13 @@ from unittest.mock import MagicMock, patch
 import frappe
 
 from central.billing.catalog.entitlements import recompute_trust_tier
-from central.billing.gateways.base import GatewayError, GatewayTimeout, MandateState, TokenState
+from central.billing.gateways.base import (
+	GatewayError,
+	GatewayTimeout,
+	GatewayUnsupported,
+	MandateState,
+	TokenState,
+)
 from central.billing.payments import mandates
 from central.billing.tests.test_entitlements import make_ladder
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
@@ -480,13 +486,22 @@ class TestRazorpayCardSetup(MandateTestBase):
 		self.assertIn("The name format is invalid.", alert["detail"])
 		self.assertFalse(frappe.db.exists("Payment Method", {"team": TEAM}))
 
-	def test_setup_timeout_asks_to_retry_without_an_alert(self):
-		with stub_adapter() as adapter, self.operator_alerts() as notify:
-			adapter.setup_payment_method.side_effect = GatewayTimeout("read timed out")
-			with self.assertRaisesRegex(frappe.ValidationError, "Try again in a few minutes"):
-				mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")
+	def test_a_timeout_or_a_gateway_that_cannot_save_raises_no_alert(self):
+		cases = (
+			(GatewayTimeout("read timed out"), "Try again in a few minutes"),
+			(
+				GatewayUnsupported("PayPalAdapter does not support setup_payment_method"),
+				"can't save a payment method",
+			),
+		)
+		for error, message in cases:
+			with self.subTest(error=type(error).__name__):
+				with stub_adapter() as adapter, self.operator_alerts() as notify:
+					adapter.setup_payment_method.side_effect = error
+					with self.assertRaisesRegex(frappe.ValidationError, message):
+						mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")
 
-		notify.assert_not_called()
+				notify.assert_not_called()
 
 
 class TestAddMethodGatewayResolution(IntegrationTestCase):

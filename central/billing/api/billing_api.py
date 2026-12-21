@@ -29,6 +29,7 @@ from central.billing.api.dashboard._shared import (
 )
 from central.billing.doctype.payment_method.payment_method import held_method_filters, without_expired_setups
 from central.billing.gateways import capabilities
+from central.billing.payments import collection_mode, payments
 from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES
 
 
@@ -214,16 +215,7 @@ def _gateway_options(currency: str) -> list[dict]:
 			["name", "adapter_key", "is_enabled", "credentials_validated_at"],
 			as_dict=True,
 		)
-		# Only offer a gateway that can actually process a payment — enabled AND its
-		# credentials validated. (In production `enabled` implies validated; this also
-		# filters out seed fixtures that skipped validation with fake keys.)
-		if not (
-			gw
-			and capabilities.is_hosted_card_setup_allowed(gw.adapter_key, currency)
-			and capabilities.is_rail_for(gw.adapter_key, currency)
-		):
-			continue
-		if gw.is_enabled and gw.credentials_validated_at and gw.adapter_key not in seen:
+		if _is_offered_to_save(gw, currency) and gw.adapter_key not in seen:
 			seen.add(gw.adapter_key)
 			out.append(
 				{
@@ -236,11 +228,31 @@ def _gateway_options(currency: str) -> list[dict]:
 	return out
 
 
+def _is_offered_to_save(gw: frappe._dict | None, currency: str) -> bool:
+	"""Whether the gateway can save a payment method in this currency and charge it later."""
+	# Only offer a gateway that can actually process a payment — enabled AND its
+	# credentials validated. (In production `enabled` implies validated; this also
+	# filters out seed fixtures that skipped validation with fake keys.)
+	return bool(
+		gw
+		and gw.is_enabled
+		and gw.credentials_validated_at
+		and capabilities.is_hosted_card_setup_allowed(gw.adapter_key, currency)
+		and capabilities.is_rail_for(gw.adapter_key, currency)
+		and collection_mode.is_off_session_gateway(gw.name)
+	)
+
+
 def _resolve_add_gateway(currency: str, chosen: str | None):
 	"""The gateway to add a method on: the caller's choice (validated enabled + serving
-	the currency), else the currency default."""
-	if not chosen:
-		return _add_method_gateway(currency)
+	the currency), else the currency default. Either must be able to charge the method later."""
+	gw = _chosen_gateway(chosen, currency) if chosen else _add_method_gateway(currency)
+	if gw.get("name"):
+		payments.require_savable_gateway(gw.name)
+	return gw
+
+
+def _chosen_gateway(chosen: str, currency: str) -> frappe._dict:
 	gw = frappe.db.get_value(
 		"Payment Gateway",
 		_named_gateway(chosen, currency),

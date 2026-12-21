@@ -155,7 +155,7 @@
    "fieldtype": "Data",
    "label": "Instrument Fingerprint",
    "read_only": 1,
-   "description": "The card, UPI ID or PayPal account behind this method, as the gateway identifies it. The same card on another team has the same value.",
+   "description": "The card or UPI ID behind this method, as the gateway identifies it. The same card on another team has the same value.",
    "permlevel": 1
   },
   {
@@ -345,7 +345,7 @@
    "link_fieldname": "payment_method"
   }
  ],
- "modified": "2026-12-16 19:00:00.000000",
+ "modified": "2026-12-21 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Payment Method",

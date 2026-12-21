@@ -20,9 +20,7 @@ SETUP_RELEASE_DAYS = 7
 CANCELLED_SETUP_RELEASE_DELAY_MINUTES = 30
 NOTICE = "Payment Method Setup Expired"
 EXPIRED_REASON = "setup not finished in time"
-# Card and UPI setups only. PayPal setups are not offered in the console.
 SETUP_METHOD_TYPES = ("Card", "UPI Autopay")
-PAYPAL_GATEWAY = "Paypal"
 # Only a UPI setup ends Failed after a failed try, and is released then: its approval can still
 # land later. A card setup ends Expired with its notice, and a failed card is not released.
 FAILING_SETUP_METHOD_TYPE = "UPI Autopay"
@@ -48,7 +46,6 @@ def expire_unfinished_setups(now=None) -> dict:
 			"status": "Pending Validation",
 			"creation": ["<=", cutoff],
 			"method_type": ["in", SETUP_METHOD_TYPES],
-			"gateway": ["!=", PAYPAL_GATEWAY],
 		},
 		fields=["name", "team"],
 		order_by="creation asc",
@@ -237,6 +234,10 @@ def release_late_setup(payment_method: str) -> None:
 	if not is_released_setup(method):
 		return
 	adapter = _adapter(method.gateway)
+	# A gateway that cannot charge a saved method, such as PayPal, saves nothing to give back.
+	if not adapter.supports_off_session_charge:
+		_mark_released(method.name)
+		return
 	saved = adapter.read_finished_setup(method.setup_reference)
 	payment = saved.get("payment") or {}
 	# The setup order captures an authorised payment by itself, and an unfinished one can
@@ -250,8 +251,12 @@ def release_late_setup(payment_method: str) -> None:
 		mandate_refunds.refund_authorisation(method, payment)
 	if saved.get("payment_method"):
 		_remove_saved_method(method, adapter, saved["payment_method"], saved.get("customer"))
+	_mark_released(method.name)
+
+
+def _mark_released(name: str) -> None:
 	frappe.db.set_value(
-		"Payment Method", method.name, "setup_released_at", frappe.utils.now_datetime(), update_modified=False
+		"Payment Method", name, "setup_released_at", frappe.utils.now_datetime(), update_modified=False
 	)
 
 
@@ -342,7 +347,7 @@ def is_released_setup(method) -> bool:
 
 def is_expiring_setup(method) -> bool:
 	"""Whether the hourly job settles this setup when it is left unfinished."""
-	return method.method_type in SETUP_METHOD_TYPES and method.gateway != PAYPAL_GATEWAY
+	return method.method_type in SETUP_METHOD_TYPES
 
 
 def _is_held_by_another_method(method, method_id: str) -> bool:
