@@ -129,7 +129,7 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 			order = client.order.create(
 				{
 					"amount": 100,
-					"currency": "INR",
+					"currency": (setup_data.get("currency") or "INR").upper(),
 					"method": method,
 					"customer_id": setup_data.get("customer_id"),
 					"receipt": receipt,
