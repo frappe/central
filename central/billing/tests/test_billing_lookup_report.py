@@ -45,14 +45,31 @@ class TestBillingLookupReport(BillingTestCase):
 
 	def test_a_held_draft_is_held_not_owed(self):
 		complete_billing_profile(TEAM)
-		self._invoice("Outstanding", hold_reason="GSTIN Check")
-		self._invoice("Overdue", due_date="2099-01-10", period_start="2098-12-01", period_end="2098-12-31")
+		self._invoice("Outstanding", hold_reason="GSTIN Check", expected_collection=100)
+		# Credit paid 30 of the overdue invoice when it was issued.
+		self._invoice(
+			"Overdue",
+			due_date="2099-01-10",
+			period_start="2098-12-01",
+			period_end="2098-12-31",
+			credit_applied=30,
+			expected_collection=70,
+		)
 		self._invoice("Paid", period_start="2098-11-01", period_end="2098-11-30")
 		_columns, rows, *_ = billing_lookup.execute({"team": TEAM, "view": billing_lookup.INVOICES})
-		self.assertEqual(len(rows), 2)
+		self.assertEqual([row.expected_collection for row in rows], [70, 100])
 		self.assertEqual(self._card("Held Invoices")["value"], 1)
 		owed = self._card("Owed (INR)")
-		self.assertEqual((owed["value"], owed["indicator"]), (100, "red"))
+		self.assertEqual((owed["value"], owed["indicator"]), (70, "red"))
+
+	def test_a_cost_report_is_not_owed(self):
+		complete_billing_profile(TEAM)
+		# A trial's Cost Report opens issued and stays Outstanding with nothing to collect.
+		self._invoice("Outstanding", invoice_type="Cost Report", due_date="2099-01-31", expected_collection=0)
+
+		summary = billing_lookup.execute({"team": TEAM})[4]
+		owed = [(card["label"], card["value"]) for card in summary if card["label"].startswith("Owed")]
+		self.assertEqual(owed, [("Owed", "Nothing")])
 
 	def test_events_stop_at_the_latest_twenty(self):
 		for n in range(22):

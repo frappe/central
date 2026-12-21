@@ -22,6 +22,7 @@ from pypika.terms import Criterion
 
 from central.billing.doctype.billing_run_team.billing_run_team import drafted_month_ends
 
+BILLABLE = "Billable"
 CANCELLED = "Cancelled"
 OUTSTANDING = "Outstanding"
 OVERDUE = "Overdue"
@@ -36,9 +37,20 @@ def is_issued(invoice) -> bool:
 	return bool(invoice.get("due_date"))
 
 
+def is_cut_before_month_end(invoice) -> bool:
+	"""Whether the invoice ends before the last day of its month, so a later invoice bills the rest of the month."""
+	end = frappe.utils.getdate(invoice.get("period_end"))
+	return end < frappe.utils.get_last_day(end)
+
+
 def is_owed(invoice) -> bool:
 	"""Issued and not settled: what the customer owes."""
 	return invoice.status in UNSETTLED and is_issued(invoice)
+
+
+def is_paid_at_zero(invoice) -> bool:
+	"""Paid at a total of 0, so it collected nothing. An incident waiver that covers the whole invoice opens it so."""
+	return invoice.status == "Paid" and frappe.utils.flt(invoice.total) <= 0
 
 
 def issued_filters() -> list[list]:
@@ -49,6 +61,23 @@ def issued_filters() -> list[list]:
 def owed_filters() -> list[list]:
 	"""Invoices the customer owes: issued and not settled."""
 	return [["status", "in", UNSETTLED], *issued_filters()]
+
+
+def live_filters() -> list[list]:
+	"""Billable invoices that still bill: a cancelled invoice bills nothing, and a Cost Report only records the cost of a trial."""
+	return [["invoice_type", "=", BILLABLE], ["status", "!=", CANCELLED]]
+
+
+def live_criterion(invoice) -> Criterion:
+	"""`live_filters` as a query condition on the Invoice table."""
+	return (invoice.invoice_type == BILLABLE) & (invoice.status != CANCELLED)
+
+
+def live_in_month(invoice, month) -> Criterion:
+	"""Query condition on the Invoice table: the live invoices of the month that starts on `month`.
+
+	Each invoice of a month starts in it: a cut on the 1st, and the month-end invoice on the day after the cut."""
+	return live_criterion(invoice) & invoice.period_start.between(month, frappe.utils.get_last_day(month))
 
 
 def is_unissued(invoice) -> bool:
@@ -115,11 +144,6 @@ class Invoice(Document):
 	def before_insert(self):
 		self.refuse_overlapping_period()
 
-	def is_cut_before_month_end(self) -> bool:
-		"""Whether the invoice ends before the last day of its month, so a later invoice bills the rest of the month."""
-		end = frappe.utils.getdate(self.period_end)
-		return end < frappe.utils.get_last_day(end)
-
 	def is_cut_in_open_month(self) -> bool:
 		"""Whether a later invoice can still bill the days of this invoice once it is cancelled.
 
@@ -129,7 +153,7 @@ class Invoice(Document):
 
 		The caller holds the team lock (`lock_team_billing`). The reads lock, so they see a draft that committed
 		while the caller waited for that lock."""
-		if not self.is_cut_before_month_end():
+		if not is_cut_before_month_end(self):
 			return False
 		end = frappe.utils.getdate(self.period_end)
 		month_end = frappe.utils.get_last_day(end)

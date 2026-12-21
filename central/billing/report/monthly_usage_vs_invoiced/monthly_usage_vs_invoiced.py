@@ -21,6 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
+from central.billing.doctype.invoice.invoice import CANCELLED, live_filters
 from central.billing.report._currency import split_currency_columns
 
 
@@ -68,13 +69,31 @@ def _month(d) -> str:
 
 
 def _usage_rows(conditions: dict) -> list:
-	"""The usage months a recount rated and the rollups services reported, both keyed by period start."""
+	"""The usage months a recount rated and the rollups services reported, both keyed by period start.
+
+	A month whose invoice was cancelled is left out: the cancel forgave its usage. A superseded rollup is
+	left out: a corrected rollup replaced it."""
 	fields = ["quantity", "locked_allowance", "locked_rate", "currency", "team"]
 	months = {("month" if key == "period_start" else key): value for key, value in conditions.items()}
 	months["counted_at"] = ["is", "set"]
-	return frappe.get_all(
-		"Usage Rollup", filters=conditions, fields=[*fields, "period_start"]
-	) + frappe.get_all("Usage Month", filters=months, fields=[*fields, "month as period_start"])
+	rated = frappe.get_all(
+		"Usage Month", filters=months, fields=[*fields, "month as period_start", "invoice"]
+	)
+	cancelled = _cancelled_invoices({row.invoice for row in rated if row.invoice})
+	rollups = frappe.get_all(
+		"Usage Rollup",
+		filters={**conditions, "superseded_by": ["is", "not set"]},
+		fields=[*fields, "period_start"],
+	)
+	return rollups + [row for row in rated if row.invoice not in cancelled]
+
+
+def _cancelled_invoices(names: set) -> set:
+	if not names:
+		return set()
+	return set(
+		frappe.get_all("Invoice", filters={"name": ["in", list(names)], "status": CANCELLED}, pluck="name")
+	)
 
 
 def get_data(filters: dict):
@@ -83,19 +102,19 @@ def get_data(filters: dict):
 	to_date = filters.get("to_date")
 
 	usage_conditions = {}
-	invoice_conditions = {"invoice_type": "Billable"}
+	invoice_conditions = live_filters()
 	if team:
 		usage_conditions["team"] = team
-		invoice_conditions["team"] = team
+		invoice_conditions.append(["team", "=", team])
 	if from_date and to_date:
 		usage_conditions["period_start"] = ["between", [from_date, to_date]]
-		invoice_conditions["period_start"] = ["between", [from_date, to_date]]
+		invoice_conditions.append(["period_start", "between", [from_date, to_date]])
 	elif from_date:
 		usage_conditions["period_start"] = [">=", from_date]
-		invoice_conditions["period_start"] = [">=", from_date]
+		invoice_conditions.append(["period_start", ">=", from_date])
 	elif to_date:
 		usage_conditions["period_start"] = ["<=", to_date]
-		invoice_conditions["period_start"] = ["<=", to_date]
+		invoice_conditions.append(["period_start", "<=", to_date])
 
 	# (month, team) -> aggregate. Currency comes from whichever source has it; a team
 	# bills in one currency so the two agree.

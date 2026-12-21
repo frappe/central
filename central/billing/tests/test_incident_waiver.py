@@ -9,6 +9,7 @@ from frappe.client import validate_link_and_fetch
 
 from central.billing.api import dashboard
 from central.billing.api.admin.corrections import search_team_subscriptions
+from central.billing.report.incident_waivers import incident_waivers
 from central.billing.revenue import credits, invoicing
 from central.billing.revenue.invoicing.cut import cut_invoice
 from central.billing.revenue.invoicing.lifecycle import open_and_collect
@@ -39,6 +40,10 @@ def waive(subscriptions, from_date, to_date, team=TEAM):
 
 def june_invoice():
 	return frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, *JUNE_PERIOD))
+
+
+def report_rows():
+	return incident_waivers.execute({"from_date": "2026-06-01", "to_date": "2026-06-30", "team": TEAM})[1]
 
 
 class TestPlanWaiver(BillingTestBase):
@@ -161,6 +166,28 @@ class TestPlanWaiver(BillingTestBase):
 		self.assertEqual(frappe.db.get_value("Invoice", issued.name, "status"), "Cancelled")
 		reissued = frappe.get_doc("Invoice", {"team": TEAM, "status": ["!=", "Cancelled"]})
 		self.assertEqual((reissued.subtotal, [row.waiver for row in reissued.waivers]), (2000, [waiver.name]))
+
+	def test_the_report_shows_the_runs_of_a_reissued_invoice_once(self):
+		first = waive([self.sub], "2026-06-05", "2026-06-14")
+		issued = june_invoice()
+		with stub_adapter():
+			open_and_collect(issued.name, collect=False)
+
+		second = waive([self.sub], "2026-06-20", "2026-06-24")
+
+		rows = report_rows()
+		reissued = frappe.db.get_value("Invoice", {"team": TEAM, "status": ["!=", "Cancelled"]})
+		self.assertEqual(
+			[(row.invoice, row.waiver, row.subscription, row.days, row.plan_price_waived) for row in rows],
+			[(reissued, first.name, self.sub, 10, 1000), (reissued, second.name, self.sub, 5, 500)],
+		)
+
+	def test_the_report_leaves_out_a_waived_invoice_as_the_month_snapshot_does(self):
+		waive([self.sub], "2026-06-05", "2026-06-14")
+		invoice = june_invoice()
+		frappe.db.set_value("Invoice", invoice.name, "status", "Waived")  # as for an internal team
+
+		self.assertEqual(report_rows(), [])
 
 	def test_a_paid_invoice_of_its_days_refuses_the_waiver_and_nothing_is_made(self):
 		credits.purchase(TEAM, 3000, "INR")

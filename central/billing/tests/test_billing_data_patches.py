@@ -35,6 +35,7 @@ from central.patches.v0_0 import (
 	move_internal_flag_to_billing_profile,
 	remove_webhook_events_of_another_product,
 	repoint_billing_records_to_renamed_region,
+	round_first_paid_month_to_month_start,
 	set_dunning_ladder_settings,
 	set_payment_date_on_open_invoices,
 	set_suspension_date_on_open_invoices,
@@ -193,6 +194,22 @@ class TestBillingDataPatches(IntegrationTestCase):
 		self.assertEqual(_invoice(failed).erpnext_sync_status, "Not Required")
 		self.assertEqual(_invoice(charged).erpnext_sync_status, "Pending")
 		self.assertEqual(_invoice(owed).erpnext_sync_status, "Pending")
+
+	def test_a_first_paid_month_moves_to_the_1st_of_its_month(self):
+		for month, first_paid in (("2026-10-01", "2026-10-13"), ("2026-11-01", "2026-09-01")):
+			frappe.get_doc(
+				{"doctype": "Customer Month", "team": TEAM, "month": month, "first_paid_month": first_paid}
+			).insert(ignore_permissions=True)
+
+		round_first_paid_month_to_month_start.execute()
+
+		stored = frappe.get_all(
+			"Customer Month", filters={"team": TEAM}, fields=["month", "first_paid_month"], as_list=True
+		)
+		self.assertEqual(
+			dict(stored),
+			{getdate("2026-10-01"): getdate("2026-10-01"), getdate("2026-11-01"): getdate("2026-09-01")},
+		)
 
 
 class TestSetPaymentDateOnOpenInvoices(IntegrationTestCase):

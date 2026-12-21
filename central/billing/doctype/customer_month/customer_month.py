@@ -68,7 +68,7 @@ def record_closed_month(month) -> None:
 	if frappe.db.exists(DOCTYPE, {"month": start, "month_closed_on": ["is", "set"]}):
 		return
 
-	# The month's invoice is made after it ends and is paid later, so its payer states change until the freeze.
+	# The month-end invoice is made after the month ends and is paid later, so its payer states change until the freeze.
 	record_closed_month_mrr(start)
 
 	values = {"has_month_figures": 1}

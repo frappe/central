@@ -218,7 +218,7 @@ def get_delinquent_teams() -> list[dict]:
 		overdue = frappe.get_all(
 			"Invoice",
 			filters=[*owed_filters(), ["team", "=", s.team]],
-			fields=["name", "status", "total", "amount_paid", "due_date"],
+			fields=["name", "status", "total", "amount_paid", "expected_collection", "due_date"],
 			order_by="due_date asc",
 		)
 		rows.append(
@@ -226,7 +226,7 @@ def get_delinquent_teams() -> list[dict]:
 				"team": s.team,
 				"standing": s.account_standing,
 				"outstanding": frappe.utils.flt(
-					sum(frappe.utils.flt(i.total) - frappe.utils.flt(i.amount_paid) for i in overdue), 2
+					sum(frappe.utils.flt(i.expected_collection) for i in overdue), 2
 				),
 				"invoices": overdue,
 			}

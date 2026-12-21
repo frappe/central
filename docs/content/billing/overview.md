@@ -84,7 +84,7 @@ The **Spend** card shows what your team was invoiced in the last 3, 6, or 12 mon
   <img src="../media/light/billing/spend.webp" alt="The Spend card with 12 months of invoiced amounts, the totals for invoiced, monthly average, paid by credits, and tax, and the spend by product">
 </picture>
 
-- The top row shows the total invoiced, the monthly average, the amount paid by credits, and the tax.
+- The top row shows the total invoiced, the monthly average, the amount paid by credits, and the tax. The monthly average uses only the months that ended and have an invoice.
 - The dark bars are invoiced months. This month's bar shows what this month's invoices already billed in dark, plus the projected spend for the rest of the month in light. The bars are before tax. Taxes are added on top.
 - The chart shows spend history only. To compare what you run with your spending limit, see the summary panel or the **Limits** card.
 - **By product** splits the total, such as servers and AI tokens.

@@ -351,7 +351,7 @@ def get_trust_tier(team: str | None = None) -> dict:
 	"""What the team's trust tier offers, and how to reach the next level.
 
 	Returns the current tier's limits (spend cap in billing currency, resource
-	cap), the team's progress (resources used, paid invoices, cumulative paid,
+	cap), the team's progress (resources used, months with a paid invoice, cumulative paid,
 	when it first paid, its last paid invoice amount), and the NEXT tier's
 	promotion criteria — so a customer can see what unlocks more headroom.
 	"""
@@ -373,10 +373,10 @@ def get_trust_tier(team: str | None = None) -> dict:
 	# Progress signals toward the next level. A team bills in one currency, so its
 	# paid invoices are already in that currency — sum them directly.
 	resources_used = _team_resource_count(team)
-	paid_invoices = frappe.db.count("Invoice", {"team": team, "status": "Paid", "invoice_type": "Billable"})
+	paid_months = len(entitlements.get_paid_months(team))
 	paid_rows = frappe.get_all(
 		"Invoice",
-		{"team": team, "status": "Paid", "invoice_type": "Billable"},
+		entitlements.paid_invoice_filters(team),
 		["amount_paid", "credit_applied", "paid_at"],
 	)
 	# "Paid to date" is what actually settled each invoice — the card-collected
@@ -424,7 +424,7 @@ def get_trust_tier(team: str | None = None) -> dict:
 		"running_monthly": team_run_rate(team),
 		"progress": {
 			"resources_used": resources_used,
-			"paid_invoices": paid_invoices,
+			"paid_months": paid_months,
 			"cumulative_paid": frappe.utils.flt(cumulative_paid),
 			"first_paid_at": first_paid_at,
 			"last_paid_invoice_amount": frappe.utils.flt(last_paid_invoice_amount),
