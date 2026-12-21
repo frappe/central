@@ -49,10 +49,9 @@ DOWNLOADABLE_BACKUP_KINDS = ("database", "public-file", "private-file", "site_co
 # The site config file also holds the server's database credentials, as Pilot keeps from a trial. A
 # trial's backup gives only the keys that its encrypted passwords and encrypted backups need.
 ENCRYPTION_CONFIG_KEYS = ("encryption_key", "backup_encryption_key")
-# Frappe v16 serves reads in maintenance mode by default, and a read-only site still refuses every
-# login. So an ended trial's site turns reads off too, and refuses every request.
-CLOSED_SITE_CONFIGURATION = {"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
-OPEN_SITE_CONFIGURATION = dict.fromkeys(CLOSED_SITE_CONFIGURATION)
+# A trial that closed before Central closed sites only at the proxy has maintenance mode on, so opening
+# a site turns it off. Remove this once those trials are deleted.
+OPEN_SITE_CONFIGURATION = {"maintenance_mode": None, "allow_reads_during_maintenance": None}
 
 # The states a trial may move to from each state. Converted and Deleted are final.
 TRANSITIONS = {
@@ -379,22 +378,16 @@ class Trial:
 		self.enqueue_job(close_site, "trial-close")
 
 	def close_site(self) -> None:
-		"""Close the ended trial's site, unless the team paid in the meantime: maintenance mode in the
-		site, and Central's closed page at its address. The server is not stopped. It sleeps when idle,
-		so operators and Central still reach it. A stopped server serves nothing and traffic does not
-		wake it, so its site gets only the closed page. The team hears that the trial ended only once
-		the site is closed."""
+		"""Close the ended trial's site at the proxy, unless the team paid in the meantime: each address of
+		the site redirects to Central's closed page, and its custom domains stop. No request reaches the
+		server, so the close does not wake it, and operators and Central still reach it. The team hears
+		that the trial ended only once the site is closed."""
 		from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
-		from central.integrations.pilot import update_site_configuration
 
 		if self.state != "Ended":
 			return
 
 		try:
-			if not self.is_server_held_stopped():
-				update_site_configuration(
-					self.site.server, self.site.get_pilot_site_names(), CLOSED_SITE_CONFIGURATION
-				)
 			self.site.db_set({"trial_site_closed": 1, "trial_error": None})
 			SiteDomain.apply_site_routes(self.site.name)
 		# This worker boundary records every failure, and the daily job sends the close again.
