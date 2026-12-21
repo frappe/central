@@ -174,7 +174,7 @@ def _require_card_contact(
 
 	try:
 		adapter.update_customer(
-			customer_id, {"name": p.legal_name or team, "email": p.email, "contact": phone}
+			customer_id, {"name": p.legal_name or team, "team": team, "email": p.email, "contact": phone}
 		)
 		return customer_id
 	except Exception as e:

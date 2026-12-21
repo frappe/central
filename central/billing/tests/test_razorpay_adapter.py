@@ -10,6 +10,7 @@ import razorpay
 import requests
 
 from central.billing.gateways.razorpay_adapter import RazorpayAdapter
+from central.billing.gateways.razorpay_setup import customer_name
 from central.billing.tests.gateway_contract import GatewayAdapterContract
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import complete_billing_profile, ensure_team
@@ -384,6 +385,32 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 		# the STRING "0" makes Razorpay return a pre-existing customer instead of
 		# erroring (int 0 is treated as the default 1 = fail).
 		self.assertEqual(payload["fail_existing"], "0")
+
+	def test_customer_name_follows_the_razorpay_rule(self):
+		cases = {
+			"Anushtha Mishra": "Anushtha Mishra",
+			"José Müller": "José Müller",
+			"Acme, Pune": "Acme Pune",
+			"-Acme Pvt. Ltd.": "Acme Pvt. Ltd.",
+			"Acme (India)": "Acme (India)",
+			"RL": "TEAM-1",
+			"राम": "TEAM-1",
+			"": "TEAM-1",
+			None: "TEAM-1",
+			"Ab " + "c" * 60: "Ab " + "c" * 47,
+		}
+		for name, expected in cases.items():
+			with self.subTest(name=name):
+				self.assertEqual(customer_name(name, "TEAM-1"), expected)
+
+	def test_create_and_update_customer_send_the_team_for_a_refused_name(self):
+		adapter = self.make_adapter()
+		with self._client() as c:
+			c.customer.create.return_value = {"id": "cust_new"}
+			adapter.create_customer(frappe._dict(name="RL", team="TEAM-1", owner_user="a@b.com"))
+			adapter.update_customer("cust_new", {"name": "RL", "team": "TEAM-1"})
+		self.assertEqual(c.customer.create.call_args.args[0]["name"], "TEAM-1")
+		self.assertEqual(c.customer.edit.call_args.args[1]["name"], "TEAM-1")
 
 	def test_update_customer_edits_contact(self):
 		adapter = self.make_adapter()
