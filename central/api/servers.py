@@ -1044,7 +1044,7 @@ def set_idle_sleep(seconds: int, team: str | None = None, resource_id: str | Non
 	server.set_idle_sleep_seconds(seconds)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @handle_resource_operation
 @require_capability("server:view", _lt("You cannot view this server."), server="resource_id")
 def get_usage_alert_limits(team: str | None = None, resource_id: str | None = None) -> dict:
@@ -1053,7 +1053,7 @@ def get_usage_alert_limits(team: str | None = None, resource_id: str | None = No
 	return server.get_usage_alert_limits()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @handle_resource_operation
 @require_capability(
 	"server:resize",
