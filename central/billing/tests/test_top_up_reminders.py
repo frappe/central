@@ -407,13 +407,13 @@ class TestLastMonthNotIssuedYet(TopUpTestCase):
 		self.assertEqual(forecast.call_args.args[1], frappe.utils.getdate("2026-11-01"))
 
 	def test_each_draft_is_held_to_the_limit_on_its_own(self):
-		# A cut of 8,000 and the month-end draft of 9,000 each fit the 15,000 limit, and only together pass it.
+		# A cut of 8,000 and the month-end draft of 9,000 each fit the 15,000 limit, and only their sum is more.
 		cut = _draft(TEAM, 8000, period_start="2026-11-01")
 		frappe.db.set_value("Invoice", cut, "period_end", "2026-11-15")
 		_draft(TEAM, 9000, period_start="2026-11-16")
 
 		self.assertIsNone(top_up_reminders.get_top_up_due(TEAM, "2026-12-01"))
-		# Once one charge passes the limit, the ask pays both.
+		# Once one charge is more than the limit, the ask pays both.
 		frappe.db.set_value("Invoice", cut, "expected_collection", 16000)
 		self.assertEqual(top_up_reminders.get_top_up_due(TEAM, "2026-12-01")["amount"], 25000)
 
