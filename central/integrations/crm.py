@@ -15,8 +15,8 @@ class CRMRequestFailed(frappe.ValidationError):
 
 
 class CRMClient:
-	"""Calls the Frappe CRM site's REST API as Central, to create a lead for a product site and to
-	mark its deal Won or its lead Converted when the trial converts."""
+	"""Calls the Frappe CRM site's REST API as Central, to create a lead for a new site and to
+	mark its deal Won or its lead Converted when it starts to pay."""
 
 	def __init__(self, base_url: str, api_key: str, api_secret: str):
 		self.base_url = base_url.rstrip("/")
@@ -34,10 +34,12 @@ class CRMClient:
 	def create_lead(self, data: dict) -> str:
 		"""Send a lead to CRM's `create_lead_from_fc`. → the CRM Lead name it answers with."""
 		body = self.request("POST", "/api/method/create_lead_from_fc", data={"data": json.dumps(data)})
-		if not body.get("message"):
+		message = body.get("message")
+		# The CRM script answers "Error" instead of failing the request.
+		if not isinstance(message, str) or message in ("", "Error"):
 			raise CRMRequestFailed(_("CRM created no lead: {0}").format(json.dumps(body)[:500]))
 
-		return body["message"]
+		return message
 
 	def find_deal(self, lead: str, email: str) -> str | None:
 		"""The first CRM Deal of `lead`, or else of `email`."""
