@@ -25,7 +25,7 @@ from central.billing.api.dashboard._shared import (
 	_team_currency,
 )
 from central.billing.doctype.billing_profile.billing_profile import get_payment_date
-from central.billing.doctype.invoice.invoice import is_issued
+from central.billing.doctype.invoice.invoice import is_issued, live_filters
 from central.billing.doctype.top_up_order.top_up_order import TopupOrder
 from central.billing.gateways.base import VerifiedPayment
 from central.billing.payments import setup_lockout
@@ -135,16 +135,14 @@ def _previous_month(team: str, month_start) -> dict:
 
 
 def _month_sum(team: str, month_start, field: str) -> float:
-	"""The sum of `field` over the team's invoices of one month: a cut and the month-end invoice alike. A
-	Cancelled invoice is not a bill anyone pays."""
+	"""The sum of `field` over the team's live invoices of one month: a cut and the month-end invoice alike."""
 	amounts = frappe.get_all(
 		"Invoice",
-		filters={
-			"team": team,
-			"invoice_type": "Billable",
-			"status": ["!=", "Cancelled"],
-			"period_start": ["between", [month_start, frappe.utils.get_last_day(month_start)]],
-		},
+		filters=[
+			*live_filters(),
+			["team", "=", team],
+			["period_start", "between", [month_start, frappe.utils.get_last_day(month_start)]],
+		],
 		pluck=field,
 	)
 	return sum(frappe.utils.flt(amount) for amount in amounts)
@@ -339,12 +337,14 @@ def list_invoices(team: str | None = None) -> list[dict]:
 			"invoice_type",
 			"total",
 			"amount_paid",
+			"expected_collection",
 			"currency",
 			"due_date",
 			"erpnext_invoice",
 			*tax.LABEL_FIELDS,
 		],
-		order_by="period_start desc",
+		# A cancelled invoice and the one that replaced it share a period start, so the newer one comes first.
+		order_by="period_start desc, creation desc",
 	)
 	names = tax.TaxNames(team)
 	for row in rows:

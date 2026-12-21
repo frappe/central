@@ -70,9 +70,9 @@ The **Limits** card shows your tier, what everything your team runs now costs a 
 
 ### Move to a higher tier
 
-Tiers rise automatically as you pay invoices. Each tier needs a number of paid invoices and a total amount paid. The first tier needs only a card or prepaid credit.
+Tiers rise automatically as you pay invoices. Each tier needs a number of paid months and a total amount paid. A paid month is a month in which you paid an invoice of more than 0. A month with more than one invoice counts once. The first tier needs only a card or prepaid credit.
 
-The **Limits** card shows what the next tier needs, such as **Paid invoices** and **Paid to date**, and how close you are. Click **All tiers** to see every tier, what it needs, and its limits.
+The **Limits** card shows what the next tier needs, such as **Paid months** and **Paid to date**, and how close you are. Click **All tiers** to see every tier, what it needs, and its limits.
 
 <picture>
   <source srcset="../media/dark/billing/tiers.webp" media="(prefers-color-scheme: dark)">

@@ -49,7 +49,7 @@ class TestChosenMandateLimit(MandateTestBase):
 			result = mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x", max_amount=60)
 			mandates.confirm_mandate(result["payment_method"], CALLBACK)
 
-		recompute_trust_tier(TEAM, paid_invoice_count=3, cumulative_paid=300)
+		recompute_trust_tier(TEAM, paid_months=3, cumulative_paid=300)
 
 		self.assertFalse(frappe.db.get_value("Payment Method", result["payment_method"], "reauth_required"))
 

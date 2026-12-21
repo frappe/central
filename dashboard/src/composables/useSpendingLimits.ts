@@ -2,6 +2,7 @@ import { computed } from 'vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
 import { money } from '@/lib/format'
 import { spendLimitRatio } from '@/lib/spendShare'
+import { __ } from '@/lib/translate'
 import type { TierLevel } from '@/types/billing'
 
 interface Gate {
@@ -96,8 +97,8 @@ export function useSpendingLimits() {
 
 		if (level.min_paid_invoices)
 			addGate(
-				'Paid invoices',
-				Number(values.paid_invoices ?? 0),
+				__('Paid months'),
+				Number(values.paid_months ?? 0),
 				level.min_paid_invoices,
 			)
 		if (level.min_cumulative_paid)
@@ -111,7 +112,7 @@ export function useSpendingLimits() {
 	})
 
 	function requirementsFor(level: TierLevel): Requirement[] {
-		const paid = Number(progress.value?.paid_invoices ?? 0)
+		const paid = Number(progress.value?.paid_months ?? 0)
 		const cumulative = Number(progress.value?.cumulative_paid ?? 0)
 		if (level.sequence <= 0) {
 			return [
@@ -126,7 +127,7 @@ export function useSpendingLimits() {
 		if (level.min_paid_invoices) {
 			const count = level.min_paid_invoices
 			requirements.push({
-				text: `${count} paid invoice${count === 1 ? '' : 's'}`,
+				text: count === 1 ? __('1 paid month') : __('{0} paid months', [count]),
 				met: paid >= count,
 			})
 		}

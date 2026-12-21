@@ -115,18 +115,19 @@ class TestTierPromotion(RollForwardTestBase):
 		credits.purchase(TEAM, 20000, "INR")
 		frappe.db.commit()
 		seeded = state.seed(TEAM, TODAY)
-		self.assertEqual(seeded.paid_count, 0)
+		self.assertEqual(seeded.paid_months, set())
 
 		self._project(months=6)
 		rolled = state.seed(TEAM, TODAY)
 		# The projection wrote nothing, so the real history is untouched...
-		self.assertEqual(rolled.paid_count, 0)
+		self.assertEqual(rolled.paid_months, set())
 
-		# ...while the projection's own copy advanced with every month it settled.
-		seeded.record_paid(1000)
-		seeded.record_paid(1000)
-		self.assertEqual(seeded.paid_count, 2)
-		self.assertEqual(seeded.paid_total, 2000.0)
+		# ...while the projection's own copy advanced with every month it settled: once a month, above 0.
+		seeded.record_paid(1000, "2026-09-01")
+		seeded.record_paid(500, "2026-09-21")
+		seeded.record_paid(0, "2026-10-01")
+		self.assertEqual(len(seeded.paid_months), 1)
+		self.assertEqual(seeded.paid_total, 1500.0)
 
 	def test_the_projected_cap_never_falls_below_where_the_team_started(self):
 		# Nothing guarantees a ladder prices higher rungs higher. If it does not, climbing

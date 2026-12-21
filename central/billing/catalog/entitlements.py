@@ -7,10 +7,13 @@ monthly); the cluster's provisioning check uses *projected run-rate* (live).
 This module owns only the historical/promotion side.
 """
 
+import datetime
+
 import frappe
 from frappe import _
 
 from central.billing.catalog.signing import sign_payload
+from central.billing.doctype.invoice.invoice import BILLABLE
 
 # Currency-independent rung fields (money limits live per-currency on the
 # Thresholds child table — see threshold_for()).
@@ -77,10 +80,31 @@ def entry_level():
 	return _entry_tier(get_ladder())
 
 
-def evaluate_tier(paid_invoice_count: int, cumulative_paid, currency, levels):
+def paid_invoice_filters(team: str) -> dict:
+	"""The team's paid Billable invoices of more than 0, which move it up the trust ladder.
+
+	An invoice of 0, such as one an incident waiver covers in full, opens paid but is not a payment."""
+	return {"team": team, "status": "Paid", "invoice_type": BILLABLE, "total": [">", 0]}
+
+
+def get_paid_months(team: str) -> set[datetime.date]:
+	"""The months, by their first day, in which the team paid an invoice (`paid_invoice_filters`).
+
+	A tier counts months, not invoices: a cut and the month-end invoice of one month count once."""
+	starts = frappe.get_all(
+		"Invoice",
+		filters=paid_invoice_filters(team),
+		pluck="period_start",
+		distinct=True,
+	)
+	return {frappe.utils.get_first_day(start) for start in starts}
+
+
+def evaluate_tier(paid_months: int, cumulative_paid, currency, levels):
 	"""Highest rung whose thresholds the team's paid history meets *in its currency*.
 
 	A rung qualifies only when it prices `currency` AND both thresholds are met.
+	`paid_months` is the count of `get_paid_months`, compared with the rung's `min_paid_invoices`.
 	With no qualifying rung, the entry tier applies.
 	"""
 	qualifying = []
@@ -88,7 +112,7 @@ def evaluate_tier(paid_invoice_count: int, cumulative_paid, currency, levels):
 		row = threshold_for(level, currency)
 		if row is None:
 			continue  # rung not offered in this currency
-		if paid_invoice_count >= (level.min_paid_invoices or 0) and cumulative_paid >= (
+		if paid_months >= (level.min_paid_invoices or 0) and cumulative_paid >= (
 			row.min_cumulative_paid or 0
 		):
 			qualifying.append(level)
@@ -161,7 +185,7 @@ def _profile_for(team: str):
 	return frappe.get_doc({"doctype": "Billing Profile", "team": team})
 
 
-def recompute_trust_tier(team: str, paid_invoice_count: int, cumulative_paid):
+def recompute_trust_tier(team: str, paid_months: int, cumulative_paid):
 	"""Promote/demote a team from historical paid. Manual overrides are exempt.
 
 	The tier lives on the team's single Billing Profile (no separate per-team
@@ -170,7 +194,7 @@ def recompute_trust_tier(team: str, paid_invoice_count: int, cumulative_paid):
 	non-payment suspend directive, not a tier change).
 	"""
 	currency = team_currency(team)
-	target = evaluate_tier(paid_invoice_count, cumulative_paid, currency, get_ladder())
+	target = evaluate_tier(paid_months, cumulative_paid, currency, get_ladder())
 
 	profile = _profile_for(team)
 	if profile.manual_override:
@@ -180,9 +204,7 @@ def recompute_trust_tier(team: str, paid_invoice_count: int, cumulative_paid):
 	profile.trust_tier_level = target.name
 	if promoted:
 		profile.promoted_at = frappe.utils.now_datetime()
-		profile.promotion_basis = (
-			f"{paid_invoice_count} paid invoices + cumulative {cumulative_paid} → {target.tier}"
-		)
+		profile.promotion_basis = f"{paid_months} paid months + cumulative {cumulative_paid} → {target.tier}"
 
 	# The profile re-checks mandate ceilings against the new cap when it saves.
 	profile.flags.tier_set_by_system = True

@@ -20,16 +20,16 @@ for our outages.
 
 import frappe
 
-# Trials are a computed subsidy cost, not a sale — counting them would flatter or
-# distort every rate here.
-BILLABLE = "Billable"
+from central.billing.doctype.invoice.invoice import BILLABLE
 
 # Statuses that mean the invoice was never collectable through no fault of the customer.
 NOT_THEIR_FAULT = ("Cancelled", "Waived")
 
 
 def summary(team: str, months: int = 6, on=None) -> dict:
-	"""One team's payment record over the trailing window."""
+	"""One team's payment record over the trailing window.
+
+	An invoice of 0, such as one an incident waiver covers in full, asks nothing of the team, so it is left out."""
 	on = frappe.utils.getdate(on or frappe.utils.nowdate())
 	since = frappe.utils.add_months(on, -months)
 
@@ -37,9 +37,11 @@ def summary(team: str, months: int = 6, on=None) -> dict:
 		"Invoice",
 		filters={
 			"team": team,
+			# A trial's Cost Report is a subsidy cost, not a sale: it would distort every rate here.
 			"invoice_type": BILLABLE,
 			"due_date": [">=", since],
 			"status": ["not in", NOT_THEIR_FAULT],
+			"total": [">", 0],
 		},
 		fields=["name", "status", "due_date", "currency", "total", "expected_collection"],
 		order_by="due_date asc",

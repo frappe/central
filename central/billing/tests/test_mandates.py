@@ -75,7 +75,7 @@ class MandateTestBase(IntegrationTestCase):
 		complete_billing_profile(TEAM)  # carries a phone — Razorpay recurring needs a contact
 		clear_team_tier(TEAM)
 		# Entry tier: t0 cap = 100.
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)
 
 
 class TestMandateSetup(MandateTestBase):
@@ -223,7 +223,7 @@ class TestMandateReauthorisation(MandateTestBase):
 		pm = self._active_mandate()  # ceiling = 100 (t0)
 
 		# Promote to t1 (cap 300) — above the mandate ceiling.
-		recompute_trust_tier(TEAM, paid_invoice_count=3, cumulative_paid=300)
+		recompute_trust_tier(TEAM, paid_months=3, cumulative_paid=300)
 
 		method = frappe.get_doc("Payment Method", pm)
 		self.assertTrue(method.reauth_required)
@@ -232,7 +232,7 @@ class TestMandateReauthorisation(MandateTestBase):
 
 	def test_reauthorisation_raises_ceiling_and_clears_flag(self):
 		pm = self._active_mandate()
-		recompute_trust_tier(TEAM, paid_invoice_count=3, cumulative_paid=300)  # cap 300
+		recompute_trust_tier(TEAM, paid_months=3, cumulative_paid=300)  # cap 300
 
 		with stub_adapter(signature_ok=True, token="token_new"):
 			reauth = mandates.reauthorise_mandate(pm)
@@ -250,8 +250,8 @@ class TestMandateReauthorisation(MandateTestBase):
 
 	def test_demotion_below_ceiling_needs_no_reauth(self):
 		pm = self._active_mandate()  # ceiling 100
-		recompute_trust_tier(TEAM, paid_invoice_count=3, cumulative_paid=300)  # cap 300, reauth set
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)  # back to t0 cap 100
+		recompute_trust_tier(TEAM, paid_months=3, cumulative_paid=300)  # cap 300, reauth set
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)  # back to t0 cap 100
 
 		method = frappe.get_doc("Payment Method", pm)
 		self.assertFalse(method.reauth_required)
