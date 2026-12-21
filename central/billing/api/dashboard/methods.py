@@ -20,7 +20,7 @@ from central.billing.api.dashboard._shared import (
 	_team_currency,
 )
 from central.billing.doctype.payment_method.payment_method import without_expired_setups
-from central.billing.payments import decline
+from central.billing.payments import decline, payments
 from central.billing.payments.method_replacement import is_replacement_needed
 
 
@@ -224,6 +224,19 @@ def setup_payment_method_order(
 
 	entry = instrument_catalogue.get(instrument, instrument_catalogue.MANDATE) if instrument else None
 	reason = _fallback_reason(team, after_decline)
+	gw = _mandate_gateway(gateway, instrument, currency)
+	if entry and entry["method_type"] == "Card":
+		return mandates.setup_card(team, gw, contact=contact, fallback_reason=reason)
+	if method_type == "Card" and not entry:
+		return mandates.setup_card(team, gw, contact=contact)
+	return mandates.setup_mandate(team, gw, max_amount=max_amount)
+
+
+def _mandate_gateway(gateway: str | None, instrument: str | None, currency: str) -> str | None:
+	"""The gateway named, else the one for the instrument, else the currency's. It must be
+	able to charge the method later."""
+	from central.billing.payments import instruments as instrument_catalogue
+
 	gw = (
 		gateway
 		or (
@@ -232,11 +245,9 @@ def setup_payment_method_order(
 		)
 		or _add_method_gateway(currency).get("name")
 	)
-	if entry and entry["method_type"] == "Card":
-		return mandates.setup_card(team, gw, contact=contact, fallback_reason=reason)
-	if method_type == "Card" and not entry:
-		return mandates.setup_card(team, gw, contact=contact)
-	return mandates.setup_mandate(team, gw, max_amount=max_amount)
+	if gw:
+		payments.require_savable_gateway(gw)
+	return gw
 
 
 def _fallback_reason(team: str, after_decline: bool) -> str | None:
