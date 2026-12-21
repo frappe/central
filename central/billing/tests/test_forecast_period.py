@@ -406,3 +406,29 @@ class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
 		self.assertEqual(
 			drawn, [{"date": "2026-07-01", "event": "Unissued invoices drawn", "amount": self.drafted}]
 		)
+
+	def test_the_roll_holds_each_draft_to_the_limit_on_what_credit_leaves_of_it(self):
+		# Credit pays all but 500 of the 50,000 cut, so the charges are 500 and the month-end invoice.
+		frappe.db.set_value("Invoice", self.cut, "expected_collection", 50000)
+		frappe.db.set_value("Payment Method", {"team": TEAM}, "mandate_max_amount", 15000)
+		credits.grant_promotional_credits(TEAM, 49500, "INR")
+
+		rolled = engine._project_months(TEAM, JUNE[0], months=1, today=TODAY)
+
+		findings = [finding["finding"] for finding in rolled["months"][0]["outcome"]["findings"]]
+		self.assertNotIn("over_silent_threshold", findings)
+		self.assertIsNone(rolled["ends"]["suspended_on"])
+
+	def test_a_draft_that_credit_leaves_unpaid_suspends_the_team(self):
+		frappe.db.delete("Payment Method", {"team": TEAM})
+		# The cut bills the whole month, so the month has no month-end invoice.
+		frappe.db.set_value("Invoice", self.cut, {"period_end": JUNE[1], "expected_collection": 5000})
+		credits.grant_promotional_credits(TEAM, 1000, "INR")
+
+		rolled = engine._project_months(TEAM, JUNE[0], months=2, today=TODAY)
+
+		june, july = rolled["months"]
+		self.assertIsNone(june["invoice"])
+		self.assertEqual(june["unissued"]["shortfall"], 4000)
+		self.assertIsNotNone(rolled["ends"]["suspended_on"])
+		self.assertTrue(july["suspended"])
