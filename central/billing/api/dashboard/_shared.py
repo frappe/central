@@ -15,6 +15,7 @@ from frappe.query_builder import Order
 
 from central.billing import authz
 from central.billing.catalog.subscriptions import team_active_segments
+from central.billing.doctype.billing_adjustment.billing_adjustment import ADJUSTMENT
 from central.billing.doctype.billing_profile.billing_profile import (
 	get_missing_field_labels as _missing_profile_labels,
 )
@@ -290,6 +291,9 @@ def _describe_line(team: str, li, period: tuple) -> dict:
 		# for one server, and "13 day(s)" / "16 hour(s)" leaves the reader to work out
 		# the order and the changeover themselves.
 		row["detail"] = _billed_window(li)
+	elif li.resource_type == ADJUSTMENT:
+		# The line text already says what it corrects, the invoice it is against and why.
+		row.update({"item": _("Adjustment"), "kind": "Adjustment", "detail": li.description})
 	else:
 		row.update(_describe_metered(team, li, period))
 	return row
