@@ -76,8 +76,9 @@ def _project(
 	# Derived findings are read off the amount we would actually try to collect, not the
 	# headline total: credits and withholding both change what the gateway is asked for.
 	collectable = invoice["expected_collection"] if invoice else 0.0
+	credits_due = collectable + unissued["collectable"]
 	findings = (
-		outcomes.derive(team, collectable, currency, calendar["due_on"], today, ahead=unissued["collectable"])
+		outcomes.derive(team, collectable, currency, calendar["due_on"], today, credits_due=credits_due)
 		if mode == outcomes.DERIVED
 		else []
 	)
@@ -360,7 +361,7 @@ def _roll_one(
 	calendar = _calendar(team, period_end, today)
 
 	settlement_result = _settle(carried, invoice, period_start, calendar, mode, assume)
-	findings = _roll_findings(team, carried, invoice, settlement_result, drawn, calendar, today, mode)
+	findings = _roll_findings(team, carried, invoice, settlement_result, unissued, calendar, today, mode)
 	verdict = outcomes.verdict(mode, findings, assume)
 	_suspend_if_unpaid(carried, invoice, settlement_result, verdict, calendar)
 
@@ -405,15 +406,21 @@ def _draw_unissued(carried, unissued: dict | None, period_end) -> dict | None:
 	return {"owed": owed, "from_credits": drawn, "shortfall": max(0.0, frappe.utils.flt(owed - drawn, 2))}
 
 
-def _roll_findings(team, carried, invoice, settlement_result, drawn, calendar, today, mode) -> list:
+def _roll_findings(team, carried, invoice, settlement_result, unissued, calendar, today, mode) -> list:
 	"""The findings of the month-end invoice, read off its own shortfall.
 
-	Each invoice is charged on its own, so the drafts count only where they share the balance (`ahead`)."""
+	The first month holds the credit balance to the invoice and its drafts (`unissued`), as `_project`
+	does. A later month holds it to its own shortfall."""
 	if mode != outcomes.DERIVED or not invoice:
 		return []
-	ahead = drawn["shortfall"] if drawn else 0.0
+	credits_due = settlement_result["owed"] + unissued["collectable"] if unissued else None
 	return outcomes.derive(
-		team, settlement_result["shortfall"], carried.currency, calendar["due_on"], today, ahead=ahead
+		team,
+		settlement_result["shortfall"],
+		carried.currency,
+		calendar["due_on"],
+		today,
+		credits_due=credits_due,
 	)
 
 

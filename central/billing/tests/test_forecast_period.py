@@ -78,6 +78,10 @@ class ForecastFixture(StorageMonthsFixture):
 		).insert()
 
 
+def credits_shortfall(outcome) -> frappe._dict | None:
+	return next((f for f in outcome["findings"] if f["finding"] == "credits_shortfall"), None)
+
+
 def storage_lines(projection: dict) -> dict:
 	lines = (projection["invoice"] or {}).get("lines") or []
 	return {
@@ -345,6 +349,28 @@ class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
 			forecast = get_forecast(TEAM)
 
 		self.assertEqual(forecast["shortfall"], self.month_end)
+
+	def test_the_roll_and_the_projection_hold_the_credits_to_the_same_bills(self):
+		frappe.db.delete("Payment Method", {"team": TEAM})
+		credits.grant_promotional_credits(TEAM, self.month_end, "INR")
+
+		projected = self.project()["outcome"]
+		rolled = engine._project_months(TEAM, JUNE[0], months=1, today=TODAY)["months"][0]["outcome"]
+
+		shortfall = credits_shortfall(projected)
+		self.assertIn("short by", shortfall.detail)
+		self.assertEqual(credits_shortfall(rolled), shortfall)
+
+	def test_a_team_with_only_drafts_is_short_of_credits(self):
+		frappe.db.delete("Payment Method", {"team": TEAM})
+		credits.grant_promotional_credits(TEAM, self.drafted, "INR")
+		# The month-end draft is not issued either, so the run bills nothing more.
+		generate_team_invoice(TEAM, *JUNE)
+
+		projection = self.project()
+
+		self.assertIsNone(projection["invoice"])
+		self.assertIn("short by", credits_shortfall(projection["outcome"]).detail)
 
 	def test_the_roll_draws_the_cut_once_after_the_first_month(self):
 		credits.grant_promotional_credits(TEAM, 100000, "INR")

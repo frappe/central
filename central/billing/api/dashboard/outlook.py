@@ -85,15 +85,17 @@ def get_next_payment(team: str | None = None) -> dict:
 
 	owed = _owed_invoices(team)
 	invoice = owed[0] if owed else None
-	amount, ahead, period_end, bill = _amount_due(team, invoice, today)
+	amount, unissued, period_end, bill = _amount_due(team, invoice, today)
 
 	debit_held = not collection_mode.is_debit_allowed(team)
 	charge_on = _scheduled_charge_on(team, owed, today)
 	missed = _missed_payment(team, invoice, today)
-	blockers = _blockers(team, amount, ahead, currency, missed["next_retry_on"] or charge_on, today)
+	blockers = _blockers(
+		team, amount, amount + unissued, currency, missed["next_retry_on"] or charge_on, today
+	)
 	return {
 		"currency": currency,
-		"amount": frappe.utils.flt(amount + ahead, 2),
+		"amount": frappe.utils.flt(amount + unissued, 2),
 		"tax_note": _tax_note(team, bill),
 		"charge_on": str(charge_on) if charge_on else None,
 		"invoice": invoice.name if invoice else None,
@@ -278,14 +280,14 @@ def _projected_collectable(team: str, today) -> tuple[float, float, object, dict
 	return amount, projection["unissued"]["collectable"], month_end, invoice
 
 
-def _blockers(team: str, amount: float, ahead: float, currency: str, charge_on, today) -> list[dict]:
+def _blockers(team: str, amount: float, credits_due: float, currency: str, charge_on, today) -> list[dict]:
 	"""The engine's findings, said the way a customer would say them.
 
-	Each invoice is charged on its own, so the findings read `amount`, and the drafts `ahead` of it
-	count only where they share the credit balance."""
+	Each invoice is charged on its own, so the findings read its `amount`. Only the credits check
+	reads `credits_due`, which adds the drafts that share the credit balance."""
 	from central.billing.projection import outcomes
 
-	findings = outcomes.derive(team, amount, currency, charge_on, today, ahead=ahead)
+	findings = outcomes.derive(team, amount, currency, charge_on, today, credits_due=credits_due)
 	blockers = []
 	for finding in findings:
 		copy = _BLOCKER_COPY.get(finding.finding, {})

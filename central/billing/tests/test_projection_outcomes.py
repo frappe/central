@@ -216,7 +216,7 @@ class TestMandateCeiling(OutcomeTestBase):
 		self._profile(mode="Auto Charge")
 		self._mandate(ceiling=10000, reauth=1)
 
-		findings = outcomes.derive(TEAM, 8000.0, "INR", DUE, frappe.utils.getdate(TODAY), ahead=8000.0)
+		findings = outcomes.derive(TEAM, 8000.0, "INR", DUE, frappe.utils.getdate(TODAY), credits_due=16000.0)
 
 		self.assertEqual(findings, [])
 
@@ -321,15 +321,17 @@ class TestCreditsOnly(OutcomeTestBase):
 		self.assertIn("credits_shortfall", findings)
 		self.assertIn("short by", findings["credits_shortfall"].detail)
 
-	def test_invoices_not_issued_yet_take_their_part_of_the_balance_first(self):
+	def test_the_balance_is_held_to_every_bill_it_pays(self):
+		# Invoices not issued yet take 8,000 of the balance before this 10,000 invoice.
 		self._profile()
 		credits.purchase(TEAM, 15000, "INR")
 
-		findings = outcomes.derive(TEAM, 10000.0, "INR", DUE, frappe.utils.getdate(TODAY), ahead=8000.0)
+		findings = outcomes.derive(
+			TEAM, 10000.0, "INR", DUE, frappe.utils.getdate(TODAY), credits_due=18000.0
+		)
 
 		shortfall = next(f for f in findings if f.finding == "credits_shortfall")
-		self.assertIn("short by INR 3,000.00", shortfall.detail)
-		self.assertIn("not issued yet take INR 8,000.00", shortfall.detail)
+		self.assertIn("against INR 18,000.00 — short by INR 3,000.00", shortfall.detail)
 
 	def test_a_wallet_that_covers_it_is_not_a_shortfall(self):
 		self._profile()

@@ -65,8 +65,12 @@ def _collection(team: str, projection: dict) -> dict:
 		return _result(CREDIT_COVERS_IT, reason)
 
 	# Read the findings again on the amount after credit, which is what the method is asked for.
+	# The credits check holds the balance to every bill the run opens.
 	due_on = projection["calendar"]["due_on"]
-	findings = outcomes.derive(team, shares.invoice, currency, due_on, projection["as_of"])
+	credits_due = _collectable(projection["invoice"]) + unissued["collectable"]
+	findings = outcomes.derive(
+		team, shares.invoice, currency, due_on, projection["as_of"], credits_due=credits_due
+	)
 	if findings:
 		return _result(WILL_FAIL, findings[0]["summary"], shares.invoice)
 	return _result(WILL_CHARGE, reason, shares.invoice)
@@ -75,11 +79,16 @@ def _collection(team: str, projection: dict) -> dict:
 def get_credit_draw(team: str, currency: str, invoice: dict, unissued: dict, opens_on) -> frappe._dict:
 	"""What the payment method is asked for of each charge once the wallet has paid its part, as the run
 	draws it (`wallet_draw.get_charge_shares`). The drafts and the invoice all open on `opens_on`."""
-	collectable = max(flt(invoice["total"]) - flt(invoice["tds_amount"]), 0.0)
+	collectable = _collectable(invoice)
 	gst = flt(invoice["output_tax_amount"]) if collectable else 0.0
 	return wallet_draw.get_charge_shares(
 		team, currency, unissued["drafts"], opens_on, collectable, gst, opens_on
 	)
+
+
+def _collectable(invoice: dict) -> float:
+	"""What the run collects of `invoice`: its total less withheld TDS."""
+	return max(flt(invoice["total"]) - flt(invoice["tds_amount"]), 0.0)
 
 
 def _unissued_reason(from_credit: float, currency: str) -> str | None:
