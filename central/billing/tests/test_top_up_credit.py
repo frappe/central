@@ -163,7 +163,8 @@ class TestABillNotIssuedYet(TopUpCreditTestCase):
 		"""The same 40,000 forecast and 5,000 purchased credit ask for the same 28,900, and
 		with it the wallet pays the whole bill when it is issued."""
 		self._top_up(5000)
-		with patch.object(top_up_reminders, "get_forecast_total", return_value=BILL):
+		bill = top_up_reminders.get_projected_bill(TEAM, BILL, 0, 0)
+		with patch.object(top_up_reminders, "get_forecast_bill", return_value=bill):
 			due = top_up_reminders.get_top_up_due(TEAM, "2026-11-26")
 
 		self.assertEqual((due["amount"], due["amount_with_gst"], due["date"]), (28900, 34102, PAYMENT_DATE))
