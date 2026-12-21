@@ -11,6 +11,8 @@ export type ActivityCategory =
 	| 'ai'
 
 export interface ActivityActor {
+	/** A member's user ID; null for Frappe Cloud and for the system. */
+	id: string | null
 	label: string
 	kind: 'user' | 'system'
 	image?: string | null
@@ -30,6 +32,12 @@ export interface ActivityResource {
 	label: string
 }
 
+/** The server an event belongs to; `id` is its resource ID. */
+export interface ActivityServer {
+	id: string
+	label: string
+}
+
 export interface ActivityEvent {
 	id: string
 	event: string
@@ -41,6 +49,7 @@ export interface ActivityEvent {
 	/** Who initiated an event that has no actor, such as a snapshot reported ready. */
 	initiator: ActivityActor | null
 	resource: ActivityResource
+	server: ActivityServer | null
 	status: string | null
 	details: ActivityDetail[]
 	error: string | null

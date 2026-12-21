@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Avatar } from 'frappe-ui'
+import { getAvatarTheme } from '@/lib/avatar'
 import type { ActivityActor } from '@/types/activity'
 
 /** A person's avatar, or the event's kind for work the system did. */
@@ -8,9 +9,10 @@ interface Props {
 	/** Icon class shown in place of a system avatar. */
 	icon: string
 	failed?: boolean
+	isRaised?: boolean
 }
 
-withDefaults(defineProps<Props>(), { failed: false })
+withDefaults(defineProps<Props>(), { failed: false, isRaised: false })
 </script>
 
 <template>
@@ -18,6 +20,7 @@ withDefaults(defineProps<Props>(), { failed: false })
 		v-if="actor.kind === 'user'"
 		:label="actor.label"
 		:image="actor.image ?? undefined"
+		:theme="getAvatarTheme(actor.id ?? actor.label)"
 		size="lg"
 		class="shrink-0"
 	/>
@@ -27,7 +30,9 @@ withDefaults(defineProps<Props>(), { failed: false })
 		:class="
 			failed
 				? 'bg-surface-red-1 text-ink-red-6'
-				: 'bg-surface-gray-2 text-ink-gray-6'
+				: isRaised
+					? 'bg-surface-gray-3 text-ink-gray-6'
+					: 'bg-surface-gray-2 text-ink-gray-6'
 		"
 		aria-hidden="true"
 	>

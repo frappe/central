@@ -17,6 +17,7 @@ export function useActivityFeed(
 	const category = ref(fixedCategory)
 	// [fromISO, toISO]; empty means the whole retention window
 	const period = ref<string[]>([])
+	const search = ref('')
 	const events = ref<ActivityEvent[]>([])
 	const nextCursor = ref<string | null>(null)
 	const loading = ref(false)
@@ -43,6 +44,7 @@ export function useActivityFeed(
 					? { resource_id: resourceId.value }
 					: {}),
 				...(category.value ? { category: category.value } : {}),
+				...(search.value.trim() ? { search: search.value.trim() } : {}),
 				...periodParams(period.value),
 				...(cursor ? { cursor } : {}),
 			},
@@ -119,7 +121,16 @@ export function useActivityFeed(
 		window.clearTimeout(reloadTimer)
 		reloadTimer = window.setTimeout(prependNewEvents, 300)
 	})
-	onScopeDispose(() => window.clearTimeout(reloadTimer))
+	let searchTimer: number | undefined
+	watch(search, () => {
+		window.clearTimeout(searchTimer)
+		searchTimer = window.setTimeout(reload, 300)
+	})
+
+	onScopeDispose(() => {
+		window.clearTimeout(reloadTimer)
+		window.clearTimeout(searchTimer)
+	})
 
 	// Another team or server must not show the previous one's events while its page loads.
 	watch(
@@ -135,6 +146,7 @@ export function useActivityFeed(
 	return {
 		category,
 		period,
+		search,
 		events,
 		nextCursor,
 		loading,

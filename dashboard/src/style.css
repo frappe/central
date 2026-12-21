@@ -42,6 +42,11 @@ body {
 		var(--outline-gray-1) 50%,
 		var(--outline-gray-2)
 	);
+	--surface-gray-0: color-mix(in srgb, var(--surface-gray-1) 50%, transparent);
+}
+
+[data-theme="dark"] {
+	--surface-gray-0: color-mix(in srgb, var(--surface-gray-1) 35%, transparent);
 }
 
 /* Servers <-> New server. Both pages name their map card alike, so the browser morphs it

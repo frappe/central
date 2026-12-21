@@ -18,6 +18,16 @@ export default {
 			borderColor: {
 				'outline-gray-1.5': 'var(--outline-gray-1-5)',
 			},
+			backgroundColor: {
+				'surface-gray-0': 'var(--surface-gray-0)',
+			},
+			gridTemplateColumns: {
+				'with-panel': 'minmax(0, 1fr) 25.5rem',
+				'without-panel': 'minmax(0, 1fr) 0rem',
+			},
+			transitionProperty: {
+				'grid-columns': 'grid-template-columns',
+			},
 		},
 	},
 }

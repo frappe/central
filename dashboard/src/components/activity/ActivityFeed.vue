@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import dayjs from 'dayjs'
 import { Alert, Button, Select, Skeleton } from 'frappe-ui'
 import { computed, toRef } from 'vue'
 import ActivityEventRow from '@/components/activity/ActivityEventRow.vue'
-import DateRangeFilter, {
-	type DateRangePreset,
-} from '@/components/common/DateRangeFilter.vue'
+import DateRangeFilter from '@/components/common/DateRangeFilter.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { type ActivityScope, useActivityFeed } from '@/composables/useActivity'
-import { groupActivity } from '@/lib/activity'
+import {
+	ACTIVITY_PERIODS,
+	groupActivity,
+	TEAM_ACTIVITY_TYPES,
+} from '@/lib/activity'
 import { __ } from '@/lib/translate'
 import type { ActivityCategory } from '@/types/activity'
 
@@ -44,32 +45,8 @@ const SERVER_TYPES = [
 	{ label: __('Snapshots'), value: 'snapshot' },
 ]
 
-const TEAM_TYPES = [
-	{ label: __('All types'), value: '' },
-	{ label: __('Team'), value: 'team' },
-	{ label: __('Members'), value: 'member' },
-	{ label: __('Access'), value: 'access' },
-	{ label: __('Actions'), value: 'action' },
-	{ label: __('Configuration'), value: 'configuration' },
-	{ label: __('Sites'), value: 'site' },
-	{ label: __('Snapshots'), value: 'snapshot' },
-	{ label: __('LLM'), value: 'ai' },
-]
-
-const daysAgo = (count: number): string =>
-	dayjs().subtract(count, 'day').format('YYYY-MM-DD')
-
-// Rows are kept for 12 months, so a longer preset would never show more.
-const PERIOD_PRESETS: DateRangePreset[] = [
-	{ label: __('Today'), range: () => [daysAgo(0), daysAgo(0)] },
-	{ label: __('Last 7 days'), range: () => [daysAgo(6), daysAgo(0)] },
-	{ label: __('Last 30 days'), range: () => [daysAgo(29), daysAgo(0)] },
-	{ label: __('Last 6 months'), range: () => [daysAgo(182), daysAgo(0)] },
-	{ label: __('Last 12 months'), range: () => [daysAgo(364), daysAgo(0)] },
-]
-
 const types = computed(() =>
-	props.scope === 'server' ? SERVER_TYPES : TEAM_TYPES,
+	props.scope === 'server' ? SERVER_TYPES : TEAM_ACTIVITY_TYPES,
 )
 const isFiltered = computed(() =>
 	Boolean((!props.category && category.value) || period.value[0]),
@@ -111,7 +88,7 @@ const loadActivityErrorTitle = __("Couldn't load the activity")
 			<DateRangeFilter
 				v-model="period"
 				class="md:flex-none"
-				:presets="PERIOD_PRESETS"
+				:presets="ACTIVITY_PERIODS"
 				:any-label="__('Last 12 months')"
 			/>
 		</div>
