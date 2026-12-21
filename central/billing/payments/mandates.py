@@ -251,11 +251,12 @@ def setup_mandate(
 	# Settling a replaced setup can record the failure that starts the wait.
 	setup_lockout.check(team, frappe.session.user)
 	adapter = _adapter(gateway)
-	customer_id = _ensure_customer(team, gateway, adapter, customer_id)
-	# UPI Autopay carries no customer contact — no phone needed here.
-	handles = adapter.setup_payment_method(
-		team, {"method": "upi", "max_amount": limit, "customer_id": customer_id}
-	)
+	with payments.setup_gateway_errors(team, gateway):
+		customer_id = _ensure_customer(team, gateway, adapter, customer_id)
+		# UPI Autopay carries no customer contact — no phone needed here.
+		handles = adapter.setup_payment_method(
+			team, {"method": "upi", "max_amount": limit, "customer_id": customer_id}
+		)
 
 	method = frappe.get_doc(
 		{
@@ -351,12 +352,13 @@ def setup_card(
 	"""
 	setup_lockout.check(team, frappe.session.user)
 	adapter = _adapter(gateway)
-	customer_id = _ensure_customer(team, gateway, adapter, customer_id)
-	# May return a different (contact-bearing) customer if the held one collided.
-	customer_id = _require_card_contact(team, gateway, adapter, customer_id, contact=contact)
-	handles = adapter.setup_payment_method(
-		team, {"method": "card", "max_amount": CARD_TOKEN_MAX, "customer_id": customer_id}
-	)
+	with payments.setup_gateway_errors(team, gateway):
+		customer_id = _ensure_customer(team, gateway, adapter, customer_id)
+		# May return a different (contact-bearing) customer if the held one collided.
+		customer_id = _require_card_contact(team, gateway, adapter, customer_id, contact=contact)
+		handles = adapter.setup_payment_method(
+			team, {"method": "card", "max_amount": CARD_TOKEN_MAX, "customer_id": customer_id}
+		)
 
 	method = frappe.get_doc(
 		{
