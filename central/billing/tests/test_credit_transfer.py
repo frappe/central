@@ -35,8 +35,12 @@ class CreditTransferTestCase(BillingTestCase):
 		complete_billing_profile(DOLLAR_TEAM, "USD")
 		self.enterContext(patch("central.billing.ingester.advance.enqueue_sync"))
 		self.enterContext(patch.object(journal, "enqueue_journal"))
-		with patch.object(credits, "top_up_gst_rate", return_value=0.18):
-			credits.purchase(SOURCE, 1180, "INR", gateway_payment_id="pi_transfer", gateway="Stripe")
+		self.enterContext(
+			patch.object(
+				credits, "top_up_gst_rate", side_effect=lambda team: 0 if team == DOLLAR_TEAM else 0.18
+			)
+		)
+		credits.purchase(SOURCE, 1180, "INR", gateway_payment_id="pi_transfer", gateway="Stripe")
 		credits.grant_promotional_credits(SOURCE, 500, "INR")
 		frappe.set_user(self.owner)
 		self.addCleanup(frappe.set_user, "Administrator")
@@ -178,15 +182,15 @@ class TestOtherCurrency(CreditTransferTestCase):
 		with patch(RATE, return_value=frappe._dict(rate=rate)):
 			return self.request(amount=500, to_team=DOLLAR_TEAM)
 
-	def test_the_rate_fixed_at_request_converts_the_credit_and_its_gst(self):
+	def test_a_team_without_gst_gets_the_converted_credit_and_gst_as_credit(self):
 		name = self.request_in_dollars()
 		with patch(RATE, return_value=frappe._dict(rate=0.02)):
 			transfer = self.close_window(name)
 		self.assertEqual(transfer.status, "Awaiting Approval")
 		transfer.approve()
-		self.assertEqual((transfer.exchange_rate, transfer.received_amount), (0.012, 6))
-		self.assertEqual(credits.get_balance(DOLLAR_TEAM, "USD")["balance"], 6)
-		self.assertEqual(credits.advance_gst_balance(DOLLAR_TEAM, "USD"), 1.08)
+		self.assertEqual((transfer.exchange_rate, transfer.received_amount), (0.012, 7.08))
+		self.assertEqual(credits.get_balance(DOLLAR_TEAM, "USD")["balance"], 7.08)
+		self.assertEqual(credits.advance_gst_balance(DOLLAR_TEAM, "USD"), 0)
 		self.assertEqual(credits.get_balance(SOURCE, "INR")["balance"], 1000)
 
 	def test_no_rate_refuses_without_naming_a_currency(self):
@@ -204,7 +208,7 @@ class TestOtherCurrency(CreditTransferTestCase):
 		[received] = api.list_credit_transfers(DOLLAR_TEAM)["transfers"]
 		self.assertEqual((sent.amount, sent.currency), (500, "INR"))
 		self.assertNotIn("to_currency", sent)
-		self.assertEqual((received.amount, received.currency), (6, "USD"))
+		self.assertEqual((received.amount, received.currency), (7.08, "USD"))
 
 	def test_the_journal_rows_are_equal_in_the_company_currency(self):
 		transfer = frappe.get_doc("Credit Transfer", self.request_in_dollars())
