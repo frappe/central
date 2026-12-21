@@ -98,9 +98,9 @@ def get_forecast(team: str | None = None) -> dict:
 		"credit_balance": credit_balance,
 		# What is collected after TDS. The shortfall is measured against it and the drafts.
 		"expected_collection": collectable,
-		# What the drafts that open before this month's invoice collect, and their tax.
+		# What the drafts that open before this month's invoice collect, in all and one by one.
 		"unissued_collection": unissued["collectable"],
-		"unissued_tax_amount": unissued["gst"],
+		"unissued_drafts": unissued["drafts"],
 		"shortfall": shortfall,
 		"days_remaining": (month_end - today).days,
 		"currency": currency,

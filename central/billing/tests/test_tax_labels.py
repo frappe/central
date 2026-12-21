@@ -66,7 +66,7 @@ def _projection(invoice: dict | None) -> dict:
 	"""What `engine.project` returns for this month, not yet billed, around `invoice`."""
 	return {
 		"invoice": invoice,
-		"unissued": {"collectable": 0.0, "gst": 0.0, "invoices": []},
+		"unissued": {"collectable": 0.0, "gst": 0.0, "drafts": []},
 		"currency": "INR",
 		"period_start": str(frappe.utils.get_first_day(frappe.utils.today())),
 		"is_billed": False,

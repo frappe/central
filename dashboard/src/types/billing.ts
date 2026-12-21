@@ -71,8 +71,8 @@ export interface Forecast {
 	expected_collection: number
 	/** What invoices not issued yet collect after TDS. They open before this cycle's invoice and use the wallet first. */
 	unissued_collection: number
-	/** The tax that `unissued_collection` includes. */
-	unissued_tax_amount: number
+	/** Each invoice not issued yet, in the order it opens: what it collects after TDS, and its tax. */
+	unissued_drafts: { collectable: number; gst: number }[]
 	/** What the card or UPI pays after the wallet, drawn as the bills draw it, for the invoices not issued yet and this cycle's invoice. */
 	shortfall: number
 	days_remaining: number

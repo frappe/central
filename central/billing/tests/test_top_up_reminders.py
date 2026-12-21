@@ -48,7 +48,7 @@ def _forecast_of(total) -> dict:
 	return {
 		"projected_total": total,
 		"unissued_collection": 0.0,
-		"unissued_tax_amount": 0.0,
+		"unissued_drafts": [],
 		"shortfall": total,
 		"tax_note": None,
 		"limit_tax_note": None,
@@ -71,7 +71,7 @@ class TopUpTestCase(IntegrationTestCase):
 		forecast = patch.object(
 			top_up_reminders,
 			"get_forecast_bill",
-			side_effect=lambda team, *a: top_up_reminders.get_projected_bill(team, self.forecast, 0, 0),
+			side_effect=lambda team, *a: top_up_reminders._projected_bill(team, self.forecast, []),
 		)
 		forecast.start()
 		self.addCleanup(forecast.stop)
@@ -399,7 +399,7 @@ class TestLastMonthNotIssuedYet(TopUpTestCase):
 		self.assertIn("Add ₹ 30,000.00 of credit to your wallet by 6 December 2026.", _reminders()[0].message)
 
 	def test_with_no_draft_last_month_is_projected(self):
-		bill = top_up_reminders.get_projected_bill(TEAM, 20000, 0, 0)
+		bill = top_up_reminders._projected_bill(TEAM, 20000, [])
 		with patch.object(top_up_reminders, "get_forecast_bill", return_value=bill) as forecast:
 			due = top_up_reminders.get_top_up_due(TEAM, "2026-12-04")
 

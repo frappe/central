@@ -69,7 +69,7 @@ def remind_team(team: str, today) -> dict:
 def get_top_up_due(team: str, today=None, forecast: dict | None = None) -> dict | None:
 	"""What the team should add to its wallet before its next payment date, or None.
 
-	`forecast` is this month's projected bill (`get_projected_bill`) when the caller already has it."""
+	`forecast` is this month's console forecast (`invoices.get_forecast`) when the caller already has it."""
 	if not is_reminded_team(team):
 		return None
 	bill = get_next_bill(team, frappe.utils.getdate(today), forecast)
@@ -207,15 +207,17 @@ def get_next_bill(team: str, today, forecast: dict | None = None) -> frappe._dic
 	pay_on = get_payment_date(team, frappe.utils.get_first_day(today))
 	if today <= pay_on and (last_bill := _get_unissued_last_bill(team, today)) is not None:
 		return frappe._dict(last_bill, date=pay_on, invoice=None)
-	if forecast is None:
-		forecast = get_forecast_bill(team, frappe.utils.get_first_day(today), today)
+	if forecast:
+		bill = _projected_bill(team, forecast["projected_total"], forecast["unissued_drafts"])
+	else:
+		bill = get_forecast_bill(team, frappe.utils.get_first_day(today), today)
 	next_month = frappe.utils.add_months(frappe.utils.get_first_day(today), 1)
-	return frappe._dict(forecast, date=get_payment_date(team, next_month), invoice=None)
+	return frappe._dict(bill, date=get_payment_date(team, next_month), invoice=None)
 
 
 def get_forecast_bill(team: str, period_start, today) -> dict:
 	"""The projected bill of the month from `period_start` with the drafts the run opens before
-	it (`get_projected_bill`): the figures the dashboard forecast shows."""
+	it (`_projected_bill`): the figures the dashboard forecast shows."""
 	from central.billing.projection import engine
 
 	# Unguarded like the dashboard forecast: a job may hold the reminder's own writes.
@@ -227,9 +229,8 @@ def get_forecast_bill(team: str, period_start, today) -> dict:
 		mode="Optimistic",
 		guarded=False,
 	)
-	unissued = projection["unissued"]
 	total = (projection["invoice"] or {}).get("total")
-	return get_projected_bill(team, total, unissued["collectable"], unissued["gst"])
+	return _projected_bill(team, total, projection["unissued"]["drafts"])
 
 
 def get_due_teams(today) -> set[str]:
@@ -294,14 +295,15 @@ def _get_unissued_last_bill(team: str, today) -> dict | None:
 	return {"amount": unissued["collectable"], "gst": unissued["gst"]}
 
 
-def get_projected_bill(team: str, total, unissued_collection: float, unissued_gst: float) -> dict:
-	"""A projected bill, tax included, with the drafts the run opens before it. The projected GST
-	is read at the team's rate today, and the drafts carry their own."""
+def _projected_bill(team: str, total, drafts: list[dict]) -> dict:
+	"""A projected bill, tax included, with the unissued `drafts` the run opens before it
+	(`engine.get_unissued`). The projected GST is read at the team's rate today, and the drafts
+	carry their own."""
 	total = frappe.utils.flt(total)
 	rate = credits.top_up_gst_rate(team)
 	return {
-		"amount": total + frappe.utils.flt(unissued_collection),
-		"gst": total - total / (1 + rate) + frappe.utils.flt(unissued_gst),
+		"amount": total + sum(draft["collectable"] for draft in drafts),
+		"gst": total - total / (1 + rate) + sum(draft["gst"] for draft in drafts),
 	}
 
 
