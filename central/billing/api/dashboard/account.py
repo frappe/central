@@ -292,10 +292,7 @@ def _top_up_due(team: str, forecast: dict) -> dict | None:
 	"""The top-up the banner asks for before the next payment date (#191)."""
 	from central.billing.payments import top_up_reminders
 
-	bill = top_up_reminders.get_projected_bill(
-		team, forecast["projected_total"], forecast["unissued_collection"], forecast["unissued_tax_amount"]
-	)
-	due = top_up_reminders.get_top_up_due(team, forecast=bill)
+	due = top_up_reminders.get_top_up_due(team, forecast=forecast)
 	if not due:
 		return None
 	# `labels` are formatted as the reminder email shows them, so both read the same.

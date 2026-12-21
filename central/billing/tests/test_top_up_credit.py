@@ -163,7 +163,7 @@ class TestABillNotIssuedYet(TopUpCreditTestCase):
 		"""The same 40,000 forecast and 5,000 purchased credit ask for the same 28,900, and
 		with it the wallet pays the whole bill when it is issued."""
 		self._top_up(5000)
-		bill = top_up_reminders.get_projected_bill(TEAM, BILL, 0, 0)
+		bill = top_up_reminders._projected_bill(TEAM, BILL, [])
 		with patch.object(top_up_reminders, "get_forecast_bill", return_value=bill):
 			due = top_up_reminders.get_top_up_due(TEAM, "2026-11-26")
 

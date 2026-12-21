@@ -109,8 +109,9 @@ def get_unissued(team: str, period_end) -> dict:
 	A cut that a waiver or a re-rating reissued, and an earlier month-end draft that a hold keeps, have no
 	due date yet. `collect_due_invoices` runs hourly over invoices that end by the month that just closed,
 	so its first sweep after the month opens them before the 08:00 draft tick makes the month-end invoice,
-	and they take the credits first. `collectable` is what they collect after TDS, `gst` their GST."""
-	drafts = frappe.get_all(
+	and they take the credits first. `drafts` holds what each collects after TDS (`collectable`) and its
+	GST (`gst`), in the order the sweep opens them, and `collectable` and `gst` are their sums."""
+	rows = frappe.get_all(
 		"Invoice",
 		filters=[
 			*unissued_filters(),
@@ -118,15 +119,20 @@ def get_unissued(team: str, period_end) -> dict:
 			["invoice_type", "=", "Billable"],
 			["period_end", "<=", period_end],
 		],
-		fields=["name", "expected_collection", "output_tax_amount"],
-		order_by="period_end asc, name asc",
+		fields=["expected_collection", "output_tax_amount"],
+		order_by="name asc",
 	)
+	drafts = [
+		{
+			"collectable": frappe.utils.flt(row.expected_collection),
+			"gst": frappe.utils.flt(row.output_tax_amount),
+		}
+		for row in rows
+	]
 	return {
-		"collectable": frappe.utils.flt(
-			sum(frappe.utils.flt(draft.expected_collection) for draft in drafts), 2
-		),
-		"gst": frappe.utils.flt(sum(frappe.utils.flt(draft.output_tax_amount) for draft in drafts), 2),
-		"invoices": [draft.name for draft in drafts],
+		"collectable": frappe.utils.flt(sum(draft["collectable"] for draft in drafts), 2),
+		"gst": frappe.utils.flt(sum(draft["gst"] for draft in drafts), 2),
+		"drafts": drafts,
 	}
 
 
