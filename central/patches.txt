@@ -192,3 +192,5 @@ central.patches.v0_0.round_first_paid_month_to_month_start
 central.patches.v0_0.end_paypal_payment_method_setups
 # Card setups refused for the card's country before they were given back count as released.
 central.patches.v0_0.mark_card_country_refusals_released
+# Stripe customers get the Billing Profile name and address, for export charges.
+central.patches.v0_0.sync_stripe_customer_details
