@@ -60,7 +60,9 @@
   "crm_section",
   "crm_lead",
   "column_break_crm",
-  "crm_paid_update"
+  "crm_paid_update",
+  "crm_diagnostic_section",
+  "crm_diagnostic"
  ],
  "fields": [
   {
@@ -181,6 +183,19 @@
    "in_standard_filter": 1,
    "label": "CRM Paid Update",
    "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "crm_diagnostic_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "description": "The traceback of the CRM call that failed. Operators only.",
+   "fieldname": "crm_diagnostic",
+   "fieldtype": "Code",
+   "label": "CRM Diagnostic",
+   "no_copy": 1,
+   "permlevel": 1,
    "read_only": 1
   },
   {
@@ -480,7 +495,7 @@
    "link_fieldname": "server"
   }
  ],
- "modified": "2026-12-21 12:00:00.000000",
+ "modified": "2026-12-21 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Virtual Machine",
