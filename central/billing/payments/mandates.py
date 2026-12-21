@@ -447,6 +447,8 @@ def activate_confirmed_mandate(method, actor: str, *, confirmed_limit: float | N
 	reason = _reason_not_to_activate(method, method.gateway_method_id)
 	if reason:
 		return setup_expiry.expire_and_release(method.name, reason, actor=actor) or method
+	if network := instruments.get_paused_network(method):
+		return _refuse_paused_network(method, network)
 
 	keep_confirmed_limit(method, confirmed_limit)
 	_make_active(method, actor)
@@ -463,8 +465,6 @@ def _reason_not_to_activate(method, token_id: str) -> str | None:
 	if _has_newer_mandate(method):
 		# The customer chose another UPI mandate after starting this one; the newest choice wins.
 		return "a newer mandate was confirmed after this setup started"
-	if network := instruments.get_paused_network(method):
-		return f"new {network} auto-pay setups are paused on {method.gateway}"
 	return None
 
 
