@@ -22,10 +22,11 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_email_address
+from frappe.utils.translations import N_
 
 from central.billing.doctype.billing_event import billing_event
 from central.billing.gateways import capabilities
-from central.billing.gateways.base import GatewayError, GatewayTimeout
+from central.billing.gateways.base import GatewayError, GatewayTimeout, GatewayUnsupported
 from central.billing.payments import decline, setup_expiry, setup_lockout
 from central.billing.states import record_event, transition
 
@@ -107,13 +108,20 @@ def ensure_gateway_customer(team: str, gateway: str, adapter, customer_id: str |
 	return cid
 
 
+# A gateway that cannot charge a saved method later, such as PayPal, cannot save one.
+UNSAVABLE_GATEWAY = N_(
+	"This payment gateway can't save a payment method. Choose another one, or add credit instead."
+)
+
+
 @contextmanager
 def setup_gateway_errors(team: str, gateway: str):
 	"""Turn a gateway failure at payment method setup into a message the customer can act on.
 
 	1. Every gateway failure goes to the Error Log. Any other error passes through unchanged.
 	2. A timeout asks the customer to try again in a few minutes.
-	3. A refusal also goes to the operators with the gateway's full message, because no
+	3. A gateway that cannot save a payment method says so, and alerts no one.
+	4. A refusal also goes to the operators with the gateway's full message, because no
 	   Payment Method exists yet to show it on, and tells the customer what to do next.
 	"""
 	try:
@@ -129,6 +137,8 @@ def setup_gateway_errors(team: str, gateway: str):
 				_("We could not reach the payment provider. Try again in a few minutes."),
 				frappe.ValidationError,
 			)
+		if isinstance(error, GatewayUnsupported):
+			frappe.throw(_(UNSAVABLE_GATEWAY), frappe.ValidationError)
 		_queue_setup_refusal_alert(team, gateway, str(error))
 		frappe.throw(
 			_(

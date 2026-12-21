@@ -20,9 +20,7 @@ SETUP_RELEASE_DAYS = 7
 CANCELLED_SETUP_RELEASE_DELAY_MINUTES = 30
 NOTICE = "Payment Method Setup Expired"
 EXPIRED_REASON = "setup not finished in time"
-# Card and UPI setups only. PayPal saves no payment method, so a PayPal row is left alone.
 SETUP_METHOD_TYPES = ("Card", "UPI Autopay")
-PAYPAL_GATEWAY = "Paypal"
 # Only a UPI setup ends Failed after a failed try, and is released then: its approval can still
 # land later. A card setup ends Expired with its notice, and a failed card is not released.
 FAILING_SETUP_METHOD_TYPE = "UPI Autopay"
@@ -48,7 +46,6 @@ def expire_unfinished_setups(now=None) -> dict:
 			"status": "Pending Validation",
 			"creation": ["<=", cutoff],
 			"method_type": ["in", SETUP_METHOD_TYPES],
-			"gateway": ["!=", PAYPAL_GATEWAY],
 		},
 		fields=["name", "team"],
 		order_by="creation asc",
@@ -342,7 +339,7 @@ def is_released_setup(method) -> bool:
 
 def is_expiring_setup(method) -> bool:
 	"""Whether the hourly job settles this setup when it is left unfinished."""
-	return method.method_type in SETUP_METHOD_TYPES and method.gateway != PAYPAL_GATEWAY
+	return method.method_type in SETUP_METHOD_TYPES
 
 
 def _is_held_by_another_method(method, method_id: str) -> bool:

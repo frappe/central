@@ -29,7 +29,7 @@ from central.billing.api.dashboard._shared import (
 )
 from central.billing.doctype.payment_method.payment_method import held_method_filters, without_expired_setups
 from central.billing.gateways import capabilities
-from central.billing.payments import collection_mode
+from central.billing.payments import collection_mode, payments
 from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES
 
 
@@ -245,9 +245,15 @@ def _is_offered_to_save(gw: frappe._dict | None, currency: str) -> bool:
 
 def _resolve_add_gateway(currency: str, chosen: str | None):
 	"""The gateway to add a method on: the caller's choice (validated enabled + serving
-	the currency), else the currency default."""
-	if not chosen:
-		return _add_method_gateway(currency)
+	the currency), else the currency default. Either must be able to charge the method later."""
+	gw = _chosen_gateway(chosen, currency) if chosen else _add_method_gateway(currency)
+	# A method is saved to be charged later without the customer, which PayPal cannot do.
+	if gw.get("name") and not collection_mode.is_off_session_gateway(gw.name):
+		frappe.throw(_(payments.UNSAVABLE_GATEWAY), frappe.ValidationError)
+	return gw
+
+
+def _chosen_gateway(chosen: str, currency: str) -> frappe._dict:
 	gw = frappe.db.get_value(
 		"Payment Gateway",
 		_named_gateway(chosen, currency),
@@ -258,9 +264,6 @@ def _resolve_add_gateway(currency: str, chosen: str | None):
 	# here (a clear message) instead of 500-ing deep in the gateway SDK.
 	if not gw.credentials_validated_at:
 		_refuse_gateway(chosen, currency)
-	# A method is saved to be charged later without the customer, which PayPal cannot do.
-	if not collection_mode.is_off_session_gateway(gw.name):
-		frappe.throw(_("{0} cannot save a payment method.").format(gw.adapter_key), frappe.ValidationError)
 	return gw
 
 
