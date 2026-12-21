@@ -70,9 +70,9 @@ def _collection(team: str, projection: dict, invoice: dict | None) -> dict:
 
 	The drafts take the credit first, and To Charge is what credit leaves of them and of the
 	month-end `invoice`. The run charges each on its own, so the findings read the largest charge:
-	a limit that some charge passes, the largest passes too."""
+	when any charge is more than a limit, the largest charge is more than it too."""
 	currency, unissued = projection["currency"], projection["unissued"]
-	shares = get_credit_draw(team, currency, invoice, unissued, projection["calendar"]["opens_on"])
+	shares = _charge_shares(team, projection, invoice)
 	if shares.total <= 0:
 		return _result(CREDIT_COVERS_IT)
 
@@ -86,13 +86,13 @@ def _collection(team: str, projection: dict, invoice: dict | None) -> dict:
 	return _result(WILL_CHARGE, _unissued_reason(sum(shares.drafts), currency), shares.total)
 
 
-def get_credit_draw(team: str, currency: str, invoice: dict | None, unissued: dict, opens_on) -> frappe._dict:
-	"""What the payment method is asked for of each charge once the wallet has paid its part, as the run
-	draws it (`wallet_draw.get_charge_shares`). The drafts and the `invoice` all open on `opens_on`.
-	`invoice` is None when the run charges no month-end invoice."""
+def _charge_shares(team: str, projection: dict, invoice: dict | None) -> frappe._dict:
+	"""What credit leaves of each charge as the run draws it (`wallet_draw.get_charge_shares`): the
+	drafts and the month-end `invoice`, None when the run charges none, all open on `calendar.opens_on`."""
 	collectable = _collectable(invoice)
 	gst = flt(invoice["output_tax_amount"]) if collectable else 0.0
-	return wallet_draw.get_charge_shares(team, currency, unissued["drafts"], opens_on, collectable, gst)
+	drafts, opens_on = projection["unissued"]["drafts"], projection["calendar"]["opens_on"]
+	return wallet_draw.get_charge_shares(team, projection["currency"], drafts, opens_on, collectable, gst)
 
 
 def _collectable(invoice: dict | None) -> float:
