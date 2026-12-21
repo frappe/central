@@ -269,6 +269,11 @@ class TestSpendLimitIsBeforeTax(TaxLabelTestCase):
 		self.assertEqual(october["total"], 11800)
 
 
+def _shortfall() -> float:
+	"""What the card or UPI pays of a ₹11,800 bill with ₹1,800 GST on the payment date."""
+	return wallet_draw.get_charge_shares(TEAM, "INR", [], PAY_ON, 11800, 1800, PAY_ON).invoice
+
+
 class TestShortfallCountsTopUpGst(TaxLabelTestCase):
 	def test_gst_paid_with_top_ups_pays_the_bill_gst(self):
 		"""₹10,000 of top-ups with ₹1,800 GST paid on them pays a ₹11,800 bill outright."""
@@ -276,16 +281,16 @@ class TestShortfallCountsTopUpGst(TaxLabelTestCase):
 			credits.purchase(TEAM, 11800, "INR", gateway_payment_id="pay_tax_labels_gst", gateway="razorpay")
 
 		self.assertEqual(credits.get_balance(TEAM)["balance"], 10000)
-		self.assertEqual(wallet_draw.get_wallet_shortfall(TEAM, "INR", 11800, 1800, PAY_ON), 0)
+		self.assertEqual(_shortfall(), 0)
 
 	def test_promotional_credit_pays_the_bill_with_its_gst(self):
 		credits.grant_promotional_credits(TEAM, 10000, "INR")
-		self.assertEqual(wallet_draw.get_wallet_shortfall(TEAM, "INR", 11800, 1800, PAY_ON), 1800)
+		self.assertEqual(_shortfall(), 1800)
 
 	def test_promotional_credit_expiring_by_the_payment_date_is_left_out(self):
 		credits.grant_promotional_credits(TEAM, 10000, "INR", expires_on=PAY_ON)
-		self.assertEqual(wallet_draw.get_wallet_shortfall(TEAM, "INR", 11800, 1800, PAY_ON), 11800)
+		self.assertEqual(_shortfall(), 11800)
 
 	def test_promotional_credit_valid_after_the_payment_date_counts(self):
 		credits.grant_promotional_credits(TEAM, 10000, "INR", expires_on=frappe.utils.add_days(PAY_ON, 1))
-		self.assertEqual(wallet_draw.get_wallet_shortfall(TEAM, "INR", 11800, 1800, PAY_ON), 1800)
+		self.assertEqual(_shortfall(), 1800)

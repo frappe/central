@@ -7,7 +7,6 @@ from frappe.utils import flt, fmt_money
 from frappe.utils.translations import N_
 
 from central.billing.projection import outcomes
-from central.billing.revenue import credits
 from central.billing.revenue.invoicing import wallet_draw
 from central.billing.revenue.invoicing.generate import is_skipped_below_minimum
 from central.billing.revenue.invoicing.lifecycle import get_hold_reason
@@ -57,37 +56,29 @@ def _collection(team: str, projection: dict) -> dict:
 	"""Credit first, then the payment method, asked for what credit leaves.
 
 	The drafts the run opens before the invoice (`engine.get_unissued`) take the credit first."""
-	currency = projection["currency"]
-	draw = get_credit_draw(team, currency, projection["invoice"], projection["unissued"])
-	reason = _unissued_reason(draw.unissued_from_credit, currency)
-	if draw.to_charge <= 0:
+	currency, unissued = projection["currency"], projection["unissued"]
+	shares = get_credit_draw(
+		team, currency, projection["invoice"], unissued, projection["calendar"]["opens_on"]
+	)
+	reason = _unissued_reason(flt(unissued["collectable"] - sum(shares.drafts), 2), currency)
+	if shares.invoice <= 0:
 		return _result(CREDIT_COVERS_IT, reason)
 
 	# Read the findings again on the amount after credit, which is what the method is asked for.
 	due_on = projection["calendar"]["due_on"]
-	findings = outcomes.derive(team, draw.to_charge, currency, due_on, projection["as_of"])
+	findings = outcomes.derive(team, shares.invoice, currency, due_on, projection["as_of"])
 	if findings:
-		return _result(WILL_FAIL, findings[0]["summary"], draw.to_charge)
-	return _result(WILL_CHARGE, reason, draw.to_charge)
+		return _result(WILL_FAIL, findings[0]["summary"], shares.invoice)
+	return _result(WILL_CHARGE, reason, shares.invoice)
 
 
-def get_credit_draw(team: str, currency: str, invoice: dict, unissued: dict) -> frappe._dict:
-	"""What the payment method is asked for once the wallet has paid its part, as the run draws it.
-
-	The unissued drafts draw the wallet first, so `to_charge` is what the wallet leaves of the drafts
-	and the invoice together, less what it leaves of the drafts alone. `unissued_from_credit` is the
-	credit the drafts take."""
-	collectable = flt(invoice["total"]) - flt(invoice["tds_amount"])
-	if collectable <= 0:
-		return frappe._dict(to_charge=0.0, unissued_from_credit=0.0)
-
-	lots, gst_left = credits.credit_lots(team, currency), credits.advance_gst_balance(team, currency)
-	drafts, gst = flt(unissued["collectable"]), flt(unissued["gst"])
-	drafts_owed = wallet_draw.plan_draw(lots, drafts, gst, gst_left).owed
-	invoice_gst = flt(invoice["output_tax_amount"])
-	both_owed = wallet_draw.plan_draw(lots, collectable + drafts, invoice_gst + gst, gst_left).owed
-	return frappe._dict(
-		to_charge=flt(both_owed - drafts_owed, 2), unissued_from_credit=flt(drafts - drafts_owed, 2)
+def get_credit_draw(team: str, currency: str, invoice: dict, unissued: dict, opens_on) -> frappe._dict:
+	"""What the payment method is asked for of each charge once the wallet has paid its part, as the run
+	draws it (`wallet_draw.get_charge_shares`). The drafts and the invoice all open on `opens_on`."""
+	collectable = max(flt(invoice["total"]) - flt(invoice["tds_amount"]), 0.0)
+	gst = flt(invoice["output_tax_amount"]) if collectable else 0.0
+	return wallet_draw.get_charge_shares(
+		team, currency, unissued["drafts"], opens_on, collectable, gst, opens_on
 	)
 
 

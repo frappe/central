@@ -6,8 +6,10 @@ A card or UPI may pay off-session only up to the team's off-session limit. When 
 or UPI would be asked for more than that on the payment date, the team is asked to add
 credit to its wallet 5 and 2 days before, and the billing page shows the same ask. The
 card or UPI share follows the collector's draw: before the bill is issued it is what the
-wallet leaves; after, the whole bill unless the wallet covers it. The ask is the purchased
-credit that makes the wallet pay the whole bill. Nothing here moves money or changes the limit.
+wallet leaves; after, the whole bill unless the wallet covers it. Unissued drafts open first
+and draw the wallet first, and each charge is held to the limit on its own. The ask is the
+purchased credit that makes the wallet pay the drafts and the whole bill. Nothing here moves
+money or changes the limit.
 """
 
 import frappe
@@ -73,34 +75,45 @@ def get_top_up_due(team: str, today=None, forecast: dict | None = None) -> dict 
 	if not is_reminded_team(team):
 		return None
 	bill = get_next_bill(team, frappe.utils.getdate(today), forecast)
-	return get_shortfall_due(team, bill.amount, bill.gst, bill.date, bill.invoice)
+	return get_shortfall_due(team, bill.amount, bill.gst, bill.date, bill.invoice, bill.drafts, bill.opens_on)
 
 
-def get_shortfall_due(team: str, bill: float, gst: float, date, invoice: str | None = None) -> dict | None:
-	"""The top-up ask for `bill`, of which `gst` is GST, due on `date`, or None when the
-	wallet and the card or UPI pay it. A team with no saved method has a limit of 0.
+def get_shortfall_due(
+	team: str, bill: float, gst: float, date, invoice: str | None = None, drafts=(), opens_on=None
+) -> dict | None:
+	"""The top-up ask for `bill`, of which `gst` is GST, due on `date`, after the unissued `drafts`
+	that open on `opens_on` (`engine.get_unissued`). None when the wallet and the card or UPI pay
+	each of them. A team with no saved method has a limit of 0.
 
-	The ask is the whole shortfall: purchased credit that makes the wallet pay all of the
-	bill, rounded up to ₹100. `amount_with_gst` is what that credit costs, and `tax_label`
-	names its GST.
-	`includes_earlier_gst` is set when part of its GST pays for earlier purchased credit
-	that was bought without its GST, which makes the ask more than the gap."""
+	Each invoice is charged on its own, so the limit holds each charge and not their sum. The ask
+	is the whole shortfall (`_top_up_ask`)."""
 	from central.billing.payments import collection, collection_mode
 
 	has_method = bool(collection.get_methods_left(team, invoice))
 	limit = collection_mode.off_session_limit(team, invoice) if has_method else 0.0
-	lots, gst_left = wallet_draw.get_wallet_on(team, "INR", date)
-	draw = wallet_draw.plan_draw(lots, bill, gst, gst_left)
-	if collection_mode.is_within_limit(limit, get_card_share(bill, draw.owed, invoice)):
+	shares = wallet_draw.get_charge_shares(team, "INR", drafts, opens_on or date, bill, gst, date)
+	charges = [*shares.drafts, get_card_share(bill, shares.invoice, invoice)]
+	if all(collection_mode.is_within_limit(limit, charge) for charge in charges):
 		return None
+	owed = bill + sum(draft["collectable"] for draft in drafts)
+	owed_gst = gst + sum(draft["gst"] for draft in drafts)
+	return _top_up_ask(team, owed, owed_gst, date, limit, has_method, invoice)
+
+
+def _top_up_ask(team: str, bill: float, gst: float, date, limit, has_method: bool, invoice) -> dict | None:
+	"""Purchased credit that makes the wallet pay all of `bill`, of which `gst` is GST, on `date`,
+	rounded up to ₹100. `amount_with_gst` is what that credit costs, and `tax_label` names its GST.
+	`includes_earlier_gst` is set when part of its GST pays for earlier purchased credit that was
+	bought without its GST, which makes the ask more than the gap."""
+	lots, gst_left = wallet_draw.get_wallet_on(team, "INR", date)
 	rate = credits.top_up_gst_rate(team)
-	ask = wallet_draw.TopUpAsk(lots, bill, gst, gst_left, rate)
-	credit = ask.credit(ROUND_TO)
+	credit = wallet_draw.TopUpAsk(lots, bill, gst, gst_left, rate).credit(ROUND_TO)
 	if credit is None:
 		# No amount would be true to state, so nothing is asked.
 		frappe.logger("billing").warning(f"top-up reminder skipped for {team}: no credit pays the bill")
 		return None
 	names = tax.get_tax_names(team)
+	draw = wallet_draw.plan_draw(lots, bill, gst, gst_left)
 	return {
 		"amount": credit,
 		"amount_with_gst": frappe.utils.flt(credit + credits.top_up_gst(team, credit), 2),
@@ -191,28 +204,29 @@ def reminder_dates(today) -> list:
 
 
 def get_next_bill(team: str, today, forecast: dict | None = None) -> frappe._dict:
-	"""The next bill (`amount`, of which `gst` is GST), its payment `date`, and its `invoice`
-	once issued.
+	"""The next bill (`amount`, of which `gst` is GST), its payment `date`, its `invoice` once
+	issued, and the unissued `drafts` that open before it on `opens_on` (`engine.get_unissued`).
 
 	1. An issued invoice not yet charged is that bill.
-	2. Up to this month's payment date, last month's bill not issued yet: its drafts, or its
-	   projection when there is no month-end draft.
-	3. Otherwise this month's forecast, paid on the payment date next month.
+	2. Up to this month's payment date, last month's bill not issued yet: its month-end draft, or
+	   its projection when there is none. Its drafts open on the next sweep, today.
+	3. Otherwise this month's forecast, paid on the payment date next month. Its drafts open on
+	   the 1st, when the month closes.
 
-	A projected bill includes the unissued drafts up to its month (`engine.get_unissued`), because
-	the run opens them first. Only one step gives the bill, so no draft is counted twice."""
+	Only one step gives the bill, so no draft is counted twice."""
 	invoice = _get_uncharged_invoice(team, today)
 	if invoice:
 		return _issued_bill(invoice)
-	pay_on = get_payment_date(team, frappe.utils.get_first_day(today))
+	month_start = frappe.utils.get_first_day(today)
+	pay_on = get_payment_date(team, month_start)
 	if today <= pay_on and (last_bill := _get_unissued_last_bill(team, today)) is not None:
-		return frappe._dict(last_bill, date=pay_on, invoice=None)
+		return frappe._dict(last_bill, date=pay_on, invoice=None, opens_on=today)
 	if forecast:
 		bill = _projected_bill(team, forecast["projected_total"], forecast["unissued_drafts"])
 	else:
-		bill = get_forecast_bill(team, frappe.utils.get_first_day(today), today)
-	next_month = frappe.utils.add_months(frappe.utils.get_first_day(today), 1)
-	return frappe._dict(bill, date=get_payment_date(team, next_month), invoice=None)
+		bill = get_forecast_bill(team, month_start, today)
+	next_month = frappe.utils.add_months(month_start, 1)
+	return frappe._dict(bill, date=get_payment_date(team, next_month), invoice=None, opens_on=next_month)
 
 
 def get_forecast_bill(team: str, period_start, today) -> dict:
@@ -275,8 +289,8 @@ def _get_unissued_last_bill(team: str, today) -> dict | None:
 
 	1. No month-end invoice is drafted yet: the projection of the month (`get_forecast_bill`).
 	2. A month-end draft that is not Billable, or that is issued: None.
-	3. Otherwise every unissued draft up to the month's end, such as a held month-end draft and a
-	   reissued cut, which ends before the last day."""
+	3. Otherwise the month-end draft, after every unissued draft that ends before it, such as a
+	   reissued cut."""
 	from central.billing.projection import engine
 
 	start = frappe.utils.getdate(frappe.utils.add_months(frappe.utils.get_first_day(today), -1))
@@ -284,27 +298,26 @@ def _get_unissued_last_bill(team: str, today) -> dict | None:
 	month_end = frappe.db.get_value(
 		"Invoice",
 		{"team": team, "period_end": end, "status": ["!=", "Cancelled"]},
-		["invoice_type", "due_date"],
+		["invoice_type", "due_date", "expected_collection", "output_tax_amount"],
 		as_dict=True,
 	)
 	if not month_end:
 		return get_forecast_bill(team, start, today)
 	if month_end.invoice_type != "Billable" or month_end.due_date:
 		return None
-	unissued = engine.get_unissued(team, end)
-	return {"amount": unissued["collectable"], "gst": unissued["gst"]}
+	return {
+		"amount": frappe.utils.flt(month_end.expected_collection),
+		"gst": frappe.utils.flt(month_end.output_tax_amount),
+		"drafts": engine.get_unissued(team, frappe.utils.add_days(end, -1))["drafts"],
+	}
 
 
 def _projected_bill(team: str, total, drafts: list[dict]) -> dict:
-	"""A projected bill, tax included, with the unissued `drafts` the run opens before it
-	(`engine.get_unissued`). The projected GST is read at the team's rate today, and the drafts
-	carry their own."""
+	"""A projected bill, tax included, with the unissued `drafts` the run opens before it. Its GST
+	is read at the team's rate today."""
 	total = frappe.utils.flt(total)
 	rate = credits.top_up_gst_rate(team)
-	return {
-		"amount": total + sum(draft["collectable"] for draft in drafts),
-		"gst": total - total / (1 + rate) + sum(draft["gst"] for draft in drafts),
-	}
+	return {"amount": total, "gst": total - total / (1 + rate), "drafts": drafts}
 
 
 def _issued_bill(invoice) -> frappe._dict:
@@ -314,6 +327,8 @@ def _issued_bill(invoice) -> frappe._dict:
 		gst=wallet_draw.gst_still_due(invoice, due),
 		date=invoice.payment_date,
 		invoice=invoice.name,
+		drafts=(),
+		opens_on=None,
 	)
 
 

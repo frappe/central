@@ -321,16 +321,30 @@ class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
 	def test_the_reminder_counts_last_months_cut_once(self):
 		july = frappe.utils.getdate("2026-07-03")
 		projected = engine.project(TEAM, *JUNE, today=july, guarded=False)["invoice"]["total"]
+		cut = [{"collectable": self.drafted, "gst": self.drafted_gst}]
 
 		bill = _get_unissued_last_bill(TEAM, july)
 
-		self.assertAlmostEqual(bill["amount"], projected + self.drafted, places=2)
-		# The month-end draft is one of the unissued drafts, so it is not added on top of them.
+		self.assertAlmostEqual(bill["amount"], projected, places=2)
+		self.assertEqual(bill["drafts"], cut)
+		# The month-end draft is the bill, and only the cut opens ahead of it.
 		month_end = frappe.get_doc("Invoice", generate_team_invoice(TEAM, *JUNE))
 		bill = _get_unissued_last_bill(TEAM, july)
 		self.assertGreater(self.drafted_gst, 0)
-		self.assertEqual(bill["amount"], frappe.utils.flt(self.drafted + month_end.expected_collection, 2))
-		self.assertEqual(bill["gst"], frappe.utils.flt(self.drafted_gst + month_end.output_tax_amount, 2))
+		self.assertEqual(
+			(bill["amount"], bill["gst"]), (month_end.expected_collection, month_end.output_tax_amount)
+		)
+		self.assertEqual(bill["drafts"], cut)
+
+	def test_promotional_credit_that_expires_before_the_payment_date_pays_only_the_cut(self):
+		# The cut opens on 1 July and spends the credit, which expires before the 5 July payment date.
+		frappe.db.set_value("Billing Profile", TEAM, "payment_day", 5)
+		credits.grant_promotional_credits(TEAM, self.drafted, "INR", expires_on="2026-07-03")
+
+		with self.freeze_time(TODAY):
+			forecast = get_forecast(TEAM)
+
+		self.assertEqual(forecast["shortfall"], self.month_end)
 
 	def test_the_roll_draws_the_cut_once_after_the_first_month(self):
 		credits.grant_promotional_credits(TEAM, 100000, "INR")
