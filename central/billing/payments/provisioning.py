@@ -176,7 +176,7 @@ def grant_welcome_credits(team: str, instrument_fingerprint: str | None = None) 
 	Needs a currency (so the credit is booked in the right one) and grants only
 	once per owner — guarded on any prior Promotion entry for any team the owner
 	owns, so a second team does not earn a second grant. It also grants only once
-	per card: `instrument_fingerprint` is the card, UPI ID or PayPal account the
+	per card: `instrument_fingerprint` is the card or UPI ID the
 	team added, so one card on two owners (two emails) earns one grant. The amount
 	comes from Billing Settings, so it can be changed, or the grant switched off
 	entirely, without a release; a currency with no configured amount gets no grant

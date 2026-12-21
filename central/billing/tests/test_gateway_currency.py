@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
-from central.billing.api import billing_api
+from central.billing.api import billing_api, dashboard
 from central.billing.gateways.registry import GatewayNotFound, resolve_gateway_for_currency
 from central.billing.gateways.setup import adapter_keys, ensure_gateway_records
 from central.billing.tests.test_paypal_adapter import make_paypal_gateway
@@ -166,7 +166,6 @@ class TestRazorpayIsAnInrRail(GatewayCurrencyTestCase):
 
 		from central.billing.api import billing_api, dashboard
 		from central.billing.api.dashboard.invoices import _top_up_gateway
-		from central.billing.tests.test_paypal_adapter import make_paypal_gateway
 		from central.billing.tests.utils import complete_billing_profile, ensure_team
 
 		team = ensure_team("team-usd-rail")
@@ -209,9 +208,9 @@ class TestPayPalSavesNoPaymentMethod(GatewayCurrencyTestCase):
 
 	def setUp(self):
 		super().setUp()
-		team = ensure_team("team-usd-paypal")
-		complete_billing_profile(team, currency="USD")
-		frappe.local.pilot_credential = frappe._dict(team=team)
+		self.team = ensure_team("team-usd-paypal")
+		complete_billing_profile(self.team, currency="USD")
+		frappe.local.pilot_credential = frappe._dict(team=self.team)
 		self.get_adapter = self.enterContext(
 			patch("central.billing.gateways.registry.get_adapter", MagicMock())
 		)
@@ -232,14 +231,18 @@ class TestPayPalSavesNoPaymentMethod(GatewayCurrencyTestCase):
 
 		offered = [option["adapter_key"] for option in inspect.unwrap(billing_api.get_payment_gateways)()]
 		self.assertEqual(offered, ["Stripe"])
-		with self.assertRaises(frappe.ValidationError):
-			self.add(gateway="Paypal")
+		for start in (
+			lambda: self.add(gateway="Paypal"),
+			lambda: dashboard.setup_payment_method_order(team=self.team, gateway="Paypal"),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "can't save a payment method"):
+				start()
 		self.get_adapter.assert_not_called()
 
 	def test_paypal_as_the_currency_default_is_refused_too(self):
 		self._enable(stripe_default=0, paypal_default=1)
 
-		with self.assertRaises(frappe.ValidationError):
+		with self.assertRaisesRegex(frappe.ValidationError, "can't save a payment method"):
 			self.add()
 		self.get_adapter.assert_not_called()
 

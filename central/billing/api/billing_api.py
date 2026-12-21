@@ -247,9 +247,8 @@ def _resolve_add_gateway(currency: str, chosen: str | None):
 	"""The gateway to add a method on: the caller's choice (validated enabled + serving
 	the currency), else the currency default. Either must be able to charge the method later."""
 	gw = _chosen_gateway(chosen, currency) if chosen else _add_method_gateway(currency)
-	# A method is saved to be charged later without the customer, which PayPal cannot do.
-	if gw.get("name") and not collection_mode.is_off_session_gateway(gw.name):
-		frappe.throw(_(payments.UNSAVABLE_GATEWAY), frappe.ValidationError)
+	if gw.get("name"):
+		payments.require_savable_gateway(gw.name)
 	return gw
 
 

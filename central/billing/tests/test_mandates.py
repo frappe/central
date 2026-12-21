@@ -14,7 +14,13 @@ from unittest.mock import MagicMock, patch
 import frappe
 
 from central.billing.catalog.entitlements import recompute_trust_tier
-from central.billing.gateways.base import GatewayError, GatewayTimeout, MandateState, TokenState
+from central.billing.gateways.base import (
+	GatewayError,
+	GatewayTimeout,
+	GatewayUnsupported,
+	MandateState,
+	TokenState,
+)
 from central.billing.payments import mandates
 from central.billing.tests.test_entitlements import make_ladder
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
@@ -481,8 +487,6 @@ class TestRazorpayCardSetup(MandateTestBase):
 		self.assertFalse(frappe.db.exists("Payment Method", {"team": TEAM}))
 
 	def test_a_timeout_or_a_gateway_that_cannot_save_raises_no_alert(self):
-		from central.billing.gateways.base import GatewayUnsupported
-
 		cases = (
 			(GatewayTimeout("read timed out"), "Try again in a few minutes"),
 			(
