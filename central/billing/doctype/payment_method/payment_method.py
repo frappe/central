@@ -30,9 +30,6 @@ class PaymentMethod(Document):
 		self.capture_funnel_event("payment_setup_started")
 
 	def on_update(self):
-		from central.billing.payments import method_replacement
-
-		method_replacement.queue_replacement(self)
 		if self.has_value_changed("status") and (event := self.get_funnel_event()):
 			failure = {"failure_code": self.failure_code} if self.status == "Failed" else {}
 			self.capture_funnel_event(event, **failure)

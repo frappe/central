@@ -19,7 +19,6 @@ from central.billing.api.dashboard._shared import (
 )
 from central.billing.doctype.payment_method.payment_method import without_expired_setups
 from central.billing.payments import decline, payments
-from central.billing.payments.method_replacement import is_replacement_needed
 
 
 @frappe.whitelist(allow_website_user=True)
@@ -30,12 +29,8 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 	token) and setups that expired unfinished: such a setup is not usable, is not in
 	the charge order, and has no label or expiry yet. A Pending Validation method with
 	a token waits for the bank to confirm it, and is listed. A card that expired after
-	use stays listed. Active methods come first, in charge order.
-
-	`needs_replacing` marks a Stripe INR card the team must add again on Razorpay
-	(ADR 0029). The console shows a notice while any row has it."""
+	use stays listed. Active methods come first, in charge order."""
 	team = _resolve_team(team)
-	currency = _team_currency(team)
 	rows = frappe.get_all(
 		"Payment Method",
 		filters={"team": team, "status": ["!=", "Cancelled"]},
@@ -53,7 +48,6 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 			"expiry_year",
 			"mandate_max_amount",
 			"mandate_currency",
-			"gateway",
 		],
 		order_by="priority asc, creation asc",
 	)
@@ -61,7 +55,6 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 	listed = sorted(without_expired_setups(rows), key=lambda row: row["status"] != "Active")
 	for row in listed:
 		del row["validated_at"]
-		row["needs_replacing"] = is_replacement_needed(currency, row.pop("gateway"), row["status"])
 	return listed
 
 
