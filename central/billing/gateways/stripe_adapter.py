@@ -744,13 +744,13 @@ class StripeAdapter(GatewayAdapter):
 		return customer.get("id")
 
 	def update_customer(self, customer_id: str, info: dict) -> None:
-		"""Set the customer's name and, when the Billing Profile has one, its address."""
+		"""Set the customer's name and address as the Billing Profile has them now."""
 		self._configure()
-		params = {"name": info.get("name")}
-		if address := _customer_address(info.get("team")):
-			params["address"] = address
+		# The SDK drops a None value, which keeps the old one at Stripe; an empty string clears it.
+		address = _customer_address(info.get("team"))
+		address = {key: value or "" for key, value in address.items()} if address else ""
 		with _stripe_errors():
-			stripe.Customer.modify(customer_id, **params, **self._options())
+			stripe.Customer.modify(customer_id, name=info.get("name"), address=address, **self._options())
 
 	def get_mandate_status(self, mandate_reference: str) -> str:
 		self._configure()
