@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 """PayPal GatewayAdapter over PayPal's REST API, with no SDK.
 
-Every call to PayPal (`_token`, `_capture_payment`, `_get_order`, ...) is a small private
+Every call to PayPal (`_token`, `_create_order`, `_get_order`, ...) is a small private
 method, so tests stub those. All of them go to PayPal's own API, not through Pilot."""
 
 import hashlib
@@ -17,26 +17,17 @@ from central.billing.gateways.base import (
 	GatewayError,
 	GatewayTimeout,
 	NormalisedEvent,
-	PaymentResult,
 	RefundResult,
 	VerifiedPayment,
 	event_time,
 	header_value,
-	token_check,
 )
-from central.billing.gateways.paypal_setup import TRANSIENT as _TRANSIENT
-from central.billing.gateways.paypal_setup import PayPalSetup
+
+# Network and server failures are transient: GatewayTimeout, and a retry reuses the key.
+_TRANSIENT = (requests.exceptions.RequestException,)
 
 # The only hosts the client secret is ever sent to.
 PAYPAL_API_HOSTS = ("https://api-m.paypal.com", "https://api-m.sandbox.paypal.com")
-
-# PayPal answers a repeated PayPal-Request-Id while the first is still running, or after it
-# finished, with these. They are not declines: the first request's outcome is unknown here.
-_DUPLICATE_ERRORS = {"DUPLICATE_REQUEST_ID", "ORDER_ALREADY_CAPTURED", "PREVIOUS_REQUEST_IN_PROGRESS"}
-
-# A PENDING capture (eCheck, PayPal review) settles within days; the attempt stays open
-# until then instead of falling back to another method while PayPal may still take the money.
-PENDING_CAPTURE_DAYS = 5
 
 # The events the webhook spine consumes (see webhooks.py).
 PAYPAL_WEBHOOK_EVENTS = [
@@ -52,7 +43,7 @@ PAYPAL_WEBHOOK_EVENTS = [
 _DISPUTE_OUTCOMES = {"RESOLVED_BUYER_FAVOUR": "lost", "ACCEPTED": "lost", "RESOLVED_SELLER_FAVOUR": "won"}
 
 
-class PayPalAdapter(PayPalSetup, GatewayAdapter):
+class PayPalAdapter(GatewayAdapter):
 	webhook_events = tuple(PAYPAL_WEBHOOK_EVENTS)
 
 	def _base(self) -> str:
@@ -87,78 +78,6 @@ class PayPalAdapter(PayPalSetup, GatewayAdapter):
 		webhook = self._create_webhook(callback_url, events or PAYPAL_WEBHOOK_EVENTS)
 		webhook_id = webhook.get("id")
 		return {"endpoint_id": webhook_id, "secret": webhook_id}
-
-	def setup_payment_method(self, team, setup_data: dict) -> dict:
-		"""Begin vaulting a PayPal payment method (a Vault setup token the buyer
-		approves). Returns the approve link + token id; no money is moved."""
-		result = self._create_setup_token(team, setup_data)
-		return {
-			"setup_intent_id": result.get("id"),
-			"approve_url": _link(result, "approve"),
-			"customer_id": setup_data.get("customer_id"),
-		}
-
-	def read_saved_card(self, setup_reference: str) -> dict:
-		"""Turn the setup token the buyer approved into a vault payment token, server-side.
-		Keyed on the setup token, so asking twice returns the same payment token."""
-		try:
-			token = self._create_payment_token(setup_reference)
-		except requests.exceptions.HTTPError as e:
-			if getattr(e.response, "status_code", None) == 422:
-				return {}  # the buyer has not approved it yet
-			raise GatewayTimeout(str(e)) from e
-		except _TRANSIENT as e:
-			raise GatewayTimeout(str(e)) from e
-		if not token.get("id"):
-			return {}
-		account = (token.get("payment_source") or {}).get("paypal") or {}
-		return {
-			"payment_method": token["id"],
-			"customer": None,
-			"brand": "PayPal",
-			"last4": None,
-			"label": account.get("email_address"),
-			"fingerprint": account.get("account_id"),
-		}
-
-	def validate_payment_method(self, payment_method) -> PaymentResult:
-		"""A live vault token (set on approval) is the proof — no micro-charge."""
-		return token_check(payment_method)
-
-	def charge(self, invoice, payment_method, idempotency_key: str) -> PaymentResult:
-		"""Off-session capture against a vaulted token. `idempotency_key` rides
-		the `PayPal-Request-Id` header so a retry never double-charges."""
-		amount = frappe_flt(invoice.get("amount"))
-		currency = (invoice.get("currency") or "").upper()
-		try:
-			capture = self._capture_payment(
-				vault_token=payment_method.gateway_method_id,
-				amount=amount,
-				currency=currency,
-				request_id=idempotency_key,
-			)
-		except _TRANSIENT as e:
-			raise GatewayTimeout(str(e)) from e
-
-		status = capture.get("status")
-		if status == "PENDING":
-			hold = frappe.utils.add_days(frappe.utils.now_datetime(), PENDING_CAPTURE_DAYS)
-			return PaymentResult(
-				success=False,
-				status="Pending",
-				gateway_transaction_id=capture.get("id"),
-				hold_until=str(hold),
-				raw=dict(capture),
-			)
-		completed = status == "COMPLETED"
-		return PaymentResult(
-			success=completed,
-			status="Captured" if completed else "Failed",
-			gateway_transaction_id=capture.get("id"),
-			failure_code=capture.get("failure_code"),
-			failure_reason=capture.get("failure_reason"),
-			raw=dict(capture),
-		)
 
 	def refund(
 		self, payment_attempt, amount, reason: str, idempotency_key: str | None = None
@@ -332,15 +251,6 @@ class PayPalAdapter(PayPalSetup, GatewayAdapter):
 		)
 		return self._checked(resp)
 
-	def _create_setup_token(self, team, setup_data: dict) -> dict:
-		resp = requests.post(
-			f"{self._base()}/v3/vault/setup-tokens",
-			json={"payment_source": setup_data.get("payment_source", {"paypal": {}})},
-			headers=self._headers(),
-			timeout=30,
-		)
-		return self._checked(resp)
-
 	def _create_order(self, amount, currency, receipt, notes) -> dict:
 		resp = requests.post(
 			f"{self._base()}/v2/checkout/orders",
@@ -366,47 +276,11 @@ class PayPalAdapter(PayPalSetup, GatewayAdapter):
 		)
 		return self._checked(resp)
 
-	def _capture_payment(self, vault_token, amount, currency, request_id) -> dict:
-		"""Create a CAPTURE-intent order against the vault token and return the
-		capture. A 4xx instrument decline is normalised to a non-COMPLETED status
-		(a clean decline, not an exception). A 401 is our token, not a decline: it and a
-		network or 5xx failure propagate as transient."""
-		resp = requests.post(
-			f"{self._base()}/v2/checkout/orders",
-			json={
-				"intent": "CAPTURE",
-				"purchase_units": [{"amount": {"currency_code": currency, "value": f"{amount:.2f}"}}],
-				"payment_source": {"token": {"id": vault_token, "type": "PAYMENT_METHOD_TOKEN"}},
-			},
-			headers=self._headers(request_id),
-			timeout=30,
-		)
-		if 400 <= resp.status_code < 500 and resp.status_code != 401:
-			body = _safe_json(resp)
-			if resp.status_code == 409 or body.get("name") in _DUPLICATE_ERRORS:
-				raise GatewayTimeout(f"PayPal is still answering request {request_id}: {body.get('name')}")
-			return {
-				"id": None,
-				"status": "DECLINED",
-				"failure_code": body.get("name"),
-				"failure_reason": body.get("message"),
-			}
-		return _extract_capture(self._checked(resp))
-
 	def _refund_capture(self, capture_id, amount, currency, request_id) -> dict:
 		resp = requests.post(
 			f"{self._base()}/v2/payments/captures/{capture_id}/refund",
 			json={"amount": {"value": f"{amount:.2f}", "currency_code": currency}},
 			headers=self._headers(request_id),
-			timeout=30,
-		)
-		return self._checked(resp)
-
-	def _create_payment_token(self, setup_token: str) -> dict:
-		resp = requests.post(
-			f"{self._base()}/v3/vault/payment-tokens",
-			json={"payment_source": {"token": {"id": setup_token, "type": "SETUP_TOKEN"}}},
-			headers=self._headers(f"vault-{setup_token}"),
 			timeout=30,
 		)
 		return self._checked(resp)
@@ -471,13 +345,6 @@ def _link(doc: dict, rel: str):
 		if link.get("rel") == rel:
 			return link.get("href")
 	return None
-
-
-def _safe_json(resp) -> dict:
-	try:
-		return resp.json()
-	except Exception:
-		return {}
 
 
 def _extract_capture(order: dict) -> dict:
