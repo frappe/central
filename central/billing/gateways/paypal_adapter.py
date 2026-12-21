@@ -162,7 +162,7 @@ class PayPalAdapter(GatewayAdapter):
 	# --- optional ------------------------------------------------------------
 
 	def create_customer(self, team) -> str:
-		# PayPal vaults against the buyer's account, so the team name is the customer reference.
+		# PayPal keeps no customer for a one-time order, so the team name is the customer reference.
 		return getattr(team, "name", None) or (team.get("name") if hasattr(team, "get") else None)
 
 	# --- on-session one-time top-up -----------------------------------------
