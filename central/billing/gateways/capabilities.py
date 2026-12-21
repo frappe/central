@@ -100,8 +100,8 @@ def regulatory_ceiling(currency: str) -> float | None:
 	return INR_SILENT_CEILING if is_regulated_currency(currency) else None
 
 
-# Razorpay takes INR only. It keeps a row for another currency only to
-# settle PayPal "Via Razorpay", which teams moved from v1 use.
+# Razorpay is a rail for INR only. It keeps a USD row to settle PayPal "Via Razorpay",
+# which teams moved from v1 use, and to save USD cards behind Stripe (below).
 RAIL_CURRENCIES = {"Razorpay": ("INR",)}
 
 

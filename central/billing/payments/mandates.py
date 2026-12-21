@@ -20,6 +20,7 @@ from frappe import _
 
 from central.billing.doctype.billing_profile.billing_profile import normalize_phone, usable_phone
 from central.billing.gateways.base import GatewayError, MandateState, TokenState
+from central.billing.gateways.capabilities import regulatory_ceiling
 from central.billing.payments import instruments, mandate_refunds, payments, setup_lockout
 from central.billing.payments.decline import (
 	CARD_COUNTRY_REFUSED,
@@ -377,6 +378,8 @@ def setup_card(
 			"method_type": CARD_METHOD,
 			"status": "Pending Validation",
 			"mandate_currency": currency,
+			# Where no law caps a silent debit (USD), the token's own limit is the one that binds.
+			"mandate_max_amount": CARD_TOKEN_MAX[currency] if not regulatory_ceiling(currency) else None,
 			"gateway_customer_id": customer_id,
 			"fallback_reason": fallback_reason,
 			"card_network": "RuPay" if fallback_reason == "Rupay" else None,
@@ -456,7 +459,7 @@ def activate_proven_mandate(payment_method: str, payment: dict, actor: str):
 def activate_confirmed_mandate(method, actor: str, *, confirmed_limit: float | None):
 	"""Activate a setup that waited for its bank, once its token can be charged, at the
 	`confirmed_limit` the token carries. Central checked the payment and the token it stores
-	when it captured the ₹1, so the payment is not read again: the hourly refund job can have
+	when it captured the authorisation, so the payment is not read again: the hourly refund job can have
 	refunded it since.
 
 	The caller locks the method and checks that it is Pending Validation with its stored proof."""
@@ -505,7 +508,7 @@ def _has_newer_mandate(method) -> bool:
 
 
 def _settle_late_proof(method, payment: dict) -> None:
-	"""Give back the ₹1 of a setup that is no longer pending. An Active mandate confirmed
+	"""Give back the authorisation of a setup that is no longer pending. An Active mandate confirmed
 	before the capture still owes its refund; a released setup is released."""
 	from central.billing.payments import setup_expiry
 
@@ -549,7 +552,7 @@ def apply_setup_payment_event(event) -> str | None:
 
 
 def is_proven_setup_payment(method, payment: dict) -> bool:
-	"""True when the payment is this setup's captured ₹1 authorisation, for this team's customer."""
+	"""True when the payment is this setup's captured authorisation (₹1 or US$1), for this team's customer."""
 	return (
 		_is_mandate_payment(method, payment)
 		# Only a captured payment can be refunded, and the refund is always queued.
@@ -611,8 +614,13 @@ def _refuse_paused_network(method, failure: dict):
 def _is_domestic_card_outside_inr(method, payment: dict) -> bool:
 	"""Whether a card issued in India is being saved in another currency. Indian cards pay
 	only in INR, as on Stripe (`capabilities.is_card_country_allowed`)."""
-	is_card = method.method_type == CARD_METHOD
-	return is_card and (method.mandate_currency or "INR") != "INR" and payment.get("international") is False
+	if method.method_type != CARD_METHOD or (method.mandate_currency or "INR") == "INR":
+		return False
+	if "international" not in payment:
+		frappe.logger("billing").warning(
+			f"setup {method.name}: payment {payment.get('id')} has no international flag"
+		)
+	return payment.get("international") is False
 
 
 def _refuse_and_release(method, failure_code: str, reason: str):
@@ -640,7 +648,7 @@ def _make_active(method, actor: str) -> None:
 
 
 def has_stored_setup_proof(method) -> bool:
-	"""True when the method stores the token and the ₹1 payment Central checked at capture."""
+	"""True when the method stores the token and the authorisation payment Central checked at capture."""
 	return bool(method.gateway_method_id and method.authorisation_payment_id)
 
 

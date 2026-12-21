@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import frappe
 
 from central.billing.gateways.base import PaymentResult
-from central.billing.payments import decline, payments
+from central.billing.payments import decline, payments, setup_expiry
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import complete_billing_profile, ensure_team
@@ -220,6 +220,8 @@ class TestSetupAndConfirm(CardTestBase):
 				self.assertEqual(adapter.validate_payment_method.called, not refusal)
 				if refusal:
 					self.assertTrue(method.get_confirmation()["message"].startswith(refusal))
+					# The card Stripe saved is detached by the late release.
+					self.assertTrue(setup_expiry.is_released_setup(method))
 
 		# The bank did not refuse the card, so the failure does not count toward the setup lockout.
 		for code in (decline.CARD_COUNTRY_REFUSED, decline.FOREIGN_CARD_REFUSED):
