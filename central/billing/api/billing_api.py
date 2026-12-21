@@ -215,17 +215,7 @@ def _gateway_options(currency: str) -> list[dict]:
 			["name", "adapter_key", "is_enabled", "credentials_validated_at"],
 			as_dict=True,
 		)
-		# Only offer a gateway that can actually process a payment — enabled AND its
-		# credentials validated. (In production `enabled` implies validated; this also
-		# filters out seed fixtures that skipped validation with fake keys.)
-		if not (
-			gw
-			and capabilities.is_hosted_card_setup_allowed(gw.adapter_key, currency)
-			and capabilities.is_rail_for(gw.adapter_key, currency)
-			and collection_mode.is_off_session_gateway(gw.name)
-		):
-			continue
-		if gw.is_enabled and gw.credentials_validated_at and gw.adapter_key not in seen:
+		if _is_offered_to_save(gw, currency) and gw.adapter_key not in seen:
 			seen.add(gw.adapter_key)
 			out.append(
 				{
@@ -236,6 +226,21 @@ def _gateway_options(currency: str) -> list[dict]:
 				}
 			)
 	return out
+
+
+def _is_offered_to_save(gw: frappe._dict | None, currency: str) -> bool:
+	"""Whether the gateway can save a payment method in this currency and charge it later."""
+	# Only offer a gateway that can actually process a payment — enabled AND its
+	# credentials validated. (In production `enabled` implies validated; this also
+	# filters out seed fixtures that skipped validation with fake keys.)
+	return bool(
+		gw
+		and gw.is_enabled
+		and gw.credentials_validated_at
+		and capabilities.is_hosted_card_setup_allowed(gw.adapter_key, currency)
+		and capabilities.is_rail_for(gw.adapter_key, currency)
+		and collection_mode.is_off_session_gateway(gw.name)
+	)
 
 
 def _resolve_add_gateway(currency: str, chosen: str | None):
