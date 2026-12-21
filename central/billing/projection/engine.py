@@ -293,12 +293,17 @@ def _project_months(team, start, months, today=None, mode=outcomes.DERIVED, assu
 	today = frappe.utils.getdate(today or frappe.utils.nowdate())
 	carried = state.seed(team, today)
 	period_start = frappe.utils.get_first_day(start)
+	# The drafts open once, after the first month, so only that month draws them.
+	unissued = get_unissued(team, frappe.utils.get_last_day(period_start))
 
 	periods = []
 	for _ in range(max(1, frappe.utils.cint(months))):
 		period_end = frappe.utils.get_last_day(period_start)
-		periods.append(_roll_one(team, carried, period_start, period_end, today, mode, assume, events))
+		periods.append(
+			_roll_one(team, carried, period_start, period_end, today, mode, assume, events, unissued)
+		)
 		period_start = frappe.utils.add_days(period_end, 1)
+		unissued = None
 
 	return {
 		"team": team,
@@ -317,22 +322,18 @@ def _project_months(team, start, months, today=None, mode=outcomes.DERIVED, assu
 	}
 
 
-def _roll_one(team, carried, period_start, period_end, today, mode, assume, events=None) -> dict:
+def _roll_one(
+	team, carried, period_start, period_end, today, mode, assume, events=None, unissued=None
+) -> dict:
 	"""One month, against the state the months before it left behind."""
-	# Money an operator says arrives lands before the month is settled, so the wallet it
-	# is meant to rescue actually has it when the bill is drawn.
-	for top_up in injected.top_ups(events):
-		if period_start <= top_up["on_date"] <= period_end:
-			carried.wallet(top_up["currency"]).credit(top_up["amount"])
-			carried.events.append(
-				{"date": str(top_up["on_date"]), "event": "Topped up", "amount": top_up["amount"]}
-			)
+	_land_top_ups(carried, events, period_start, period_end)
 
 	# Promotional credit dies on its date whether or not anyone spent it. Sweep at the
 	# start of the month, not the end: a grant expiring on the 30th is the customer's to
 	# spend right up to the 30th, and destroying it before the month it covers would
 	# under-credit them by a whole period.
 	carried.expire_credits(frappe.utils.add_days(period_start, -1))
+	drawn = _draw_unissued(carried, unissued, period_end)
 
 	# A suspended resource is stopped, and a stopped resource is not billed on. The
 	# accrual ends at the suspension, not at the end of the projection.
@@ -342,6 +343,7 @@ def _roll_one(team, carried, period_start, period_end, today, mode, assume, even
 			"period_end": str(period_end),
 			"suspended": True,
 			"invoice": None,
+			"unissued": drawn,
 			"settlement": None,
 			"calendar": None,
 			"outcome": None,
@@ -352,30 +354,70 @@ def _roll_one(team, carried, period_start, period_end, today, mode, assume, even
 	calendar = _calendar(team, period_end, today)
 
 	settlement_result = _settle(carried, invoice, period_start, calendar, mode, assume)
-	findings = (
-		outcomes.derive(team, settlement_result["shortfall"], carried.currency, calendar["due_on"], today)
-		if mode == outcomes.DERIVED and invoice
-		else []
-	)
+	findings = _roll_findings(team, carried, invoice, settlement_result, drawn, calendar, today, mode)
 	verdict = outcomes.verdict(mode, findings, assume)
-
-	# Nothing recovered means the ladder runs, and the ladder ends in suspension.
-	if invoice and settlement_result["shortfall"] > 0 and verdict.entailed_branch == "if_never_paid":
-		suspend = next((s for s in calendar["if_never_paid"] if s["stage"] == "Suspend"), None)
-		if suspend:
-			carried.suspend(suspend["date"])
+	_suspend_if_unpaid(carried, invoice, settlement_result, verdict, calendar)
 
 	return {
 		"period_start": str(start or period_start),
 		"period_end": str(period_end),
 		"suspended": False,
 		"invoice": invoice,
+		"unissued": drawn,
 		"settlement": settlement_result,
 		"calendar": calendar,
 		"outcome": verdict,
 		"balance_after": carried.wallet().balance,
 		"standing": carried.standing,
 	}
+
+
+def _land_top_ups(carried, events: list | None, period_start, period_end) -> None:
+	"""Money an operator says arrives lands before the month is settled, so the wallet it
+	is meant to rescue actually has it when the bill is drawn."""
+	for top_up in injected.top_ups(events):
+		if period_start <= top_up["on_date"] <= period_end:
+			carried.wallet(top_up["currency"]).credit(top_up["amount"])
+			carried.events.append(
+				{"date": str(top_up["on_date"]), "event": "Topped up", "amount": top_up["amount"]}
+			)
+
+
+def _draw_unissued(carried, unissued: dict | None, period_end) -> dict | None:
+	"""Draw the projected wallet for the drafts the run opens before this month's invoice (`get_unissued`).
+
+	None when there are none to draw."""
+	owed = frappe.utils.flt((unissued or {}).get("collectable"))
+	if owed <= 0:
+		return None
+
+	drawn = carried.settle(owed)
+	if drawn:
+		carried.events.append(
+			{"date": str(_opens_on(period_end)), "event": "Unissued invoices drawn", "amount": drawn}
+		)
+	return {"owed": owed, "from_credits": drawn, "shortfall": max(0.0, frappe.utils.flt(owed - drawn, 2))}
+
+
+def _roll_findings(team, carried, invoice, settlement_result, drawn, calendar, today, mode) -> list:
+	"""The findings of the month-end invoice, read off its own shortfall.
+
+	Each invoice is charged on its own, so the drafts count only where they share the balance (`ahead`)."""
+	if mode != outcomes.DERIVED or not invoice:
+		return []
+	ahead = drawn["shortfall"] if drawn else 0.0
+	return outcomes.derive(
+		team, settlement_result["shortfall"], carried.currency, calendar["due_on"], today, ahead=ahead
+	)
+
+
+def _suspend_if_unpaid(carried, invoice, settlement_result, verdict, calendar) -> None:
+	"""Nothing recovered means the ladder runs, and the ladder ends in suspension."""
+	if not (invoice and settlement_result["shortfall"] > 0 and verdict.entailed_branch == "if_never_paid"):
+		return
+	suspend = next((s for s in calendar["if_never_paid"] if s["stage"] == "Suspend"), None)
+	if suspend:
+		carried.suspend(suspend["date"])
 
 
 def _settle(carried, invoice, period_start, calendar, mode, assume) -> dict | None:

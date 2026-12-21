@@ -331,3 +331,21 @@ class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
 		self.assertGreater(self.drafted_gst, 0)
 		self.assertEqual(bill["amount"], frappe.utils.flt(self.drafted + month_end.expected_collection, 2))
 		self.assertEqual(bill["gst"], frappe.utils.flt(self.drafted_gst + month_end.output_tax_amount, 2))
+
+	def test_the_roll_draws_the_cut_once_after_the_first_month(self):
+		credits.grant_promotional_credits(TEAM, 100000, "INR")
+
+		# The roll's read-only guard refuses the fixture's uncommitted writes, so this skips it as `project` does.
+		rolled = engine._project_months(TEAM, JUNE[0], months=2, today=TODAY)
+
+		june, july = rolled["months"]
+		owed = june["settlement"]["owed"] + july["settlement"]["owed"]
+		self.assertAlmostEqual(rolled["ends"]["balance"], 100000 - self.drafted - owed, places=2)
+		self.assertEqual(
+			june["unissued"], {"owed": self.drafted, "from_credits": self.drafted, "shortfall": 0.0}
+		)
+		self.assertIsNone(july["unissued"])
+		drawn = [event for event in rolled["events"] if event["event"] == "Unissued invoices drawn"]
+		self.assertEqual(
+			drawn, [{"date": "2026-07-01", "event": "Unissued invoices drawn", "amount": self.drafted}]
+		)
