@@ -3,6 +3,7 @@
 """Customer names, and reading and undoing a Razorpay setup, part of the Razorpay adapter."""
 
 import unicodedata
+from contextlib import contextmanager
 
 import razorpay
 import requests
@@ -48,6 +49,18 @@ class RazorpaySetup:
 			lambda response, *args, **kwargs: _keep_answer(client, response)
 		)
 		return client
+
+	@contextmanager
+	def _client_with_gateway_errors(self):
+		"""A client whose refused or failed call raises as Central's gateway error, with Razorpay's
+		whole answer. A caller can still read Razorpay's text, such as "already exists"."""
+		client = self._client()
+		try:
+			yield client
+		except TRANSIENT as error:
+			raise GatewayTimeout(with_answer(client, error)) from error
+		except razorpay.errors.BadRequestError as error:
+			raise GatewayError(with_answer(client, error)) from error
 
 	def read_finished_setup(self, setup_reference: str) -> dict:
 		"""The payment that authorised a token on the setup order, or `{}`. Read only.
