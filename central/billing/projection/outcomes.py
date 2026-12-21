@@ -36,24 +36,28 @@ MODES = (OPTIMISTIC, ASSUMED, DERIVED)
 ON_SESSION_MODES = collection_mode.DEBIT_HELD_MODES
 
 
-def derive(team: str, amount: float, currency: str, due_on, today, ahead: float = 0.0) -> list[frappe._dict]:
+def derive(
+	team: str, amount: float, currency: str, due_on, today, credits_due: float | None = None
+) -> list[frappe._dict]:
 	"""Everything about this team's state that already decides the outcome.
 
 	Returns findings, worst first. An empty list is not a prediction of success — it
 	means nothing in the data settles the question, and the honest answer is that the
 	charge may or may not go through.
 
-	`ahead` is what invoices the run opens first, such as unissued drafts, take from the
-	same credit balance. Only the credits check reads it: each invoice is charged on its own.
+	`amount` is one charge: each invoice is charged on its own. `credits_due` is the total the
+	credit balance must cover, such as unissued drafts and this invoice together, and only the
+	credits check reads it. It defaults to `amount`.
 	"""
 	amount = frappe.utils.flt(amount)
+	credits_due = amount if credits_due is None else frappe.utils.flt(credits_due)
 	sources = settlement.settlement_sources(team)
 	return [
 		*_on_session_mode(team),
 		*_over_silent_threshold(team, amount, currency),
 		*_no_way_to_pay(team, sources),
 		*_mandate_reauth_pending(team, amount),
-		*_credits_shortfall(team, amount, currency, sources, frappe.utils.flt(ahead)),
+		*_credits_shortfall(team, credits_due, currency, sources),
 		*_expiring_cards(team, due_on),
 	]
 
@@ -127,23 +131,20 @@ def _mandate_reauth_pending(team: str, amount: float) -> list[frappe._dict]:
 	return [finding]
 
 
-def _credits_shortfall(
-	team: str, amount: float, currency: str, sources: dict, ahead: float
-) -> list[frappe._dict]:
-	"""A credits-only team whose balance will not cover the bill once the invoices `ahead` of it took their part."""
-	if not (sources["credits_only"] and amount):
+def _credits_shortfall(team: str, due: float, currency: str, sources: dict) -> list[frappe._dict]:
+	"""A credits-only team whose balance will not cover what is `due`."""
+	if not (sources["credits_only"] and due):
 		return []
 	balance = frappe.utils.flt(settlement.credits.get_balance(team, currency)["balance"])
-	needed = amount + ahead
-	if balance >= needed:
+	if balance >= due:
 		return []
-	detail = (
-		f"{_money(balance, currency)} against {_money(needed, currency)} — "
-		f"short by {_money(needed - balance, currency)}, with no card behind it."
+	finding = _finding(
+		"credits_shortfall",
+		"Credits will not cover it",
+		f"{_money(balance, currency)} against {_money(due, currency)} — "
+		f"short by {_money(due - balance, currency)}, with no card behind it.",
 	)
-	if ahead:
-		detail += f" Invoices not issued yet take {_money(ahead, currency)} of it first."
-	return [_finding("credits_shortfall", "Credits will not cover it", detail)]
+	return [finding]
 
 
 def _expiring_cards(team: str, due_on) -> list[frappe._dict]:
