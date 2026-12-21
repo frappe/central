@@ -92,9 +92,7 @@ def get_credit_draw(team: str, currency: str, invoice: dict | None, unissued: di
 	`invoice` is None when the run charges no month-end invoice."""
 	collectable = _collectable(invoice)
 	gst = flt(invoice["output_tax_amount"]) if collectable else 0.0
-	return wallet_draw.get_charge_shares(
-		team, currency, unissued["drafts"], opens_on, collectable, gst, opens_on
-	)
+	return wallet_draw.get_charge_shares(team, currency, unissued["drafts"], opens_on, collectable, gst)
 
 
 def _collectable(invoice: dict | None) -> float:

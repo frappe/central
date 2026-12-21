@@ -218,7 +218,7 @@ class TestRounding(TopUpCreditTestCase):
 			frappe._dict(remaining=24218.48, paid_in=1),
 			frappe._dict(remaining=24978.49, paid_in=0),
 		]
-		ask = wallet_draw.TopUpAsk(lots, 191776.03, 20921.02, 11016.26, 0.18)
+		ask = wallet_draw.TopUpAsk(lots, [{"collectable": 191776.03, "gst": 20921.02}], 11016.26, 0.18)
 
 		self.assertEqual(ask.credit(100), 87500)
 		self.assertFalse(ask.is_paid_with(87400))
@@ -228,7 +228,7 @@ class TestRounding(TopUpCreditTestCase):
 		"""With no GST on a top-up but GST on the bill, purchased credit never pays the
 		GST, so no amount is asked."""
 		lots = [frappe._dict(remaining=5000.0, paid_in=1)]
-		ask = wallet_draw.TopUpAsk(lots, 40000.0, 6101.69, 900.0, 0.0)
+		ask = wallet_draw.TopUpAsk(lots, [{"collectable": 40000.0, "gst": 6101.69}], 900.0, 0.0)
 
 		self.assertIsNone(ask.credit(100))
 
