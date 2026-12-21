@@ -10,6 +10,7 @@ import {
 } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import CreditTransfersCard from '@/components/billing/CreditTransfersCard.vue'
 import InvoiceListView from '@/components/billing/InvoiceListView.vue'
 import InvoiceWaivers from '@/components/billing/InvoiceWaivers.vue'
 import RefundsCard from '@/components/billing/RefundsCard.vue'
@@ -180,6 +181,7 @@ const eventDate = (at: string | null): string => String(at ?? '').split(',')[0]
 						@row-click="selectRow"
 					/>
 					<RefundsCard />
+					<CreditTransfersCard />
 				</template>
 				<StatementCard
 					v-else
