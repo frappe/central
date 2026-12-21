@@ -270,8 +270,8 @@ class TestSpendLimitIsBeforeTax(TaxLabelTestCase):
 
 
 def _shortfall() -> float:
-	"""What the card or UPI pays of a ₹11,800 bill with ₹1,800 GST on the payment date."""
-	return wallet_draw.get_charge_shares(TEAM, "INR", [], PAY_ON, 11800, 1800, PAY_ON).invoice
+	"""What the card or UPI pays of a ₹11,800 bill with ₹1,800 GST that opens on the payment date."""
+	return wallet_draw.get_charge_shares(TEAM, "INR", [], PAY_ON, 11800, 1800).invoice
 
 
 class TestShortfallCountsTopUpGst(TaxLabelTestCase):

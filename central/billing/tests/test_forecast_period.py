@@ -341,15 +341,16 @@ class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
 		)
 		self.assertEqual(bill["drafts"], cut)
 
-	def test_promotional_credit_that_expires_before_the_payment_date_pays_only_the_cut(self):
-		# The cut opens on 1 July and spends the credit, which expires before the 5 July payment date.
+	def test_promotional_credit_valid_on_the_1st_pays_every_charge(self):
+		# The cut and the month-end invoice both open on 1 July and spend the credit, which expires
+		# before the 5 July payment date.
 		frappe.db.set_value("Billing Profile", TEAM, "payment_day", 5)
-		credits.grant_promotional_credits(TEAM, self.drafted, "INR", expires_on="2026-07-03")
+		credits.grant_promotional_credits(TEAM, self.drafted + self.month_end, "INR", expires_on="2026-07-03")
 
 		with self.freeze_time(TODAY):
 			forecast = get_forecast(TEAM)
 
-		self.assertEqual(forecast["shortfall"], self.month_end)
+		self.assertEqual(forecast["shortfall"], 0)
 
 	def test_the_roll_and_the_projection_hold_the_credits_to_the_same_bills(self):
 		frappe.db.delete("Payment Method", {"team": TEAM})

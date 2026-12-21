@@ -24,7 +24,6 @@ from central.billing.api.dashboard._shared import (
 	_settling_gateway,
 	_team_currency,
 )
-from central.billing.doctype.billing_profile.billing_profile import get_payment_date
 from central.billing.doctype.invoice.invoice import is_issued, live_filters
 from central.billing.doctype.top_up_order.top_up_order import TopupOrder
 from central.billing.gateways.base import VerifiedPayment
@@ -65,12 +64,11 @@ def get_forecast(team: str | None = None) -> dict:
 	tax_amount = frappe.utils.flt(invoice.get("output_tax_amount"))
 	collectable = frappe.utils.flt(invoice.get("expected_collection"))
 	unissued = projection["unissued"]
-	# The drafts open on the 1st and draw the wallet first. This month's bill is charged on next
-	# month's payment date with what they leave, and the shortfall is the card's part of both.
+	# The collector draws the wallet when it opens an invoice. The drafts and this month's bill open
+	# on the 1st, the drafts first, and only the card charge of what is left waits for the payment date.
 	opens_on = frappe.utils.add_days(month_end, 1)
-	pay_on = get_payment_date(team, opens_on)
 	shortfall = wallet_draw.get_charge_shares(
-		team, currency, unissued["drafts"], opens_on, collectable, tax_amount, pay_on
+		team, currency, unissued["drafts"], opens_on, collectable, tax_amount
 	).total
 
 	return {

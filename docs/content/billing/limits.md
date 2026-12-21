@@ -46,7 +46,7 @@ The amount follows how your wallet pays an invoice:
 - Before the invoice is issued, your wallet pays what it can and the card or UPI pays the rest. The message goes away when what your wallet leaves is within the limit.
 - After the invoice is issued, credit you add pays it only when the credit covers the whole amount due. The message goes away when your wallet covers the whole amount due, or when that amount is within the limit.
 
-Promotional credit that expires before the payment date does not count. If you do not add credit, Frappe Cloud cannot charge the bill automatically, and the invoice stays unpaid until you pay it.
+Your wallet pays an invoice on the day the invoice is issued, usually the 1st. Promotional credit that expires on or before that day does not count. For an invoice that is already issued, promotional credit that expires on or before the payment date does not count. If you do not add credit, Frappe Cloud cannot charge the bill automatically, and the invoice stays unpaid until you pay it.
 
 ### Wallet history
 
