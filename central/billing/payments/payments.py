@@ -316,9 +316,9 @@ def _get_card_refusal(card: dict, method) -> dict | None:
 	if not capabilities.is_card_country_allowed(method.gateway, card.get("country"), currency):
 		return {
 			"failure_code": decline.CARD_COUNTRY_REFUSED
-			if card["country"].upper() == "IN"
+			if currency != "INR"
 			else decline.FOREIGN_CARD_REFUSED,
-			"failure_reason": f"{method.gateway} cannot charge a card issued in {card['country']} in {currency}.",
+			"failure_reason": f"{method.gateway} cannot charge a card issued in {card.get('country')} in {currency}.",
 		}
 	return None
 
