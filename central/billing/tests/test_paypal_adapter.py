@@ -51,45 +51,6 @@ class TestPayPalAdapter(GatewayAdapterContract, IntegrationTestCase):
 		with patch.object(PayPalAdapter, "_verify_webhook", return_value=False):
 			yield
 
-	def make_charge_inputs(self):
-		invoice = frappe._dict(amount=40.0, currency="USD", name="INV-1")
-		method = frappe._dict(gateway_method_id="vault_x")
-		return invoice, method, "PA-PP-001"
-
-	@contextmanager
-	def charge_succeeds(self, txn_id="txn_ok"):
-		with patch.object(
-			PayPalAdapter, "_capture_payment", return_value={"id": txn_id, "status": "COMPLETED"}
-		) as m:
-			self._cap = m
-			yield
-
-	@contextmanager
-	def charge_declines(self, code="card_declined"):
-		with patch.object(
-			PayPalAdapter,
-			"_capture_payment",
-			return_value={
-				"id": None,
-				"status": "DECLINED",
-				"failure_code": code,
-				"failure_reason": "declined",
-			},
-		) as m:
-			self._cap = m
-			yield
-
-	@contextmanager
-	def charge_times_out(self):
-		with patch.object(
-			PayPalAdapter, "_capture_payment", side_effect=requests.exceptions.ConnectionError("timeout")
-		) as m:
-			self._cap = m
-			yield
-
-	def captured_idempotency_key(self):
-		return self._cap.call_args.kwargs["request_id"]
-
 	def make_refund_inputs(self):
 		attempt = frappe._dict(gateway_transaction_id="cap_charged", currency="USD", name="PA-1")
 		return attempt, 40.0, "duplicate charge"
@@ -104,26 +65,6 @@ class TestPayPalAdapter(GatewayAdapterContract, IntegrationTestCase):
 	def parse_event_inputs(self):
 		payload = {"id": "WH-evt-1", "event_type": "PAYMENT.CAPTURE.COMPLETED", "resource": {"id": "cap_x"}}
 		return payload, self.webhook_headers(), "WH-evt-1", "PAYMENT.CAPTURE.COMPLETED"
-
-	def setup_inputs(self):
-		return "Team-1", {"customer_id": "cust_x"}
-
-	@contextmanager
-	def stub_setup(self):
-		with patch.object(
-			PayPalAdapter,
-			"_create_setup_token",
-			return_value={"id": "setup_1", "links": [{"rel": "approve", "href": "https://approve"}]},
-		):
-			yield
-
-	def validation_inputs(self):
-		return frappe._dict(gateway_method_id="vault_x")
-
-	@contextmanager
-	def stub_validation_success(self):
-		# A live vault token is the proof — no gateway round-trip.
-		yield
 
 	def expected_account_currency(self):
 		# PayPal's OAuth response carries no settlement currency.
@@ -157,70 +98,6 @@ class TestPayPalAdapter(GatewayAdapterContract, IntegrationTestCase):
 		adapter = get_adapter(make_paypal_gateway())
 		self.assertIsInstance(adapter, PayPalAdapter)
 
-	def test_capture_maps_4xx_decline_to_status_not_exception(self):
-		adapter = self.make_adapter()
-		resp = MagicMock(status_code=402)
-		resp.json.return_value = {"name": "INSTRUMENT_DECLINED", "message": "declined"}
-		with (
-			patch.object(PayPalAdapter, "_token", return_value="tok"),
-			patch("central.billing.gateways.paypal_adapter.requests.post", return_value=resp),
-		):
-			out = adapter._capture_payment("vault_x", 40.0, "USD", "req-1")
-		self.assertEqual(out["status"], "DECLINED")
-		self.assertEqual(out["failure_code"], "INSTRUMENT_DECLINED")
-
-	def test_capture_extracts_capture_id_on_success(self):
-		adapter = self.make_adapter()
-		resp = MagicMock(status_code=201)
-		resp.json.return_value = {
-			"id": "order_1",
-			"purchase_units": [
-				{
-					"payments": {
-						"captures": [
-							{
-								"id": "cap_9",
-								"status": "COMPLETED",
-								"amount": {"value": "40.00", "currency_code": "USD"},
-							}
-						]
-					}
-				}
-			],
-		}
-		with (
-			patch.object(PayPalAdapter, "_token", return_value="tok"),
-			patch("central.billing.gateways.paypal_adapter.requests.post", return_value=resp),
-		):
-			out = adapter._capture_payment("vault_x", 40.0, "USD", "req-2")
-		self.assertEqual(out, {"id": "cap_9", "status": "COMPLETED", "amount": "40.00", "currency": "USD"})
-
-	def test_a_pending_capture_stays_open(self):
-		"""PayPal may still take the money, so a PENDING capture is not a decline."""
-		adapter = self.make_adapter()
-		invoice, method, key = self.make_charge_inputs()
-		with patch.object(
-			PayPalAdapter, "_capture_payment", return_value={"id": "cap_p", "status": "PENDING"}
-		):
-			result = adapter.charge(invoice, method, key)
-		self.assertEqual(
-			(result.success, result.status, result.gateway_transaction_id), (False, "Pending", "cap_p")
-		)
-		self.assertTrue(result.hold_until)
-
-	def test_a_duplicate_request_is_unknown_not_a_decline(self):
-		from central.billing.gateways.base import GatewayTimeout
-
-		adapter = self.make_adapter()
-		resp = MagicMock(status_code=422)
-		resp.json.return_value = {"name": "DUPLICATE_REQUEST_ID", "message": "in progress"}
-		with (
-			patch.object(PayPalAdapter, "_token", return_value="tok"),
-			patch("central.billing.gateways.paypal_adapter.requests.post", return_value=resp),
-		):
-			with self.assertRaises(GatewayTimeout):
-				adapter._capture_payment("vault_x", 40.0, "USD", "req-dup")
-
 	def test_the_oauth_token_is_reused(self):
 		adapter = self.make_adapter()
 		frappe.cache.delete_value(adapter._token_key())
@@ -236,17 +113,14 @@ class TestPayPalAdapter(GatewayAdapterContract, IntegrationTestCase):
 		self.assertNotIn("pp_client", key)
 		self.assertNotIn("pp_secret", key)
 
-	def test_a_401_on_capture_is_unknown_and_drops_the_token(self):
-		from central.billing.gateways.base import GatewayTimeout
-
+	def test_a_401_drops_the_cached_token(self):
 		adapter = self.make_adapter()
 		frappe.cache.set_value(adapter._token_key(), "tok_old")
 		resp = MagicMock(status_code=401)
 		resp.raise_for_status.side_effect = requests.exceptions.HTTPError("401 Unauthorized")
-		invoice, method, key = self.make_charge_inputs()
 		with patch("central.billing.gateways.paypal_adapter.requests.post", return_value=resp):
-			with self.assertRaises(GatewayTimeout):
-				adapter.charge(invoice, method, key)
+			with self.assertRaises(requests.exceptions.HTTPError):
+				adapter.create_order(40.0, "USD", "TU-1")
 		self.assertIsNone(frappe.cache.get_value(adapter._token_key()))
 
 	def test_only_paypal_hosts_receive_the_secret(self):
@@ -298,27 +172,6 @@ class TestPayPalAdapter(GatewayAdapterContract, IntegrationTestCase):
 			},
 		}
 		self.assertEqual(PayPalAdapter.dispute_from_event(payload)["status"], "lost")
-
-	def test_a_saved_paypal_account_is_read_from_the_vault(self):
-		adapter = self.make_adapter()
-		paypal = {"email_address": "buyer@example.com", "account_id": "PAYER1"}
-		token = {"id": "vault_tok", "payment_source": {"paypal": paypal}}
-		with patch.object(PayPalAdapter, "_create_payment_token", return_value=token) as create:
-			card = adapter.read_saved_card("setup_1")
-		create.assert_called_once_with("setup_1")
-		self.assertEqual(
-			(card["payment_method"], card["label"], card["fingerprint"]),
-			("vault_tok", "buyer@example.com", "PAYER1"),
-		)
-
-	def test_a_setup_reads_finished_once_the_buyer_approved_it(self):
-		adapter = self.make_adapter()
-		with patch.object(
-			PayPalAdapter, "_get_setup_token", return_value={"status": "PAYER_ACTION_REQUIRED"}
-		):
-			self.assertEqual(adapter.read_finished_setup("setup_1"), {})
-		with patch.object(PayPalAdapter, "_get_setup_token", return_value={"status": "APPROVED"}):
-			self.assertTrue(adapter.read_finished_setup("setup_1"))
 
 	def test_an_order_is_paid_only_once_captured(self):
 		adapter = self.make_adapter()

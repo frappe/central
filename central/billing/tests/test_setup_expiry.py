@@ -147,16 +147,40 @@ class TestExpiry(SetupExpiryTestBase):
 		self.assertEqual(listed, [card])
 		self.assertEqual(self.status(setup), "Expired")
 
-	def test_a_upi_setup_expires_but_paypal_and_prepaid_rows_are_left_alone(self):
+	def test_a_upi_setup_expires_but_a_prepaid_row_is_left_alone(self):
 		upi = self.make_method(method_type="UPI Autopay")
-		paypal = self.make_method(gateway=make_paypal_gateway().name)
 		prepaid = self.make_method(method_type="Prepaid Credits")
 
 		setup_expiry.expire_unfinished_setups(now=NOW)
 
 		self.assertEqual(self.status(upi), "Expired")
-		self.assertEqual(self.status(paypal), "Pending Validation")
 		self.assertEqual(self.status(prepaid), "Pending Validation")
+
+	def test_the_patch_ends_paypal_setups_so_no_sweep_asks_paypal(self):
+		from central.patches.v0_0 import end_paypal_payment_method_setups
+
+		gateway = make_paypal_gateway().name
+		pending = self.make_method(gateway=gateway)
+		cancelled = self.make_method(gateway=gateway, status="Cancelled", setup_reference="setup_1")
+		active = self.make_method(gateway=gateway, status="Active", validated_at=hours_before_now(800))
+		card = self.make_method(status="Cancelled", setup_reference="seti_1")
+
+		end_paypal_payment_method_setups.execute()
+
+		self.assertEqual(self.status(pending), "Expired")
+		self.assertEqual(
+			[bool(self.released_at(name)) for name in (pending, cancelled, active, card)],
+			[True, True, False, False],
+		)
+
+	def test_a_setup_on_a_gateway_that_saves_nothing_is_released_without_asking_it(self):
+		method = self.make_method(
+			gateway=make_paypal_gateway().name, status="Cancelled", setup_reference="s_1"
+		)
+
+		setup_expiry.release_late_setup(method)
+
+		self.assertTrue(self.released_at(method))
 
 	def test_a_late_confirm_says_the_setup_expired(self):
 		setup = self.make_method()

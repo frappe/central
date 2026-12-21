@@ -264,25 +264,27 @@ class GatewayAdapter(ABC):
 
 	# --- payment method lifecycle (universal) -------------------------------
 
-	@abstractmethod
+	# A gateway that saves a payment method sets supports_off_session_charge and
+	# implements the three methods below; for any other they raise GatewayUnsupported.
+
 	def setup_payment_method(self, team, setup_data: dict) -> dict:
 		"""Begin adding a payment method (Stripe SetupIntent / Razorpay mandate order).
 
 		Returns the client-side handles (client_secret / order_id + key) the UI
 		needs to complete authorisation. No money is moved here.
 		"""
-		...
+		raise GatewayUnsupported(f"{type(self).__name__} does not support setup_payment_method")
 
-	@abstractmethod
 	def validate_payment_method(self, payment_method) -> PaymentResult:
 		"""Prove the method is live (Stripe micro-charge + auto-refund). A failed check
 		carries the gateway's failure_code, decline_code and failure_reason."""
-		...
+		raise GatewayUnsupported(f"{type(self).__name__} does not support validate_payment_method")
 
-	# --- charge / refund / webhooks (universal) -----------------------------
+	def charge(self, invoice, payment_method, idempotency_key: str) -> PaymentResult:
+		"""Charge a saved payment method without the customer."""
+		raise GatewayUnsupported(f"{type(self).__name__} does not support charge")
 
-	@abstractmethod
-	def charge(self, invoice, payment_method, idempotency_key: str) -> PaymentResult: ...
+	# --- refund / webhooks (universal) ---------------------------------------
 
 	@abstractmethod
 	def refund(
