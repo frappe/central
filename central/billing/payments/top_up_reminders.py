@@ -6,10 +6,11 @@ A card or UPI may pay off-session only up to the team's off-session limit. When 
 or UPI would be asked for more than that on the payment date, the team is asked to add
 credit to its wallet 5 and 2 days before, and the billing page shows the same ask. The
 card or UPI share follows the collector's draw: before the bill is issued it is what the
-wallet leaves on the day the bill opens; after, the whole bill unless the wallet covers it.
-Unissued drafts open with the bill and draw the wallet first, and each charge is held to the
-limit on its own. The ask is the purchased credit that makes the wallet pay the drafts and the
-whole bill. Nothing here moves money or changes the limit.
+wallet leaves on the day the bill opens, or on the payment date for last month's bill that is
+still not issued; after, the whole bill unless the wallet covers it. Unissued drafts open with
+the bill and draw the wallet first, and each charge is held to the limit on its own. The ask
+is the purchased credit that makes the wallet pay the drafts and the whole bill. Nothing here
+moves money or changes the limit.
 """
 
 import frappe
@@ -83,8 +84,9 @@ def get_shortfall_due(
 ) -> dict | None:
 	"""The top-up ask for `bill`, of which `gst` is GST, charged on `date`, after the unissued `drafts`
 	(`engine.get_unissued`). The drafts and the bill open on `opens_on` and draw the wallet as it
-	stands then; an issued bill (`opens_on` None) reads it on `date`. None when the wallet and the
-	card or UPI pay each of them. A team with no saved method has a limit of 0.
+	stands then. With `opens_on` None, for an issued bill or a held one, the wallet is read on `date`.
+	None when the wallet and the card or UPI pay each of them. A team with no saved method has a limit
+	of 0.
 
 	Each invoice is charged on its own, so the limit holds each charge and not their sum. The ask
 	is the whole shortfall (`_top_up_ask`)."""
@@ -92,24 +94,24 @@ def get_shortfall_due(
 
 	has_method = bool(collection.get_methods_left(team, invoice))
 	limit = collection_mode.off_session_limit(team, invoice) if has_method else 0.0
-	opens_on = opens_on or date
-	shares = wallet_draw.get_charge_shares(team, "INR", drafts, opens_on, bill, gst)
+	draws_on = opens_on or date
+	shares = wallet_draw.get_charge_shares(team, "INR", drafts, draws_on, bill, gst)
 	card_shares = [*shares.drafts, get_card_share(bill, shares.invoice, invoice)]
 	if all(collection_mode.is_within_limit(limit, share) for share in card_shares):
 		return None
-	charges = [*drafts, {"collectable": bill, "gst": gst}]
-	return _top_up_ask(team, charges, opens_on, date, limit, has_method, invoice)
+	charges = wallet_draw.get_charges(drafts, bill, gst)
+	return _top_up_ask(team, charges, draws_on, date, limit, has_method, invoice)
 
 
 def _top_up_ask(
-	team: str, charges: list[dict], opens_on, date, limit, has_method: bool, invoice
+	team: str, charges: list[dict], draws_on, date, limit, has_method: bool, invoice
 ) -> dict | None:
 	"""Purchased credit that makes the wallet pay each of `charges` (`collectable` and `gst` each), drawn
-	in order as the wallet stands on `opens_on`, rounded up to ₹100. `date` is when the bill is charged.
+	in order as the wallet stands on `draws_on`, rounded up to ₹100. `date` is when the bill is charged.
 	`amount_with_gst` is what that credit costs, and `tax_label` names its GST. `includes_earlier_gst`
 	is set when part of its GST pays for earlier purchased credit that was bought without its GST,
 	which makes the ask more than the gap."""
-	lots, gst_left = wallet_draw.get_wallet_on(team, "INR", opens_on)
+	lots, gst_left = wallet_draw.get_wallet_on(team, "INR", draws_on)
 	rate = credits.top_up_gst_rate(team)
 	credit = wallet_draw.TopUpAsk(lots, charges, gst_left, rate).credit(ROUND_TO)
 	if credit is None:
@@ -210,12 +212,14 @@ def reminder_dates(today) -> list:
 def get_next_bill(team: str, today, forecast: dict | None = None) -> frappe._dict:
 	"""The next bill (`amount`, of which `gst` is GST), its payment `date`, its `invoice` once
 	issued, and the unissued `drafts` that draw the wallet before it (`engine.get_unissued`). The bill
-	and its drafts open on `opens_on`, when the collector draws the wallet for them.
+	and its drafts open on `opens_on`, when the collector draws the wallet for them. With `opens_on`
+	None the wallet is read on the payment date.
 
-	1. An issued invoice not yet charged is that bill.
+	1. An issued invoice not yet charged is that bill, read on its payment date.
 	2. Up to this month's payment date, last month's bill not issued yet: its month-end draft, or
-	   its projection when there is none. It and its drafts open on the next sweep, today at the
-	   earliest, since a held draft opens when its hold clears.
+	   its projection when there is none, read on the payment date. A held draft opens when its hold
+	   clears, which can be after promotional credit expires, and the payment date never asks too
+	   little for a bill charged then. Its drafts draw first on the same day.
 	3. Otherwise this month's forecast, paid on the payment date next month. It and its drafts
 	   open on the 1st, when the month closes.
 
@@ -226,7 +230,7 @@ def get_next_bill(team: str, today, forecast: dict | None = None) -> frappe._dic
 	month_start = frappe.utils.get_first_day(today)
 	pay_on = get_payment_date(team, month_start)
 	if today <= pay_on and (last_bill := _get_unissued_last_bill(team, today)) is not None:
-		return frappe._dict(last_bill, date=pay_on, invoice=None, opens_on=today)
+		return frappe._dict(last_bill, date=pay_on, invoice=None, opens_on=None)
 	if forecast:
 		bill = _projected_bill(team, forecast["projected_total"], forecast["unissued_drafts"])
 	else:

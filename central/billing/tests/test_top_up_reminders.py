@@ -398,6 +398,13 @@ class TestLastMonthNotIssuedYet(TopUpTestCase):
 		self.assertEqual(self._run("2026-12-01"), [{"team": TEAM, "reminded": True}])
 		self.assertIn("Add ₹ 30,000.00 of credit to your wallet by 6 December 2026.", _reminders()[0].message)
 
+	def test_a_held_draft_does_not_count_credit_that_expires_before_the_payment_date(self):
+		# The draft opens when its hold clears, which can be after the credit expires on 3 December.
+		_draft(TEAM, 30000, period_start="2026-11-01")
+		credits.grant_promotional_credits(TEAM, 10000, "INR", expires_on="2026-12-03")
+
+		self.assertEqual(top_up_reminders.get_top_up_due(TEAM, "2026-12-01")["amount"], 30000)
+
 	def test_with_no_draft_last_month_is_projected(self):
 		bill = top_up_reminders._projected_bill(TEAM, 20000, [])
 		with patch.object(top_up_reminders, "get_forecast_bill", return_value=bill) as forecast:
