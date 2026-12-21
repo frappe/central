@@ -248,7 +248,7 @@ class TestCustomerDetailsSync(CardTestBase):
 			profile.city = "Houston"
 			profile.save()
 
-			syncs = [call for call in enqueue.call_args_list if call.args == (gateway_customer._SYNC_JOB,)]
+			syncs = [call for call in enqueue.call_args_list if call.args == (gateway_customer.SYNC_JOB,)]
 			self.assertEqual([call.kwargs["team"] for call in syncs], [TEAM])
 			gateway_customer.sync_details(TEAM)
 

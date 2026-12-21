@@ -226,8 +226,10 @@ class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
 		for call in (create, modify):
 			self.assertEqual(call.call_args.kwargs["address"]["line1"], EXPORT_READY_PROFILE.address_line1)
 			self.assertEqual(call.call_args.kwargs["address"]["country"], "US")
+		# The profile has no second line, so an update clears the one Stripe may hold.
+		self.assertEqual(modify.call_args.kwargs["address"]["line2"], "")
 
-	def test_a_profile_without_a_street_or_a_country_code_sends_no_address(self):
+	def test_a_profile_without_a_street_or_a_country_code_has_no_address_at_stripe(self):
 		adapter = self.make_adapter()
 		for profile in (
 			frappe._dict(EXPORT_READY_PROFILE, address_line1=None),
@@ -236,7 +238,10 @@ class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
 			stub_billing_address(self, profile)
 			with patch.object(stripe.Customer, "create", return_value=frappe._dict(id="cus_new")) as create:
 				adapter.create_customer(frappe._dict(name="Team-1", team="TEAM-1", owner_user="a@b.com"))
+			with patch.object(stripe.Customer, "modify") as modify:
+				adapter.update_customer("cus_new", frappe._dict(name="Team-1", team="TEAM-1"))
 			self.assertNotIn("address", create.call_args.kwargs)
+			self.assertEqual(modify.call_args.kwargs["address"], "")
 
 	def test_a_rejected_key_raises_a_gateway_error_the_customer_never_sees(self):
 		"""A bad key reaches core billing as GatewayAuthError, and the customer reads a plain message."""
