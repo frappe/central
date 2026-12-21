@@ -632,13 +632,15 @@ def reserve_transfer(team: str, amount, currency: str, reference_name: str) -> N
 	)
 
 
-def settle_transfer(team: str, amount, currency: str, reference_name: str) -> None:
+def convert_transfer(amount, tax, rate: float) -> tuple[float, float]:
+	"""The credit and GST the receiver gets. The total is rounded once, as the Journal Entry does."""
+	total = frappe.utils.flt((frappe.utils.flt(amount) + frappe.utils.flt(tax)) * rate, 2)
+	received_tax = frappe.utils.flt(frappe.utils.flt(tax) * rate, 2)
+	return frappe.utils.flt(total - received_tax, 2), received_tax
+
+
+def settle_transfer(team: str, amount, currency: str, reference_name: str, tax_amount: float) -> None:
 	"""Book reserved credit as paid credit: to the receiving team, or back to the source."""
-	gst = frappe.db.get_value(
-		"Credit Ledger Entry",
-		{"reference_type": "Credit Transfer", "reference_name": reference_name, "entry_type": "Debit"},
-		"tax_amount",
-	)
 	_ensure_wallet(team, currency)
 	_post_entry(
 		team,
@@ -649,7 +651,7 @@ def settle_transfer(team: str, amount, currency: str, reference_name: str) -> No
 		reference_type="Credit Transfer",
 		reference_name=reference_name,
 		note=f"Credit transfer {reference_name}",
-		extra={"tax_amount": gst, "paid_in": 1},
+		extra={"tax_amount": tax_amount, "paid_in": 1},
 	)
 
 

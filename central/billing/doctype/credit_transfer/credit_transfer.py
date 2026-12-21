@@ -12,24 +12,40 @@ from central.billing.catalog.entitlements import team_currency
 from central.billing.platform import notifications
 from central.billing.platform.records import save_billing_record
 from central.billing.revenue import credits
+from central.billing.revenue.exchange_rates import month_rate
 from central.billing.states import transition
 
 OBJECTION_HOURS = 72
 # shortcut: limits in code; move to Billing Settings when finance needs to change them.
+# Only these currencies can transfer: amounts round to 2 places, which other currencies do not use.
 APPROVAL_LIMITS = {"USD": 100, "INR": 10000}
 
 
 class CreditTransfer(Document):
 	def before_insert(self) -> None:
-		self.currency = team_currency(self.team)
-		self.validate_request()
-
-	def validate_request(self) -> None:
-		"""1. The two teams differ. 2. The receiving team bills in the same currency."""
 		if self.team == self.to_team:
 			frappe.throw(_("Choose a different team to receive the credit."))
-		if team_currency(self.to_team) != self.currency:
+		self.amount = frappe.utils.flt(self.amount, 2)
+		self.currency = team_currency(self.team)
+		self.to_currency = team_currency(self.to_team)
+		if self.currency not in APPROVAL_LIMITS:
+			frappe.throw(_("Credit in {0} can't be transferred.").format(self.currency))
+		if self.to_currency not in APPROVAL_LIMITS:
 			refuse_receiving_team(self.to_team)
+		self.exchange_rate = self.get_exchange_rate()
+
+	def get_exchange_rate(self) -> float:
+		"""The month's billing rate, fixed at request. The error names no currency, to hide the receiver's."""
+		if self.to_currency == self.currency:
+			return 1.0
+		try:
+			rate = frappe.utils.flt(month_rate(self.currency, self.to_currency, frappe.utils.nowdate()).rate)
+		except frappe.ValidationError:
+			rate = 0
+		if rate <= 0:
+			frappe.log_error(title="Credit transfer has no exchange rate", reference_doctype=self.doctype)
+			frappe.throw(_("Credit can't move to team {0} right now. Try again later.").format(self.to_team))
+		return rate
 
 	def after_insert(self) -> None:
 		try:
@@ -39,14 +55,28 @@ class CreditTransfer(Document):
 		self.notify("Credit Transfer Requested")
 
 	@property
+	def reserved_tax(self) -> float:
+		"""The top-up GST taken out of the source wallet with the credit."""
+		return frappe.utils.flt(
+			frappe.db.get_value(
+				"Credit Ledger Entry",
+				{"reference_type": self.doctype, "reference_name": self.name, "entry_type": "Debit"},
+				"tax_amount",
+			)
+		)
+
+	def get_received(self) -> tuple[float, float]:
+		"""The credit and GST the receiving team gets, in its own currency."""
+		return credits.convert_transfer(self.amount, self.reserved_tax, self.exchange_rate)
+
+	@property
 	def objection_deadline(self) -> datetime:
 		return frappe.utils.add_to_date(self.creation, hours=OBJECTION_HOURS)
 
 	@property
 	def needs_approval(self) -> bool:
 		"""Counts what the team sent in the day before this request, so split transfers add up."""
-		limit = APPROVAL_LIMITS.get(self.currency)
-		return limit is None or self.get_daily_total() >= limit
+		return self.to_currency != self.currency or self.get_daily_total() >= APPROVAL_LIMITS[self.currency]
 
 	def get_daily_total(self) -> float:
 		amounts = frappe.get_all(
@@ -89,14 +119,15 @@ class CreditTransfer(Document):
 		authz.require_operator()
 		if self.status not in ("Pending", "Awaiting Approval", "On Hold"):
 			frappe.throw(_("Only an open transfer can be rejected."))
-		credits.settle_transfer(self.team, self.amount, self.currency, self.name)
+		credits.settle_transfer(self.team, self.amount, self.currency, self.name, self.reserved_tax)
 		transition(self, "Rejected", amount=self.amount)
 		save_billing_record(self)
 		self.notify("Credit Transfer Stopped")
 
 	def run(self) -> None:
 		"""Book the credit reserved at request on the receiving team."""
-		credits.settle_transfer(self.to_team, self.amount, self.currency, self.name)
+		self.received_amount, received_tax = self.get_received()
+		credits.settle_transfer(self.to_team, self.received_amount, self.to_currency, self.name, received_tax)
 		transition(self, "Completed", amount=self.amount)
 		save_billing_record(self)
 		self.notify("Credit Transfer Completed")
@@ -115,17 +146,18 @@ class CreditTransfer(Document):
 		credit_transfer.sync_journal(self.name)
 
 	def notify(self, event_type: str) -> None:
-		"""The sender sees the receiving team's ID, not its name. The receiver never sees the reason."""
+		"""The sender sees the receiving team's ID, not its name or currency. The receiver never sees the reason."""
 		context = {
 			"from_team": frappe.db.get_value("Team", self.team, "team_name"),
 			"amount": frappe.utils.fmt_money(self.amount, currency=self.currency),
 			"status": self.status,
 			"deadline": frappe.utils.format_datetime(self.objection_deadline),
 		}
+		received = frappe.utils.fmt_money(self.get_received()[0], currency=self.to_currency)
 		receiving_team = frappe.db.get_value("Team", self.to_team, "team_name")
 		for team, extra in (
 			(self.team, {"to_team": self.to_team, "request_reason": self.reason}),
-			(self.to_team, {"to_team": receiving_team}),
+			(self.to_team, {"to_team": receiving_team, "amount": received}),
 		):
 			notifications.notify(
 				team,
