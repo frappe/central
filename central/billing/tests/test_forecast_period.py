@@ -7,9 +7,10 @@ import frappe
 from central.billing.api.dashboard import spend
 from central.billing.api.dashboard._shared import _rollup_allowance
 from central.billing.api.dashboard.invoices import _previous_month, get_forecast
+from central.billing.api.dashboard.outlook import get_next_payment
 from central.billing.payments.top_up_reminders import _get_unissued_last_bill
 from central.billing.projection import engine, estimate, next_run
-from central.billing.revenue import usage_recount
+from central.billing.revenue import credits, usage_recount
 from central.billing.revenue.invoicing.generate import generate_team_invoice, team_clusters
 from central.billing.revenue.metering import USAGE_ROLLUP
 from central.billing.revenue.rollup_updates import correct_terms
@@ -77,6 +78,10 @@ class ForecastFixture(StorageMonthsFixture):
 		).insert()
 
 
+def credits_shortfall(outcome) -> frappe._dict | None:
+	return next((f for f in outcome["findings"] if f["finding"] == "credits_shortfall"), None)
+
+
 def storage_lines(projection: dict) -> dict:
 	lines = (projection["invoice"] or {}).get("lines") or []
 	return {
@@ -114,7 +119,9 @@ class TestForecastAfterACut(ForecastFixture, BillingTestCase):
 
 	def test_a_month_an_invoice_bills_to_its_last_day_has_nothing_left_to_forecast(self):
 		self.read_days(1, 3)
-		generate_team_invoice(TEAM, *JUNE)
+		# Issued, so the run has no draft of the month left to open either.
+		issued = {"due_date": TODAY, "payment_date": TODAY, "suspends_on": "2026-07-20"}
+		frappe.db.set_value("Invoice", generate_team_invoice(TEAM, *JUNE), issued)
 
 		projection = self.project()
 
@@ -257,3 +264,171 @@ class TestUsageInParts(ForecastFixture, BillingTestCase):
 		previous = _previous_month(TEAM, "2026-07-01")
 		cut_total = frappe.db.get_value("Invoice", self.cut, "total")
 		self.assertEqual(previous["previous_total"], frappe.utils.flt(cut_total + month_end.total))
+
+
+class TestUnissuedDrafts(ForecastFixture, BillingTestCase):
+	"""A cut that is not issued yet opens before the month-end invoice and takes the credit first."""
+
+	def setUp(self):
+		self.set_up_forecast()
+		# Taxed, so a bill's GST can be told from its total.
+		frappe.db.set_value("Tax Profile", TEAM, "output_tax_rate", 18)
+		self.cut = self.cut_then_read_to_today()
+		self.drafted, self.drafted_gst = frappe.db.get_value(
+			"Invoice", self.cut, ["expected_collection", "output_tax_amount"]
+		)
+		self.month_end = self.project()["invoice"]["expected_collection"]
+
+	def grant_all_but_half_the_cut(self) -> float:
+		"""Credit for the month-end invoice and half the cut. Returns what it leaves of the cut."""
+		half = frappe.utils.flt(self.drafted / 2, 2)
+		credits.grant_promotional_credits(TEAM, self.month_end + half, "INR")
+		return frappe.utils.flt(self.drafted - half, 2)
+
+	def issue_cut(self) -> None:
+		issued = {"due_date": TODAY, "payment_date": TODAY, "suspends_on": "2026-07-20"}
+		frappe.db.set_value("Invoice", self.cut, issued)
+
+	def test_the_next_run_preview_charges_what_the_cut_leaves_of_the_credit(self):
+		left = self.grant_all_but_half_the_cut()
+
+		outcome = next_run.outcome(TEAM, self.project())
+
+		self.assertEqual((outcome["next_run"], outcome["to_charge"]), (next_run.WILL_CHARGE, left))
+		self.issue_cut()
+		self.assertEqual(next_run.outcome(TEAM, self.project())["next_run"], next_run.CREDIT_COVERS_IT)
+
+	def test_the_console_forecast_counts_the_cut_in_the_shortfall(self):
+		left = self.grant_all_but_half_the_cut()
+
+		with self.freeze_time(TODAY):
+			forecast = get_forecast(TEAM)
+
+		self.assertEqual((forecast["shortfall"], forecast["credit_alert"]), (left, True))
+		self.assertEqual(forecast["unissued_collection"], self.drafted)
+		self.issue_cut()
+		with self.freeze_time(TODAY):
+			forecast = get_forecast(TEAM)
+		self.assertEqual((forecast["shortfall"], forecast["credit_alert"]), (0, False))
+
+	def test_the_next_payment_adds_the_cut_and_holds_each_invoice_to_the_limit_on_its_own(self):
+		# Each invoice fits the card's limit, and only the two together are over it.
+		limit = max(self.month_end, self.drafted) + 1
+		frappe.db.set_value("Payment Method", {"team": TEAM}, "mandate_max_amount", limit)
+
+		with self.freeze_time(TODAY):
+			payment = get_next_payment(TEAM)
+
+		self.assertEqual(payment["amount"], frappe.utils.flt(self.month_end + self.drafted, 2))
+		self.assertGreater(payment["amount"], limit)
+		self.assertNotIn("over_silent_threshold", [blocker["code"] for blocker in payment["blockers"]])
+
+	def test_a_draft_over_the_mandate_maximum_is_a_finding_and_a_blocker(self):
+		# The month-end invoice fits the mandate's maximum, and the reissued cut does not.
+		frappe.db.set_value("Invoice", self.cut, "expected_collection", self.month_end + 1000)
+		frappe.db.set_value("Payment Method", {"team": TEAM}, "mandate_max_amount", self.month_end + 500)
+
+		findings = [finding["finding"] for finding in self.project()["outcome"]["findings"]]
+		with self.freeze_time(TODAY):
+			payment = get_next_payment(TEAM)
+
+		self.assertIn("over_silent_threshold", findings)
+		self.assertIn("over_silent_threshold", [blocker["code"] for blocker in payment["blockers"]])
+		self.assertIsNone(payment["method"])
+
+	def test_the_reminder_counts_last_months_cut_once(self):
+		july = frappe.utils.getdate("2026-07-03")
+		projected = engine.project(TEAM, *JUNE, today=july, guarded=False)["invoice"]["total"]
+		cut = [{"collectable": self.drafted, "gst": self.drafted_gst}]
+
+		bill = _get_unissued_last_bill(TEAM, july)
+
+		self.assertAlmostEqual(bill["amount"], projected, places=2)
+		self.assertEqual(bill["drafts"], cut)
+		# The month-end draft is the bill, and only the cut opens ahead of it.
+		month_end = frappe.get_doc("Invoice", generate_team_invoice(TEAM, *JUNE))
+		bill = _get_unissued_last_bill(TEAM, july)
+		self.assertGreater(self.drafted_gst, 0)
+		self.assertEqual(
+			(bill["amount"], bill["gst"]), (month_end.expected_collection, month_end.output_tax_amount)
+		)
+		self.assertEqual(bill["drafts"], cut)
+
+	def test_promotional_credit_valid_on_the_1st_pays_every_charge(self):
+		# The cut and the month-end invoice both open on 1 July and spend the credit, which expires
+		# before the 5 July payment date.
+		frappe.db.set_value("Billing Profile", TEAM, "payment_day", 5)
+		credits.grant_promotional_credits(TEAM, self.drafted + self.month_end, "INR", expires_on="2026-07-03")
+
+		with self.freeze_time(TODAY):
+			forecast = get_forecast(TEAM)
+
+		self.assertEqual(forecast["shortfall"], 0)
+
+	def test_the_roll_and_the_projection_hold_the_credits_to_the_same_bills(self):
+		frappe.db.delete("Payment Method", {"team": TEAM})
+		credits.grant_promotional_credits(TEAM, self.month_end, "INR")
+
+		projected = self.project()["outcome"]
+		rolled = engine._project_months(TEAM, JUNE[0], months=1, today=TODAY)["months"][0]["outcome"]
+
+		shortfall = credits_shortfall(projected)
+		self.assertIn("short by", shortfall.detail)
+		self.assertEqual(credits_shortfall(rolled), shortfall)
+
+	def test_a_team_with_only_drafts_is_short_of_credits_in_the_projection_and_the_roll(self):
+		frappe.db.delete("Payment Method", {"team": TEAM})
+		credits.grant_promotional_credits(TEAM, self.drafted, "INR")
+		# The month-end draft is not issued either, so the run bills nothing more.
+		generate_team_invoice(TEAM, *JUNE)
+
+		projection = self.project()
+		rolled = engine._project_months(TEAM, JUNE[0], months=1, today=TODAY)["months"][0]
+
+		self.assertIsNone(projection["invoice"])
+		self.assertIn("short by", credits_shortfall(projection["outcome"]).detail)
+		self.assertEqual(credits_shortfall(rolled["outcome"]), credits_shortfall(projection["outcome"]))
+
+	def test_the_roll_draws_the_cut_once_after_the_first_month(self):
+		credits.grant_promotional_credits(TEAM, 100000, "INR")
+
+		# The roll's read-only guard refuses the fixture's uncommitted writes, so this skips it as `project` does.
+		rolled = engine._project_months(TEAM, JUNE[0], months=2, today=TODAY)
+
+		june, july = rolled["months"]
+		owed = june["settlement"]["owed"] + july["settlement"]["owed"]
+		self.assertAlmostEqual(rolled["ends"]["balance"], 100000 - self.drafted - owed, places=2)
+		self.assertEqual(
+			june["unissued"], {"owed": self.drafted, "from_credits": self.drafted, "shortfall": 0.0}
+		)
+		self.assertIsNone(july["unissued"])
+		drawn = [event for event in rolled["events"] if event["event"] == "Unissued invoices drawn"]
+		self.assertEqual(
+			drawn, [{"date": "2026-07-01", "event": "Unissued invoices drawn", "amount": self.drafted}]
+		)
+
+	def test_the_roll_holds_each_draft_to_the_limit_on_what_credit_leaves_of_it(self):
+		# Credit pays all but 500 of the 50,000 cut, so the charges are 500 and the month-end invoice.
+		frappe.db.set_value("Invoice", self.cut, "expected_collection", 50000)
+		frappe.db.set_value("Payment Method", {"team": TEAM}, "mandate_max_amount", 15000)
+		credits.grant_promotional_credits(TEAM, 49500, "INR")
+
+		rolled = engine._project_months(TEAM, JUNE[0], months=1, today=TODAY)
+
+		findings = [finding["finding"] for finding in rolled["months"][0]["outcome"]["findings"]]
+		self.assertNotIn("over_silent_threshold", findings)
+		self.assertIsNone(rolled["ends"]["suspended_on"])
+
+	def test_a_draft_that_credit_leaves_unpaid_suspends_the_team(self):
+		frappe.db.delete("Payment Method", {"team": TEAM})
+		# The cut bills the whole month, so the month has no month-end invoice.
+		frappe.db.set_value("Invoice", self.cut, {"period_end": JUNE[1], "expected_collection": 5000})
+		credits.grant_promotional_credits(TEAM, 1000, "INR")
+
+		rolled = engine._project_months(TEAM, JUNE[0], months=2, today=TODAY)
+
+		june, july = rolled["months"]
+		self.assertIsNone(june["invoice"])
+		self.assertEqual(june["unissued"]["shortfall"], 4000)
+		self.assertIsNotNone(rolled["ends"]["suspended_on"])
+		self.assertTrue(july["suspended"])
