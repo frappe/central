@@ -502,6 +502,19 @@ class TestItemPerService(SyncTestCase):
 			[row["description"] for row in sales_invoice["items"][1:]],
 		)
 
+	def test_a_usage_line_after_the_plan_keeps_the_row_plan(self):
+		plan = make_plan("erp-sync-general", title="General 4 vCPU")
+		self._map("Resource Type", "Storage", "Cloud Server")
+		server = {"subscription_resource": "vm-a", "amount": 100}
+		lines = [
+			{"plan": plan, "resource_type": "bundle", **server},
+			{"resource_type": "Storage", "unit": "GB", "quantity": 20, **server},
+		]
+		self._items(lines)
+
+		printed = json.loads(self._sales_invoice()["frappe_cloud_invoice"])["items"]
+		self.assertEqual([row["plan"] for row in printed], [plan])
+
 	def test_a_composed_server_takes_the_item_of_its_category(self):
 		make_billing_subscription(
 			TEAM,

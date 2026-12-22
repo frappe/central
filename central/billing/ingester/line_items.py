@@ -62,7 +62,7 @@ class LineItems:
 		return [self._row(item, group, currency) for (item, _), group in groups.items()]
 
 	def _row(self, item: str, group: list, currency: str) -> Row:
-		first, last = group[0], group[-1]
+		first = group[0]
 		title = _joined((item, self._resource_title(first)), " · ")
 		details = [self._detail(line) for line in group]
 		return Row(
@@ -70,7 +70,8 @@ class LineItems:
 			document_name=_escaped(
 				first.subscription_resource or first.project_title or first.resource_type or ""
 			),
-			plan=_escaped(last.plan or ""),  # the plan the row holds at the end of the period
+			# The plan the row holds at the end of the period. A usage line after it has no plan.
+			plan=_escaped(next((line.plan for line in reversed(group) if line.plan), "")),
 			description=_html_lines(title, _with_amounts(details, group, currency)),
 			sales_invoice_description=_html_lines(title, details),
 			amount=frappe.utils.flt(sum(frappe.utils.flt(line.amount) for line in group), 2),
