@@ -193,20 +193,24 @@ def _provider_region(cluster: str | None) -> tuple[str | None, str | None]:
 	return provider, ", ".join(part for part in [city, country] if part)
 
 
-# Adapter → the one-line hint the Add-payment "Pay through" list shows.
-_GATEWAY_HINT = {"Stripe": "Secure redirect", "Razorpay": "Opens here", "Paypal": "PayPal balance or card"}
+HOSTED_SETUP = "hosted"
+IN_APP_SETUP = "in_app"
+
+# How a gateway saves a card → the one-line hint the Add-payment "Pay through" list shows.
+_SETUP_HINT = {HOSTED_SETUP: "Secure redirect", IN_APP_SETUP: "Opens here"}
 
 
-def _gateway_options(currency: str) -> list[dict]:
-	"""Enabled gateways that serve `currency`, one per adapter (Stripe/Razorpay/…),
-	the default first — the 'Pay through' choices the Add-payment card renders."""
+def _gateway_options(currency: str, in_app_card: bool = False) -> list[dict]:
+	"""Enabled gateways that take new auto-pay setups in `currency`, one per adapter, the
+	default first: the 'Pay through' choices the Add-payment card renders. Each carries how
+	it saves a card and the card networks it takes now."""
 	rows = frappe.get_all(
 		"Payment Gateway Currency",
 		{"currency": currency},
 		["parent", "is_default"],
 		order_by="is_default desc",
 	)
-	routed = _routed_gateways(currency)
+	tiles = instruments.available(currency, instruments.MANDATE)
 	seen, out = set(), []
 	for row in rows:
 		gw = frappe.db.get_value(
@@ -215,37 +219,49 @@ def _gateway_options(currency: str) -> list[dict]:
 			["name", "adapter_key", "is_enabled", "credentials_validated_at"],
 			as_dict=True,
 		)
-		if _is_offered_to_save(gw, currency, routed) and gw.adapter_key not in seen:
+		card_setup = _card_setup(gw.adapter_key, currency, in_app_card) if gw else None
+		if card_setup and _is_offered_to_save(gw, currency, tiles) and gw.adapter_key not in seen:
 			seen.add(gw.adapter_key)
-			out.append(
-				{
-					"name": gw.name,
-					"adapter_key": gw.adapter_key,
-					"label": gw.adapter_key,
-					"subtitle": _GATEWAY_HINT.get(gw.adapter_key, ""),
-				}
-			)
+			out.append(_gateway_option(gw, card_setup, tiles))
 	return out
 
 
-def _routed_gateways(currency: str) -> set[str]:
-	"""The gateways that take new auto-pay setups of some instrument in this currency now."""
-	return {tile["gateway"] for tile in instruments.available(currency, instruments.MANDATE)}
+def _gateway_option(gw: frappe._dict, card_setup: str, tiles: list[dict]) -> dict:
+	card_tile = next(
+		(t for t in tiles if t["gateway"] == gw.name and t["instrument"] == instruments.CARD), None
+	)
+	return {
+		"name": gw.name,
+		"adapter_key": gw.adapter_key,
+		"label": gw.adapter_key,
+		"subtitle": _SETUP_HINT[card_setup],
+		"card_setup": card_setup,
+		"networks": card_tile["networks"] if card_tile else [],
+	}
 
 
-def _is_offered_to_save(gw: frappe._dict | None, currency: str, routed: set[str]) -> bool:
+def _card_setup(adapter_key: str, currency: str, in_app_card: bool) -> str | None:
+	"""How the Pilot client saves a card on this gateway: Razorpay in its Checkout modal,
+	Stripe on its hosted page. Where the hosted page cannot carry the mandate the currency
+	needs, Stripe is offered only to a client that sets up the card in the page."""
+	if adapter_key == "Razorpay":
+		return IN_APP_SETUP
+	if capabilities.is_hosted_card_setup_allowed(adapter_key, currency):
+		return HOSTED_SETUP
+	return IN_APP_SETUP if in_app_card else None
+
+
+def _is_offered_to_save(gw: frappe._dict, currency: str, tiles: list[dict]) -> bool:
 	"""Whether the gateway can save a payment method in this currency and charge it later,
 	and takes new auto-pay setups now."""
 	# Only offer a gateway that can actually process a payment — enabled AND its
 	# credentials validated. (In production `enabled` implies validated; this also
 	# filters out seed fixtures that skipped validation with fake keys.)
 	return bool(
-		gw
-		and gw.is_enabled
+		gw.is_enabled
 		and gw.credentials_validated_at
-		and capabilities.is_hosted_card_setup_allowed(gw.adapter_key, currency)
 		and collection_mode.is_off_session_gateway(gw.name)
-		and gw.name in routed
+		and any(tile["gateway"] == gw.name for tile in tiles)
 	)
 
 
@@ -314,12 +330,16 @@ def _payment_method_rows(team: str) -> list[dict]:
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
-def get_payment_gateways() -> list[dict]:
+def get_payment_gateways(in_app_card: bool = False) -> list[dict]:
 	"""The gateways the team can pay through (one per adapter, default first) — the
-	'Pay through' options the Add-payment card renders."""
+	'Pay through' options the Add-payment card renders.
+
+	`in_app_card` says the client can save a Stripe card in the page with Stripe's card
+	field. Only such a client gets Stripe where its hosted page cannot carry the mandate,
+	for example INR while a card network is paused on Razorpay."""
 	team = _team()
 	with _as_operator():
-		return _gateway_options(_team_currency(team))
+		return _gateway_options(_team_currency(team), frappe.utils.sbool(in_app_card))
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
