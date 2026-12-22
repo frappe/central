@@ -24,6 +24,16 @@ body {
 	overflow: clip visible;
 }
 
+/* Unlike `hidden`, `clip` does not let a flex item shrink below its text. */
+:where(.truncate) {
+	min-width: 0;
+}
+
+/* Frappe UI uppercases key names. Show "Ctrl" as it is printed on the key. */
+[data-slot="keyboard-shortcut"] [data-slot="key"] > .uppercase {
+	text-transform: none;
+}
+
 .dialog-content,
 .dialog-content .bg-surface-elevation-1 {
 	@apply bg-surface-base;
