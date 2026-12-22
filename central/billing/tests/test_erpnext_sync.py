@@ -409,11 +409,67 @@ class TestItemPerService(SyncTestCase):
 		self.assertEqual(
 			self._items(lines),
 			[
-				("Cloud Server", "General 4 vCPU · 1 Aug 2026 to 31 Aug 2026"),
-				("AI Tokens", "1,200,000 tokens"),
-				("Cloud Hosting", "100 emails"),
+				("Cloud Server", "Cloud Server<br>General 4 vCPU · 1 Aug 2026 to 31 Aug 2026"),
+				("AI Tokens", "AI Tokens<br>Tokens · 1,200,000 tokens"),
+				("Cloud Hosting", "Cloud Hosting<br>Emails · 100 emails"),
 			],
 		)
+
+	def test_the_lines_of_one_server_print_as_one_row(self):
+		plan = make_plan("erp-sync-general", title="General 4 vCPU")
+		first = {"period_from": "2026-08-01 00:00:00", "period_to": "2026-08-05 00:00:00"}
+		rest = {"period_from": "2026-08-05 00:00:00", "period_to": "2026-09-01 00:00:00"}
+		lines = [
+			{
+				"plan": plan,
+				"resource_type": "bundle",
+				"subscription_resource": "vm-a",
+				"amount": 600,
+				**first,
+			},
+			{
+				"plan": plan,
+				"resource_type": "bundle",
+				"subscription_resource": "vm-b",
+				"amount": 1000,
+				**first,
+			},
+			{
+				"plan": plan,
+				"resource_type": "bundle",
+				"subscription_resource": "vm-a",
+				"amount": 4000,
+				**rest,
+			},
+			{"resource_type": "Tokens", "project": "p-1", "project_title": "<b>Shop</b>", "amount": 200},
+		]
+		billing_team(TEAM, gstin=GSTIN)
+		erpnext_sync.sync_invoice(self._invoice(subtotal=5800, tax=0, lines=lines))
+		sales_invoice = self._sales_invoice()
+
+		def money(amount):
+			return frappe.utils.fmt_money(amount, currency="INR")
+
+		self.assertEqual(
+			[(row["item_code"], row["description"], row["rate"]) for row in sales_invoice["items"]],
+			[
+				(
+					"Cloud Server",
+					"Cloud Server · vm-a"
+					f"<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026 · {money(600)}"
+					f"<br>General 4 vCPU · 5 Aug 2026 to 31 Aug 2026 · {money(4000)}",
+					4600,
+				),
+				("Cloud Server", "Cloud Server · vm-b<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026", 1000),
+				("AI Tokens", "AI Tokens · &lt;b&gt;Shop&lt;/b&gt;<br>Tokens", 200),
+			],
+		)
+		printed = json.loads(sales_invoice["frappe_cloud_invoice"])["items"]
+		self.assertEqual(
+			[(row["document_name"], row["quantity"], row["rate"], row["amount"]) for row in printed],
+			[("vm-a", 1, 4600, 4600), ("vm-b", 1, 1000, 1000), ("<b>Shop</b>", 1, 200, 200)],
+		)
+		self.assertEqual(printed[0]["description"], sales_invoice["items"][0]["description"])
 
 	def test_a_composed_server_takes_the_item_of_its_category(self):
 		make_billing_subscription(
