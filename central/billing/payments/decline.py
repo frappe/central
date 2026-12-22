@@ -170,9 +170,7 @@ def method_failure_message(
 	if failure_code in MANDATE_REFUSALS:
 		return _("The mandate authorisation could not be confirmed. Try adding it again.")
 	if failure_code == NETWORK_PAUSED:
-		return _(
-			"This card can't be saved for auto-pay right now. Choose another option, or add credit to your account instead."
-		)
+		return _paused_message(method_type)
 	if failure_code == TOKEN_REFUSED:
 		return _(
 			"Your bank did not approve automatic payments on this method. Try another card or UPI ID, or add credit to your account instead."
@@ -184,6 +182,17 @@ def method_failure_message(
 		)
 	return _("{0}. Try again, or add credit to your account instead.").format(
 		_setup_reason(code, method_type)
+	)
+
+
+def _paused_message(method_type: str) -> str:
+	"""Why a setup of a network paused on its gateway was refused, said about the method."""
+	if method_type == "UPI Autopay":
+		return _(
+			"This UPI ID can't be saved for auto-pay right now. Choose another option, or add credit to your account instead."
+		)
+	return _(
+		"This card can't be saved for auto-pay right now. Choose another option, or add credit to your account instead."
 	)
 
 
