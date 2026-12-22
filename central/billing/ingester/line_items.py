@@ -87,10 +87,15 @@ class LineItems:
 		return _joined(parts, " · ")
 
 	def _service(self, line) -> str | None:
-		"""What a line bills: its plan, else its resource type, such as "Storage"."""
+		"""What a line bills: its plan, else its resource type, such as "Storage". A resource type
+		that its unit repeats, such as "Tokens" for "1,200,000 tokens", is left out."""
 		if plan := self.plans.get(line.plan):
 			return plan.title
-		return line.plan or (line.resource_type if line.resource_type != PLAN_LINE else None)
+		if line.plan:
+			return line.plan
+		if line.resource_type == PLAN_LINE or _is_unit(line.resource_type, line.unit):
+			return None
+		return line.resource_type
 
 	def _get_mapped_item(self, line) -> str | None:
 		if plan := self.plans.get(line.plan):
@@ -173,6 +178,10 @@ def _escaped(text: str) -> str:
 	"""`text` as HTML, for customer-set text such as a server title. Quotes stay as they are: the
 	accounting system sanitizes the snapshot JSON, which turns `&quot;` back into a quote."""
 	return html.escape(text, quote=False)
+
+
+def _is_unit(resource_type: str | None, unit: str | None) -> bool:
+	return frappe.utils.cstr(resource_type).lower() == frappe.utils.cstr(unit).lower()
 
 
 def _joined(parts, separator: str) -> str:

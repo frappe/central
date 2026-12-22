@@ -410,8 +410,8 @@ class TestItemPerService(SyncTestCase):
 			self._items(lines),
 			[
 				("Cloud Server", "Cloud Server<br>General 4 vCPU · 1 Aug 2026 to 31 Aug 2026"),
-				("AI Tokens", "AI Tokens<br>Tokens · 1,200,000 tokens"),
-				("Cloud Hosting", "Cloud Hosting<br>Emails · 100 emails"),
+				("AI Tokens", "AI Tokens<br>1,200,000 tokens"),
+				("Cloud Hosting", "Cloud Hosting<br>100 emails"),
 			],
 		)
 
