@@ -49,12 +49,16 @@ const error = computed(() =>
 async function save(): Promise<void> {
 	if (!isChanged.value || !activeTeam.value) return
 
-	await keysCall.submit({
-		team: activeTeam.value,
-		resource_id: props.resourceId,
-		ssh_keys: selected.value,
-	})
-	if (keysCall.error) return
+	// submit() rejects on a server error. The dialog shows it above the keys.
+	try {
+		await keysCall.submit({
+			team: activeTeam.value,
+			resource_id: props.resourceId,
+			ssh_keys: selected.value,
+		})
+	} catch {
+		return
+	}
 
 	open.value = false
 	emit('saved')
