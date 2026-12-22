@@ -921,7 +921,7 @@ def _retire_method_if_mandate_failed(attempt, failure_code):
 	if not decline.is_mandate_failure(failure_code) or not attempt.payment_method:
 		return
 	method = frappe.get_doc("Payment Method", attempt.payment_method)
-	if method.status == "Cancelled":
+	if method.status in ("Cancelled", "Removed"):
 		return
 	transition(method, "Cancelled", actor="gateway", reason=f"mandate failure: {failure_code}")
 	method.reauth_required = 1

@@ -103,12 +103,14 @@ PAYMENT_METHOD = StateMachine(
 	"status",
 	{
 		# Expired: a setup the customer did not finish within a day.
-		"Pending Validation": {"Active", "Failed", "Cancelled", "Expired"},
-		"Active": {"Paused", "Cancelled", "Expired", "Failed"},
-		"Paused": {"Active", "Cancelled", "Expired"},
-		"Failed": set(),  # terminal — a fresh attempt is a new method
-		"Cancelled": set(),  # terminal
-		"Expired": set(),  # terminal
+		# Removed: the customer removed the method. The row stays for its payment history.
+		"Pending Validation": {"Active", "Failed", "Cancelled", "Expired", "Removed"},
+		"Active": {"Paused", "Cancelled", "Expired", "Failed", "Removed"},
+		"Paused": {"Active", "Cancelled", "Expired", "Removed"},
+		"Failed": {"Removed"},  # a fresh attempt is a new method
+		"Cancelled": {"Removed"},
+		"Expired": {"Removed"},
+		"Removed": set(),  # terminal
 	},
 )
 
