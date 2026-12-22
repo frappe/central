@@ -471,9 +471,13 @@ class TestItemPerService(SyncTestCase):
 			[
 				(
 					"Cloud Server",
-					"Cloud Server · Web"
-					"<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026"
-					"<br>General 8 vCPU · 5 Aug 2026 to 31 Aug 2026",
+					"<br>".join(
+						(
+							"Cloud Server · Web",
+							"General 4 vCPU · 1 Aug 2026 to 4 Aug 2026",
+							"General 8 vCPU · 5 Aug 2026 to 31 Aug 2026",
+						)
+					),
 					4600,
 				),
 				("Cloud Server", "Cloud Server · vm-b<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026", 1000),
