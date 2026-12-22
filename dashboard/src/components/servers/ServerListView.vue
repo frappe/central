@@ -279,9 +279,15 @@ const filters = computed<ListViewFilter<ResourceRow>[]>(() => [
 						/>
 					</span>
 				</Tooltip>
-				<span class="truncate text-base-medium text-ink-gray-9">
-					{{ row.name }}
-				</span>
+				<Tooltip :text="row.name">
+					<!-- Sits above the row's open button to show the tooltip, so it opens the row too. -->
+					<span
+						class="relative cursor-pointer truncate text-base-medium text-ink-gray-9"
+						@click="$emit('openRow', row)"
+					>
+						{{ row.name }}
+					</span>
+				</Tooltip>
 			</span>
 		</template>
 
