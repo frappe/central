@@ -11,7 +11,7 @@ PLAN_LINE = "bundle"
 
 
 class LineItems:
-	"""The accounting Item and the description of each line of one invoice.
+	"""The accounting Item of each line of one invoice, and the rows the invoice prints.
 
 	1. A plan line takes the Item of its Plan's category.
 	2. A plan line with no Plan (a composed config) takes the category of its subscription:
@@ -22,6 +22,7 @@ class LineItems:
 	All lookups for an invoice are a fixed number of queries."""
 
 	def __init__(self, team: str, lines: list, default_item: str):
+		self.lines = lines
 		self.default_item = default_item
 		resources = {line.subscription_resource for line in lines if line.subscription_resource}
 		self.plans = _by_name("Plan", {line.plan for line in lines if line.plan}, ["title", "category"])
@@ -34,17 +35,53 @@ class LineItems:
 	def get_item(self, line) -> str:
 		return self._get_mapped_item(line) or self.default_item
 
-	def get_description(self, line) -> str:
-		plan = self.plans.get(line.plan)
+	def get_rows(self, currency: str) -> list[dict]:
+		"""The invoice as printed rows: one per Item of each server or project, in line order.
+
+		A row's description names the Item and the server, then each line of it on its own line:
+		a plan, its dates and, when the row has more than one line, its amount."""
+		groups: dict[tuple[str, str], list] = {}
+		for line in self.lines:
+			key = (self.get_item(line), line.subscription_resource or line.project or "")
+			groups.setdefault(key, []).append(line)
+		return [self._row(item, group, currency) for (item, _), group in groups.items()]
+
+	def _row(self, item: str, group: list, currency: str) -> dict:
+		first = group[0]
+		return {
+			"item_code": item,
+			"document_name": _document_name(first),
+			"plan": first.plan or "",
+			"description": self._description(item, group, currency),
+			"amount": frappe.utils.flt(sum(frappe.utils.flt(line.amount) for line in group), 2),
+		}
+
+	def _description(self, item: str, group: list, currency: str) -> str:
+		# A line's own amount shows only when its row adds up more than one line.
+		line_currency = currency if len(group) > 1 else None
+		title = _joined((item, self._resource_title(group[0])), " · ")
+		details = [self._detail(line, line_currency) for line in group]
+		return _joined((frappe.utils.escape_html(part) for part in (title, *details)), "<br>")
+
+	def _resource_title(self, line) -> str | None:
 		server = self.servers.get(line.subscription_resource)
+		return (server and server.title) or line.project_title or line.subscription_resource
+
+	def _detail(self, line, currency: str | None) -> str:
 		parts = (
-			plan.title if plan else line.plan,
+			self._service(line),
 			_quantity(line),
 			line.description,
-			server.title if server else None,
 			_period(line),
+			frappe.utils.fmt_money(line.amount, currency=currency) if currency else None,
 		)
-		return " · ".join(part for part in parts if part) or line.resource_type or "Usage"
+		return _joined(parts, " · ")
+
+	def _service(self, line) -> str | None:
+		"""What a line bills: its plan, else its resource type, such as "Storage"."""
+		if plan := self.plans.get(line.plan):
+			return plan.title
+		return line.plan or (line.resource_type if line.resource_type != PLAN_LINE else None)
 
 	def _get_mapped_item(self, line) -> str | None:
 		if plan := self.plans.get(line.plan):
@@ -123,11 +160,19 @@ def _composed_categories(team: str, resources: set) -> dict[str, str]:
 	return {row.server_id or row.service_subject: row.category for row in rows if row.category}
 
 
+def _document_name(line) -> str:
+	return line.subscription_resource or line.project_title or line.resource_type or ""
+
+
+def _joined(parts, separator: str) -> str:
+	return separator.join(part for part in parts if part)
+
+
 def _quantity(line) -> str | None:
 	"""How much a usage line bills, such as "1,200,000 tokens". A plan line says it by its period."""
 	if line.resource_type == PLAN_LINE or not line.unit:
 		return None
-	return f"{frappe.utils.flt(line.quantity):,.10g} {line.unit}"
+	return f"{frappe.utils.flt(line.quantity, 2):,.10g} {line.unit}"
 
 
 def _period(line) -> str | None:
