@@ -43,7 +43,7 @@ class LineItems:
 		resources = {line.subscription_resource for line in lines if line.subscription_resource}
 		self.plans = _by_name("Plan", {line.plan for line in lines if line.plan}, ["title", "category"])
 		self.servers = _by_name("Virtual Machine", resources, ["title"])
-		self.composed = _composed_categories(team, resources)
+		self.composed, self.service_subjects = _composed_categories(team, resources)
 		categories = {plan.category for plan in self.plans.values()} | set(self.composed.values())
 		self.category_items = _items("Plan Category", categories)
 		self.resource_items = _items("Resource Type", {line.resource_type for line in lines} - {PLAN_LINE})
@@ -77,10 +77,13 @@ class LineItems:
 		)
 
 	def _resource_title(self, line) -> str | None:
-		"""A server's title, else its ID. A service shows its project title, if any, not its ID."""
-		if server := self.servers.get(line.subscription_resource):
-			return server.title or line.subscription_resource
-		return line.project_title
+		"""A service shows its project title, if any, not its ID. Any other resource is a server:
+		its title, else its ID, also when its Virtual Machine record is gone."""
+		resource = line.subscription_resource
+		if not resource or resource in self.service_subjects:
+			return line.project_title
+		server = self.servers.get(resource)
+		return (server.title if server else None) or resource
 
 	def _detail(self, line) -> str:
 		return _joined([self._service(line), _quantity(line), line.description, _period(line)], " · ")
@@ -144,11 +147,12 @@ def _items(doctype: str, names: set) -> dict[str, str]:
 	return {name: row.accounting_item for name, row in _by_name(doctype, names, ["accounting_item"]).items()}
 
 
-def _composed_categories(team: str, resources: set) -> dict[str, str]:
+def _composed_categories(team: str, resources: set) -> tuple[dict[str, str], set[str]]:
 	"""The category of each server or service of the team, by its resource: the category of its
-	subscription's sub-category, else of its subscription's Plan. A line with no Plan reads it."""
+	subscription's sub-category, else of its subscription's Plan. A line with no Plan reads it.
+	Also the resources that are service subjects, so a row knows a service from a server."""
 	if not resources:
-		return {}
+		return {}, set()
 	subscription = frappe.qb.DocType("Subscription")
 	sub_category = frappe.qb.DocType("Plan Sub-Category")
 	plan = frappe.qb.DocType("Plan")
@@ -170,7 +174,8 @@ def _composed_categories(team: str, resources: set) -> dict[str, str]:
 		.where(resource)
 		.run(as_dict=True)
 	)
-	return {row.server_id or row.service_subject: row.category for row in rows if row.category}
+	categories = {row.server_id or row.service_subject: row.category for row in rows if row.category}
+	return categories, {row.service_subject for row in rows if row.service_subject}
 
 
 def _escaped(text: str) -> str:

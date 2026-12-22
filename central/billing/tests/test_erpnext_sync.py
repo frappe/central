@@ -418,9 +418,13 @@ class TestItemPerService(SyncTestCase):
 	def test_the_lines_of_one_server_print_as_one_row(self):
 		plan = make_plan("erp-sync-general", title="General 4 vCPU")
 		larger = make_plan("erp-sync-general-8", title="General 8 vCPU")
-		for resource_id, title in (("vm-a", "Web"), ("vm-b", "")):
-			server = {"resource_id": resource_id, "title": title, "team": TEAM, "region": "ap-south-1"}
-			frappe.get_doc({"doctype": "Virtual Machine", **server}).insert()
+		server = {"resource_id": "vm-a", "title": "Web", "team": TEAM, "region": "ap-south-1"}
+		frappe.get_doc({"doctype": "Virtual Machine", **server}).insert()
+		# vm-b has no Virtual Machine record any more, so its row falls back to its ID.
+		service = make_billing_subscription(TEAM, "ap-south-1", plan)
+		frappe.db.set_value(
+			"Subscription", service, {"server_id": None, "service_subject": "svc-0123456789abcdef"}
+		)
 		first = {"period_from": "2026-08-01 00:00:00", "period_to": "2026-08-05 00:00:00"}
 		rest = {"period_from": "2026-08-05 00:00:00", "period_to": "2026-09-01 00:00:00"}
 		lines = [
