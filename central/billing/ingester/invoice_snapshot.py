@@ -70,7 +70,7 @@ def _line(row: Row) -> dict:
 	return {
 		"document_name": row.document_name,
 		"plan": row.plan,
-		"description": row.description,
+		"description": row.pdf_description,
 		"rate": row.amount,
 		"quantity": 1,
 		"amount": row.amount,
