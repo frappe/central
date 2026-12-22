@@ -192,7 +192,9 @@ def _quantity(line) -> str | None:
 	"""How much a usage line bills, such as "1,200,000 tokens". A plan line says it by its period."""
 	if line.resource_type == PLAN_LINE or not line.unit:
 		return None
-	return f"{frappe.utils.flt(line.quantity, 2):,.10g} {line.unit}"
+	# Two decimals are enough, but a small billed quantity must not print as 0.
+	value = frappe.utils.flt(line.quantity, 2) or frappe.utils.flt(line.quantity, 6)
+	return f"{value:,.10g} {line.unit}"
 
 
 def _period(line) -> str | None:
