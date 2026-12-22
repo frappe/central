@@ -17,7 +17,7 @@ import frappe
 
 from central.billing.ingester import connection, credit_transfer, gst, invoice_snapshot, payment_records
 from central.billing.ingester.gst_state_backfill import state_at_issue
-from central.billing.ingester.line_items import LineItems
+from central.billing.ingester.line_items import LineItems, Row
 from central.billing.ingester.locks import hold_until_transaction_ends
 from central.billing.ingester.settings import (
 	accounting_settings,
@@ -253,8 +253,8 @@ def build_sales_invoice(inv, customer: str) -> dict:
 	tax = gst.treatment(inv.team, charged_tax=inv.output_tax_amount, invoice=inv)
 	template = tax.template
 	income = income_account(inv.currency)
-	line_items = LineItems(inv.team, inv.items, settings.service_item)
-	items = [_item(line, line_items, settings, income) for line in inv.items]
+	rows = LineItems(inv.team, inv.items, settings.service_item).get_rows(inv.currency)
+	items = [_item(row, settings, income) for row in rows]
 	taxes = gst.tax_rows(template)
 	promotional = _promotional_part(inv)
 	if promotional > 0:
@@ -283,7 +283,7 @@ def build_sales_invoice(inv, customer: str) -> dict:
 		"ignore_pricing_rule": 1,
 		"remarks": payment_records.marker(inv),
 		**print_fields(settings),
-		**invoice_snapshot.invoice_fields(inv, promotional),
+		**invoice_snapshot.invoice_fields(inv, promotional, rows),
 	}
 
 
@@ -311,12 +311,12 @@ def _keep_the_paid_share(items: list[dict], taxes: list[dict], paid: float) -> N
 		row["included_in_print_rate"] = 1
 
 
-def _item(line, line_items: LineItems, settings, income: str) -> dict:
+def _item(row: Row, settings, income: str) -> dict:
 	return {
-		"item_code": line_items.get_item(line),
-		"description": line_items.get_description(line),
+		"item_code": row.item_code,
+		"description": row.sales_invoice_description,
 		"qty": 1,
-		"rate": frappe.utils.flt(line.amount),
+		"rate": row.amount,
 		"income_account": income,
 		"cost_center": settings.cost_center,
 	}
