@@ -404,6 +404,7 @@ class TestItemPerService(SyncTestCase):
 			{"plan": plan, "resource_type": "bundle", "amount": 5000, **month},
 			{"resource_type": "Tokens", "unit": "tokens", "quantity": 1200000, "amount": 2000},
 			{"resource_type": "Emails", "unit": "emails", "quantity": 100, "amount": 1000},
+			{"resource_type": "Storage", "unit": "GB", "quantity": 0.004, "amount": 10},
 		]
 
 		self.assertEqual(
@@ -411,7 +412,8 @@ class TestItemPerService(SyncTestCase):
 			[
 				("Cloud Server", "Cloud Server<br>General 4 vCPU · 1 Aug 2026 to 31 Aug 2026"),
 				("AI Tokens", "AI Tokens<br>1,200,000 tokens"),
-				("Cloud Hosting", "Cloud Hosting<br>100 emails"),
+				# Emails and Storage both take the service item, so they share a row.
+				("Cloud Hosting", "Cloud Hosting<br>100 emails<br>Storage · 0.004 GB"),
 			],
 		)
 
@@ -420,7 +422,6 @@ class TestItemPerService(SyncTestCase):
 		larger = make_plan("erp-sync-general-8", title="General 8 vCPU")
 		server = {"resource_id": "vm-a", "title": "Web", "team": TEAM, "region": "ap-south-1"}
 		frappe.get_doc({"doctype": "Virtual Machine", **server}).insert()
-		# vm-b has no Virtual Machine record any more, so its row falls back to its ID.
 		service = make_billing_subscription(TEAM, "ap-south-1", plan)
 		frappe.db.set_value(
 			"Subscription", service, {"server_id": None, "service_subject": "svc-0123456789abcdef"}
@@ -435,6 +436,7 @@ class TestItemPerService(SyncTestCase):
 				"amount": 600,
 				**first,
 			},
+			# vm-b has no Virtual Machine record any more, so its row falls back to its ID.
 			{
 				"plan": plan,
 				"resource_type": "bundle",
