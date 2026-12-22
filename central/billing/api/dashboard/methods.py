@@ -10,7 +10,6 @@ from frappe.rate_limiter import rate_limit
 
 from central.billing import authz
 from central.billing.api.dashboard._shared import (
-	_card_gateway,
 	_named_gateway,
 	_require_billing_setup,
 	_require_manage,
@@ -144,9 +143,15 @@ def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> 
 	team = _resolve_team(team, authz.MANAGE)
 	_require_billing_setup(team)
 	currency = _team_currency(team)
+	from central.billing.payments import instruments as instrument_catalogue
+
 	# This is the Stripe card field. It opens only when a card tile routes to Stripe:
 	# other cards are saved on Razorpay through `setup_payment_method_order`.
-	card_gateway = _card_gateway(currency)
+	card_gateway = _tile_gateway(
+		instrument_catalogue.available(currency, instrument_catalogue.MANDATE),
+		instrument_catalogue.CARD,
+		"Stripe",
+	)
 	if not card_gateway or _named_gateway(gateway, currency) not in (None, card_gateway):
 		frappe.throw(
 			_("A card billed in {0} is not saved here. Add it again from the Card option.").format(currency),
@@ -233,12 +238,13 @@ def setup_payment_method_order(
 	return mandates.setup_mandate(team, gw, max_amount=max_amount)
 
 
-def _mandate_gateway(gateway: str | None, instrument: str, currency: str) -> str | None:
+def _mandate_gateway(gateway: str | None, instrument: str, currency: str) -> str:
 	"""The gateway named, else the first that takes the instrument now. It must be able to
 	charge the method later, and take new setups of the instrument now."""
 	from central.billing.payments import instruments as instrument_catalogue
 
 	gw = gateway or instrument_catalogue.gateway_for(instrument, currency)
+	# A named gateway that cannot save a method gets that reason, not the routing one.
 	if gw:
 		payments.require_savable_gateway(gw)
 	instrument_catalogue.require_routed(gw, instrument, currency)

@@ -230,11 +230,7 @@ def _gateway_options(currency: str) -> list[dict]:
 
 def _routed_gateways(currency: str) -> set[str]:
 	"""The gateways that take new auto-pay setups of some instrument in this currency now."""
-	return {
-		gateway
-		for instrument in (instruments.CARD, instruments.UPI_AUTOPAY)
-		for gateway in instruments.routed_gateways(instrument, currency)
-	}
+	return {tile["gateway"] for tile in instruments.available(currency, instruments.MANDATE)}
 
 
 def _is_offered_to_save(gw: frappe._dict | None, currency: str, routed: set[str]) -> bool:
@@ -264,6 +260,7 @@ def _resolve_add_gateway(currency: str, chosen: str | None, method_type: str = "
 		if chosen
 		else _gateway_row(instruments.gateway_for(instrument, currency))
 	)
+	# A named gateway that cannot save a method gets that reason, not the routing one.
 	if gw.get("name"):
 		payments.require_savable_gateway(gw.name)
 	instruments.require_routed(gw.get("name"), instrument, currency)
@@ -351,11 +348,7 @@ def add_payment_method(
 	_require_billing_setup(team)
 	currency = _team_currency(team)
 	gw = _resolve_add_gateway(currency, gateway, method_type)
-	gateway = gw.get("name")
-	if not gateway:
-		frappe.throw(
-			frappe._("No payment gateway is configured for {0}.").format(currency), frappe.ValidationError
-		)
+	gateway = gw.name
 
 	adapter_key = gw.get("adapter_key")
 	if adapter_key == "Razorpay":
