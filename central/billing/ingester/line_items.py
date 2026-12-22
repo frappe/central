@@ -15,13 +15,13 @@ PLAN_LINE = "bundle"
 class Row(NamedTuple):
 	"""One row an invoice prints: the lines of one Item for one server or service. Its text is HTML.
 
-	`description` is the text the PDF prints. `sales_invoice_description` is the same text
+	`pdf_description` is the text the PDF prints. `sales_invoice_description` is the same text
 	without the amount of each line, because promotional credit reprices the Sales Invoice row."""
 
 	item_code: str
 	document_name: str
 	plan: str
-	description: str
+	pdf_description: str
 	sales_invoice_description: str
 	amount: float
 
@@ -74,7 +74,7 @@ class LineItems:
 			),
 			# The plan the row holds at the end of the period. A usage line after it has no plan.
 			plan=_escaped(next((line.plan for line in reversed(group) if line.plan), "")),
-			description=_html_lines(title, _with_amounts(details, group, currency)),
+			pdf_description=_html_lines(title, _with_amounts(details, group, currency)),
 			sales_invoice_description=_html_lines(title, details),
 			amount=frappe.utils.flt(sum(frappe.utils.flt(line.amount) for line in group), 2),
 		)
