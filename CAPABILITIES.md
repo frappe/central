@@ -12,7 +12,7 @@ A capability is named `resource:action` and belongs to exactly one **plane**:
 | `atlas` | Atlas | Central, before each regional call (`central/utils/guards.py`, `central/iam.py`) |
 | `bench` | each bench | No capabilities on this plane today |
 
-## Server is the atomic unit (model v9)
+## Server is the atomic unit (model v10)
 
 Role capabilities live at the **team** and **server** level only. A team manages servers, and a server is a bench host. The **bench plane** holds no capabilities. Bench tokens carry no capabilities today. The `bench` plane value stays on Capability, so site-level capabilities can return under it later. `asset:view` is not a capability, because `server:view` gates the Virtual Machine registry.
 
@@ -23,9 +23,9 @@ The distinction matters:
 - **The vocabulary** is the set of capability strings below. Central enforces it, and stored grants, fixtures, and the dashboard depend on it. It is small and changes rarely.
 - **Roles** (system roles and team-defined custom roles) are named subsets of that vocabulary. A custom role recombines existing capabilities. It never mints a new capability string. Teams can create as many custom roles as they like without an effect on this contract.
 
-## The 23 capabilities
+## The 25 capabilities
 
-### `central` plane (14)
+### `central` plane (16)
 
 | Capability | Meaning |
 | --- | --- |
@@ -38,6 +38,8 @@ The distinction matters:
 | `team:delete` | Archive a team. |
 | `service:view` | View managed service configuration. |
 | `service:manage` | Create and delete storage buckets, set bucket quotas, rotate bucket credentials, and download, upload, and delete stored objects. |
+| `mail:view` | View the team's mail in each region: domains and their DNS records, accounts, the names of their app passwords and API keys, and usage. |
+| `mail:manage` | Turn mail on and off in a region, add and delete domains, create and delete accounts, and create and revoke app passwords and API keys. A credential reads the mail of its account. |
 | `support:view` | Open support tickets and see your own. In Helpdesk the member is a Customer. |
 | `support:manage` | See every support ticket of the team. In Helpdesk the member is a Customer Manager. |
 | `trial:download` | Take and download a backup of the team's ended free trial. |
@@ -60,7 +62,7 @@ The distinction matters:
 
 ### `bench` plane (0)
 
-No capabilities are seeded on the bench plane in v9. Site-level management capabilities, such as `site:view`, `site:create`, or `site:apps`, would go here. Adding one needs an agreed bench token contract with Pilot first.
+No capabilities are seeded on the bench plane in v10. Site-level management capabilities, such as `site:view`, `site:create`, or `site:apps`, would go here. Adding one needs an agreed bench token contract with Pilot first.
 
 ## Capability implications
 
@@ -73,6 +75,7 @@ Acting on a resource is meaningless without seeing it. Central closes every gran
 | `server:ssh-key` / `wireguard` | `server:view` |
 | `server:console` | `server:view` |
 | `service:manage` | `service:view` |
+| `mail:manage` | `mail:view` |
 | `support:manage` | `support:view` |
 
 The role builder can let a user tick `server:create` without `server:view` and `cluster:view`. A grant made directly through the API cannot bypass the closure either.
@@ -105,13 +108,15 @@ System roles are seeded from `fixtures/team_role.json` and are identical across 
 | `server:console` | ✓ | ✓ | ✓ | | |
 | `service:view` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `service:manage` | ✓ | ✓ | ✓ | | ✓ |
+| `mail:view` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `mail:manage` | ✓ | ✓ | | | |
 | `support:view` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `support:manage` | ✓ | ✓ | ✓ | | ✓ |
 | `app:deploy` | ✓ | ✓ | ✓ | | |
 | `app:view` | ✓ | ✓ | ✓ | ✓ | |
 | `trial:download` | ✓ | ✓ | | | |
 
-Totals: Owner 23, Admin 22, Developer 17, Viewer 5, Billing 8.
+Totals: Owner 25, Admin 24, Developer 18, Viewer 6, Billing 9.
 
 The ladder reads top to bottom: **Viewer** (look), **Billing** (look and pay), **Developer** (operate servers), **Admin** (Developer and run the team), **Owner** (Admin and delete the team). A team has exactly one Owner, transferable through Transfer Ownership. For a different mix, such as server operations without billing, create a custom role.
 

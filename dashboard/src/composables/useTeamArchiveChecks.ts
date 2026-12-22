@@ -8,6 +8,7 @@ export type ArchiveCheckKey =
 	| 'servers'
 	| 'snapshots'
 	| 'buckets'
+	| 'mail'
 	| 'add_ons'
 	| 'invoices'
 	| 'final_bill'

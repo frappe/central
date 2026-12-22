@@ -30,6 +30,12 @@ export const CHECK_COPY: Record<ArchiveCheckKey, CheckCopy> = {
 		action: 'Open storage',
 		route: '/object-storage',
 	},
+	mail: {
+		passed: 'Mail is off in every region',
+		failed: (count) => `Mail is on in ${plural(count, 'region')}`,
+		action: 'Open mail',
+		route: '/mail',
+	},
 	add_ons: {
 		passed: 'No other paid add-ons',
 		failed: (count) => `${plural(count, 'other paid add-on')} still billing`,
