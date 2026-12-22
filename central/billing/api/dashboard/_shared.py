@@ -172,19 +172,17 @@ def _settling_gateway(currency: str, adapter_key: str) -> str | None:
 
 def _named_gateway(gateway: str | None, currency: str, instrument: str | None = None) -> str | None:
 	"""Stored name of the gateway the caller named, or None when the caller named none.
-	A gateway that is not a rail for the currency passes only for an auto-pay `instrument`
-	routed to it now, such as a USD card on Razorpay while Stripe has paused it.
+	For an auto-pay `instrument` the gateway needs only to settle the currency: the caller's
+	`instruments.require_routed` decides if it takes the instrument now, such as a USD card
+	on Razorpay while Stripe has paused it.
 
 	The stored row's adapter_key decides, not the caller's string: the database matches
 	a name in any case, so "razorpay" must not pass a check that only "Razorpay" fails."""
-	from central.billing.payments import instruments
-
 	if not gateway:
 		return None
 	adapter_key = frappe.db.get_value("Payment Gateway", gateway, "adapter_key")
-	name = adapter_key and _enabled_gateway_for_currency(currency, adapter_key)
-	if not name and instrument and adapter_key in instruments.routed_gateways(instrument, currency):
-		name = adapter_key
+	resolve = _settling_gateway if instrument else _enabled_gateway_for_currency
+	name = adapter_key and resolve(currency, adapter_key)
 	if not name:
 		_refuse_gateway(gateway, currency)
 	return name
