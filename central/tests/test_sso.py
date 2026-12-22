@@ -73,6 +73,25 @@ class TestBenchSessionLength(IntegrationTestCase):
 		self.save_minutes(480)
 		self.assertEqual(self.get_lifetime(mint_bench_login("pilot-audience")), 480 * 60)
 
+	def test_sign_in_link_names_the_user_but_stays_an_admin_login(self):
+		from central.sso import mint_bench_login
+
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": f"jane-{frappe.generate_hash(length=8)}@example.test",
+				"first_name": "Jane",
+				"last_name": "Doe",
+				"send_welcome_email": 0,
+			}
+		).insert()
+		claims = jwt.decode(
+			mint_bench_login("pilot-audience", user.name), options={"verify_signature": False}
+		)
+
+		self.assertEqual(claims["user"], {"email": user.email, "full_name": "Jane Doe"})
+		self.assertEqual((claims["sub"], claims["scope"]), ("admin", "bench"))
+
 	def test_api_bearer_keeps_its_short_lifetime(self):
 		from central.sso import BENCH_API_TTL, mint_bench_api_token
 

@@ -404,7 +404,7 @@ class TestSupportAccess(IntegrationTestCase):
 		session = SupportSession.start(self.team.name, "Investigating ticket 1", notify_owner=False)
 		self.assertTrue(can(self.support, self.team.name, "server:console", server=server))
 		[team] = [team for team in my_teams(view_as=self.team.name) if team["name"] == self.team.name]
-		self.assertEqual([row.name for row in team["support_servers"]], [server])
+		self.assertEqual([(row.name, row.ticket) for row in team["support_servers"]], [(server, self.ticket)])
 		self.assertFalse(can(other_support, self.team.name, "server:console", server=server))
 		self.assertFalse(can(self.support, self.team.name, "server:console", server=other_server))
 		self.assertFalse(can(self.support, self.team.name, "server:console"))
@@ -430,6 +430,21 @@ class TestSupportAccess(IntegrationTestCase):
 		SupportSession.start(self.team.name, "Investigating ticket 1", notify_owner=False)
 		access.revoke()
 		self.assertFalse(can(self.support, self.team.name, "server:console", server=server))
+
+	def test_a_support_operator_cannot_skip_the_email_when_they_open_the_server(self):
+		frappe.set_user(self.support)
+		self._record_consent()
+		SupportSession.start(self.team.name, "Investigating ticket 1", notify_owner=False)
+		machine = frappe.get_doc("Virtual Machine", self.site.server)
+
+		with (
+			patch.object(type(machine), "get_bench_login_url", return_value="https://pilot.example.test"),
+			patch("central.notification.engine.queue_event") as queue_event,
+		):
+			machine.open_bench("Investigating ticket 1", notify_team=False)
+
+		queue_event.assert_called_once()
+		self.assertTrue(self._activity("server.support_opened_bench"))
 
 	def test_moving_the_server_to_another_team_ends_the_grant(self):
 		frappe.set_user(self.support)

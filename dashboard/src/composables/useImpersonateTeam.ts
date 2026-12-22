@@ -1,6 +1,7 @@
 import { useCall } from 'frappe-ui'
 import { computed } from 'vue'
 import { API, method } from '@/api/methods'
+import { rememberSupportReason } from '@/composables/useSession'
 import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 
@@ -27,6 +28,8 @@ export function useImpersonateTeam() {
 			notify_owner: notifyOwner ? 1 : 0,
 		})
 		if (impersonateCall.error) return
+
+		rememberSupportReason(reason)
 
 		const params = new URLSearchParams({ view_as: team })
 		window.location.assign(
