@@ -72,28 +72,24 @@ A Product can add its own paragraph to each email and show its own logo and name
 
 ### Closed site
 
-When a trial ends, Central closes its site and keeps the server. Central does two things:
+When a trial ends, Central closes its site at the regional proxy and keeps the server. The close does not call Pilot, so it does not wake the server. Central does three things:
 
-1. It calls Pilot as the bench and sets these keys in the site config:
+1. It routes each site label of the Site (`Site Domain`, Route Type Site) to the URL of Central's page `/site-unavailable?state=closed&site=<address>` (`SiteDomain.get_site_address`). The regional proxy then redirects every request of the site address to that page with `302`. The page says that the admin can keep the site or download its data, and links to Frappe Cloud and to support.
+2. It routes the `site-` address that the region routes from its label to the same page (`SiteDomain.apply_site_host_route`). The proxy reads this route before it routes the label to the server. `remove_server_routes` removes it when the server is terminated.
+3. It removes the proxy route of each custom domain of the Site. The proxy passes the TLS of a custom domain through to the server, so it cannot redirect it. A request to the custom domain of a closed site gets no answer.
 
-```json
-{"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
-```
-
-2. It routes each site label of the Site (`Site Domain`, Route Type Site) to the URL of Central's page `/site-unavailable?state=closed&site=<address>` (`SiteDomain.get_site_address`). The regional proxy then redirects every request of the site address to that page with `302`. The page says that the admin can keep the site or download its data, and links to Frappe Cloud and to support. No request reaches the server, so it stays asleep.
-
-Frappe refuses every web request to the site, including login, and stops its scheduler. This also covers the `site-` address that the region routes from its label, and a custom domain. Frappe v16 serves reads in maintenance mode by default, and a read-only site still refuses every login, so Central turns reads off too. The customer cannot change these keys, because Pilot refuses a site config change from a site token while the trial is open.
+No request reaches the server, so it stays asleep. To open a site, Central also removes `maintenance_mode` and `allow_reads_during_maintenance` from its site config, because a trial that closed before Central closed sites at the proxy has them set.
 
 The server is not stopped. It sleeps when idle, as every trial server does, so it costs the same as a stopped server. Operators keep SSH, the console and Pilot, and Central can take a backup of the site. See [Data download](#data-download).
 
 | Step | What Central does |
 |---|---|
-| Trial ends | Queues the close job. It sets the keys, sets Trial Site Closed, routes the site labels to the closed page and sends `trial_ended`. On failure it sets Trial Error, and the daily job closes the site again. A failed route stays on its Site Domain, and `retry_failed` sends it again. |
-| Trial converts | The conversion job removes both keys, clears Trial Site Closed and routes the site labels to the server again, before the server moves to its paid plan. On failure it sets Trial Error, and the daily job tries again. |
-| Operator extends an ended trial | Queues a job that removes both keys, clears Trial Site Closed and routes the site labels to the server again. The daily job tries again while the field is set. |
+| Trial ends | Queues the close job. It sets Trial Site Closed, routes the site addresses to the closed page, removes the custom domain routes and sends `trial_ended`. On failure it sets Trial Error, and the daily job closes the site again. A failed route stays on its Site Domain, and `retry_failed` sends it again. |
+| Trial converts | The conversion job removes both keys, clears Trial Site Closed and routes the site addresses and custom domains to the server again, before the server moves to its paid plan. On failure it sets Trial Error, and the daily job tries again. |
+| Operator extends an ended trial | Queues a job that removes both keys, clears Trial Site Closed and routes the site addresses and custom domains to the server again. The daily job tries again while the field is set. |
 | Trial Deletes On | Terminates the server, as for every trial. |
 
-When the server of an Ended trial is stopped, not asleep, it serves nothing and traffic does not wake it. The close job then sets only the proxy page and does not start the server. To open such a site again, Central starts the server first, because Pilot answers only on a running server. When an Ended trial with a stopped server is extended before it is closed, Central starts its server.
+When the server of an Ended trial is stopped, not asleep, it serves nothing and traffic does not wake it. To open such a site again, Central starts the server first, because Pilot answers only on a running server. When an Ended trial with a stopped server is extended before it is closed, Central starts its server.
 
 A free trial server is burstable when its plan sets Trial Baseline vCPUs. It can always use that baseline and can burst to the plan's Burst vCPUs, or else to the plan's vCPU, averaged over the plan's Burst Window. The region places the server by its baseline, so trials take less host capacity. A Trial Baseline vCPUs of 0 gives a trial server the same CPU as a paid server on the plan. The setting applies only to new trial servers.
 

@@ -144,7 +144,8 @@ def is_auto_routed_label(label: str) -> bool:
 	"""Report whether the regional proxy routes a hostname from its own label.
 
 	The proxy decodes the mesh address from the base-36 token of a `site-*` or `*-vm-*`
-	label and answers before it reads its site map, so it refuses a map entry for one."""
+	label, so Central keeps no record for one. For a `site-*` label it reads its site map
+	first, where Central redirects a closed trial's site."""
 	return label.startswith(SITE_HOST_PREFIX) or VM_HOST_INFIX in label
 
 
