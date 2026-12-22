@@ -56,7 +56,14 @@
   "atlas_image_id",
   "regional_column",
   "state_observed_at",
-  "last_reported_at"
+  "last_reported_at",
+  "integrations_tab",
+  "crm_section",
+  "crm_lead",
+  "column_break_crm",
+  "crm_paid_update",
+  "crm_diagnostic_section",
+  "crm_diagnostic"
  ],
  "fields": [
   {
@@ -145,6 +152,51 @@
    "in_standard_filter": 1,
    "label": "Sleep State",
    "options": "\nSleeping\nDeep Sleeping\nComa",
+   "read_only": 1
+  },
+  {
+   "fieldname": "integrations_tab",
+   "fieldtype": "Tab Break",
+   "label": "Integrations"
+  },
+  {
+   "fieldname": "crm_section",
+   "fieldtype": "Section Break",
+   "label": "CRM"
+  },
+  {
+   "description": "Lead on crm.frappe.io for a server with no site. Skipped: an internal team, a staging team, or a team that already paid before this server. Error: the call failed.",
+   "fieldname": "crm_lead",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "CRM Lead",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_crm",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Won: the CRM Deal is Won. Lead Converted: no Deal, the CRM Lead is Converted. Skipped: Central did not create the CRM Lead, such as a Frappe Cloud v1 lead, so it stays unchanged. Error: the call failed.",
+   "fieldname": "crm_paid_update",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "CRM Paid Update",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "crm_diagnostic_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "description": "The traceback of the CRM call that failed. Operators only.",
+   "fieldname": "crm_diagnostic",
+   "fieldtype": "Code",
+   "label": "CRM Diagnostic",
+   "no_copy": 1,
+   "permlevel": 1,
    "read_only": 1
   },
   {
@@ -452,7 +504,7 @@
    "link_fieldname": "server"
   }
  ],
- "modified": "2026-12-16 12:00:00.000000",
+ "modified": "2026-12-22 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Virtual Machine",
