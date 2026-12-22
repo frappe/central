@@ -223,7 +223,7 @@ def _prepare_start(server, team: str) -> None:
 		)
 	if frappe.db.exists("Site", {"server": server.name, "trial_state": "Ended"}):
 		if has_active_payment_method(team):
-			frappe.throw(_("This trial has ended. Choose Keep this site to start it on its paid plan."))
+			frappe.throw(_("This trial has ended. Choose Upgrade from trial to start it on its paid plan."))
 		frappe.throw(_("This trial has ended. Add a payment method to start it again."))
 
 	subscription = frappe.db.get_value(

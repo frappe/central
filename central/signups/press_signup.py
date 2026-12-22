@@ -11,6 +11,7 @@ from frappe.utils import get_url
 from frappe.utils.password import get_decrypted_password
 from frappe.utils.telemetry import capture
 
+from central.identity.doctype.consent_log.consent_log import ConsentSource
 from central.signups.doctype.product.product import get_signup_product
 from central.site_provisioning import create_trial_team
 from central.users import create_user
@@ -88,7 +89,7 @@ class PressSignup:
 		if user:
 			return user.name
 
-		name = create_user(self.email, self.full_name, self.phone).name
+		name = create_user(self.email, self.full_name, self.phone, source=ConsentSource.FRAPPE_CLOUD_V1).name
 		capture(
 			"signup_verified",
 			"central",

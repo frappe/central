@@ -53,10 +53,10 @@ class TestCentralIAM(IntegrationTestCase):
 		return team
 
 	def test_fixtures_create_capability_catalog_and_system_roles(self):
-		# 24 capabilities across two live planes: central (15) + atlas (9). v5 merges
+		# 25 capabilities across two live planes: central (16) + atlas (9). v5 merges
 		# server:open into server:view. The bench plane remains deferred.
-		self.assertEqual(frappe.db.count("Capability"), 24)
-		self.assertEqual(frappe.db.count("Capability", {"plane": "central"}), 15)
+		self.assertEqual(frappe.db.count("Capability"), 25)
+		self.assertEqual(frappe.db.count("Capability", {"plane": "central"}), 16)
 		self.assertEqual(frappe.db.count("Capability", {"plane": "atlas"}), 9)
 		self.assertEqual(frappe.db.count("Capability", {"plane": "bench"}), 0)
 		# The retired roles are gone; the five-rung ladder is all that remains.
@@ -90,6 +90,11 @@ class TestCentralIAM(IntegrationTestCase):
 		self.assertNotIn("team:manage_members", developer_caps)
 		self.assertIn("team:delete", owner_caps)
 		self.assertNotIn("team:delete", admin_caps)
+		# A trial's data leaves the team, so only Owner and Admin download it.
+		for caps in (owner_caps, admin_caps):
+			self.assertIn("trial:download", caps)
+		for caps in (developer_caps, viewer_caps, billing_caps):
+			self.assertNotIn("trial:download", caps)
 		# Billing is day-to-day team administration, so Owner/Admin/Billing carry it.
 		for cap in ("billing:view", "billing:manage"):
 			self.assertIn(cap, owner_caps)

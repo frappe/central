@@ -11,6 +11,7 @@ from typing import NoReturn
 
 import frappe
 from frappe import _
+from frappe.query_builder import Order
 
 from central.billing import authz
 from central.billing.catalog.subscriptions import team_active_segments
@@ -33,6 +34,8 @@ from central.billing.doctype.billing_profile.billing_profile import (
 	require_billing_profile,
 )
 from central.billing.gateways import capabilities
+from central.billing.revenue.metered_lines import reported_in, starts_in
+from central.billing.revenue.metering import USAGE_ROLLUP, metered_plan_for
 from central.iam import can, has_team_console_access, resolve_team, user_has_operator_bypass
 
 # Tier caps (max_spend) are stored in INR; convert to the team's billing currency
@@ -167,15 +170,19 @@ def _settling_gateway(currency: str, adapter_key: str) -> str | None:
 	return adapter_key if handles else None
 
 
-def _named_gateway(gateway: str | None, currency: str) -> str | None:
+def _named_gateway(gateway: str | None, currency: str, instrument: str | None = None) -> str | None:
 	"""Stored name of the gateway the caller named, or None when the caller named none.
+	For an auto-pay `instrument` the gateway needs only to settle the currency: the caller's
+	`instruments.require_routed` decides if it takes the instrument now, such as a USD card
+	on Razorpay while Stripe has paused it.
 
 	The stored row's adapter_key decides, not the caller's string: the database matches
 	a name in any case, so "razorpay" must not pass a check that only "Razorpay" fails."""
 	if not gateway:
 		return None
 	adapter_key = frappe.db.get_value("Payment Gateway", gateway, "adapter_key")
-	name = adapter_key and _enabled_gateway_for_currency(currency, adapter_key)
+	resolve = _settling_gateway if instrument else _enabled_gateway_for_currency
+	name = adapter_key and resolve(currency, adapter_key)
 	if not name:
 		_refuse_gateway(gateway, currency)
 	return name
@@ -202,43 +209,6 @@ def _paypal_gateway_for_currency(currency: str) -> str:
 		).format(currency),
 		frappe.ValidationError,
 	)
-
-
-def _add_method_gateway(currency: str):
-	"""Gateway to add a payment method in this currency.
-
-	Resolves the default gateway for the currency. Where Razorpay is a rail (INR), it
-	is preferred over any other default because only Razorpay carries UPI Autopay;
-	the adapter drives what rails are shown, not a separate flag."""
-	from central.billing.gateways.registry import GatewayNotFound, resolve_gateway_for_currency
-
-	try:
-		gw_name = resolve_gateway_for_currency(currency)
-	except GatewayNotFound:
-		return frappe._dict()
-
-	gw = frappe.db.get_value("Payment Gateway", gw_name, ["name", "adapter_key"], as_dict=True)
-	if gw and gw.adapter_key == "Razorpay":
-		return gw
-
-	# The default gateway is not Razorpay. Prefer Razorpay for UPI only where it is
-	# an enabled rail for this currency (INR).
-	if _enabled_gateway_for_currency(currency, "Razorpay"):
-		return frappe._dict(name="Razorpay", adapter_key="Razorpay")
-
-	return gw or frappe._dict()
-
-
-def _card_gateway(currency: str) -> str | None:
-	"""The Stripe gateway that saves a card in the console's Stripe card field, where
-	Stripe is the default gateway for the currency (ADR 0029). INR cards are saved on
-	Razorpay, so INR has none, although Stripe keeps an INR row for its old cards."""
-	from central.billing.payments import instruments
-
-	gateway = instruments.gateway_for(instruments.CARD, currency)
-	if gateway and frappe.db.get_value("Payment Gateway", gateway, "adapter_key") == "Stripe":
-		return gateway
-	return None
 
 
 def _from_inr(amount: float, currency: str) -> float:
@@ -294,8 +264,6 @@ def _describe_line(team: str, li, period: tuple) -> dict:
 
 def _describe_metered(team: str, li, period: tuple) -> dict:
 	"""The item, kind and detail of a metered line."""
-	from central.billing.revenue.metering import metered_plan_for
-
 	metered_plan = metered_plan_for(li.resource_type)
 	title = frappe.db.get_value("Plan", metered_plan.name, "title") if metered_plan else None
 	item = title or f"{li.resource_type.title()} overage"
@@ -330,34 +298,53 @@ def _metered_detail(team: str, li, period: tuple) -> str:
 
 
 def _rollup_allowance(team: str, li, period: tuple) -> float:
-	"""The allowance of the usage month, or else the rollup, that the line billed in its own period."""
-	# Each month of a server has its own row and its own bundle.
+	"""The allowance of the usage month, or else the rollup, that the line billed in its own period.
+
+	A forecast line names the doctype its usage came from, so a reported total reads only its rollup.
+	A line of a stored invoice names none, so it reads the usage month first."""
 	start, end = (frappe.utils.getdate(on) for on in period)
-	month = frappe.db.get_value(
-		"Usage Month",
-		[
-			["team", "=", team],
-			["resource_id", "=", li.subscription_resource],
-			["resource_type", "=", li.resource_type],
-			["counted_at", "is", "set"],
-			["month", "between", [start, end]],
-		],
-		"locked_allowance",
-		order_by="month desc",
-	)
+	is_reported = li.get("usage_source") == USAGE_ROLLUP
+	month = None if is_reported else _month_allowance(team, li, start, end)
 	if month is not None:
 		return frappe.utils.flt(month)
-	filters = [
-		["team", "=", team],
-		["resource_id", "=", li.subscription_resource],
-		["resource_type", "=", li.resource_type],
-		["superseded_by", "is", "not set"],
-		["period_start", ">=", start],
-		["period_start", "<", frappe.utils.add_days(end, 1)],
-	]
-	return frappe.utils.flt(
-		frappe.db.get_value("Usage Rollup", filters, "locked_allowance", order_by="period_start desc")
-	)
+	return frappe.utils.flt(_reported_allowance(team, li, start, end))
+
+
+def _month_allowance(team: str, li, start, end) -> float | None:
+	"""The allowance of the first part of a usage month that the invoice from `start` to `end` billed."""
+	# Each month of a server has its own row and its own bundle, and each part of a month bills on the
+	# invoice whose period holds its first day.
+	table = frappe.qb.DocType("Usage Month")
+	allowance = (
+		frappe.qb.from_(table)
+		.select(table.locked_allowance)
+		.where(table.team == team)
+		.where(table.resource_id == li.subscription_resource)
+		.where(table.resource_type == li.resource_type)
+		.where(table.counted_at.isnotnull())
+		.where(starts_in(table, start, end))
+		.orderby(table.month)
+		.orderby(table.from_day)
+		.limit(1)
+	).run(pluck=True)
+	return allowance[0] if allowance else None
+
+
+def _reported_allowance(team: str, li, start, end) -> float | None:
+	"""The allowance of the reported total that the invoice from `start` to `end` billed."""
+	table = frappe.qb.DocType("Usage Rollup")
+	allowance = (
+		frappe.qb.from_(table)
+		.select(table.locked_allowance)
+		.where(table.team == team)
+		.where(table.resource_id == li.subscription_resource)
+		.where(table.resource_type == li.resource_type)
+		.where(table.superseded_by.isnull())
+		.where(reported_in(table, start, end))
+		.orderby(table.period_start, order=Order.desc)
+		.limit(1)
+	).run(pluck=True)
+	return allowance[0] if allowance else None
 
 
 def _plan_line_server(li) -> tuple[str | None, str | None]:

@@ -14,11 +14,22 @@ from unittest.mock import MagicMock, patch
 import frappe
 
 from central.billing.catalog.entitlements import recompute_trust_tier
-from central.billing.gateways.base import MandateState
+from central.billing.gateways.base import (
+	GatewayError,
+	GatewayTimeout,
+	GatewayUnsupported,
+	MandateState,
+	TokenState,
+)
 from central.billing.payments import mandates
 from central.billing.tests.test_entitlements import make_ladder
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
-from central.billing.tests.utils import clear_team_tier, complete_billing_profile, ensure_team
+from central.billing.tests.utils import (
+	clear_team_tier,
+	complete_billing_profile,
+	ensure_team,
+	run_enqueued_inline,
+)
 
 TEAM = "team-mandate"
 GATEWAY = "Razorpay"
@@ -59,7 +70,7 @@ def stub_adapter(signature_ok=True, token="token_live", payment=None):
 	adapter.cancel_mandate.return_value = True
 	adapter.create_customer.return_value = "cust_created"
 	adapter.read_instrument_fingerprint.return_value = "upi:payer@razorpay"
-	adapter.get_token_state.return_value = (MandateState.CHARGEABLE, None)
+	adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
 	with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 		yield adapter
 
@@ -75,7 +86,7 @@ class MandateTestBase(IntegrationTestCase):
 		complete_billing_profile(TEAM)  # carries a phone — Razorpay recurring needs a contact
 		clear_team_tier(TEAM)
 		# Entry tier: t0 cap = 100.
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)
 
 
 class TestMandateSetup(MandateTestBase):
@@ -223,7 +234,7 @@ class TestMandateReauthorisation(MandateTestBase):
 		pm = self._active_mandate()  # ceiling = 100 (t0)
 
 		# Promote to t1 (cap 300) — above the mandate ceiling.
-		recompute_trust_tier(TEAM, paid_invoice_count=3, cumulative_paid=300)
+		recompute_trust_tier(TEAM, paid_months=3, cumulative_paid=300)
 
 		method = frappe.get_doc("Payment Method", pm)
 		self.assertTrue(method.reauth_required)
@@ -232,7 +243,7 @@ class TestMandateReauthorisation(MandateTestBase):
 
 	def test_reauthorisation_raises_ceiling_and_clears_flag(self):
 		pm = self._active_mandate()
-		recompute_trust_tier(TEAM, paid_invoice_count=3, cumulative_paid=300)  # cap 300
+		recompute_trust_tier(TEAM, paid_months=3, cumulative_paid=300)  # cap 300
 
 		with stub_adapter(signature_ok=True, token="token_new"):
 			reauth = mandates.reauthorise_mandate(pm)
@@ -250,8 +261,8 @@ class TestMandateReauthorisation(MandateTestBase):
 
 	def test_demotion_below_ceiling_needs_no_reauth(self):
 		pm = self._active_mandate()  # ceiling 100
-		recompute_trust_tier(TEAM, paid_invoice_count=3, cumulative_paid=300)  # cap 300, reauth set
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)  # back to t0 cap 100
+		recompute_trust_tier(TEAM, paid_months=3, cumulative_paid=300)  # cap 300, reauth set
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)  # back to t0 cap 100
 
 		method = frappe.get_doc("Payment Method", pm)
 		self.assertFalse(method.reauth_required)
@@ -456,6 +467,42 @@ class TestRazorpayCardSetup(MandateTestBase):
 			result = mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")
 		self.assertTrue(result["payment_method"])
 
+	@contextmanager
+	def operator_alerts(self):
+		with (
+			patch("frappe.enqueue", side_effect=run_enqueued_inline),
+			patch("central.billing.platform.alerts.notify_operators") as notify,
+		):
+			yield notify
+
+	def test_refused_setup_tells_the_customer_and_alerts_operators(self):
+		with stub_adapter() as adapter, self.operator_alerts() as notify:
+			adapter.create_customer.side_effect = GatewayError("The name format is invalid.")
+			with self.assertRaisesRegex(frappe.ValidationError, "Our team has been notified"):
+				mandates.setup_card(TEAM, GATEWAY)
+
+		alert = notify.call_args.args[1][0]
+		self.assertEqual(alert["team"], TEAM)
+		self.assertIn("The name format is invalid.", alert["detail"])
+		self.assertFalse(frappe.db.exists("Payment Method", {"team": TEAM}))
+
+	def test_a_timeout_or_a_gateway_that_cannot_save_raises_no_alert(self):
+		cases = (
+			(GatewayTimeout("read timed out"), "Try again in a few minutes"),
+			(
+				GatewayUnsupported("PayPalAdapter does not support setup_payment_method"),
+				"can't save a payment method",
+			),
+		)
+		for error, message in cases:
+			with self.subTest(error=type(error).__name__):
+				with stub_adapter() as adapter, self.operator_alerts() as notify:
+					adapter.setup_payment_method.side_effect = error
+					with self.assertRaisesRegex(frappe.ValidationError, message):
+						mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")
+
+				notify.assert_not_called()
+
 
 class TestAddMethodGatewayResolution(IntegrationTestCase):
 	"""Adding a method resolves to the right gateway per currency (#29): Razorpay
@@ -489,18 +536,13 @@ class TestAddMethodGatewayResolution(IntegrationTestCase):
 			supports_mandates=1 if adapter == "Razorpay" else 0,
 		)
 
-	def test_razorpay_wins_over_default_stripe_for_inr(self):
-		from central.billing.api import dashboard
+	def test_upi_goes_to_razorpay_and_a_card_to_the_default(self):
+		from central.billing.payments import instruments
 
 		self._gw("Stripe", "INR", default=1)
 		self._gw("Razorpay", "INR", default=0)
-		self.assertEqual(dashboard._shared._add_method_gateway("INR").adapter_key, "Razorpay")
-
-	def test_stripe_when_no_razorpay_for_currency(self):
-		from central.billing.api import dashboard
-
-		self._gw("Stripe", "EUR", default=1)
-		self.assertEqual(dashboard._shared._add_method_gateway("EUR").adapter_key, "Stripe")
+		self.assertEqual(instruments.gateway_for(instruments.UPI_AUTOPAY, "INR"), "Razorpay")
+		self.assertEqual(instruments.gateway_for(instruments.CARD, "INR"), "Stripe")
 
 
 class TestMandateRevokedAtTheGateway(IntegrationTestCase):

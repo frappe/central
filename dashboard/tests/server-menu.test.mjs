@@ -132,7 +132,7 @@ test('the server page menu offers Visit site and Resize', () => {
 		.map((option) => option.label)
 
 	assert.ok(labels.includes('Visit site'))
-	assert.ok(labels.includes('Open server'))
+	assert.ok(labels.includes('Open Pilot'))
 	assert.ok(labels.includes('Resize'))
 	assert.equal(labels.includes('Overview'), false)
 })
@@ -179,9 +179,9 @@ test('a sleeping server opens its bench and its site', () => {
 				.map((option) => [option.label, option.disabled]),
 		)
 
-	assert.equal(disabledByLabel(undefined)['Open server'], false)
+	assert.equal(disabledByLabel(undefined)['Open Pilot'], false)
 	assert.equal(disabledByLabel('acme.example.test')['Visit site'], false)
-	assert.equal(disabledByLabel('acme.example.test')['Open server'], false)
+	assert.equal(disabledByLabel('acme.example.test')['Open Pilot'], false)
 })
 
 test('a terminating server offers no open, power or terminate action', () => {
@@ -200,7 +200,7 @@ test('a terminating server offers no open, power or terminate action', () => {
 		.flat()
 		.map((option) => option.label)
 
-	for (const label of ['Open server', 'Start', 'Stop', 'Terminate'])
+	for (const label of ['Open Pilot', 'Start', 'Stop', 'Terminate'])
 		assert.equal(labels.includes(label), false, label)
 })
 

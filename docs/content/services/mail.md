@@ -1,15 +1,14 @@
 ---
 title: Mail
 description: Turn on mail in a mail region, add a domain, create accounts, and connect a mail client or an app.
+sidebar_position: 3
 ---
-
-# Mail
 
 Mail gives your team mailboxes on your own domains. A person reads and sends mail with any mail client. An app reads and sends mail through the JMAP API.
 
 Go to **Services**, then click **Mail**.
 
-::: info
+:::note
 Reading this page needs the **Owner**, **Admin**, **Developer**, **Viewer**, or **Billing** role. Every change needs the **Owner** or the **Admin** role, because an app password or an API key reads the mail of its account. A team with a server on a free trial cannot turn on Mail.
 :::
 
@@ -71,7 +70,7 @@ An account has no password. A mail client signs in with an [app password](#conne
 2. Type a **Name**, such as the device that uses it. Select when it **Expires**.
 3. Click **Create**. A dialog shows the app password and the servers.
 
-::: warning
+:::caution
 The console shows the app password only one time. Copy it before you click **Done**. If you lose it, revoke it and create a new one.
 :::
 
@@ -95,7 +94,7 @@ An API key is a Bearer token for the JMAP API of the account.
 2. Type a **Name**, such as the app that uses it. Select when it **Expires**.
 3. Click **Create**. A dialog shows the API key and a request that you can use to check it.
 
-::: warning
+:::caution
 The console shows the API key only one time. Copy it before you click **Done**.
 :::
 
@@ -146,7 +145,7 @@ Click the account. Under **Details**, change the **Name**, the **Storage limit (
 | Stop an account from signing in | Click **Disable account**. Mail sent to it is still delivered, unless the account is send only, and its mail is kept. |
 | Delete an account | Click **Delete account**, then confirm. |
 
-::: warning
+:::caution
 A deleted account loses all its mail, its app passwords, and its API keys. You cannot undo a delete.
 :::
 

@@ -48,6 +48,7 @@ const EVENT_ICONS: Record<string, string> = {
 	'ai.key_revoked': 'lucide-trash-2',
 	'ai.key_cap_changed': 'lucide-gauge',
 	'ai.prompt_logging_changed': 'lucide-file-text',
+	'ai.allowed_ips_changed': 'lucide-shield',
 	'ai.key_alert_changed': 'lucide-bell',
 }
 

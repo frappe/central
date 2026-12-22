@@ -35,6 +35,7 @@ export function useCapabilities() {
 		canResizeServer: computed(() => has('server:resize')),
 		canTerminateServer: computed(() => has('server:terminate')),
 		canSnapshotServer: computed(() => has('server:snapshot')),
+		canDownloadTrialData: computed(() => has('trial:download')),
 		canManageSSHKeys: computed(() => has('server:ssh-key')),
 		canManageWireGuard: computed(() => has('server:wireguard')),
 		canOpenConsole: computed(() => has('server:console')),

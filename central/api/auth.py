@@ -4,6 +4,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.sessions import get_csrf_token
 from frappe.utils import validate_email_address
 
+from central.identity.doctype.consent_log.consent_log import ConsentSource
 from central.identity.doctype.team_invitation.team_invitation import get_invitation_by_token
 from central.identity.email_code import EmailCode
 from central.users import create_user, send_sign_in_code, sign_in_with_code
@@ -75,7 +76,7 @@ def sign_up_with_invitation(token: str, full_name: str) -> dict:
 			_("An account with this email already exists. Sign in to accept."), frappe.ValidationError
 		)
 
-	user = create_user(invitation.email, full_name)
+	user = create_user(invitation.email, full_name, source=ConsentSource.INVITATION)
 	frappe.local.login_manager.login_as(user.name)
 	# Only this invitation: the others for the email stay pending for the user to answer.
 	invitation.accept()

@@ -3,13 +3,11 @@ title: Use the API
 description: Manage your team's servers, snapshots and keys from a script or another app with an API key.
 ---
 
-# Use the API
-
 You can manage your team from a script or from another app. The API covers servers, images, snapshots, firewall rules, SSH keys and activity.
 
 ## Open the API reference
 
-The [API reference](https://frappe.github.io/central/api/) lists every public operation. For each operation it shows the arguments, the answer, and if the operation changes data. Each Frappe Cloud site also shows its own reference at `/central/api`.
+The [API reference](https://dashboard.frappe.io/central/api) lists every public operation. For each operation, it shows the arguments, the answer, and if the operation changes data.
 
 An operation whose description ends in **Changes data.** changes your team's resources. The other operations only read.
 

@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { Alert, Avatar, Button, Dialog, Select, useCall } from 'frappe-ui'
+import {
+	Alert,
+	Avatar,
+	Button,
+	Combobox,
+	Dialog,
+	Select,
+	useCall,
+} from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import DialogScrollList from '@/components/common/DialogScrollList.vue'
@@ -32,7 +40,7 @@ const regionLabel = (
 	regionName: string | null | undefined,
 ): string | undefined => {
 	const region = regions.value.find((r) => r.region === regionName)
-	if (!region?.display_name) return undefined
+	if (!region?.display_name) return regionName ?? undefined
 	return region.provider
 		? `${region.display_name} · ${region.provider}`
 		: region.display_name
@@ -214,7 +222,7 @@ const updateAccessErrorTitle = __("Couldn't update access")
 							<span class="shrink-0 text-p-sm text-ink-gray-5"
 								>{{ __('on') }}</span
 							>
-							<Select
+							<Combobox
 								:model-value="resourceKey(row.resource_type, row.resource_name)"
 								:options="resourceOptions"
 								class="min-w-0 flex-1"

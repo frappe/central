@@ -127,6 +127,7 @@ test('switching preserves a section and boots with the new team before reads sta
 
 test('resource pages return to their section when the selected team changes', () => {
 	for (const [path, destination] of [
+		['/dashboard/servers', '/dashboard/servers'],
 		['/dashboard/servers/vm-a/access', '/dashboard/servers'],
 		['/dashboard/servers/new', '/dashboard/servers'],
 		['/dashboard/object-storage/bucket-a', '/dashboard/object-storage'],

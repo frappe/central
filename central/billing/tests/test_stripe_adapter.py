@@ -8,9 +8,19 @@ import frappe
 import stripe
 
 from central.billing.gateways.base import GatewayError, GatewayTimeout, GatewayUnsupported
-from central.billing.gateways.stripe_adapter import StripeAdapter
-from central.billing.tests.gateway_contract import GatewayAdapterContract
+from central.billing.gateways.stripe_adapter import ExportDetailsMissing, StripeAdapter
+from central.billing.payments.decline import REQUEST_REFUSED
+from central.billing.tests.gateway_contract import SavedMethodContract
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
+
+EXPORT_READY_PROFILE = frappe._dict(
+	legal_name="Acme Inc",
+	address_line1="1 Main St",
+	city="Austin",
+	state="Texas",
+	country="US",
+	pincode="73301",
+)
 
 
 def make_stripe_gateway(currencies=(("USD", 1),)):
@@ -30,7 +40,18 @@ def make_stripe_gateway(currencies=(("USD", 1),)):
 	)
 
 
-class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
+def stub_billing_address(test_case, profile=EXPORT_READY_PROFILE):
+	"""Stub the Billing Profile read. A USD charge is an export and needs the address."""
+	patcher = patch("central.billing.gateways.stripe_adapter._billing_address", return_value=profile)
+	patcher.start()
+	test_case.addCleanup(patcher.stop)
+
+
+class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
+	def setUp(self):
+		super().setUp()
+		stub_billing_address(self)
+
 	def make_adapter(self):
 		return StripeAdapter(make_stripe_gateway())
 
@@ -259,7 +280,7 @@ class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
 		}
 		for status, state in expected.items():
 			payload = {"data": {"object": {"id": "mandate_x", "status": status}}}
-			self.assertEqual(StripeAdapter.mandate_from_event(payload), ("mandate_x", state))
+			self.assertEqual(StripeAdapter.mandate_from_event(payload), ("mandate_x", base.TokenState(state)))
 
 	def test_verify_payment_signature_is_unsupported(self):
 		adapter = self.make_adapter()
@@ -480,6 +501,7 @@ class TestIndiaCardMandate(IntegrationTestCase):
 	def setUp(self):
 		self.gateway = make_stripe_gateway(currencies=(("USD", 1), ("INR", 0)))
 		self.adapter = StripeAdapter(self.gateway)
+		stub_billing_address(self)
 
 	def _setup_intent(self, **setup_data):
 		intent = stripe.SetupIntent.construct_from({"id": "seti_x", "client_secret": "seti_x_sec"}, "sk")
@@ -651,3 +673,34 @@ class TestIndiaCardMandate(IntegrationTestCase):
 		self.assertEqual(
 			(validated.failure_code, validated.decline_code), ("card_declined", "insufficient_funds")
 		)
+
+
+class TestExportDetails(IntegrationTestCase):
+	"""Our Stripe account is in India, so a non-INR charge is an export and must carry
+	the customer's address with an ISO country code."""
+
+	def setUp(self):
+		self.adapter = StripeAdapter(make_stripe_gateway(currencies=(("USD", 1), ("INR", 0))))
+		stub_billing_address(self, frappe._dict(EXPORT_READY_PROFILE, country="Atlantis"))
+
+	def _charge(self, currency):
+		intent = stripe.PaymentIntent.construct_from({"id": "pi_x", "status": "succeeded"}, "sk")
+		invoice = frappe._dict(name="INV-1", amount=50, currency=currency, customer_id="cus_x", team="t")
+		with patch.object(stripe.PaymentIntent, "create", return_value=intent) as create:
+			result = self.adapter.charge(invoice, frappe._dict(gateway_method_id="pm_x"), f"key-{currency}")
+		return result, create
+
+	def test_an_export_to_a_country_with_no_code_is_refused_before_stripe(self):
+		result, create = self._charge("USD")
+		create.assert_not_called()
+		self.assertEqual((result.status, result.failure_code), ("Failed", REQUEST_REFUSED))
+		self.assertIn("country", result.failure_reason)
+
+		with patch.object(stripe.PaymentIntent, "create") as create, self.assertRaises(ExportDetailsMissing):
+			self.adapter.create_order(100, "USD", "topup-1", notes={"team": "t"})
+		create.assert_not_called()
+
+	def test_a_domestic_charge_with_the_same_profile_still_goes_to_stripe(self):
+		result, create = self._charge("INR")
+		create.assert_called_once()
+		self.assertTrue(result.success)

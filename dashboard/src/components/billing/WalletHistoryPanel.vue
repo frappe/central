@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Button, LoadingText } from 'frappe-ui'
 import { computed, ref } from 'vue'
+import TransferCreditDialog from '@/components/billing/TransferCreditDialog.vue'
 import SidePanel from '@/components/common/SidePanel.vue'
 import TopupDialog from '@/components/TopupDialog.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
@@ -22,12 +23,15 @@ const { requireSetup } = useBillingSetup()
 const balance = computed(() => Number(credit.data?.balance ?? 0))
 
 const showTopup = ref(false)
+const showTransfer = ref(false)
 function onAddCredit(): void {
 	if (requireSetup()) showTopup.value = true
 }
 
 function gstPaid(entry: CreditLedgerEntry): string {
 	const amount = money(entry.tax_amount, entry.currency || currency.value)
+	if (entry.reference_type === 'Credit Transfer')
+		return __('GST moved: {0}', [amount])
 	return entry.tax_label
 		? __('GST paid: {0} ({1})', [amount, entry.tax_label])
 		: __('GST paid: {0}', [amount])
@@ -100,6 +104,7 @@ function isCredit(entry: CreditLedgerEntry): boolean {
 		</ul>
 
 		<TopupDialog v-model="showTopup" :currency="currency" @done="reloadMoney" />
+		<TransferCreditDialog v-model="showTransfer" />
 
 		<template v-if="canManageBilling" #footer>
 			<Button
@@ -110,6 +115,18 @@ function isCredit(entry: CreditLedgerEntry): boolean {
 			>
 				<template #prefix
 					><span class="lucide-plus size-4" aria-hidden="true" /></template
+				>
+			</Button>
+			<Button
+				:label="__('Transfer credit')"
+				class="mt-2 w-full"
+				@click="showTransfer = true"
+			>
+				<template #prefix
+					><span
+						class="lucide-arrow-right-left size-4"
+						aria-hidden="true"
+					/></template
 				>
 			</Button>
 		</template>

@@ -25,7 +25,7 @@ from dataclasses import asdict, dataclass
 
 import frappe
 from frappe.query_builder import Case, Order
-from frappe.query_builder.functions import Count, Sum
+from frappe.query_builder.functions import Sum
 
 # Money is float `Currency` in major units, so an exact `==` is a bug. Anything at or
 # under a minor unit is rounding, not drift; anything above it is real.
@@ -271,30 +271,36 @@ def check_paid_invoice_is_covered() -> list[Violation]:
 	return violations
 
 
-# --- I6: one live invoice per (team, period) ---------------------------------
+# --- I6: no day billed on two live invoices ---------------------------------
 
 
-def check_one_live_invoice_per_period() -> list[Violation]:
-	"""A team has at most one live invoice for a billing period. If not, the team may be billed twice.
+def check_no_day_billed_twice() -> list[Violation]:
+	"""No two live invoices of a team cover the same day. If they do, the team is billed twice.
 
-	A team is billed at most once for a period.
-
-	The unique index on `period_key` makes this impossible going forward; the audit
-	is what surfaces the duplicates that predate it (the v28 patch flags them rather
-	than cancelling them, because a *paid* duplicate is real money and needs a human).
+	The unique index on `period_key` refuses a second invoice for the same period, and
+	`Invoice.before_insert` refuses one that overlaps a live invoice. The audit surfaces
+	what predates them. A *paid* duplicate is real money, so it is flagged for a person,
+	not cancelled.
 	"""
-	inv = frappe.qb.DocType("Invoice")
+	first, second = frappe.qb.DocType("Invoice"), frappe.qb.DocType("Invoice").as_("second")
 	rows = (
-		frappe.qb.from_(inv)
-		.select(
-			inv.team,
-			inv.period_start,
-			inv.period_end,
-			Count("*").as_("bills"),
+		frappe.qb.from_(first)
+		.join(second)
+		.on(
+			(second.team == first.team)
+			& (second.name > first.name)
+			& (second.period_start <= first.period_end)
+			& (second.period_end >= first.period_start)
 		)
-		.where(inv.status != "Cancelled")
-		.groupby(inv.team, inv.period_start, inv.period_end)
-		.having(Count("*") > 1)
+		.select(
+			first.team,
+			first.name.as_("invoice"),
+			second.name.as_("other"),
+			first.period_start,
+			first.period_end,
+		)
+		.where(first.status != "Cancelled")
+		.where(second.status != "Cancelled")
 		.run(as_dict=True)
 	)
 	return [
@@ -302,10 +308,11 @@ def check_one_live_invoice_per_period() -> list[Violation]:
 			check="I6",
 			team=r.team,
 			subject_doctype="Invoice",
+			subject=r.invoice,
 			expected=1,
-			actual=r.bills,
-			detail=f"Team billed {r.bills}x for {r.period_start} – {r.period_end}. "
-			"If any duplicate was paid it needs a refund, not a cancellation.",
+			actual=2,
+			detail=f"{r.invoice} and {r.other} both bill days of {r.period_start} – {r.period_end}. "
+			+ "If either was paid it needs a refund, not a cancellation.",
 		)
 		for r in rows
 	]
@@ -426,7 +433,7 @@ CHECKS = {
 	"C4": ("Ledger running_balance chain is unbroken", check_running_balance_chain),
 	"I1": ("Invoice subtotal equals its line items", check_invoice_line_sum),
 	"I5": ("Paid invoice is covered by card + credits", check_paid_invoice_is_covered),
-	"I6": ("One live invoice per team per period", check_one_live_invoice_per_period),
+	"I6": ("No day billed on two live invoices", check_no_day_billed_twice),
 	"P2": ("Paid invoice never exceeds what was captured", check_captured_matches_amount_paid),
 	"P4": ("No payment attempt left non-terminal", check_no_stuck_attempts),
 }

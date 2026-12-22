@@ -11,7 +11,16 @@ from central.notification.engine import _render_template, render_notification_em
 
 FIXTURE = Path(frappe.get_app_path("central", "fixtures", "notification_event_type.json"))
 
-ROUTE_PREFIXES = ("/servers", "/billing", "/team", "/settings", "/llm", "/signup", "/object-storage")
+ROUTE_PREFIXES = (
+	"/servers",
+	"/billing",
+	"/team",
+	"/settings",
+	"/llm",
+	"/signup",
+	"/object-storage",
+	"/trial-ended",
+)
 
 SAMPLE_CONTEXT: dict = {
 	"product": "Frappe Cloud",
@@ -34,6 +43,8 @@ SAMPLE_CONTEXT: dict = {
 	"pays_by_hand": True,
 	"over_limit": False,
 	"limit": "₹15,000.00",
+	"requested": "11,800",
+	"confirmed": "5,000",
 	"limit_tax_note": "incl. IGST 18%",
 	"amount_with_gst": "₹1,180.00",
 	"held": True,
@@ -54,6 +65,11 @@ SAMPLE_CONTEXT: dict = {
 	"server": "web-prod-01",
 	"site": "acme.frappe.cloud",
 	"reason": "Check the error log",
+	"from_team": "Acme",
+	"to_team": "Northwind",
+	"request_reason": "Move the Q1 hosting budget",
+	"deadline": "21 Dec 2026",
+	"status": "Rejected",
 	"sites": [
 		{"site": "acme.frappe.cloud", "status_code": 500, "response_ms": 1230, "error": None},
 	],

@@ -14,6 +14,9 @@
   "supports_mandates",
   "section_break_currencies",
   "currencies",
+  "section_break_pauses",
+  "paused_networks",
+  "routing_preview",
   "section_break_secrets",
   "api_key",
   "api_secret",
@@ -77,6 +80,25 @@
    "label": "Currencies",
    "options": "Payment Gateway Currency",
    "description": "Currencies this gateway can settle; mark is_default for the per-currency default."
+  },
+  {
+   "fieldname": "section_break_pauses",
+   "fieldtype": "Section Break",
+   "label": "New Auto-Pay Setups",
+   "collapsible": 0,
+   "description": "Pause a network when this gateway can't save it for auto-pay. Saved methods keep paying here, and one-time payments are not affected."
+  },
+  {
+   "fieldname": "paused_networks",
+   "fieldtype": "Table",
+   "label": "Paused for New Auto-Pay Setups",
+   "options": "Payment Gateway Pause",
+   "description": "New auto-pay setups of a paused network go to another enabled gateway that carries it in the team's currency. If none does, customers don't see the network. Delete the row to resume."
+  },
+  {
+   "fieldname": "routing_preview",
+   "fieldtype": "HTML",
+   "label": "Where New Auto-Pay Setups Go"
   },
   {
    "fieldname": "section_break_secrets",
@@ -189,7 +211,7 @@
    "link_fieldname": "gateway"
   }
  ],
- "modified": "2026-10-24 00:00:00.000000",
+ "modified": "2026-12-21 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Payment Gateway",

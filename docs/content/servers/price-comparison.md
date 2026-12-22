@@ -1,13 +1,12 @@
 ---
 title: How VM prices compare
 description: The plans, prices, and method behind the VM price comparison on the pricing page.
+sidebar_position: 4
 ---
-
-# How VM prices compare
 
 The [Frappe Cloud pricing page](https://frappe.io/cloud/new/pricing) compares the monthly price of a Frappe Cloud server with similar plans from Hetzner, DigitalOcean, and AWS. This page lists the plans in that comparison and how each price was worked out.
 
-::: info
+:::note
 Prices were verified on 24 November 2026. They are a point-in-time comparison in USD and can change. Check each provider's pricing page for current rates.
 :::
 

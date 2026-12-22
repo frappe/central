@@ -16,14 +16,18 @@ see mandates.py). This module never imports a gateway SDK — it resolves the
 adapter through the registry, keeping the gateway seam intact.
 """
 
+from contextlib import contextmanager
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_email_address
+from frappe.utils.translations import N_
 
 from central.billing.doctype.billing_event import billing_event
 from central.billing.gateways import capabilities
-from central.billing.payments import decline, setup_expiry, setup_lockout
+from central.billing.gateways.base import GatewayError, GatewayTimeout, GatewayUnsupported
+from central.billing.payments import decline, instruments, setup_expiry, setup_lockout
 from central.billing.states import record_event, transition
 
 CARD_METHOD = "Card"
@@ -38,8 +42,8 @@ def _adapter(gateway: str):
 def gateway_customer_info(team: str) -> "frappe._dict":
 	"""Customer details for the gateway, sourced from the team's Billing Profile
 	(name, email, phone) — NOT the Team doc, which carries no phone. The keys
-	mirror what the adapters read off a Team-like object (`name` / `owner_user` /
-	`phone`), so create_customer needs no change. Phone matters: Razorpay rejects a
+	mirror what the adapters read off a Team-like object (`name` / `team` /
+	`owner_user` / `phone`), so create_customer needs no change. Phone matters: Razorpay rejects a
 	recurring order whose customer has no contact."""
 	p = (
 		frappe.db.get_value("Billing Profile", team, ["legal_name", "email", "phone"], as_dict=True)
@@ -47,6 +51,7 @@ def gateway_customer_info(team: str) -> "frappe._dict":
 	)
 	return frappe._dict(
 		name=p.legal_name or team,
+		team=team,
 		owner_user=p.email or _owner_email(team),
 		phone=p.phone,
 	)
@@ -103,6 +108,85 @@ def ensure_gateway_customer(team: str, gateway: str, adapter, customer_id: str |
 	return cid
 
 
+# A gateway that cannot charge a saved method later, such as PayPal, cannot save one.
+UNSAVABLE_GATEWAY = N_(
+	"This payment gateway can't save a payment method. Choose another one, or add credit instead."
+)
+
+
+def require_savable_gateway(gateway: str) -> None:
+	"""Refuse to start saving a payment method on a gateway that cannot charge it later."""
+	from central.billing.payments.collection_mode import is_off_session_gateway
+
+	if not is_off_session_gateway(gateway):
+		frappe.throw(_(UNSAVABLE_GATEWAY), frappe.ValidationError)
+
+
+@contextmanager
+def setup_gateway_errors(team: str, gateway: str):
+	"""Turn a gateway failure at payment method setup into a message the customer can act on.
+
+	1. Every gateway failure goes to the Error Log. Any other error passes through unchanged.
+	2. A timeout asks the customer to try again in a few minutes.
+	3. A gateway that cannot save a payment method says so, and alerts no one.
+	4. A refusal also goes to the operators with the gateway's full message, because no
+	   Payment Method exists yet to show it on, and tells the customer what to do next.
+	"""
+	try:
+		yield
+	except GatewayError as error:
+		frappe.log_error(
+			title=f"Payment method setup failed on {gateway}: {type(error).__name__}",
+			reference_doctype="Billing Profile",
+			reference_name=team,
+		)
+		if isinstance(error, GatewayTimeout):
+			frappe.throw(
+				_("We could not reach the payment provider. Try again in a few minutes."),
+				frappe.ValidationError,
+			)
+		if isinstance(error, GatewayUnsupported):
+			frappe.throw(_(UNSAVABLE_GATEWAY), frappe.ValidationError)
+		_queue_setup_refusal_alert(team, gateway, str(error))
+		frappe.throw(
+			_(
+				"We could not set up this payment method. Our team has been notified. Check that your billing details are correct and try again, or contact support."
+			),
+			frappe.ValidationError,
+		)
+
+
+def _queue_setup_refusal_alert(team: str, gateway: str, message: str) -> None:
+	# Queued now, not after commit: the refusal rolls the request back.
+	try:
+		frappe.enqueue(
+			"central.billing.payments.payments.send_setup_refusal_alert",
+			team=team,
+			gateway=gateway,
+			message=message,
+		)
+	except Exception:
+		frappe.log_error(title="Payment method setup refusal alert not queued")
+
+
+def send_setup_refusal_alert(team: str, gateway: str, message: str) -> None:
+	"""Send one setup refusal to the operators. A failed send goes to the Error Log."""
+	from central.billing.platform.alerts import notify_operators
+
+	alert = {
+		"alert": "payment_method_setup_refused",
+		"meaning": _("A payment gateway refused a payment method setup, so the customer could not add it."),
+		"doctype": "Billing Profile",
+		"subject": team,
+		"team": team,
+		"detail": _("Gateway {0}: {1}").format(gateway, message),
+	}
+	try:
+		notify_operators(_("Billing: payment method setup refused"), [alert])
+	except Exception:
+		frappe.log_error(title="Payment method setup refusal alert not sent")
+
+
 def initiate_payment_method_setup(team: str, gateway: str, gateway_customer_id: str | None = None) -> dict:
 	"""Begin adding a card: open a SetupIntent and a pending Payment Method.
 
@@ -112,13 +196,14 @@ def initiate_payment_method_setup(team: str, gateway: str, gateway_customer_id: 
 	setup_lockout.check(team, frappe.session.user)
 	_cancel_abandoned_setups(team, gateway)
 	adapter = _adapter(gateway)
-	gateway_customer_id = ensure_gateway_customer(team, gateway, adapter, gateway_customer_id)
-	currency = frappe.db.get_value("Billing Profile", team, "currency")
-	ceiling = mandate_ceiling(team, gateway, currency)
-	handles = adapter.setup_payment_method(
-		team,
-		{"customer_id": gateway_customer_id, "currency": currency, "max_amount": ceiling},
-	)
+	with setup_gateway_errors(team, gateway):
+		gateway_customer_id = ensure_gateway_customer(team, gateway, adapter, gateway_customer_id)
+		currency = frappe.db.get_value("Billing Profile", team, "currency")
+		ceiling = mandate_ceiling(team, gateway, currency)
+		handles = adapter.setup_payment_method(
+			team,
+			{"customer_id": gateway_customer_id, "currency": currency, "max_amount": ceiling},
+		)
 
 	method = frappe.get_doc(
 		{
@@ -191,8 +276,9 @@ def confirm_payment_method(payment_method: str) -> Document:
 	1. The card is read from the gateway by the setup Central stored for this method;
 	   nothing the browser sends decides the card, its label, its expiry or its mandate.
 	2. A card saved to another gateway customer fails the method, and so does a card the
-	   gateway cannot charge in the team's currency (a card issued in India on Stripe,
-	   for a team not billed in INR). Neither is charged.
+	   gateway cannot charge in the team's currency (on Stripe, a card issued in India for
+	   a team not billed in INR, or a card issued outside India for a team billed in INR).
+	   Neither is charged.
 	3. The micro-charge validation runs; the method becomes Active only on success, and
 	   the first active method for a team becomes its default.
 	4. A method already past validation is returned as it is, so a repeated confirm
@@ -219,7 +305,10 @@ def confirm_payment_method(payment_method: str) -> Document:
 	if not card:
 		frappe.throw(_("The card has not been saved yet. Finish adding it, then try again."), CardNotSaved)
 	if failure := _get_card_refusal(card, method):
-		return _fail_method(method, failure)
+		method.card_network = card.get("brand")
+		_fail_method(method, failure)
+		setup_expiry.queue_late_release(method)
+		return method
 
 	method.update(_saved_card_fields(card, method))
 	method.set_instrument_fingerprint(card.get("fingerprint"))
@@ -247,10 +336,12 @@ def _get_card_refusal(card: dict, method) -> dict | None:
 	currency = frappe.db.get_value("Billing Profile", method.team, "currency")
 	if not capabilities.is_card_country_allowed(method.gateway, card.get("country"), currency):
 		return {
-			"failure_code": decline.CARD_COUNTRY_REFUSED,
-			"failure_reason": f"{method.gateway} cannot charge a card issued in {card['country']} in {currency}.",
+			"failure_code": decline.CARD_COUNTRY_REFUSED
+			if currency != "INR"
+			else decline.FOREIGN_CARD_REFUSED,
+			"failure_reason": f"{method.gateway} cannot charge a card issued in {card.get('country')} in {currency}.",
 		}
-	return None
+	return instruments.get_pause_refusal(method.gateway, card.get("brand"))
 
 
 def _is_saved_to_another_customer(card: dict, method) -> bool:
@@ -266,9 +357,7 @@ def _saved_card_fields(card: dict, method) -> dict:
 		"gateway_method_id": card["payment_method"],
 		"gateway_mandate_id": card.get("mandate") or method.gateway_mandate_id,
 		"card_network": brand,
-		# A PayPal vault names the account itself; a card is shown by brand and last four digits.
-		"display_label": card.get("label")
-		or (f"{brand or 'Card'} ···· {card['last4']}" if card.get("last4") else brand),
+		"display_label": f"{brand or 'Card'} ···· {card['last4']}" if card.get("last4") else brand,
 		"expiry_month": card.get("exp_month"),
 		"expiry_year": card.get("exp_year"),
 	}
@@ -497,34 +586,62 @@ def note_setup_payment_failure(gateway: str, order_id: str | None, decline: dict
 		"Payment Method", {"gateway": gateway, "setup_reference": order_id, "status": "Pending Validation"}
 	)
 	if name:
-		_record_setup_failure(name, decline)
+		record_setup_failure(name, decline)
 	return name
 
 
 def _note_setup_failure(payment_method: str, setup_intent: dict) -> str:
 	error = setup_intent.get("last_setup_error") or {}
-	_record_setup_failure(
+	record_setup_failure(
 		payment_method,
 		{
 			"failure_code": error.get("code") or "setup_failed",
 			"decline_code": error.get("decline_code"),
 			"failure_reason": error.get("message"),
+			"raw": error,
 		},
 	)
 	return "noted"
 
 
-def _record_setup_failure(payment_method: str, decline: dict) -> None:
-	"""Keep a failed try on a setup the customer can still retry, so it stays Pending."""
+def record_setup_failure(payment_method: str, decline: dict) -> None:
+	"""Keep a failed try on a setup the customer can still retry, so it stays Pending. A try
+	already recorded, by its webhook or by a read of the setup, is not counted again. A setup
+	that ended meanwhile, by a closed checkout or a webhook, is left as it is."""
 	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
+	if method.status != "Pending Validation" or _has_recorded_failure(method, decline):
+		return
+
 	method.record_failure(decline)
 	record_event(
 		method,
 		setup_lockout.SETUP_FAILED_EVENT,
 		reason=method.failure_code,
 		outcome=billing_event.FAILED,
-		payload={"decline_code": method.decline_code},
+		payload={"decline_code": method.decline_code, "gateway_response": decline.get("raw")},
 	)
 	# The webhook runs as the system, and only billing code writes a method's failure.
 	method.save(ignore_permissions=True)
 	setup_lockout.note_failure(method.team, method.owner, method.failure_code, method.decline_code)
+
+
+def _has_recorded_failure(method: Document, failure: dict) -> bool:
+	"""Whether a setup failure Billing Event of this method already holds this failure, by
+	the gateway's payment id. Webhooks can come out of order, so the last answer is not enough."""
+	payment_id = (failure.get("raw") or {}).get("id")
+	if not payment_id:
+		return False
+
+	payloads = frappe.get_all(
+		"Billing Event",
+		filters={
+			"subject_doctype": method.doctype,
+			"subject": method.name,
+			"event_type": setup_lockout.SETUP_FAILED_EVENT,
+		},
+		pluck="payload",
+	)
+	responses = [
+		(frappe.parse_json(payload) or {}).get("gateway_response") for payload in payloads if payload
+	]
+	return any(response.get("id") == payment_id for response in responses if response)

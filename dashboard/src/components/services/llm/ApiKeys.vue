@@ -18,7 +18,7 @@ import RowActionsMenu from '@/components/common/RowActionsMenu.vue'
 import TranslatedText from '@/components/common/TranslatedText.vue'
 import Quickstart from '@/components/services/llm/Quickstart.vue'
 import { useAI } from '@/composables/useAI'
-import { formatDateTime, timeAgo } from '@/lib/datetime'
+import { formatCalendarDate, formatDateTime } from '@/lib/datetime'
 import { getErrorMessage, reportError } from '@/lib/feedback'
 import { limitChips } from '@/lib/limits'
 import { __ } from '@/lib/translate'
@@ -151,6 +151,7 @@ const createOpen = ref(false)
 const newLabel = ref('')
 const newGeography = ref('')
 const newCap = ref('')
+const newExpiry = ref('Never')
 const creating = ref(false)
 const createError = ref('')
 
@@ -161,6 +162,7 @@ const openCreate = (): void => {
 		mintable.value[0]?.name ??
 		''
 	newCap.value = ''
+	newExpiry.value = 'Never'
 	createError.value = ''
 	createOpen.value = true
 }
@@ -168,6 +170,15 @@ const openCreate = (): void => {
 const geographyOptions = computed(() =>
 	mintable.value.map((g) => ({ label: g.label, value: g.name })),
 )
+
+// Grove's expiry rules, by name. Never is sent as no rule.
+const expiryOptions = [
+	{ label: __('Never'), value: 'Never' },
+	{ label: __('1 day'), value: '1 Day' },
+	{ label: __('7 days'), value: '7 Days' },
+	{ label: __('14 days'), value: '14 Days' },
+	{ label: __('30 days'), value: '30 Days' },
+]
 
 const canCreate = computed(
 	() =>
@@ -184,6 +195,7 @@ const create = async (): Promise<void> => {
 			label: newLabel.value.trim(),
 			geography: newGeography.value,
 			cap: Number(newCap.value),
+			expiry: newExpiry.value === 'Never' ? undefined : newExpiry.value,
 		})
 		createOpen.value = false
 	} catch (e) {
@@ -378,6 +390,9 @@ const revokeText = __(
 					<th scope="col" class="hidden w-1/5 pb-2 font-normal md:table-cell">
 						{{ __('Created') }}
 					</th>
+					<th scope="col" class="hidden w-32 pb-2 font-normal lg:table-cell">
+						{{ __('Expires') }}
+					</th>
 					<th v-if="prepaid" scope="col" class="w-36 pb-2 font-normal">
 						{{ __('This month') }}
 					</th>
@@ -404,9 +419,17 @@ const revokeText = __(
 							<Badge v-if="key.status === 'revoked'" :label="__('Revoked')" />
 						</span>
 						<span
-							class="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-ink-gray-5"
+							class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-ink-gray-5"
 						>
-							{{ key.masked }}
+							<span class="whitespace-nowrap font-mono">{{ key.masked }}</span>
+							<Tooltip
+								v-if="key.status === 'active' && key.expires_at"
+								:text="formatDateTime(key.expires_at)"
+							>
+								<span class="whitespace-nowrap lg:hidden">
+									{{ __('Expires {0}', [formatCalendarDate(key.expires_at)]) }}
+								</span>
+							</Tooltip>
 						</span>
 					</td>
 
@@ -424,8 +447,22 @@ const revokeText = __(
 						:class="key.status === 'active' && 'text-ink-gray-6'"
 					>
 						<Tooltip :text="formatDateTime(key.creation)">
-							<span>{{ timeAgo(key.creation) }}</span>
+							<span>{{ formatCalendarDate(key.creation) }}</span>
 						</Tooltip>
+					</td>
+
+					<td
+						class="hidden border-t border-outline-gray-1 py-2.5 pr-3 text-sm lg:table-cell"
+						:class="key.status === 'active' && 'text-ink-gray-6'"
+					>
+						<template v-if="key.status === 'revoked'">—</template>
+						<Tooltip
+							v-else-if="key.expires_at"
+							:text="formatDateTime(key.expires_at)"
+						>
+							<span>{{ formatCalendarDate(key.expires_at) }}</span>
+						</Tooltip>
+						<template v-else>{{ __('Never') }}</template>
 					</td>
 
 					<td v-if="prepaid" class="border-t border-outline-gray-1 py-2.5 pr-3">
@@ -541,7 +578,7 @@ const revokeText = __(
 		</template>
 	</Dialog>
 
-	<Dialog v-model="createOpen" :title="__('Create API key')">
+	<Dialog v-model="createOpen" :title="__('Create API key')" size="xl">
 		<template #default>
 			<div class="space-y-4">
 				<TextInput
@@ -569,6 +606,12 @@ const revokeText = __(
 					:placeholder="__('e.g. 10')"
 					:description="__('What this key may spend each month.')"
 					@keyup.enter="create"
+				/>
+				<Select
+					v-model="newExpiry"
+					:label="__('Expires after')"
+					:options="expiryOptions"
+					:description="__('The key stops working this long after it is created. It cannot be changed later.')"
 				/>
 			</div>
 			<p v-if="createError" class="mt-2 text-p-sm text-ink-red-6">

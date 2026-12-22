@@ -88,6 +88,12 @@ class TestIngestRollup(MeteringTestBase):
 		self.assertEqual(frappe.db.count("Usage Rollup", {"resource_id": RESOURCE}), 1)
 		self.assertEqual(frappe.db.get_value("Usage Rollup", {"resource_id": RESOURCE}, "quantity"), 220)
 
+	def test_a_total_with_no_period_is_refused(self):
+		undated = {**meter("a", 150), "period_start": None, "period_end": None}
+		with self.assertRaises(frappe.ValidationError):
+			receive_meter_rollups([undated])
+		self.assertEqual(frappe.db.count("Usage Rollup", {"resource_id": RESOURCE}), 0)
+
 	def test_rollup_for_unprovisioned_resource_is_skipped(self):
 		# Close the resource's segment so it has no open segment to bill against.
 		for sub in frappe.get_all("Subscription", {"team": TEAM}, pluck="name"):
@@ -106,6 +112,16 @@ class TestMeteredLineItems(MeteringTestBase):
 		self.assertEqual(len(lines), 1)
 		self.assertEqual(lines[0]["quantity"], 50)  # max(0, 150-100)
 		self.assertEqual(lines[0]["amount"], 25.0)  # 50 * 0.5
+
+	def test_a_reported_total_bills_once_on_the_invoice_that_ends_its_month(self):
+		receive_meter_rollups([meter("a", 150)])
+
+		def billed(period_start, period_end):
+			lines = metering.metered_line_items(TEAM, CLUSTER, period_start, period_end)
+			return [line["amount"] for line in lines]
+
+		self.assertEqual(billed("2026-06-01", "2026-06-15"), [])
+		self.assertEqual(billed("2026-06-16", "2026-06-30"), [25.0])
 
 	def test_within_allowance_bills_nothing(self):
 		receive_meter_rollups([meter("a", 80)])  # under the 100 GB allowance

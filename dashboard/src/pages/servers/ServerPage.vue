@@ -17,7 +17,9 @@ import BackupsTab from '@/components/servers/detail/BackupsTab.vue'
 import Header from '@/components/servers/detail/Header.vue'
 import NetworkingTab from '@/components/servers/detail/NetworkingTab.vue'
 import OverviewTab from '@/components/servers/detail/OverviewTab.vue'
+import ResizeProgress from '@/components/servers/detail/ResizeProgress.vue'
 import SettingsTab from '@/components/servers/detail/SettingsTab.vue'
+import ImpersonateTeamDialog from '@/components/servers/ImpersonateTeamDialog.vue'
 import RenameServerDialog from '@/components/servers/RenameServerDialog.vue'
 import ResizeServerDialog from '@/components/servers/ResizeServerDialog.vue'
 import TerminateServerDialog from '@/components/servers/TerminateServerDialog.vue'
@@ -27,6 +29,7 @@ import { useBreadcrumbs } from '@/composables/useBreadcrumbs'
 import { useCapabilities } from '@/composables/useCapabilities'
 import { useServerMapData } from '@/composables/useServerMapData'
 import { useServerOverview } from '@/composables/useServerOverview'
+import { useServerOwner } from '@/composables/useServerOwner'
 import {
 	type ServerCommand,
 	useServers,
@@ -81,6 +84,12 @@ const resourceId = computed(() => String(route.params.id))
 const server = computed(() =>
 	servers.value.find((row) => row.resource_id === resourceId.value),
 )
+
+const { owner } = useServerOwner(
+	resourceId,
+	computed(() => loaded.value && !server.value && !fleetError.value),
+)
+const isImpersonateOpen = ref(false)
 
 const queryValue = (key: string): string | null =>
 	typeof route.query[key] === 'string' ? route.query[key] : null
@@ -202,10 +211,12 @@ watch(
 	{ immediate: true },
 )
 
+// A resize keeps the status at Resizing, so its step also triggers a reread of the strip.
 watch(
-	() => `${server.value?.status}:${server.value?.pending_action}`,
+	() =>
+		`${server.value?.status}:${server.value?.pending_action}:${server.value?.resize_step}`,
 	(_, previous) => {
-		if (previous !== 'undefined:undefined') reloadOverview()
+		if (!previous.startsWith('undefined:')) reloadOverview()
 	},
 )
 
@@ -322,7 +333,15 @@ watch(
 				description="It may have been terminated, or it belongs to another team."
 			>
 				<template #action>
-					<Button label="Back to servers" route="/servers" />
+					<div class="flex gap-2">
+						<Button label="Back to servers" route="/servers" />
+						<Button
+							v-if="owner"
+							variant="solid"
+							:label="__('Open as {0}', [owner.label])"
+							@click="isImpersonateOpen = true"
+						/>
+					</div>
 				</template>
 			</EmptyState>
 
@@ -345,6 +364,12 @@ watch(
 					@resize="resizing = true"
 					@terminate="pendingTerminate = server"
 					@protect="protect"
+				/>
+
+				<ResizeProgress
+					v-if="details?.server.resize_progress"
+					class="mt-6 shrink-0"
+					:progress="details.server.resize_progress"
 				/>
 
 				<Tabs v-model="activeTab" class="mt-4 shrink-0 md:mt-8">
@@ -460,6 +485,12 @@ watch(
 
 		<TakeSnapshotDialog v-model:server="pendingSnapshot" />
 
+		<ImpersonateTeamDialog
+			v-if="owner"
+			v-model:open="isImpersonateOpen"
+			:owner="owner"
+			:resource-id="resourceId"
+		/>
 		<RenameServerDialog
 			v-if="server"
 			v-model:open="renaming"

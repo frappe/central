@@ -26,7 +26,7 @@ LOGIN_PATH = "/dashboard/login"
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def start(
 	provider: str, state: str, code_challenge: str, return_url: str, login_hint: str | None = None
@@ -39,7 +39,7 @@ def start(
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def get_active_providers() -> dict[str, str | None]:
 	"""Called by a site through its Pilot: the providers a mailbox can sign in with right now.
@@ -105,7 +105,7 @@ def add_query_params(url: str, **params: str | None) -> str:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def relay_token(
 	provider: str,

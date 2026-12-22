@@ -244,12 +244,7 @@ const showTopup = ref(false)
 							{{ pm.display_label || pm.method_type }}
 						</span>
 						<Badge
-							v-if="pm.needs_replacing"
-							theme="amber"
-							:label="__('Replace')"
-						/>
-						<Badge
-							v-else-if="pm.reauth_required && pm.status === 'Active'"
+							v-if="pm.reauth_required && pm.status === 'Active'"
 							theme="amber"
 							label="Re-auth needed"
 						/>

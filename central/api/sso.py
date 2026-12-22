@@ -5,7 +5,7 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_bench_link(server: str, team: str | None = None) -> dict:
 	"""A one-click link into the bench of `server` (a VM resource_id), as ``{gateway}/?sid=<jwt>``."""
 	doc = frappe.get_doc("Virtual Machine", server)

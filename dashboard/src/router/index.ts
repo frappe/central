@@ -1,5 +1,9 @@
 import { nextTick } from 'vue'
-import { createRouter, createWebHistory } from 'vue-router'
+import {
+	createRouter,
+	createWebHistory,
+	type RouteLocationNormalized,
+} from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { useSession } from '@/composables/useSession'
 import { fetchBillingSetup } from '@/data/billingSetup'
@@ -10,6 +14,11 @@ import {
 	signInDestination,
 } from '@/lib/authRedirect'
 import { features } from '@/lib/features'
+import {
+	getSavedServerListQuery,
+	hasServerListParameters,
+	saveServerListQuery,
+} from '@/lib/serverListFilters'
 import { __ } from '@/lib/translate'
 
 const routes = [
@@ -51,6 +60,12 @@ const routes = [
 		component: () => import('@/pages/onboarding/SiteReadyPage.vue'),
 	},
 	{
+		// A closed trial's site and its emails send the team here, to upgrade or download.
+		path: '/trial-ended',
+		name: 'TrialEnded',
+		component: () => import('@/pages/servers/TrialEndedPage.vue'),
+	},
+	{
 		path: '/github/connect/:attempt?',
 		name: 'ConnectGitHub',
 		component: () => import('@/pages/github/ConnectGitHubPage.vue'),
@@ -72,6 +87,16 @@ const routes = [
 				name: 'Servers',
 				component: () => import('@/pages/servers/ServersPage.vue'),
 				meta: { title: 'Servers' },
+				// A link's list params are saved, so a later plain /servers link gets them back.
+				// Params in the URL win over saved ones.
+				beforeEnter: (to: RouteLocationNormalized) => {
+					const team = useSession().activeTeam.value
+					if (hasServerListParameters(to.query))
+						saveServerListQuery(team, to.query)
+					if (Object.keys(to.query).length) return true
+					const saved = getSavedServerListQuery(team)
+					return saved ? { name: 'Servers', query: saved, hash: to.hash } : true
+				},
 			},
 			// Team-wide snapshots, including those of terminated servers. Reached only
 			// from the archive-team checks, which list the snapshots still billing.

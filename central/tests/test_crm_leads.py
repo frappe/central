@@ -1,0 +1,277 @@
+from __future__ import annotations
+
+import json
+from unittest.mock import MagicMock, patch
+
+import frappe
+import requests
+from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, getdate, now_datetime
+
+from central.billing.tests.utils import complete_billing_profile, ensure_team
+from central.integrations.crm import TIMEOUT, CRMClient, CRMRequestFailed
+from central.patches.v0_0.remove_crm_lead_sync_custom_fields import execute as remove_custom_fields
+from central.signups.crm_leads import CRMLeadSync, sync_crm_leads
+
+TEAM = "team-crm-leads"
+STAFF_TEAM = "team-crm-leads-staff"
+STAGING_TEAM = "team-crm-leads-staging"
+
+
+def make_owner(email: str, first_name: str, last_name: str | None = None) -> str:
+	if not frappe.db.exists("User", {"email": email}):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": first_name,
+				"last_name": last_name,
+				"phone": "+91 99999 00000",
+				"send_welcome_email": 0,
+			}
+		).insert(ignore_permissions=True)
+
+	return frappe.db.get_value("User", {"email": email})
+
+
+def response(status: int, body: dict | str) -> requests.Response:
+	result = requests.Response()
+	result.status_code = status
+	result._content = (body if isinstance(body, str) else json.dumps(body)).encode()
+	return result
+
+
+class TestCRMClient(IntegrationTestCase):
+	def setUp(self):
+		self.client = CRMClient("https://crm.test/", "key", "secret")
+
+	def test_create_lead_posts_the_data_and_returns_the_lead_name(self):
+		with patch(
+			"central.integrations.crm.requests.request",
+			return_value=response(200, {"message": "CRM-LEAD-1"}),
+		) as request:
+			lead = self.client.create_lead({"email": "owner@example.test"})
+
+		self.assertEqual(lead, "CRM-LEAD-1")
+		self.assertEqual(request.call_args.args, ("POST", "https://crm.test/api/method/create_lead_from_fc"))
+		self.assertEqual(request.call_args.kwargs["headers"], {"Authorization": "token key:secret"})
+		self.assertEqual(
+			request.call_args.kwargs["data"], {"data": json.dumps({"email": "owner@example.test"})}
+		)
+		self.assertEqual(request.call_args.kwargs["timeout"], TIMEOUT)
+
+		with (
+			patch("central.integrations.crm.requests.request", return_value=response(200, {"message": None})),
+			self.assertRaises(CRMRequestFailed),
+		):
+			self.client.create_lead({"email": "owner@example.test"})
+
+	def test_find_deal_tries_the_lead_then_the_email(self):
+		answers = [response(200, {"data": []}), response(200, {"data": [{"name": "CRM-DEAL-1"}]})]
+		with patch("central.integrations.crm.requests.request", side_effect=answers) as request:
+			deal = self.client.find_deal("CRM-LEAD-1", "owner@example.test")
+
+		self.assertEqual(deal, "CRM-DEAL-1")
+		filters = [json.loads(call.kwargs["params"]["filters"]) for call in request.call_args_list]
+		self.assertEqual(filters, [[["lead", "=", "CRM-LEAD-1"]], [["email", "=", "owner@example.test"]]])
+
+	def test_a_failed_request_raises_crm_request_failed(self):
+		failures = {
+			"server error": response(500, {"exc": "Traceback"}),
+			"not json": response(200, "<html>maintenance</html>"),
+			"timeout": requests.Timeout("read timed out"),
+		}
+		for case, failure in failures.items():
+			with self.subTest(case), patch("central.integrations.crm.requests.request") as request:
+				if isinstance(failure, Exception):
+					request.side_effect = failure
+				else:
+					request.return_value = failure
+				with self.assertRaises(CRMRequestFailed):
+					self.client.update("CRM Lead", "CRM-LEAD-1", {"status": "Converted"})
+
+
+class TestCRMLeadSync(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		ensure_team(TEAM, owner=make_owner("crm-leads-owner@example.test", "Asha Rao Patil"))
+		ensure_team(STAFF_TEAM, owner=make_owner("crm-leads-staff@frappe.io", "Staff"))
+		ensure_team(STAGING_TEAM, owner=make_owner("crm-leads-staging@example.test", "Staging"))
+		frappe.db.set_value("Team", STAGING_TEAM, "is_staging_trial", 1)
+		complete_billing_profile(TEAM, currency="INR")
+
+	def setUp(self):
+		# The sync commits each site's outcome; the test keeps it inside the rollback.
+		self.enterContext(patch("central.signups.crm_leads.frappe.db.commit"))
+		self.client = MagicMock(spec=CRMClient)
+		self.sync = CRMLeadSync(self.client, "All Products")
+
+	def add_site(self, team: str = TEAM, **fields) -> frappe._dict:
+		name = f"crm-{frappe.generate_hash(length=8)}.example.test"
+		values = {
+			"product": "erpnext",
+			"trial_state": "Active",
+			"trial_ends_on": getdate("2027-01-05"),
+			"server": f"server-{name}",
+			"creation": now_datetime(),
+			**fields,
+		}
+		frappe.get_doc(
+			{"doctype": "Site", "name": name, "site_name": name, "team": team, **values}
+		).db_insert()
+		return frappe._dict({"name": name, "team": team, "crm_lead": None, "conversion_plan": None, **values})
+
+	def test_a_new_product_site_is_sent_as_a_lead_and_records_it(self):
+		site = self.add_site()
+		self.client.create_lead.return_value = "CRM-LEAD-1"
+
+		self.sync.run()
+
+		self.assertEqual(frappe.db.get_value("Site", site.name, "crm_lead"), "CRM-LEAD-1")
+		data = next(
+			call.args[0]
+			for call in self.client.create_lead.call_args_list
+			if call.args[0]["fc_account"] == site.name
+		)
+		self.assertEqual((data["first_name"], data["last_name"]), ("Asha", "Rao Patil"))
+		self.assertEqual((data["source"], data["app"]), ("SaaS", "ERPNext"))
+		self.assertEqual(data["country"], "India")
+		self.assertEqual(data["trial_end_date"], "2027-01-05")
+
+	def test_only_new_product_sites_within_the_window_are_picked(self):
+		picked = self.add_site()
+		not_picked = {
+			"no product": self.add_site(product=None),
+			"already sent": self.add_site(crm_lead="CRM-LEAD-OLD"),
+			"older than the lookback": self.add_site(),
+		}
+		frappe.db.set_value(
+			"Site", not_picked["older than the lookback"].name, "creation", add_days(now_datetime(), -8)
+		)
+		hrms = self.add_site(product="hrms")
+
+		names = {site.name for site in self.sync.get_sites_without_lead()}
+		self.assertIn(picked.name, names)
+		self.assertIn(hrms.name, names)
+		for case, site in not_picked.items():
+			with self.subTest(case):
+				self.assertNotIn(site.name, names)
+
+		erpnext_only = {
+			site.name for site in CRMLeadSync(self.client, "ERPNext Only").get_sites_without_lead()
+		}
+		self.assertIn(picked.name, erpnext_only)
+		self.assertNotIn(hrms.name, erpnext_only)
+
+	def test_a_site_that_is_not_a_new_lead_is_skipped(self):
+		cases = {
+			"team already pays": self.add_site(trial_state="Converted", trial_ends_on=None),
+			"staff email": self.add_site(team=STAFF_TEAM),
+			"staging team": self.add_site(team=STAGING_TEAM),
+		}
+		picked = {site.name: site for site in self.sync.get_sites_without_lead()}
+		for case, site in cases.items():
+			with self.subTest(case):
+				self.assertEqual(self.sync.create_lead(picked[site.name]), "Skipped")
+
+		self.client.create_lead.assert_not_called()
+
+	def test_only_a_converted_site_sent_as_a_lead_is_marked_paid(self):
+		picked = self.add_site(trial_state="Converted", crm_lead="CRM-LEAD-1")
+		# Regression: an empty CRM Lead passed `not in`, so a site never sent to CRM was marked Error.
+		not_picked = {
+			"never sent": self.add_site(trial_state="Converted"),
+			"skipped": self.add_site(trial_state="Converted", crm_lead="Skipped"),
+			"lead failed": self.add_site(trial_state="Converted", crm_lead="Error"),
+			"trial still active": self.add_site(crm_lead="CRM-LEAD-2"),
+		}
+
+		names = {site.name for site in self.sync.get_paid_sites()}
+		self.assertIn(picked.name, names)
+		for case, site in not_picked.items():
+			with self.subTest(case):
+				self.assertNotIn(site.name, names)
+
+	def test_a_converted_site_marks_its_deal_won_or_else_its_lead_converted(self):
+		cases = {"deal found": ("CRM-DEAL-1", "Won"), "no deal": (None, "Lead Converted")}
+		for case, (deal, outcome) in cases.items():
+			with self.subTest(case):
+				site = self.add_site(
+					trial_state="Converted", crm_lead="CRM-LEAD-1", conversion_plan="Starter"
+				)
+				self.client.reset_mock()
+				self.client.find_deal.return_value = deal
+
+				picked = {row.name: row for row in self.sync.get_paid_sites()}
+
+				self.assertEqual(self.sync.update_paid(picked[site.name]), outcome)
+				doctype, name, values = self.client.update.call_args.args
+				self.assertEqual((doctype, name), ("CRM Deal", deal) if deal else ("CRM Lead", "CRM-LEAD-1"))
+				self.assertEqual(values["status"], "Won" if deal else "Converted")
+				self.assertEqual(values["custom_plan"], "Starter")
+
+	def test_a_site_without_an_owner_email_is_not_marked_paid(self):
+		site = self.add_site(team="team-crm-leads-gone", trial_state="Converted", crm_lead="CRM-LEAD-1")
+
+		self.sync.run()
+
+		self.assertEqual(frappe.db.get_value("Site", site.name, "crm_paid_update"), "Error")
+		self.client.find_deal.assert_not_called()
+		self.client.update.assert_not_called()
+
+	def test_a_crm_failure_records_error_and_logs_it_on_the_site(self):
+		site = self.add_site()
+		self.client.create_lead.side_effect = CRMRequestFailed("POST /api/method/create_lead_from_fc: 500")
+
+		self.sync.run()
+
+		self.assertEqual(frappe.db.get_value("Site", site.name, "crm_lead"), "Error")
+		# Error Log lives in the log database, so read it through its controller, not SQL.
+		logs = frappe.get_all(
+			"Error Log",
+			filters={"reference_doctype": "Site", "reference_name": site.name},
+			pluck="method",
+		)
+		self.assertEqual(logs, ["CRM Lead Creation from Central Error"])
+
+	def test_the_sync_touches_no_site_without_credentials(self):
+		site = self.add_site()
+		with (
+			self.change_settings("Central Settings", crm_lead_sync_enabled=1, crm_api_key=None),
+			self.assertRaises(frappe.ValidationError),
+		):
+			sync_crm_leads()
+
+		self.assertIsNone(frappe.db.get_value("Site", site.name, "crm_lead"))
+
+
+class TestRemoveCRMLeadSyncCustomFields(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		ensure_team(TEAM, owner=make_owner("crm-leads-owner@example.test", "Asha Rao Patil"))
+
+	def test_the_patch_removes_the_custom_field_and_keeps_its_values(self):
+		site = "crm-patch.example.test"
+		frappe.get_doc(
+			{"doctype": "Site", "name": site, "site_name": site, "team": TEAM, "server": "server-crm-patch"}
+		).db_insert()
+		frappe.get_doc(
+			{
+				"doctype": "Custom Field",
+				"name": "Site-crm_lead",
+				"dt": "Site",
+				"fieldname": "crm_lead",
+				"fieldtype": "Data",
+				"insert_after": "product",
+			}
+		).db_insert()
+		frappe.db.set_value("Site", site, "crm_lead", "CRM-LEAD-1", update_modified=False)
+
+		remove_custom_fields()
+		frappe.clear_cache(doctype="Site")
+
+		self.assertFalse(frappe.db.exists("Custom Field", "Site-crm_lead"))
+		self.assertEqual([f.fieldname for f in frappe.get_meta("Site").fields].count("crm_lead"), 1)
+		self.assertEqual(frappe.db.get_value("Site", site, "crm_lead"), "CRM-LEAD-1")

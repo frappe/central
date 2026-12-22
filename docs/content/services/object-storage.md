@@ -1,17 +1,19 @@
 ---
 title: Object Storage
 description: Create a bucket, connect an S3 client, manage files, set a quota, allow a website, and rotate the key.
+sidebar_position: 1
 ---
-
-# Object Storage
 
 Object Storage keeps files in buckets that any S3 client can read and write. Each bucket lives in one region and has one access key that opens only that bucket.
 
 Go to **Services**, then click **Object Storage**.
 
-<Screenshot name="services/object-storage" alt="The Object Storage page. A summary shows 173 GB in 19,987 objects and a bar with the share of each bucket. Below it are cards for three buckets in Mumbai." />
+<picture>
+  <source srcset="../media/dark/services/object-storage.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/services/object-storage.webp" alt="The Object Storage page. A summary shows 173 GB in 19,987 objects and a bar with the share of each bucket. Below it are cards for three buckets in Mumbai.">
+</picture>
 
-::: info
+:::note
 Reading buckets needs the **Owner**, **Admin**, **Developer**, **Viewer**, or **Billing** role. Every change on this page needs one of these roles, except **Viewer**. A team with a server on a free trial cannot create a bucket.
 :::
 
@@ -22,13 +24,16 @@ Reading buckets needs the **Owner**, **Admin**, **Developer**, **Viewer**, or **
 3. Select the **Region**. Objects stay in this region. You cannot move a bucket to another region later.
 4. Click **Create bucket**.
 
-<Screenshot name="services/create-bucket" alt="The Create bucket dialog with a map of the region, the name media, and the region Mumbai, India." />
+<picture>
+  <source srcset="../media/dark/services/create-bucket.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/services/create-bucket.webp" alt="The Create bucket dialog with a map of the region, the name media, and the region Mumbai, India.">
+</picture>
 
 The console adds the number of your team and the region to the name. A bucket that you name `media` gets a full name such as `52-bom-media`. Use the full name in your S3 client.
 
 The **Save your credentials** dialog opens. It shows the **Endpoint URL**, the **Bucket**, the **Access key**, and the **Secret key**.
 
-::: warning
+:::caution
 The console shows the secret key only in this dialog. Copy it before you click **Done**. If you lose it, [rotate the key](#rotate-the-key) to get a new one.
 :::
 
@@ -52,7 +57,10 @@ To send the backups of a site to the bucket, type the same values in Pilot. Read
 
 Click a bucket. The **Files** tab lists its folders and files, 20 on a page.
 
-<Screenshot name="services/bucket-files" alt="The Files tab of the media bucket. A table lists two folders and four files with their size and the time of the last change." />
+<picture>
+  <source srcset="../media/dark/services/bucket-files.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/services/bucket-files.webp" alt="The Files tab of the media bucket. A table lists two folders and four files with their size and the time of the last change.">
+</picture>
 
 | To | Do this |
 | --- | --- |
@@ -62,7 +70,7 @@ Click a bucket. The **Files** tab lists its folders and files, 20 on a page.
 | Download a file | Click the download icon on its row. |
 | Delete files or folders | Select the rows. Click **Delete**, then **Delete** again to confirm. |
 
-::: warning
+:::caution
 A deleted folder loses everything inside it. You cannot undo a delete.
 :::
 
@@ -77,7 +85,10 @@ A quota stops a bucket from growing past a limit. A bucket without a quota grows
 3. Type the **Size limit (GiB)**, the **Object limit**, or both. `0` means no limit.
 4. Click **Save quota**.
 
-<Screenshot name="services/bucket-settings" alt="The Settings tab of the media bucket with the Quota section, the Connection section with the endpoint, bucket, and access key, and the Delete bucket section." />
+<picture>
+  <source srcset="../media/dark/services/bucket-settings.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/services/bucket-settings.webp" alt="The Settings tab of the media bucket with the Quota section, the Connection section with the endpoint, bucket, and access key, and the Delete bucket section.">
+</picture>
 
 The bucket refuses an upload that passes a limit.
 
@@ -92,7 +103,7 @@ A web page can upload to and read from the bucket in the browser, with a presign
 
 A site that answers on more than one domain needs each of its domains on the list. To remove a website, delete its line and save. Leave the list empty to allow no website except the console.
 
-::: info
+:::note
 The region must run a storage version that supports browser access. If it does not, **Save origins** shows an error and the list stays as it was.
 :::
 
@@ -117,15 +128,15 @@ You can delete only an empty bucket. This deletes the bucket and its access key.
 
 Your team pays one Object Storage plan for each region that holds a bucket. All buckets in the region share the storage that the plan includes. The plan stops when you delete the last bucket in the region.
 
-Storage is billed by the GB-month. Each day counts the most the bucket held that day, so a bucket that holds 100 GB for a whole month bills 100 GB-months, and one that holds it for half the month bills 50.
+Storage is billed by the GB-month. Each day counts the most that the bucket held on that day. A bucket that holds 100 GB for a whole month bills 100 GB-months. A bucket that holds 100 GB for half the month bills 50.
 
 A server whose plan includes storage gets its own backup bucket. The invoice shows that bucket's storage on its own line, named after the server. Each day bills only what the bucket held above the storage the server's plan included that day. A paused server's bucket is not billed.
 
-When the region has a price, the **Create bucket** dialog shows the included storage and the price for a month. Read [How billing works](/billing/) for the invoice.
+When the region has a price, the **Create bucket** dialog shows the included storage and the price for a month. Read [How billing works](/billing/overview) for the invoice.
 
 ## See also
 
 - [Backups and restore](/pilot/backups)
 - [Regions](/servers/regions)
 - [Roles and permissions](/team/roles)
-- [How billing works](/billing/)
+- [How billing works](/billing/overview)

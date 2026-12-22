@@ -16,12 +16,13 @@ from central.billing.catalog.composition import (
 from central.billing.catalog.entitlements import get_team_caps
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_eligible_plans(
 	cluster: str | None = None,
 	team: str | None = None,
 	exclude_subscription: str | None = None,
 	for_resize: int | str | None = None,
+	include_console_only_plans: bool = True,
 ) -> dict:
 	"""Return the server catalog available to the authorized Team."""
 	from central.billing.catalog.server_plans import get_server_plans
@@ -38,6 +39,7 @@ def get_eligible_plans(
 		cluster=cluster,
 		exclude_subscription=exclude_subscription,
 		for_resize=for_resize,
+		include_console_only_plans=include_console_only_plans,
 	)
 
 
@@ -92,7 +94,7 @@ def _lock_disclosure(team: str, subscription: str, currency: str) -> dict | None
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_composed_config(server: str, team: str | None = None) -> dict:
 	"""The config running on `server`, pre-filling the resize slider (#84): its
 	subscription, current shape, and the resize headroom — the cap minus the team's

@@ -1,9 +1,8 @@
 ---
 title: Backups and restore
 description: Back up a site, schedule automated backups, keep a copy offsite, and restore a site from a backup.
+sidebar_position: 6
 ---
-
-# Backups and restore
 
 A backup is a copy of a site at one point in time. Pilot stores each backup on the server. You can also keep a copy in object storage.
 
@@ -25,7 +24,10 @@ A Pilot backup covers one site. To copy the whole server, take a [snapshot](/ser
 
 Pilot opens the task page and shows each step. The backup shows in the **Backups** tab when the task finishes.
 
-<Screenshot name="pilot/backups" alt="The Backups tab of erp.bom.frappe.cloud with one local backup and the Configure and Back up now buttons." />
+<picture>
+  <source srcset="../media/dark/pilot/backups.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/backups.webp" alt="The Backups tab of erp.bom.frappe.cloud with one local backup and the Configure and Back up now buttons.">
+</picture>
 
 You can also click **Back up now** in the site actions menu on the **Sites** page.
 
@@ -39,7 +41,10 @@ You can also click **Back up now** in the site actions menu on the **Sites** pag
 6. Select the **Retention** and the number of backups to keep.
 7. Click **Save**.
 
-<Screenshot name="pilot/backup-schedule" alt="The Configure automated backups dialog with a daily backup at 2:00 AM and GFS retention of 7 daily, 4 weekly, 12 monthly, and 10 yearly backups." />
+<picture>
+  <source srcset="../media/dark/pilot/backup-schedule.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/backup-schedule.webp" alt="The Configure automated backups dialog with a daily backup at 2:00 AM and GFS retention of 7 daily, 4 weekly, 12 monthly, and 10 yearly backups.">
+</picture>
 
 | Retention | What it keeps |
 | --- | --- |
@@ -67,7 +72,7 @@ The **Offsite** column shows **Uploaded** for a backup with a copy in object sto
 
 ## Restore a backup
 
-::: warning
+:::caution
 A restore replaces the data of the target site with the data in the backup. Pilot does not take a backup before it restores. Click **Back up now** first if you need the current data.
 :::
 

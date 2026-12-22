@@ -3,11 +3,15 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from urllib.parse import quote, urlparse
 
+import dns.resolver
 import frappe
 import requests
+from dns.exception import DNSException
 from frappe import _
+from frappe.utils.caching import redis_cache
 
 from central.api.jwks import jwks_document
 from central.api.pilot import get_telemetry_base_url
@@ -35,6 +39,8 @@ SITE_LOGIN_TIMEOUT_SECONDS = 120
 SITE_PING_TIMEOUT_SECONDS = (0.5, 1.5)
 # A server that a resize just started needs some minutes before its pilot answers.
 PILOT_WAKE_DELAYS_SECONDS = (5, 10, 20, 40, 60, 60, 60)
+# The regional proxy answers 502 or 503 for a server until its Pilot starts.
+PILOT_STARTING_STATUS_CODES = (502, 503)
 USAGE_ALERT_LIMIT_FIELDS = ("cpu_usage_limit", "memory_usage_limit", "disk_space_limit")
 # An alert above this fires with no room left to act.
 USAGE_ALERT_LIMIT_MAXIMUM = 95
@@ -63,6 +69,10 @@ def get_bootstrap_metadata(action) -> dict[str, str]:
 	# Each value stays under METADATA_VALUE_BYTES. Pilot merges pilot-common-config into
 	# common_config.toml and pilot-common-site-config into common_site_config.json at bootstrap.
 	metadata = {"pilot-central": json.dumps(bootstrap)}
+	# The server uses these addresses while its own DNS does not work yet.
+	with suppress(DNSException):
+		host = urlparse(central_url()).hostname
+		metadata["pilot-central-address"] = json.dumps({"host": host, "ipv4": get_ipv4_addresses(host)})
 	# Frappe's Pulse telemetry files a site's events under `fc_team`, so the events of a
 	# product on this server join the team's signup funnel in Central.
 	common_site_config = frappe.get_cached_doc("Central Settings").get_common_site_config() | {
@@ -91,6 +101,12 @@ def get_bootstrap_metadata(action) -> dict[str, str]:
 		metadata["pilot-config"] = json.dumps({"s3": bucket})
 
 	return metadata
+
+
+@redis_cache(ttl=60 * 60)
+def get_ipv4_addresses(host: str) -> list[str]:
+	"""Every IPv4 address of the host in DNS. A failed lookup raises, so the cache never holds one."""
+	return sorted(record.address for record in dns.resolver.resolve(host, "A", lifetime=2))
 
 
 def get_bundled_bucket(action) -> dict | None:
@@ -277,6 +293,12 @@ def is_pilot_reachable(gateway_url: str) -> bool:
 	return response.ok
 
 
+def is_pilot_starting_error(exception: Exception) -> bool:
+	"""Whether the regional proxy refused a request because the server's Pilot has not started yet."""
+	response = exception.response if isinstance(exception, requests.HTTPError) else None
+	return response is not None and response.status_code in PILOT_STARTING_STATUS_CODES
+
+
 def rename_admin_domain(server: str, base_url: str | None = None, tls: bool = True) -> dict:
 	"""Ask a server's pilot to serve its admin UI at the proxy hostname Central expects.
 
@@ -304,6 +326,15 @@ def rename_site(
 	return _request_pilot(
 		"POST", server, base_url, f"/api/v1/sites/{quote(site, safe='')}/actions/rename", payload
 	)
+
+
+def find_rename_task(server: str, new_name: str) -> dict | None:
+	"""The latest Pilot task that renames a site to `new_name`, or None when there is none or it failed."""
+	for task in read_pilot(server, "/api/v1/tasks"):
+		if task["command"] == "rename-site" and task["args"].get("new_name") == new_name:
+			return None if task["status"] in ("failed", "killed") else task
+
+	return None
 
 
 def get_site_apps(server: str, site_names: list[str]) -> tuple[str, list[str]]:

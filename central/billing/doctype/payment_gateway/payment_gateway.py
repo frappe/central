@@ -57,6 +57,7 @@ class PaymentGateway(Document):
 		if self._should_validate_credentials():
 			self._validate_credentials()
 		self._guard_enable()
+		self._refuse_repeated_pause()
 		self._refuse_default_outside_rail()
 		if self.is_enabled:
 			self._enforce_default_uniqueness()
@@ -72,6 +73,30 @@ class PaymentGateway(Document):
 					_("{0} cannot be the default gateway for {1}.").format(self.adapter_key, row.currency),
 					frappe.ValidationError,
 				)
+
+	def _refuse_repeated_pause(self):
+		networks = [row.network for row in self.paused_networks or []]
+		repeated = {network for network in networks if networks.count(network) > 1}
+		if repeated:
+			frappe.throw(
+				_("{0} is paused more than once. Keep one row for each network.").format(
+					", ".join(sorted(repeated))
+				),
+				frappe.ValidationError,
+			)
+
+	@frappe.whitelist()
+	def get_routing_preview(self) -> list[dict]:
+		"""Where new auto-pay setups go, for each currency this gateway serves."""
+		from central.billing import authz
+		from central.billing.payments import instruments
+
+		authz.require_operator()
+		return [
+			{"currency": row.currency, **route}
+			for row in self.currencies or []
+			for route in instruments.get_routing(row.currency)
+		]
 
 	def _enforce_regulatory_ceiling(self):
 		"""Hold every regulated currency at the ceiling the law gives it (ADR 0022).

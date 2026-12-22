@@ -1,3 +1,5 @@
+import hmac
+from hashlib import sha256
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
@@ -17,9 +19,11 @@ IMAGE_SITE_NAME = "site.local"
 # Central sends a refused or failed rename again for this long after the claim, then hands it to an operator.
 RENAME_RETRY_MINUTES = 60
 FAILED_RENAME_STATUSES = ("failed", "killed")
-# 401: Pilot does not trust Central yet. 422: Pilot's domain provider could not reach Central yet.
-# 502, 503: the proxy has no Pilot behind it yet. Pilot did not act on any of these requests.
-RETRYABLE_RENAME_STATUS_CODES = (401, 422, 502, 503)
+# A scheduled job leaves a rename alone for this long after its last try.
+RENAME_RETRY_DELAY_SECONDS = 30
+# 401: Pilot does not trust Central yet. 409: another task, such as the hourly backup, holds the site.
+# 422: Pilot's domain provider could not reach Central yet. Every 5xx is retried too.
+RETRYABLE_RENAME_STATUS_CODES = (401, 409, 422)
 PILOT_REPLY_LIMIT = 2000
 
 
@@ -37,6 +41,8 @@ class Site(Document):
 
 		claimed_at: DF.Datetime | None
 		conversion_plan: DF.Link | None
+		crm_lead: DF.Data | None
+		crm_paid_update: DF.Data | None
 		product: DF.Link | None
 		ready_at: DF.Datetime | None
 		rename_completed_at: DF.Datetime | None
@@ -191,7 +197,9 @@ class Site(Document):
 			self.db_set("claimed_at", frappe.utils.now_datetime())
 			# db_set writes no Version, and the activity feed reads Versions.
 			self.save_version()
-			capture_trial_event("trial_claimed", self.team, self.product, user=frappe.session.user)
+			capture_trial_event(
+				"trial_claimed", self.team, self.product, user=frappe.session.user, site=self.name
+			)
 
 		self.enqueue_subdomain_rename()
 
@@ -223,6 +231,7 @@ class Site(Document):
 			"trial_ready",
 			self.team,
 			self.product,
+			site=self.name,
 			seconds_to_ready=(self.ready_at - requested_at).total_seconds() if requested_at else None,
 		)
 
@@ -243,9 +252,9 @@ class Site(Document):
 
 	def apply_subdomain(self) -> None:
 		"""Submit the site rename without waiting for Pilot to finish it."""
-		from central.integrations.pilot import rename_site
-
 		if not self.subdomain or self.rename_task:
+			return
+		if frappe.db.get_value("Virtual Machine", self.server, "status") == "Terminated":
 			return
 
 		try:
@@ -255,16 +264,10 @@ class Site(Document):
 			return
 
 		try:
-			task = rename_site(self.server, IMAGE_SITE_NAME, self.rename_target, make_primary=True)
+			task = self.submit_rename()
 		# This worker boundary records every failure so an operator can retry it safely.
 		except Exception as exception:
-			diagnostic = get_pilot_failure_diagnostic(exception)
-			if is_rename_retryable(exception):
-				self.record_rename_refusal(diagnostic)
-			else:
-				self.record_rename_failure(
-					_("Pilot did not accept the site rename. Retry it from this Site."), diagnostic
-				)
+			self.record_rename_exception(exception)
 			return
 
 		task_id = task.get("task_id") if isinstance(task, dict) else None
@@ -284,6 +287,16 @@ class Site(Document):
 				"rename_diagnostic": None,
 			}
 		)
+
+	def submit_rename(self) -> dict:
+		"""Pilot's task for the rename. Pilot can accept a rename and still fail to answer, so a retry
+		looks for that task first."""
+		from central.integrations.pilot import find_rename_task, rename_site
+
+		if self.rename_status == "refused":
+			if task := find_rename_task(self.server, self.rename_target):
+				return task
+		return rename_site(self.server, IMAGE_SITE_NAME, self.rename_target, make_primary=True)
 
 	def record_rename_status(self) -> None:
 		"""Record Pilot's rename outcome without waiting in the signup request."""
@@ -320,11 +333,25 @@ class Site(Document):
 			"rename_diagnostic": diagnostic,
 		}
 
+	def record_rename_exception(self, exception: Exception) -> None:
+		"""Keep a retryable error for the next retry, and hand any other error to an operator."""
+		diagnostic = get_pilot_failure_diagnostic(exception)
+		if is_rename_retryable(exception):
+			self.record_rename_refusal(diagnostic)
+			return
+		self.record_rename_failure(
+			_("Pilot did not accept the site rename. Retry it from this Site."), diagnostic
+		)
+
 	def record_rename_failure(self, reason: str, diagnostic: str) -> None:
-		"""Keep a safe reason and the operator diagnostic on the Site."""
+		"""Keep a safe reason and the operator diagnostic on the Site, and end the retries."""
 		self.log_error(title="Pilot site rename failed", message=diagnostic)
 		self.db_set(
-			{"rename_error": reason, "rename_diagnostic": f"Pilot site rename failed\n\n{diagnostic}"}
+			{
+				"rename_status": "",
+				"rename_error": reason,
+				"rename_diagnostic": f"Pilot site rename failed\n\n{diagnostic}",
+			}
 		)
 
 	def record_rename_refusal(self, diagnostic: str) -> None:
@@ -491,16 +518,16 @@ class Site(Document):
 		if is_chosen_name_ready and not self.renamed_at:
 			self.db_set("renamed_at", frappe.utils.now_datetime())
 		host = self.rename_target if is_chosen_name_ready else self.name
+		return_to = sign_connector_return(return_to, host) if return_to else None
 		if return_to and not login_user:
 			# A connector acts as the user who signs in, so it never gets an Administrator session.
-			return add_query_params(return_to, site=host)
+			return return_to
 
 		gateway, audience = self.get_pilot_access()
 		if not gateway or not audience:
 			return None
 
-		pilot_names = self.get_pilot_site_names() if is_chosen_name_ready else [IMAGE_SITE_NAME]
-		for pilot_name in pilot_names:
+		for pilot_name in self.get_pilot_site_names():
 			if minted := fetch_site_login_url(gateway, audience, pilot_name, login_user, full_name):
 				url = on_host(minted, host, path)
 				return add_query_params(url, return_to=return_to) if return_to else url
@@ -523,12 +550,13 @@ class Site(Document):
 		return signup_product.connector_route
 
 	def get_pilot_site_names(self) -> list[str]:
-		"""Try the stable image name first, then the name of a previously renamed site."""
-		return (
-			[IMAGE_SITE_NAME, self.rename_target]
-			if self.subdomain and self.rename_task
-			else [IMAGE_SITE_NAME]
-		)
+		"""The names to try in order. After a completed rename the new name comes first, because Pilot
+		refuses a login token for the old one."""
+		if not self.subdomain or not self.rename_task:
+			return [IMAGE_SITE_NAME]
+		if self.rename_status == "success":
+			return [self.rename_target, IMAGE_SITE_NAME]
+		return [IMAGE_SITE_NAME, self.rename_target]
 
 	def get_login_user(self, user: str | None) -> tuple[str | None, str | None]:
 		"""Who `user` signs in as: themselves on a trial site of their team, otherwise
@@ -584,30 +612,41 @@ def record_ready_sites() -> None:
 
 
 def poll_site_renames() -> None:
-	"""Record pending rename outcomes without one failed check stopping the rest."""
+	"""Record pending rename outcomes without one failed check stopping the rest. A Pilot that is
+	not ready writes no Error Log while the retry window is open, because the next check is a minute away."""
 	for name in frappe.get_all(
 		"Site",
 		filters={"rename_status": ["in", ["queued", "running"]], "server.status": "Running"},
 		pluck="name",
 	):
+		site = frappe.get_doc("Site", name)
 		try:
-			frappe.get_doc("Site", name).record_rename_status()
+			site.record_rename_status()
 			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- preserve each observed outcome
-		except Exception:
+		except Exception as exception:
 			frappe.db.rollback()
+			if is_rename_retryable(exception) and site.is_rename_retry_window_open:
+				continue
 			frappe.log_error(
 				title="Could not read Pilot rename task", reference_doctype="Site", reference_name=name
 			)
 
 
 def retry_refused_renames() -> None:
-	"""Scheduled job: send each refused rename again, at least a minute after the last try. A site
-	claimed more than `RENAME_RETRY_MINUTES` ago stops retrying and goes to an operator."""
-	last_try_before = frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=-1)
+	"""Scheduled job: send each refused rename again, `RENAME_RETRY_DELAY_SECONDS` after the last try. A
+	site claimed more than `RENAME_RETRY_MINUTES` ago stops retrying and goes to an operator. A
+	deleted or stopped server is left alone."""
+	last_try_before = frappe.utils.add_to_date(
+		frappe.utils.now_datetime(), seconds=-RENAME_RETRY_DELAY_SECONDS
+	)
 
 	for name in frappe.get_all(
 		"Site",
-		filters={"rename_status": "refused", "modified": ["<", last_try_before]},
+		filters={
+			"rename_status": "refused",
+			"modified": ["<", last_try_before],
+			"server.status": "Running",
+		},
 		pluck="name",
 	):
 		site = frappe.get_doc("Site", name)
@@ -618,14 +657,19 @@ def retry_refused_renames() -> None:
 
 
 def is_rename_retryable(exception: Exception) -> bool:
-	"""Whether Pilot refused the rename only because it has not finished starting. Pilot did not act
-	on the request, so it is safe to send again. No answer and 504 are not retried, because
-	Pilot can accept a rename and still fail to answer."""
-	return (
-		isinstance(exception, requests.HTTPError)
-		and exception.response is not None
-		and exception.response.status_code in RETRYABLE_RENAME_STATUS_CODES
-	)
+	"""Whether the same request can succeed once Pilot is ready and free. No answer counts too: a
+	retry first looks for the task that Pilot may have accepted."""
+	if isinstance(exception, requests.ConnectionError | requests.Timeout):
+		return True
+	if not isinstance(exception, requests.HTTPError) or exception.response is None:
+		return False
+
+	# Another site or domain on the server has the name, so a retry cannot succeed.
+	if "site_name_conflict" in exception.response.text:
+		return False
+
+	status_code = exception.response.status_code
+	return status_code in RETRYABLE_RENAME_STATUS_CODES or status_code >= 500
 
 
 def get_pilot_failure_diagnostic(exception: Exception) -> str:
@@ -666,3 +710,14 @@ def on_doctype_update():
 	frappe.db.add_index("Site", ["rename_status", "modified"])
 	# The daily trial job reads trials by state and the day they end.
 	frappe.db.add_index("Site", ["trial_state", "trial_ends_on"])
+
+
+def sign_connector_return(return_to: str, host: str) -> str:
+	"""`return_to` with the chosen site and, when `connector_secret` is in site config, an HMAC of
+	both, so the connector can tell the site came from Frappe Cloud and was not edited on the way."""
+	from central.api.email_oauth import add_query_params
+
+	secret = frappe.conf.get("connector_secret")
+	message = f"{return_to}\n{host}".encode()
+	signature = hmac.new(secret.encode(), message, sha256).hexdigest() if secret else None
+	return add_query_params(return_to, site=host, site_signature=signature)

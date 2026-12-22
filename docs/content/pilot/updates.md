@@ -1,9 +1,8 @@
 ---
 title: Updates and migrations
 description: Update the apps on a bench. Pilot backs up and migrates each site, and helps you recover if an update fails.
+sidebar_position: 8
 ---
-
-# Updates and migrations
 
 An update moves the apps on a bench to newer code. A migration then changes the database of each site to match the new code. Pilot runs both as one update, with a recovery backup for each site.
 
@@ -56,7 +55,7 @@ Choose one recovery action:
 
 Each action asks you to confirm. A completed restore shows in **Reverted**. If the restore itself fails, fix the cause and click **Restore backup** again.
 
-::: warning
+:::caution
 Use **Skip patch** only when you know the patch is safe to skip. The data change in the patch does not happen on that site.
 :::
 

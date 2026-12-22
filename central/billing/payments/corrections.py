@@ -24,7 +24,9 @@ and it gets its own credit note for just that amount.
 import frappe
 from frappe import _
 
+from central.billing.doctype.invoice.invoice import lock_invoice_team
 from central.billing.platform.records import save_billing_record
+from central.billing.revenue import usage_recount
 from central.billing.states import transition
 
 # CGST Act section 34: a credit note is issued by 30 November after the end of the
@@ -32,6 +34,33 @@ from central.billing.states import transition
 CREDIT_NOTE_DEADLINE = (11, 30)
 
 _UNDER_WAY = "Initiated"
+_REFUND_FIELDS = [
+	"name",
+	"destination",
+	"partial",
+	"late_capture",
+	"amount",
+	"net_amount",
+	"tax_amount",
+	"promotional_amount",
+	"status",
+	"payment_attempt",
+	"attempts",
+	"gateway_refund_id",
+	"credit_note_id",
+	"payment_record_id",
+	"advance_id",
+	"promotional_record_id",
+]
+# What of an invoice its refunds' accounting steps read.
+_INVOICE_FIELDS = [
+	"name",
+	"erpnext_invoice",
+	"credit_note_id",
+	"promotional_record_id",
+	"advance_applied",
+	"advance_tax_applied",
+]
 
 
 def cancel_and_refund(invoice: str, reason: str, dispute: dict | None = None) -> dict:
@@ -39,12 +68,15 @@ def cancel_and_refund(invoice: str, reason: str, dispute: dict | None = None) ->
 
 	`dispute` is a lost chargeback ({id, payment_id}): that charge is recorded as
 	lost to the dispute rather than refunded.
+	The team is locked first, as a draft locks it, so a refunded cut and a month-end draft see each other. The invoice
+	is read with a lock next, so a second refund that waited sees the first one's cancel.
 	"""
-	doc = frappe.get_doc("Invoice", invoice)
+	lock_invoice_team(invoice)
+	doc = frappe.get_doc("Invoice", invoice, for_update=True)
 	if doc.status != "Paid":
 		frappe.throw(_("Only a paid invoice can be cancelled and refunded."), frappe.ValidationError)
 	_check_credit_note_deadline(doc)
-	if _partly_refunded(invoice):
+	if _is_partly_refunded(invoice):
 		frappe.throw(
 			_("Part of this invoice is already refunded. Refund the rest in parts instead."),
 			frappe.ValidationError,
@@ -66,9 +98,16 @@ def cancel_and_refund(invoice: str, reason: str, dispute: dict | None = None) ->
 
 	transition(doc, "Cancelled", reason=reason, actor=frappe.session.user)
 	save_billing_record(doc)
+	_give_cut_days_back(doc, dispute)
 	doc.add_comment("Info", f"Cancelled and refunded: {reason}")
 	enqueue_steps(invoice)
 	return {"invoice": invoice, "refunds": _refunds(invoice)}
+
+
+def _give_cut_days_back(doc, dispute: dict | None) -> None:
+	"""A refunded cut gives its days to the month-end invoice, as a cancelled one does. A lost dispute forgives them."""
+	if not dispute and doc.is_cut_in_open_month():
+		usage_recount.release_invoice(doc.name)
 
 
 def refund_part(
@@ -189,12 +228,31 @@ def next_accounting_step(invoice: str):
 	steps stay with the background job."""
 	from central.billing.ingester.locks import hold_until_transaction_ends
 
-	doc = frappe.get_doc("Invoice", invoice)
-	refunds = [r for r in _refunds(invoice) if not r.late_capture]
-	step = doc.erpnext_invoice and _accounting_step(doc, refunds)
+	step = _owed_accounting_step(frappe.get_doc("Invoice", invoice), _refunds(invoice))
 	if step and not hold_until_transaction_ends(f"cancellation::{invoice}"):
 		frappe.throw(_("A refund step of invoice {0} is running. Try again in a minute.").format(invoice))
 	return step or None
+
+
+def get_invoices_with_accounting_steps(team: str) -> list[str]:
+	"""The team's invoices that still owe the accounting system a refund step. Reads only."""
+	refunds = frappe.get_all(
+		"Refund", filters={"team": team}, fields=["invoice", *_REFUND_FIELDS], order_by="creation asc"
+	)
+	if not refunds:
+		return []
+
+	invoices = frappe.get_all(
+		"Invoice",
+		filters={"name": ["in", {refund.invoice for refund in refunds}]},
+		fields=_INVOICE_FIELDS,
+		order_by="period_start asc",
+	)
+	return [
+		doc.name
+		for doc in invoices
+		if _owed_accounting_step(doc, [refund for refund in refunds if refund.invoice == doc.name])
+	]
 
 
 def _next_step(doc, accounting: bool):
@@ -202,9 +260,16 @@ def _next_step(doc, accounting: bool):
 	for refund in refunds:
 		if refund.status == _UNDER_WAY:
 			return lambda r=refund: _settle(doc, r)
-	if not (accounting and doc.erpnext_invoice):
-		return None  # nothing was issued in the accounting system
-	# A late capture was never invoiced, so it gets no credit note and no payment out.
+	return _owed_accounting_step(doc, refunds) if accounting else None
+
+
+def _owed_accounting_step(doc, refunds: list):
+	"""The next accounting system step the invoice owes for its refunds, or None.
+
+	An invoice never sent there owes nothing. A late capture was never invoiced, so it gets
+	no credit note and no payment out."""
+	if not doc.erpnext_invoice:
+		return None
 	return _accounting_step(doc, [r for r in refunds if not r.late_capture])
 
 
@@ -263,6 +328,7 @@ def _settle(doc, refund) -> None:
 		from central.billing.revenue import credits
 
 		# The money part comes back as paid-in credit, with its GST to pay the GST of what it buys.
+		# A deadlock fails the whole step, which the job runner runs again, so both parts are booked or neither.
 		if frappe.utils.flt(refund.net_amount):
 			credits.return_credit(
 				doc.team,
@@ -273,6 +339,7 @@ def _settle(doc, refund) -> None:
 				f"Refund on invoice {doc.name}",
 				paid_in=True,
 				tax_amount=refund.tax_amount,
+				retry_deadlock=False,
 			)
 		if frappe.utils.flt(refund.promotional_amount):
 			credits.return_credit(
@@ -282,6 +349,7 @@ def _settle(doc, refund) -> None:
 				"Refund",
 				refund.name,
 				f"Promotional credit back from invoice {doc.name}",
+				retry_deadlock=False,
 			)
 		_finish(refund, "Completed")
 	elif refund.destination == "Wallet":
@@ -677,32 +745,14 @@ def _reason(invoice: str) -> str:
 
 def _refunds(invoice: str) -> list:
 	return frappe.get_all(
-		"Refund",
-		filters={"invoice": invoice},
-		fields=[
-			"name",
-			"destination",
-			"partial",
-			"late_capture",
-			"amount",
-			"net_amount",
-			"tax_amount",
-			"promotional_amount",
-			"status",
-			"payment_attempt",
-			"attempts",
-			"gateway_refund_id",
-			"credit_note_id",
-			"payment_record_id",
-			"advance_id",
-			"promotional_record_id",
-		],
-		order_by="creation asc",
+		"Refund", filters={"invoice": invoice}, fields=_REFUND_FIELDS, order_by="creation asc"
 	)
 
 
-def _partly_refunded(invoice: str) -> bool:
-	return bool(frappe.db.exists("Refund", {"invoice": invoice, "partial": 1, "status": ["!=", "Failed"]}))
+def _is_partly_refunded(invoice: str) -> bool:
+	# A locking read, so a cancel that waited for the team sees a part refund booked meanwhile.
+	part = {"invoice": invoice, "partial": 1, "status": ["!=", "Failed"]}
+	return bool(frappe.db.get_value("Refund", part, "name", for_update=True))
 
 
 def _split_money_and_promotional(doc, amount: float, destination: str) -> dict:

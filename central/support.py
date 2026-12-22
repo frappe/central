@@ -120,23 +120,9 @@ def resolve_priority(issue_type: str) -> str | None:
 	return "Critical" if issue_type in CRITICAL_ISSUES else None
 
 
-def keep_own_ticket_links(tickets: list[dict]) -> list[dict]:
-	"""Helpdesk's portal opens a ticket only for the person who raised it, so a teammate's ticket
-	shows without a link. An operator keeps every link, because staff open tickets as agents."""
-	if user_has_operator_bypass():
-		return tickets
-
-	email = (frappe.db.get_value("User", frappe.session.user, "email") or "").lower()
-
-	return [
-		ticket if (ticket.get("raised_by") or "").lower() == email else ticket | {"url": None}
-		for ticket in tickets
-	]
-
-
 def get_ticket_owner_filter(team: str) -> str | None:
-	"""The email whose tickets alone the caller may list, or None when they may list the whole
-	team's. A Customer Manager in Helpdesk, a `support:manage` holder, sees every team ticket."""
+	"""The email whose tickets alone the caller may list and open, or None when they may list and
+	open the whole team's. A `support:manage` holder is a Customer Manager in Helpdesk."""
 	if user_has_operator_bypass() or can(frappe.session.user, team, "support:manage"):
 		return None
 

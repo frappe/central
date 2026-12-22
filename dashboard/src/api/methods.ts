@@ -98,6 +98,7 @@ export const API = {
 	publicIpv4Pricing: 'central.api.servers.public_ipv4_pricing',
 	terminateServer: 'central.api.servers.terminate_server',
 	serverOverview: 'central.api.servers.server_overview',
+	getServerOwner: 'central.api.servers.get_server_owner',
 	serverActivity: 'central.api.activity.server_activity',
 	teamActivity: 'central.api.activity.team_activity',
 	serverMetrics: 'central.api.servers.server_metrics',
@@ -136,6 +137,7 @@ export const API = {
 	revokeAIApiKey: 'central.services.api.ai.revoke_api_key',
 	pullAIUsage: 'central.services.api.ai.pull_usage',
 	setAIPromptLogging: 'central.services.api.ai.set_prompt_logging',
+	setAIAllowedIps: 'central.services.api.ai.set_allowed_ips',
 	setAIKeyCapAlert: 'central.services.api.ai.set_key_cap_alert',
 
 	objectStorage: 'central.services.api.storage.get_object_storage',
@@ -195,6 +197,7 @@ export const API = {
 	claimSite: 'central.api.sites.claim_site',
 	getSite: 'central.api.sites.get_site',
 	loginSite: 'central.api.sites.login_site',
+	connectorSites: 'central.api.sites.connector_sites',
 	terminateSite: 'central.api.sites.terminate_site',
 	getOpenTrial: 'central.api.sites.get_open_trial',
 	backupTrialSite: 'central.api.sites.backup_trial_site',
@@ -237,6 +240,11 @@ export const API = {
 	statement: 'central.billing.api.dashboard.get_statement',
 	taxSummary: 'central.billing.api.dashboard.get_tax_summary',
 	refunds: 'central.billing.api.dashboard.list_refunds',
+	creditTransfers: 'central.billing.api.dashboard.list_credit_transfers',
+	requestCreditTransfer:
+		'central.billing.api.dashboard.request_credit_transfer',
+	objectToCreditTransfer:
+		'central.billing.api.dashboard.object_to_credit_transfer',
 	exportCsv: 'central.billing.api.dashboard.export_csv',
 	meteredServices: 'central.billing.api.dashboard.get_metered_services',
 	billingProfile: 'central.billing.api.dashboard.get_billing_profile',

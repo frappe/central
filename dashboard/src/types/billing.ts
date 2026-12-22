@@ -49,10 +49,15 @@ export interface BillingLine {
 
 /** get_forecast — current-cycle projection vs wallet. */
 export interface Forecast {
+	/** The first day the next invoice bills: the 1st, or the day after a cut. It is the 1st when the month is already invoiced (`is_month_billed`). */
 	period_start: string
 	period_end: string
+	/** True when invoices already bill every day of the month, so nothing is left to forecast. */
+	is_month_billed: boolean
 	projected_total: number
 	subtotal: number
+	/** What this month's live invoices, such as a cut, already billed before tax. */
+	invoiced_subtotal: number
 	tax_amount: number
 	tax_type: string | null
 	/** The GST named as invoices name it, e.g. "IGST 18%"; null when no GST applies. */
@@ -64,7 +69,11 @@ export interface Forecast {
 	credit_balance: number
 	/** What is collected after TDS; the shortfall is part of it. */
 	expected_collection: number
-	/** What the card or UPI pays after the wallet, drawn as the bill draws it. */
+	/** What invoices not issued yet collect after TDS. They open before this cycle's invoice and use the wallet first. */
+	unissued_collection: number
+	/** Each invoice not issued yet, in the order it opens: what it collects after TDS, and its tax. */
+	unissued_drafts: { collectable: number; gst: number }[]
+	/** What the card or UPI pays after the wallet, drawn as the bills draw it, for the invoices not issued yet and this cycle's invoice. */
 	shortfall: number
 	days_remaining: number
 	currency: Currency
@@ -188,7 +197,8 @@ export interface TrustTier {
 	running_monthly: number
 	progress: {
 		resources_used: number
-		paid_invoices: number
+		/** Months in which the team paid an invoice of more than 0. */
+		paid_months: number
 		cumulative_paid: number
 		first_paid_at: string | null
 		last_paid_invoice_amount: number
@@ -248,6 +258,8 @@ export interface InvoiceSummary {
 	invoice_type: string
 	total: number
 	amount_paid: number
+	/** What is still to collect: the total less TDS and the credit drawn. */
+	expected_collection: number
 	currency: Currency
 	due_date: string | null
 	/** Issued in the accounting system, so its PDF can be downloaded. */
@@ -301,7 +313,19 @@ export interface InvoiceDetail {
 	/** The method that settled a Paid invoice (from the capturing attempt). */
 	paid_with: { label: string; method_type: string } | null
 	items: BillingLine[]
+	/** The days an incident waiver took off this invoice, one row for each waiver and service. */
+	waivers: InvoiceWaiver[]
 	activity: InvoiceActivity[]
+}
+
+/** A waiver an invoice applied: the plan price and usage of these days are not billed. */
+export interface InvoiceWaiver {
+	service: string
+	from_date: string
+	to_date: string
+	/** What the waived days take off the plan price, in the invoice currency. Waived usage is not in it. */
+	plan_price_waived: number
+	reason: string
 }
 
 /** list_subscriptions row — per-server plan. */
@@ -374,8 +398,6 @@ export interface PaymentMethod {
 	/** Mandate ceiling — what the bank will let us debit in one go. */
 	mandate_max_amount?: number | null
 	mandate_currency?: string | null
-	/** A Stripe INR card the team must add again on Razorpay (ADR 0029). */
-	needs_replacing: boolean
 }
 
 /** A card network or payment scheme whose mark a tile shows. */
@@ -383,9 +405,12 @@ export type PaymentNetwork = 'visa' | 'mastercard' | 'rupay' | 'diners' | 'upi'
 
 /** get_payment_method_options — what the team may add, resolved from its currency. */
 /** One tile on a payment surface. The customer picks an instrument and the
- *  instrument picks the gateway (ADR 0029) — we never detect the card network.
+ *  instrument picks the gateway (ADR 0029). The customer picks a tile and never
+ *  types the card network: the gateway reports the network when the setup is confirmed.
  *  Recharge and auto-pay setup return different lists. */
 export interface PaymentInstrument {
+	/** Unique per tile: two card tiles can show when a network goes to another gateway. */
+	key: string
 	instrument: 'Card' | 'UPI' | 'UPI Autopay' | 'Netbanking' | (string & {})
 	label: string
 	description: string
@@ -407,7 +432,12 @@ export interface PaymentMethodOptions {
 	methods: PaymentMethodType[]
 	allow_upi: boolean
 	upi_block_reason: string | null
+	/** The most a new UPI Autopay mandate can be registered for. */
 	upi_limit: number | null
+	/** Whether the customer can set a UPI Autopay limit below `upi_limit`. */
+	can_choose_upi_limit: boolean
+	/** The team's last invoice total, to warn when a chosen UPI limit is below it. */
+	upi_last_invoice: number | null
 	/** Stripe only — publishable key for Elements; never the secret key. */
 	publishable_key?: string | null
 }
@@ -700,6 +730,33 @@ export interface TaxSummary {
 	total_withheld: number
 	/** Central's own rating, not the statutory document (ADR 0019). */
 	is_working_paper: boolean
+}
+
+/** list_credit_transfers row: paid credit moving between two teams. */
+export interface CreditTransferRow {
+	name: string
+	team: string
+	to_team: string
+	team_title: string | null
+	/** True when the current team sends the credit. */
+	is_outgoing: boolean
+	amount: number
+	currency: Currency
+	status: 'Pending' | 'On Hold' | 'Awaiting Approval' | 'Completed' | 'Rejected'
+	reason: string
+	/** Either team can object until this time. */
+	objection_deadline: string
+	objection: string | null
+	creation: string
+}
+
+/** list_credit_transfers: the team's transfers and the paid credit it can still send. */
+export interface CreditTransfers {
+	transfers: CreditTransferRow[]
+	transferable: number
+	currency: Currency
+	/** Transfers of this amount or more wait for approval from support. */
+	approval_limit: number
 }
 
 export interface RefundRow {

@@ -7,10 +7,11 @@ import AuthErrorMessage from '@/components/auth/AuthErrorMessage.vue'
 import AuthShell from '@/components/auth/AuthShell.vue'
 import ProductLogo from '@/components/auth/ProductLogo.vue'
 import SignedInAs from '@/components/auth/SignedInAs.vue'
+import ConnectorSitePicker from '@/components/onboarding/ConnectorSitePicker.vue'
 import OpenTrialCard from '@/components/onboarding/OpenTrialCard.vue'
 import { useOpenTrial } from '@/composables/useOpenTrial'
 import { useProduct } from '@/composables/useProduct'
-import { useSession } from '@/composables/useSession'
+import { sessionReady, useSession } from '@/composables/useSession'
 import { useTrialOnboarding } from '@/composables/useTrialOnboarding'
 import {
 	frappeErrorMessage,
@@ -18,8 +19,10 @@ import {
 	getFrappe,
 	methodUrl,
 	postFrappe,
+	queryString,
 } from '@/lib/auth'
 import { carriedQuery } from '@/lib/authRedirect'
+import { __ } from '@/lib/translate'
 
 type CreationStatus = {
 	status: string
@@ -47,11 +50,16 @@ const { activeTeamLabel } = useSession()
 const isFreeTrial = ref(true)
 // The page could not start: there is nothing to retry here, so it offers the console.
 const loadError = ref('')
+// An AI app's connector picks one of the team's sites; a team without one gets a new site instead.
+const returnTo = queryString(route.query.return_to)
+const hasNoConnectorSite = ref(false)
 const provisioning = {
 	path: '/onboarding/provisioning',
 	query: carriedQuery(route.query),
 }
 const subdomain = ref('')
+// The name Central filled in, so the page can say it is only a suggestion.
+const suggestedSubdomain = ref('')
 const domain = ref('')
 const checking = ref(false)
 const creating = ref(false)
@@ -60,7 +68,21 @@ const error = ref('')
 
 let debounce: ReturnType<typeof setTimeout> | undefined
 
+// The picker comes first and leaves the team alone; only a person with nothing to pick
+// goes on to a trial, which may pick or create a team it can start a site in.
 onMounted(async () => {
+	await sessionReady
+	if (returnTo) isCheckingTrial.value = false
+	else await startTrial()
+})
+
+async function startTrialInstead() {
+	hasNoConnectorSite.value = true
+	isCheckingTrial.value = true
+	await startTrial()
+}
+
+async function startTrial() {
 	try {
 		await prepareTeam()
 	} catch (exception) {
@@ -72,6 +94,10 @@ onMounted(async () => {
 		return
 	}
 	void loadDomain()
+	await checkTrial()
+}
+
+async function checkTrial() {
 	try {
 		const open = await loadOpenTrial()
 		if (
@@ -110,15 +136,23 @@ onMounted(async () => {
 	} finally {
 		isCheckingTrial.value = false
 	}
-})
+}
 
 async function loadDomain() {
 	try {
-		const result = await getFrappe<{ domain: string }>(
-			methodUrl(API.siteDomain),
-			{ team: team.value || undefined, product: productKey.value || undefined },
-		)
+		const result = await getFrappe<{
+			domain: string
+			suggested_subdomain: string | null
+		}>(methodUrl(API.siteDomain), {
+			team: team.value || undefined,
+			product: productKey.value || undefined,
+		})
 		domain.value = result.domain
+		// A name the person already typed is theirs to keep.
+		if (!subdomain.value && result.suggested_subdomain) {
+			suggestedSubdomain.value = result.suggested_subdomain
+			subdomain.value = result.suggested_subdomain
+		}
 	} catch {
 		// Non-fatal: the suffix is cosmetic, and creating the site reports the same refusal.
 	}
@@ -212,6 +246,12 @@ async function createSite() {
 		>
 			<LoadingIndicator class="size-5 text-ink-gray-5" />
 		</div>
+		<ConnectorSitePicker
+			v-else-if="returnTo && !hasNoConnectorSite && !loadError"
+			:product="productKey"
+			:return-to="returnTo"
+			@empty="startTrialInstead"
+		/>
 		<OpenTrialCard
 			v-else-if="offerOpenTrial && openTrial"
 			:trial="openTrial"
@@ -274,6 +314,11 @@ async function createSite() {
 					label="Site address"
 					size="md"
 					placeholder="yourcompany"
+					:description="
+						subdomain && subdomain === suggestedSubdomain
+							? __('Suggested for you. You can change it.')
+							: undefined
+					"
 					autocomplete="off"
 					autocapitalize="off"
 					spellcheck="false"

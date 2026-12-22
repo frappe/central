@@ -23,9 +23,9 @@ The distinction matters:
 - **The vocabulary** is the set of capability strings below. Central enforces it, and stored grants, fixtures, and the dashboard depend on it. It is small and changes rarely.
 - **Roles** (system roles and team-defined custom roles) are named subsets of that vocabulary. A custom role recombines existing capabilities. It never mints a new capability string. Teams can create as many custom roles as they like without an effect on this contract.
 
-## The 24 capabilities
+## The 25 capabilities
 
-### `central` plane (15)
+### `central` plane (16)
 
 | Capability | Meaning |
 | --- | --- |
@@ -42,6 +42,7 @@ The distinction matters:
 | `mail:manage` | Turn mail on and off in a region, add and delete domains, create and delete accounts, and create and revoke app passwords and API keys. A credential reads the mail of its account. |
 | `support:view` | Open support tickets and see your own. In Helpdesk the member is a Customer. |
 | `support:manage` | See every support ticket of the team. In Helpdesk the member is a Customer Manager. |
+| `trial:download` | Take and download a backup of the team's ended free trial. |
 | `server:ssh-key` | Add, rotate, and remove Team SSH keys for selected servers. A member changes and deletes only the keys the member created, and adds or removes only the member's own keys on a server. A member with `team:manage_members` changes any key. |
 | `server:wireguard` | See, add, and remove team WireGuard devices that reach servers through the regional gateway. A member removes only their own devices unless they also hold `team:manage_members`. |
 
@@ -113,8 +114,9 @@ System roles are seeded from `fixtures/team_role.json` and are identical across 
 | `support:manage` | ✓ | ✓ | ✓ | | ✓ |
 | `app:deploy` | ✓ | ✓ | ✓ | | |
 | `app:view` | ✓ | ✓ | ✓ | ✓ | |
+| `trial:download` | ✓ | ✓ | | | |
 
-Totals: Owner 24, Admin 23, Developer 18, Viewer 6, Billing 9.
+Totals: Owner 25, Admin 24, Developer 18, Viewer 6, Billing 9.
 
 The ladder reads top to bottom: **Viewer** (look), **Billing** (look and pay), **Developer** (operate servers), **Admin** (Developer and run the team), **Owner** (Admin and delete the team). A team has exactly one Owner, transferable through Transfer Ownership. For a different mix, such as server operations without billing, create a custom role.
 

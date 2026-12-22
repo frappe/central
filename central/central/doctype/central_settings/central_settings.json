@@ -25,8 +25,20 @@
   "helpdesk_api_secret",
   "helpdesk_caller",
   "articles_enabled",
+  "crm_lead_sync_section",
+  "crm_lead_sync_enabled",
+  "crm_lead_sync_products",
+  "column_break_crm",
+  "crm_url",
+  "crm_api_key",
+  "crm_api_secret",
   "press_signup_section",
   "press_signup_token",
+  "signup_consent_section",
+  "terms_version",
+  "privacy_version",
+  "column_break_signup_consent",
+  "updates_email_group",
   "feature_flags_tab",
   "addons_section",
   "enable_addons",
@@ -208,7 +220,7 @@
    "label": "Helpdesk API Secret"
   },
   {
-   "description": "The Central user whose API key Helpdesk uses to call Central. Only this user, a System Manager or a Support Operator can call the Helpdesk endpoints. When it is empty, Helpdesk cannot call Central.",
+   "description": "The Central user whose API key Helpdesk uses to call Central. Only this user, a System Manager or a Support Operator can call the Helpdesk endpoints. The user needs a role with desk access or a custom User Type. When it is empty, Helpdesk cannot call Central.",
    "fieldname": "helpdesk_caller",
    "fieldtype": "Link",
    "label": "Helpdesk Caller",
@@ -222,6 +234,50 @@
    "label": "Show Help Articles"
   },
   {
+   "fieldname": "crm_lead_sync_section",
+   "fieldtype": "Section Break",
+   "label": "CRM Lead Sync"
+  },
+  {
+   "default": "0",
+   "description": "Create a lead on crm.frappe.io for each new product site, and mark its deal Won when the trial converts.",
+   "fieldname": "crm_lead_sync_enabled",
+   "fieldtype": "Check",
+   "label": "Create CRM Leads"
+  },
+  {
+   "default": "All Products",
+   "depends_on": "crm_lead_sync_enabled",
+   "fieldname": "crm_lead_sync_products",
+   "fieldtype": "Select",
+   "label": "Products",
+   "options": "All Products\nERPNext Only"
+  },
+  {
+   "fieldname": "column_break_crm",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "https://crm.frappe.io",
+   "description": "Base URL of the Frappe CRM site that receives the leads.",
+   "fieldname": "crm_url",
+   "fieldtype": "Data",
+   "label": "CRM URL",
+   "options": "URL"
+  },
+  {
+   "description": "API key of the CRM user that creates leads and updates deals.",
+   "fieldname": "crm_api_key",
+   "fieldtype": "Data",
+   "label": "CRM API Key"
+  },
+  {
+   "description": "Secret for that API key. Central stores it encrypted.",
+   "fieldname": "crm_api_secret",
+   "fieldtype": "Password",
+   "label": "CRM API Secret"
+  },
+  {
    "collapsible": 1,
    "fieldname": "press_signup_section",
    "fieldtype": "Section Break",
@@ -232,6 +288,34 @@
    "fieldname": "press_signup_token",
    "fieldtype": "Password",
    "label": "Press Signup Token"
+  },
+  {
+   "fieldname": "signup_consent_section",
+   "fieldtype": "Section Break",
+   "label": "Signup Consent"
+  },
+  {
+   "description": "Content hash of the Terms of Service page on docs.frappe.io. Change it when legal publishes new Terms.",
+   "fieldname": "terms_version",
+   "fieldtype": "Data",
+   "label": "Terms Version"
+  },
+  {
+   "description": "Content hash of the Privacy Policy page on docs.frappe.io. Change it when legal publishes a new Privacy Policy.",
+   "fieldname": "privacy_version",
+   "fieldtype": "Data",
+   "label": "Privacy Version"
+  },
+  {
+   "fieldname": "column_break_signup_consent",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "New users join this group when they accept the notice. Leave it empty to add nobody.",
+   "fieldname": "updates_email_group",
+   "fieldtype": "Link",
+   "label": "Updates Email Group",
+   "options": "Email Group"
   },
   {
    "fieldname": "feature_flags_tab",
@@ -704,7 +788,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-12 14:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

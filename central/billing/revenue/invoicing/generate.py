@@ -16,10 +16,12 @@ time-of-use gap, and `generate_draft_invoices` enqueues one job *per team* — s
 scheduler double-fire or a manual run overlapping the cron double-billed the team.
 """
 
+import datetime
 import time
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Max
 
 from central.billing import settings
 from central.billing.catalog import commitments
@@ -30,7 +32,9 @@ from central.billing.doctype.billing_run_team.billing_run_team import (
 	has_same_outcome,
 	record_outcome,
 )
+from central.billing.doctype.invoice.invoice import CANCELLED, bills_or_forgives_days, lock_team_billing
 from central.billing.revenue import usage_recount
+from central.billing.revenue.invoicing import applied_waivers
 from central.billing.revenue.invoicing.lines import compute_line_items, team_line_items
 from central.billing.states import record_team_event
 
@@ -175,7 +179,13 @@ def generate_draft_invoice(subscription: str, period_start, period_end):
 	return name
 
 
-def _rate(team: str, lines: list[dict], period_start, period_end):
+def _rate(
+	team: str,
+	lines: list[dict],
+	period_start,
+	period_end,
+	waivers: applied_waivers.InvoiceWaivers | None = None,
+):
 	"""Price a set of billable lines into an invoice payload. Reads only.
 
 	The arithmetic every draft shares: gross subtotal, the commitment adjustment,
@@ -191,15 +201,22 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 	Returns the payload alongside the commitment verdict that shaped it. The verdict
 	is handed back rather than acted on because marking a commitment breached is a
 	write, and this function does not do those.
+
+	`waivers` holds the incident waivers the period applies (`applied_waivers.invoice_rows`). The plan price they
+	take off counts toward a commitment floor, and the invoice keeps them as its waiver rows.
 	"""
 	from central.billing.catalog.trials import invoice_type_for
 	from central.billing.revenue.tax import resolve_tax
 
 	_tag_projects(lines, team)
 	subtotal = frappe.utils.flt(sum(line["amount"] for line in lines), 2)
+	waivers = waivers or applied_waivers.InvoiceWaivers()
+	plan_price_waived = frappe.utils.flt(sum(row["plan_price_waived"] for row in waivers.rows), 2)
 	# Commitment (#30 discount / #31 clawback) adjusts the taxable base; subtotal
 	# stays gross. Discount reduces it; a breach clawback adds the repaid discount.
-	commitment = commitments.resolve_commitment(team, lines, period_start)
+	commitment = commitments.resolve_commitment(
+		team, lines, period_start, period_end, plan_price_waived, waivers.plan_lines_before_waiver
+	)
 	discount = commitment["discount"]
 	clawback = commitment["clawback"]
 	taxable_base = frappe.utils.flt(subtotal - discount + clawback, 2)
@@ -222,6 +239,9 @@ def _rate(team: str, lines: list[dict], period_start, period_end):
 			"period_end": period_end,
 			"currency": currency,
 			"items": lines,
+			"waivers": waivers.rows,
+			"plan_price_waived": plan_price_waived,
+			"plan_lines_before_waiver": waivers.plan_lines_before_waiver,
 			"subtotal": subtotal,
 			"commitment_discount": discount,
 			"commitment_clawback": clawback,
@@ -274,6 +294,7 @@ def rate_team_period(
 	explain: bool = False,
 	changes=None,
 	adjustments: list[dict] | None = None,
+	lock_waivers: bool = False,
 ):
 	"""What the team would bill for the period, across every cluster. Reads only.
 
@@ -286,13 +307,17 @@ def rate_team_period(
 	as though the team used nothing.
 
 	`adjustments` are corrections of days an earlier invoice billed, each its own line.
+	A period with waiver rows is rated even when the waivers leave no line, so its invoice shows them.
+	A draft passes `lock_waivers`, so it reads the waivers with a lock. The forecast does not lock.
 	"""
 	from central.billing.revenue.metering import metered_line_items_for_clusters
 
 	# Read the team once, not once per cluster: team_line_items pulls every
 	# subscription's fixed lines in one pass, and the metered rollups for all the
 	# team's clusters come back in a single query.
-	lines = team_line_items(team, period_start, period_end, explain=explain, changes=changes)
+	lines = team_line_items(
+		team, period_start, period_end, explain=explain, changes=changes, lock_waivers=lock_waivers
+	)
 	if metered is None:
 		lines += metered_line_items_for_clusters(
 			team, team_clusters(team), period_start, period_end, explain=explain
@@ -300,12 +325,13 @@ def rate_team_period(
 	else:
 		lines += list(metered)
 	lines += list(adjustments or [])
-	if not lines:
+	waivers = applied_waivers.invoice_rows(team, period_start, period_end, changes, lock_waivers)
+	if not lines and not waivers.rows:
 		return None
-	return _rate(team, lines, period_start, period_end)
+	return _rate(team, lines, period_start, period_end, waivers)
 
 
-def _generate_team_invoice(team: str, period_start, period_end):
+def _generate_team_invoice(team: str, period_start, period_end, issue_below_minimum: bool = False):
 	"""One consolidated invoice per team per period, across every cluster it runs in.
 
 	A team that runs instances in several regions should see a SINGLE invoice, not
@@ -323,8 +349,11 @@ def _generate_team_invoice(team: str, period_start, period_end):
 
 	# Usage months are recomputed from the days first; the invoice then marks exactly what it billed.
 	counted = usage_recount.recount_team(team, period_end)
-	rated = rate_team_period(team, period_start, period_end, adjustments=counted.corrections.lines)
+	rated = rate_team_period(
+		team, period_start, period_end, adjustments=counted.corrections.lines, lock_waivers=True
+	)
 	if not rated:
+		# A cut keeps this row to show the operator what it found. The hourly retry takes only Failed rows.
 		record_outcome(team, period_end, NOTHING_TO_BILL, reason="Nothing billable in this month.")
 		return None
 	if not rated.payload["currency"]:
@@ -332,7 +361,9 @@ def _generate_team_invoice(team: str, period_start, period_end):
 		frappe.throw(
 			_("Team {0} has no billing currency. Add its Billing Profile to draft its invoice.").format(team)
 		)
-	if is_below_minimum(rated.payload):
+	if not issue_below_minimum and is_skipped_below_minimum(
+		rated.payload["total"], rated.payload["currency"], bool(rated.payload["waivers"])
+	):
 		_forgive(team, period_end, rated.payload)
 		return None
 
@@ -344,9 +375,11 @@ def _generate_team_invoice(team: str, period_start, period_end):
 	return name
 
 
-def is_below_minimum(payload: dict) -> bool:
-	"""Whether the month totals less than the smallest amount worth invoicing in its currency."""
-	return frappe.utils.flt(payload["total"]) < settings.minimum_invoice_amount(payload["currency"])
+def is_skipped_below_minimum(total: float, currency: str, has_waivers: bool) -> bool:
+	"""Whether the run skips the period because it totals less than the smallest amount worth invoicing.
+
+	A period with waiver rows is issued at any total, so the customer sees what was waived."""
+	return not has_waivers and frappe.utils.flt(total) < settings.minimum_invoice_amount(currency)
 
 
 def _forgive(team: str, period_end, payload: dict) -> None:
@@ -367,21 +400,79 @@ def _forgive(team: str, period_end, payload: dict) -> None:
 _INVOICE_DEADLOCK_RETRIES = 5
 
 
-def generate_team_invoice(team: str, period_start, period_end):
+def generate_team_invoice(team: str, period_start, period_end, issue_below_minimum: bool = False):
 	"""Generate one team's invoice, yielding cleanly when concurrent workers contend.
 
 	The unique period key still decides the winner. A database deadlock is merely the
 	lock manager picking a loser before that key can report the winner, so retry it and
 	return the already-created invoice just like a duplicate-key race.
+	The period starts at `first_unbilled_day`; when it gives None, the outcome is Nothing to Bill and no invoice is made.
+	`issue_below_minimum` issues an invoice of any total, as an operator's cut does.
 	"""
+	start = period_start
 	for attempt in range(_INVOICE_DEADLOCK_RETRIES):
+		# The team is locked first, as a waiver locks it, so a waiver that is being saved or cancelled is waited for.
+		# The lock is outside the try: a cut takes no lock before it and a reissue holds it already, so it cannot deadlock.
+		lock_team_billing(team)
 		try:
-			return _generate_team_invoice(team, period_start, period_end)
+			# Each attempt reads the start again with a lock: an invoice cut or cancelled while it waited moves it.
+			# A cut bills the current month and the month-end draft a closed one, so they never pick the same start.
+			# If a reissued cut races the draft, the draft fails the overlap check and the hourly retry drafts again.
+			start = first_unbilled_day(team, period_start, period_end)
+			if not start:
+				record_outcome(
+					team,
+					period_end,
+					NOTHING_TO_BILL,
+					reason="A cancelled invoice forgives the days of this period up to its last day.",
+				)
+				return None
+			return _generate_team_invoice(team, start, period_end, issue_below_minimum)
 		except frappe.QueryDeadlockError:
+			# The monthly run commits after each team (`run.draft_team_page`, the page job that
+			# `run.draft_monthly_invoices` enqueues), so the rollback discards only this team's work.
 			frappe.db.rollback()
 			if attempt == _INVOICE_DEADLOCK_RETRIES - 1:
-				existing = _live_invoice(team, period_start, period_end, for_update=True)
+				existing = _live_invoice(team, start, period_end, for_update=True)
 				if existing:
 					return existing
 				raise
 			time.sleep(0.05 * (attempt + 1))
+
+
+def first_unbilled_day(team: str, period_start, period_end, lock: bool = True) -> datetime.date | None:
+	"""The first day of the period that no invoice of the team bills or forgives, or None.
+
+	1. A cut bills the first days of a month, so the month-end invoice starts on the day after the last one billed.
+	2. A cancelled invoice marked Days Forgiven moves the start the same way, so no later invoice bills its days.
+	   The result is None only when a forgiven invoice covers the last day of the period.
+	3. A live invoice that ends on the last day of the period does not move the start, so `_live_invoice` finds it.
+
+	The run holds the team lock (`lock_team_billing`) and reads with `lock`, so it sees an invoice that was cut or
+	cancelled while it waited for that lock. A forecast reads without it (`get_unbilled_start`)."""
+	invoice = frappe.qb.DocType("Invoice")
+	query = (
+		frappe.qb.from_(invoice)
+		.select(Max(invoice.period_end))
+		.where(invoice.team == team)
+		.where(bills_or_forgives_days(invoice))
+		.where(invoice.period_start >= period_start)
+		.where(invoice.period_end <= period_end)
+		.where((invoice.period_end < period_end) | (invoice.status == CANCELLED))
+	)
+	billed_through = (query.for_update() if lock else query).run()[0][0]
+	if not billed_through:
+		return frappe.utils.getdate(period_start)
+	if frappe.utils.getdate(billed_through) >= frappe.utils.getdate(period_end):
+		return None
+	return frappe.utils.add_days(billed_through, 1)
+
+
+def get_unbilled_start(team: str, period_start, period_end) -> datetime.date | None:
+	"""The day the run would start the period, or None when an invoice already bills or forgives its last day.
+
+	A forecast prices the period from this day, so it never bills a day of a cut again. It reads without a lock."""
+	start = first_unbilled_day(team, period_start, period_end, lock=False)
+	if start and _live_invoice(team, start, period_end):
+		return None
+	return start

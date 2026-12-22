@@ -2,11 +2,11 @@
 
 ## Purpose
 
-The Signups module holds what a new customer gets: the [Product](doctype/product/SPEC.md) they sign up for, the free trial, the welcome credit and affiliate referrals. Operators start with the [Trials operator guide](../../spec/TRIALS_OPERATOR_GUIDE.md).
+The Signups module holds what a new customer gets: the [Product](doctype/product/SPEC.md) they sign up for, the free trial, the welcome credit, the record of consent and affiliate referrals. Operators start with the [Trials operator guide](../../spec/TRIALS_OPERATOR_GUIDE.md).
 
 ## Welcome credit
 
-Grant Welcome Credits is off by default, so no team gets a welcome credit: a product signup gets a free trial site instead, and every other server needs a payment method. When an operator turns it on, a Team gets the welcome credit when its first payment method becomes active, not at signup. The credit is granted once for each owner across all of the owner's Teams. It is also granted once for each card, UPI ID or PayPal account, so a person with two emails and one card gets one credit. The payment method keeps the gateway's identity for the instrument in Instrument Fingerprint: the Stripe card fingerprint, the PayPal account ID, or the Razorpay UPI ID. Razorpay gives no card fingerprint, so a Razorpay card is identified by its network, issuer, last four digits and expiry. The welcome credit's Credit Ledger Entry keeps the same value in a unique column, so two owners who add the same card at the same time also get one credit.
+Grant Welcome Credits is off by default, so no team gets a welcome credit: a product signup gets a free trial site instead, and every other server needs a payment method. When an operator turns it on, a Team gets the welcome credit when its first payment method becomes active, not at signup. The credit is granted once for each owner across all of the owner's Teams. It is also granted once for each card or UPI ID, so a person with two emails and one card gets one credit. The payment method keeps the gateway's identity for the instrument in Instrument Fingerprint: the Stripe card fingerprint or the Razorpay UPI ID. Razorpay gives no card fingerprint, so a Razorpay card is identified by its network, issuer, last four digits and expiry. The welcome credit's Credit Ledger Entry keeps the same value in a unique column, so two owners who add the same card at the same time also get one credit.
 
 A Team that had a free trial gets no welcome credit, because the trial site is its free start. A card still converts its trial site. `is_welcome_credit_due` holds this rule.
 
@@ -52,7 +52,7 @@ A free-trial server also boots with a Grove key from the pool [AI Settings](../s
 | Ended | Trial Ends On is reached | Closes the site and sets Trial Deletes On. The server keeps running. See [Closed site](#closed-site). |
 | Deleted | The server is Terminated: on Trial Deletes On, or when the customer terminates it earlier | On Trial Deletes On, asks for a normal terminate action each day until the server is Terminated. A server with termination protection on is kept, and Trial Error says why. Sets the state when the server is Terminated, so the owner can start a new trial at once. |
 
-The `Trial` class in `central/signups/trial.py` owns these states. Every change goes through `Trial.move_to`, which refuses a change that its transition table does not allow. The daily job `central.signups.trial.run_trials` moves each site. It sends each email once and records the last one in Trial Last Notice.
+The `Trial` class in `central/signups/trial.py` owns these states. Every change goes through `Trial.move_to`, which refuses a change that its transition table does not allow. The daily job `central.signups.trial.run_trials` moves each site. It sends each email once and records the last one in Trial Last Notice. It sends its emails in background jobs of 50, so a busy night does not fill the job queue. An email that fails leaves an Error Log titled "Trial email failed" and does not stop the others.
 
 | Event | Sent |
 |---|---|
@@ -66,34 +66,30 @@ The `Trial` class in `central/signups/trial.py` owns these states. Every change 
 | `trial_converted` | When a payment method converts the trial |
 | `ai_key_handover_failed` | When the converted trial's AI key could not be handed to the team and is revoked. Its button opens the LLM page, where the team creates its own. |
 
-The `trial_expiring`, `trial_ended` and `trial_deletion_soon` emails link to the server's Upgrade dialog (`/servers/<server>?action=resize`). They also say how to download the site's data and how to contact support. That dialog saves a plan and adds a payment method. For an Ended trial, the plan saved there is the choice to keep the site. See [Billing and conversion](#billing-and-conversion).
+The `trial_expiring` email links to the server's Upgrade dialog (`/servers/<server>?action=resize`). The `trial_ended` and `trial_deletion_soon` emails link to the trial ended page (`/trial-ended`). See [Trial ended page](#trial-ended-page). They also say how to download the site's data and how to contact support. That dialog saves a plan and adds a payment method. For an Ended trial, the plan saved there is the choice to keep the site. See [Billing and conversion](#billing-and-conversion).
 
 A Product can add its own paragraph to each email and show its own logo and name. See [Product emails](doctype/product/SPEC.md#emails). These events are in the **Trial** notification category. A user can turn the email or the in-app notice for this category off in their notification settings. Each event goes to the Team members who hold `billing:view`.
 
 ### Closed site
 
-When a trial ends, Central closes its site and keeps the server. Central does two things:
+When a trial ends, Central closes its site at the regional proxy and keeps the server. The close does not call Pilot, so it does not wake the server. Central does three things:
 
-1. It calls Pilot as the bench and sets these keys in the site config:
+1. It routes each site label of the Site (`Site Domain`, Route Type Site) to the URL of Central's page `/site-unavailable?state=closed&site=<address>` (`SiteDomain.get_site_address`). The regional proxy then redirects every request of the site address to that page with `302`. The page says that the admin can keep the site or download its data, and links to Frappe Cloud and to support.
+2. It routes the `site-` address that the region routes from its label to the same page (`SiteDomain.apply_site_host_route`). The proxy reads this route before it routes the label to the server. `remove_server_routes` removes it when the server is terminated.
+3. It removes the proxy route of each custom domain of the Site. The proxy passes the TLS of a custom domain through to the server, so it cannot redirect it. A request to the custom domain of a closed site gets no answer.
 
-```json
-{"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
-```
-
-2. It routes each site label of the Site (`Site Domain`, Route Type Site) to the URL of Central's page `/site-unavailable?state=closed&site=<address>` (`SiteDomain.get_site_address`). The regional proxy then redirects every request of the site address to that page with `302`. The page says that the admin can keep the site or download its data, and links to Frappe Cloud and to support. No request reaches the server, so it stays asleep.
-
-Frappe refuses every web request to the site, including login, and stops its scheduler. This also covers the `site-` address that the region routes from its label, and a custom domain. Frappe v16 serves reads in maintenance mode by default, and a read-only site still refuses every login, so Central turns reads off too. The customer cannot change these keys, because Pilot refuses a site config change from a site token while the trial is open.
+No request reaches the server, so it stays asleep. To open a site, Central also removes `maintenance_mode` and `allow_reads_during_maintenance` from its site config, because a trial that closed before Central closed sites at the proxy has them set.
 
 The server is not stopped. It sleeps when idle, as every trial server does, so it costs the same as a stopped server. Operators keep SSH, the console and Pilot, and Central can take a backup of the site. See [Data download](#data-download).
 
 | Step | What Central does |
 |---|---|
-| Trial ends | Queues the close job. It sets the keys, sets Trial Site Closed, routes the site labels to the closed page and sends `trial_ended`. On failure it sets Trial Error, and the daily job closes the site again. A failed route stays on its Site Domain, and `retry_failed` sends it again. |
-| Trial converts | The conversion job removes both keys, clears Trial Site Closed and routes the site labels to the server again, before the server moves to its paid plan. On failure it sets Trial Error, and the daily job tries again. |
-| Operator extends an ended trial | Queues a job that removes both keys, clears Trial Site Closed and routes the site labels to the server again. The daily job tries again while the field is set. |
+| Trial ends | Queues the close job. It sets Trial Site Closed, routes the site addresses to the closed page, removes the custom domain routes and sends `trial_ended`. On failure it sets Trial Error, and the daily job closes the site again. A failed route stays on its Site Domain, and `retry_failed` sends it again. |
+| Trial converts | The conversion job removes both keys, clears Trial Site Closed and routes the site addresses and custom domains to the server again, before the server moves to its paid plan. On failure it sets Trial Error, and the daily job tries again. |
+| Operator extends an ended trial | Queues a job that removes both keys, clears Trial Site Closed and routes the site addresses and custom domains to the server again. The daily job tries again while the field is set. |
 | Trial Deletes On | Terminates the server, as for every trial. |
 
-When the server of an Ended trial is stopped, not asleep, it serves nothing and traffic does not wake it. The close job then sets only the proxy page and does not start the server. To open such a site again, Central starts the server first, because Pilot answers only on a running server. When an Ended trial with a stopped server is extended before it is closed, Central starts its server.
+When the server of an Ended trial is stopped, not asleep, it serves nothing and traffic does not wake it. To open such a site again, Central starts the server first, because Pilot answers only on a running server. When an Ended trial with a stopped server is extended before it is closed, Central starts its server.
 
 A free trial server is burstable when its plan sets Trial Baseline vCPUs. It can always use that baseline and can burst to the plan's Burst vCPUs, or else to the plan's vCPU, averaged over the plan's Burst Window. The region places the server by its baseline, so trials take less host capacity. A Trial Baseline vCPUs of 0 gives a trial server the same CPU as a paid server on the plan. The setting applies only to new trial servers.
 
@@ -123,6 +119,8 @@ On Backup Deletes On, the daily job `delete_expired_backups` empties and deletes
 ### Signup with an open trial
 
 `central.api.sites.get_open_trial(team)` returns the owner's oldest open trial across all the owner's Teams, or null. The signup page reads it before it asks for a site name, so it can offer that site instead. It returns `site`, `server`, `address`, `url`, `product`, `product_title`, `product_logo`, `state`, `ends_on` and `deletes_on`. While the first site is still being set up, it returns only `state` (Setting up) and the product fields. A caller who cannot view the trial's Team gets the same fields only, so a site of another Team is not named. It needs `server:create`.
+
+`central.api.sites.site_domain(team, product)` returns the zone a new site is named in and `suggested_subdomain`, a free name that the site name page fills in: the email domain without its suffix for a work email, or the first name for a free mail provider (`FREE_MAIL_PROVIDERS`), else the first numbered variant that is free, or null. A site name must have at least one letter, so a phone number is refused.
 
 | Open trial | What the customer can do |
 |---|---|
@@ -166,7 +164,7 @@ A team with a locked server also gets no LLM and no object storage, because both
 
 ### Console
 
-`central.billing.api.dashboard.account.get_billing_profile` returns `payment_method_required` and `welcome_credit` (`amount`, `currency`, `validity_days`, or null when the owner already had it). It also returns `open_trial`: the team's own oldest open trial (`state`, `server`, `site`, `deletes_on`, `product`, `product_title`, `plan`), or null. `server` and `site` are null for a caller without `server:view`. The Servers page, the Billing page and the onboarding payment step show it: an Active trial converts when the payment method is added. For an Ended trial, **Keep this site** opens the Upgrade dialog, and **Download my data** opens the data download dialog. An internal Team never needs a payment method. When a payment method is required, the New Server page shows a note and disables Create. Its **Add payment method** button opens the billing details dialog when they are missing, then the payment method dialog, on the same page. The welcome credit offer needs a billing currency, and the currency comes from the country (India pays in INR, every other country in USD). So the onboarding payment step asks for the billing country first and saves it to the billing profile. It fills India when the browser time zone is in India. It then names the welcome credit in that currency, says that adding a payment method does not charge it, and opens the same two dialogs, with the country already filled. On Billing, the main action for a new team is **Add card**. **Add credit** on the Wallet row tops up the prepaid wallet.
+`central.billing.api.dashboard.account.get_billing_profile` returns `payment_method_required` and `welcome_credit` (`amount`, `currency`, `validity_days`, or null when the owner already had it). It also returns `open_trial`: the team's own oldest open trial (`state`, `server`, `site`, `deletes_on`, `product`, `product_title`, `plan`), or null. `server` and `site` are null for a caller without `server:view`. The Servers page, the Billing page and the onboarding payment step show it: an Active trial converts when the payment method is added. For an Ended trial, **Upgrade from trial** opens the Upgrade dialog, and **Download my data** opens the data download dialog. An internal Team never needs a payment method. When a payment method is required, the New Server page shows a payment row. **Add** on that row, or **Create server** without a payment method, opens the billing details dialog when they are missing, then the payment method dialog, on the same page. The welcome credit offer needs a billing currency, and the currency comes from the country (India pays in INR, every other country in USD). So the onboarding payment step asks for the billing country first and saves it to the billing profile. It fills India when the browser time zone is in India. It then names the welcome credit in that currency, says that adding a payment method does not charge it, and opens the same two dialogs, with the country already filled. On Billing, the main action for a new team is **Add card**. **Add credit** on the Wallet row tops up the prepaid wallet.
 
 ### Billing and conversion
 
@@ -180,9 +178,9 @@ A site becomes Converted in these steps:
 
 1. Central records Trial Cost: the server's plan's monthly rate, divided by 30, for each day since Central recorded the site.
 2. A running or sleeping server gets its subscription now. A stopped server gets it when it starts. A server on a trial plan gets it when it runs its paid plan, so the trial plan is never billed. Until then, `get_composed_config` returns `starting`, and the console resize dialog says the server is moving to its paid plan and checks again.
-3. A background job moves a server on a trial plan to its paid plan with a normal resize, which also turns idle sleep and CPU burst off and starts the server. The resize has no subscription to re-lock, so the server opens its subscription on the paid plan when the resize is done. Before either step, the job opens a site that the trial closed. For a server on any other plan, the job turns idle sleep off in Atlas, gives the server the CPU burst of a paid server on its plan, and starts the server when it is Stopped. When the team pays while the trial's close job runs, the close job queues this job again, so the site does not stay closed. When a resize of the server is pending, the job writes a Trial Error and stops, because both jobs change the server's power. The daily job sends the conversion again.
+3. A background job moves a server on a trial plan to its paid plan with a normal resize, which also turns idle sleep and CPU burst off and starts the server. The resize has no subscription to re-lock, so the server opens its subscription on the paid plan when the resize is done. Before either step, the job opens a site that the trial closed. The job runs on the short queue with a 25-minute timeout, so the nightly close and backup jobs on the long queue do not hold a paid site closed. For a server on any other plan, the job turns idle sleep off in Atlas, gives the server the CPU burst of a paid server on its plan, and starts the server when it is Stopped. When the team pays while the trial's close job runs, the close job queues this job again, so the site does not stay closed. When a resize of the server is pending, the job writes a Trial Error and stops, because both jobs change the server's power. The daily job sends the conversion again.
 
-A plan marked Available on Trial is a trial plan. Only a free trial site starts on one, and every paid plan list leaves it out (`get_server_plans`). A trial on a trial plan converts onto a paid plan: the Site's Conversion Plan, which the customer picks in the in-app billing panel or the console Upgrade dialog, or else the cheapest plan in the trial's plan choices (`Trial.get_conversion_plan`). The plan choices are the paid plans that the team may resize to, no smaller than the trial plan, cheapest first (`Trial.get_plan_choices`). A trial on any other plan converts on it.
+A plan marked Available on Trial is a trial plan. Only a free trial site starts on one, and every paid plan list leaves it out (`get_server_plans`). A trial on a trial plan converts onto a paid plan: the Site's Conversion Plan, which the customer picks in the in-app billing panel or the console Upgrade dialog, or else the cheapest plan in the trial's plan choices (`Trial.get_conversion_plan`). The plan choices are the paid plans that the team may resize to, no smaller than the trial plan, cheapest first (`Trial.get_plan_choices`). A plan marked Console Only is never a plan choice, and the in-app billing panel in Pilot does not list it. A trial on any other plan converts on it.
 
 A trial is priced at the catalog rate of the plan it converts to, in the team's currency and the server's region, which is the rate its subscription charges. The rate reserved on the creation request is not its price: the customer accepted no quote at signup, the currency at signup is a guess before the billing profile exists, and a subscription keeps its opening rate. The spending-limit check, the rate held for a starting server, Trial Cost and the Upgrade dialog all use this one rate (`Trial.get_monthly_rate`).
 
@@ -192,7 +190,18 @@ A Deleted trial is not converted, because its server is gone. Its Trial Cost run
 
 ### Upgrade dialog
 
-The console's Upgrade dialog on a trial server is titled **Keep your site** for an Ended trial and **Upgrade from free trial** otherwise, also while the converted server moves to its paid plan and right after. It lists the trial's plan choices with their monthly rates, with the Conversion Plan or the cheapest one selected. **Add payment method**, **Keep this site** and, for a held trial, **Use this plan** save the selected plan. With an active payment method, saving the plan converts the trial. **Keep this site** shows on an Ended trial when the Team has an active payment method. After the payment method is added, the dialog checks the trial again every 5 seconds for 2 minutes. The trial converts when the payment method becomes active, also when the customer has closed the dialog. While the server moves to its paid plan, the dialog says so. When the move is done, it says that the site is open again and offers **Open my site**, which signs the customer in to the site.
+The console's Upgrade dialog on a trial server is titled **Upgrade from free trial**, also while the converted server moves to its paid plan and right after. It lists the trial's plan choices with their monthly rates, with the Conversion Plan or the cheapest one selected. **Add payment method**, **Upgrade from trial** and, for a held trial, **Use this plan** save the selected plan. With an active payment method, saving the plan converts the trial. **Upgrade from trial** shows on an Ended trial when the Team has an active payment method. After the payment method is added, the dialog checks the trial again every 5 seconds for 2 minutes. The trial converts when the payment method becomes active, also when the customer has closed the dialog. While the server moves to its paid plan, the dialog says so. When the move is done, it says that the site is open again and offers **Open my site**, which signs the customer in to the site.
+
+### Trial ended page
+
+`/dashboard/trial-ended` is the console page for the active team's Ended trial. The closed site page (**Go to Frappe Cloud**) and the `trial_ended` and `trial_deletion_soon` emails link to it. It has no sidebar and shows only the deletion date and two actions:
+
+| Action | Who can use it | What it does |
+|---|---|---|
+| **Upgrade from trial** | `billing:manage` (Owner, Admin, Billing) | Opens the Upgrade dialog. When the dialog closes after the conversion, the page says that the site is open again and offers **Open my site**. |
+| **Download your data** | `trial:download` (Owner, Admin) | Opens the data download dialog. See [Data download](#data-download). |
+
+A member without the capability sees who can do the action. A team without an Ended trial sees a link to the console.
 
 ### In-app status
 
@@ -228,6 +237,45 @@ When a close, an open, a terminate, or the conversion job fails, Central writes 
 
 `central.signups.alerts.alert_failed_signups` runs every hour. When a signup site creation became Failed or Timed Out in the last hour, it sends one message that lists them, through the operator alert channel in Billing Settings (Raven, or email as a fallback). A signup should never fail, so one failure is enough. The check adds nothing to the signup path.
 
+## Consent
+
+The sign-in, signup, code and join-team pages show this notice: "By continuing, you agree to our Terms and Privacy Policy, and to receive periodic emails with updates." "Terms" opens the Frappe Cloud Terms of Service and "Privacy Policy" opens the Privacy Policy, both on docs.frappe.io. `TermsNotice.vue` holds the text and the links, so its git history shows the wording on each date.
+
+Central writes a Consent Log record each time a user accepts the notice. A record cannot change, and only a System Manager can read it.
+
+| Field | Value |
+|---|---|
+| User, Email | The user who continued |
+| Consented At | The server time |
+| Source | `Email Code` or `Invitation` for a new account from the console, `Frappe Cloud v1` for a press handover, `Sign In` for an existing user |
+| Terms Version, Privacy Version | The versions in Central Settings at that time |
+| IP Address, User Agent | From the request. Empty for `Frappe Cloud v1`, because the v1 server makes that request. |
+
+### When Central writes a record
+
+- `create_user` writes one for each new account. All three signup paths use it.
+- A sign-in writes one when the user has no record for the current versions. So an existing user accepts new versions at the next sign-in.
+
+### Configuration
+
+| Central Settings field | Value |
+|---|---|
+| Terms Version | The content hash of the Terms of Service page in the docs.frappe.io Legal wiki |
+| Privacy Version | The content hash of the Privacy Policy page in the same wiki |
+| Updates Email Group | The Email Group that a user joins when they accept the notice. Leave it empty to add nobody. |
+
+A missing version never stops a signup. While a version is empty, a new account still gets a record, with the empty version. A sign-in writes no record.
+
+To publish new Terms or a new Privacy Policy, merge the change in the wiki, then put the page's new content hash in Central Settings. No code change is necessary. The first command lists the recent content hashes of the Terms page. The Privacy Policy page key is `7ba4981d1637`. Use the newest hash whose revision has `is_working` 0. A revision with `is_working` 1 is an unmerged draft.
+
+```bash
+frappectl -s docs.frappe.io doc list "Wiki Revision Item" -f doc_key=7c0ed2dac1f7 \
+  --fields content_blob,revision --order-by 'creation desc' --limit 5
+frappectl -s docs.frappe.io doc get "Wiki Revision" <revision>
+```
+
+The updates group does not add an email that has a global Email Unsubscribe or that is already in the group. An unsubscribe link in an email to the group marks the member as unsubscribed.
+
 ## Signups from Frappe Cloud v1
 
 Frappe Cloud v1 (press) can hand a signup to Central after it has verified the email with its own code. Press decides which signups to hand over, for example ERPNext signups from India. Central creates the user and the trial team, and the browser continues on the product's site onboarding page. The customer does not get a second code.
@@ -262,6 +310,34 @@ The response is `{"message": {"user": ..., "login_url": ...}}`.
 | Invalid email or country, empty first name, unknown or disabled product | `ValidationError` with a message the customer can read |
 | Disabled user | `ValidationError`: "This account is disabled. Contact support to restore access." |
 | A failed Pulse alias | Nothing for the customer. An Error Log "Pulse alias for press signup failed". |
+
+## CRM lead sync
+
+Central tells the sales team's Frappe CRM about product trial sites. A new trial site becomes a CRM Lead. When the trial converts, Central marks the lead's CRM Deal Won, or the CRM Lead Converted when it has no deal. `central.signups.crm_leads.sync_crm_leads` does this every 5 minutes, and `central.integrations.crm.CRMClient` makes the calls.
+
+### Configuration
+
+| Central Settings field | Meaning |
+|---|---|
+| Create CRM Leads | Turns the sync on. When it is off, the job does nothing. |
+| Products | All Products, or ERPNext Only to send only `erpnext` sites as leads. |
+| CRM URL | The CRM site, such as `https://crm.frappe.io`. |
+| CRM API Key, CRM API Secret | The CRM user that creates leads and updates deals. |
+
+When Create CRM Leads is on and the URL, key or secret is empty, the job fails before it reads a site, and the Scheduled Job Log shows the failure.
+
+### Operation
+
+Each run handles up to 100 sites for each step, oldest first. The outcome goes on the Site, and a site with an outcome is not sent again.
+
+1. Lead. A Site with a Product, no CRM Lead, created in the last 7 days and after 2026-12-10, goes to the CRM method `create_lead_from_fc`. CRM Lead keeps the CRM Lead name. It keeps Skipped for a team that already pays (Converted with no trial end date), a staging team, or an owner email at `frappe.io`, `frappecloud.com` or `erpnext.com`.
+2. Paid. A Converted Site with a CRM Lead and no CRM Paid Update gets its CRM Deal found by lead, then by owner email. CRM Paid Update keeps Won when Central set the deal Won, or Lead Converted when Central set the CRM Lead Converted. The plan is the server's enabled Subscription plan, or the Site's Conversion Plan.
+
+The lead's `app` is the v1 product name, such as `Frappe HR` for `hrms`, so CRM views and emails match v1. A product with no v1 name goes in as `Frappe Cloud`.
+
+### Failure
+
+When a call fails, the Site's CRM Lead or CRM Paid Update keeps Error, and an Error Log with the title "CRM Lead Creation from Central Error" or "CRM Paid Update from Central Error" refers to the Site. Central does not send an Error site again.
 
 ## Affiliates
 

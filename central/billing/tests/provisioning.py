@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import frappe
+from dns.resolver import NXDOMAIN
 
 from central.api.servers import create_server
 from central.central.doctype.central_sso_settings.central_sso_settings import CentralSSOSettings
@@ -40,6 +41,7 @@ def create_billed_server(team, region, plan, **overrides):
 			"central.integrations.pilot.jwks_url",
 			return_value="https://central.example.test/jwks",
 		),
+		patch("central.integrations.pilot.dns.resolver.resolve", side_effect=NXDOMAIN),
 		patch("central.integrations.servers.observe_server", return_value="Running"),
 		patch("frappe.enqueue"),
 		patch("frappe.db.commit"),

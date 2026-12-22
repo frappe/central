@@ -33,6 +33,12 @@ export interface AIRateLimit {
 	value: number
 }
 
+// An IPv4 address or range the team's keys may be used from.
+export interface AIAllowedIp {
+	ip_range: string
+	note: string
+}
+
 // USD, as of Grove's last pull. `capped` is Σ the live keys' monthly caps; `committed` is what
 // this month has spoken for of the tier's `spend_limit`: each live key's cap or its month's spend,
 // whichever is more, plus what revoked keys spent. Grove checks a raise against `committed`.
@@ -50,6 +56,8 @@ export interface AISpend {
 	suspended: boolean
 	// Whether the gateways keep the team's prompts and outputs for a short time, for support.
 	log_payloads: boolean
+	// None: the keys work from any address.
+	allowed_ips: AIAllowedIp[]
 }
 
 // Where a key may be minted, and the gateway its keys call.
@@ -146,6 +154,8 @@ export interface AIApiKey {
 	// USD: what the key may spend a month and what it spent this month.
 	cap: number
 	month_spent: number
+	// When Grove revokes the key on its own, UTC. Null: the key does not expire.
+	expires_at: string | null
 }
 
 // What a new key is minted with.
@@ -153,6 +163,9 @@ export interface NewKey {
 	label: string
 	geography: string
 	cap: number
+	// One of Grove's rules ('1 Day', '7 Days', '14 Days', '30 Days'), counted from the mint.
+	// Left out: the key does not expire.
+	expiry?: string
 }
 
 // A key just minted: the only answer that carries its secret, with what it may call.

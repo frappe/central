@@ -27,11 +27,11 @@ Central refuses the regional zone itself, a name 2 or more labels below the zone
 
 ## Routed names
 
-The regional proxy answers a `site-*` or `*-vm-*` name below the zone from the label alone. It reads the mesh address out of the base-36 token of the label before it reads its site map, and it refuses a map entry for such a name with HTTP 409.
+The regional proxy answers a `site-*` or `*-vm-*` name below the zone from the label alone. It reads the mesh address out of the base-36 token of the label. For a `site-*` name it reads its site map first, so Central can redirect the name of a closed trial's site. It refuses a map entry for a `*-vm-*` name with HTTP 409.
 
 `Region.get_vm_admin_host` and `Region.get_vm_site_host` build the 2 routed names of one server from `Virtual Machine.ipv6_address`. Example: `admin-vm-1z141z4.par-2.frappe.dev` and `site-1z141z4.par-2.frappe.dev`.
 
-- Central keeps no record for a routed name and makes no proxy call for it. `register_domain` returns success, because the name is live already.
+- Central keeps no record for a routed name. It sends a proxy route for one only to close or open a trial's site (`apply_site_host_route`). See [Closed site](../../../signups/SPEC.md#closed-site). `register_domain` returns success, because the name is live already.
 - Central refuses a routed name that belongs to a different server. No record can bring that name to this server.
 - A delete of a record that holds a routed name makes no proxy call.
 
@@ -55,6 +55,7 @@ server Terminated --> remove_server_routes job --> apply() each route --> held: 
 - A PATCH and a DELETE are safe to repeat, so a retry never needs cleanup.
 - A delete fails when the proxy call fails. The record stays, so the route and the record cannot drift apart. Fix the cause and delete again.
 - When a server becomes Terminated, `Virtual Machine.on_update` queues `remove_server_routes`. It sends `apply()` for every route of that server. A removal that fails stays on the record as Failed with its reason.
+- `apply()` removes the proxy route of a custom domain while its Site is a closed trial's site. The record stays Active, and `apply()` sends the route again when the site opens.
 - `apply()` on a route of a Terminated server removes the route instead of sending it, unless the route is held. So `retry_failed` and the **Retry** button also finish a failed removal.
 - A site label is held for **Trial Deleted Page Days** (Central Settings, 0 uses 7) after its Site's Trial Deletes On, and only while the trial's backup is kept (`is_held`). See [Data after deletion](../../../signups/SPEC.md#data-after-deletion). The held route stays Active. Its address is the URL of Central's page `/site-unavailable?state=deleted&site=<address>`, so the proxy redirects to that page, and the name stays taken for every team. The daily job `release_held_routes` removes it when the hold ends, so the proxy map does not grow with old sites.
 - A route of a Terminated server that is still Active, and is not held, means the removal job did not run. The **Remove routes** button on the Virtual Machine form queues it again. It needs write permission on the Virtual Machine, so only a System Manager can run it.

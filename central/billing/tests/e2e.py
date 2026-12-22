@@ -45,7 +45,7 @@ def _enter_test_mode() -> None:
 # --- public entry points -----------------------------------------------------
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def seed(scenario: str = "profile_pending", currency: str = "INR") -> dict:
 	"""Build an isolated team for one Playwright spec and return the handles the
 	test needs: the team slug, and the member's login (email + password).
@@ -90,7 +90,7 @@ def seed(scenario: str = "profile_pending", currency: str = "INR") -> dict:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def reopen_onboarding(team: str) -> None:
 	"""Put the signed-in owner's onboarding steps back to pending."""
 	if frappe.db.get_value("Team", team, "owner_user") != frappe.session.user:
@@ -103,7 +103,7 @@ def reopen_onboarding(team: str) -> None:
 
 
 # nosemgrep: guest-whitelisted-method -- _enter_test_mode refuses a site without allow_tests in its own config.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def teardown(team: str | None = None, email: str | None = None) -> dict:
 	"""Delete everything `seed()` created for one spec. Best-effort and idempotent:
 	a spec calls this in its afterEach, so it must never raise — and must always
@@ -141,7 +141,7 @@ def teardown(team: str | None = None, email: str | None = None) -> dict:
 	return {"ok": True}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def finish_razorpay_topup(team: str, gateway: str, order_id: str, amount: float) -> dict:
 	"""Complete a Razorpay top-up the way the hosted-checkout callback would — but
 	without driving Razorpay's bot-protected sheet (hCaptcha/fraud frames/3DS) which
@@ -194,7 +194,7 @@ def finish_razorpay_topup(team: str, gateway: str, order_id: str, amount: float)
 # --- settlement helpers (invoice charge + credits waterfall) -----------------
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def add_credits(team: str, amount: float, currency: str | None = None) -> dict:
 	"""Fund the team's wallet through the real credit ledger (credits.purchase) —
 	the same append-only Credit Ledger Entry a confirmed top-up books. Lets a
@@ -208,7 +208,7 @@ def add_credits(team: str, amount: float, currency: str | None = None) -> dict:
 	return {"team": team, "balance": credits.get_balance(team)["balance"]}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def save_test_card(team: str, token: str = "tok_visa") -> dict:
 	"""Attach a **real** Stripe test card to the team so invoice charges hit the real
 	off-session PaymentIntent path (no mock). Builds a PaymentMethod from `token` on
@@ -259,7 +259,7 @@ def save_test_card(team: str, token: str = "tok_visa") -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- _enter_test_mode refuses every site without allow_tests.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def make_invoice(team: str, total: float = 1180, currency: str | None = None, link_card: int = 0) -> dict:
 	"""Create a Draft Billable invoice (subtotal + tax = total) the waterfall can
 	open and collect. Returns its name.
@@ -321,7 +321,7 @@ def make_invoice(team: str, total: float = 1180, currency: str | None = None, li
 	return {"invoice": name, "total": total, "currency": currency, "subscription": subscription}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def settle(team: str, invoice: str, collect: int = 1) -> dict:
 	"""Run the real credits-then-card waterfall (open_and_collect): apply wallet
 	credits, then — if `collect` — charge the remainder to the team's card via the
@@ -337,7 +337,7 @@ def settle(team: str, invoice: str, collect: int = 1) -> dict:
 	return {**result, "attempt": attempt}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def deliver_webhook(attempt: str) -> dict:
 	"""Deliver the gateway success webhook for a captured attempt — the only path
 	that flips an Open invoice to Paid (charges.apply_webhook → _settle_invoice).
@@ -387,7 +387,7 @@ def deliver_webhook(attempt: str) -> dict:
 	return result
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def refund(payment_attempt: str, amount: float | None = None, destination: str = "Source") -> dict:
 	"""Refund a captured Payment Attempt (issue #15). `destination=Source` issues a
 	**real** Stripe refund of the captured PaymentIntent and marks a full refund's
@@ -411,7 +411,7 @@ def refund(payment_attempt: str, amount: float | None = None, destination: str =
 	}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def dun(invoice: str, days: int = 7) -> dict:
 	"""Run one day of the real dunning state machine for an invoice, as if `days`
 	had elapsed past its due date (process_invoice_dunning with a simulated `now`).
@@ -427,7 +427,7 @@ def dun(invoice: str, days: int = 7) -> dict:
 	return result
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def generate_invoice(
 	team: str, monthly_rate: float = 3000, period_start: str = "2026-06-01", period_end: str = "2026-06-30"
 ) -> dict:
@@ -461,7 +461,7 @@ def generate_invoice(
 # --- INR rails (e-mandate + UPI Autopay mandate) -----------------------------
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def set_trust_tier(team: str, max_spend: float = 50000) -> dict:
 	"""Give the team a trust tier with a spend cap — the UPI Autopay mandate ceiling
 	is this cap, and UPI is only eligible below the ₹1,00,000 recurring limit.
@@ -487,7 +487,7 @@ def set_trust_tier(team: str, max_spend: float = 50000) -> dict:
 	return {"team": team, "max_spend": frappe.utils.flt(max_spend)}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def set_collection_mode(team: str, mode: str) -> dict:
 	"""Set the team's collection mode directly (e.g. `emandate`). The customer-facing
 	endpoint only allows manual_checkout/prepaid; `emandate` is a system default, so
@@ -498,7 +498,7 @@ def set_collection_mode(team: str, mode: str) -> dict:
 	return {"team": team, "collection_mode": mode}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def predebit(invoice: str) -> dict:
 	"""Run the e-mandate pre-debit step for an Open invoice: send the RBI pre-debit
 	notice and arm the 24h debit window, or fork to Action Required if it's over the
@@ -511,7 +511,7 @@ def predebit(invoice: str) -> dict:
 	return result
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def finish_mandate(payment_method: str, order_id: str) -> dict:
 	"""Confirm a UPI Autopay / card mandate at the gateway boundary — the spec drives
 	the real UI until the genuine Razorpay recurring sheet opens against a *real*

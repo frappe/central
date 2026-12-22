@@ -15,7 +15,7 @@ nothing is ever read back from ERPNext into billing.
 
 import frappe
 
-from central.billing.ingester import connection, gst, invoice_snapshot, payment_records
+from central.billing.ingester import connection, credit_transfer, gst, invoice_snapshot, payment_records
 from central.billing.ingester.gst_state_backfill import state_at_issue
 from central.billing.ingester.locks import hold_until_transaction_ends
 from central.billing.ingester.settings import (
@@ -60,9 +60,9 @@ def sync_invoice(invoice: str) -> dict:
 		return {"skipped": "not_billable"}  # cost_report is not a statutory sale
 	if inv.status != "Paid":
 		return {"skipped": "not_paid"}
-	if is_paid_by_free_credit(inv):
+	if reason := _sells_nothing(inv):
 		frappe.db.set_value("Invoice", invoice, "erpnext_sync_status", "Not Required")
-		return {"skipped": "free_credit"}
+		return {"skipped": reason}
 	if inv.erpnext_invoice and _settled_there(inv):
 		return {"skipped": "already_synced"}
 
@@ -76,7 +76,7 @@ def sync_invoice(invoice: str) -> dict:
 			inv.payment_record_id = payment_records.record_card_payment(inv, customer)
 			frappe.db.set_value("Invoice", invoice, "payment_record_id", inv.payment_record_id)
 	except Exception as e:
-		return _handle_failure(invoice, attempt, _error_text(e))
+		return _handle_failure(invoice, attempt, connection.error_text(e))
 
 	frappe.db.set_value(
 		"Invoice",
@@ -116,6 +116,15 @@ def _cannot_start(invoice: str) -> dict | None:
 def _settled_there(inv) -> bool:
 	"""The card payment, if any, is recorded in the accounting system. Promotional credit never is."""
 	return bool(inv.payment_record_id or not payment_records.card_attempt(inv))
+
+
+def _sells_nothing(inv) -> str | None:
+	"""Why the invoice has no sale to record, or None: `Invoice.set_sync_not_required` marked it, or promotional credit paid it."""
+	if inv.erpnext_sync_status == "Not Required":
+		return "not_required"
+	if is_paid_by_free_credit(inv):
+		return "free_credit"
+	return None
 
 
 def is_paid_by_free_credit(inv) -> bool:
@@ -349,7 +358,7 @@ def _advances(inv) -> list[dict]:
 		"Invoice", filters={"name": ["in", returning], "erpnext_invoice": ["is", "set"]}, limit=1
 	):
 		pending = True  # credit given back from a cancelled invoice is not an advance yet
-	if pending:
+	if pending or credit_transfer.pending_transfer_credit(inv.team):
 		raise RuntimeError(f"a wallet credit of team {inv.team} has no advance yet; its sync is queued")
 
 	rows = []
@@ -378,19 +387,12 @@ def _advances(inv) -> list[dict]:
 		needed = frappe.utils.flt(needed - take, 2)
 		if needed <= 0:
 			break
+	# shortcut: transferred credit sits on a Journal Entry; allocate it here when transfers get used.
+	if needed > 0 and frappe.db.exists("Credit Transfer", {"to_team": inv.team, "status": "Completed"}):
+		raise RuntimeError(
+			f"invoice {inv.name} uses transferred credit, which needs a manual advance allocation"
+		)
 	return rows
-
-
-def _error_text(error: Exception) -> str:
-	response = getattr(error, "response", None)
-	if response is not None:
-		try:
-			body = response.json()
-			messages = body.get("_server_messages") or body.get("exception") or body
-			return str(messages)[:1000]
-		except ValueError:
-			return response.text[:1000]
-	return str(error)[:1000]
 
 
 def sales_invoice_pdf(sales_invoice: str) -> bytes:
