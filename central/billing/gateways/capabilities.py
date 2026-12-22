@@ -111,13 +111,15 @@ def is_rail_for(adapter_key: str, currency: str) -> bool:
 	return allowed is None or currency in allowed
 
 
-# Razorpay saves cards for auto-pay in USD only behind the USD default, for a network the
-# default does not take now (ADR 0032). It is never the USD default, a top-up rail or UPI.
-CARD_MANDATE_FALLBACK_CURRENCIES = {"Razorpay": ("USD",)}
+# The currencies Razorpay saves a recurring card in, each with the most one charge of the
+# token may take. Razorpay caps an INR token at Rs. 10,00,000: above it order.create refuses
+# the mandate with "The max amount may not be greater than 100000000". US$10,000 is our own
+# choice. In USD, Razorpay saves a card only behind the USD default, for a network the default
+# does not take now (ADR 0032). It is never the USD default, a top-up rail or UPI.
+RAZORPAY_CARD_TOKEN_MAX = {"INR": 1000000, "USD": 10000}
 
 
 def is_card_mandate_carrier_for(adapter_key: str, currency: str) -> bool:
 	"""Whether the gateway may save a card for auto-pay in this currency."""
-	return is_rail_for(adapter_key, currency) or currency in CARD_MANDATE_FALLBACK_CURRENCIES.get(
-		adapter_key, ()
-	)
+	is_razorpay_card_currency = adapter_key == "Razorpay" and currency in RAZORPAY_CARD_TOKEN_MAX
+	return is_rail_for(adapter_key, currency) or is_razorpay_card_currency
