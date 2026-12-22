@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
 
+import html
 from datetime import datetime, time, timedelta
 
 import frappe
@@ -50,8 +51,8 @@ class LineItems:
 		first = group[0]
 		return {
 			"item_code": item,
-			"document_name": _document_name(first),
-			"plan": first.plan or "",
+			"document_name": _escaped(_document_name(first)),
+			"plan": _escaped(first.plan or ""),
 			"description": self._description(item, group, currency),
 			"amount": frappe.utils.flt(sum(frappe.utils.flt(line.amount) for line in group), 2),
 		}
@@ -61,7 +62,7 @@ class LineItems:
 		line_currency = currency if len(group) > 1 else None
 		title = _joined((item, self._resource_title(group[0])), " · ")
 		details = [self._detail(line, line_currency) for line in group]
-		return _joined((frappe.utils.escape_html(part) for part in (title, *details)), "<br>")
+		return _joined((_escaped(part) for part in (title, *details)), "<br>")
 
 	def _resource_title(self, line) -> str | None:
 		server = self.servers.get(line.subscription_resource)
@@ -162,6 +163,12 @@ def _composed_categories(team: str, resources: set) -> dict[str, str]:
 
 def _document_name(line) -> str:
 	return line.subscription_resource or line.project_title or line.resource_type or ""
+
+
+def _escaped(text: str) -> str:
+	"""`text` as HTML, for customer-set text such as a server title. Quotes stay as they are: the
+	accounting system sanitizes the snapshot JSON, which turns `&quot;` back into a quote."""
+	return html.escape(text, quote=False)
 
 
 def _joined(parts, separator: str) -> str:
