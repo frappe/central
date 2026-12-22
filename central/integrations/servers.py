@@ -402,7 +402,7 @@ def update_firewall(server: VirtualMachine, change: FirewallChange) -> None:
 def set_mail_ports(server: VirtualMachine, is_allowed: bool) -> None:
 	"""Allow or block the mail ports on Atlas, then read the result back. Atlas replaces the
 	whole blocked list, so this sends all of it."""
-	blocked_ports = [] if is_allowed else firewall.MAIL_PORTS
+	blocked_ports = [] if is_allowed else list(firewall.MAIL_PORTS)
 	get_client(server).update_network(server.atlas_vm_id, {"firewall": {"blocked_ports": blocked_ports}})
 	observe_server(server)
 
