@@ -33,6 +33,10 @@ WEB_SERVER_FIREWALL = FirewallChange(
 	outbound=[FirewallRule(protocol="any", cidrs=ANYWHERE)],
 )
 
+# SMTP ports. Atlas drops them in both directions, even with the firewall off, until an
+# operator allows them for one server. Customer firewall changes never send this list.
+MAIL_PORTS = ["25", "2525"]
+
 
 def is_blocking_devices(is_enabled: bool, inbound: list[dict]) -> bool:
 	"""True when an enabled firewall has no rule that lets a WireGuard VPN device in."""
@@ -47,8 +51,10 @@ def is_blocking_devices(is_enabled: bool, inbound: list[dict]) -> bool:
 
 
 def get_new_server_firewall(is_enabled: bool) -> dict:
-	"""The Atlas firewall for a new server: the web server rules, on or off."""
-	return get_atlas_firewall(WEB_SERVER_FIREWALL.model_copy(update={"enabled": is_enabled}))
+	"""The Atlas firewall for a new server: the web server rules, on or off, with mail blocked."""
+	firewall = get_atlas_firewall(WEB_SERVER_FIREWALL.model_copy(update={"enabled": is_enabled}))
+
+	return {**firewall, "blocked_ports": MAIL_PORTS}
 
 
 def get_atlas_firewall(change: FirewallChange) -> dict:

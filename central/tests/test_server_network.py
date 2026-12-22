@@ -77,6 +77,7 @@ class TestCreationNetworkPayload(TestCase):
 		self.assertEqual(
 			firewall["outbound"], [{"protocol": "any", "ports": "", "cidrs": ["0.0.0.0/0", "::/0"]}]
 		)
+		self.assertEqual(firewall["blocked_ports"], ["25", "2525"])
 		self.assertTrue(_create_payload(creation_request(is_firewall_enabled=True))["firewall"]["enabled"])
 
 	def test_user_data_reaches_atlas(self, _idle) -> None:
