@@ -1,11 +1,14 @@
 ---
 title: Migrate from Frappe Cloud Classic
 description: Move a site from Frappe Cloud Classic to a server of your own, with its database, files, and domain.
+sidebar_position: 1
 ---
 
 This guide shows how to move a site from Frappe Cloud Classic to a server on Frappe Cloud. Frappe Cloud Classic is the earlier Frappe Cloud at `cloud.frappe.io`. Pilot calls it **Frappe Cloud v1**.
 
 Pilot reads a backup of the Classic site and restores it into a site on your server. The Classic site keeps running and does not change. You can do a test migration first, and do the final one when you are ready.
+
+If you are a partner, read [Migrate a customer's site as a partner](/migrate/partners) before you create a server.
 
 <picture>
   <source srcset="../media/dark/migrate/connect.webp" media="(prefers-color-scheme: dark)">
