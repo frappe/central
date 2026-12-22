@@ -61,7 +61,7 @@ The firewall controls who can connect to the server and where the server can con
   <img src="../media/light/servers/firewall.webp" alt="The Firewall section of erp-production. Incoming rules allow SSH from 198.51.100.0/24 and ports 80 and 443 from anyone. The outgoing rule allows all traffic.">
 </picture>
 
-When the firewall is off, every port is open to the internet. When you turn it on, it uses your saved rules. A new server starts with these incoming rules, and all connections out:
+When the firewall is off, every port except the [mail ports](#mail-ports) is open to the internet. When you turn it on, it uses your saved rules. A new server starts with these incoming rules, and all connections out:
 
 | Rule | Why |
 | --- | --- |
@@ -138,6 +138,10 @@ The **Apply ruleset** dialog also lists three built-in rule sets. Select one and
 | **Private only** | Allow the Frappe Cloud network and ping. Block other incoming connections. Allow all outgoing connections. |
 
 If the server uses rulesets, the console removes them first.
+
+### Mail ports
+
+The region blocks the SMTP ports `25` and `2525` on every server, for incoming and outgoing traffic. The block applies when the firewall is off, and a firewall rule cannot open these ports. To send email, use an email service on port `587` or `465`. If your server must use port `25` or `2525`, contact support. Support can allow the ports for one server.
 
 ## Domains
 
