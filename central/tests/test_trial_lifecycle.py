@@ -356,9 +356,8 @@ class TestTrialLifecycle(TrialOnAMachine):
 		):
 			trial.close_site(self.site().name)
 
-		update_site_configuration.assert_called_once_with(
-			self.server.name, self.site().get_pilot_site_names(), trial.CLOSED_SITE_CONFIGURATION
-		)
+		# The proxy alone closes the site, so the server does not wake.
+		update_site_configuration.assert_not_called()
 		apply_site_routes.assert_called_once_with(self.site().name)
 		self.assertTrue(self.site().trial_site_closed)
 		self.assertEqual(self.sent_events(), ["trial_ended"])
@@ -550,22 +549,9 @@ class TestTrialLifecycle(TrialOnAMachine):
 			frappe.db.exists("Resource Action", {"server": self.server.name, "action": "terminate"})
 		)
 
-	def test_a_failed_close_leaves_the_reason_on_the_site(self):
-		self.site().db_set("trial_state", "Ended")
-		with (
-			patch("central.integrations.pilot.update_site_configuration", side_effect=RuntimeError("down")),
-			patch.object(frappe.db, "rollback"),
-		):
-			trial.close_site(self.site().name)
-
-		self.assertIn("could not close", self.site().trial_error)
-		self.assertFalse(self.site().trial_site_closed)
-		self.assertEqual(self.sent_events(), [])
-
 	def test_a_refused_route_leaves_the_site_to_close_again_tomorrow(self):
 		self.site().db_set("trial_state", "Ended")
 		with (
-			patch("central.integrations.pilot.update_site_configuration"),
 			patch.object(SiteDomain, "apply_site_routes", side_effect=ProxyError("refused")),
 			patch.object(frappe.db, "rollback"),
 		):
@@ -576,10 +562,10 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 	def test_a_converted_trial_is_not_closed(self):
 		self.site().db_set("trial_state", "Converted")
-		with patch("central.integrations.pilot.update_site_configuration") as update_site_configuration:
+		with patch.object(SiteDomain, "apply_site_routes") as apply_site_routes:
 			trial.close_site(self.site().name)
 
-		update_site_configuration.assert_not_called()
+		apply_site_routes.assert_not_called()
 
 	def test_a_trial_server_has_no_subscription_until_it_converts(self):
 		self.assertTrue(trial.is_billing_deferred(self.server.name))
@@ -1000,9 +986,10 @@ class TestTrialLifecycle(TrialOnAMachine):
 		def pay_during_close(*args):
 			self.site().db_set("trial_state", "Converted")
 
-		with patch(
-			"central.integrations.pilot.update_site_configuration", side_effect=pay_during_close
-		) as update_site_configuration:
+		with (
+			patch.object(SiteDomain, "apply_site_routes", side_effect=pay_during_close),
+			patch("central.integrations.pilot.update_site_configuration") as update_site_configuration,
+		):
 			trial.close_site(self.site().name)
 
 		# Its conversion job may have found the site open already, so the close opens it again itself.
@@ -1224,11 +1211,15 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(site.trial_state, "Active")
 		self.assertEqual(getdate(site.trial_ends_on), getdate(add_days(nowdate(), 7)))
 		self.assertIsNone(site.trial_deletes_on)
-		with patch("central.integrations.pilot.update_site_configuration") as update_site_configuration:
+		with (
+			patch("central.integrations.pilot.update_site_configuration") as update_site_configuration,
+			patch.object(SiteDomain, "apply_site_routes") as apply_site_routes,
+		):
 			trial.open_extended_site(site.name)
 		update_site_configuration.assert_called_once_with(
 			self.server.name, site.get_pilot_site_names(), trial.OPEN_SITE_CONFIGURATION
 		)
+		apply_site_routes.assert_called_once_with(site.name)
 		self.assertFalse(self.site().trial_site_closed)
 
 	def test_an_extended_trial_whose_server_an_earlier_flow_stopped_starts_it(self):

@@ -235,9 +235,44 @@ class TestSiteDomain(IntegrationTestCase):
 		with patch(GET_PROXY_CLIENT, return_value=proxy), patch.object(frappe.db, "commit"):
 			remove_server_routes(self.server.name)
 
-		proxy.set_site.assert_called_once_with(route.site_label, route.get_page_url("deleted"))
+		proxy.set_site.assert_called_once_with(route.site_label, route.get_page_url("deleted", route.domain))
 		proxy.delete_site.assert_not_called()
 		self.assertEqual(frappe.db.get_value("Site Domain", route.name, "status"), "Active")
+
+	def test_a_closed_trial_site_redirects_its_own_host_and_stops_its_custom_domain(self):
+		site = self._site(self.server, f"shop-{self.suffix}")
+		domain = self._route(f"shop-{self.suffix}.com")
+		domain.db_set("site", site.name)
+		host_label = site.name.split(".", 1)[0]
+		proxy = MagicMock()
+
+		site.db_set("trial_site_closed", 1)
+		with patch(GET_PROXY_CLIENT, return_value=proxy):
+			SiteDomain.apply_site_routes(site.name)
+
+		proxy.set_site.assert_called_once_with(host_label, SiteDomain.get_page_url("closed", site.name))
+		proxy.delete_domain.assert_called_once_with(domain.domain)
+		proxy.set_domain.assert_not_called()
+
+		proxy.reset_mock()
+		site.db_set("trial_site_closed", 0)
+		with patch(GET_PROXY_CLIENT, return_value=proxy):
+			SiteDomain.apply_site_routes(site.name)
+
+		proxy.delete_site.assert_called_once_with(host_label)
+		proxy.set_domain.assert_called_once_with(domain.domain, "2001:db8::10")
+
+	def test_terminating_a_closed_trial_server_removes_its_host_redirect(self):
+		site = self._site(self.server, f"shop-{self.suffix}")
+		site.db_set("trial_site_closed", 1)
+		self.server.db_set("status", "Terminated")
+		proxy = MagicMock()
+
+		with patch(GET_PROXY_CLIENT, return_value=proxy), patch.object(frappe.db, "commit"):
+			remove_server_routes(self.server.name)
+
+		proxy.delete_site.assert_called_once_with(site.name.split(".", 1)[0])
+		proxy.set_site.assert_not_called()
 
 	def test_a_held_site_label_is_freed_after_the_deleted_page_days(self):
 		route = self._held_route(trial_deletes_on=add_days(nowdate(), -7))
