@@ -191,6 +191,29 @@ class TestServerFirewall(IntegrationTestCase):
 			"vm-first", {"firewall": {"inbound": [PRIVATE, SSH]}}
 		)
 
+	def test_an_operator_allows_then_blocks_the_mail_ports(self):
+		server = frappe.get_doc("Virtual Machine", self.first)
+
+		server.set_mail_ports(is_allowed="1")
+		server.set_mail_ports(is_allowed="0")
+
+		self.assertEqual(
+			[call.args for call in self.client.update_network.call_args_list],
+			[
+				("vm-first", {"firewall": {"blocked_ports": []}}),
+				("vm-first", {"firewall": {"blocked_ports": ["25", "2525"]}}),
+			],
+		)
+		self.assertEqual(self.observe.call_count, 2)
+
+	def test_a_team_member_cannot_allow_the_mail_ports(self):
+		frappe.set_user(self.developer)
+
+		with self.assertRaises(frappe.PermissionError):
+			frappe.get_doc("Virtual Machine", self.first).set_mail_ports(is_allowed=True)
+
+		self.client.update_network.assert_not_called()
+
 	def test_a_server_without_the_legacy_rule_is_left_alone(self):
 		rules = {"inbound": [SSH], "outbound": [ALL_OUT]}
 		frappe.db.set_value("Virtual Machine", self.first, "firewall_rules", json.dumps(rules))
