@@ -210,7 +210,7 @@ def _gateway_options(currency: str, in_app_card: bool = False) -> list[dict]:
 		["parent", "is_default"],
 		order_by="is_default desc",
 	)
-	networks = _card_networks(instruments.available(currency, instruments.MANDATE))
+	networks_by_gateway = _card_networks(instruments.available(currency, instruments.MANDATE))
 	seen, out = set(), []
 	for row in rows:
 		gw = frappe.db.get_value(
@@ -220,17 +220,17 @@ def _gateway_options(currency: str, in_app_card: bool = False) -> list[dict]:
 			as_dict=True,
 		)
 		card_setup = _card_setup(gw.adapter_key, currency, in_app_card) if gw else None
-		if card_setup and _is_offered_to_save(gw, networks) and gw.adapter_key not in seen:
+		if card_setup and _is_offered_to_save(gw, networks_by_gateway) and gw.adapter_key not in seen:
 			seen.add(gw.adapter_key)
-			out.append(_gateway_option(gw, card_setup, networks[gw.name]))
+			out.append(_gateway_option(gw, card_setup, networks_by_gateway[gw.name]))
 	return out
 
 
 def _card_networks(tiles: list[dict]) -> dict[str, list[str]]:
 	"""Each gateway the auto-pay tiles route to → the card networks it takes now; a
 	gateway with only a UPI tile maps to []."""
-	return {t["gateway"]: [] for t in tiles} | {
-		t["gateway"]: t["networks"] for t in tiles if t["instrument"] == instruments.CARD
+	return {tile["gateway"]: [] for tile in tiles} | {
+		tile["gateway"]: tile["networks"] for tile in tiles if tile["instrument"] == instruments.CARD
 	}
 
 
@@ -256,10 +256,10 @@ def _card_setup(adapter_key: str, currency: str, in_app_card: bool) -> str | Non
 	return IN_APP_SETUP if in_app_card else None
 
 
-def _is_offered_to_save(gw: frappe._dict, networks: dict[str, list[str]]) -> bool:
+def _is_offered_to_save(gw: frappe._dict, networks_by_gateway: dict[str, list[str]]) -> bool:
 	"""Whether the gateway can save a payment method and charge it later, and takes new
-	auto-pay setups now. `networks` holds only the gateways the currency's auto-pay tiles
-	route to, so it already covers the currency."""
+	auto-pay setups now. `networks_by_gateway` holds only the gateways the currency's
+	auto-pay tiles route to, so it already covers the currency."""
 	# Only offer a gateway that can actually process a payment — enabled AND its
 	# credentials validated. (In production `enabled` implies validated; this also
 	# filters out seed fixtures that skipped validation with fake keys.)
@@ -267,7 +267,7 @@ def _is_offered_to_save(gw: frappe._dict, networks: dict[str, list[str]]) -> boo
 		gw.is_enabled
 		and gw.credentials_validated_at
 		and collection_mode.is_off_session_gateway(gw.name)
-		and gw.name in networks
+		and gw.name in networks_by_gateway
 	)
 
 
