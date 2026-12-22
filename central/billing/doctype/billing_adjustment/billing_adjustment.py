@@ -20,12 +20,14 @@ OPEN, BILLED = "Open", "Billed"
 class BillingAdjustment(Document):
 	"""An operator charges a team on its next invoice for what an earlier invoice billed too low.
 
-	`usage_recount` bills the Open ones on the team's next draft. A cancel of that invoice makes them Open again
+	The team's next draft bills the Open ones (`generate._generate_team_invoice`). A cancel of that invoice makes them Open again
 	(`Invoice.on_update`), so the invoice that replaces it bills them."""
 
 	def before_insert(self):
 		# Locked as a draft locks it, so a draft bills the adjustment whole or not at all.
 		lock_team_billing(self.team)
+		# Only the state machine moves it on, so an insert cannot start it Billed or Cancelled.
+		self.status, self.invoice = OPEN, None
 
 	def validate(self):
 		if not self.is_new():
@@ -95,9 +97,8 @@ def get_open_lines(team: str) -> tuple[list[dict], list[str]]:
 
 
 def get_line(adjustment) -> dict:
-	text = _("Adjustment · {0} · {1} · {2}").format(
-		adjustment.resource_type, adjustment.against_invoice, adjustment.note
-	)
+	# The accounting system and the console already name the line Adjustment.
+	text = " · ".join((adjustment.resource_type, adjustment.against_invoice, adjustment.note))
 	return {
 		"subscription_resource": None,
 		"plan": None,

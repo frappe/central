@@ -95,6 +95,22 @@ class TestBillingAdjustment(BillingTestBase):
 		with self.assertRaises(frappe.PermissionError):
 			self.adjustment.cancel_adjustment()
 
+	def test_an_insert_always_starts_open(self):
+		july = invoicing.generate_team_invoice(TEAM, *JULY_PERIOD)
+		adjustment = frappe.get_doc(
+			{
+				"doctype": "Billing Adjustment",
+				"team": TEAM,
+				"against_invoice": self.june,
+				"amount": 100,
+				"note": "x",
+				"status": "Billed",
+				"invoice": july,
+			}
+		).insert()
+
+		self.assertEqual((adjustment.status, adjustment.invoice), ("Open", None))
+
 	def test_a_saved_adjustment_cannot_be_changed_or_deleted(self):
 		self.adjustment.amount = 1
 
