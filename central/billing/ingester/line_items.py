@@ -1,0 +1,147 @@
+# Copyright (c) 2026, Frappe and contributors
+# For license information, please see license.txt
+
+from datetime import datetime, time, timedelta
+
+import frappe
+from frappe.query_builder.functions import Coalesce
+
+# The resource type of a plan line: a server or a service plan, billed by the day or the hour.
+PLAN_LINE = "bundle"
+
+
+class LineItems:
+	"""The accounting Item and the description of each line of one invoice.
+
+	1. A plan line takes the Item of its Plan's category.
+	2. A plan line with no Plan (a composed config) takes the category of its subscription:
+	   the category of its sub-category, else of the Plan it has now.
+	3. A usage line takes the Item of its Resource Type.
+	4. A line with no Item set takes the service item of Billing Settings.
+
+	All lookups for an invoice are a fixed number of queries."""
+
+	def __init__(self, team: str, lines: list, default_item: str):
+		self.default_item = default_item
+		resources = {line.subscription_resource for line in lines if line.subscription_resource}
+		self.plans = _by_name("Plan", {line.plan for line in lines if line.plan}, ["title", "category"])
+		self.servers = _by_name("Virtual Machine", resources, ["title"])
+		self.composed = _composed_categories(team, resources)
+		categories = {plan.category for plan in self.plans.values()} | set(self.composed.values())
+		self.category_items = _items("Plan Category", categories)
+		self.resource_items = _items("Resource Type", {line.resource_type for line in lines} - {PLAN_LINE})
+
+	def get_item(self, line) -> str:
+		return self._get_mapped_item(line) or self.default_item
+
+	def get_description(self, line) -> str:
+		plan = self.plans.get(line.plan)
+		server = self.servers.get(line.subscription_resource)
+		parts = (
+			plan.title if plan else line.plan,
+			_quantity(line),
+			line.description,
+			server.title if server else None,
+			_period(line),
+		)
+		return " · ".join(part for part in parts if part) or line.resource_type or "Usage"
+
+	def _get_mapped_item(self, line) -> str | None:
+		if plan := self.plans.get(line.plan):
+			return self.category_items.get(plan.category)
+		if line.resource_type == PLAN_LINE:
+			return self.category_items.get(self.composed.get(line.subscription_resource))
+		return self.resource_items.get(line.resource_type)
+
+
+def mapped_items() -> list[tuple[str, str]]:
+	"""Each service that has its own Item, as (service, Item), for the accounting setup check."""
+	return [
+		(f"{doctype} {row.name}", row.accounting_item)
+		for doctype in ("Plan Category", "Resource Type")
+		for row in frappe.get_all(
+			doctype, filters={"accounting_item": ["is", "set"]}, fields=["name", "accounting_item"]
+		)
+	]
+
+
+def split_by_item(items: list[dict], amount: float) -> list[tuple[str, float]]:
+	"""Share `amount` over the Items of a Sales Invoice by their amounts, one share per Item.
+
+	An Item whose rows add up to nothing or less gets no share. The last share takes the
+	rounding remainder, so the shares add up to `amount` exactly."""
+	weights: dict[str, float] = {}
+	for row in items:
+		weights[row["item_code"]] = weights.get(row["item_code"], 0) + frappe.utils.flt(row.get("amount"))
+	weights = {item: weight for item, weight in weights.items() if weight > 0}
+	whole = sum(weights.values())
+	if not whole:
+		return [(items[0]["item_code"], frappe.utils.flt(amount, 2))]
+	shares = [(item, frappe.utils.flt(amount * weight / whole, 2)) for item, weight in weights.items()]
+	last_item = shares[-1][0]
+	shares[-1] = (last_item, frappe.utils.flt(amount - sum(share for _, share in shares[:-1]), 2))
+	return shares
+
+
+def _by_name(doctype: str, names: set, fields: list[str]) -> dict:
+	if not names:
+		return {}
+	rows = frappe.get_all(doctype, filters={"name": ["in", list(names)]}, fields=["name", *fields])
+	return {row.name: row for row in rows}
+
+
+def _items(doctype: str, names: set) -> dict[str, str]:
+	return {name: row.accounting_item for name, row in _by_name(doctype, names, ["accounting_item"]).items()}
+
+
+def _composed_categories(team: str, resources: set) -> dict[str, str]:
+	"""The category of each server or service of the team, by its resource: the category of its
+	subscription's sub-category, else of its subscription's Plan. A line with no Plan reads it."""
+	if not resources:
+		return {}
+	subscription = frappe.qb.DocType("Subscription")
+	sub_category = frappe.qb.DocType("Plan Sub-Category")
+	plan = frappe.qb.DocType("Plan")
+	resource = subscription.server_id.isin(list(resources)) | subscription.service_subject.isin(
+		list(resources)
+	)
+	rows = (
+		frappe.qb.from_(subscription)
+		.left_join(sub_category)
+		.on(sub_category.name == subscription.sub_category)
+		.left_join(plan)
+		.on(plan.name == subscription.plan)
+		.select(
+			subscription.server_id,
+			subscription.service_subject,
+			Coalesce(sub_category.category, plan.category).as_("category"),
+		)
+		.where(subscription.team == team)
+		.where(resource)
+		.run(as_dict=True)
+	)
+	return {row.server_id or row.service_subject: row.category for row in rows if row.category}
+
+
+def _quantity(line) -> str | None:
+	"""How much a usage line bills, such as "1,200,000 tokens". A plan line says it by its period."""
+	if line.resource_type == PLAN_LINE or not line.unit:
+		return None
+	return f"{frappe.utils.flt(line.quantity):,.10g} {line.unit}"
+
+
+def _period(line) -> str | None:
+	"""The dates a line bills, the last one included: "1 Dec 2026 to 31 Dec 2026"."""
+	if not line.period_from:
+		return frappe.utils.formatdate(line.charge_date, "d MMM yyyy") if line.charge_date else None
+	start = frappe.utils.get_datetime(line.period_from)
+	end = frappe.utils.get_datetime(line.period_to or line.period_from)
+	# A period ends at midnight of the day after it, so its last day is the day before.
+	last_day = end - timedelta(days=1) if end.time() == time.min and end > start else end
+	if last_day.date() == start.date():
+		return _day(start)
+	return f"{_day(start)} to {_day(last_day)}"
+
+
+def _day(moment: datetime) -> str:
+	return frappe.utils.formatdate(moment.date(), "d MMM yyyy")
