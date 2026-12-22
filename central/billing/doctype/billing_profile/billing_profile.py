@@ -95,7 +95,7 @@ def has_money_activity(team: str) -> bool:
 		frappe.db.exists("Credit Ledger Entry", {"team": team})
 		or frappe.get_all(
 			"Payment Method",
-			filters={"team": team, "status": ["!=", "Failed"]},
+			filters={"team": team, "status": ["not in", ["Failed", "Removed"]]},
 			or_filters=held_method_filters(),
 			limit=1,
 		)

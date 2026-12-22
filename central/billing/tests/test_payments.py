@@ -293,19 +293,44 @@ class TestDefaultAndDelete(CardTestBase):
 		with self.assertRaises(frappe.ValidationError):
 			payments.set_default_payment_method(setup["payment_method"])
 
-	def test_deleting_default_promotes_another(self):
+	def test_removing_default_promotes_another(self):
 		first = self.add_active_card()
 		second = self.add_active_card(last4="5555")
 
-		result = payments.delete_payment_method(first)  # the default
+		result = payments.remove_payment_method(first)  # the default
 		self.assertEqual(result["new_default"], second)
 		self.assertTrue(frappe.db.get_value("Payment Method", second, "is_default"))
 
-	def test_deleting_last_card_leaves_no_default(self):
+	def test_removing_last_card_leaves_no_default(self):
 		only = self.add_active_card()
-		result = payments.delete_payment_method(only)
+		result = payments.remove_payment_method(only)
 		self.assertIsNone(result["new_default"])
-		self.assertFalse(frappe.db.exists("Payment Method", only))
+		self.assertEqual(frappe.db.get_value("Payment Method", only, "status"), "Removed")
+
+	def test_a_card_with_payment_history_is_removed_and_its_history_kept(self):
+		from central.billing.api import billing_api, dashboard
+
+		card = self.add_active_card()
+		attempt = frappe.get_doc(
+			{"doctype": "Payment Attempt", "team": TEAM, "status": "Captured", "payment_method": card}
+		).insert(ignore_permissions=True, ignore_mandatory=True)
+		event = frappe.get_doc(
+			{
+				"doctype": "Webhook Event",
+				"gateway": GATEWAY,
+				"gateway_event_id": frappe.generate_hash(length=10),
+				"event_type": "setup_intent.succeeded",
+				"payment_method": card,
+			}
+		).insert(ignore_permissions=True)
+
+		payments.remove_payment_method(card)
+
+		self.assertEqual(frappe.db.get_value("Payment Method", card, "status"), "Removed")
+		self.assertEqual(frappe.db.get_value("Payment Attempt", attempt.name, "payment_method"), card)
+		self.assertEqual(frappe.db.get_value("Webhook Event", event.name, "payment_method"), card)
+		self.assertEqual(dashboard.list_payment_methods(TEAM), [])
+		self.assertEqual(billing_api._payment_method_rows(TEAM), [])
 
 
 class TestExpiry(CardTestBase):

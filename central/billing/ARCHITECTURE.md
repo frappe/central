@@ -1218,6 +1218,8 @@ The team and the signed-in user are counted apart, and either one can lock. A us
 - `services.py`: get_metered_services, subscribe_metered_service.
 - `spend.py`: get_cycle_costs.
 
+**Remove a payment method.** The console and Pilot `remove_payment_method` call `payments.remove_payment_method`. It locks the method row. When the method is a UPI Autopay mandate that is Pending Validation, Active or Paused, it revokes the mandate at the gateway first and moves the method to Cancelled. If the gateway refuses the revoke, the method stays as it is. Then the method moves to Removed, with the reason `removed by the customer`, and `densify_priorities` gives the team a new default. Removed is terminal, and every other status can move to it. The row is not deleted, because its Payment Attempts, Webhook Events and Subscriptions link to it and the payment history must keep these links. The console list, the Pilot list, the readiness checks, the Payment Method Mix and New Signups reports and the currency lock of the Billing Profile do not include a Removed method. Collection charges only Active methods, so a Removed method is never charged. A Removed method does not hold its card or token, so the customer can add the same card again. Removal does not remove a saved card or a card token at the gateway.
+
 **`api/admin/`** (Billing-Admin)
 - `catalog.py`: get_catalog, create_configured_plan, update_plan_rate, get_cluster/plan_consumption, get_conversion, get_trial_detail/get_trial_costs_detail.
 - `revenue.py`: summary, revenue_trend, cluster/team_breakdown, payment_analytics, overdue_aging, free_trial_costs, list_all_invoices.

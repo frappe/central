@@ -53,7 +53,7 @@ class PaymentMethod(Document):
 	def _reject_duplicate_card(self):
 		"""A team can't register the same card twice. Using one card as both the
 		primary and a backup gives no real fallback, so it is disallowed."""
-		if not self.gateway_method_id or self.status == "Cancelled":
+		if not self.gateway_method_id or self.status in ("Cancelled", "Removed"):
 			return
 		if has_live_holder(self.gateway_method_id, self.name or "", team=self.team):
 			frappe.throw(
@@ -117,7 +117,8 @@ class PaymentMethod(Document):
 def held_method_filters() -> dict:
 	"""The `or_filters` that keep the methods a team holds. An abandoned setup stays on
 	record as Cancelled with no gateway id, so the setup funnel can count it, but it
-	never held a card or a mandate."""
+	never held a card or a mandate. A caller also filters out Removed methods: an OR
+	filter cannot."""
 	return {"status": ["!=", "Cancelled"], "gateway_method_id": ["is", "set"]}
 
 

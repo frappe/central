@@ -110,7 +110,7 @@ def check_mandates_in_billing_currency() -> list[Violation]:
 		)
 		for m in frappe.get_all(
 			"Payment Method",
-			filters={"status": ["!=", "Cancelled"], "mandate_currency": ["is", "set"]},
+			filters={"status": ["not in", ["Cancelled", "Removed"]], "mandate_currency": ["is", "set"]},
 			fields=["name", "team", "mandate_currency"],
 		)
 		if m.team in profiles and m.mandate_currency != profiles[m.team].currency

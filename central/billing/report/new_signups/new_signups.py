@@ -141,7 +141,9 @@ def get_data(filters: dict):
 
 	names = [t.name for t in teams]
 	profiles = _earliest_by_team("Billing Profile", names, extra_fields=["currency"])
-	methods = _earliest_by_team("Payment Method", names, or_filters=held_method_filters())
+	methods = _earliest_by_team(
+		"Payment Method", names, extra_filters={"status": ["!=", "Removed"]}, or_filters=held_method_filters()
+	)
 	paid = _first_payment_by_team(names)
 
 	rows = []
