@@ -334,27 +334,27 @@ def terminate_site(name: str) -> ActionStatus:
 @rate_limit(key="name", limit=6, seconds=60 * 60, ip_based=False)
 def backup_trial_site(name: str) -> dict:
 	"""Take a backup of an ended trial's site, for its team to download. Gated on
-	`server:snapshot`. `get_trial_site_backup` shows it once it is taken, or that it failed."""
+	`trial:download`. `get_trial_site_backup` shows it once it is taken, or that it failed."""
 	from central.signups.trial import Trial
 
-	Trial(authorized_site(name, "server:snapshot")).queue_backup()
+	Trial(authorized_site(name, "trial:download")).queue_backup()
 	return {"queued": True}
 
 
 @frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_trial_site_backup(name: str) -> dict:
 	"""The newest backup of an ended trial's site, and whether the backup last asked for failed.
-	Gated on `server:snapshot`."""
+	Gated on `trial:download`."""
 	from central.signups.trial import Trial
 
-	return Trial(authorized_site(name, "server:snapshot")).get_backup_status()
+	return Trial(authorized_site(name, "trial:download")).get_backup_status()
 
 
 @frappe.whitelist(methods=["GET"], allow_website_user=True)
 def download_trial_site_backup(name: str, timestamp: str, file_id: str) -> Response:
 	"""Send one backup file of an ended trial's site to the browser. Central streams it from the
 	server, because the trial has no bucket to sign a link for. For the site config file, it sends
-	the config that a restore needs: only the encryption keys. Gated on `server:snapshot`."""
+	the config that a restore needs: only the encryption keys. Gated on `trial:download`."""
 	from central.signups.trial import Trial, get_encryption_keys
 
 	resume = {
@@ -364,7 +364,7 @@ def download_trial_site_backup(name: str, timestamp: str, file_id: str) -> Respo
 	if not SINGLE_BYTE_RANGE.fullmatch(resume.get("Range", "")):
 		resume = {}
 
-	file, upstream = Trial(authorized_site(name, "server:snapshot")).open_backup_file(
+	file, upstream = Trial(authorized_site(name, "trial:download")).open_backup_file(
 		timestamp, file_id, resume
 	)
 	headers = {"Content-Disposition": f'attachment; filename="{secure_filename(file_id)}"'}

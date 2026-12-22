@@ -24,7 +24,7 @@ test('An ended trial shows the deletion date', async ({ page, trials }) => {
 
 	const dialog = page.getByRole('dialog')
 	await expect(dialog.getByText('Your free trial has ended')).toBeVisible()
-	await expect(dialog.getByText(/This site is closed\. Choose a plan and add a payment method before .+ to keep it\./)).toBeVisible()
+	await expect(dialog.getByText(/This site is closed\. Choose a plan and add a payment method before .+ to upgrade\./)).toBeVisible()
 })
 
 test('A payment method during the trial opens the plans', async ({ page, trials }) => {
@@ -50,8 +50,8 @@ test('A card leaves an ended trial closed and offers to keep it', async ({ page,
 
 	const dialog = page.getByRole('dialog')
 	await expect(dialog.getByText('Your free trial has ended')).toBeVisible()
-	await expect(dialog.getByText(/This site is closed\. Choose a plan and keep the site before .+\./)).toBeVisible()
-	await expect(dialog.getByRole('button', { name: 'Keep this site' })).toBeVisible()
+	await expect(dialog.getByText(/This site is closed\. Choose a plan and upgrade before .+\./)).toBeVisible()
+	await expect(dialog.getByRole('button', { name: 'Upgrade from trial' })).toBeVisible()
 	await expect(dialog.getByRole('button', { name: 'Add payment method' })).toHaveCount(0)
 })
 

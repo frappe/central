@@ -43,26 +43,26 @@ The emails go to the members with the **Owner**, **Admin**, or **Billing** role.
   <img src="../media/light/billing/trial-ended.webp" alt="The Servers page with the notice Your free trial has ended. It says the CRM site is closed and when it is deleted, and shows the Keep this site and Download my data buttons.">
 </picture>
 
-## Keep your site
+## Upgrade from trial
 
 To keep the site, choose a plan and add a payment method. You need the **Owner**, **Admin**, or **Billing** role.
 
-1. Go to **Billing**. The trial notice is at the top of the page. After the trial ends, the notice also shows on **Servers**.
-2. Click **Upgrade site**. If the trial has ended, click **Keep this site**.
+1. Go to **Billing**. The trial notice is at the top of the page. After the trial ends, the notice also shows on **Servers**. The trial ended email and the site's address link to a page with only two choices: **Upgrade from trial** and **Download your data**.
+2. Click **Upgrade site**. If the trial has ended, click **Upgrade from trial**.
 3. Select a plan. The dialog shows the monthly price of each plan.
-4. Click **Add payment method** and add a card. If your team already has a payment method, click **Keep this site**.
+4. Click **Add payment method** and add a card. If your team already has a payment method, click **Upgrade from trial**.
 
 The trial ends on that day, and billing starts. The server moves to its paid plan and stops sleeping. A closed site opens again in a few minutes. Then click **Open my site**.
 
 :::note
-A payment method alone does not open an ended trial. Choose a plan for it in **Keep this site**, so that a card that you add for one product does not bill a site that you left.
+A payment method alone does not open an ended trial. Choose a plan for it in **Upgrade from trial**, so that a card that you add for one product does not bill a site that you left.
 :::
 
 If the dialog shows **No plan fits your spending limit**, [contact support](/help/support) to raise the limit. See [Credits and spend limits](/billing/limits).
 
 ## Download your data
 
-After the trial ends, you can download a backup of the site. You need the **Owner**, **Admin**, or **Developer** role.
+After the trial ends, you can download a backup of the site. You need the **Owner** or **Admin** role.
 
 1. In the trial notice, click **Download my data**.
 2. Click **Take backup**. The server wakes up first, so the backup takes a few minutes.
@@ -105,7 +105,7 @@ When you open the signup link of a product again, the signup page checks your ac
 
 **Delete it and start over** deletes the site and all its data, and you cannot undo it. To keep a copy, first [download your data](#download-your-data).
 
-When you sign in to the console instead, the trial notice shows on **Servers** and **Billing**. See [Keep your site](#keep-your-site).
+When you sign in to the console instead, the trial notice shows on **Servers** and **Billing**. See [Upgrade from trial](#upgrade-from-trial).
 
 ## See also
 

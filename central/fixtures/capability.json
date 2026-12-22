@@ -218,5 +218,15 @@
   "name": "support:manage",
   "plane": "central",
   "resource": "support"
+ },
+ {
+  "capability": "trial:download",
+  "description": "Download the data of the team's ended free trial",
+  "docstatus": 0,
+  "doctype": "Capability",
+  "modified": "2026-12-22 12:00:00.000000",
+  "name": "trial:download",
+  "plane": "central",
+  "resource": "trial"
  }
 ]
