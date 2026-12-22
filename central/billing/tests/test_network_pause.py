@@ -211,7 +211,7 @@ class TestRazorpayConfirm(test_mandates.MandateTestBase):
 		method = mandates.activate_confirmed_mandate(method, "Administrator", confirmed_limit=None)
 		self.assertEqual((method.status, method.failure_code), ("Failed", decline.NETWORK_PAUSED))
 
-	def test_a_card_pause_spares_upi_and_a_upi_pause_spares_cards(self):
+	def test_a_card_pause_spares_upi_and_a_upi_pause_refuses_only_upi(self):
 		configure_gateway("Razorpay", [("INR", 1)], is_enabled=1, paused_networks=pause("All cards"))
 		method, _adapter = self.confirm(mandates.setup_mandate, None)
 		self.assertEqual(method.status, "Active")
@@ -219,3 +219,9 @@ class TestRazorpayConfirm(test_mandates.MandateTestBase):
 		configure_gateway("Razorpay", [("INR", 1)], is_enabled=1, paused_networks=pause("UPI"))
 		method, _adapter = self.confirm(mandates.setup_card, "Visa", token="token_card")
 		self.assertEqual(method.status, "Active")
+
+		method, _adapter = self.confirm(mandates.setup_mandate, None, token="token_upi_paused")
+		self.assertEqual((method.status, method.failure_code), ("Failed", decline.NETWORK_PAUSED))
+		self.assertTrue(
+			method.get_confirmation()["message"].startswith("This UPI ID can't be saved for auto-pay")
+		)
