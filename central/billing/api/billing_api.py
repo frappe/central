@@ -272,7 +272,7 @@ def _gateway_row(gateway: str | None) -> frappe._dict:
 	return frappe.db.get_value("Payment Gateway", gateway, ["name", "adapter_key"], as_dict=True)
 
 
-def _chosen_gateway(chosen: str, currency: str, instrument: str | None = None) -> frappe._dict:
+def _chosen_gateway(chosen: str, currency: str, instrument: str) -> frappe._dict:
 	gw = frappe.db.get_value(
 		"Payment Gateway",
 		_named_gateway(chosen, currency, instrument),
