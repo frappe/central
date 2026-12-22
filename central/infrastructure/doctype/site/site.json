@@ -352,7 +352,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Won: the CRM Deal is Won. Lead Converted: no Deal, the CRM Lead is Converted. Error: the call failed.",
+   "description": "Won: the CRM Deal is Won. Lead Converted: no Deal, the CRM Lead is Converted. Skipped: Central did not create the CRM Lead, such as a Frappe Cloud v1 lead, so it stays unchanged. Error: the call failed.",
    "fieldname": "crm_paid_update",
    "fieldtype": "Data",
    "in_standard_filter": 1,
@@ -386,7 +386,7 @@
    "link_fieldname": "site"
   }
  ],
- "modified": "2026-12-21 13:00:00.000000",
+ "modified": "2026-12-22 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Site",

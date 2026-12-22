@@ -4,14 +4,13 @@ from collections.abc import Callable
 from datetime import datetime
 
 import frappe
-from frappe import _
 from frappe.query_builder import DocType
 from frappe.query_builder.functions import IfNull, Min
 from frappe.utils import add_days, now_datetime
 from pypika.queries import QueryBuilder
 from pypika.terms import Criterion, Field
 
-from central.integrations.crm import CRMClient, CRMRequestFailed
+from central.integrations.crm import CRMClient
 
 LOOKBACK_DAYS = 7
 # Sites before this were never sent; the backfill starts here.
@@ -143,12 +142,13 @@ class CRMLeadSync:
 		return add_plans(query.run(as_dict=True))
 
 	def update_paid(self, record: frappe._dict) -> str:
-		"""Mark the record's CRM deal Won, or its lead Converted when it has no deal. → the outcome.
-		A record with no owner email stops here: finding a deal by an empty email could match another customer's."""
-		if not record.email:
-			raise CRMRequestFailed(_("{0} has no team owner email.").format(record.fc_account))
+		"""Mark the record's CRM deal Won, or its lead Converted when it has no deal. → the outcome, or
+		Skipped for a lead that Central did not create."""
+		# CRM answers a new lead with an existing lead of the same email, such as a Frappe Cloud v1 lead.
+		if self.client.get_lead_owner(record.crm_lead) != self.client.get_user():
+			return "Skipped"
 
-		deal = self.client.find_deal(record.crm_lead, record.email)
+		deal = self.client.find_deal(record.crm_lead)
 		if deal:
 			values = {
 				"status": "Won",

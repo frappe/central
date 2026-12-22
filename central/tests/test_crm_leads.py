@@ -16,6 +16,7 @@ from central.signups.crm_leads import ERPNEXT_ONLY, CRMLeadSync, sync_crm_leads
 TEAM = "team-crm-leads"
 STAFF_TEAM = "team-crm-leads-staff"
 STAGING_TEAM = "team-crm-leads-staging"
+CENTRAL_USER = "api-v2@crm.test"
 
 
 def make_owner(email: str, first_name: str, last_name: str | None = None) -> str:
@@ -72,14 +73,37 @@ class TestCRMClient(IntegrationTestCase):
 			):
 				self.client.create_lead({"email": "owner@example.test"})
 
-	def test_find_deal_tries_the_lead_then_the_email(self):
-		answers = [response(200, {"data": []}), response(200, {"data": [{"name": "CRM-DEAL-1"}]})]
-		with patch("central.integrations.crm.requests.request", side_effect=answers) as request:
-			deal = self.client.find_deal("CRM-LEAD-1", "owner@example.test")
+	def test_find_deal_looks_only_at_the_deals_of_the_lead(self):
+		with patch(
+			"central.integrations.crm.requests.request",
+			return_value=response(200, {"data": [{"name": "CRM-DEAL-1"}]}),
+		) as request:
+			deal = self.client.find_deal("CRM-LEAD-1")
 
 		self.assertEqual(deal, "CRM-DEAL-1")
-		filters = [json.loads(call.kwargs["params"]["filters"]) for call in request.call_args_list]
-		self.assertEqual(filters, [[["lead", "=", "CRM-LEAD-1"]], [["email", "=", "owner@example.test"]]])
+		filters = json.loads(request.call_args.kwargs["params"]["filters"])
+		self.assertEqual(filters, [["lead", "=", "CRM-LEAD-1"]])
+
+	def test_the_lead_owner_and_the_api_user_come_from_crm(self):
+		answers = [response(200, {"message": CENTRAL_USER}), response(200, {"data": {"owner": CENTRAL_USER}})]
+		with patch("central.integrations.crm.requests.request", side_effect=answers) as request:
+			self.assertEqual(self.client.get_user(), CENTRAL_USER)
+			self.assertEqual(self.client.get_lead_owner("CRM-LEAD-1"), CENTRAL_USER)
+
+		self.assertEqual(
+			[call.args[1] for call in request.call_args_list],
+			[
+				"https://crm.test/api/method/frappe.auth.get_logged_user",
+				"https://crm.test/api/resource/CRM Lead/CRM-LEAD-1",
+			],
+		)
+
+		# A lead with no owner must not read as another user's lead.
+		with (
+			patch("central.integrations.crm.requests.request", return_value=response(200, {"data": {}})),
+			self.assertRaises(CRMRequestFailed),
+		):
+			self.client.get_lead_owner("CRM-LEAD-1")
 
 	def test_a_failed_request_raises_crm_request_failed(self):
 		failures = {
@@ -112,6 +136,8 @@ class TestCRMLeadSync(IntegrationTestCase):
 		self.enterContext(patch("central.signups.crm_leads.frappe.db.commit"))
 		self.client = MagicMock(spec=CRMClient)
 		self.client.create_lead.return_value = "CRM-LEAD-1"
+		self.client.get_user.return_value = CENTRAL_USER
+		self.client.get_lead_owner.return_value = CENTRAL_USER
 		self.sync = CRMLeadSync(self.client, "All Products")
 
 	def add_site(self, team: str = TEAM, **fields) -> frappe._dict:
@@ -309,13 +335,14 @@ class TestCRMLeadSync(IntegrationTestCase):
 				self.assertEqual(values["status"], "Won" if deal else "Converted")
 				self.assertEqual(values["custom_plan"], "Starter")
 
-	def test_a_site_without_an_owner_email_is_not_marked_paid(self):
-		site = self.add_site(team="team-crm-leads-gone", trial_state="Converted", crm_lead="CRM-LEAD-1")
-		picked = {row.name: row for row in self.sync.get_paid_sites()}
+	def test_a_paid_site_leaves_a_lead_that_central_did_not_create(self):
+		site = self.add_site(trial_state="Converted", crm_lead="CRM-LEAD-V1", conversion_plan="Starter")
+		self.client.get_lead_owner.return_value = "api@crm.test"
 
-		with self.assertRaises(CRMRequestFailed):
-			self.sync.update_paid(picked[site.name])
+		self.sync.run()
 
+		self.assertEqual(frappe.db.get_value("Site", site.name, "crm_paid_update"), "Skipped")
+		self.client.get_lead_owner.assert_any_call("CRM-LEAD-V1")
 		self.client.find_deal.assert_not_called()
 		self.client.update.assert_not_called()
 
