@@ -86,6 +86,8 @@ const mapViewBox = computed(() => {
 
 // The plane snaps to the milestone a phase starts at, then creeps towards the next one
 // with time. It never reaches the next milestone until Central reports that phase.
+// It rests just past a milestone, so it never covers the dot.
+const CLEAR_OF_DOT = 0.06
 const position = ref(PHASE_START[props.stage])
 const glide = ref('700ms')
 let creep: ReturnType<typeof setTimeout> | undefined
@@ -95,7 +97,8 @@ watch(
 	(stage) => {
 		clearTimeout(creep)
 		glide.value = '700ms'
-		position.value = PHASE_START[stage]
+		position.value =
+			PHASE_START[stage] + (stage === 'arrived' ? 0 : CLEAR_OF_DOT)
 		if (['booking', 'arrived', 'failed'].includes(stage)) return
 		creep = setTimeout(() => {
 			glide.value = '20s'
