@@ -203,7 +203,7 @@ _SETUP_HINT = {HOSTED_SETUP: "Secure redirect", IN_APP_SETUP: "Opens here"}
 def _gateway_options(currency: str, in_app_card: bool = False) -> list[dict]:
 	"""Enabled gateways that take new auto-pay setups in `currency`, one per adapter, the
 	default first: the 'Pay through' choices the Add-payment card renders. Each carries how
-	it saves a card and the card networks it takes now."""
+	it saves a card and the card networks it takes now; no networks means UPI only."""
 	rows = frappe.get_all(
 		"Payment Gateway Currency",
 		{"currency": currency},
