@@ -19,6 +19,7 @@ from central.billing.tests.accounting_fake import (
 	sync_mode,
 )
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
+from central.billing.tests.utils import make_billing_subscription, make_plan
 
 TEAM = "team-erp"
 GSTIN = "27AABCT1111T1Z5"
@@ -39,7 +40,16 @@ class SyncTestCase(IntegrationTestCase):
 		)
 
 	def _invoice(
-		self, team=TEAM, currency="INR", subtotal=8000, tax=1440, credit=0, paid=0, month=8, advance=0
+		self,
+		team=TEAM,
+		currency="INR",
+		subtotal=8000,
+		tax=1440,
+		credit=0,
+		paid=0,
+		month=8,
+		advance=0,
+		lines=None,
 	):
 		start = f"2026-{month:02d}-01"
 		return (
@@ -59,7 +69,8 @@ class SyncTestCase(IntegrationTestCase):
 					"advance_applied": advance,
 					"amount_paid": paid,
 					"customer_gstin": frappe.db.get_value("Billing Profile", team, "gstin"),
-					"items": [
+					"items": lines
+					or [
 						{
 							"plan": "Business VM",
 							"subscription_resource": "vm-1",
@@ -367,3 +378,53 @@ class TestPromotionalCredit(SyncTestCase):
 		self.assertEqual(out, {"skipped": "free_credit"})
 		self.assertEqual(self.remote.posts("Sales Invoice"), [])
 		self.assertEqual(frappe.db.get_value("Invoice", inv, "erpnext_sync_status"), "Not Required")
+
+
+class TestItemPerService(SyncTestCase):
+	def setUp(self):
+		super().setUp()
+		self._map("Plan Category", "VM Plans", "Cloud Server")
+		self._map("Resource Type", "Tokens", "AI Tokens")
+
+	def _map(self, doctype, name, item):
+		before = frappe.db.get_value(doctype, name, "accounting_item")
+		frappe.db.set_value(doctype, name, "accounting_item", item)
+		self.addCleanup(frappe.db.set_value, doctype, name, "accounting_item", before)
+
+	def _items(self, lines):
+		billing_team(TEAM, gstin=GSTIN)
+		subtotal = sum(line["amount"] for line in lines)
+		erpnext_sync.sync_invoice(self._invoice(subtotal=subtotal, tax=0, lines=lines))
+		return [(item["item_code"], item["description"]) for item in self._sales_invoice()["items"]]
+
+	def test_each_line_takes_the_item_of_its_service(self):
+		plan = make_plan("erp-sync-general", title="General 4 vCPU")
+		month = {"period_from": "2026-08-01 00:00:00", "period_to": "2026-09-01 00:00:00"}
+		lines = [
+			{"plan": plan, "resource_type": "bundle", "amount": 5000, **month},
+			{"resource_type": "Tokens", "unit": "tokens", "quantity": 1200000, "amount": 2000},
+			{"resource_type": "Emails", "unit": "emails", "quantity": 100, "amount": 1000},
+		]
+
+		self.assertEqual(
+			self._items(lines),
+			[
+				("Cloud Server", "General 4 vCPU · 1 Aug 2026 to 31 Aug 2026"),
+				("AI Tokens", "1,200,000 tokens"),
+				("Cloud Hosting", "100 emails"),
+			],
+		)
+
+	def test_a_composed_server_takes_the_item_of_its_category(self):
+		make_billing_subscription(
+			TEAM,
+			"ap-south-1",
+			plan=None,
+			pricing_mode="Composed",
+			sub_category="General",
+			resource_id="vm-composed",
+			includes=[{"resource_type": "Compute", "quantity": 2, "unit": "vCPU"}],
+		)
+		line = {"resource_type": "bundle", "subscription_resource": "vm-composed", "amount": 3000}
+
+		self.assertEqual(self._items([line])[0][0], "Cloud Server")

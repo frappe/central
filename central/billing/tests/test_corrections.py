@@ -292,6 +292,22 @@ class TestRefundPart(CorrectionsTestCase):
 		)
 		self.assertEqual(promotional.amount, 320)
 
+	def test_a_part_is_shared_over_the_items_of_the_invoice(self):
+		inv = self._wallet_paid()
+		self.remote.records[("Sales Invoice", SALES_INVOICE)]["items"] = [
+			{"item_code": "Cloud Server", "amount": 4000},
+			{"item_code": "AI Tokens", "amount": 2000},
+			{"item_code": "Cloud Server", "amount": 2000},
+		]
+		corrections.refund_part(inv, 1180, "two days of downtime")
+		self._run_all(inv)
+
+		note = next(p for p in self.remote.posts("Sales Invoice") if p.get("is_return"))
+		self.assertEqual(
+			[(i["item_code"], i["qty"], i["rate"]) for i in note["items"]],
+			[("Cloud Server", -1, 750), ("AI Tokens", -1, 250)],
+		)
+
 	def test_a_part_goes_back_to_the_wallet_with_its_gst(self):
 		inv = self._wallet_paid()
 		corrections.refund_part(inv, 1180, "two days of downtime")
