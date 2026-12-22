@@ -84,11 +84,9 @@ export function useAddPaymentMethod({
 			// The gateway of the tile the customer tapped. A network paused on one
 			// gateway goes to another, so the tile, not the currency, names it.
 			if (gateway) params.gateway = gateway
+			// submit() rejects with the server's error, so the catch below shows the
+			// server's own message instead of a generic one.
 			await setup.submit(params)
-			// useCall stores the failure rather than throwing it, so rethrow it here.
-			// Otherwise a generic message replaces the server's, and the customer is
-			// told "something went wrong" when the server said exactly what was wrong.
-			if (setup.error) throw setup.error
 			const order = setup.data
 			if (!order) throw new Error('Could not start the payment method setup.')
 			const handles = await openRazorpayCheckout(order, {
@@ -102,7 +100,6 @@ export function useAddPaymentMethod({
 				throw closed
 			})
 			await confirm.submit({ payment_method: order.payment_method, ...handles })
-			if (confirm.error) throw confirm.error
 			const res = confirm.data ?? undefined
 			// A setup that expired while the checkout was open is not saved either.
 			if (res?.status === 'Failed' || res?.status === 'Expired') {
@@ -128,10 +125,12 @@ export function useAddPaymentMethod({
 	// Best effort: the hourly job settles the setup if this call is lost, so a
 	// failure here is not shown to the customer.
 	function settleClosedCheckout(paymentMethod: string) {
-		void settle.submit({
-			payment_method: paymentMethod,
-			is_checkout_closed: true,
-		})
+		settle
+			.submit({
+				payment_method: paymentMethod,
+				is_checkout_closed: true,
+			})
+			.catch(() => {})
 	}
 
 	return {

@@ -22,12 +22,16 @@ export function useImpersonateTeam() {
 		reason: string,
 		notifyOwner: boolean,
 	): Promise<void> {
-		await impersonateCall.submit({
-			team,
-			reason,
-			notify_owner: notifyOwner ? 1 : 0,
-		})
-		if (impersonateCall.error) return
+		// submit() rejects on a server error. The dialog shows it from `error`.
+		try {
+			await impersonateCall.submit({
+				team,
+				reason,
+				notify_owner: notifyOwner ? 1 : 0,
+			})
+		} catch {
+			return
+		}
 
 		rememberSupportReason(reason)
 

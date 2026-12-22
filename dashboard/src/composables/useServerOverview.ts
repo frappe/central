@@ -44,10 +44,13 @@ export const useServerOverview = (
 	const reload = (): void => {
 		if (!activeTeam.value) return
 
-		overviewCall.submit({
-			team: activeTeam.value,
-			resource_id: resourceId.value,
-		})
+		// The page shows a failure from `error`.
+		overviewCall
+			.submit({
+				team: activeTeam.value,
+				resource_id: resourceId.value,
+			})
+			.catch(() => {})
 	}
 
 	const asTime = (value: string) => Date.parse(value.replace(' ', 'T'))
@@ -78,13 +81,16 @@ export const useServerOverview = (
 		)
 			return
 
-		metricsCall.submit({
-			team: activeTeam.value,
-			resource_id: resourceId.value,
-			period: isComplete ? period : '1h',
-			...(isCustom &&
-				isComplete && { start: start ?? undefined, end: end ?? undefined }),
-		})
+		// The usage chart shows a failure from `metricsError`.
+		metricsCall
+			.submit({
+				team: activeTeam.value,
+				resource_id: resourceId.value,
+				period: isComplete ? period : '1h',
+				...(isCustom &&
+					isComplete && { start: start ?? undefined, end: end ?? undefined }),
+			})
+			.catch(() => {})
 	}
 
 	watch([activeTeam, resourceId], reload, { immediate: true })
