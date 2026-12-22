@@ -207,43 +207,6 @@ def _paypal_gateway_for_currency(currency: str) -> str:
 	)
 
 
-def _add_method_gateway(currency: str):
-	"""Gateway to add a payment method in this currency.
-
-	Resolves the default gateway for the currency. Where Razorpay is a rail (INR), it
-	is preferred over any other default because only Razorpay carries UPI Autopay;
-	the adapter drives what rails are shown, not a separate flag."""
-	from central.billing.gateways.registry import GatewayNotFound, resolve_gateway_for_currency
-
-	try:
-		gw_name = resolve_gateway_for_currency(currency)
-	except GatewayNotFound:
-		return frappe._dict()
-
-	gw = frappe.db.get_value("Payment Gateway", gw_name, ["name", "adapter_key"], as_dict=True)
-	if gw and gw.adapter_key == "Razorpay":
-		return gw
-
-	# The default gateway is not Razorpay. Prefer Razorpay for UPI only where it is
-	# an enabled rail for this currency (INR).
-	if _enabled_gateway_for_currency(currency, "Razorpay"):
-		return frappe._dict(name="Razorpay", adapter_key="Razorpay")
-
-	return gw or frappe._dict()
-
-
-def _card_gateway(currency: str) -> str | None:
-	"""The Stripe gateway that saves a card in the console's Stripe card field, where
-	Stripe is the default gateway for the currency (ADR 0029). INR cards are saved on
-	Razorpay, so INR has none, although Stripe keeps an INR row for its old cards."""
-	from central.billing.payments import instruments
-
-	gateway = instruments.gateway_for(instruments.CARD, currency)
-	if gateway and frappe.db.get_value("Payment Gateway", gateway, "adapter_key") == "Stripe":
-		return gateway
-	return None
-
-
 def _from_inr(amount: float, currency: str) -> float:
 	return frappe.utils.flt(frappe.utils.flt(amount) / _FX_TO_INR.get(currency, 1.0), 2)
 

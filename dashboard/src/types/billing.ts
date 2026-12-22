@@ -398,8 +398,6 @@ export interface PaymentMethod {
 	/** Mandate ceiling — what the bank will let us debit in one go. */
 	mandate_max_amount?: number | null
 	mandate_currency?: string | null
-	/** A Stripe INR card the team must add again on Razorpay (ADR 0029). */
-	needs_replacing: boolean
 }
 
 /** A card network or payment scheme whose mark a tile shows. */
@@ -407,9 +405,12 @@ export type PaymentNetwork = 'visa' | 'mastercard' | 'rupay' | 'diners' | 'upi'
 
 /** get_payment_method_options — what the team may add, resolved from its currency. */
 /** One tile on a payment surface. The customer picks an instrument and the
- *  instrument picks the gateway (ADR 0029) — we never detect the card network.
+ *  instrument picks the gateway (ADR 0029). The customer picks a tile and never
+ *  types the card network: the gateway reports the network when the setup is confirmed.
  *  Recharge and auto-pay setup return different lists. */
 export interface PaymentInstrument {
+	/** Unique per tile: two card tiles can show when a network goes to another gateway. */
+	key: string
 	instrument: 'Card' | 'UPI' | 'UPI Autopay' | 'Netbanking' | (string & {})
 	label: string
 	description: string

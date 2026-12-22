@@ -344,7 +344,8 @@ def configure_gateway(adapter_key, currencies, **values):
 	Gateway rows are seeded per adapter (`gateways.setup.ensure_gateway_records`) and
 	named after it, so a test configures the existing row rather than creating one —
 	there is no second Stripe to create. `currencies` is a list of (currency,
-	is_default) pairs and REPLACES whatever the row carried.
+	is_default) pairs and REPLACES whatever the row carried. Paused networks are
+	cleared unless `paused_networks` is given.
 	"""
 	from central.billing.gateways.setup import ensure_gateway_records
 
@@ -353,6 +354,7 @@ def configure_gateway(adapter_key, currencies, **values):
 	ensure_gateway_records()
 
 	doc = frappe.get_doc("Payment Gateway", adapter_key)
+	doc.paused_networks = []
 	doc.update(values)
 	doc.currencies = []
 	for currency, is_default in currencies:

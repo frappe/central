@@ -10,9 +10,6 @@ from frappe.rate_limiter import rate_limit
 
 from central.billing import authz
 from central.billing.api.dashboard._shared import (
-	_add_method_gateway,
-	_card_gateway,
-	_enabled_gateway_for_currency,
 	_named_gateway,
 	_require_billing_setup,
 	_require_manage,
@@ -21,7 +18,6 @@ from central.billing.api.dashboard._shared import (
 )
 from central.billing.doctype.payment_method.payment_method import without_expired_setups
 from central.billing.payments import decline, payments
-from central.billing.payments.method_replacement import is_replacement_needed
 
 
 @frappe.whitelist(allow_website_user=True)
@@ -32,12 +28,8 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 	token) and setups that expired unfinished: such a setup is not usable, is not in
 	the charge order, and has no label or expiry yet. A Pending Validation method with
 	a token waits for the bank to confirm it, and is listed. A card that expired after
-	use stays listed. Active methods come first, in charge order.
-
-	`needs_replacing` marks a Stripe INR card the team must add again on Razorpay
-	(ADR 0029). The console shows a notice while any row has it."""
+	use stays listed. Active methods come first, in charge order."""
 	team = _resolve_team(team)
-	currency = _team_currency(team)
 	rows = frappe.get_all(
 		"Payment Method",
 		filters={"team": team, "status": ["!=", "Cancelled"]},
@@ -55,7 +47,6 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 			"expiry_year",
 			"mandate_max_amount",
 			"mandate_currency",
-			"gateway",
 		],
 		order_by="priority asc, creation asc",
 	)
@@ -63,7 +54,6 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 	listed = sorted(without_expired_setups(rows), key=lambda row: row["status"] != "Active")
 	for row in listed:
 		del row["validated_at"]
-		row["needs_replacing"] = is_replacement_needed(currency, row.pop("gateway"), row["status"])
 	return listed
 
 
@@ -73,8 +63,10 @@ def get_payment_method_options(team: str | None = None) -> dict:
 
 	The customer picks an instrument and the instrument picks the gateway. A card
 	goes to the default gateway of the currency (ADR 0029): Razorpay for INR, Stripe
-	for USD. An INR team sees a card tile and a UPI tile; elsewhere there is only the
-	card. `publishable_key` is set only where cards are saved on Stripe.
+	for USD. A network paused there for new auto-pay setups goes to the next gateway
+	that carries it, on a tile of its own (ADR 0032). An INR team sees card tiles and a
+	UPI tile; elsewhere only card tiles. `publishable_key` is set only where a card
+	tile routes to Stripe.
 
 	This is the **mandate** surface: what can be saved and debited later. Wallet
 	recharge is a different surface with its own instruments (netbanking tops up a
@@ -91,14 +83,14 @@ def get_payment_method_options(team: str | None = None) -> dict:
 
 	methods = ["Card"] if any(tile["instrument"] == instrument_catalogue.CARD for tile in tiles) else []
 	publishable_key = None
-	card_gw = _card_gateway(currency)
+	card_gw = _tile_gateway(tiles, instrument_catalogue.CARD, "Stripe")
 	if card_gw:
 		from central.billing.gateways.registry import get_adapter
 
 		publishable_key = get_adapter(frappe.get_doc("Payment Gateway", card_gw)).get_credential("api_key")
 
 	# UPI Autopay is a Razorpay e-mandate (INR), offered only where an enabled
-	# Razorpay gateway handles the currency — independent of the card rail above.
+	# Razorpay gateway handles the currency and UPI is not paused there.
 	# `upi_limit` is the most a new mandate can be registered for. The customer may choose
 	# less only when `can_choose_upi_limit` is true.
 	upi = {
@@ -108,7 +100,7 @@ def get_payment_method_options(team: str | None = None) -> dict:
 		"upi_last_invoice": None,
 		"can_choose_upi_limit": False,
 	}
-	upi_gateway = _enabled_gateway_for_currency(currency, "Razorpay")
+	upi_gateway = _tile_gateway(tiles, instrument_catalogue.UPI_AUTOPAY)
 	if upi_gateway:
 		from central.billing.payments import mandates
 
@@ -135,6 +127,14 @@ def get_payment_method_options(team: str | None = None) -> dict:
 	}
 
 
+def _tile_gateway(tiles: list[dict], instrument: str, adapter_key: str | None = None) -> str | None:
+	"""The gateway of the first tile of the instrument, on the adapter when one is named."""
+	for tile in tiles:
+		if tile["instrument"] == instrument and adapter_key in (None, tile["adapter_key"]):
+			return tile["gateway"]
+	return None
+
+
 @frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=20, seconds=60 * 60, user_based=True)
 def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> dict:
@@ -143,9 +143,15 @@ def initiate_card_setup(team: str | None = None, gateway: str | None = None) -> 
 	team = _resolve_team(team, authz.MANAGE)
 	_require_billing_setup(team)
 	currency = _team_currency(team)
-	# This is the Stripe card field. INR cards are saved on Razorpay through
-	# `setup_payment_method_order`, so INR has no gateway here.
-	card_gateway = _card_gateway(currency)
+	from central.billing.payments import instruments as instrument_catalogue
+
+	# This is the Stripe card field. It opens only when a card tile routes to Stripe:
+	# other cards are saved on Razorpay through `setup_payment_method_order`.
+	card_gateway = _tile_gateway(
+		instrument_catalogue.available(currency, instrument_catalogue.MANDATE),
+		instrument_catalogue.CARD,
+		"Stripe",
+	)
 	if not card_gateway or _named_gateway(gateway, currency) not in (None, card_gateway):
 		frappe.throw(
 			_("A card billed in {0} is not saved here. Add it again from the Card option.").format(currency),
@@ -224,7 +230,7 @@ def setup_payment_method_order(
 
 	entry = instrument_catalogue.get(instrument, instrument_catalogue.MANDATE) if instrument else None
 	reason = _fallback_reason(team, after_decline)
-	gw = _mandate_gateway(gateway, instrument, currency)
+	gw = _mandate_gateway(gateway, instrument or instrument_catalogue.instrument_for(method_type), currency)
 	if entry and entry["method_type"] == "Card":
 		return mandates.setup_card(team, gw, contact=contact, fallback_reason=reason)
 	if method_type == "Card" and not entry:
@@ -232,21 +238,16 @@ def setup_payment_method_order(
 	return mandates.setup_mandate(team, gw, max_amount=max_amount)
 
 
-def _mandate_gateway(gateway: str | None, instrument: str | None, currency: str) -> str | None:
-	"""The gateway named, else the one for the instrument, else the currency's. It must be
-	able to charge the method later."""
+def _mandate_gateway(gateway: str | None, instrument: str, currency: str) -> str:
+	"""The gateway named, else the first that takes the instrument now. It must be able to
+	charge the method later, and take new setups of the instrument now."""
 	from central.billing.payments import instruments as instrument_catalogue
 
-	gw = (
-		gateway
-		or (
-			instrument
-			and instrument_catalogue.gateway_for(instrument, currency, instrument_catalogue.MANDATE)
-		)
-		or _add_method_gateway(currency).get("name")
-	)
+	gw = gateway or instrument_catalogue.gateway_for(instrument, currency)
+	# A named gateway that cannot save a method gets that reason, not the routing one.
 	if gw:
 		payments.require_savable_gateway(gw)
+	instrument_catalogue.require_routed(gw, instrument, currency)
 	return gw
 
 
