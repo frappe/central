@@ -60,7 +60,7 @@ frappe.ui.form.on("Virtual Machine", {
 									label: __("Email the team"),
 									default: 1,
 									description: __(
-										"Tell the team that support opened this server. Clear this only when they must not know, such as during an abuse review. The audit log in Pilot still shows your email.",
+										"Tell the team that support opened this server. Clear this only when they must not know, such as during an abuse review. Pilot still logs the sign-in, without your name.",
 									),
 								},
 							],
