@@ -3,12 +3,23 @@
 
 import html
 from datetime import datetime, time, timedelta
+from typing import NamedTuple
 
 import frappe
 from frappe.query_builder.functions import Coalesce
 
 # The resource type of a plan line: a server or a service plan, billed by the day or the hour.
 PLAN_LINE = "bundle"
+
+
+class Row(NamedTuple):
+	"""One row an invoice prints: the lines of one Item for one server or service. Its text is HTML."""
+
+	item_code: str
+	document_name: str
+	plan: str
+	description: str
+	amount: float
 
 
 class LineItems:
@@ -33,37 +44,34 @@ class LineItems:
 		self.category_items = _items("Plan Category", categories)
 		self.resource_items = _items("Resource Type", {line.resource_type for line in lines} - {PLAN_LINE})
 
-	def get_item(self, line) -> str:
-		return self._get_mapped_item(line) or self.default_item
-
-	def get_rows(self, currency: str) -> list[dict]:
-		"""The invoice as printed rows: one per Item of each server or project, in line order.
+	def get_rows(self, currency: str) -> list[Row]:
+		"""The invoice as printed rows: one per Item of each server or service, in the order of
+		each row's first line.
 
 		A row's description names the Item and the server, then each line of it on its own line:
 		a plan, its dates and, when the row has more than one line, its amount."""
 		groups: dict[tuple[str, str], list] = {}
 		for line in self.lines:
-			key = (self.get_item(line), line.subscription_resource or "")
+			key = (self._get_mapped_item(line) or self.default_item, line.subscription_resource or "")
 			groups.setdefault(key, []).append(line)
 		return [self._row(item, group, currency) for (item, _), group in groups.items()]
 
-	def _row(self, item: str, group: list, currency: str) -> dict:
+	def _row(self, item: str, group: list, currency: str) -> Row:
 		first = group[0]
-		return {
-			"item_code": item,
-			"document_name": _escaped(
+		return Row(
+			item_code=item,
+			document_name=_escaped(
 				first.subscription_resource or first.project_title or first.resource_type or ""
 			),
-			"plan": _escaped(first.plan or ""),
-			"description": self._description(item, group, currency),
-			"amount": frappe.utils.flt(sum(frappe.utils.flt(line.amount) for line in group), 2),
-		}
+			plan=_escaped(first.plan or ""),
+			description=self._description(item, group, currency),
+			amount=frappe.utils.flt(sum(frappe.utils.flt(line.amount) for line in group), 2),
+		)
 
 	def _description(self, item: str, group: list, currency: str) -> str:
-		# A line's own amount shows only when its row adds up more than one line.
-		line_currency = currency if len(group) > 1 else None
+		show_amount = len(group) > 1
 		title = _joined((item, self._resource_title(group[0])), " · ")
-		details = [self._detail(line, line_currency) for line in group]
+		details = [self._detail(line, currency, show_amount) for line in group]
 		return _joined((_escaped(part) for part in (title, *details)), "<br>")
 
 	def _resource_title(self, line) -> str | None:
@@ -72,14 +80,10 @@ class LineItems:
 			return server.title or line.subscription_resource
 		return line.project_title
 
-	def _detail(self, line, currency: str | None) -> str:
-		parts = (
-			self._service(line),
-			_quantity(line),
-			line.description,
-			_period(line),
-			frappe.utils.fmt_money(line.amount, currency=currency) if currency else None,
-		)
+	def _detail(self, line, currency: str, show_amount: bool) -> str:
+		parts = [self._service(line), _quantity(line), line.description, _period(line)]
+		if show_amount:
+			parts.append(frappe.utils.fmt_money(line.amount, currency=currency))
 		return _joined(parts, " · ")
 
 	def _service(self, line) -> str | None:

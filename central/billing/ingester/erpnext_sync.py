@@ -17,7 +17,7 @@ import frappe
 
 from central.billing.ingester import connection, credit_transfer, gst, invoice_snapshot, payment_records
 from central.billing.ingester.gst_state_backfill import state_at_issue
-from central.billing.ingester.line_items import LineItems
+from central.billing.ingester.line_items import LineItems, Row
 from central.billing.ingester.locks import hold_until_transaction_ends
 from central.billing.ingester.settings import (
 	accounting_settings,
@@ -311,12 +311,12 @@ def _keep_the_paid_share(items: list[dict], taxes: list[dict], paid: float) -> N
 		row["included_in_print_rate"] = 1
 
 
-def _item(row: dict, settings, income: str) -> dict:
+def _item(row: Row, settings, income: str) -> dict:
 	return {
-		"item_code": row["item_code"],
-		"description": row["description"],
+		"item_code": row.item_code,
+		"description": row.description,
 		"qty": 1,
-		"rate": row["amount"],
+		"rate": row.amount,
 		"income_account": income,
 		"cost_center": settings.cost_center,
 	}
