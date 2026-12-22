@@ -64,6 +64,13 @@ class TestFirewallRules(TestCase):
 
 		self.assertEqual(state["is_firewall_enabled"], True)
 		self.assertEqual(json.loads(state["firewall_rules"]), {"inbound": [PRIVATE, SSH], "outbound": []})
+		self.assertTrue(state["are_mail_ports_allowed"])
+
+	def test_the_report_shows_blocked_mail_ports(self) -> None:
+		for blocked_ports, is_allowed in ((["25", "2525"], False), (["25"], False), (["6667"], True)):
+			with self.subTest(blocked_ports=blocked_ports):
+				state = get_observed_firewall({"firewall": {"blocked_ports": blocked_ports}})
+				self.assertEqual(state["are_mail_ports_allowed"], is_allowed)
 
 	def test_an_enabled_firewall_blocks_devices_until_a_rule_names_them(self) -> None:
 		device = {"protocol": "tcp", "ports": "22", "cidrs": ["fdac:1:2:0:2a::1/128"]}
@@ -183,6 +190,29 @@ class TestServerFirewall(IntegrationTestCase):
 		self.client.update_network.assert_called_once_with(
 			"vm-first", {"firewall": {"inbound": [PRIVATE, SSH]}}
 		)
+
+	def test_an_operator_allows_then_blocks_the_mail_ports(self):
+		server = frappe.get_doc("Virtual Machine", self.first)
+
+		server.set_mail_ports(is_allowed="1")
+		server.set_mail_ports(is_allowed="0")
+
+		self.assertEqual(
+			[call.args for call in self.client.update_network.call_args_list],
+			[
+				("vm-first", {"firewall": {"blocked_ports": []}}),
+				("vm-first", {"firewall": {"blocked_ports": ["25", "2525"]}}),
+			],
+		)
+		self.assertEqual(self.observe.call_count, 2)
+
+	def test_a_team_member_cannot_allow_the_mail_ports(self):
+		frappe.set_user(self.developer)
+
+		with self.assertRaises(frappe.PermissionError):
+			frappe.get_doc("Virtual Machine", self.first).set_mail_ports(is_allowed=True)
+
+		self.client.update_network.assert_not_called()
 
 	def test_a_server_without_the_legacy_rule_is_left_alone(self):
 		rules = {"inbound": [SSH], "outbound": [ALL_OUT]}

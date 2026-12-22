@@ -75,6 +75,7 @@ class VirtualMachine(SystemRecord):
 		admin_domain_task: DF.Data | None
 		allow_in_app_billing: DF.Check
 		application: DF.Data | None
+		are_mail_ports_allowed: DF.Check
 		atlas_image_id: DF.Data | None
 		atlas_host_id: DF.Data | None
 		atlas_vm_id: DF.Data | None
@@ -314,6 +315,18 @@ class VirtualMachine(SystemRecord):
 		self.add_comment(
 			"Info", _("{0} revoked the Pilot credentials of this server.").format(get_user_display_id())
 		)
+
+	@frappe.whitelist(methods=["POST"])
+	def set_mail_ports(self, is_allowed: bool) -> None:
+		"""Operator action: allow or block the mail ports of this server, recorded on the server."""
+		from central.integrations.servers import set_mail_ports
+
+		frappe.only_for("System Manager")
+		self.require_live()
+		is_allowed = frappe.utils.sbool(is_allowed)
+		set_mail_ports(self, is_allowed)
+		message = _("{0} allowed the mail ports.") if is_allowed else _("{0} blocked the mail ports.")
+		self.add_comment("Info", message.format(get_user_display_id()))
 
 	@frappe.whitelist()
 	def get_compute_settings(self) -> dict:
@@ -572,6 +585,7 @@ class VirtualMachine(SystemRecord):
 		"gateway_url",
 		"is_firewall_enabled",
 		"firewall_rules",
+		"are_mail_ports_allowed",
 		"has_ipv4_internet",
 		"has_wireguard_access",
 		"atlas_host_id",
