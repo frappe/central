@@ -54,9 +54,9 @@ class LineItems:
 		"""The invoice as printed rows: one per Item of each server or service, in the order of
 		each row's first line.
 
-		A row's description names the Item and the server, then each line of it on its own line:
-		a plan and its dates. When the row has more than one line, the PDF also shows the amount
-		of each line."""
+		A row's description names the Item and the server or service, then each line of it on its
+		own line: a plan and its dates. When the row has more than one line, the PDF also shows the
+		amount of each line."""
 		groups: dict[tuple[str, str], list] = {}
 		for line in self.lines:
 			key = (self._get_mapped_item(line) or self.default_item, line.subscription_resource or "")
