@@ -136,6 +136,23 @@ class TestSetupStart(NetworkPauseTestCase):
 		self.assertNotIn("Razorpay", offered)
 		self.assertEqual(billing_api._resolve_add_gateway("INR", None).name, "Stripe")
 
+	def test_pilot_offers_stripe_for_inr_only_to_an_in_app_client_while_a_network_routes_to_it(self):
+		def listed(**kwargs):
+			options = inspect.unwrap(billing_api.get_payment_gateways)(**kwargs)
+			return [(option["adapter_key"], option["card_setup"], option["networks"]) for option in options]
+
+		self.assertEqual(listed(in_app_card=True), [("Razorpay", "in_app", ["visa", "mastercard", "rupay"])])
+
+		self.route(razorpay_pauses=["Mastercard"])
+		self.assertEqual(listed(), [("Razorpay", "in_app", ["visa", "rupay"])])
+		self.assertEqual(
+			listed(in_app_card=True),
+			[("Razorpay", "in_app", ["visa", "rupay"]), ("Stripe", "in_app", ["mastercard"])],
+		)
+		with patch.object(payments, "initiate_payment_method_setup") as initiate:
+			inspect.unwrap(billing_api.add_payment_method)(gateway="Stripe")
+		self.assertEqual(initiate.call_args.args, (TEAM, "Stripe"))
+
 	def test_the_stripe_card_field_opens_only_for_a_network_routed_to_stripe(self):
 		with self.assertRaises(frappe.ValidationError):
 			dashboard.initiate_card_setup(team=TEAM, gateway="Stripe")

@@ -324,6 +324,7 @@ class TestStripeTestModeIntegration(CardTestBase):
 			setup = payments.initiate_payment_method_setup(TEAM, GATEWAY)
 
 		self.assertEqual(setup["client_secret"], "seti_secret")
+		self.assertTrue(setup["publishable_key"])  # Stripe's card field needs it
 		self.assertEqual(
 			frappe.db.get_value("Payment Method", setup["payment_method"], "status"),
 			"Pending Validation",
