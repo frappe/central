@@ -4,7 +4,8 @@ import frappe
 def execute() -> None:
 	"""Setups refused for the card's country are now given back at the gateway. Those refused
 	before took no authorisation, so they count as released, and the retry job does not ask an
-	operator to remove each card by hand."""
+	operator to remove each card by hand. Their cards stay attached on Stripe, but Central never
+	charges a Failed method."""
 	frappe.db.set_value(
 		"Payment Method",
 		{
