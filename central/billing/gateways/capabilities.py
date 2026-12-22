@@ -100,8 +100,8 @@ def regulatory_ceiling(currency: str) -> float | None:
 	return INR_SILENT_CEILING if is_regulated_currency(currency) else None
 
 
-# Razorpay takes INR only. It keeps a row for another currency only to
-# settle PayPal "Via Razorpay", which teams moved from v1 use.
+# Razorpay is a rail for INR only. It keeps a USD row to settle PayPal "Via Razorpay",
+# which teams moved from v1 use, and to save USD cards behind Stripe (below).
 RAIL_CURRENCIES = {"Razorpay": ("INR",)}
 
 
@@ -109,3 +109,17 @@ def is_rail_for(adapter_key: str, currency: str) -> bool:
 	"""Whether the gateway may be a team's default, card, mandate or top-up rail in this currency."""
 	allowed = RAIL_CURRENCIES.get(adapter_key)
 	return allowed is None or currency in allowed
+
+
+# The currencies Razorpay saves a recurring card in, each with the most one charge of the
+# token may take. Razorpay caps an INR token at Rs. 10,00,000: above it order.create refuses
+# the mandate with "The max amount may not be greater than 100000000". US$10,000 is our own
+# choice. In USD, Razorpay saves a card only behind the USD default, for a network the default
+# does not take now (ADR 0032). It is never the USD default, a top-up rail or UPI.
+RAZORPAY_CARD_TOKEN_MAX = {"INR": 1000000, "USD": 10000}
+
+
+def is_card_mandate_carrier_for(adapter_key: str, currency: str) -> bool:
+	"""Whether the gateway may save a card for auto-pay in this currency."""
+	is_razorpay_card_currency = adapter_key == "Razorpay" and currency in RAZORPAY_CARD_TOKEN_MAX
+	return is_rail_for(adapter_key, currency) or is_razorpay_card_currency

@@ -224,13 +224,17 @@ def setup_payment_method_order(
 	team = _resolve_team(team, authz.MANAGE)
 	_require_billing_setup(team)
 	currency = _team_currency(team)
-	gateway = _named_gateway(gateway, currency)
 	from central.billing.payments import instruments as instrument_catalogue
 	from central.billing.payments import mandates
 
+	saved_instrument = instrument or instrument_catalogue.instrument_for(method_type)
+	gateway = _named_gateway(gateway, currency, saved_instrument)
 	entry = instrument_catalogue.get(instrument, instrument_catalogue.MANDATE) if instrument else None
 	reason = _fallback_reason(team, after_decline)
-	gw = _mandate_gateway(gateway, instrument or instrument_catalogue.instrument_for(method_type), currency)
+	gw = _mandate_gateway(gateway, saved_instrument, currency)
+	# This route saves through Razorpay Checkout. A card routed to Stripe starts at `initiate_card_setup`.
+	if frappe.db.get_value("Payment Gateway", gw, "adapter_key") != "Razorpay":
+		frappe.throw(_("Add this card in the card form."), frappe.ValidationError)
 	if entry and entry["method_type"] == "Card":
 		return mandates.setup_card(team, gw, contact=contact, fallback_reason=reason)
 	if method_type == "Card" and not entry:

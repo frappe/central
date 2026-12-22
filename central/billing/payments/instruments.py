@@ -86,6 +86,8 @@ CATALOGUE = (
 			"Razorpay": {
 				"description": "Visa, Mastercard or RuPay, charged automatically each month",
 				"networks": ["visa", "mastercard", "rupay"],
+				# RuPay is an Indian network, so a USD card is Visa or Mastercard.
+				"networks_by_currency": {"USD": ["visa", "mastercard"]},
 			},
 		},
 		"method_type": "Card",
@@ -199,9 +201,9 @@ def _networks(currency: str) -> list[str]:
 	for entry in CATALOGUE:
 		if entry["surface"] != MANDATE or (entry["currencies"] and currency not in entry["currencies"]):
 			continue
-		for adapter_key, on_adapter in entry["adapters"].items():
+		for adapter_key in entry["adapters"]:
 			if capabilities.is_rail_for(adapter_key, currency):
-				networks.update(dict.fromkeys(on_adapter["networks"]))
+				networks.update(dict.fromkeys(_adapter_networks(entry, adapter_key, currency)))
 	return list(networks)
 
 
@@ -292,7 +294,7 @@ def _routed_tiles(entry: dict, currency: str) -> list[dict]:
 		paused = _paused_networks(gateway)
 		networks = [
 			network
-			for network in entry["adapters"][adapter_key]["networks"]
+			for network in _adapter_networks(entry, adapter_key, currency)
 			if network not in taken and not _is_paused(paused, network)
 		]
 		if networks:
@@ -307,16 +309,29 @@ def _routed_tiles(entry: dict, currency: str) -> list[dict]:
 def _carriers(entry: dict, currency: str) -> list[tuple[str, str]]:
 	"""The adapters that may carry the entry in this currency, each with its enabled
 	gateway, the currency's default first."""
-	from central.billing.api.dashboard._shared import _enabled_gateway_for_currency
-
 	if entry["currencies"] and currency not in entry["currencies"]:
 		return []
 	default = _default_adapter(currency)
 	ordered = sorted(entry["adapters"], key=lambda adapter_key: adapter_key != default)
-	carriers = [
-		(adapter_key, _enabled_gateway_for_currency(currency, adapter_key)) for adapter_key in ordered
-	]
+	carriers = [(adapter_key, _carrier_gateway(entry, adapter_key, currency)) for adapter_key in ordered]
 	return [(adapter_key, gateway) for adapter_key, gateway in carriers if gateway]
+
+
+def _carrier_gateway(entry: dict, adapter_key: str, currency: str) -> str | None:
+	"""The adapter's enabled gateway when it may carry the entry in this currency. Razorpay
+	saves a USD card for auto-pay only behind the USD default (ADR 0032)."""
+	from central.billing.api.dashboard._shared import _enabled_gateway_for_currency, _settling_gateway
+
+	is_card_mandate = entry["surface"] == MANDATE and entry["instrument"] == CARD
+	if is_card_mandate and capabilities.is_card_mandate_carrier_for(adapter_key, currency):
+		return _settling_gateway(currency, adapter_key)
+	return _enabled_gateway_for_currency(currency, adapter_key)
+
+
+def _adapter_networks(entry: dict, adapter_key: str, currency: str) -> list[str]:
+	"""The networks the adapter takes for the entry in this currency."""
+	on_adapter = entry["adapters"][adapter_key]
+	return on_adapter.get("networks_by_currency", {}).get(currency, on_adapter["networks"])
 
 
 def _paused_networks(gateway: str) -> set[str]:
