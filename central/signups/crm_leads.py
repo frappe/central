@@ -10,6 +10,7 @@ from frappe.utils import add_days, now_datetime
 from pypika.queries import QueryBuilder
 from pypika.terms import Criterion, Field
 
+from central.infrastructure.doctype.resource_action.resource_action import FAILED_STATES
 from central.integrations.crm import CRMClient
 
 LOOKBACK_DAYS = 7
@@ -43,6 +44,7 @@ OWNER = DocType("User")
 BILLING_PROFILE = DocType("Billing Profile")
 SERVER = DocType("Virtual Machine")
 SUBSCRIPTION = DocType("Subscription")
+RESOURCE_ACTION = DocType("Resource Action")
 # A discovered server can have no title; its name keeps the CRM account set.
 SERVER_ACCOUNT = IfNull(SERVER.title, SERVER.name).as_("fc_account")
 
@@ -262,14 +264,21 @@ def get_enabled_plans(servers: list[str]) -> dict[str, str]:
 
 
 def get_first_payments(teams: set[str]) -> dict[str, datetime]:
-	"""When each team's first Subscription was created, read once for the whole batch."""
+	"""When each team's first Subscription was created, read once for the whole batch. A server whose
+	creation failed also has a Subscription, but its team paid for nothing."""
 	if not teams:
 		return {}
 
 	rows = (
 		frappe.qb.from_(SUBSCRIPTION)
+		.left_join(RESOURCE_ACTION)
+		.on(
+			(RESOURCE_ACTION.server == SUBSCRIPTION.server_id)
+			& (RESOURCE_ACTION.action == "create")
+			& RESOURCE_ACTION.status.isin(FAILED_STATES)
+		)
 		.select(SUBSCRIPTION.team, Min(SUBSCRIPTION.creation).as_("first_paid_on"))
-		.where(SUBSCRIPTION.team.isin(teams))
+		.where(SUBSCRIPTION.team.isin(teams) & RESOURCE_ACTION.name.isnull())
 		.groupby(SUBSCRIPTION.team)
 	).run(as_dict=True)
 	return {row.team: row.first_paid_on for row in rows}
