@@ -407,15 +407,19 @@ export function useResizeServer(
 	})
 
 	// A failed resize keeps the dialog open with the reason. Cleared when the
-	// selection changes so a fresh attempt starts clean.
+	// selection changes or the dialog opens, so a fresh attempt starts clean. Held
+	// here because useCall keeps its error until the next request succeeds.
+	const failure = ref<unknown>(null)
 	const resizeError = computed(() =>
-		resizeCall.error
-			? getErrorMessage(resizeCall.error, "Couldn't resize the server.")
+		failure.value
+			? getErrorMessage(failure.value, "Couldn't resize the server.")
 			: '',
 	)
 	// The team fixes this failure in Billing, so the dialog offers a link there.
-	const needsBilling = computed(() => isBillingActionRequired(resizeCall.error))
-	watch([selectedPlan, composedConfig, computeOnly], () => resizeCall.reset())
+	const needsBilling = computed(() => isBillingActionRequired(failure.value))
+	watch([selectedPlan, composedConfig, computeOnly, isOpen], () => {
+		failure.value = null
+	})
 
 	async function confirm() {
 		const currentServer = server.value
@@ -447,9 +451,11 @@ export function useResizeServer(
 				}
 
 		// submit() rejects on a server error. resizeError shows it in the dialog.
+		failure.value = null
 		try {
 			await resizeCall.submit(payload)
-		} catch {
+		} catch (error) {
+			failure.value = error
 			return
 		}
 
