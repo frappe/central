@@ -28,6 +28,7 @@ One-time payments are never paused.
 import frappe
 
 from central.billing.gateways import capabilities
+from central.billing.payments.decline import NETWORK_PAUSED
 
 RECHARGE = "recharge"
 MANDATE = "mandate"
@@ -37,11 +38,11 @@ UPI = "UPI"
 UPI_AUTOPAY = "UPI Autopay"
 NETBANKING = "Netbanking"
 
-# `adapters` maps each adapter that may carry the tile to what the tile says on it.
-# A tile with more than one adapter follows the default gateway of the currency, and
-# the keys are the allowlist. `currencies = None` means every currency the adapter
-# settles. A tile always names its networks, so a customer with an unusual card can
-# see whether the rail takes it.
+# `adapters` maps each adapter that may carry the tile to what the tile says on it, and
+# the keys are the allowlist. On the recharge surface a tile follows the default gateway
+# of the currency. On the auto-pay surface each gateway that takes some networks gets its
+# own tile. `currencies = None` means every currency the adapter settles. A tile always
+# names its networks, so a customer with an unusual card can see whether the rail takes it.
 CATALOGUE = (
 	{
 		"surface": RECHARGE,
@@ -204,13 +205,21 @@ def _networks(currency: str) -> list[str]:
 	return list(networks)
 
 
-def get_paused_network(method) -> str | None:
-	"""The network of a setup when new auto-pay setups of it are paused on its gateway: "UPI"
-	for a UPI mandate, else the card's network, or "card" when the network is not known."""
+def get_pause_refusal(gateway: str, network: str | None) -> dict | None:
+	"""The failure of a new auto-pay setup of this network on the gateway, when the network
+	is paused there. None when it is not paused."""
+	if not is_network_paused(gateway, network):
+		return None
+	return {
+		"failure_code": NETWORK_PAUSED,
+		"failure_reason": f"New {network or 'card'} auto-pay setups are paused on {gateway}.",
+	}
+
+
+def get_setup_pause_refusal(method) -> dict | None:
+	"""The pause failure of a setup: a UPI mandate is of the UPI network, a card of its own."""
 	network = "UPI" if method.method_type == UPI_AUTOPAY else method.card_network
-	if is_network_paused(method.gateway, network):
-		return network or "card"
-	return None
+	return get_pause_refusal(method.gateway, network)
 
 
 def network_key(name: str | None) -> str | None:

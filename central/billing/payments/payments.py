@@ -341,12 +341,7 @@ def _get_card_refusal(card: dict, method) -> dict | None:
 			else decline.FOREIGN_CARD_REFUSED,
 			"failure_reason": f"{method.gateway} cannot charge a card issued in {card.get('country')} in {currency}.",
 		}
-	if instruments.is_network_paused(method.gateway, card.get("brand")):
-		return {
-			"failure_code": decline.NETWORK_PAUSED,
-			"failure_reason": f"New {card.get('brand')} auto-pay setups are paused on {method.gateway}.",
-		}
-	return None
+	return instruments.get_pause_refusal(method.gateway, card.get("brand"))
 
 
 def _is_saved_to_another_customer(card: dict, method) -> bool:

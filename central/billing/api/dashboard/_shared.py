@@ -207,17 +207,6 @@ def _paypal_gateway_for_currency(currency: str) -> str:
 	)
 
 
-def _card_gateway(currency: str) -> str | None:
-	"""The Stripe gateway that takes new cards in the console's Stripe card field, when a
-	card tile routes to Stripe: USD cards, or INR cards of a network paused on Razorpay."""
-	from central.billing.payments import instruments
-
-	for gateway in instruments.routed_gateways(instruments.CARD, currency):
-		if frappe.db.get_value("Payment Gateway", gateway, "adapter_key") == "Stripe":
-			return gateway
-	return None
-
-
 def _from_inr(amount: float, currency: str) -> float:
 	return frappe.utils.flt(frappe.utils.flt(amount) / _FX_TO_INR.get(currency, 1.0), 2)
 

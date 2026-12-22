@@ -22,7 +22,6 @@ from central.billing.doctype.billing_profile.billing_profile import normalize_ph
 from central.billing.gateways.base import GatewayError, MandateState, TokenState
 from central.billing.payments import instruments, mandate_refunds, payments, setup_lockout
 from central.billing.payments.decline import (
-	NETWORK_PAUSED,
 	ORDER_MISMATCH,
 	PAYMENT_NOT_AUTHORISED,
 	SIGNATURE_INVALID,
@@ -447,8 +446,8 @@ def activate_confirmed_mandate(method, actor: str, *, confirmed_limit: float | N
 	reason = _reason_not_to_activate(method, method.gateway_method_id)
 	if reason:
 		return setup_expiry.expire_and_release(method.name, reason, actor=actor) or method
-	if network := instruments.get_paused_network(method):
-		return _refuse_paused_network(method, network)
+	if failure := instruments.get_setup_pause_refusal(method):
+		return _refuse_paused_network(method, failure)
 
 	keep_confirmed_limit(method, confirmed_limit)
 	_make_active(method, actor)
@@ -561,8 +560,8 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 		instruments.network_name((payment.get("card") or {}).get("network")) or method.card_network
 	)
 	method.set_instrument_fingerprint(adapter.read_instrument_fingerprint(payment))
-	if network := instruments.get_paused_network(method):
-		return _refuse_paused_network(method, network)
+	if failure := instruments.get_setup_pause_refusal(method):
+		return _refuse_paused_network(method, failure)
 	token = _read_token_state(method, adapter)
 	if token.state in ENDED_MANDATE_STATUSES:
 		_refuse_mandate(method, TOKEN_REFUSED, token.reason or TOKEN_REFUSED_REASON)
@@ -582,13 +581,12 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	return method
 
 
-def _refuse_paused_network(method, network: str):
+def _refuse_paused_network(method, failure: dict):
 	"""Fail a setup whose network was paused on its gateway, then give back its ₹1 and its
 	token. A setup started before the pause is refused too, so a pause holds at once."""
 	from central.billing.payments import setup_expiry
 
-	reason = f"New {network} auto-pay setups are paused on {method.gateway}."
-	_refuse_mandate(method, NETWORK_PAUSED, reason)
+	_refuse_mandate(method, failure["failure_code"], failure["failure_reason"])
 	setup_expiry.queue_late_release(method)
 	return method
 
