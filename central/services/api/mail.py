@@ -16,7 +16,7 @@ PROFILE_FIELDS = ("mail_hostname", "jmap_url", "limits", "usage")
 # route reads or changes them at Mailroom as the team's own Mail Tenant, named by `tenant`.
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("mail:view", VIEW_DENIED)
 def get_mail(team: str | None = None) -> dict:
 	"""The team's Mail Tenants, one per mail region, without secrets, and the mail `regions`
@@ -29,7 +29,7 @@ def get_mail(team: str | None = None) -> dict:
 		return {"tenants": tenants, "regions": [], "unavailable": True}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def enable_mail(mail_region: str, team: str | None = None) -> dict:
@@ -39,7 +39,7 @@ def enable_mail(mail_region: str, team: str | None = None) -> dict:
 	return {"name": mail.enable(team, mail_region)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def disable_mail(tenant: str, team: str | None = None) -> dict:
@@ -48,7 +48,7 @@ def disable_mail(tenant: str, team: str | None = None) -> dict:
 	return {"name": tenant}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("mail:view", VIEW_DENIED)
 @mail.customer_errors()
 def get_tenant(tenant: str, team: str | None = None) -> dict:
@@ -59,7 +59,7 @@ def get_tenant(tenant: str, team: str | None = None) -> dict:
 	return get_profile(tenant, mail.get_client(team, tenant).get_profile())
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def update_tenant(
@@ -77,7 +77,7 @@ def update_tenant(
 	return get_profile(tenant, profile)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("mail:view", VIEW_DENIED)
 @mail.customer_errors()
 def get_activity(tenant: str, days: int = 30, team: str | None = None) -> dict:
@@ -86,7 +86,7 @@ def get_activity(tenant: str, days: int = 30, team: str | None = None) -> dict:
 	return mail.get_client(team, tenant).get_mail_activity(days)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("mail:view", VIEW_DENIED)
 @mail.customer_errors()
 def list_domains(tenant: str, team: str | None = None) -> list[dict]:
@@ -94,7 +94,7 @@ def list_domains(tenant: str, team: str | None = None) -> list[dict]:
 	return mail.get_client(team, tenant).list_domains()
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def check_domain(tenant: str, domain: str, team: str | None = None) -> dict:
@@ -102,7 +102,7 @@ def check_domain(tenant: str, domain: str, team: str | None = None) -> dict:
 	return mail.get_client(team, tenant).check_domain(domain)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def create_domain(tenant: str, domain: str, team: str | None = None) -> dict:
@@ -110,7 +110,7 @@ def create_domain(tenant: str, domain: str, team: str | None = None) -> dict:
 	return mail.get_client(team, tenant).create_domain(domain)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("mail:view", VIEW_DENIED)
 @mail.customer_errors()
 def get_domain(tenant: str, domain: str, team: str | None = None) -> dict:
@@ -118,7 +118,7 @@ def get_domain(tenant: str, domain: str, team: str | None = None) -> dict:
 	return mail.get_client(team, tenant).get_domain(domain)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def verify_domain(tenant: str, domain: str, team: str | None = None) -> dict:
@@ -126,7 +126,7 @@ def verify_domain(tenant: str, domain: str, team: str | None = None) -> dict:
 	return mail.get_client(team, tenant).verify_domain(domain)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def update_domain(
@@ -144,7 +144,7 @@ def update_domain(
 	)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def delete_domain(tenant: str, domain: str, team: str | None = None) -> dict:
@@ -153,7 +153,7 @@ def delete_domain(tenant: str, domain: str, team: str | None = None) -> dict:
 	return {"domain": domain}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("mail:view", VIEW_DENIED)
 @mail.customer_errors()
 def list_accounts(
@@ -168,14 +168,14 @@ def list_accounts(
 	return mail.get_client(team, tenant).list_accounts(domain or None, search or None, start, limit)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("mail:view", VIEW_DENIED)
 @mail.customer_errors()
 def get_account(tenant: str, email: str, team: str | None = None) -> dict:
 	return mail.get_client(team, tenant).get_account(email)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def create_account(
@@ -194,7 +194,7 @@ def create_account(
 	return account
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def update_account(
@@ -224,7 +224,7 @@ def update_account(
 	return account
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def add_alias(tenant: str, email: str, alias: str, team: str | None = None) -> dict:
@@ -233,7 +233,7 @@ def add_alias(tenant: str, email: str, alias: str, team: str | None = None) -> d
 	return mail.get_client(team, tenant).add_alias(email, alias)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def remove_alias(tenant: str, email: str, alias: str, team: str | None = None) -> dict:
@@ -241,7 +241,7 @@ def remove_alias(tenant: str, email: str, alias: str, team: str | None = None) -
 	return mail.get_client(team, tenant).remove_alias(email, alias)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def delete_account(tenant: str, email: str, team: str | None = None) -> dict:
@@ -250,7 +250,7 @@ def delete_account(tenant: str, email: str, team: str | None = None) -> dict:
 	return {"email": email}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("mail:view", VIEW_DENIED)
 @mail.customer_errors()
 def list_credentials(tenant: str, email: str, team: str | None = None) -> dict:
@@ -259,7 +259,7 @@ def list_credentials(tenant: str, email: str, team: str | None = None) -> dict:
 	return {f"{kind}s": client.list_credentials(email, kind) for kind in CREDENTIAL_KINDS}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def create_credential(
@@ -285,7 +285,7 @@ def create_credential(
 	)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("mail:manage", MANAGE_DENIED)
 @mail.customer_errors()
 def delete_credential(tenant: str, email: str, kind: str, id: str, team: str | None = None) -> dict:

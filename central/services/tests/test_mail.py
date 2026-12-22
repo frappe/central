@@ -263,6 +263,16 @@ class TestMailApi(MailTestCase):
 
 		self.assertEqual({call[1] for call in self.calls}, {"mail.domains.list_domains"})
 
+	def test_a_website_user_can_call_every_mail_route(self):
+		self.assertEqual(frappe.db.get_value("User", self.owner, "user_type"), "Website User")
+		routes = [value for value in vars(api).values() if callable(value) and value in frappe.whitelisted]
+		self.assertTrue(routes)
+
+		frappe.set_user(self.owner)
+		for route in routes:
+			with self.subTest(route=route.__name__):
+				frappe.is_whitelisted(route)
+
 	def test_another_teams_tenant_is_not_found_and_a_non_member_is_refused(self):
 		theirs = self.enable(self.other_team)
 		self.calls.clear()
