@@ -1211,11 +1211,15 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(site.trial_state, "Active")
 		self.assertEqual(getdate(site.trial_ends_on), getdate(add_days(nowdate(), 7)))
 		self.assertIsNone(site.trial_deletes_on)
-		with patch("central.integrations.pilot.update_site_configuration") as update_site_configuration:
+		with (
+			patch("central.integrations.pilot.update_site_configuration") as update_site_configuration,
+			patch.object(SiteDomain, "apply_site_routes") as apply_site_routes,
+		):
 			trial.open_extended_site(site.name)
 		update_site_configuration.assert_called_once_with(
 			self.server.name, site.get_pilot_site_names(), trial.OPEN_SITE_CONFIGURATION
 		)
+		apply_site_routes.assert_called_once_with(site.name)
 		self.assertFalse(self.site().trial_site_closed)
 
 	def test_an_extended_trial_whose_server_an_earlier_flow_stopped_starts_it(self):
