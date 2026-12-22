@@ -6,7 +6,7 @@ from frappe import _
 from pypika.terms import ExistsCriterion
 
 from central.billing.gateways.base import GatewayError
-from central.billing.payments.decline import NETWORK_PAUSED
+from central.billing.payments.decline import REFUSED_BY_CENTRAL
 from central.billing.platform import notifications
 from central.billing.platform.jobs import each_isolated
 from central.billing.states import transition
@@ -150,7 +150,7 @@ def _confirm_saved_card(name: str) -> None:
 
 def _settle_waiting_token(name: str):
 	"""The setup, if it expired now. A mandate that waits for its bank is settled from its
-	token, because the ₹1 that proved it can be refunded already. A token that cannot be read
+	token, because the authorisation that proved it can be refunded already. A token that cannot be read
 	now waits for the next run."""
 	from central.billing.payments import mandate_status
 
@@ -298,7 +298,7 @@ def _unreleased_setups(condition) -> list[str]:
 		.where(
 			method.status.isin(["Expired", "Cancelled"])
 			| ((method.status == "Failed") & (method.method_type == FAILING_SETUP_METHOD_TYPE))
-			| ((method.status == "Failed") & (method.failure_code == NETWORK_PAUSED))
+			| ((method.status == "Failed") & method.failure_code.isin(REFUSED_BY_CENTRAL))
 		)
 		.where(method.validated_at.isnull())
 		.where(method.setup_reference.notnull() & (method.setup_reference != ""))
@@ -340,11 +340,11 @@ def _remove_saved_method(method, adapter, method_id: str, customer: str | None) 
 def is_released_setup(method) -> bool:
 	"""True for a setup that ended before it was ever validated, and that the gateway may
 	have saved something for: one that expired or was cancelled, a UPI setup that failed,
-	or one refused because its network was paused. A UPI approval can still land after its
+	or one Central refused, such as a paused network or a card of the wrong country. A UPI approval can still land after its
 	setup failed."""
 	is_ended = method.status in ("Expired", "Cancelled") or (
 		method.status == "Failed"
-		and (method.method_type == FAILING_SETUP_METHOD_TYPE or method.failure_code == NETWORK_PAUSED)
+		and (method.method_type == FAILING_SETUP_METHOD_TYPE or method.failure_code in REFUSED_BY_CENTRAL)
 	)
 	return is_ended and not method.validated_at and bool(method.setup_reference)
 

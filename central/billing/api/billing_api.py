@@ -244,7 +244,6 @@ def _is_offered_to_save(gw: frappe._dict | None, currency: str, routed: set[str]
 		and gw.is_enabled
 		and gw.credentials_validated_at
 		and capabilities.is_hosted_card_setup_allowed(gw.adapter_key, currency)
-		and capabilities.is_rail_for(gw.adapter_key, currency)
 		and collection_mode.is_off_session_gateway(gw.name)
 		and gw.name in routed
 	)
@@ -256,7 +255,7 @@ def _resolve_add_gateway(currency: str, chosen: str | None, method_type: str = "
 	the method later, and take new setups of it now."""
 	instrument = instruments.instrument_for(method_type)
 	gw = (
-		_chosen_gateway(chosen, currency)
+		_chosen_gateway(chosen, currency, instrument)
 		if chosen
 		else _gateway_row(instruments.gateway_for(instrument, currency))
 	)
@@ -273,10 +272,10 @@ def _gateway_row(gateway: str | None) -> frappe._dict:
 	return frappe.db.get_value("Payment Gateway", gateway, ["name", "adapter_key"], as_dict=True)
 
 
-def _chosen_gateway(chosen: str, currency: str) -> frappe._dict:
+def _chosen_gateway(chosen: str, currency: str, instrument: str) -> frappe._dict:
 	gw = frappe.db.get_value(
 		"Payment Gateway",
-		_named_gateway(chosen, currency),
+		_named_gateway(chosen, currency, instrument),
 		["name", "adapter_key", "credentials_validated_at"],
 		as_dict=True,
 	)
