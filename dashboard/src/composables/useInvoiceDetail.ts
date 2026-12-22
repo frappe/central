@@ -3,7 +3,9 @@ import { computed } from 'vue'
 import { API, method } from '@/api/methods'
 import { useSession } from '@/composables/useSession'
 import { teamParams, whenTeamReady } from '@/composables/useTeamScope'
+import { reportError } from '@/lib/feedback'
 import { money } from '@/lib/format'
+import { __ } from '@/lib/translate'
 import type { CollectionStatus, InvoiceDetail } from '@/types/billing'
 
 export function useInvoiceDetail() {
@@ -43,11 +45,17 @@ export function useInvoiceDetail() {
 			: 'lucide-credit-card',
 	)
 
-	function load(name: string): Promise<InvoiceDetail | null> {
-		return detail.submit({ name })
+	async function load(name: string): Promise<InvoiceDetail | null> {
+		try {
+			return await detail.submit({ name })
+		} catch (error) {
+			reportError(error, { title: __("Couldn't open the invoice") })
+			return null
+		}
 	}
+	// A background refresh after a payment; the panel keeps the invoice it shows.
 	function reload(name?: string): void {
-		if (name) void detail.submit({ name })
+		if (name) detail.submit({ name }).catch(() => {})
 	}
 	function eventDetail(event: {
 		detail: string | null
