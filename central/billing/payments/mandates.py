@@ -20,7 +20,7 @@ from frappe import _
 
 from central.billing.doctype.billing_profile.billing_profile import normalize_phone, usable_phone
 from central.billing.gateways.base import GatewayError, MandateState, TokenState
-from central.billing.gateways.capabilities import regulatory_ceiling
+from central.billing.gateways.capabilities import RAZORPAY_CARD_TOKEN_MAX, regulatory_ceiling
 from central.billing.payments import instruments, mandate_refunds, payments, setup_lockout
 from central.billing.payments.decline import (
 	CARD_COUNTRY_REFUSED,
@@ -41,13 +41,6 @@ CARD_METHOD = "Card"
 # payment for this MCC cannot exceed Rs. 1,00,000. Above this the mandate would
 # fail at charge time, so we block UPI setup and steer the team to a card.
 UPI_RECURRING_MAX = 100000
-
-# Razorpay recurring-card token ceiling, per currency — cards are exempt from the UPI MCC
-# limit, but Razorpay still caps an INR token's max_amount at Rs. 10,00,000 (100,000,000
-# paise, the value the adapter multiplies up to). Going above it makes order.create reject
-# the mandate with "The max amount may not be greater than 100000000". USD is our own
-# choice: the most one auto-pay charge of a USD card may take.
-CARD_TOKEN_MAX = {"INR": 1000000, "USD": 10000}
 
 # A setup order authorises one unit (₹1 or US$1: 100 in minor units); its payment carries the token.
 SETUP_AUTHORISATION_MINOR_UNITS = 100
@@ -365,7 +358,7 @@ def setup_card(
 			{
 				"method": "card",
 				"currency": currency,
-				"max_amount": CARD_TOKEN_MAX[currency],
+				"max_amount": RAZORPAY_CARD_TOKEN_MAX[currency],
 				"customer_id": customer_id,
 			},
 		)
@@ -379,7 +372,9 @@ def setup_card(
 			"status": "Pending Validation",
 			"mandate_currency": currency,
 			# Where no law caps a silent debit (USD), the token's own limit is the one that binds.
-			"mandate_max_amount": CARD_TOKEN_MAX[currency] if not regulatory_ceiling(currency) else None,
+			"mandate_max_amount": RAZORPAY_CARD_TOKEN_MAX[currency]
+			if not regulatory_ceiling(currency)
+			else None,
 			"gateway_customer_id": customer_id,
 			"fallback_reason": fallback_reason,
 			"card_network": "RuPay" if fallback_reason == "Rupay" else None,
@@ -395,7 +390,7 @@ def setup_card(
 def _card_currency(team: str) -> str:
 	"""The team's billing currency, which a Razorpay card is saved in: INR, or USD behind Stripe."""
 	currency = frappe.db.get_value("Billing Profile", team, "currency") or "INR"
-	if currency not in CARD_TOKEN_MAX:
+	if currency not in RAZORPAY_CARD_TOKEN_MAX:
 		frappe.throw(
 			_("Cards billed in {0} are not saved through Razorpay.").format(currency), frappe.ValidationError
 		)
@@ -469,7 +464,7 @@ def activate_confirmed_mandate(method, actor: str, *, confirmed_limit: float | N
 	if reason:
 		return setup_expiry.expire_and_release(method.name, reason, actor=actor) or method
 	if failure := instruments.get_setup_pause_refusal(method):
-		return _refuse_paused_network(method, failure)
+		return _refuse_and_release(method, failure)
 
 	keep_confirmed_limit(method, confirmed_limit)
 	_make_active(method, actor)
@@ -583,9 +578,13 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	)
 	method.set_instrument_fingerprint(adapter.read_instrument_fingerprint(payment))
 	if failure := instruments.get_setup_pause_refusal(method):
-		return _refuse_paused_network(method, failure)
+		return _refuse_and_release(method, failure)
 	if _is_domestic_card_outside_inr(method, payment):
-		return _refuse_and_release(method, CARD_COUNTRY_REFUSED, "An India-issued card can pay only in INR.")
+		refusal = {
+			"failure_code": CARD_COUNTRY_REFUSED,
+			"failure_reason": "An India-issued card can pay only in INR.",
+		}
+		return _refuse_and_release(method, refusal)
 	token = _read_token_state(method, adapter)
 	if token.state in ENDED_MANDATE_STATUSES:
 		_refuse_mandate(method, TOKEN_REFUSED, token.reason or TOKEN_REFUSED_REASON)
@@ -605,12 +604,6 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 	return method
 
 
-def _refuse_paused_network(method, failure: dict):
-	"""Fail a setup whose network was paused on its gateway, then give back its ₹1 and its
-	token. A setup started before the pause is refused too, so a pause holds at once."""
-	return _refuse_and_release(method, failure["failure_code"], failure["failure_reason"])
-
-
 def _is_domestic_card_outside_inr(method, payment: dict) -> bool:
 	"""Whether a card issued in India is being saved in another currency. Indian cards pay
 	only in INR, as on Stripe (`capabilities.is_card_country_allowed`)."""
@@ -623,11 +616,12 @@ def _is_domestic_card_outside_inr(method, payment: dict) -> bool:
 	return payment.get("international") is False
 
 
-def _refuse_and_release(method, failure_code: str, reason: str):
-	"""Fail a setup Central refuses, then give back its authorisation and its token."""
+def _refuse_and_release(method, failure: dict):
+	"""Fail a setup Central refuses, then give back its authorisation and its token. A setup
+	of a network paused after it started is refused too, so a pause holds at once."""
 	from central.billing.payments import setup_expiry
 
-	_refuse_mandate(method, failure_code, reason)
+	_refuse_mandate(method, failure["failure_code"], failure["failure_reason"])
 	setup_expiry.queue_late_release(method)
 	return method
 
