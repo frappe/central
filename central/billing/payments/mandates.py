@@ -577,6 +577,7 @@ def _activate_mandate(method, adapter, payment: dict, actor: str):
 		instruments.network_name((payment.get("card") or {}).get("network")) or method.card_network
 	)
 	method.set_instrument_fingerprint(adapter.read_instrument_fingerprint(payment))
+	# A network paused after the setup started is refused here too, so a pause holds at once.
 	if failure := instruments.get_setup_pause_refusal(method):
 		return _refuse_and_release(method, failure)
 	if _is_domestic_card_outside_inr(method, payment):
@@ -617,8 +618,7 @@ def _is_domestic_card_outside_inr(method, payment: dict) -> bool:
 
 
 def _refuse_and_release(method, failure: dict):
-	"""Fail a setup Central refuses, then give back its authorisation and its token. A setup
-	of a network paused after it started is refused too, so a pause holds at once."""
+	"""Fail a setup Central refuses, then give back its authorisation and its token."""
 	from central.billing.payments import setup_expiry
 
 	_refuse_mandate(method, failure["failure_code"], failure["failure_reason"])
