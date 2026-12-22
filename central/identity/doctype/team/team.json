@@ -326,6 +326,11 @@
    "group": "Access",
    "link_doctype": "API Key",
    "link_fieldname": "team"
+  },
+  {
+   "group": "Services",
+   "link_doctype": "Team Mail Tenant",
+   "link_fieldname": "team"
   }
  ],
  "modified": "2026-12-19 14:00:00.000000",
