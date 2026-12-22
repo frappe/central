@@ -92,15 +92,13 @@ const setMode = useCall<unknown, { team: string; mode: string }>({
 async function save(): Promise<void> {
 	const choice = chosen.value
 	if (!choice || isUnchanged.value) return
-	await setMode.submit({
-		team: activeTeam.value!,
-		mode: MODE_OF_CHOICE[choice],
-	})
-	if (setMode.error) {
-		formError.value = getErrorMessage(
-			setMode.error,
-			__('Could not update how you pay'),
-		)
+	try {
+		await setMode.submit({
+			team: activeTeam.value!,
+			mode: MODE_OF_CHOICE[choice],
+		})
+	} catch (error) {
+		formError.value = getErrorMessage(error, __('Could not update how you pay'))
 		return
 	}
 	successToast(
