@@ -42,6 +42,7 @@
   "is_firewall_enabled",
   "firewall_rulesets",
   "firewall_rules",
+  "are_mail_ports_allowed",
   "has_ipv4_internet",
   "has_wireguard_access",
   "ssh_keys_section",
@@ -319,6 +320,14 @@
    "fieldtype": "JSON",
    "label": "Firewall Rules",
    "permlevel": 2,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Whether the server can use SMTP ports 25 and 2525. Atlas blocks them on every new server. An operator allows them with Server > Allow Mail Ports.",
+   "fieldname": "are_mail_ports_allowed",
+   "fieldtype": "Check",
+   "label": "Mail Ports Allowed",
    "read_only": 1
   },
   {
