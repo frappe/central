@@ -197,6 +197,7 @@ frappe.ui.form.on("Virtual Machine", {
 		if (frappe.user.has_role("System Manager") && frm.doc.atlas_vm_id) {
 			frm.add_custom_button(__("Compute Settings"), () => open_compute_settings(frm), __("Server"));
 			add_plan_cpu_burst_button(frm);
+			add_mail_ports_button(frm);
 		}
 		frm.add_custom_button(__("Start"), () => run(__("Start"), "start_server", "green"), __("Server"));
 		frm.add_custom_button(__("Stop"), () => run(__("Stop"), "stop_server", "orange"), __("Server"));
@@ -239,6 +240,30 @@ async function add_plan_cpu_burst_button(frm) {
 					frm.reload_doc();
 				},
 			),
+		__("Server"),
+	);
+}
+
+function add_mail_ports_button(frm) {
+	const is_allowed = Boolean(frm.doc.are_mail_ports_allowed);
+	const question = is_allowed
+		? __("Block SMTP ports 25 and 2525 on {0}? Open mail connections stop at once.", [frm.doc.resource_id])
+		: __("Allow SMTP ports 25 and 2525 on {0}? The server can then send and receive mail directly.", [
+				frm.doc.resource_id,
+			]);
+
+	frm.add_custom_button(
+		is_allowed ? __("Block Mail Ports") : __("Allow Mail Ports"),
+		() =>
+			frappe.confirm(question, async () => {
+				const result = await frm.call({
+					doc: frm.doc,
+					method: "set_mail_ports",
+					args: { is_allowed: is_allowed ? 0 : 1 },
+					freeze: true,
+				});
+				if (!result.exc) frm.reload_doc();
+			}),
 		__("Server"),
 	);
 }
