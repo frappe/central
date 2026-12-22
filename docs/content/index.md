@@ -23,7 +23,7 @@ Frappe Cloud gives your team servers of its own in the region you choose. Run Fr
 | [Servers](/servers/overview) | [Create a server](/servers/create), [connect with SSH](/servers/access), [set firewall rules](/servers/networking), and [take snapshots](/servers/snapshots). |
 | [Apps](/apps/overview) | Create a [Redis](/apps/redis), [MariaDB](/apps/mariadb), or [Prometheus and Grafana](/apps/prometheus-and-grafana) server. |
 | [Pilot](/pilot/overview) | Manage [benches](/pilot/benches), [sites](/pilot/sites), [apps](/pilot/apps), [domains](/pilot/domains), and [backups](/pilot/backups). |
-| [Services](/services/object-storage) | Keep files in [Object Storage](/services/object-storage), call AI models with [LLM](/services/llm), and host mailboxes on your domains with [Mail](/services/mail). |
+| [Services](/services/object-storage) | Keep files in [Object Storage](/services/object-storage) and call AI models with [LLM](/services/llm). |
 | [Team and access](/team/members) | [Invite members](/team/members) and give each one a [role](/team/roles). |
 | [Billing](/billing/overview) | See what happens when your [free trial](/billing/free-trial) ends, add a [payment method](/billing/payment-methods), read [invoices](/billing/invoices), and see your [spend limit](/billing/limits). |
 | [Account](/account/profile) | Change your [profile and theme](/account/profile) and choose your [notifications](/account/notifications). |

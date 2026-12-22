@@ -33,7 +33,7 @@ Pending -> Active <-> Suspended
 |---|---|
 | Pending | Central saved the record, and Mailroom did not confirm the tenant. **Last Error** shows the reason. |
 | Active | Mailroom holds the tenant. The Team can use it. |
-| Suspended | The Team is suspended. Mailroom turned the domains of the tenant off, so the mail server does not take mail for them. The data stays. |
+| Suspended | The Team or this one tenant is suspended. Mailroom refuses its API calls and stops its mail on the mail server in a job. The data stays. |
 | Archived | The Team turned mail off. Mailroom closed the tenant and deletes its data. The record stays for the operator, without the secret. |
 
 A Team has at most one tenant that is not Archived in each mail region.
@@ -50,7 +50,7 @@ Storage limits: the Team selects the storage limit of each account and the limit
 
 Turn mail off: Central refuses while the tenant is Suspended, and while it holds a domain, so one request cannot delete mailboxes. With no domains, Central archives the tenant at Mailroom with its data and sets the record to Archived. An archived reference cannot be used again, so mail turned on again in that region is a new tenant.
 
-Suspend and resume: `Team.suspend` suspends each Active tenant of the Team at Mailroom, and `Team.unsuspend` resumes each Suspended tenant. If Mailroom or its mail server fails, the action fails with the error and the tenant keeps its status. Repeat the action.
+Suspend and resume: `Team.suspend` suspends each Active tenant of the Team at Mailroom, and `Team.unsuspend` resumes each Suspended tenant. If Mailroom does not accept the call, the action fails with the error and the tenant keeps its status. Repeat the action. Mailroom changes the mail server in a job after the call, so read **Status on Cluster** on its Mail Tenant to confirm the change.
 
 Archive a team: a Team with a tenant that is not Archived fails the archive check **mail**. Turn mail off in each mail region first.
 

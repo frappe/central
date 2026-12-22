@@ -2,6 +2,7 @@
 title: Mail
 description: Turn on mail in a mail region, add a domain, create accounts, and connect a mail client or an app.
 sidebar_position: 3
+published: false
 ---
 
 Mail gives your team mailboxes on your own domains. A person reads and sends mail with any mail client. An app reads and sends mail through the JMAP API.

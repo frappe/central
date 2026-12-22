@@ -274,7 +274,7 @@ Central uses two credentials, with two clients in `central/integrations/mailroom
 
 Central does not store domains, accounts, or credentials. Each route in `central/services/api/mail.py` checks `mail:view` or `mail:manage`, finds the Team's tenant, and calls Mailroom as that tenant. A tenant of another Team is not found.
 
-Mailroom asks for a password when it creates an account. Central sends a random password and does not keep it or return it, so no person can sign in with it. A person signs in to a mail client with an app password, and an app uses an API key. Central returns the secret of a new credential one time and does not store it.
+An account has no password. Central sends none when it creates the account, so no person can sign in with one. A person signs in to a mail client with an app password, and an app uses an API key. Central returns the secret of a new credential one time and does not store it.
 
 A daily send limit is the largest number of recipients that an account can send to in one UTC day. The Team pays for the mail that it sends, so a member with `mail:manage` selects the limit of each account and the default for new accounts. Mailroom lists the values that a limit can take as `limits.send_limits` in the tenant profile, and its mail server enforces the limit. Central stores no limit of an account. Mailroom holds a ceiling for each tenant, its **Max Daily Send Limit**: `send_limits` are the values up to the ceiling, and Mailroom refuses a higher limit. The ceiling of a new tenant is low, and Mailroom raises it as the tenant ages.
 
@@ -284,7 +284,7 @@ Mailroom puts a tenant of a region that it does not serve on its default cluster
 
 A refusal that Mailroom writes for the person who made the request, such as a domain that is not verified or an address that is taken, reaches the customer with the text from Mailroom. For every other failure, Central writes an Error Log and tells the customer that mail is not available.
 
-A suspended tenant keeps its data. Mailroom turns its domains off on the mail server, so the server does not take mail for them, and turns the verified domains on again when the tenant is resumed. If the mail server does not switch a domain, the call fails and the tenant keeps its status in Mailroom and in Central. The operator sees the error and repeats the action.
+A suspended tenant keeps its data. Mailroom refuses its API calls at once. A Mailroom job then stops its mail on the mail server: its accounts cannot sign in or send, and mail that is sent to them bounces. Mailroom repeats a job that fails. Central does not see the result of the job, so **Suspended** in Central does not prove that the mail has stopped. To confirm it, an operator reads **Status on Cluster** on the Mail Tenant in Mailroom. A resume works in the same way. If Mailroom does not accept the call, the call fails and the tenant keeps its status in Central. The operator sees the error and repeats the action.
 
 ## How does a site prove its team to an outside service?
 
