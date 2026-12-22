@@ -404,7 +404,7 @@ def densify_priorities(team: str):
 	# masquerade as the primary; park its priority after the active tail.
 	non_active = frappe.get_all(
 		"Payment Method",
-		filters={"team": team, "status": ["not in", ["Active", "Cancelled"]]},
+		filters={"team": team, "status": ["not in", ["Active", "Cancelled", "Removed"]]},
 		order_by="creation asc",
 		pluck="name",
 	)
@@ -444,28 +444,33 @@ def reorder_payment_methods(team: str, ordered: list | str) -> dict:
 	return {"team": team, "ordered": ordered}
 
 
-def delete_payment_method(payment_method: str) -> dict:
-	"""Remove a payment method and re-densify so the team keeps a dense, primary-
-	first order (or none if it was the last).
+def remove_payment_method(payment_method: str) -> dict:
+	"""Move a payment method to Removed and re-densify the team's order. The row is
+	kept: its Payment Attempts and Webhook Events link to it as payment history.
 
-	A mandate is revoked at the gateway FIRST. Deleting only our row would leave a
+	A live mandate is revoked at the gateway FIRST. Removing only our row would leave a
 	standing debit permission alive at the bank while the customer believes they
 	have withdrawn it — the one failure here that costs them money rather than
-	convenience. If the gateway refuses the revoke we keep the row, so the method
+	convenience. If the gateway refuses the revoke the method stays as it is, so the method
 	the customer can still see is the one the bank still honours.
 	"""
 	from central.billing.payments import mandates
+	from central.billing.payments.mandate_status import LIVE_METHOD_STATUSES
 
-	method = frappe.get_doc("Payment Method", payment_method)
-	team = method.team
+	method = frappe.get_doc("Payment Method", payment_method, for_update=True)
 	revoked = False
-	if method.method_type == mandates.MANDATE_METHOD and method.gateway_method_id:
-		mandates.cancel_mandate(payment_method)
+	is_live_mandate = method.method_type == mandates.MANDATE_METHOD and method.status in LIVE_METHOD_STATUSES
+	if is_live_mandate and method.gateway_method_id:
+		method = mandates.cancel_mandate(payment_method)
 		revoked = True
-	frappe.delete_doc("Payment Method", method.name, ignore_permissions=True)
-	densify_priorities(team)
+
+	transition(method, "Removed", actor=frappe.session.user, reason="removed by the customer")
+	method.is_default = 0
+	# The route checked the caller's team; billing code owns the status move.
+	method.save(ignore_permissions=True)
+	densify_priorities(method.team)
 	new_default = frappe.db.get_value(
-		"Payment Method", {"team": team, "priority": 0, "status": "Active"}, "name"
+		"Payment Method", {"team": method.team, "priority": 0, "status": "Active"}, "name"
 	)
 	return {"deleted": payment_method, "new_default": new_default, "mandate_revoked": revoked}
 

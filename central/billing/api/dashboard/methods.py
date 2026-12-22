@@ -24,7 +24,7 @@ from central.billing.payments import decline, payments
 def list_payment_methods(team: str | None = None) -> list[dict]:
 	"""Payment methods — display fields only; gateway secrets are never returned.
 
-	Hides Cancelled methods, setups not finished yet (Pending Validation with no
+	Hides Cancelled and Removed methods, setups not finished yet (Pending Validation with no
 	token) and setups that expired unfinished: such a setup is not usable, is not in
 	the charge order, and has no label or expiry yet. A Pending Validation method with
 	a token waits for the bank to confirm it, and is listed. A card that expired after
@@ -32,7 +32,7 @@ def list_payment_methods(team: str | None = None) -> list[dict]:
 	team = _resolve_team(team)
 	rows = frappe.get_all(
 		"Payment Method",
-		filters={"team": team, "status": ["!=", "Cancelled"]},
+		filters={"team": team, "status": ["not in", ["Cancelled", "Removed"]]},
 		or_filters={"status": ["!=", "Pending Validation"], "gateway_method_id": ["is", "set"]},
 		fields=[
 			"validated_at",
@@ -304,7 +304,7 @@ def remove_payment_method(payment_method: str | None = None) -> dict:
 	_require_manage(team)
 	from central.billing.payments import payments
 
-	return payments.delete_payment_method(payment_method)
+	return payments.remove_payment_method(payment_method)
 
 
 @frappe.whitelist(methods=["POST"], allow_website_user=True)

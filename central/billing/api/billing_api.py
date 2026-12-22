@@ -312,7 +312,7 @@ def _payment_method_rows(team: str) -> list[dict]:
 	"""The team's saved payment methods, display-ready (default first)."""
 	rows = frappe.get_all(
 		"Payment Method",
-		{"team": team},
+		{"team": team, "status": ["!=", "Removed"]},
 		["name", "method_type", "display_label", "is_default", "status", "validated_at"],
 		or_filters=held_method_filters(),
 		order_by="is_default desc, priority asc, creation asc",
@@ -536,7 +536,7 @@ def remove_payment_method(payment_method: str) -> dict:
 	method_row = frappe.db.get_value("Payment Method", payment_method, ["team"], as_dict=True)
 	_assert_owns(method_row.team if method_row else None)
 	with _as_operator():
-		return payments.delete_payment_method(payment_method)
+		return payments.remove_payment_method(payment_method)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.

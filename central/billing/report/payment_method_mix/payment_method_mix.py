@@ -105,7 +105,7 @@ def get_data(filters: dict):
 
 def _method_mix(filters: dict):
 	"""The instrument inventory — one row per configured method type, by status."""
-	conditions = {}
+	conditions = {"status": ["!=", "Removed"]}
 	if filters.get("team"):
 		conditions["team"] = filters["team"]
 	if filters.get("gateway"):
