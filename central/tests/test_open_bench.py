@@ -151,7 +151,8 @@ class TestOpenBench(IntegrationTestCase):
 		with patch("central.notification.engine.queue_event") as queue_event:
 			url = frappe.get_doc("Virtual Machine", "vm-open-1").open_bench_as_administrator("Slow site")
 
-		self.assertTrue(url.startswith(f"{GATEWAY}/?sid="))
+		claims = jwt.decode(url.split("sid=", 1)[1], options={"verify_signature": False})
+		self.assertIn("user", claims)
 		self.assertEqual(self._has_record_of_support("Slow site"), (True, True))
 		queue_event.assert_called_once_with(
 			self.team.name,
@@ -162,8 +163,10 @@ class TestOpenBench(IntegrationTestCase):
 
 	def test_an_operator_can_open_the_bench_without_telling_the_team(self):
 		with patch("central.notification.engine.queue_event") as queue_event:
-			get_bench_link("vm-open-1", reason="Abuse review", notify_team=0)
+			link = get_bench_link("vm-open-1", reason="Abuse review", notify_team=0)
 
+		claims = jwt.decode(link["url"].split("sid=", 1)[1], options={"verify_signature": False})
+		self.assertNotIn("user", claims)
 		self.assertEqual(self._has_record_of_support("Abuse review"), (True, False))
 		queue_event.assert_not_called()
 

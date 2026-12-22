@@ -137,7 +137,7 @@ A person outside the server's team who opens its Pilot does it for support. `Vir
 
 - Central adds a comment on the server with the person, the reason, and whether the team got an email. Only staff see it.
 - The `support_opened_server` email goes to members who hold `server:console` on the server. It does not name the person or give the reason. Members cannot turn it off. Central sends at most one email for each server in 60 minutes.
-- With the email, Central also adds the `server.support_opened_bench` Activity Event, which names the person. Without the email, it adds no event. The audit log in Pilot shows the person's email in both cases.
+- With the email, Central also adds the `server.support_opened_bench` Activity Event, which names the person. Without the email, it adds no event, and the login token does not name the person. The audit log in Pilot then shows the sign-in and its IP address, without a name.
 - The console suggests the reason from **Impersonate Team Owner** or from the `ticket` in the link. If there is none, it suggests the ticket of the Support Access.
 
 ## Support Access

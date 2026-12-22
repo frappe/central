@@ -80,7 +80,7 @@ function submit(): void {
 				<div v-if="canSkipEmail" class="space-y-1">
 					<Checkbox v-model="notifyTeam" :label="__('Email the team')" />
 					<p class="text-p-sm text-ink-gray-5">
-						{{ __('Tell the team that support opened this server. Clear this only when they must not know, such as during an abuse review. The audit log in Pilot still shows your email.') }}
+						{{ __('Tell the team that support opened this server. Clear this only when they must not know, such as during an abuse review. Pilot still logs the sign-in, without your name.') }}
 					</p>
 				</div>
 			</div>
