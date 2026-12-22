@@ -376,7 +376,7 @@ def get_support_session_grant() -> dict[str, Any]:
 
 @request_cache
 def get_support_access_servers(user: str) -> list[dict[str, str]]:
-	"""The team and server of each server a customer lets support access now, when `user` is a
+	"""The team, server and ticket of each server a customer lets support access now, when `user` is a
 	Support Operator in their own open support session on that team."""
 	if SUPPORT_OPERATOR_ROLE not in frappe.get_roles(user):
 		return []
@@ -402,7 +402,7 @@ def get_support_access_servers(user: str) -> list[dict[str, str]]:
 			& session.ended_at.isnull()
 			& (session.expires_at > now)
 		)
-		.select(access.team, access.server)
+		.select(access.team, access.server, access.ticket)
 		.distinct()
 		.where((access.status == "Accepted") & (access.access_allowed_till > now) & (team.status == "Active"))
 	).run(as_dict=True)

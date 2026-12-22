@@ -1080,5 +1080,23 @@
   "severity": "Warning",
   "in_app_title": "Credit transfer of {{ context.amount }} did not go through",
   "in_app_body": "The transfer of {{ context.amount }} from {{ context.from_team }} to {{ context.to_team }} is {{ context.status | lower }}. No credit moved."
+ },
+ {
+  "action_label": "View server",
+  "action_route": "/servers/{{ server }}",
+  "category": "Server",
+  "create_in_app": 1,
+  "direct_recipients": "None",
+  "docstatus": 0,
+  "doctype": "Notification Event Type",
+  "event_type": "support_opened_server",
+  "in_app_body": "A member of Frappe Cloud support opened Pilot on {{ server_title }} with full access, to work on your account.\n\nIf you did not expect this, contact support at support.frappe.io.",
+  "in_app_title": "Frappe Cloud support opened {{ server_title }}",
+  "modified": "2026-12-22 12:00:00",
+  "name": "support_opened_server",
+  "required_cap": "server:console",
+  "severity": "Warning",
+  "is_critical": 1,
+  "reportable_by": "None"
  }
 ]

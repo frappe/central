@@ -111,6 +111,8 @@ function impersonate_team_owner(frm, is_operator) {
 				args: { team: frm.doc.name, reason, notify_owner },
 				freeze: true,
 			});
+			// The console suggests this reason when the operator opens a server.
+			sessionStorage.setItem("central.console.supportReason", reason);
 			window.location.assign(response.message.url);
 		},
 		__("Impersonate Team Owner"),

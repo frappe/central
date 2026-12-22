@@ -5,14 +5,14 @@ from typing import TYPE_CHECKING, Self
 
 import frappe
 from frappe import _
-from frappe.utils import get_user_display_id
+from frappe.utils import cint, get_user_display_id
 from pydantic import ValidationError
 from redis.exceptions import LockError
 from requests import RequestException
 
 from central.deploy.doctype.deploy_app.deploy_app import DeployApp
 from central.errors import AtlasConnectionError, PilotStarting
-from central.iam import can, user_has_operator_bypass
+from central.iam import can, is_active_team_member, user_has_operator_bypass
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.region.region import Region
 from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES, ResourceAction
@@ -294,12 +294,47 @@ class VirtualMachine(SystemRecord):
 			PilotCredential.revoke_by_id(name)
 
 	@frappe.whitelist(methods=["POST"])
-	def open_bench_as_administrator(self) -> str:
+	def open_bench_as_administrator(self, reason: str, notify_team: bool | int = 1) -> str:
 		"""Operator action: a one-click Administrator login to this bench, recorded on the server."""
 		frappe.only_for("System Manager")
+		return self.open_bench_for_support(reason, bool(cint(notify_team)))
+
+	def open_bench(self, reason: str | None = None, notify_team: bool = True) -> str:
+		"""A bench login URL for the session user. Anyone outside the team opens it for support."""
+		if is_active_team_member(frappe.session.user, self.team):
+			return self.get_bench_login_url(frappe.session.user)
+
+		return self.open_bench_for_support(reason, notify_team)
+
+	def open_bench_for_support(self, reason: str | None, notify_team: bool) -> str:
+		"""A bench login URL for support, with the reason on the server for staff. The team gets an
+		email. Only a System Manager can skip it, for example during an abuse review."""
 		url = self.get_bench_login_url(frappe.session.user)
-		self.add_comment("Info", _("{0} opened the bench as Administrator.").format(get_user_display_id()))
+		reason = (reason or "").strip()
+		if not reason:
+			frappe.throw(_("Enter why you are opening this server."))
+
+		if notify_team or not user_has_operator_bypass():
+			self.tell_team_support_opened_bench()
+			comment = _("{0} opened the bench as Administrator and emailed the team. Reason: {1}")
+		else:
+			comment = _("{0} opened the bench as Administrator. Reason: {1}")
+		self.add_comment("Info", comment.format(get_user_display_id(), reason))
+
 		return url
+
+	def tell_team_support_opened_bench(self) -> None:
+		from central.central.doctype.activity_event.activity_event import ActivityEvent
+		from central.central.doctype.activity_event.tracked import CONSOLE
+		from central.notification.engine import queue_event
+
+		ActivityEvent.record(self, "server.support_opened_bench", CONSOLE)
+		queue_event(
+			self.team,
+			"support_opened_server",
+			reference_doctype=self.doctype,
+			reference_name=self.name,
+		)
 
 	@frappe.whitelist(methods=["POST"])
 	def retry_admin_domain(self) -> None:
@@ -734,7 +769,7 @@ class VirtualMachine(SystemRecord):
 				PilotStarting,
 			)
 
-		return f"{gateway}/?sid={mint_bench_login(audience)}"
+		return f"{gateway}/?sid={mint_bench_login(audience, user)}"
 
 	@requires_server_access
 	@requires_live

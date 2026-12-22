@@ -45,10 +45,32 @@ frappe.ui.form.on("Virtual Machine", {
 				frm.add_custom_button(
 					__("Open Bench as Administrator"),
 					() =>
-						frappe.confirm(__("Open this bench as Administrator? The login is recorded on the server."), async () => {
-							const response = await frm.call({ doc: frm.doc, method: "open_bench_as_administrator", freeze: true });
-							if (response.message) window.open(response.message, "_blank");
-						}),
+						frappe.prompt(
+							[
+								{
+									fieldname: "reason",
+									fieldtype: "Small Text",
+									label: __("Reason"),
+									reqd: 1,
+									description: __("Recorded on the server for staff. The team does not see it."),
+								},
+								{
+									fieldname: "notify_team",
+									fieldtype: "Check",
+									label: __("Email the team"),
+									default: 1,
+									description: __(
+										"Tell the team that support opened this server. Clear this only when they must not know, such as during an abuse review. The audit log in Pilot still shows your email.",
+									),
+								},
+							],
+							async (args) => {
+								const response = await frm.call({ doc: frm.doc, method: "open_bench_as_administrator", args, freeze: true });
+								if (response.message) window.open(response.message, "_blank");
+							},
+							__("Open Bench as Administrator"),
+							__("Open Pilot"),
+						),
 					__("Server"),
 				);
 			}

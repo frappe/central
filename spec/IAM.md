@@ -125,6 +125,21 @@ A support session lets a `Support Operator` see one customer team in the console
 - A System Manager that opens a team gets no session. It keeps the operator bypass and can change the team.
 - Only `SupportSession.start` creates a session. No role can create or change one in Desk. A System Manager reads every session. A `Support Operator` reads only their own sessions.
 
+## Support opens a server
+
+A person outside the server's team who opens its Pilot does it for support. `VirtualMachine.open_bench` owns these steps, for the console and for **Open Bench as Administrator** in Desk. A member opens the server directly, and Central records nothing.
+
+| | System Manager | Support Operator |
+|---|---|---|
+| Access | The operator bypass | An open [Support Access](#support-access) and an open [support session](#support-sessions) |
+| Reason | Required | Required |
+| Email to the team | Sent, unless **Email the team** is clear | Always sent |
+
+- Central adds a comment on the server with the person, the reason, and whether the team got an email. Only staff see it.
+- The `support_opened_server` email goes to members who hold `server:console` on the server. It does not name the person or give the reason. Members cannot turn it off. Central sends at most one email for each server in 60 minutes.
+- With the email, Central also adds the `server.support_opened_bench` Activity Event, which names the person. Without the email, it adds no event. The audit log in Pilot shows the person's email in both cases.
+- The console suggests the reason from **Impersonate Team Owner** or from the `ticket` in the link. If there is none, it suggests the ticket of the Support Access.
+
 ## Support Access
 
 A `Support Access` is a customer's permission for support to access one server: every site on it, Pilot, and a root terminal. The optional site only gives the one-click Administrator login. It always belongs to a Helpdesk ticket. Central reads the ticket itself, so a Helpdesk script can ask for access but cannot invent the customer's answer. Only the **Helpdesk Caller** user in Central Settings can call the consent endpoint. That user, a `System Manager` or a `Support Operator` can call the request endpoint. `Staff Viewer` alone cannot, so an employee cannot make Central email a customer. The Helpdesk calls are in [Integrations](INTEGRATIONS.md#how-does-support-get-access-to-a-customer-server).

@@ -18,6 +18,7 @@ const EVENT_ICONS: Record<string, string> = {
 	'server.updated': 'lucide-sliders-horizontal',
 	'server.ssh_keys_changed': 'lucide-key-round',
 	'server.kernel_changed': 'lucide-cpu',
+	'server.support_opened_bench': 'lucide-log-in',
 	'snapshot.created': 'lucide-camera',
 	'snapshot.available': 'lucide-camera',
 	'snapshot.failed': 'lucide-camera',

@@ -171,13 +171,20 @@ def _get_impersonated_team(name: str, is_read_only: bool) -> dict[str, Any]:
 
 def _get_support_servers(user: str, team: str) -> list[dict[str, str]]:
 	"""The servers a Support Operator may open in a read-only session, from the team's open Support Access."""
-	servers = [row.server for row in get_support_access_servers(user) if row.team == team]
-	if not servers:
+	tickets = {row.server: row.ticket for row in get_support_access_servers(user) if row.team == team}
+	if not tickets:
 		return []
 
-	return frappe.get_list(
-		"Virtual Machine", filters={"name": ["in", servers]}, fields=["name", "title"], order_by="title asc"
+	servers = frappe.get_list(
+		"Virtual Machine",
+		filters={"name": ["in", list(tickets)]},
+		fields=["name", "title"],
+		order_by="title asc",
 	)
+	for server in servers:
+		server.ticket = tickets[server.name]
+
+	return servers
 
 
 def _pending_onboarding_steps(teams: list[str]) -> list[dict[str, Any]]:

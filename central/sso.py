@@ -103,12 +103,17 @@ def jwks_url() -> str:
 	return f"{central_url()}/api/method/central.api.jwks.get_jwks"
 
 
-def mint_bench_login(audience: str) -> str:
+def mint_bench_login(audience: str, user: str | None = None) -> str:
 	"""A single-use admin SID that opens a bench. The bench verifies it against the JWKS
 	and checks `aud` equals its own audience id. Pilot ends the session when it expires, so
-	its TTL is the session length set in Central SSO Settings."""
+	its TTL is the session length set in Central SSO Settings. The `user` claim names who
+	signed in for Pilot's audit log. It grants nothing."""
 	settings = frappe.get_cached_doc("Central SSO Settings")
-	return _mint(audience, "bench", settings.bench_session_seconds, {"sub": "admin"})
+	claims = {"sub": "admin"}
+	if user:
+		claims["user"] = frappe.db.get_value("User", user, ["email", "full_name"], as_dict=True)
+
+	return _mint(audience, "bench", settings.bench_session_seconds, claims)
 
 
 def mint_bench_api_token(audience: str) -> str:
