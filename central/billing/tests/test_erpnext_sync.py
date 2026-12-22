@@ -417,6 +417,7 @@ class TestItemPerService(SyncTestCase):
 
 	def test_the_lines_of_one_server_print_as_one_row(self):
 		plan = make_plan("erp-sync-general", title="General 4 vCPU")
+		larger = make_plan("erp-sync-general-8", title="General 8 vCPU")
 		for resource_id, title in (("vm-a", "Web"), ("vm-b", "")):
 			server = {"resource_id": resource_id, "title": title, "team": TEAM, "region": "ap-south-1"}
 			frappe.get_doc({"doctype": "Virtual Machine", **server}).insert()
@@ -438,7 +439,7 @@ class TestItemPerService(SyncTestCase):
 				**first,
 			},
 			{
-				"plan": plan,
+				"plan": larger,
 				"resource_type": "bundle",
 				"subscription_resource": "vm-a",
 				"amount": 4000,
@@ -466,7 +467,7 @@ class TestItemPerService(SyncTestCase):
 					"Cloud Server",
 					"Cloud Server · Web"
 					f"<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026 · {money(600)}"
-					f"<br>General 4 vCPU · 5 Aug 2026 to 31 Aug 2026 · {money(4000)}",
+					f"<br>General 8 vCPU · 5 Aug 2026 to 31 Aug 2026 · {money(4000)}",
 					4600,
 				),
 				("Cloud Server", "Cloud Server · vm-b<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026", 1000),
@@ -475,8 +476,15 @@ class TestItemPerService(SyncTestCase):
 		)
 		printed = json.loads(sales_invoice["frappe_cloud_invoice"])["items"]
 		self.assertEqual(
-			[(row["document_name"], row["quantity"], row["rate"], row["amount"]) for row in printed],
-			[("vm-a", 1, 4600, 4600), ("vm-b", 1, 1000, 1000), ("svc-0123456789abcdef", 1, 200, 200)],
+			[
+				(row["document_name"], row["plan"], row["quantity"], row["rate"], row["amount"])
+				for row in printed
+			],
+			[
+				("vm-a", larger, 1, 4600, 4600),
+				("vm-b", plan, 1, 1000, 1000),
+				("svc-0123456789abcdef", "", 1, 200, 200),
+			],
 		)
 		self.assertEqual(printed[0]["description"], sales_invoice["items"][0]["description"])
 
