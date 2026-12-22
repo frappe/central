@@ -9,7 +9,12 @@ import {
 	estimateConfig,
 	rateCardComplete,
 } from '@/lib/composed'
-import { getErrorMessage, isAbortError, successToast } from '@/lib/feedback'
+import {
+	getErrorMessage,
+	isAbortError,
+	isBillingActionRequired,
+	successToast,
+} from '@/lib/feedback'
 import { money } from '@/lib/format'
 import { planQuantity, presetPrice } from '@/lib/plans'
 import { __ } from '@/lib/translate'
@@ -408,6 +413,8 @@ export function useResizeServer(
 			? getErrorMessage(resizeCall.error, "Couldn't resize the server.")
 			: '',
 	)
+	// The team fixes this failure in Billing, so the dialog offers a link there.
+	const needsBilling = computed(() => isBillingActionRequired(resizeCall.error))
 	watch([selectedPlan, composedConfig, computeOnly], () => resizeCall.reset())
 
 	async function confirm() {
@@ -439,8 +446,12 @@ export function useResizeServer(
 					disk_gigabytes: disk,
 				}
 
-		await resizeCall.submit(payload)
-		if (resizeCall.error) return
+		// submit() rejects on a server error. resizeError shows it in the dialog.
+		try {
+			await resizeCall.submit(payload)
+		} catch {
+			return
+		}
 
 		// The reshape runs in the background, so confirm and close instead of holding the dialog.
 		const name = currentServer.title || currentServer.resource_id
@@ -463,6 +474,7 @@ export function useResizeServer(
 		starting,
 		nothingToShow,
 		resizeError,
+		needsBilling,
 		losesLockedRate,
 		lock,
 		hasTabs,
