@@ -225,6 +225,9 @@ SENTENCES = {
 		N_("{actor} opened the serial console (TTY) of {resource}"),
 		N_("The serial console (TTY) of {resource} was opened"),
 	),
+	"server.support_opened_bench": Sentence(
+		N_("{actor} from support opened Pilot on {resource}"), N_("Support opened Pilot on {resource}")
+	),
 	"snapshot.created": Sentence(
 		N_("{actor} started snapshot {resource}"), N_("Automatic snapshot {resource} started")
 	),

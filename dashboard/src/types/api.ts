@@ -28,7 +28,7 @@ export interface Team {
 	/** Set for a Support Operator's support session, which changes nothing except on `support_servers`. */
 	is_read_only?: boolean
 	/** Servers whose console a customer's Support Access lets this support session open. */
-	support_servers?: { name: string; title: string | null }[]
+	support_servers?: { name: string; title: string | null; ticket: string }[]
 }
 
 export type MemberStatus = 'Active' | 'Suspended'
