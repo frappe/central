@@ -404,16 +404,122 @@ class TestItemPerService(SyncTestCase):
 			{"plan": plan, "resource_type": "bundle", "amount": 5000, **month},
 			{"resource_type": "Tokens", "unit": "tokens", "quantity": 1200000, "amount": 2000},
 			{"resource_type": "Emails", "unit": "emails", "quantity": 100, "amount": 1000},
+			{"resource_type": "Storage", "unit": "GB", "quantity": 0.004, "amount": 10},
 		]
 
 		self.assertEqual(
 			self._items(lines),
 			[
-				("Cloud Server", "General 4 vCPU · 1 Aug 2026 to 31 Aug 2026"),
-				("AI Tokens", "1,200,000 tokens"),
-				("Cloud Hosting", "100 emails"),
+				("Cloud Server", "Cloud Server<br>General 4 vCPU · 1 Aug 2026 to 31 Aug 2026"),
+				("AI Tokens", "AI Tokens<br>1,200,000 tokens"),
+				# Emails and Storage both take the service item, so they share a row.
+				("Cloud Hosting", "Cloud Hosting<br>100 emails<br>Storage · 0.004 GB"),
 			],
 		)
+
+	def test_the_lines_of_one_server_print_as_one_row(self):
+		plan = make_plan("erp-sync-general", title="General 4 vCPU")
+		larger = make_plan("erp-sync-general-8", title="General 8 vCPU")
+		server = {"resource_id": "vm-a", "title": "Web", "team": TEAM, "region": "ap-south-1"}
+		frappe.get_doc({"doctype": "Virtual Machine", **server}).insert()
+		service = make_billing_subscription(TEAM, "ap-south-1", plan)
+		frappe.db.set_value(
+			"Subscription", service, {"server_id": None, "service_subject": "svc-0123456789abcdef"}
+		)
+		first = {"period_from": "2026-08-01 00:00:00", "period_to": "2026-08-05 00:00:00"}
+		rest = {"period_from": "2026-08-05 00:00:00", "period_to": "2026-09-01 00:00:00"}
+		lines = [
+			{
+				"plan": plan,
+				"resource_type": "bundle",
+				"subscription_resource": "vm-a",
+				"amount": 600,
+				**first,
+			},
+			# vm-b has no Virtual Machine record any more, so its row falls back to its ID.
+			{
+				"plan": plan,
+				"resource_type": "bundle",
+				"subscription_resource": "vm-b",
+				"amount": 1000,
+				**first,
+			},
+			{
+				"plan": larger,
+				"resource_type": "bundle",
+				"subscription_resource": "vm-a",
+				"amount": 4000,
+				**rest,
+			},
+			{
+				"resource_type": "Tokens",
+				"subscription_resource": "svc-0123456789abcdef",
+				"project": "p-1",
+				"project_title": '<b>"Shop"</b>',
+				"amount": 200,
+			},
+		]
+		billing_team(TEAM, gstin=GSTIN)
+		erpnext_sync.sync_invoice(self._invoice(subtotal=5800, tax=0, lines=lines))
+		sales_invoice = self._sales_invoice()
+
+		def money(amount):
+			return frappe.utils.fmt_money(amount, currency="INR")
+
+		self.assertEqual(
+			[(row["item_code"], row["description"], row["rate"]) for row in sales_invoice["items"]],
+			[
+				(
+					"Cloud Server",
+					"<br>".join(
+						(
+							"Cloud Server · Web",
+							"General 4 vCPU · 1 Aug 2026 to 4 Aug 2026",
+							"General 8 vCPU · 5 Aug 2026 to 31 Aug 2026",
+						)
+					),
+					4600,
+				),
+				("Cloud Server", "Cloud Server · vm-b<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026", 1000),
+				("AI Tokens", 'AI Tokens · &lt;b&gt;"Shop"&lt;/b&gt;<br>Tokens', 200),
+			],
+		)
+		printed = json.loads(sales_invoice["frappe_cloud_invoice"])["items"]
+		self.assertEqual(
+			[
+				(row["document_name"], row["plan"], row["quantity"], row["rate"], row["amount"])
+				for row in printed
+			],
+			[
+				("vm-a", larger, 1, 4600, 4600),
+				("vm-b", plan, 1, 1000, 1000),
+				("svc-0123456789abcdef", "", 1, 200, 200),
+			],
+		)
+		# Only the PDF shows the amount of each line: promotional credit reprices the Sales Invoice row.
+		self.assertEqual(
+			printed[0]["description"],
+			"Cloud Server · Web"
+			f"<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026 · {money(600)}"
+			f"<br>General 8 vCPU · 5 Aug 2026 to 31 Aug 2026 · {money(4000)}",
+		)
+		self.assertEqual(
+			[row["description"] for row in printed[1:]],
+			[row["description"] for row in sales_invoice["items"][1:]],
+		)
+
+	def test_a_usage_line_after_the_plan_keeps_the_row_plan(self):
+		plan = make_plan("erp-sync-general", title="General 4 vCPU")
+		self._map("Resource Type", "Storage", "Cloud Server")
+		server = {"subscription_resource": "vm-a", "amount": 100}
+		lines = [
+			{"plan": plan, "resource_type": "bundle", **server},
+			{"resource_type": "Storage", "unit": "GB", "quantity": 20, **server},
+		]
+		self._items(lines)
+
+		printed = json.loads(self._sales_invoice()["frappe_cloud_invoice"])["items"]
+		self.assertEqual([row["plan"] for row in printed], [plan])
 
 	def test_a_composed_server_takes_the_item_of_its_category(self):
 		make_billing_subscription(
