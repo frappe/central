@@ -41,15 +41,29 @@ class CRMClient:
 
 		return message
 
-	def find_deal(self, lead: str, email: str) -> str | None:
-		"""The first CRM Deal of `lead`, or else of `email`."""
-		for filters in ([["lead", "=", lead]], [["email", "=", email]]):
-			params = {"filters": json.dumps(filters), "limit_page_length": 1}
-			deals = self.request("GET", "/api/resource/CRM Deal", params=params).get("data")
-			if deals:
-				return deals[0]["name"]
+	def find_deal(self, lead: str) -> str | None:
+		"""The first CRM Deal of `lead`."""
+		params = {"filters": json.dumps([["lead", "=", lead]]), "limit_page_length": 1}
+		deals = self.request("GET", "/api/resource/CRM Deal", params=params).get("data")
+		return deals[0]["name"] if deals else None
 
-		return None
+	def get_user(self) -> str:
+		"""The CRM user that the API key belongs to."""
+		return self.get_answer("/api/method/frappe.auth.get_logged_user", "message")
+
+	def get_lead_owner(self, lead: str) -> str:
+		"""The CRM user that created `lead`."""
+		return self.get_answer(f"/api/resource/CRM Lead/{lead}", "data", "owner")
+
+	def get_answer(self, path: str, *keys: str) -> str:
+		"""The text at `keys` in the answer to a GET of `path`."""
+		answer = self.request("GET", path)
+		for key in keys:
+			answer = answer.get(key) if isinstance(answer, dict) else None
+		if not isinstance(answer, str) or not answer:
+			raise CRMRequestFailed(_("CRM answered GET {0} with no {1}.").format(path, ".".join(keys)))
+
+		return answer
 
 	def update(self, doctype: str, name: str, values: dict) -> None:
 		"""Set `values` on one CRM document."""
