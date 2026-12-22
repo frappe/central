@@ -7,6 +7,8 @@ import type { Team } from '@/types/api'
 
 const STORAGE_KEY = 'central.console.activeTeam'
 const IMPERSONATION_KEY = 'central.console.viewAs'
+// The Team form in Desk writes this key too, so the reason is typed once.
+const SUPPORT_REASON_KEY = 'central.console.supportReason'
 
 function storedTeam(): string | null {
 	try {
@@ -37,6 +39,7 @@ function readImpersonatedTeam(): string | null {
 function clearImpersonation(): void {
 	try {
 		sessionStorage.removeItem(IMPERSONATION_KEY)
+		sessionStorage.removeItem(SUPPORT_REASON_KEY)
 	} catch {
 		/* storage unavailable: the impersonation ends with the page */
 	}
@@ -64,10 +67,38 @@ function readLinkedTicket(): string | null {
 	return /^\d+$/.test(ticket) ? ticket : null
 }
 
+function getTicketReason(ticket: string): string {
+	return `Investigating ticket ${ticket}`
+}
+
+/** Keep the reason for this tab, so opening a server does not ask for it again. */
+export function rememberSupportReason(reason: string): void {
+	try {
+		sessionStorage.setItem(SUPPORT_REASON_KEY, reason)
+	} catch {
+		/* storage unavailable: the dialog starts empty */
+	}
+}
+
+/** The reason to suggest for opening a server: the one given in this tab, else the ticket
+ *  that gave support access to it. */
+function getSupportReason(server: string): string {
+	try {
+		const reason = sessionStorage.getItem(SUPPORT_REASON_KEY)
+		if (reason) return reason
+	} catch {
+		/* storage unavailable: use the ticket */
+	}
+	const team = teamsCall.data?.find((t) => t.name === impersonatedTeam)
+	const ticket = team?.support_servers?.find((s) => s.name === server)?.ticket
+	return ticket ? getTicketReason(ticket) : ''
+}
+
 const isImpersonationLinked = new URL(window.location.href).searchParams.has(
 	'view_as',
 )
 const linkedTicket = readLinkedTicket()
+if (linkedTicket) rememberSupportReason(getTicketReason(linkedTicket))
 const impersonatedTeam = readImpersonatedTeam()
 const linkedTeam = readLinkedTeam()
 const activeTeam = ref<string | null>(
@@ -147,7 +178,7 @@ async function openSupportSession(team: string): Promise<void> {
 			params: {
 				team,
 				reason: linkedTicket
-					? `Investigating ticket ${linkedTicket}`
+					? getTicketReason(linkedTicket)
 					: 'Opened from a support link',
 				notify_owner: 0,
 			},
@@ -233,6 +264,7 @@ export function useSession() {
 					?.status === 'Suspended',
 		),
 		endImpersonation,
+		getSupportReason,
 		setActiveTeam: switchTeam,
 		adoptNewTeam,
 		reload: () => teamsCall.reload(),

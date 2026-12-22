@@ -238,6 +238,11 @@ test('a support link opens a support session for a team that is not listed yet',
 			tabStorage.get('central.console.viewAs'),
 			isRefused ? undefined : 'team-c',
 		)
+		// Opening a server suggests the ticket again after the reload.
+		assert.equal(
+			tabStorage.get('central.console.supportReason'),
+			reason.startsWith('Investigating') ? reason : undefined,
+		)
 	}
 
 	// After the reload the address has no view_as, so a team still missing is dropped, not retried.
