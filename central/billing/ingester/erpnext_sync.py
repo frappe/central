@@ -314,7 +314,7 @@ def _keep_the_paid_share(items: list[dict], taxes: list[dict], paid: float) -> N
 def _item(row: Row, settings, income: str) -> dict:
 	return {
 		"item_code": row.item_code,
-		"description": row.description,
+		"description": row.sales_invoice_description,
 		"qty": 1,
 		"rate": row.amount,
 		"income_account": income,

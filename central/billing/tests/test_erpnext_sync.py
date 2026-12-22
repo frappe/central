@@ -466,8 +466,8 @@ class TestItemPerService(SyncTestCase):
 				(
 					"Cloud Server",
 					"Cloud Server · Web"
-					f"<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026 · {money(600)}"
-					f"<br>General 8 vCPU · 5 Aug 2026 to 31 Aug 2026 · {money(4000)}",
+					"<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026"
+					"<br>General 8 vCPU · 5 Aug 2026 to 31 Aug 2026",
 					4600,
 				),
 				("Cloud Server", "Cloud Server · vm-b<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026", 1000),
@@ -486,7 +486,17 @@ class TestItemPerService(SyncTestCase):
 				("svc-0123456789abcdef", "", 1, 200, 200),
 			],
 		)
-		self.assertEqual(printed[0]["description"], sales_invoice["items"][0]["description"])
+		# Only the PDF shows the amount of each line: promotional credit reprices the Sales Invoice row.
+		self.assertEqual(
+			printed[0]["description"],
+			"Cloud Server · Web"
+			f"<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026 · {money(600)}"
+			f"<br>General 8 vCPU · 5 Aug 2026 to 31 Aug 2026 · {money(4000)}",
+		)
+		self.assertEqual(
+			[row["description"] for row in printed[1:]],
+			[row["description"] for row in sales_invoice["items"][1:]],
+		)
 
 	def test_a_composed_server_takes_the_item_of_its_category(self):
 		make_billing_subscription(

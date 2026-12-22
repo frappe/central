@@ -13,12 +13,16 @@ PLAN_LINE = "bundle"
 
 
 class Row(NamedTuple):
-	"""One row an invoice prints: the lines of one Item for one server or service. Its text is HTML."""
+	"""One row an invoice prints: the lines of one Item for one server or service. Its text is HTML.
+
+	`description` is the text the PDF prints. `sales_invoice_description` is the same text
+	without the amount of each line, because promotional credit reprices the Sales Invoice row."""
 
 	item_code: str
 	document_name: str
 	plan: str
 	description: str
+	sales_invoice_description: str
 	amount: float
 
 
@@ -49,7 +53,8 @@ class LineItems:
 		each row's first line.
 
 		A row's description names the Item and the server, then each line of it on its own line:
-		a plan, its dates and, when the row has more than one line, its amount."""
+		a plan and its dates. When the row has more than one line, the PDF also shows the amount
+		of each line."""
 		groups: dict[tuple[str, str], list] = {}
 		for line in self.lines:
 			key = (self._get_mapped_item(line) or self.default_item, line.subscription_resource or "")
@@ -58,21 +63,18 @@ class LineItems:
 
 	def _row(self, item: str, group: list, currency: str) -> Row:
 		first, last = group[0], group[-1]
+		title = _joined((item, self._resource_title(first)), " · ")
+		details = [self._detail(line) for line in group]
 		return Row(
 			item_code=item,
 			document_name=_escaped(
 				first.subscription_resource or first.project_title or first.resource_type or ""
 			),
 			plan=_escaped(last.plan or ""),  # the plan the row holds at the end of the period
-			description=self._description(item, group, currency),
+			description=_html_lines(title, _with_amounts(details, group, currency)),
+			sales_invoice_description=_html_lines(title, details),
 			amount=frappe.utils.flt(sum(frappe.utils.flt(line.amount) for line in group), 2),
 		)
-
-	def _description(self, item: str, group: list, currency: str) -> str:
-		show_amount = len(group) > 1
-		title = _joined((item, self._resource_title(group[0])), " · ")
-		details = [self._detail(line, currency, show_amount) for line in group]
-		return _joined((_escaped(part) for part in (title, *details)), "<br>")
 
 	def _resource_title(self, line) -> str | None:
 		"""A server's title, else its ID. A service shows its project title, if any, not its ID."""
@@ -80,11 +82,8 @@ class LineItems:
 			return server.title or line.subscription_resource
 		return line.project_title
 
-	def _detail(self, line, currency: str, show_amount: bool) -> str:
-		parts = [self._service(line), _quantity(line), line.description, _period(line)]
-		if show_amount:
-			parts.append(frappe.utils.fmt_money(line.amount, currency=currency))
-		return _joined(parts, " · ")
+	def _detail(self, line) -> str:
+		return _joined([self._service(line), _quantity(line), line.description, _period(line)], " · ")
 
 	def _service(self, line) -> str | None:
 		"""What a line bills: its plan, else its resource type, such as "Storage". A resource type
@@ -182,6 +181,20 @@ def _escaped(text: str) -> str:
 
 def _is_unit(resource_type: str | None, unit: str | None) -> bool:
 	return frappe.utils.cstr(resource_type).lower() == frappe.utils.cstr(unit).lower()
+
+
+def _with_amounts(details: list[str], group: list, currency: str) -> list[str]:
+	"""Each line's detail and its amount. A row of one line shows its amount as the row's rate."""
+	if len(group) == 1:
+		return details
+	return [
+		_joined((detail, frappe.utils.fmt_money(line.amount, currency=currency)), " · ")
+		for detail, line in zip(details, group, strict=True)
+	]
+
+
+def _html_lines(title: str, details: list[str]) -> str:
+	return _joined((_escaped(part) for part in (title, *details)), "<br>")
 
 
 def _joined(parts, separator: str) -> str:
