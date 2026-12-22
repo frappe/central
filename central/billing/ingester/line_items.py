@@ -43,7 +43,7 @@ class LineItems:
 		a plan, its dates and, when the row has more than one line, its amount."""
 		groups: dict[tuple[str, str], list] = {}
 		for line in self.lines:
-			key = (self.get_item(line), line.subscription_resource or line.project or "")
+			key = (self.get_item(line), line.subscription_resource or "")
 			groups.setdefault(key, []).append(line)
 		return [self._row(item, group, currency) for (item, _), group in groups.items()]
 
@@ -51,7 +51,9 @@ class LineItems:
 		first = group[0]
 		return {
 			"item_code": item,
-			"document_name": _escaped(_document_name(first)),
+			"document_name": _escaped(
+				first.subscription_resource or first.project_title or first.resource_type or ""
+			),
 			"plan": _escaped(first.plan or ""),
 			"description": self._description(item, group, currency),
 			"amount": frappe.utils.flt(sum(frappe.utils.flt(line.amount) for line in group), 2),
@@ -65,8 +67,10 @@ class LineItems:
 		return _joined((_escaped(part) for part in (title, *details)), "<br>")
 
 	def _resource_title(self, line) -> str | None:
-		server = self.servers.get(line.subscription_resource)
-		return (server and server.title) or line.project_title or line.subscription_resource
+		"""A server's title, else its ID. A service shows its project title, if any, not its ID."""
+		if server := self.servers.get(line.subscription_resource):
+			return server.title or line.subscription_resource
+		return line.project_title
 
 	def _detail(self, line, currency: str | None) -> str:
 		parts = (
@@ -159,10 +163,6 @@ def _composed_categories(team: str, resources: set) -> dict[str, str]:
 		.run(as_dict=True)
 	)
 	return {row.server_id or row.service_subject: row.category for row in rows if row.category}
-
-
-def _document_name(line) -> str:
-	return line.subscription_resource or line.project_title or line.resource_type or ""
 
 
 def _escaped(text: str) -> str:

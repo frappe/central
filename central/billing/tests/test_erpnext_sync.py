@@ -417,6 +417,9 @@ class TestItemPerService(SyncTestCase):
 
 	def test_the_lines_of_one_server_print_as_one_row(self):
 		plan = make_plan("erp-sync-general", title="General 4 vCPU")
+		for resource_id, title in (("vm-a", "Web"), ("vm-b", "")):
+			server = {"resource_id": resource_id, "title": title, "team": TEAM, "region": "ap-south-1"}
+			frappe.get_doc({"doctype": "Virtual Machine", **server}).insert()
 		first = {"period_from": "2026-08-01 00:00:00", "period_to": "2026-08-05 00:00:00"}
 		rest = {"period_from": "2026-08-05 00:00:00", "period_to": "2026-09-01 00:00:00"}
 		lines = [
@@ -441,7 +444,13 @@ class TestItemPerService(SyncTestCase):
 				"amount": 4000,
 				**rest,
 			},
-			{"resource_type": "Tokens", "project": "p-1", "project_title": '<b>"Shop"</b>', "amount": 200},
+			{
+				"resource_type": "Tokens",
+				"subscription_resource": "svc-0123456789abcdef",
+				"project": "p-1",
+				"project_title": '<b>"Shop"</b>',
+				"amount": 200,
+			},
 		]
 		billing_team(TEAM, gstin=GSTIN)
 		erpnext_sync.sync_invoice(self._invoice(subtotal=5800, tax=0, lines=lines))
@@ -455,7 +464,7 @@ class TestItemPerService(SyncTestCase):
 			[
 				(
 					"Cloud Server",
-					"Cloud Server · vm-a"
+					"Cloud Server · Web"
 					f"<br>General 4 vCPU · 1 Aug 2026 to 4 Aug 2026 · {money(600)}"
 					f"<br>General 4 vCPU · 5 Aug 2026 to 31 Aug 2026 · {money(4000)}",
 					4600,
@@ -467,7 +476,7 @@ class TestItemPerService(SyncTestCase):
 		printed = json.loads(sales_invoice["frappe_cloud_invoice"])["items"]
 		self.assertEqual(
 			[(row["document_name"], row["quantity"], row["rate"], row["amount"]) for row in printed],
-			[("vm-a", 1, 4600, 4600), ("vm-b", 1, 1000, 1000), ('&lt;b&gt;"Shop"&lt;/b&gt;', 1, 200, 200)],
+			[("vm-a", 1, 4600, 4600), ("vm-b", 1, 1000, 1000), ("svc-0123456789abcdef", 1, 200, 200)],
 		)
 		self.assertEqual(printed[0]["description"], sales_invoice["items"][0]["description"])
 
