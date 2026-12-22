@@ -296,7 +296,11 @@ class StripeAdapter(GatewayAdapter):
 			}
 		with _stripe_errors():
 			intent = _to_dict(stripe.SetupIntent.create(**params, **self._options()))
-		return {"client_secret": intent.get("client_secret"), "setup_intent_id": intent.get("id")}
+		return {
+			"client_secret": intent.get("client_secret"),
+			"setup_intent_id": intent.get("id"),
+			"publishable_key": self.get_credential("api_key"),
+		}
 
 	def _india_mandate_options(self, currency: str, max_amount) -> dict:
 		"""India recurring-mandate terms for a SetupIntent.
