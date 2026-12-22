@@ -10,6 +10,7 @@ import {
 	Tabs,
 } from 'frappe-ui'
 import { computed, ref, toRef } from 'vue'
+import { useRouter } from 'vue-router'
 import DialogScrollList from '@/components/common/DialogScrollList.vue'
 import PlanGroup from '@/components/servers/PlanGroup.vue'
 import TrialUpgradePanel from '@/components/servers/TrialUpgradePanel.vue'
@@ -39,6 +40,7 @@ const {
 	starting,
 	nothingToShow,
 	resizeError,
+	needsBilling,
 	losesLockedRate,
 	lock,
 	hasTabs,
@@ -98,6 +100,20 @@ const openSiteAction = computed(() => {
 		onClick: () => openSite(site.name),
 	}
 })
+
+const router = useRouter()
+const billingAction = computed(() =>
+	needsBilling.value
+		? {
+				label: __('Open Billing'),
+				variant: 'solid' as const,
+				onClick: () => {
+					model.value = false
+					router.push({ name: 'Billing' })
+				},
+			}
+		: undefined,
+)
 
 const open = computed({
 	get: () => model.value,
@@ -197,6 +213,7 @@ function getConvertedPlanTitle(plan: string): string {
 					theme="red"
 					:title="resizeServerErrorTitle"
 					:description="resizeError"
+					:primary-action="billingAction"
 				/>
 				<Alert
 					v-if="losesLockedRate && lock"

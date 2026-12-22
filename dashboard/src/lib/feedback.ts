@@ -75,6 +75,12 @@ export function dismissError(id?: number): void {
 	activeError.value = null
 }
 
+/** A failure the team fixes in Billing, such as a missing payment method or an unpaid invoice. */
+export function isBillingActionRequired(error: unknown): boolean {
+	const value = (error ?? {}) as FrappeError
+	return (value.type || value.exc_type) === 'BillingActionRequired'
+}
+
 export function isAbortError(error: unknown): boolean {
 	if (!error || typeof error !== 'object') return false
 
