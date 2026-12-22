@@ -14,6 +14,11 @@ class ResourceActionError(frappe.ValidationError):
 	"""A server-flow failure already shaped into a user-facing envelope."""
 
 
+class BillingActionRequired(ResourceActionError):
+	"""A failure that the team fixes in Billing. The console reads this exception type to
+	offer a link to Billing."""
+
+
 class RequestKeyReusedError(frappe.ValidationError):
 	"""A request key already names a request with other settings. A client that sees this
 	sends its request again under a new key."""
@@ -241,6 +246,10 @@ ERROR_CATALOG: dict[str, dict] = {
 }
 
 
+# The codes whose remediation is "Open Billing".
+BILLING_ACTION_CODES = frozenset({"PAYMENT_METHOD_REQUIRED", "PAYMENT_OVERDUE"})
+
+
 class _SafeContext(dict):
 	"""format_map source that renders a missing placeholder as empty, so building an
 	error message can never itself raise."""
@@ -270,14 +279,14 @@ def build_envelope(
 	}
 
 
-def throw_action_error(code: str, *, exc: type[Exception] = ResourceActionError, **context) -> None:
+def throw_action_error(code: str, *, exc: type[Exception] | None = None, **context) -> None:
 	"""Raise a known server-flow failure as a clean, structured error. Pass `exc` to keep
 	the right HTTP status (e.g. frappe.PermissionError for 403); pass `message`/`remediation`
 	in `context` to override the catalog copy."""
 	envelope = build_envelope(code, **context)
 	_carry(envelope)
 
-	error = exc(envelope["message"])
+	error = (exc or _exception_for(code))(envelope["message"])
 	error.envelope = envelope
 	raise error
 
@@ -354,6 +363,10 @@ def _display_message(envelope: dict) -> str:
 	this line and drops the structured envelope, so the remediation has to ride here too."""
 	remediation = envelope.get("remediation")
 	return f"{envelope['message']} {remediation}".strip() if remediation else envelope["message"]
+
+
+def _exception_for(code: str) -> type[ResourceActionError]:
+	return BillingActionRequired if code in BILLING_ACTION_CODES else ResourceActionError
 
 
 def _carry(envelope: dict) -> None:
