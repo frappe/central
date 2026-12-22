@@ -412,17 +412,20 @@ class TestProductLifecycleEmails(SiteOnAMachine):
 		product = self.product(landing_route="/raven")
 		team = f"team={self.team.name}"
 		upgrade = f'href="https://central.example.test/dashboard/servers/{self.site().server}?action=resize&amp;{team}"'
+		trial_ended = f'href="https://central.example.test/dashboard/trial-ended?{team}"'
 		billing = f'href="https://central.example.test/dashboard/billing?{team}"'
 		with patch("central.sso.central_url", return_value="https://central.example.test"):
-			for event_type in ("trial_expiring", "trial_ended", "trial_deletion_soon"):
+			for event_type, link, preview in (
+				("trial_expiring", upgrade, "/dashboard/servers/acme?action=resize"),
+				("trial_ended", trial_ended, "/dashboard/trial-ended"),
+				("trial_deletion_soon", trial_ended, "/dashboard/trial-ended"),
+			):
 				with self.subTest(event_type=event_type):
 					self.event = engine.get_event_type(event_type)
 					html = self.email_for(product)
-					self.assertIn(upgrade, html)
+					self.assertIn(link, html)
 					self.assertNotIn(f'href="{self.site().url}', html)
-					self.assertIn(
-						"/dashboard/servers/acme?action=resize", product.preview_email(event_type)["html"]
-					)
+					self.assertIn(preview, product.preview_email(event_type)["html"])
 			self.event = engine.get_event_type("trial_converted")
 			html = self.email_for(product)
 			self.assertIn(billing, html)

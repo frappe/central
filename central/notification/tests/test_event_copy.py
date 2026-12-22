@@ -11,7 +11,16 @@ from central.notification.engine import _render_template, render_notification_em
 
 FIXTURE = Path(frappe.get_app_path("central", "fixtures", "notification_event_type.json"))
 
-ROUTE_PREFIXES = ("/servers", "/billing", "/team", "/settings", "/llm", "/signup", "/object-storage")
+ROUTE_PREFIXES = (
+	"/servers",
+	"/billing",
+	"/team",
+	"/settings",
+	"/llm",
+	"/signup",
+	"/object-storage",
+	"/trial-ended",
+)
 
 SAMPLE_CONTEXT: dict = {
 	"product": "Frappe Cloud",
