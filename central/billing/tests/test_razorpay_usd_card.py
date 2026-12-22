@@ -1,9 +1,12 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
 
+import inspect
+from unittest.mock import patch
+
 import frappe
 
-from central.billing.api import dashboard
+from central.billing.api import billing_api, dashboard
 from central.billing.payments import decline, instruments, mandates, setup_expiry
 from central.billing.tests import test_mandates
 from central.billing.tests.test_gateway_currency import GatewayCurrencyTestCase
@@ -116,12 +119,28 @@ class TestSetupAndConfirm(RazorpayUsdCardTestCase):
 
 				self.assertEqual(method.status, status)
 				self.assertTrue(mandates.is_proven_setup_payment(method, payment))
+				self.assertFalse(mandates.is_proven_setup_payment(method, {**payment, "currency": "INR"}))
 				if not international:
 					self.assertEqual(method.failure_code, decline.CARD_COUNTRY_REFUSED)
 					self.assertTrue(setup_expiry.is_released_setup(method))
 
-		inr_payment = {**payment, "currency": "INR"}
-		self.assertFalse(mandates.is_proven_setup_payment(method, inr_payment))
+	def test_pilot_offers_razorpay_for_a_usd_card_only(self):
+		self.route(stripe_pauses=["All cards"])
+		self.enterContext(
+			patch.object(frappe.local, "pilot_credential", frappe._dict(team=TEAM), create=True)
+		)
+		offered = [option["adapter_key"] for option in inspect.unwrap(billing_api.get_payment_gateways)()]
+		self.assertEqual(offered, ["Razorpay"])
+
+		add_payment_method = inspect.unwrap(billing_api.add_payment_method)
+		with test_mandates.stub_adapter() as adapter:
+			add_payment_method(gateway="Razorpay")
+			with self.assertRaises(frappe.ValidationError):
+				add_payment_method(method_type="UPI Autopay", gateway="Razorpay")
+
+		order = adapter.setup_payment_method.call_args.args[1]
+		self.assertEqual((order["currency"], order["max_amount"]), ("USD", 10000))
+		adapter.setup_payment_method.assert_called_once()
 
 
 class TestNotOtherCurrencies(RazorpayUsdCardTestCase):
