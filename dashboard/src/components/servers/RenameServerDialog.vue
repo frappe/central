@@ -48,12 +48,16 @@ const error = computed(() =>
 async function save(): Promise<void> {
 	if (!canSave.value || !activeTeam.value) return
 
-	await renameCall.submit({
-		team: activeTeam.value,
-		resource_id: props.server.resource_id,
-		title: title.value.trim(),
-	})
-	if (renameCall.error) return
+	// submit() rejects on a server error. The dialog shows it above the name.
+	try {
+		await renameCall.submit({
+			team: activeTeam.value,
+			resource_id: props.server.resource_id,
+			title: title.value.trim(),
+		})
+	} catch {
+		return
+	}
 
 	successToast(__('Server renamed'))
 	open.value = false
