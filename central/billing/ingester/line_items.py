@@ -57,13 +57,13 @@ class LineItems:
 		return [self._row(item, group, currency) for (item, _), group in groups.items()]
 
 	def _row(self, item: str, group: list, currency: str) -> Row:
-		first = group[0]
+		first, last = group[0], group[-1]
 		return Row(
 			item_code=item,
 			document_name=_escaped(
 				first.subscription_resource or first.project_title or first.resource_type or ""
 			),
-			plan=_escaped(first.plan or ""),
+			plan=_escaped(last.plan or ""),  # the plan the row holds at the end of the period
 			description=self._description(item, group, currency),
 			amount=frappe.utils.flt(sum(frappe.utils.flt(line.amount) for line in group), 2),
 		)
