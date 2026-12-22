@@ -254,6 +254,28 @@ class TestCRMLeadSync(IntegrationTestCase):
 					(data["source"], data["app"], data["trial_end_date"]), ("FC", "Frappe Cloud", None)
 				)
 
+	def test_a_server_whose_creation_failed_does_not_make_its_team_a_customer(self):
+		for status, outcome in (("Failed", "CRM-LEAD-1"), ("Succeeded", "Skipped")):
+			with self.subTest(status):
+				frappe.db.delete("Subscription", {"team": TEAM})
+				first_server = self.add_server(has_site=1, creation=add_days(now_datetime(), -2))
+				self.add_subscription(first_server, add_days(now_datetime(), -2), enabled=0)
+				frappe.get_doc(
+					{
+						"doctype": "Resource Action",
+						"name": f"action-{first_server}",
+						"action": "create",
+						"status": status,
+						"team": TEAM,
+						"server": first_server,
+					}
+				).db_insert()
+				server = self.add_server(has_site=0)
+
+				picked = {row.name: row for row in self.sync.get_servers_without_lead()}
+
+				self.assertEqual(self.sync.create_lead(picked[server]), outcome)
+
 	def test_a_server_with_no_site_is_sent_as_a_lead_then_marked_paid(self):
 		server = self.add_server(title="Redis cache", has_site=0)
 		untitled_server = self.add_server(has_site=0)

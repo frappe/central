@@ -240,7 +240,7 @@
   },
   {
    "default": "0",
-   "description": "Create a lead on crm.frappe.io for each new product site, and mark its deal Won when the trial converts.",
+   "description": "Create a lead on crm.frappe.io for each new site, and each new server with no site. Mark its deal Won, or the lead Converted, when billing starts.",
    "fieldname": "crm_lead_sync_enabled",
    "fieldtype": "Check",
    "label": "Create CRM Leads"
@@ -788,7 +788,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-16 12:00:00.000000",
+ "modified": "2026-12-22 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",
