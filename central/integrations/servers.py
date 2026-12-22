@@ -399,6 +399,14 @@ def update_firewall(server: VirtualMachine, change: FirewallChange) -> None:
 	observe_server(server)
 
 
+def set_mail_ports(server: VirtualMachine, is_allowed: bool) -> None:
+	"""Allow or block the mail ports on Atlas, then read the result back. Atlas replaces the
+	whole blocked list, so this sends all of it."""
+	blocked_ports = [] if is_allowed else firewall.MAIL_PORTS
+	get_client(server).update_network(server.atlas_vm_id, {"firewall": {"blocked_ports": blocked_ports}})
+	observe_server(server)
+
+
 def remove_legacy_device_rules() -> None:
 	"""Remove the old rule that let every WireGuard VPN device pass the firewall, from every live
 	server. Safe to run again: a server without the rule is left as it is."""

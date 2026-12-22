@@ -316,6 +316,18 @@ class VirtualMachine(SystemRecord):
 			"Info", _("{0} revoked the Pilot credentials of this server.").format(get_user_display_id())
 		)
 
+	@frappe.whitelist(methods=["POST"])
+	def set_mail_ports(self, is_allowed: bool) -> None:
+		"""Operator action: allow or block the mail ports of this server, recorded on the server."""
+		from central.integrations.servers import set_mail_ports
+
+		frappe.only_for("System Manager")
+		self.require_live()
+		is_allowed = frappe.utils.sbool(is_allowed)
+		set_mail_ports(self, is_allowed)
+		message = _("{0} allowed the mail ports.") if is_allowed else _("{0} blocked the mail ports.")
+		self.add_comment("Info", message.format(get_user_display_id()))
+
 	@frappe.whitelist()
 	def get_compute_settings(self) -> dict:
 		"""Operator action: read the sleep and CPU burst settings from the region, and whether
