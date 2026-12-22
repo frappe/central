@@ -77,6 +77,11 @@ class TestRouting(NetworkPauseTestCase):
 		self.route(razorpay_pauses=["All cards"], stripe_pauses=["All cards"])
 		self.assertEqual(card_tiles(), [])
 
+		configure_gateway("Razorpay", [("INR", 1)], is_enabled=0)
+		preview = frappe.get_doc("Payment Gateway", "Razorpay").get_routing_preview()
+		self.assertIn({"currency": "INR", "network": "RuPay", "gateway": None}, preview)
+		self.assertIn({"currency": "INR", "network": "UPI", "gateway": None}, preview)
+
 	def test_a_card_pause_leaves_upi_and_one_time_payments_alone(self):
 		self.route(razorpay_pauses=["All cards"])
 

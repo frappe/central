@@ -72,9 +72,9 @@ A card you saved earlier keeps the maximum it was authorised for. A bill above t
 
 ### When a card network has its own option
 
-Sometimes a payment provider cannot save one card network for automatic payments. Then the dialog shows that network as a separate option, for example **Mastercard**, and the **Card** option lists the other networks. Pick the option that shows your card's network. The card is saved through a different provider, and it keeps working there.
+Sometimes a payment provider cannot save one card network for automatic payments. Then the dialog shows that network as a separate option, for example **Mastercard**, and the **Card** option lists the other networks. Pick the option that shows your card's network. The card is saved through a different provider, and it keeps working there. For a team billed in USD, that provider can be Razorpay. It charges US$1 to authorise the card and refunds it. A card issued in India cannot pay in USD.
 
-If you see "This card can't be saved for auto-pay right now" or "This UPI ID can't be saved for auto-pay right now", choose another option, or add credit instead. If Razorpay charged ₹1 to authorise it, Frappe Cloud refunds the ₹1. Otherwise, you are not charged. Saved methods and one-time payments are not affected.
+If you see "This card can't be saved for auto-pay right now" or "This UPI ID can't be saved for auto-pay right now", choose another option, or add credit instead. If Razorpay charged ₹1 or US$1 to authorise it, Frappe Cloud refunds that charge. Otherwise, you are not charged. Saved methods and one-time payments are not affected.
 
 ### When you see "Too many failed attempts"
 
