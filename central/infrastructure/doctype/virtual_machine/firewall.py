@@ -89,4 +89,5 @@ def get_observed_firewall(network: dict) -> dict:
 	return {
 		"is_firewall_enabled": bool(remote.get("enabled")),
 		"firewall_rules": json.dumps(get_customer_rules(remote), sort_keys=True),
+		"are_mail_ports_allowed": not set(MAIL_PORTS) & set(remote.get("blocked_ports") or []),
 	}

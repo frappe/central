@@ -64,6 +64,13 @@ class TestFirewallRules(TestCase):
 
 		self.assertEqual(state["is_firewall_enabled"], True)
 		self.assertEqual(json.loads(state["firewall_rules"]), {"inbound": [PRIVATE, SSH], "outbound": []})
+		self.assertTrue(state["are_mail_ports_allowed"])
+
+	def test_the_report_shows_blocked_mail_ports(self) -> None:
+		for blocked_ports, is_allowed in ((["25", "2525"], False), (["25"], False), (["6667"], True)):
+			with self.subTest(blocked_ports=blocked_ports):
+				state = get_observed_firewall({"firewall": {"blocked_ports": blocked_ports}})
+				self.assertEqual(state["are_mail_ports_allowed"], is_allowed)
 
 	def test_an_enabled_firewall_blocks_devices_until_a_rule_names_them(self) -> None:
 		device = {"protocol": "tcp", "ports": "22", "cidrs": ["fdac:1:2:0:2a::1/128"]}

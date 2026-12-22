@@ -75,6 +75,7 @@ class VirtualMachine(SystemRecord):
 		admin_domain_task: DF.Data | None
 		allow_in_app_billing: DF.Check
 		application: DF.Data | None
+		are_mail_ports_allowed: DF.Check
 		atlas_image_id: DF.Data | None
 		atlas_host_id: DF.Data | None
 		atlas_vm_id: DF.Data | None
@@ -572,6 +573,7 @@ class VirtualMachine(SystemRecord):
 		"gateway_url",
 		"is_firewall_enabled",
 		"firewall_rules",
+		"are_mail_ports_allowed",
 		"has_ipv4_internet",
 		"has_wireguard_access",
 		"atlas_host_id",
