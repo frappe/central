@@ -17,6 +17,7 @@ import frappe
 
 from central.billing.ingester import connection, credit_transfer, gst, invoice_snapshot, payment_records
 from central.billing.ingester.gst_state_backfill import state_at_issue
+from central.billing.ingester.line_items import LineItems
 from central.billing.ingester.locks import hold_until_transaction_ends
 from central.billing.ingester.settings import (
 	accounting_settings,
@@ -252,7 +253,8 @@ def build_sales_invoice(inv, customer: str) -> dict:
 	tax = gst.treatment(inv.team, charged_tax=inv.output_tax_amount, invoice=inv)
 	template = tax.template
 	income = income_account(inv.currency)
-	items = [_item(li, settings, income) for li in inv.items]
+	line_items = LineItems(inv.team, inv.items, settings.service_item)
+	items = [_item(line, line_items, settings, income) for line in inv.items]
 	taxes = gst.tax_rows(template)
 	promotional = _promotional_part(inv)
 	if promotional > 0:
@@ -309,14 +311,10 @@ def _keep_the_paid_share(items: list[dict], taxes: list[dict], paid: float) -> N
 		row["included_in_print_rate"] = 1
 
 
-def _item(line, settings, income: str) -> dict:
-	label = " · ".join(
-		x for x in (line.plan or line.resource_type, line.description, line.subscription_resource) if x
-	)
-	period = f"{line.period_from or ''} to {line.period_to or ''}" if line.period_from else ""
+def _item(line, line_items: LineItems, settings, income: str) -> dict:
 	return {
-		"item_code": settings.service_item,
-		"description": " · ".join(x for x in (label or "Usage", period) if x),
+		"item_code": line_items.get_item(line),
+		"description": line_items.get_description(line),
 		"qty": 1,
 		"rate": frappe.utils.flt(line.amount),
 		"income_account": income,

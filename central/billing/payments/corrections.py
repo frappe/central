@@ -500,7 +500,7 @@ def _partial_credit_note(doc, refund) -> None:
 	"""A credit note for this refund's amount only: found if it exists, else made."""
 	from central.billing.ingester import connection, invoice_snapshot
 	from central.billing.ingester.erpnext_sync import print_fields
-	from central.billing.ingester.settings import accounting_settings, income_account
+	from central.billing.ingester.settings import accounting_settings
 
 	existing = connection.find(
 		"Sales Invoice",
@@ -557,16 +557,7 @@ def _partial_credit_note(doc, refund) -> None:
 		},
 		"taxes_and_charges": original.get("taxes_and_charges") if taxed else None,
 		"taxes": taxes,
-		"items": [
-			{
-				"item_code": settings.service_item,
-				"description": f"Refund: {reason}",
-				"qty": -1,
-				"rate": frappe.utils.flt(refund.net_amount),
-				"income_account": income_account(doc.currency),
-				"cost_center": settings.cost_center,
-			}
-		],
+		"items": _refund_rows(original, refund.net_amount, f"Refund: {reason}", doc.currency, settings),
 		"disable_rounded_total": 1,
 		"ignore_pricing_rule": 1,
 		"remarks": f"Credit note for refund {refund.name} of Central invoice {doc.name}: {reason}",
@@ -576,6 +567,26 @@ def _partial_credit_note(doc, refund) -> None:
 	frappe.db.set_value(
 		"Refund", refund.name, "credit_note_id", connection.post("api/resource/Sales Invoice", note).name
 	)
+
+
+def _refund_rows(original: dict, amount: float, description: str, currency: str, settings) -> list[dict]:
+	"""The rows of a partial credit note. Each Item of the invoice takes its share of the
+	refund, so each row reverses the SAC code of what it refunds."""
+	from central.billing.ingester.line_items import split_by_item
+	from central.billing.ingester.settings import income_account
+
+	items = original.get("items") or [{"item_code": settings.service_item}]
+	return [
+		{
+			"item_code": item_code,
+			"description": description,
+			"qty": -1,
+			"rate": share,
+			"income_account": income_account(currency),
+			"cost_center": settings.cost_center,
+		}
+		for item_code, share in split_by_item(items, amount)
+	]
 
 
 def _money_to_record(doc, refund) -> float:
