@@ -11,6 +11,7 @@ from frappe.utils import flt
 
 from central.billing import settings
 from central.billing.catalog.subscriptions import team_active_segments
+from central.billing.doctype.gateway_customer.gateway_customer import enqueue_details_sync
 from central.billing.doctype.payment_method.payment_method import held_method_filters
 from central.billing.india_gst import GST_STATE_CODES, INDIA
 from central.billing.payments.payment_notices import notify_payment_date_changed
@@ -94,7 +95,7 @@ def has_money_activity(team: str) -> bool:
 		frappe.db.exists("Credit Ledger Entry", {"team": team})
 		or frappe.get_all(
 			"Payment Method",
-			filters={"team": team, "status": ["!=", "Failed"]},
+			filters={"team": team, "status": ["not in", ["Failed", "Removed"]]},
 			or_filters=held_method_filters(),
 			limit=1,
 		)
@@ -206,6 +207,7 @@ class BillingProfile(Document):
 		team_owner: DF.ReadOnly | None
 		trust_tier: DF.Data | None
 		trust_tier_level: DF.Link | None
+		upi_limit_choice: DF.Literal["Default", "Allowed", "Fixed"]
 	# end: auto-generated types
 
 	def onload(self):
@@ -233,10 +235,8 @@ class BillingProfile(Document):
 
 	def after_insert(self):
 		from central.billing.states import record_event
-		from central.signups.funnel import capture_team_event
 
 		record_event(self, "Billing Profile Created")
-		capture_team_event("billing_details_saved", self.team, country=self.country)
 
 	def on_update(self):
 		self.apply_internal_flag_change()
@@ -245,8 +245,25 @@ class BillingProfile(Document):
 		self.release_held_invoices()
 		self.refresh_gst_status_on_change()
 		self.enqueue_profile_sync()
+		enqueue_details_sync(self)
 		self.apply_tier_change()
 		notify_payment_date_changed(self)
+		self.capture_details_saved()
+
+	def capture_details_saved(self):
+		"""Send the billing details step to the signup funnel once, when the customer first fills in
+		what signup leaves out. A staging trial gets placeholder details, so it sends nothing."""
+		from central.signups.funnel import capture_team_event
+
+		# On insert, an earlier hook's db_set loads the new row itself as the doc before save.
+		before = None if self.flags.in_insert else self.get_doc_before_save()
+		if get_missing_fields_of(self) or not get_missing_fields_of(before):
+			return
+		if frappe.db.get_value("Team", self.team, "is_staging_trial"):
+			return
+		capture_team_event(
+			"billing_details_saved", self.team, country=self.country, has_gstin=bool(self.gstin)
+		)
 
 	def validate_payment_day(self):
 		if not 1 <= frappe.utils.cint(self.payment_day) <= LAST_PAYMENT_DAY:

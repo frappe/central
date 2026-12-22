@@ -19,7 +19,7 @@ dependencies = [
     # Reads and writes S3's XML for the signed bucket requests (central.integrations.object_storage).
     "botocore>=1.43,<2",
     # Same pin as Cargo, so a bench with both apps installs one copy.
-    "atlas-client @ git+https://github.com/frappe/atlas.git@90893a126b09311cc495a23125652e11ebeb8fe6#subdirectory=clients/atlas-client",
+    "atlas-client @ git+https://github.com/frappe/atlas.git@cf493ede52e53c2905989f04d31165ca668f7f14#subdirectory=clients/atlas-client",
     "atlas-proxy-client @ git+https://github.com/frappe/atlas.git@abdde5b62bc8ebecbf38c9aa96a72a848c832fc4#subdirectory=clients/atlas-proxy-client",
     "atlas-wg-gateway-client @ git+https://github.com/frappe/atlas.git@74a8796c4cd71ba89aa350d7acbdda190e038bb3#subdirectory=clients/atlas-wg-gateway-client",
 ]

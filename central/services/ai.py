@@ -37,13 +37,15 @@ def enable(team: str) -> str:
 	return service.name
 
 
-def create_key(team: str, label: str, geography: str, cap: int) -> dict:
+def create_key(team: str, label: str, geography: str, cap: int, expiry: str | None = None) -> dict:
 	"""Mint a key at Grove and record who did it. A refused mint records nothing."""
-	key = GroveClient.from_settings().provision_key(team, label, geography, cap)
+	key = GroveClient.from_settings().provision_key(team, label, geography, cap, expiry)
 	details = [
 		get_detail(N_("Geography"), new=key.get("geography") or geography),
 		get_detail(N_("Monthly cap in USD"), new=cap),
 	]
+	if expiry:
+		details.append(get_detail(N_("Expiry"), new=expiry))
 	record_event(team, "ai.key_created", label, details)
 	return key
 
@@ -76,6 +78,16 @@ def set_prompt_logging(team: str, enabled: bool) -> bool:
 		team,
 		"ai.prompt_logging_changed",
 		details=[get_detail(N_("Prompt logging"), new="on" if updated else "off")],
+	)
+	return updated
+
+
+def set_allowed_ips(team: str, allowed_ips: list[dict]) -> list[dict]:
+	"""Where the team's keys may be used from, none for anywhere. Grove checks and holds the list."""
+	updated = GroveClient.from_settings().set_allowed_ips(team, allowed_ips)["allowed_ips"]
+	ranges = ", ".join(row["ip_range"] for row in updated)
+	record_event(
+		team, "ai.allowed_ips_changed", details=[get_detail(N_("Allowed IPs"), new=ranges or "any address")]
 	)
 	return updated
 

@@ -3,8 +3,10 @@
 
 import frappe
 from frappe import _
+from frappe.query_builder.functions import Coalesce
 
 from central.billing.catalog.plan_setup import AI_RESOURCE_TYPE
+from central.billing.revenue.usage_month_rows import month_of
 
 # The Invoice Line Item description is a Data field.
 MAXIMUM_DESCRIPTION = 140
@@ -22,8 +24,11 @@ def line_description(rollup, rate: float) -> str:
 	return " · ".join(part for part in ((rollup.dimension or "")[:room], conversion) if part)
 
 
-def month_rows(team: str, clusters: list, period_start, period_end_excl, team_level: bool) -> list:
-	"""The team's counted usage months in the period, shaped as rollups."""
+def month_rows(team: str, clusters: list, period_start, period_end, team_level: bool) -> list:
+	"""The team's counted usage months whose first day lies in the period, shaped as rollups.
+
+	`period_end` is the last day of the invoice, included. `metering._metered_lines` passes it as it is; only
+	`reported_in` uses the exclusive next day."""
 	table = frappe.qb.DocType("Usage Month")
 	in_scope = rollups_in(table, clusters, team_level)
 	if in_scope is None:
@@ -46,9 +51,29 @@ def month_rows(team: str, clusters: list, period_start, period_end_excl, team_le
 		.where(in_scope)
 		# Only the row a recount rated bills; the other rows of the month only hold days.
 		.where(table.counted_at.isnotnull())
-		.where(table.month >= frappe.utils.getdate(period_start))
-		.where(table.month < period_end_excl)
+		.where(starts_in(table, frappe.utils.getdate(period_start), frappe.utils.getdate(period_end)))
 	).run(as_dict=True)
+
+
+def starts_in(table, start, end):
+	"""A rated part of a month whose first day lies from `start` to `end`.
+
+	An invoice cut before the month ends bills the part from day 1; the next one bills the part from the day after."""
+	after_start = (table.month > month_of(start)) | (
+		(table.month == month_of(start)) & (table.from_day >= start.day)
+	)
+	up_to_end = (table.month < month_of(end)) | ((table.month == month_of(end)) & (table.from_day <= end.day))
+	return after_start & up_to_end
+
+
+def reported_in(table, start, end):
+	"""A reported total that the invoice from `start` to `end` bills.
+
+	A reported total has no days. It bills once, on the invoice whose period holds its period end, so an invoice cut
+	before the month ends leaves it to the month-end invoice."""
+	billed_on = Coalesce(table.period_end, table.period_start)
+	# The period fields are Datetimes, so the upper bound is the exclusive next-day midnight.
+	return (billed_on >= start) & (billed_on < frappe.utils.add_days(end, 1))
 
 
 def rollups_in(table, clusters: list, team_level: bool):

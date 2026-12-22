@@ -23,6 +23,7 @@
   "held_invoices",
   "waived",
   "waived_internal",
+  "incident_waived",
   "column_break_month",
   "paying_customers",
   "first_payments",
@@ -198,6 +199,14 @@
    "options": "currency"
   },
   {
+   "fieldname": "incident_waived",
+   "fieldtype": "Currency",
+   "label": "Plan Price Waived for Incidents",
+   "read_only": 1,
+   "description": "The plan price that incident waivers took off customers' invoices of the month, before tax. The usage of a waived day is not billed and has no amount, so it is not in this figure.",
+   "options": "currency"
+  },
+  {
    "fieldname": "column_break_month",
    "fieldtype": "Column Break"
   },
@@ -254,7 +263,7 @@
    "fieldtype": "Currency",
    "label": "MRR",
    "read_only": 1,
-   "description": "What external teams pay a month in money: each team's run rate times the share of its latest invoice that money paid. Free credit counts as a discount.",
+   "description": "What external teams pay a month in money: each team's run rate times the share of its latest invoices that money paid. Free credit counts as a discount.",
    "options": "currency",
    "in_list_view": 1
   },
@@ -271,14 +280,14 @@
    "fieldtype": "Int",
    "label": "Customers Who Pay",
    "read_only": 1,
-   "description": "External teams that own a live server, not on a free trial, and whose latest invoice was paid in part with money. Teams: Paying also counts teams that pay only for services and no server."
+   "description": "External teams that own a live server, not on a free trial, and whose payer state is Paying. Teams: Paying also counts teams that pay only for services and no server."
   },
   {
    "fieldname": "with_payment_method",
    "fieldtype": "Int",
    "label": "With a Payment Method",
    "read_only": 1,
-   "description": "External teams with an active card or UPI mandate. A team can have one and still not pay, so this is not Teams: Paying, which counts teams whose latest invoice was paid in part with money."
+   "description": "External teams with an active card or UPI mandate. A team can have one and still not pay, so this is not Teams: Paying, which counts teams whose payer state is Paying."
   },
   {
    "fieldname": "outstanding",
@@ -423,7 +432,7 @@
    "label": "Run Rate: Paying",
    "options": "currency",
    "read_only": 1,
-   "description": "Money paid part of the latest invoice."
+   "description": "Money paid part of the team's latest invoices, and the team is not Owing."
   },
   {
    "fieldname": "run_rate_owing",
@@ -431,7 +440,7 @@
    "label": "Run Rate: Owing",
    "options": "currency",
    "read_only": 1,
-   "description": "The latest invoice is issued and unpaid."
+   "description": "One of the team's latest invoices is issued and unpaid, and money paid none of it."
   },
   {
    "fieldname": "run_rate_not_charged_yet",
@@ -458,14 +467,14 @@
    "fieldtype": "Int",
    "label": "Teams: Paying",
    "read_only": 1,
-   "description": "Money paid part of the latest invoice."
+   "description": "Money paid part of the team's latest invoices, and the team is not Owing."
   },
   {
    "fieldname": "teams_owing",
    "fieldtype": "Int",
    "label": "Teams: Owing",
    "read_only": 1,
-   "description": "The latest invoice is issued and unpaid."
+   "description": "One of the team's latest invoices is issued and unpaid, and money paid none of it."
   },
   {
    "fieldname": "teams_not_charged_yet",
@@ -619,7 +628,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-10 14:00:00.000000",
+ "modified": "2026-12-20 23:40:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Month Snapshot",

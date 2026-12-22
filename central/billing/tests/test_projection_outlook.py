@@ -183,6 +183,14 @@ class TestBehaviour(OutlookTestBase):
 		self._invoice("2026-06-08", status="Cancelled")
 		self.assertEqual(behaviour.summary(TEAM, on=TODAY)["invoices"], 0)
 
+	def test_a_fully_waived_invoice_is_not_in_the_record(self):
+		self._invoice("2026-06-08", status="Paid", amount=0)
+		self._invoice("2026-07-08", status="Overdue")
+		record = behaviour.with_verdict(TEAM, on=TODAY)
+
+		self.assertEqual((record["invoices"], record["on_time"]), (1, 0))
+		self.assertEqual(record["verdict"], "Never paid on time")
+
 	def test_a_team_with_no_history_says_so_rather_than_scoring_zero(self):
 		record = behaviour.with_verdict(TEAM, on=TODAY)
 		self.assertEqual(record["verdict"], "No history")

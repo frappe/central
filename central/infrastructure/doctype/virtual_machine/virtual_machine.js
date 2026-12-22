@@ -45,10 +45,32 @@ frappe.ui.form.on("Virtual Machine", {
 				frm.add_custom_button(
 					__("Open Bench as Administrator"),
 					() =>
-						frappe.confirm(__("Open this bench as Administrator? The login is recorded on the server."), async () => {
-							const response = await frm.call({ doc: frm.doc, method: "open_bench_as_administrator", freeze: true });
-							if (response.message) window.open(response.message, "_blank");
-						}),
+						frappe.prompt(
+							[
+								{
+									fieldname: "reason",
+									fieldtype: "Small Text",
+									label: __("Reason"),
+									reqd: 1,
+									description: __("Recorded on the server for staff. The team does not see it."),
+								},
+								{
+									fieldname: "notify_team",
+									fieldtype: "Check",
+									label: __("Email the team"),
+									default: 1,
+									description: __(
+										"Tell the team that support opened this server. Clear this only when they must not know, such as during an abuse review. Pilot still logs the sign-in, without your name.",
+									),
+								},
+							],
+							async (args) => {
+								const response = await frm.call({ doc: frm.doc, method: "open_bench_as_administrator", args, freeze: true });
+								if (response.message) window.open(response.message, "_blank");
+							},
+							__("Open Bench as Administrator"),
+							__("Open Pilot"),
+						),
 					__("Server"),
 				);
 			}
@@ -197,6 +219,7 @@ frappe.ui.form.on("Virtual Machine", {
 		if (frappe.user.has_role("System Manager") && frm.doc.atlas_vm_id) {
 			frm.add_custom_button(__("Compute Settings"), () => open_compute_settings(frm), __("Server"));
 			add_plan_cpu_burst_button(frm);
+			add_mail_ports_button(frm);
 		}
 		frm.add_custom_button(__("Start"), () => run(__("Start"), "start_server", "green"), __("Server"));
 		frm.add_custom_button(__("Stop"), () => run(__("Stop"), "stop_server", "orange"), __("Server"));
@@ -239,6 +262,30 @@ async function add_plan_cpu_burst_button(frm) {
 					frm.reload_doc();
 				},
 			),
+		__("Server"),
+	);
+}
+
+function add_mail_ports_button(frm) {
+	const is_allowed = Boolean(frm.doc.are_mail_ports_allowed);
+	const question = is_allowed
+		? __("Block SMTP ports 25 and 2525 on {0}? Open mail connections stop at once.", [frm.doc.resource_id])
+		: __("Allow SMTP ports 25 and 2525 on {0}? The server can then send and receive mail directly.", [
+				frm.doc.resource_id,
+			]);
+
+	frm.add_custom_button(
+		is_allowed ? __("Block Mail Ports") : __("Allow Mail Ports"),
+		() =>
+			frappe.confirm(question, async () => {
+				const result = await frm.call({
+					doc: frm.doc,
+					method: "set_mail_ports",
+					args: { is_allowed: is_allowed ? 0 : 1 },
+					freeze: true,
+				});
+				if (!result.exc) frm.reload_doc();
+			}),
 		__("Server"),
 	);
 }

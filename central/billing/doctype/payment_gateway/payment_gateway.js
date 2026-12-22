@@ -3,6 +3,7 @@
 
 frappe.ui.form.on("Payment Gateway", {
 	refresh(frm) {
+		show_routing(frm);
 		// A PayPal gateway that settles through Razorpay has no webhook of its own.
 		const via_razorpay = frm.doc.adapter_key === "Paypal" && frm.doc.paypal_settlement_mode === "Via Razorpay";
 		if (frm.is_new() || via_razorpay) return;
@@ -69,5 +70,29 @@ function show_report(report) {
 		message: problems.length
 			? problems.map((line) => frappe.utils.escape_html(line)).join("<br>")
 			: __("The endpoint is active and sends every event Central needs."),
+	});
+}
+
+// Where new auto-pay setups go now, after the saved pauses of every gateway.
+function show_routing(frm) {
+	const wrapper = frm.fields_dict.routing_preview.$wrapper;
+	wrapper.empty();
+	if (frm.is_new()) return;
+	frm.call({ method: "get_routing_preview", doc: frm.doc }).then(({ message: routes }) => {
+		if (!routes?.length) return;
+		const rows = routes
+			.map(
+				(route) => `<tr>
+					<td>${frappe.utils.escape_html(route.currency)}</td>
+					<td>${frappe.utils.escape_html(route.network)}</td>
+					<td>${route.gateway ? frappe.utils.escape_html(route.gateway) : __("Not offered")}</td>
+				</tr>`
+			)
+			.join("");
+		wrapper.html(`<p class="text-muted small">${__("Where new auto-pay setups go now. Save to see a change.")}</p>
+			<table class="table table-bordered table-sm">
+				<thead><tr><th>${__("Currency")}</th><th>${__("Network")}</th><th>${__("Gateway")}</th></tr></thead>
+				<tbody>${rows}</tbody>
+			</table>`);
 	});
 }

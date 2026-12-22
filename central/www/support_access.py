@@ -22,6 +22,7 @@ def get_context(context):
 		return
 
 	context.access = doc
+	context.server_title = doc.get_server_title()
 	context.email = email
 	context.signature = signature
 	context.is_answerable = doc.status == "Pending" and not doc.is_expired

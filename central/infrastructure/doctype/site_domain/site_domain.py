@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 from typing import TYPE_CHECKING
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import dns.exception
 import dns.resolver
@@ -203,8 +203,11 @@ class SiteDomain(Document):
 			if self.route_type == "Site":
 				client.set_site(
 					self.site_label,
-					self.get_page_url("deleted") if is_held else self.get_site_address(address),
+					self.get_page_url("deleted", self.domain) if is_held else self.get_site_address(address),
 				)
+			elif self.is_site_closed():
+				# The proxy passes a custom domain's TLS through to the server, so it cannot redirect it.
+				client.delete_domain(self.domain)
 			else:
 				client.set_domain(self.domain, address)
 		# ProxyError and missing regional config are both ValidationErrors.
@@ -229,14 +232,18 @@ class SiteDomain(Document):
 	def get_site_address(self, server_address: str) -> str:
 		"""The address the proxy routes this site label to. A closed trial's site redirects to Central's
 		page, so no request reaches its server and the sleeping server stays asleep."""
-		if self.site and frappe.db.get_value("Site", self.site, "trial_site_closed"):
-			return self.get_page_url("closed")
+		if self.is_site_closed():
+			return self.get_page_url("closed", self.domain)
 		return server_address
 
-	def get_page_url(self, state: str) -> str:
+	def is_site_closed(self) -> bool:
+		return bool(self.site and frappe.db.get_value("Site", self.site, "trial_site_closed"))
+
+	@staticmethod
+	def get_page_url(state: str, domain: str) -> str:
 		"""Central's page for a closed or deleted trial site. The proxy redirects every request of the
 		site label to this URL."""
-		return get_url("/site-unavailable?" + urlencode({"state": state, "site": self.domain}))
+		return get_url("/site-unavailable?" + urlencode({"state": state, "site": domain}))
 
 	def is_held(self) -> bool:
 		"""Whether this site label keeps its name, and redirects to Central's deleted page, after its
@@ -257,13 +264,27 @@ class SiteDomain(Document):
 
 	@staticmethod
 	def apply_site_routes(site: str) -> None:
-		"""Send the site label routes of `site` again, after its trial closed or opened it. Raises
-		when the proxy refuses one, so the caller rolls back and its daily job tries again."""
-		for name in frappe.get_all("Site Domain", filters={"site": site, "route_type": "Site"}, pluck="name"):
+		"""Send every route of `site` again, after its trial closed or opened it. Raises when the proxy
+		refuses one, so the caller rolls back and its daily job tries again."""
+		for name in frappe.get_all("Site Domain", filters={"site": site}, pluck="name"):
 			route = frappe.get_doc("Site Domain", name)
 			route.apply()
 			if route.status != "Active":
 				frappe.throw(route.failure_reason, ProxyError)
+		SiteDomain.apply_site_host_route(site)
+
+	@staticmethod
+	def apply_site_host_route(site: str) -> None:
+		"""Redirect the Site's own `site-*` host to Central's closed page while its trial is closed, and
+		remove the redirect otherwise. The proxy reads this route before it routes the host from its label."""
+		site = frappe.get_doc("Site", site)
+		region, status = frappe.db.get_value("Virtual Machine", site.server, ["region", "status"])
+		client = Region.get_proxy_client(region)
+		label = site.name.split(".", 1)[0]
+		if site.trial_site_closed and status != "Terminated":
+			client.set_site(label, SiteDomain.get_page_url("closed", urlsplit(site.primary_url).hostname))
+		else:
+			client.delete_site(label)
 
 	def remove(self) -> None:
 		"""Delete this route and its proxy entry. A proxy failure stays on the record, and
@@ -428,6 +449,8 @@ def remove_server_routes(server: str) -> None:
 	for name in frappe.get_all("Site Domain", filters={"server": server}, pluck="name"):
 		frappe.get_doc("Site Domain", name).apply()
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each outcome if a later route crashes the job
+	for site in frappe.get_all("Site", filters={"server": server, "trial_site_closed": 1}, pluck="name"):
+		SiteDomain.apply_site_host_route(site)
 
 
 def release_held_routes() -> None:

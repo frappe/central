@@ -11,9 +11,9 @@ from rq import Retry
 
 from central.iam import (
 	can,
-	can_allow_site_access,
 	get_active_team_member_users,
 	get_user_team_names_with_capability,
+	is_support_access_approver,
 	user_has_operator_bypass,
 )
 from central.infrastructure.doctype.site.site import Site
@@ -120,23 +120,9 @@ def resolve_priority(issue_type: str) -> str | None:
 	return "Critical" if issue_type in CRITICAL_ISSUES else None
 
 
-def keep_own_ticket_links(tickets: list[dict]) -> list[dict]:
-	"""Helpdesk's portal opens a ticket only for the person who raised it, so a teammate's ticket
-	shows without a link. An operator keeps every link, because staff open tickets as agents."""
-	if user_has_operator_bypass():
-		return tickets
-
-	email = (frappe.db.get_value("User", frappe.session.user, "email") or "").lower()
-
-	return [
-		ticket if (ticket.get("raised_by") or "").lower() == email else ticket | {"url": None}
-		for ticket in tickets
-	]
-
-
 def get_ticket_owner_filter(team: str) -> str | None:
-	"""The email whose tickets alone the caller may list, or None when they may list the whole
-	team's. A Customer Manager in Helpdesk, a `support:manage` holder, sees every team ticket."""
+	"""The email whose tickets alone the caller may list and open, or None when they may list and
+	open the whole team's. A `support:manage` holder is a Customer Manager in Helpdesk."""
 	if user_has_operator_bypass() or can(frappe.session.user, team, "support:manage"):
 		return None
 
@@ -264,6 +250,22 @@ def get_site(team: str, site: str) -> dict:
 	return rows[0]
 
 
+def resolve_ticket_targets(
+	team: str, server: str | None, site: str | None
+) -> tuple[dict | None, dict | None]:
+	"""The team's server and optional site for a console ticket, deriving the server from the site."""
+	server_row = get_server(team, server) if server else None
+	site_row = get_site(team, site) if site else None
+	if not site_row:
+		return server_row, None
+	if not server_row:
+		return get_server(team, site_row["server"]), site_row
+	if server_row["name"] != site_row["server"]:
+		frappe.throw(_("The site is not on the selected server."))
+
+	return server_row, site_row
+
+
 def get_portal_resources(email: str) -> dict:
 	"""The servers and sites that the enabled account with `email` may raise a ticket about, as Helpdesk options.
 	Only teams where the account holds `support:view` count, and the lists run under its grants, so a member
@@ -309,6 +311,7 @@ def get_portal_servers(user: str, team_titles: dict[str, str]) -> list[dict]:
 			"team": row.team,
 			"team_title": team_titles[row.team],
 			"plan": plan_titles.get(row.plan),
+			"can_allow_access": is_support_access_approver(user, row.team, row.name),
 		}
 		for row in rows
 	]
@@ -339,7 +342,7 @@ def get_portal_sites(user: str, servers: list[dict], team_titles: dict[str, str]
 			"server": row.server,
 			"plan": plans[row.server],
 			"console_url": console_url(f"/servers/{row.server}", row.team),
-			"can_allow_access": can_allow_site_access(user, row.team, row.server),
+			"can_allow_access": is_support_access_approver(user, row.team, row.server),
 		}
 		for row in rows
 	]
@@ -347,7 +350,7 @@ def get_portal_sites(user: str, servers: list[dict], team_titles: dict[str, str]
 
 def get_portal_server_sites(user: str, servers: list[dict]) -> list[dict]:
 	"""The sites a customer made inside `servers` that `user` may view. Central keeps only their active route,
-	not a Site, so support cannot get Support Access to them and `can_allow_access` is always false."""
+	not a Site, so they give no Administrator login. `can_allow_access` covers the site's server."""
 	servers_by_name = {server["value"]: server for server in servers}
 	if not servers_by_name:
 		return []
@@ -378,7 +381,7 @@ def get_portal_server_sites(user: str, servers: list[dict]) -> list[dict]:
 				"server": route.server,
 				"plan": server["plan"],
 				"console_url": console_url(f"/servers/{route.server}", server["team"]),
-				"can_allow_access": False,
+				"can_allow_access": is_support_access_approver(user, server["team"], route.server),
 			}
 		)
 

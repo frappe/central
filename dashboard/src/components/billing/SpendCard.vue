@@ -56,20 +56,17 @@ const stats = computed(() => [
 const chartRows = computed(() => {
 	const rows = history.value?.months ?? []
 
-	// Before tax, like the invoiced bars.
+	// Before tax, like the invoiced bars. The forecast leaves out the days a cut
+	// already invoiced, so this month stacks it on what its invoices billed.
 	const accrued = Number(
 		forecast.data?.measured ?? forecast.data?.subtotal ?? 0,
 	)
 
-	return rows.map((row, index) => {
-		const isCurrent = index === rows.length - 1
-
-		return {
-			month: row.month.endsWith('-01') ? row.month.slice(0, 4) : row.label,
-			invoiced: isCurrent ? 0 : row.subtotal,
-			current: isCurrent ? Math.max(row.subtotal, accrued) : 0,
-		}
-	})
+	return rows.map((row, index) => ({
+		month: row.month.endsWith('-01') ? row.month.slice(0, 4) : row.label,
+		invoiced: row.subtotal,
+		current: index === rows.length - 1 ? accrued : 0,
+	}))
 })
 
 const seriesKeys = ['invoiced', 'current']

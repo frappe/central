@@ -38,7 +38,7 @@ const props = withDefaults(
 		error?: string | null
 		searchable?: boolean
 		searchPlaceholder?: string
-		filters?: ListViewFilter[]
+		filters?: ListViewFilter<TData>[]
 		selectable?: boolean
 		paginated?: boolean
 		/** Hide the 10/20/50 choice when the page owns the page size. */
@@ -126,6 +126,10 @@ const isShown = (row: TData): boolean => {
 	return (
 		matchesSearch &&
 		Object.entries(query.value.filters).every(([key, value]) => {
+			const matches = props.filters.find(
+				(filter) => filter.key === key,
+			)?.matches
+			if (value && matches) return matches(row, value)
 			const column = columnsByKey.value.get(key)
 			return !value || (!!column && includesText(readValue(row, column), value))
 		})

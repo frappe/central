@@ -48,8 +48,8 @@ const description = computed(() => {
 		return 'Choose a plan to keep this site after the trial. Billing starts when you add a payment method.'
 	const deletesOn = formatDate(props.trial.deletes_on)
 	return props.trial.can_keep
-		? `This site is closed. Choose a plan and keep the site before ${deletesOn}.`
-		: `This site is closed. Choose a plan and add a payment method before ${deletesOn} to keep it.`
+		? `This site is closed. Choose a plan and upgrade before ${deletesOn}.`
+		: `This site is closed. Choose a plan and add a payment method before ${deletesOn} to upgrade.`
 })
 
 const facts = computed(() => [

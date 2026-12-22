@@ -11,7 +11,7 @@ def jwks_document() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- a JWKS is public by design: it holds only public keys.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 def get_jwks() -> Response:
 	response = Response(mimetype="application/json")
 	response.data = frappe.as_json(jwks_document())

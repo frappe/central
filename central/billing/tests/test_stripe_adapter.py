@@ -8,9 +8,19 @@ import frappe
 import stripe
 
 from central.billing.gateways.base import GatewayError, GatewayTimeout, GatewayUnsupported
-from central.billing.gateways.stripe_adapter import StripeAdapter
-from central.billing.tests.gateway_contract import GatewayAdapterContract
+from central.billing.gateways.stripe_adapter import ExportDetailsMissing, StripeAdapter
+from central.billing.payments.decline import REQUEST_REFUSED
+from central.billing.tests.gateway_contract import SavedMethodContract
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
+
+EXPORT_READY_PROFILE = frappe._dict(
+	legal_name="Acme Inc",
+	address_line1="1 Main St",
+	city="Austin",
+	state="Texas",
+	country="US",
+	pincode="73301",
+)
 
 
 def make_stripe_gateway(currencies=(("USD", 1),)):
@@ -30,7 +40,18 @@ def make_stripe_gateway(currencies=(("USD", 1),)):
 	)
 
 
-class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
+def stub_billing_address(test_case, profile=EXPORT_READY_PROFILE):
+	"""Stub the Billing Profile read. A USD charge is an export and needs the address."""
+	patcher = patch("central.billing.gateways.stripe_adapter._billing_address", return_value=profile)
+	patcher.start()
+	test_case.addCleanup(patcher.stop)
+
+
+class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
+	def setUp(self):
+		super().setUp()
+		stub_billing_address(self)
+
 	def make_adapter(self):
 		return StripeAdapter(make_stripe_gateway())
 
@@ -191,12 +212,36 @@ class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
 			modify.call_args.kwargs["stripe_version"], "2026-08-26.dahlia"
 		)  # per request, pinned
 
-	def test_create_customer_returns_id(self):
+	def test_the_customer_carries_the_billing_profile_name_and_address(self):
 		adapter = self.make_adapter()
 		with patch.object(stripe.Customer, "create", return_value=frappe._dict(id="cus_new")) as create:
-			cid = adapter.create_customer(frappe._dict(name="Team-1", owner_user="a@b.com"))
+			cid = adapter.create_customer(frappe._dict(name="Team-1", team="TEAM-1", owner_user="a@b.com"))
+		with patch.object(stripe.Customer, "modify") as modify:
+			adapter.update_customer("cus_new", frappe._dict(name="Team-1 Ltd", team="TEAM-1"))
+
 		self.assertEqual(cid, "cus_new")
 		self.assertEqual(create.call_args.kwargs["email"], "a@b.com")
+		self.assertEqual(modify.call_args.args, ("cus_new",))
+		self.assertEqual(modify.call_args.kwargs["name"], "Team-1 Ltd")
+		for call in (create, modify):
+			self.assertEqual(call.call_args.kwargs["address"]["line1"], EXPORT_READY_PROFILE.address_line1)
+			self.assertEqual(call.call_args.kwargs["address"]["country"], "US")
+		# The profile has no second line, so an update clears the one Stripe may hold.
+		self.assertEqual(modify.call_args.kwargs["address"]["line2"], "")
+
+	def test_a_profile_without_a_street_or_a_country_code_has_no_address_at_stripe(self):
+		adapter = self.make_adapter()
+		for profile in (
+			frappe._dict(EXPORT_READY_PROFILE, address_line1=None),
+			frappe._dict(EXPORT_READY_PROFILE, country="Atlantis"),
+		):
+			stub_billing_address(self, profile)
+			with patch.object(stripe.Customer, "create", return_value=frappe._dict(id="cus_new")) as create:
+				adapter.create_customer(frappe._dict(name="Team-1", team="TEAM-1", owner_user="a@b.com"))
+			with patch.object(stripe.Customer, "modify") as modify:
+				adapter.update_customer("cus_new", frappe._dict(name="Team-1", team="TEAM-1"))
+			self.assertNotIn("address", create.call_args.kwargs)
+			self.assertEqual(modify.call_args.kwargs["address"], "")
 
 	def test_a_rejected_key_raises_a_gateway_error_the_customer_never_sees(self):
 		"""A bad key reaches core billing as GatewayAuthError, and the customer reads a plain message."""
@@ -259,7 +304,7 @@ class TestStripeAdapter(GatewayAdapterContract, IntegrationTestCase):
 		}
 		for status, state in expected.items():
 			payload = {"data": {"object": {"id": "mandate_x", "status": status}}}
-			self.assertEqual(StripeAdapter.mandate_from_event(payload), ("mandate_x", state))
+			self.assertEqual(StripeAdapter.mandate_from_event(payload), ("mandate_x", base.TokenState(state)))
 
 	def test_verify_payment_signature_is_unsupported(self):
 		adapter = self.make_adapter()
@@ -480,6 +525,7 @@ class TestIndiaCardMandate(IntegrationTestCase):
 	def setUp(self):
 		self.gateway = make_stripe_gateway(currencies=(("USD", 1), ("INR", 0)))
 		self.adapter = StripeAdapter(self.gateway)
+		stub_billing_address(self)
 
 	def _setup_intent(self, **setup_data):
 		intent = stripe.SetupIntent.construct_from({"id": "seti_x", "client_secret": "seti_x_sec"}, "sk")
@@ -651,3 +697,34 @@ class TestIndiaCardMandate(IntegrationTestCase):
 		self.assertEqual(
 			(validated.failure_code, validated.decline_code), ("card_declined", "insufficient_funds")
 		)
+
+
+class TestExportDetails(IntegrationTestCase):
+	"""Our Stripe account is in India, so a non-INR charge is an export and must carry
+	the customer's address with an ISO country code."""
+
+	def setUp(self):
+		self.adapter = StripeAdapter(make_stripe_gateway(currencies=(("USD", 1), ("INR", 0))))
+		stub_billing_address(self, frappe._dict(EXPORT_READY_PROFILE, country="Atlantis"))
+
+	def _charge(self, currency):
+		intent = stripe.PaymentIntent.construct_from({"id": "pi_x", "status": "succeeded"}, "sk")
+		invoice = frappe._dict(name="INV-1", amount=50, currency=currency, customer_id="cus_x", team="t")
+		with patch.object(stripe.PaymentIntent, "create", return_value=intent) as create:
+			result = self.adapter.charge(invoice, frappe._dict(gateway_method_id="pm_x"), f"key-{currency}")
+		return result, create
+
+	def test_an_export_to_a_country_with_no_code_is_refused_before_stripe(self):
+		result, create = self._charge("USD")
+		create.assert_not_called()
+		self.assertEqual((result.status, result.failure_code), ("Failed", REQUEST_REFUSED))
+		self.assertIn("country", result.failure_reason)
+
+		with patch.object(stripe.PaymentIntent, "create") as create, self.assertRaises(ExportDetailsMissing):
+			self.adapter.create_order(100, "USD", "topup-1", notes={"team": "t"})
+		create.assert_not_called()
+
+	def test_a_domestic_charge_with_the_same_profile_still_goes_to_stripe(self):
+		result, create = self._charge("INR")
+		create.assert_called_once()
+		self.assertTrue(result.success)

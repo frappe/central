@@ -2,6 +2,10 @@
 central.patches.v0_0.rename_billing_group_to_project
 central.patches.v0_0.rename_asset_to_virtual_machine
 central.patches.v0_0.split_central_module
+# Site and Central Settings define the CRM lead sync fields: drop the Custom Fields first, so no field shows twice.
+central.patches.v0_0.remove_crm_lead_sync_custom_fields
+# A usage month cut by an invoice rates its later days on a row of their own: drop the one-row-per-month key. The new From Day column defaults to 1 on existing rows.
+central.patches.v0_0.key_usage_months_by_part
 
 [post_model_sync]
 central.patches.v0_0.rename_asset_field_to_server
@@ -174,3 +178,19 @@ central.patches.v0_0.record_payment_disputes
 central.patches.v0_0.fill_month_snapshot_money_and_sizes
 # Team Invitation keeps only a hash of its join token, and its version history keeps no raw token.
 central.patches.v0_0.hash_team_invitation_tokens
+# A pending payment method setup says why it is pending and when it ends.
+central.patches.v0_0.fill_payment_method_pending_reason
+# A month billed in parts keeps its monthly allowance, so a later part and a reissue use the allowance of that month.
+central.patches.v0_0.keep_usage_month_allowance
+# A cancelled invoice whose usage stays billed is marked Days Forgiven, so no later invoice bills its days again, plan price included. A cancelled invoice that a live invoice of the team overlaps is not marked.
+central.patches.v0_0.mark_forgiven_invoice_days
+# A paid invoice with a total of 0 never reaches the accounting system.
+central.patches.v0_0.mark_paid_invoices_of_zero_as_not_synced
+# A team's first paid month is the 1st of the month, also when its first paid invoice starts after a cut.
+central.patches.v0_0.round_first_paid_month_to_month_start
+# PayPal saves no payment method: its unfinished setups expire and count as released.
+central.patches.v0_0.end_paypal_payment_method_setups
+# Card setups refused for the card's country before they were given back count as released.
+central.patches.v0_0.mark_card_country_refusals_released
+# Stripe customers get the Billing Profile name and address, for export charges.
+central.patches.v0_0.sync_stripe_customer_details

@@ -20,7 +20,7 @@ from central.billing.catalog.trials import is_trial_plan
 from central.iam import can
 from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES
 from central.infrastructure.doctype.site.site import Site
-from central.notification.engine import queue_event
+from central.notification.engine import dispatch, queue_event
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
 from central.signups.backup import TrialBackup, keep_backup
 from central.signups.doctype.product.product import get_email_product
@@ -38,15 +38,20 @@ SCHEDULED_NOTICES = (("trial_tips", "tips"), ("trial_check_in", "check-in"))
 # How long the console can follow the backup it asked for.
 BACKUP_TASK_SECONDS = 60 * 60
 BACKUP_FAILED = "failed"
+# The daily job sends its emails in jobs of this many, so a busy night does not fill the queue.
+NOTICE_BATCH_SIZE = 50
+# The conversion runs on the short queue, so the nightly close and backup jobs on the long queue do
+# not hold a paid site closed. Opening the site can wait for a server to start (15 minutes) and for
+# Pilot to wake, longer than the short queue's default timeout.
+CONVERSION_JOB_TIMEOUT_SECONDS = 25 * 60
 FAILED_TASK_STATES = ("failed", "killed")
 DOWNLOADABLE_BACKUP_KINDS = ("database", "public-file", "private-file", "site_config")
 # The site config file also holds the server's database credentials, as Pilot keeps from a trial. A
 # trial's backup gives only the keys that its encrypted passwords and encrypted backups need.
 ENCRYPTION_CONFIG_KEYS = ("encryption_key", "backup_encryption_key")
-# Frappe v16 serves reads in maintenance mode by default, and a read-only site still refuses every
-# login. So an ended trial's site turns reads off too, and refuses every request.
-CLOSED_SITE_CONFIGURATION = {"maintenance_mode": 1, "allow_reads_during_maintenance": 0}
-OPEN_SITE_CONFIGURATION = dict.fromkeys(CLOSED_SITE_CONFIGURATION)
+# A trial that closed before Central closed sites only at the proxy has maintenance mode on, so opening
+# a site turns it off. Remove this once those trials are deleted.
+OPEN_SITE_CONFIGURATION = {"maintenance_mode": None, "allow_reads_during_maintenance": None}
 
 # The states a trial may move to from each state. Converted and Deleted are final.
 TRANSITIONS = {
@@ -88,12 +93,14 @@ class Trial:
 
 	Every state change goes through `move_to`, which refuses a change that `TRANSITIONS` does not allow."""
 
-	def __init__(self, site: Site):
+	def __init__(self, site: Site, notices: list[dict] | None = None):
 		self.site = site
+		# The daily job collects the emails here and sends them in batches. Elsewhere each one is queued.
+		self.notices = notices
 
 	@classmethod
-	def load(cls, site: str, for_update: bool = False) -> "Trial":
-		return cls(frappe.get_doc("Site", site, for_update=for_update))
+	def load(cls, site: str, for_update: bool = False, notices: list[dict] | None = None) -> "Trial":
+		return cls(frappe.get_doc("Site", site, for_update=for_update), notices)
 
 	@classmethod
 	def find_open(cls, server: str) -> "Trial | None":
@@ -191,7 +198,9 @@ class Trial:
 			frappe.throw(_("This plan is not available for this site. Choose a plan from the list."))
 
 		self.site.db_set({"conversion_plan": plan, "trial_error": None})
-		capture_trial_event("trial_plan_picked", self.site.team, self.site.product, plan=plan)
+		capture_trial_event(
+			"trial_plan_picked", self.site.team, self.site.product, site=self.site.name, plan=plan
+		)
 		self.convert_if_paid()
 
 	def convert(self) -> None:
@@ -211,6 +220,7 @@ class Trial:
 			"trial_converted",
 			self.site.team,
 			self.site.product,
+			site=self.site.name,
 			days_in_trial=date_diff(nowdate(), self.site.creation),
 		)
 		self.notify("trial_converted", "converted")
@@ -221,7 +231,7 @@ class Trial:
 		if server.status in ("Running", "Paused"):
 			server.ensure_subscription_enabled()
 
-		self.enqueue_job(finish_conversion, "trial-convert")
+		self.queue_conversion()
 
 	def finish_conversion(self) -> None:
 		"""Open the site that the ended trial closed, and move the server off its trial plan, or else
@@ -251,7 +261,9 @@ class Trial:
 				convert_trial_server(self.site.server, start=server.status == "Stopped")
 				self.open_site()
 				if server.status == "Stopped":
-					capture_trial_event("trial_server_started", self.site.team, self.site.product)
+					capture_trial_event(
+						"trial_server_started", self.site.team, self.site.product, site=self.site.name
+					)
 		# This worker boundary records every failure, and the daily job runs the conversion again.
 		except Exception:
 			frappe.db.rollback()
@@ -265,7 +277,7 @@ class Trial:
 	def advance(self, today) -> None:
 		"""Run today's step: convert, warn, end, close or delete."""
 		if self.state == "Converted":
-			self.enqueue_job(finish_conversion, "trial-convert")
+			self.queue_conversion()
 		elif self.is_server_terminated():
 			self.delete()
 		elif self.state == "Active":
@@ -362,26 +374,20 @@ class Trial:
 		deletes_on = add_days(today, self.settings.deletion_days)
 		# A plan chosen while the trial ran is not a choice to keep the ended site.
 		self.move_to("Ended", trial_deletes_on=deletes_on, trial_error=None, conversion_plan=None)
-		capture_trial_event("trial_ended", self.site.team, self.site.product)
+		capture_trial_event("trial_ended", self.site.team, self.site.product, site=self.site.name)
 		self.enqueue_job(close_site, "trial-close")
 
 	def close_site(self) -> None:
-		"""Close the ended trial's site, unless the team paid in the meantime: maintenance mode in the
-		site, and Central's closed page at its address. The server is not stopped. It sleeps when idle,
-		so operators and Central still reach it. A stopped server serves nothing and traffic does not
-		wake it, so its site gets only the closed page. The team hears that the trial ended only once
-		the site is closed."""
+		"""Close the ended trial's site at the proxy, unless the team paid in the meantime: each address of
+		the site redirects to Central's closed page, and its custom domains stop. No request reaches the
+		server, so the close does not wake it, and operators and Central still reach it. The team hears
+		that the trial ended only once the site is closed."""
 		from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
-		from central.integrations.pilot import update_site_configuration
 
 		if self.state != "Ended":
 			return
 
 		try:
-			if not self.is_server_held_stopped():
-				update_site_configuration(
-					self.site.server, self.site.get_pilot_site_names(), CLOSED_SITE_CONFIGURATION
-				)
 			self.site.db_set({"trial_site_closed": 1, "trial_error": None})
 			SiteDomain.apply_site_routes(self.site.name)
 		# This worker boundary records every failure, and the daily job sends the close again.
@@ -594,7 +600,7 @@ class Trial:
 			days = self.settings.backup_retention_days if keeps_data else 0
 			values["trial_backup_deletes_on"] = add_days(nowdate(), days)
 		self.move_to("Deleted", **values)
-		capture_trial_event("trial_deleted", self.site.team, self.site.product)
+		capture_trial_event("trial_deleted", self.site.team, self.site.product, site=self.site.name)
 		self.notify("trial_deleted", "deleted")
 
 	def is_deleted_on_schedule(self) -> bool:
@@ -657,7 +663,11 @@ class Trial:
 			"Virtual Machine", self.site.server, ["region", "disk_gigabytes"], as_dict=True
 		)
 		catalog = get_server_plans(
-			self.site.team, cluster=server.region, for_resize=1, server=self.site.server
+			self.site.team,
+			cluster=server.region,
+			for_resize=1,
+			server=self.site.server,
+			include_console_only_plans=False,
 		)
 		rows = sorted(
 			(row for rows in catalog["plans"].values() for row in rows), key=lambda row: row["rate"]
@@ -757,13 +767,17 @@ class Trial:
 		if self.site.trial_last_notice == notice:
 			return
 
-		queue_event(
-			self.site.team,
-			event_type,
-			context=self.get_notice_context(),
-			reference_doctype="Site",
-			reference_name=self.site.name,
-		)
+		event = {
+			"team": self.site.team,
+			"event_type": event_type,
+			"context": self.get_notice_context(),
+			"reference_doctype": "Site",
+			"reference_name": self.site.name,
+		}
+		if self.notices is None:
+			queue_event(**event)
+		else:
+			self.notices.append(event)
 		self.site.db_set("trial_last_notice", notice)
 
 	def get_notice_context(self) -> dict:
@@ -794,14 +808,20 @@ class Trial:
 		# A trial that ended before Central kept backups gets none, so their servers do not all wake at once.
 		return getdate(self.site.trial_ends_on) >= getdate("2026-12-13")
 
-	def enqueue_job(self, job, prefix: str) -> None:
+	def enqueue_job(self, job, prefix: str, queue: str = "long", timeout: int | None = None) -> None:
 		frappe.enqueue(
 			job,
 			site=self.site.name,
-			queue="long",
+			queue=queue,
+			timeout=timeout,
 			enqueue_after_commit=True,
 			job_id=f"{prefix}:{self.site.name}",
 			deduplicate=True,
+		)
+
+	def queue_conversion(self) -> None:
+		self.enqueue_job(
+			finish_conversion, "trial-convert", queue="short", timeout=CONVERSION_JOB_TIMEOUT_SECONDS
 		)
 
 	def record_error(self, reason: str, title: str = "Trial step failed") -> None:
@@ -856,14 +876,38 @@ def run_trials() -> None:
 		or_filters={"trial_error": ["is", "set"], "trial_site_closed": 1},
 		pluck="name",
 	)
+	notices = []
 	for name in dict.fromkeys(open_trials + failed_conversions + get_unmoved_conversions()):
+		site_notices = []
 		try:
-			Trial.load(name, for_update=True).advance(today)
+			Trial.load(name, for_update=True, notices=site_notices).advance(today)
 			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each site's step if a later one fails
+			notices.extend(site_notices)
 		except Exception:
 			frappe.db.rollback()
 			Trial.load(name).record_error(_("The daily trial job failed. It retries tomorrow."))
 			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- leave the reason where the operator looks
+
+		# Queue each full batch now, so a job that stops early loses no email it recorded as sent.
+		if len(notices) >= NOTICE_BATCH_SIZE:
+			frappe.enqueue(send_notices, notices=notices)
+			notices = []
+
+	if notices:
+		frappe.enqueue(send_notices, notices=notices)
+
+
+def send_notices(notices: list[dict]) -> None:
+	"""Background job: send a batch of the daily job's trial emails. A failed email does not stop the rest."""
+	for event in notices:
+		try:
+			dispatch(**event, send_now=True)
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each sent email if a later one fails
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(
+				title="Trial email failed", reference_doctype="Site", reference_name=event["reference_name"]
+			)
 
 
 def convert_team(team: str) -> None:

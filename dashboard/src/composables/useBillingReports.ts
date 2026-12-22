@@ -4,6 +4,7 @@ import { API, method } from '@/api/methods'
 import { useSession } from '@/composables/useSession'
 import { whenTeamReady } from '@/composables/useTeamScope'
 import { currencySymbol, money, plural } from '@/lib/format'
+import { closedMonthAverage } from '@/lib/spendShare'
 import type {
 	PaymentAttempt,
 	SpendHistory,
@@ -63,14 +64,7 @@ export function useBillingReports(options: { statementOnly?: boolean } = {}) {
 	whenTeamReady(reload)
 
 	const currency = computed(() => history.data?.currency ?? 'INR')
-	const average = computed(() => {
-		const billed = (history.data?.months ?? []).filter(
-			(month) => month.total > 0,
-		)
-		return billed.length
-			? billed.reduce((sum, month) => sum + month.total, 0) / billed.length
-			: 0
-	})
+	const average = computed(() => closedMonthAverage(history.data?.months ?? []))
 	const taxCaption = computed(() => {
 		const data = tax.data
 		if (!data) return ''

@@ -13,6 +13,10 @@ import type { RefreshResponse } from '@/types/api'
 import type { VirtualMachine } from '@/types/Infrastructure/VirtualMachine'
 
 type BenchLinkResponse = { url: string }
+type BenchLinkParams = { server: string; reason?: string; notify_team?: 0 | 1 }
+/** Why support opens a customer's server, and whether the team hears of it. */
+type SupportLogin = { reason: string; notifyTeam: boolean }
+type OpenBenchOptions = { inPlace?: boolean; support?: SupportLogin }
 type SiteLinkResponse = {
 	url: string | null
 	login_url: string | null
@@ -54,6 +58,8 @@ export type VirtualMachineRow = Pick<
 > &
 	ServerAccess & {
 		pending_action?: string | null
+		/** The current step of a resize in flight. */
+		resize_step?: string | null
 		plan_title?: string | null
 		image_title?: string | null
 		image_description?: string | null
@@ -68,9 +74,11 @@ export type VirtualMachineRow = Pick<
 		is_idle_sleep_available?: boolean
 	}
 
-const { activeTeam } = useSession()
+const { activeTeam, impersonatedTeam } = useSession()
 const { busy, run, runOrThrow } = useBusyRunner()
 const opening = ref('')
+/** The server that waits for support to give a reason in OpenServerDialog. */
+const supportServer = ref<VirtualMachineRow | null>(null)
 
 const refreshCall = useCall<RefreshResponse, TeamParams>({
 	url: method(API.refreshServers),
@@ -89,8 +97,9 @@ const commandCalls = {
 	terminate: terminateCall,
 }
 
-const benchLinkCall = useCall<BenchLinkResponse, { server: string }>({
+const benchLinkCall = useCall<BenchLinkResponse, BenchLinkParams>({
 	url: method(API.getBenchLink),
+	method: 'POST',
 	immediate: false,
 })
 const consoleCall = useCall<{ url: string }, ConsoleParams>({
@@ -211,12 +220,18 @@ async function retryWhileWaking(
 async function getBenchLink(
 	server: VirtualMachineRow,
 	tab: LoadingTab | null,
+	support?: SupportLogin,
 ): Promise<string | undefined> {
+	const params: BenchLinkParams = { server: server.resource_id }
+	if (support) {
+		params.reason = support.reason
+		params.notify_team = support.notifyTeam ? 1 : 0
+	}
 	const url = await retryWhileWaking(
 		tab,
 		async () => {
 			try {
-				await submitOrThrow(benchLinkCall, { server: server.resource_id })
+				await submitOrThrow(benchLinkCall, params)
 				return { url: benchLinkCall.data?.url, isWaking: false }
 			} catch (error) {
 				if (frappeErrorType(error) === 'PilotStarting')
@@ -257,17 +272,22 @@ async function getSiteLink(
 	)
 }
 
-/** `inPlace` replaces this page, for a link that opens the bench without a click. */
+/** `inPlace` replaces this page, for a link that opens the bench without a click.
+ *  Support gives a reason in OpenServerDialog first, which calls this again with `support`. */
 async function openBench(
 	server: VirtualMachineRow,
-	{ inPlace = false } = {},
+	{ inPlace = false, support }: OpenBenchOptions = {},
 ): Promise<void> {
 	if (opening.value) return
+	if (impersonatedTeam.value && !support) {
+		supportServer.value = server
+		return
+	}
 	opening.value = server.resource_id
 	const name = server.title || server.resource_id
 	const tab = inPlace ? null : LoadingTab.open(name)
 	try {
-		const url = await getBenchLink(server, tab)
+		const url = await getBenchLink(server, tab, support)
 		if (tab?.isClosed) return
 		openResolvedUrl(url, tab, 'server')
 	} catch (error) {
@@ -350,6 +370,7 @@ export function useServers() {
 		stale: computed<string[]>(() => refreshCall.data?.stale ?? []),
 		busy,
 		opening,
+		supportServer,
 		refreshServers,
 		runCommand,
 		open: openBench,

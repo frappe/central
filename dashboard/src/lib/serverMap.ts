@@ -159,6 +159,10 @@ export function statusVisual(server: VirtualMachineRow): ServerVisual {
 	return STATUS_VISUAL[displayStatus(server)] ?? VISUALS.settingUp
 }
 
+/** With no status picked, both views hide terminated servers, which are history. */
+export const isInStatusFilter = (row: ResourceRow, status: string): boolean =>
+	status ? row.visual.key === status : row.visual.key !== 'terminated'
+
 /** The status filter menu, in lifecycle order. */
 export const STATUS_FILTERS: ServerVisual[] = [
 	VISUALS.active,

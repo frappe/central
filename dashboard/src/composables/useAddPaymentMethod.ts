@@ -5,7 +5,8 @@
 // setup_payment_method_order creates the Razorpay order; the customer authorises
 // it in the hosted Checkout sheet; confirm_payment_method_order verifies the
 // signature server-side and activates the mandate (#08). The mandate ceiling is
-// the team's trust-tier cap — the backend owns that, the UI just runs the sheet.
+// the team's trust-tier cap — the backend owns that. The customer can choose a lower
+// UPI Autopay limit, which the backend checks against the ceiling.
 //
 // Stripe card capture (SetupIntent + Stripe Elements) is a separate flow
 // (useAddStripeCard); this covers the Razorpay/INR recurring path.
@@ -15,7 +16,11 @@ import { computed, ref } from 'vue'
 import { API, method } from '@/api/methods'
 import { useSession } from '@/composables/useSession'
 import { getErrorMessage, successToast } from '@/lib/feedback'
-import { openRazorpayCheckout, type RazorpayOrder } from '@/lib/gateway'
+import {
+	CheckoutClosedError,
+	openRazorpayCheckout,
+	type RazorpayOrder,
+} from '@/lib/gateway'
 import { __ } from '@/lib/translate'
 
 interface MethodResult {
@@ -41,6 +46,12 @@ export function useAddPaymentMethod({
 		method: 'POST',
 		immediate: false,
 	})
+	// Tells the server the customer closed a UPI checkout, so its setup ends now.
+	const settle = useCall<MethodResult, Record<string, unknown>>({
+		url: method(API.confirmPaymentMethodOrder),
+		method: 'POST',
+		immediate: false,
+	})
 	const error = ref('')
 
 	async function run(
@@ -48,6 +59,8 @@ export function useAddPaymentMethod({
 		contact?: string,
 		instrument?: string,
 		afterDecline = false,
+		maxAmount?: number,
+		gateway?: string,
 	): Promise<MethodResult | undefined> {
 		error.value = ''
 		try {
@@ -65,6 +78,12 @@ export function useAddPaymentMethod({
 			// A Razorpay card mandate needs a customer contact; the dialog collects it
 			// inline when the billing profile has no phone.
 			if (contact) params.contact = contact
+			// The UPI Autopay limit the customer chose below the most the mandate can have.
+			if (methodType === 'UPI Autopay' && maxAmount !== undefined)
+				params.max_amount = maxAmount
+			// The gateway of the tile the customer tapped. A network paused on one
+			// gateway goes to another, so the tile, not the currency, names it.
+			if (gateway) params.gateway = gateway
 			await setup.submit(params)
 			// useCall stores the failure rather than throwing it, so rethrow it here.
 			// Otherwise a generic message replaces the server's, and the customer is
@@ -75,6 +94,12 @@ export function useAddPaymentMethod({
 			const handles = await openRazorpayCheckout(order, {
 				name: 'Frappe Cloud',
 				description: methodType === 'Card' ? 'Save card' : 'Set up UPI Autopay',
+			}).catch((closed: unknown) => {
+				const isClosedUpi =
+					closed instanceof CheckoutClosedError && methodType === 'UPI Autopay'
+				if (isClosedUpi && order.payment_method)
+					settleClosedCheckout(order.payment_method)
+				throw closed
 			})
 			await confirm.submit({ payment_method: order.payment_method, ...handles })
 			if (confirm.error) throw confirm.error
@@ -98,6 +123,15 @@ export function useAddPaymentMethod({
 			if ((e as Error)?.message === 'cancelled') return
 			error.value = getErrorMessage(e, `Could not add ${methodType}`)
 		}
+	}
+
+	// Best effort: the hourly job settles the setup if this call is lost, so a
+	// failure here is not shown to the customer.
+	function settleClosedCheckout(paymentMethod: string) {
+		void settle.submit({
+			payment_method: paymentMethod,
+			is_checkout_closed: true,
+		})
 	}
 
 	return {

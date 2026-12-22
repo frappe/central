@@ -28,7 +28,7 @@ export interface Team {
 	/** Set for a Support Operator's support session, which changes nothing except on `support_servers`. */
 	is_read_only?: boolean
 	/** Servers whose console a customer's Support Access lets this support session open. */
-	support_servers?: { name: string; title: string | null }[]
+	support_servers?: { name: string; title: string | null; ticket: string }[]
 }
 
 export type MemberStatus = 'Active' | 'Suspended'
@@ -239,6 +239,15 @@ export interface TrialSiteState {
 	claimed: boolean
 	login_url: string | null
 	login_pending: boolean
+}
+
+/** A site an AI app's connector can sign in to. */
+export interface ConnectorSite {
+	name: string
+	title: string | null
+	url: string
+	region: string | null
+	claimed: boolean
 }
 
 /** The files of a trial site's backup that Central offers, as in `DOWNLOADABLE_BACKUP_KINDS`. */

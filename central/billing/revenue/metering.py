@@ -23,7 +23,7 @@ from frappe import _
 from frappe.query_builder.functions import Coalesce
 
 from central.billing.catalog.pricing import get_catalog_rates, resolve_rate
-from central.billing.revenue.metered_lines import line_description, month_rows, rollups_in
+from central.billing.revenue.metered_lines import line_description, month_rows, reported_in, rollups_in
 from central.billing.revenue.rollup_updates import (
 	apply_report,
 	is_allowance_corrected,
@@ -31,6 +31,10 @@ from central.billing.revenue.rollup_updates import (
 	recounted_allowance,
 	rerated,
 )
+
+# Where a rated line's usage was read from. A forecast reads from it which days the line covers.
+USAGE_ROLLUP = "Usage Rollup"
+USAGE_MONTH = "Usage Month"
 
 
 def metered_plan_for(resource_type: str):
@@ -197,6 +201,7 @@ def ingest_rollup(meter: dict, refuse_lower: bool = False) -> str | None:
 	key = meter.get("idempotency_key")
 	if not key:
 		return None
+	refuse_undated(meter, key)
 
 	mode = _reporting_mode_for(meter.get("resource_type"))
 	qty = frappe.utils.flt(meter.get("quantity"))
@@ -256,6 +261,12 @@ def ingest_rollup(meter: dict, refuse_lower: bool = False) -> str | None:
 		f"Usage rollup {key} could not be applied after {_INGEST_RACE_RETRIES} attempts"
 	)
 	return None
+
+
+def refuse_undated(meter: dict, key: str) -> None:
+	"""Refuse a total with no period: it has no invoice to bill it once on."""
+	if not (meter.get("period_start") and meter.get("period_end")):
+		frappe.throw(_("Usage total {0} has no period start and end.").format(key), frappe.ValidationError)
 
 
 # A first-insert race resolves in one retry; a couple more absorb a winner that rolls
@@ -319,17 +330,13 @@ def _metered_lines(
 ) -> list[dict]:
 	"""One line per overage rollup for `team` in any of `clusters` (see the two public
 	wrappers). The rollup carries its own cluster, so a multi-cluster run tags each line
-	correctly and prices Live plans against the rollup's cluster."""
+	correctly and prices Live plans against the rollup's cluster. An explained line names
+	the doctype that its usage was read from in `usage_source`."""
 	Rollup = frappe.qb.DocType("Usage Rollup")
 	in_scope = rollups_in(Rollup, clusters, team_level)
 	if in_scope is None:
 		return []
 
-	# Filter the period in SQL, not Python. period_start is a Datetime, so the upper
-	# bound is the exclusive next-day midnight to keep the old date-inclusive semantics
-	# (a rollup dated on period_end still counts). Rows with no period_start are always
-	# included, as before.
-	period_end_excl = frappe.utils.add_days(frappe.utils.getdate(period_end), 1)
 	rollups = (
 		frappe.qb.from_(Rollup)
 		.select(
@@ -351,16 +358,11 @@ def _metered_lines(
 		# A superseded row has been replaced by a corrected-terms version; billing the
 		# old one as well would double-charge the same usage.
 		.where(Rollup.superseded_by.isnull())
-		.where(
-			Rollup.period_start.isnull()
-			| (
-				(Rollup.period_start >= frappe.utils.getdate(period_start))
-				& (Rollup.period_start < period_end_excl)
-			)
-		)
+		.where(reported_in(Rollup, frappe.utils.getdate(period_start), frappe.utils.getdate(period_end)))
 	).run(as_dict=True)
 	# A usage month the ledger counted bills alongside the totals services report directly.
-	rollups += month_rows(team, clusters, period_start, period_end_excl, team_level)
+	months = month_rows(team, clusters, period_start, period_end, team_level)
+	rollups = _from_source(rollups, USAGE_ROLLUP) + _from_source(months, USAGE_MONTH)
 	if not rollups:
 		return []
 
@@ -433,6 +435,7 @@ def _metered_lines(
 		}
 		if explain:
 			live = bool(plan and plan.pricing_mode == "Live")
+			line["usage_source"] = r.usage_source
 			line["derivation"] = {
 				"mode": "Metered",
 				"why": (
@@ -462,3 +465,10 @@ def _metered_lines(
 			)
 		)
 	return lines
+
+
+def _from_source(rows: list, source: str) -> list:
+	"""The rows, each marked with the doctype that it was read from."""
+	for row in rows:
+		row.usage_source = source
+	return rows

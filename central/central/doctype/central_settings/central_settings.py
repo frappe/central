@@ -8,6 +8,7 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils.user import is_website_user
 
 from central.iam import OPERATOR_BYPASS_ROLE, SUPPORT_OPERATOR_ROLE
 
@@ -30,6 +31,11 @@ class CentralSettings(Document):
 		blocked_mail_servers: DF.SmallText | None
 		central_id: DF.Int
 		common_site_config: DF.JSON | None
+		crm_api_key: DF.Data | None
+		crm_api_secret: DF.Password | None
+		crm_lead_sync_enabled: DF.Check
+		crm_lead_sync_products: DF.Literal["All Products", "ERPNext Only"]
+		crm_url: DF.Data | None
 		disk_iops: DF.Int
 		disk_throughput_mibps: DF.Int
 		enable_addons: DF.Check
@@ -57,6 +63,7 @@ class CentralSettings(Document):
 		invitation_resend_cooldown_minutes: DF.Int
 		invitations_per_hour: DF.Int
 		press_signup_token: DF.Password | None
+		privacy_version: DF.Data | None
 		private_network_throughput_mibps: DF.Int
 		public_network_throughput_mibps: DF.Int
 		require_payment_method: DF.Check
@@ -66,6 +73,7 @@ class CentralSettings(Document):
 		signup_image_minimum_age_minutes: DF.Int
 		support_ticket_url: DF.Data | None
 		pause_trial_backups: DF.Check
+		terms_version: DF.Data | None
 		trial_backup_retention_days: DF.Int
 		trial_coma_after_idle_minutes: DF.Int
 		trial_days: DF.Int
@@ -75,6 +83,7 @@ class CentralSettings(Document):
 		trial_idle_shutdown_minutes: DF.Int
 		trial_notice_days: DF.Int
 		trial_servers_per_team: DF.Int
+		updates_email_group: DF.Link | None
 		wildcard_domain: DF.Data | None
 	# end: auto-generated types
 
@@ -82,6 +91,7 @@ class CentralSettings(Document):
 		self.validate_limits()
 		self.validate_trial_sleep_times()
 		self.validate_common_site_config()
+		self.validate_helpdesk_caller()
 
 	def on_update(self) -> None:
 		from central.infrastructure.doctype.blocked_domain.blocked_domain import seed_regional_domains
@@ -105,6 +115,15 @@ class CentralSettings(Document):
 		):
 			if self.get(fieldname) < 1:
 				frappe.throw(_("{0} must be at least 1.").format(_(self.meta.get_label(fieldname))))
+
+	def validate_helpdesk_caller(self) -> None:
+		"""Frappe refuses a Website User on the Helpdesk endpoints, so the caller needs a role with
+		desk access or a custom User Type."""
+		if self.helpdesk_caller and is_website_user(self.helpdesk_caller):
+			frappe.throw(
+				_("Give the Helpdesk Caller a role with desk access or a custom User Type."),
+				frappe.ValidationError,
+			)
 
 	def validate_trial_sleep_times(self) -> None:
 		"""Each offload starts from the last request, so a shorter delay than the step before it

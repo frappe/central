@@ -225,6 +225,9 @@ SENTENCES = {
 		N_("{actor} opened the serial console (TTY) of {resource}"),
 		N_("The serial console (TTY) of {resource} was opened"),
 	),
+	"server.support_opened_bench": Sentence(
+		N_("{actor} from support opened Pilot on {resource}"), N_("Support opened Pilot on {resource}")
+	),
 	"snapshot.created": Sentence(
 		N_("{actor} started snapshot {resource}"), N_("Automatic snapshot {resource} started")
 	),
@@ -239,6 +242,14 @@ SENTENCES = {
 		N_("Site {resource} was opened for the first time"),
 	),
 	"site.deleted": Sentence(N_("{actor} deleted site {resource}"), N_("Site {resource} was deleted")),
+	"server.support_access_allowed": Sentence(
+		N_("{actor} allowed support to access server {resource}"),
+		N_("Support can access server {resource}"),
+	),
+	"server.support_access_revoked": Sentence(
+		N_("{actor} ended support access to server {resource}"),
+		N_("Support access to server {resource} ended"),
+	),
 	"site.support_access_allowed": Sentence(
 		N_("{actor} allowed support to sign in to site {resource}"),
 		N_("Support can sign in to site {resource}"),
@@ -315,6 +326,7 @@ SENTENCES = {
 		N_("The monthly cap of API key {resource} changed"),
 	),
 	"ai.prompt_logging_changed": Sentence(N_("{actor} changed prompt logging"), N_("Prompt logging changed")),
+	"ai.allowed_ips_changed": Sentence(N_("{actor} changed the allowed IPs"), N_("The allowed IPs changed")),
 	"ai.key_alert_changed": Sentence(
 		N_("{actor} changed the key usage alert"), N_("The key usage alert changed")
 	),

@@ -1,21 +1,33 @@
 <script setup lang="ts">
-import { Select, TabButtons, Tooltip } from 'frappe-ui'
+import { Tooltip } from 'frappe-ui'
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
+import BorderSpinner from '@/components/common/BorderSpinner.vue'
 import {
 	createListViewQuery,
 	ListView,
 	type ListViewColumn,
 	type ListViewFilter,
+	type ListViewQuery,
 } from '@/components/common/list-view'
 import ImageIcon from '@/components/servers/ImageIcon.vue'
 import ServerAddress from '@/components/servers/ServerAddress.vue'
 import ServerRowActions from '@/components/servers/ServerRowActions.vue'
 import { useAuth } from '@/composables/useAuth'
+import { useServerListRoute } from '@/composables/useServerListRoute'
 import type { ConsoleMode, VirtualMachineRow } from '@/composables/useServers'
-import { queryString } from '@/lib/auth'
 import { formatCalendarDate } from '@/lib/datetime'
-import { imageLabel, type ResourceRow } from '@/lib/serverMap'
+import {
+	DEFAULT_SERVER_SORT,
+	getServerListParameters,
+	getServerListQuery,
+} from '@/lib/serverListFilters'
+import {
+	imageLabel,
+	isInStatusFilter,
+	type ResourceRow,
+	STATUS_FILTERS,
+} from '@/lib/serverMap'
 import { __ } from '@/lib/translate'
 import { formatMemory, gigabytesToMegabytes } from '@/lib/units'
 
@@ -49,58 +61,37 @@ defineEmits<{
 
 const { currentUser } = useAuth()
 const route = useRoute()
-const router = useRouter()
+const { status, replaceRouteQuery } = useServerListRoute()
 
-type StatusTab = 'all' | 'running' | 'stopped' | 'broken' | 'terminated'
-
-const STATUS_TABS: Record<StatusTab, (row: ResourceRow) => boolean> = {
-	// Terminated servers are history, so All lists only the servers that still exist.
-	all: (row) => row.visual.key !== 'terminated',
-	running: (row) =>
-		['active', 'settingUp', 'resizing'].includes(row.visual.key),
-	stopped: (row) => ['stopped', 'sleeping', 'paused'].includes(row.visual.key),
-	broken: (row) => row.visual.key === 'broken',
-	terminated: (row) => row.visual.key === 'terminated',
-}
-
-const query = ref(
-	createListViewQuery({
-		pageSize: 20,
-		sort: { key: 'created', direction: 'desc' },
-	}),
+const statusRows = computed(() =>
+	props.rows.filter((row) => isInStatusFilter(row, status.value)),
 )
-const isStatusTab = (value: string): value is StatusTab => value in STATUS_TABS
 
-// The URL owns the tab so that a refresh, the back button and a shared link keep the view.
-const statusTab = computed<StatusTab>({
+const localQuery = ref(
+	createListViewQuery({ pageSize: 20, sort: DEFAULT_SERVER_SORT }),
+)
+
+// Keep search, sort and filters in the URL, so they come back after Back, a refresh or a shared link.
+const query = computed<ListViewQuery>({
 	get: () => {
-		const status = queryString(route.query.status)
-		return isStatusTab(status) ? status : 'all'
+		const urlQuery = getServerListQuery(route.query)
+		// A filter with no control on screen, such as Region in a one-region team, would hide every row.
+		const shownKeys = new Set(filters.value.map((filter) => filter.key))
+		const shownFilters = Object.entries(urlQuery.filters).filter(([key]) =>
+			shownKeys.has(key),
+		)
+		return {
+			...localQuery.value,
+			...urlQuery,
+			// The map's status check, so an unknown status shows all servers in both views.
+			filters: { ...Object.fromEntries(shownFilters), status: status.value },
+		}
 	},
-	set: (status) =>
-		router.replace({
-			query: { ...route.query, status: status === 'all' ? undefined : status },
-		}),
+	set: (next) => {
+		localQuery.value = next
+		replaceRouteQuery(getServerListParameters(next))
+	},
 })
-
-const tabRows = computed(() => props.rows.filter(STATUS_TABS[statusTab.value]))
-
-const countIn = (tab: StatusTab) => props.rows.filter(STATUS_TABS[tab]).length
-
-const statusTabOptions = computed(() => [
-	{ label: __('All'), value: 'all' },
-	{ label: __('Running'), value: 'running' },
-	{ label: __('Stopped'), value: 'stopped' },
-	{ label: __('Broken'), value: 'broken' },
-	{ label: __('Terminated'), value: 'terminated' },
-])
-
-// A select has no tab row around it, so its All option names what it counts.
-const compactStatusOptions = computed(() =>
-	statusTabOptions.value.map((option) =>
-		option.value === 'all' ? { ...option, label: __('All servers') } : option,
-	),
-)
 
 // Most teams run in one region, where a region column and filter would say nothing.
 const regionLabels = computed(() => [
@@ -217,7 +208,19 @@ const creatorOptions = computed(() => {
 	]
 })
 
-const filters = computed<ListViewFilter[]>(() => [
+const filters = computed<ListViewFilter<ResourceRow>[]>(() => [
+	{
+		key: 'status',
+		label: __('Status'),
+		allLabel: __('All statuses'),
+		allCount: props.rows.filter((row) => isInStatusFilter(row, '')).length,
+		options: STATUS_FILTERS.map(({ label, key }) => ({
+			label,
+			value: key,
+			count: props.rows.filter((row) => row.visual.key === key).length,
+		})),
+		matches: isInStatusFilter,
+	},
 	{
 		key: 'created',
 		label: __('Created by'),
@@ -249,7 +252,7 @@ const filters = computed<ListViewFilter[]>(() => [
 	<ListView
 		v-model:query="query"
 		min-width="60rem"
-		:rows="tabRows"
+		:rows="statusRows"
 		:columns="columns"
 		:row-key="(row) => row.id"
 		:filters="filters"
@@ -261,41 +264,8 @@ const filters = computed<ListViewFilter[]>(() => [
 			title: __('No servers match'),
 			description: __('Try a different search or clear the filters.'),
 		}"
-		:external-filter-active="statusTab !== 'all'"
 		@row-click="$emit('openRow', $event)"
-		@clear-filters="statusTab = 'all'"
 	>
-		<template #scope="{ compact }">
-			<Select
-				v-if="compact"
-				v-model="statusTab"
-				class="min-w-28"
-				:aria-label="__('Server status')"
-				:options="compactStatusOptions"
-			>
-				<template #trigger="{ selectedOption }">
-					<span class="truncate">{{ selectedOption?.label }}</span>
-					<span class="-ml-1 text-ink-gray-5">{{ countIn(statusTab) }}</span>
-					<span
-						class="lucide-chevron-down ml-auto size-4 shrink-0 text-ink-gray-4"
-						aria-hidden="true"
-					/>
-				</template>
-			</Select>
-			<TabButtons
-				v-else
-				v-model="statusTab"
-				:aria-label="__('Server status')"
-				:options="statusTabOptions"
-			>
-				<template #suffix="{ button }">
-					<span class="-ml-1 text-sm text-ink-gray-5">
-						{{ countIn(button.value as StatusTab) }}
-					</span>
-				</template>
-			</TabButtons>
-		</template>
-
 		<template #name="{ row }">
 			<span class="flex min-w-0 items-center gap-3">
 				<Tooltip :text="imageLabel(row.server)">
@@ -303,6 +273,10 @@ const filters = computed<ListViewFilter[]>(() => [
 						class="relative grid size-8 shrink-0 place-items-center rounded-4 bg-surface-gray-2 text-ink-gray-5 dark:bg-surface-gray-1"
 					>
 						<ImageIcon class="size-4" :offering="row.server?.image_offering" />
+						<BorderSpinner
+							v-if="row.visual.key === 'resizing'"
+							class="text-ink-gray-7"
+						/>
 					</span>
 				</Tooltip>
 				<span class="truncate text-base-medium text-ink-gray-9">

@@ -14,10 +14,12 @@ from central.billing.revenue.usage_month_rows import (
 	KEY_FIELDS,
 	corrections_of,
 	insert_missing,
+	meter_filters,
 	month_for,
 	month_of,
 	rated_rows,
 	row_key,
+	used_by_other_parts,
 )
 from central.billing.revenue.usage_reports import ESTIMATED
 
@@ -38,7 +40,9 @@ SETTLED = (BILLED, CREDITED, CREDIT_DUE, NO_CHARGE, BILLED_BY_HAND)
 DAY_FIELDS = tuple(f"d{day:02d}" for day in range(1, 32))
 WRITTEN = "written"
 CORRECTED = "corrected"
-MASKS = ("filled", "billed", "written_off", "estimated", "open_days", "unreported", "underived")
+MASKS = ("filled", "billed", "written_off", "waived", "estimated", "open_days", "unreported", "underived")
+# For each mask that an invoice sets, the key of the day slot that names that invoice.
+INVOICE_KEYS = {"billed": "invoice", "waived": "waived"}
 
 READ_FIELDS = (
 	*KEY_FIELDS,
@@ -93,14 +97,19 @@ def write_lines(rows: list[dict], report: str | None, source: str) -> Written:
 	return written
 
 
-def stamp_days(masks: dict[str, int], invoice: str) -> None:
-	"""Mark the counted days of these month rows as billed by the invoice. A billed day keeps its invoice."""
-	if not masks:
+def stamp_days(masks: dict[str, int], invoice: str, waived: dict[str, int] | None = None) -> None:
+	"""Mark the counted days of these month rows as billed by the invoice, and the `waived` days as waived by it.
+
+	A billed day keeps its invoice."""
+	waived = waived or {}
+	if not (masks or waived):
 		return
 	now = frappe.utils.now_datetime()
 	table = frappe.qb.DocType(DOCTYPE)
-	for month in _locked(table.name.isin(list(masks))):
-		month.stamp(masks[month.record["name"]] & ~month.record["billed"], invoice, now)
+	for month in _locked(table.name.isin(list(set(masks) | set(waived)))):
+		name, billed = month.record["name"], month.record["billed"]
+		month.stamp(masks.get(name, 0) & ~billed, invoice, now)
+		month.waive(waived.get(name, 0) & ~billed, invoice, now)
 		month.save(now)
 
 
@@ -115,22 +124,47 @@ def locked_meter_months(subscription: str, resource_type: str, dimension: str, m
 	)
 
 
-def insert_month(meter, month) -> None:
-	"""Insert an empty row for a meter's month, to carry a month that has only late days."""
+def insert_month(meter, month, from_day: int = 1) -> None:
+	"""Insert an empty row for a meter's month, to carry a month that has only late days, or a later part of it."""
 	row = {
 		name: meter.get(name) for name in (*CONTEXT_FIELDS, "service", "meter", "dimension", "subscription")
 	}
-	insert_missing([{**row, "subject": meter.day_subject, "day": month}], frappe.utils.now_datetime())
+	row = {**row, "subject": meter.day_subject, "day": month, "from_day": from_day}
+	insert_missing([row], frappe.utils.now_datetime())
 
 
-def carrier_of(meter, month) -> frappe._dict:
-	"""The locked month row that carries a meter's rating for a month: the one already rated, else the first by name."""
-	rows = rated_rows(meter, month)
-	if not rows:
-		# Only late days of closed months: the month gets a row with no days of its own.
-		insert_month(meter, month)
-		rows = rated_rows(meter, month)
-	return next((row for row in rows if row.counted_at), rows[0])
+def carrier_of(meter, month, from_day: int = 1) -> frappe._dict:
+	"""The locked row that carries a meter's rating for the part of a month from `from_day`: the one already rated, else the first by name."""
+	part = rated_rows(meter, month, from_day)
+	if not part:
+		# Only late days of closed months, or the days after a cut: the part gets a row with no days of its own.
+		insert_month(meter, month, from_day)
+		part = rated_rows(meter, month, from_day)
+	return next((row for row in part if row.counted_at), part[0])
+
+
+def rated_part_and_used(meter, month, from_day: int) -> tuple[frappe._dict | None, float]:
+	"""A rated part of the month, whose rate and monthly allowance every part shares (None before any part is rated), and how much of the allowance the billed parts other than the one from `from_day` used."""
+	# A locking read sees a part that a draft billed after this transaction began.
+	rated = [row for row in rated_rows(meter, month) if row.counted_at]
+	return next(iter(rated), None), used_by_other_parts(rated, from_day)
+
+
+def drop_unbilled_parts(meter, month, keep: int) -> None:
+	"""Delete the unbilled later parts of a month other than the one from day `keep`.
+
+	A part is left this way when the invoice cut before it is reissued, and must not bill its days twice.
+	It loses no terms: the first part, from day 1, is never deleted, and it keeps the rate and monthly allowance
+	that every part shares and that every correction updates."""
+	frappe.db.delete(
+		DOCTYPE,
+		{
+			**meter_filters(meter),
+			"month": month,
+			"from_day": ["not in", [1, keep]],
+			"invoice": ["is", "not set"],
+		},
+	)
 
 
 def release_days(invoice: str, team: str, since) -> None:
@@ -202,18 +236,34 @@ class MonthRow:
 
 	def stamp(self, mask: int, invoice: str, now) -> None:
 		"""Mark the days of `mask` as billed by the invoice."""
+		self._mark(mask, "billed", invoice, now)
+
+	def waive(self, mask: int, invoice: str, now) -> None:
+		"""Mark the days of `mask` as waived by the invoice that applied the waiver."""
+		self._mark(mask, "waived", invoice, now)
+
+	def release(self, invoice: str) -> None:
+		"""Unmark the days the invoice billed or waived."""
+		for mask in INVOICE_KEYS:
+			self._unmark(mask, invoice)
+
+	def _mark(self, mask: int, field: str, invoice: str, now) -> None:
+		"""Set the days of `mask` in the mask `field`, and name the invoice in their slots under the key of `field`."""
+		if not mask:
+			return
 		for day in days_of(mask):
-			self.slots[str(day)]["invoice"] = invoice
-		self.record["billed"] |= mask
+			self.slots[str(day)][INVOICE_KEYS[field]] = invoice
+		self.record[field] = frappe.utils.cint(self.record[field]) | mask
 		self.stamped_at = now
 		self.is_changed = True
 
-	def release(self, invoice: str) -> None:
-		"""Unmark the days the invoice billed."""
-		for day in days_of(self.record["billed"]):
-			if self.slots.get(str(day), {}).get("invoice") == invoice:
-				del self.slots[str(day)]["invoice"]
-				self.record["billed"] &= ~bit(day)
+	def _unmark(self, field: str, invoice: str) -> None:
+		key = INVOICE_KEYS[field]
+		for day in days_of(frappe.utils.cint(self.record[field])):
+			slot = self.slots.get(str(day), {})
+			if slot.get(key) == invoice:
+				del slot[key]
+				self.record[field] &= ~bit(day)
 				self.is_changed = True
 
 	def save(self, now) -> None:
@@ -221,7 +271,9 @@ class MonthRow:
 			return
 		table = frappe.qb.DocType(DOCTYPE)
 		record = self.record
-		record["open_days"] = record["filled"] & ~record["billed"] & ~record["written_off"]
+		record["open_days"] = (
+			record["filled"] & ~record["billed"] & ~record["written_off"] & ~record["waived"]
+		)
 		record["unreported"] = record["billed"] & ~_answerable_days(self.slots)
 		query = frappe.qb.update(table).set(table.slots, json.dumps(self.slots, sort_keys=True))
 		for name in (*MASKS, "carries_bundle", *(DAY_FIELDS[day - 1] for day in self.changed_days)):
@@ -422,7 +474,9 @@ def _locked_months(rows: list[dict]) -> dict[tuple, list[MonthRow]]:
 	found = _locked(
 		table.service.isin(list({row["service"] for row in rows}))
 		& table.subject.isin(list({row["subject"] for row in rows}))
-		& table.month.isin(list({month_of(row["day"]) for row in rows})),
+		& table.month.isin(list({month_of(row["day"]) for row in rows}))
+		# A later part of a month only carries a rating; its days stay on the month's own row.
+		& (table.from_day == 1),
 		with_corrections=True,
 	)
 	months: dict[tuple, list[MonthRow]] = {}

@@ -21,7 +21,6 @@ from frappe.rate_limiter import rate_limit
 from central.api.pilot import pilot_credential_auth
 from central.billing.api import server_billing
 from central.billing.api.dashboard._shared import (
-	_add_method_gateway,
 	_named_gateway,
 	_refuse_gateway,
 	_require_billing_setup,
@@ -29,6 +28,7 @@ from central.billing.api.dashboard._shared import (
 )
 from central.billing.doctype.payment_method.payment_method import held_method_filters, without_expired_setups
 from central.billing.gateways import capabilities
+from central.billing.payments import collection_mode, instruments, payments
 from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES
 
 
@@ -193,19 +193,24 @@ def _provider_region(cluster: str | None) -> tuple[str | None, str | None]:
 	return provider, ", ".join(part for part in [city, country] if part)
 
 
-# Adapter → the one-line hint the Add-payment "Pay through" list shows.
-_GATEWAY_HINT = {"Stripe": "Secure redirect", "Razorpay": "Opens here", "Paypal": "PayPal balance or card"}
+HOSTED_SETUP = "hosted"
+IN_APP_SETUP = "in_app"
+
+# How a gateway saves a card → the one-line hint the Add-payment "Pay through" list shows.
+_SETUP_HINT = {HOSTED_SETUP: "Secure redirect", IN_APP_SETUP: "Opens here"}
 
 
-def _gateway_options(currency: str) -> list[dict]:
-	"""Enabled gateways that serve `currency`, one per adapter (Stripe/Razorpay/…),
-	the default first — the 'Pay through' choices the Add-payment card renders."""
+def _gateway_options(currency: str, in_app_card: bool = False) -> list[dict]:
+	"""Enabled gateways that take new auto-pay setups in `currency`, one per adapter, the
+	default first: the 'Pay through' choices the Add-payment card renders. Each carries how
+	it saves a card and the card networks it takes now; no networks means UPI only."""
 	rows = frappe.get_all(
 		"Payment Gateway Currency",
 		{"currency": currency},
 		["parent", "is_default"],
 		order_by="is_default desc",
 	)
+	networks_by_gateway = _card_networks(instruments.available(currency, instruments.MANDATE))
 	seen, out = set(), []
 	for row in rows:
 		gw = frappe.db.get_value(
@@ -214,36 +219,85 @@ def _gateway_options(currency: str) -> list[dict]:
 			["name", "adapter_key", "is_enabled", "credentials_validated_at"],
 			as_dict=True,
 		)
-		# Only offer a gateway that can actually process a payment — enabled AND its
-		# credentials validated. (In production `enabled` implies validated; this also
-		# filters out seed fixtures that skipped validation with fake keys.)
-		if not (
-			gw
-			and capabilities.is_hosted_card_setup_allowed(gw.adapter_key, currency)
-			and capabilities.is_rail_for(gw.adapter_key, currency)
-		):
-			continue
-		if gw.is_enabled and gw.credentials_validated_at and gw.adapter_key not in seen:
+		card_setup = _card_setup(gw.adapter_key, currency, in_app_card) if gw else None
+		if card_setup and _is_offered_to_save(gw, networks_by_gateway) and gw.adapter_key not in seen:
 			seen.add(gw.adapter_key)
-			out.append(
-				{
-					"name": gw.name,
-					"adapter_key": gw.adapter_key,
-					"label": gw.adapter_key,
-					"subtitle": _GATEWAY_HINT.get(gw.adapter_key, ""),
-				}
-			)
+			out.append(_gateway_option(gw, card_setup, networks_by_gateway[gw.name]))
 	return out
 
 
-def _resolve_add_gateway(currency: str, chosen: str | None):
+def _card_networks(tiles: list[dict]) -> dict[str, list[str]]:
+	"""Each gateway the auto-pay tiles route to → the card networks it takes now; a
+	gateway with only a UPI tile maps to []."""
+	return {tile["gateway"]: [] for tile in tiles} | {
+		tile["gateway"]: tile["networks"] for tile in tiles if tile["instrument"] == instruments.CARD
+	}
+
+
+def _gateway_option(gw: frappe._dict, card_setup: str, networks: list[str]) -> dict:
+	return {
+		"name": gw.name,
+		"adapter_key": gw.adapter_key,
+		"label": gw.adapter_key,
+		"subtitle": _SETUP_HINT[card_setup],
+		"card_setup": card_setup,
+		"networks": networks,
+	}
+
+
+def _card_setup(adapter_key: str, currency: str, in_app_card: bool) -> str | None:
+	"""How the Pilot client saves a card on this gateway: Razorpay in its Checkout modal,
+	Stripe on its hosted page. Where the hosted page cannot carry the mandate the currency
+	needs, Stripe is offered only to a client that sets up the card in the page."""
+	if adapter_key == "Razorpay":
+		return IN_APP_SETUP
+	if capabilities.is_hosted_card_setup_allowed(adapter_key, currency):
+		return HOSTED_SETUP
+	return IN_APP_SETUP if in_app_card else None
+
+
+def _is_offered_to_save(gw: frappe._dict, networks_by_gateway: dict[str, list[str]]) -> bool:
+	"""Whether the gateway can save a payment method and charge it later, and takes new
+	auto-pay setups now. `networks_by_gateway` holds only the gateways the currency's
+	auto-pay tiles route to, so it already covers the currency."""
+	# Only offer a gateway that can actually process a payment — enabled AND its
+	# credentials validated. (In production `enabled` implies validated; this also
+	# filters out seed fixtures that skipped validation with fake keys.)
+	return bool(
+		gw.is_enabled
+		and gw.credentials_validated_at
+		and collection_mode.is_off_session_gateway(gw.name)
+		and gw.name in networks_by_gateway
+	)
+
+
+def _resolve_add_gateway(currency: str, chosen: str | None, method_type: str = "Card"):
 	"""The gateway to add a method on: the caller's choice (validated enabled + serving
-	the currency), else the currency default."""
-	if not chosen:
-		return _add_method_gateway(currency)
+	the currency), else the first that takes the method now. Either must be able to charge
+	the method later, and take new setups of it now."""
+	instrument = instruments.instrument_for(method_type)
+	gw = (
+		_chosen_gateway(chosen, currency, instrument)
+		if chosen
+		else _gateway_row(instruments.gateway_for(instrument, currency))
+	)
+	# A named gateway that cannot save a method gets that reason, not the routing one.
+	if gw.get("name"):
+		payments.require_savable_gateway(gw.name)
+	instruments.require_routed(gw.get("name"), instrument, currency)
+	return gw
+
+
+def _gateway_row(gateway: str | None) -> frappe._dict:
+	if not gateway:
+		return frappe._dict()
+	return frappe.db.get_value("Payment Gateway", gateway, ["name", "adapter_key"], as_dict=True)
+
+
+def _chosen_gateway(chosen: str, currency: str, instrument: str) -> frappe._dict:
 	gw = frappe.db.get_value(
 		"Payment Gateway",
-		_named_gateway(chosen, currency),
+		_named_gateway(chosen, currency, instrument),
 		["name", "adapter_key", "credentials_validated_at"],
 		as_dict=True,
 	)
@@ -258,7 +312,7 @@ def _payment_method_rows(team: str) -> list[dict]:
 	"""The team's saved payment methods, display-ready (default first)."""
 	rows = frappe.get_all(
 		"Payment Method",
-		{"team": team},
+		{"team": team, "status": ["!=", "Removed"]},
 		["name", "method_type", "display_label", "is_default", "status", "validated_at"],
 		or_filters=held_method_filters(),
 		order_by="is_default desc, priority asc, creation asc",
@@ -279,15 +333,19 @@ def _payment_method_rows(team: str) -> list[dict]:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
-def get_payment_gateways() -> list[dict]:
+def get_payment_gateways(in_app_card: bool = False) -> list[dict]:
 	"""The gateways the team can pay through (one per adapter, default first) — the
-	'Pay through' options the Add-payment card renders."""
+	'Pay through' options the Add-payment card renders.
+
+	`in_app_card` says the client can save a Stripe card in the page with Stripe's card
+	field. Only such a client gets Stripe where its hosted page cannot carry the mandate,
+	for example INR while a card network is paused on Razorpay."""
 	team = _team()
 	with _as_operator():
-		return _gateway_options(_team_currency(team))
+		return _gateway_options(_team_currency(team), frappe.utils.sbool(in_app_card))
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
@@ -314,12 +372,8 @@ def add_payment_method(
 	# is complete — else _team_currency falls back to INR and routes to the wrong gateway.
 	_require_billing_setup(team)
 	currency = _team_currency(team)
-	gw = _resolve_add_gateway(currency, gateway)
-	gateway = gw.get("name")
-	if not gateway:
-		frappe.throw(
-			frappe._("No payment gateway is configured for {0}.").format(currency), frappe.ValidationError
-		)
+	gw = _resolve_add_gateway(currency, gateway, method_type)
+	gateway = gw.name
 
 	adapter_key = gw.get("adapter_key")
 	if adapter_key == "Razorpay":
@@ -471,7 +525,7 @@ def confirm_payment_method_checkout(reference: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def remove_payment_method(payment_method: str) -> dict:
@@ -482,11 +536,11 @@ def remove_payment_method(payment_method: str) -> dict:
 	method_row = frappe.db.get_value("Payment Method", payment_method, ["team"], as_dict=True)
 	_assert_owns(method_row.team if method_row else None)
 	with _as_operator():
-		return payments.delete_payment_method(payment_method)
+		return payments.remove_payment_method(payment_method)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def reconcile_payment_setup() -> dict:
@@ -521,7 +575,7 @@ def reconcile_payment_setup() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def get_available_plans() -> dict:
@@ -539,11 +593,11 @@ def get_available_plans() -> dict:
 	if not cluster:
 		return {"plans": {}}
 	# The team and the server are fixed from the verified credential.
-	return get_server_plans(team, cluster=cluster, server=server)
+	return get_server_plans(team, cluster=cluster, server=server, include_console_only_plans=False)
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def change_plan(plan: str | None = None) -> dict:
@@ -598,7 +652,7 @@ def _plan_change_url(server: str, result: dict) -> str | None:
 # own team's consumption.
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def list_service_plans(cluster: str | None = None) -> dict:
 	"""Active team-level service plans (AI tokens, email, PDF, storage), priced for the
@@ -611,7 +665,7 @@ def list_service_plans(cluster: str | None = None) -> dict:
 	return {"plans": _list(currency, cluster=cluster), "currency": currency}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def subscribe_service(plan: str, cluster: str | None = None) -> dict:
 	"""Subscribe the team to a team-level metered service. Mints a synthesized subject
@@ -624,7 +678,7 @@ def subscribe_service(plan: str, cluster: str | None = None) -> dict:
 	return provision_service_subscription(team, plan, cluster=cluster)
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def get_service_subscription() -> dict:
 	"""The team's active team-level service subscriptions: subject, plan, cluster, rate,
@@ -634,7 +688,7 @@ def get_service_subscription() -> dict:
 	return {"services": team_service_subscriptions(_team())}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def check_service_allowance(service: str, cluster: str | None = None) -> dict:
 	"""Allowance state for edge enforcement, by the service the caller *is*: `{allowance,
@@ -652,7 +706,7 @@ def check_service_allowance(service: str, cluster: str | None = None) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def report_usage(
 	service: str,
@@ -725,7 +779,7 @@ def _billing_period(period: str | None) -> tuple[str, str, str]:
 # ── Credits ──────────────────────────────────────────────────────────────────
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def get_credit_balance() -> dict:
 	"""The team's current prepaid wallet balance: `{"balance", "currency"}`."""
@@ -754,7 +808,7 @@ _PROFILE_FIELDS = (
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def get_billing_profile() -> dict:
@@ -772,7 +826,7 @@ def get_billing_profile() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def save_billing_profile(**fields) -> dict:
@@ -793,7 +847,7 @@ def save_billing_profile(**fields) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def get_billing_summary(site: str | None = None) -> dict:
 	"""Everything the in-app Billing tab renders for this bench's server: current plan
@@ -844,8 +898,10 @@ def get_billing_summary(site: str | None = None) -> dict:
 		"estimate": {"amount": _money(projected, currency), "note": _estimate_note(forecast)},
 		"credit": {
 			"amount": _money(balance, currency),
-			"note": frappe._("Insufficient balance") if balance < projected else frappe._("Available credit"),
-			"warning": balance < projected,
+			"note": frappe._("Insufficient balance")
+			if forecast["credit_alert"]
+			else frappe._("Available credit"),
+			"warning": forecast["credit_alert"],
 			"available": balance > 0,
 		},
 		"next_bill": next_bill,
@@ -882,7 +938,7 @@ def _estimate_note(forecast: dict) -> str | None:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def get_plan_options() -> dict:
@@ -930,7 +986,12 @@ def _paid_plan_options(team: str, server: str) -> dict:
 		}
 
 	with _as_operator():
-		menu = get_eligible_plans(cluster=row.region, team=team, exclude_subscription=subscription or None)
+		menu = get_eligible_plans(
+			cluster=row.region,
+			team=team,
+			exclude_subscription=subscription or None,
+			include_console_only_plans=False,
+		)
 	currency = menu.get("currency") or _team_currency(team)
 	provider, region = _provider_region(row.region)
 
@@ -1009,7 +1070,7 @@ def _trial_plan_options(trial) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def list_payment_methods() -> list[dict]:
@@ -1062,7 +1123,7 @@ def create_topup_checkout(amount: float, redirect_url: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 @require_in_app_billing
 def list_server_invoices() -> list[dict]:

@@ -1,8 +1,12 @@
-# Members and invitations
+---
+title: Members and invitations
+description: Invite people to your team, change what they can do, and remove them when they leave.
+sidebar_position: 1
+---
 
 Invite people to your team, change what they can do, and remove them when they leave. Go to **Team** in the sidebar to see every member and every pending invitation.
 
-::: info
+:::note
 You need the Owner or Admin role to invite, change, or remove members. Other roles can see the member list but not change it. See [Roles and permissions](/team/roles).
 :::
 
@@ -12,7 +16,10 @@ The Team page has three tabs: **Team**, **Roles**, and **Activity**. The **Team*
 
 Each row on the **Team** tab shows the member's name, email, and access. The access column shows each role and where it applies, such as `Developer on All resources`. A pending invitation shows the email address, an **Invited** badge, and the date it expires.
 
-<Screenshot name="team/members" alt="The Team page with nine members, their roles, and one pending invitation to ziggy@contrail.example" />
+<picture>
+  <source srcset="../media/dark/team/members.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/team/members.webp" alt="The Team page with nine members, their roles, and one pending invitation to ziggy@contrail.example">
+</picture>
 
 Use the search box to find a member by name or email. Use the **All roles** menu to show only the members who hold one role.
 
@@ -27,7 +34,10 @@ You can invite up to 10 people in one step. Each person gets one email with a li
 5. To invite another person, click **Add another** and repeat steps 2 to 4.
 6. Click **Send invitations**. The button shows the number of invitations, such as **Send 2 invitations**.
 
-<Clip name="team/invite" alt="The Invite members dialog with two email addresses typed, each with the Developer role on All resources" />
+<picture>
+  <source srcset="../media/dark/team/invite.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/team/invite.webp" alt="The Invite members dialog with two email addresses typed, each with the Developer role on All resources">
+</picture>
 
 If one address fails, the dialog stays open and shows the error below that row. The other invitations are sent. Fix the row and click the button again.
 
@@ -74,7 +84,10 @@ A member can hold more than one role, and each role can apply to the whole team 
 3. Change the role or the resource on a row. Click **Add role** to add a row. Click **×** to remove a row.
 4. Click **Save**.
 
-<Screenshot name="team/manage-access" alt="The Manage access dialog for Juniper Hale with the Developer role on All resources" />
+<picture>
+  <source srcset="../media/dark/team/manage-access.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/team/manage-access.webp" alt="The Manage access dialog for Juniper Hale with the Developer role on All resources">
+</picture>
 
 A member must hold at least one role. You cannot change your own access, and you cannot change the Owner's access. To make a member the Owner, [transfer ownership](/team/roles#transfer-ownership).
 
@@ -86,7 +99,10 @@ The dialog tells you when a row has no effect. Admin already covers every other 
 2. Click **Remove from team**.
 3. Click **Remove** to confirm.
 
-<Screenshot name="team/member-actions" alt="The member actions menu with Manage access, Transfer ownership, and Remove from team" />
+<picture>
+  <source srcset="../media/dark/team/member-actions.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/team/member-actions.webp" alt="The member actions menu with Manage access, Transfer ownership, and Remove from team">
+</picture>
 
 The member loses access to the team, its servers, and its sites immediately. You can invite them again later. You cannot remove yourself or the Owner.
 

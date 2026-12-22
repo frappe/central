@@ -18,6 +18,7 @@ from central.billing.tests.utils import (
 	add_segment,
 	billing_settings,
 	ensure_team,
+	insert_bare_row,
 	make_billing_subscription,
 	make_plan,
 )
@@ -133,6 +134,54 @@ class TestBillingRunCoverage(IntegrationTestCase):
 	def _row(self, team):
 		rows = billing_run_coverage.classify_teams(PERIOD[1])
 		return next(row for row in rows if row["team"] == team)
+
+	def _invoice(self, period_start, period_end, total, status="Paid"):
+		ensure_team(TEAM)
+		return insert_bare_row(
+			"Invoice",
+			team=TEAM,
+			invoice_type="Billable",
+			status=status,
+			period_start=period_start,
+			period_end=period_end,
+			due_date=period_end,
+			total=total,
+			currency="INR",
+		)
+
+	def test_a_cut_with_nothing_billable_after_it_is_invoiced(self):
+		cut = self._invoice("2026-06-01", "2026-06-20", 300)
+		record_outcome(TEAM, PERIOD[1], "Nothing to Bill", reason="Nothing billable in this month.")
+
+		row = self._row(TEAM)
+
+		self.assertEqual((row["stage"], row["invoice"], row["amount"]), ("Invoiced", cut, 300))
+		self.assertIn(cut, row["reason"])
+
+	def test_a_cut_and_the_month_end_invoice_add_up(self):
+		self._invoice("2026-06-01", "2026-06-20", 300)
+		month_end = self._invoice("2026-06-21", "2026-06-30", 200, status="Outstanding")
+
+		row = self._row(TEAM)
+
+		self.assertEqual((row["stage"], row["invoice"], row["amount"]), ("Invoiced", month_end, 500))
+
+	def test_a_fully_waived_invoice_has_nothing_to_collect(self):
+		self._invoice(*PERIOD, 0)
+
+		row = self._row(TEAM)
+
+		self.assertEqual((row["stage"], row["reason"]), ("Invoiced", "Nothing to collect."))
+
+	def test_a_failed_month_end_draft_after_a_cut_needs_action(self):
+		cut = self._invoice("2026-06-01", "2026-06-20", 300)
+		record_outcome(TEAM, PERIOD[1], "Failed", reason="No rate for Storage")
+
+		row = self._row(TEAM)
+
+		self.assertEqual(row["stage"], billing_run_coverage.NEEDS_ACTION)
+		self.assertIn("No rate for Storage", row["reason"])
+		self.assertIn(cut, row["reason"])
 
 	def test_every_team_gets_a_reason(self):
 		make_plan(PLAN)

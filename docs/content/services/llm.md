@@ -1,17 +1,19 @@
 ---
 title: LLM
 description: Turn on AI inference for your team, create an API key, call a model, and control what each key spends.
+sidebar_position: 2
 ---
-
-# LLM
 
 LLM gives your team AI inference through an API that is compatible with the OpenAI and the Anthropic SDKs. You call hosted models and models from other providers with one key.
 
 Go to **Services**, then click **LLM**.
 
-<Screenshot name="services/llm" alt="The LLM page. The summary shows the spend of this month, the monthly limit, and the number of live keys. The Usage tab shows cost, requests, and tokens by model." />
+<picture>
+  <source srcset="../media/dark/services/llm.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/services/llm.webp" alt="The LLM page. The summary shows the spend of this month, the monthly limit, and the number of live keys. The Usage tab shows cost, requests, and tokens by model.">
+</picture>
 
-::: info
+:::note
 Reading this page needs the **Owner**, **Admin**, **Developer**, **Viewer**, or **Billing** role. Every change needs one of these roles, except **Viewer**. A team with a server on a free trial cannot turn on LLM.
 :::
 
@@ -27,11 +29,14 @@ Go to **Services > LLM**. Click **Enable for team**.
 4. Type the **Cap (USD)**. This is the most that the key can spend in a month, in whole dollars. The minimum is `1`.
 5. Click **Create**.
 
-<Clip name="services/llm-create-key" alt="A recording of the LLM page. Create key is clicked, a label is typed, a geography is selected, a cap of 25 dollars is typed, and Create is clicked." />
+<picture>
+  <source srcset="../media/dark/services/llm-create-key.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/services/llm-create-key.webp" alt="The Create API key dialog on the LLM page. The title is storefront chatbot, the geography is India, and the cap is 25 dollars a month.">
+</picture>
 
 A dialog shows the **API key**.
 
-::: warning
+:::caution
 The console shows the key only one time. Copy it before you close the dialog. If you lose it, revoke the key and create a new one.
 :::
 
@@ -41,7 +46,10 @@ A new key can take a few minutes to start working. Your plan sets how many live 
 
 Click **How to call**. The dialog shows the base URL and an example request for each geography.
 
-<Screenshot name="services/llm-how-to-call" alt="The How to call the models dialog. The OpenAI compatible tab shows the base URL of the geography and an example curl request." />
+<picture>
+  <source srcset="../media/dark/services/llm-how-to-call.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/services/llm-how-to-call.webp" alt="The How to call the models dialog. The OpenAI compatible tab shows the base URL of the geography and an example curl request.">
+</picture>
 
 A key works only in its own geography. Use the base URL of that geography.
 
@@ -63,7 +71,10 @@ curl <gateway URL>/openai/v1/chat/completions \
 
 Click the **Models** tab. Select a **Geography** to see the models that your keys can call there.
 
-<Screenshot name="services/llm-models" alt="The Models tab. A table lists each model with its provider, model key, input and output types, and the APIs that it supports." />
+<picture>
+  <source srcset="../media/dark/services/llm-models.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/services/llm-models.webp" alt="The Models tab. A table lists each model with its provider, model key, input and output types, and the APIs that it supports.">
+</picture>
 
 | Column | Shows |
 | --- | --- |
@@ -88,7 +99,10 @@ The share is 85% unless you change it on the **Settings** tab of the LLM page. C
 
 Your plan has a **Monthly limit**. The caps of all live keys and the spend of this month must fit in this limit.
 
-<Screenshot name="services/llm-keys" alt="The API keys tab. A table lists three keys with their geography, creation date, and spend of this month against the cap of each key." />
+<picture>
+  <source srcset="../media/dark/services/llm-keys.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/services/llm-keys.webp" alt="The API keys tab. A table lists three keys with their geography, creation date, and spend of this month against the cap of each key.">
+</picture>
 
 To change the caps:
 
@@ -114,9 +128,31 @@ Apps that use the key stop working in a few minutes. The cap of the key becomes 
 
 Click the **Settings** tab. Turn on **Log prompts and outputs** to keep the prompts and the model replies. Support can then look into a failed request. This is off until you turn it on.
 
+## Limit where your keys work
+
+By default, a key works from any address. You can make all keys of your team work only from the IPv4 addresses that you choose.
+
+1. Click the **Settings** tab. Click **Edit** next to **Allowed IPs**.
+2. Type an address, such as `203.0.113.7`, or a range, such as `203.0.113.0/24`. You can add a note.
+3. Click **Add address** for each other address. You can have 50 entries.
+4. Click **Save**.
+
+Add the public address of every server that uses a key. A request from another address gets a `403` error. A change can take a few minutes to apply.
+
+To let your keys work from any address again, remove every entry and click **Save**.
+
 ## See who changed LLM
 
-Click the **Activity** tab. It lists each change to LLM with the person who made it: LLM turned on, an API key created or revoked, a new monthly cap, prompt logging turned on or off, and a new usage alert share. Click a row to see the values, such as the geography and the cap of a new key. You see these events when your role can view services.
+Click the **Activity** tab. It lists each change to LLM with the person who made it:
+
+- LLM turned on.
+- An API key created or revoked.
+- A new monthly cap.
+- Prompt logging turned on or off.
+- A change to the allowed IPs.
+- A new usage alert share.
+
+Click a row to see the values, such as the geography and the cap of a new key. You see these events when your role can view services.
 
 The tab does not list requests to the models. To see them, use the **Usage** tab.
 

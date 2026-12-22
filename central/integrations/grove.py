@@ -86,6 +86,11 @@ class GroveClient:
 			log_payloads=log_payloads,
 		)
 
+	def set_allowed_ips(self, team: str, allowed_ips: list[dict]) -> dict:
+		"""Replace where the team's keys may be used from: each an `ip_range` (an IPv4 address or
+		range) with a `note`, none for anywhere. → the `allowed_ips` as Grove keeps them."""
+		return self.call("grove.api.teams.set_allowed_ips", team=team, allowed_ips=allowed_ips)
+
 	def rename_tier(self, old: str, new: str) -> None:
 		"""A trust tier label changed: Grove renames its Tier, and every team on it follows."""
 		self.call("grove.api.teams.rename_tier", old=old, new=new)
@@ -148,7 +153,7 @@ class GroveClient:
 		a correction, a key or the team saved, its tier edited) and 30 minutes at most, so every
 		page shows one moment. `spend` in USD: `month_spent`, `capped` (Σ live caps) and
 		`committed` (each live key's cap or its month's spend, whichever is more, plus revoked keys'
-		spend: what a raise is checked against) against `spend_limit`; `limits`, the rate limit rows the team runs under, and `limit_scope`, `Model` or `Key`, how they are counted; `suspended`.
+		spend: what a raise is checked against) against `spend_limit`; `limits`, the rate limit rows the team runs under, and `limit_scope`, `Model` or `Key`, how they are counted; `suspended`; `allowed_ips`, where the keys may be used from.
 		`keys`: the team's keys, newest first, masked, each with its cap and this month's spend. `usage`: this month across every key, as `get_usage` answers it. `awaiting_first_request`: true
 		until the team's first usage lands at Grove, then never again."""
 		return self.call("grove.api.usage.figures", timeout=timeout, team=team)

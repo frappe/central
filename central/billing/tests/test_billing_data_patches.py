@@ -27,6 +27,7 @@ from central.patches.v0_0 import (
 	clear_retired_scenario_ladder_overrides,
 	expire_promotional_credit_and_clear_unbooked_wallets,
 	mark_old_setups_released,
+	mark_paid_invoices_of_zero_as_not_synced,
 	mark_waived_invoices_as_not_synced,
 	merge_invoice_draft_and_open_into_outstanding,
 	move_accounting_sync_to_billing_settings,
@@ -34,6 +35,7 @@ from central.patches.v0_0 import (
 	move_internal_flag_to_billing_profile,
 	remove_webhook_events_of_another_product,
 	repoint_billing_records_to_renamed_region,
+	round_first_paid_month_to_month_start,
 	set_dunning_ladder_settings,
 	set_payment_date_on_open_invoices,
 	set_suspension_date_on_open_invoices,
@@ -179,6 +181,35 @@ class TestBillingDataPatches(IntegrationTestCase):
 
 		self.assertEqual(_invoice(waived).erpnext_sync_status, "Not Required")
 		self.assertEqual(_invoice(paid).erpnext_sync_status, "Pending")
+
+	def test_a_paid_invoice_of_zero_is_not_waiting_for_accounting(self):
+		pending = _insert_invoice("Paid", "2026-05-31", total=0, erpnext_sync_status="Pending")
+		failed = _insert_invoice("Paid", "2026-04-30", total=0, erpnext_sync_status="Failed")
+		charged = _insert_invoice("Paid", "2026-03-31", total=100, erpnext_sync_status="Pending")
+		owed = _insert_invoice("Outstanding", "2026-02-28", total=0, erpnext_sync_status="Pending")
+
+		mark_paid_invoices_of_zero_as_not_synced.execute()
+
+		self.assertEqual(_invoice(pending).erpnext_sync_status, "Not Required")
+		self.assertEqual(_invoice(failed).erpnext_sync_status, "Not Required")
+		self.assertEqual(_invoice(charged).erpnext_sync_status, "Pending")
+		self.assertEqual(_invoice(owed).erpnext_sync_status, "Pending")
+
+	def test_a_first_paid_month_moves_to_the_1st_of_its_month(self):
+		for month, first_paid in (("2026-10-01", "2026-10-13"), ("2026-11-01", "2026-09-01")):
+			frappe.get_doc(
+				{"doctype": "Customer Month", "team": TEAM, "month": month, "first_paid_month": first_paid}
+			).insert(ignore_permissions=True)
+
+		round_first_paid_month_to_month_start.execute()
+
+		stored = frappe.get_all(
+			"Customer Month", filters={"team": TEAM}, fields=["month", "first_paid_month"], as_list=True
+		)
+		self.assertEqual(
+			dict(stored),
+			{getdate("2026-10-01"): getdate("2026-10-01"), getdate("2026-11-01"): getdate("2026-09-01")},
+		)
 
 
 class TestSetPaymentDateOnOpenInvoices(IntegrationTestCase):

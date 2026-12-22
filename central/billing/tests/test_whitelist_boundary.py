@@ -184,7 +184,7 @@ class TestAuditedPrimitivesStayInternal(BillingTestCase):
 		"central.billing.payments.payments.confirm_payment_method",
 		"central.billing.payments.payments.set_default_payment_method",
 		"central.billing.payments.payments.reorder_payment_methods",
-		"central.billing.payments.payments.delete_payment_method",
+		"central.billing.payments.payments.remove_payment_method",
 		"central.billing.payments.charges.pay_invoice",
 		"central.billing.catalog.plans.create_configured_plan",
 		"central.billing.catalog.plans.get_plan_pricing",

@@ -94,7 +94,7 @@ class TestCommitmentDiscount(CommitmentTestBase):
 		self.assertEqual(inv.commitment_discount, 0.0)
 		self.assertEqual(inv.total, 500.0)
 
-	def _metered_rollup(self, resource_id, resource_type, quantity, rate):
+	def _metered_rollup(self, resource_id, resource_type, quantity, rate, month_end="2026-06-30"):
 		frappe.get_doc(
 			{
 				"doctype": "Usage Rollup",
@@ -103,14 +103,14 @@ class TestCommitmentDiscount(CommitmentTestBase):
 				"cluster": CLUSTER,
 				"resource_type": resource_type,
 				"meter_type": "Counter",
-				"period_start": "2026-06-01",
-				"period_end": "2026-06-30",
+				"period_start": frappe.utils.get_first_day(month_end),
+				"period_end": month_end,
 				"quantity": quantity,
 				"unit": "GB",
 				"currency": "INR",
 				"locked_allowance": 0,
 				"locked_rate": rate,
-				"idempotency_key": f"{resource_id}-2026-06",
+				"idempotency_key": f"{resource_id}-{month_end}",
 			}
 		).insert(ignore_permissions=True)
 
@@ -136,6 +136,72 @@ class TestCommitmentDiscount(CommitmentTestBase):
 		self.assertEqual(inv.commitment_discount, 0.0)
 		self.assertEqual(inv.subtotal, 1000.0)
 		self.assertEqual(inv.total, 1000.0)
+
+	def test_floor_held_all_month_keeps_discount_on_each_part_of_the_month(self):
+		# Two 1500/mo bundles hold a 3000 floor all July. Jul 1-16 bills 774.19 per line, so
+		# 1548.38 in all, while the floor scales to 1548.387: rounding per line must not breach.
+		push_event("e1", "R1", 1500, "2026-07-01 00:00:00", "subscribed")
+		second = make_billing_subscription(TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
+		add_segment(second, "Created", 1500, "2026-07-01 00:00:00", plan=PLAN)
+		commitment = make_commitment(TEAM, floor=3000, discount_pct=20)
+
+		first = frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, "2026-07-01", "2026-07-16"))
+		rest = frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, "2026-07-01", "2026-07-31"))
+
+		self.assertEqual((first.commitment_discount, first.commitment_clawback), (309.68, 0.0))
+		self.assertEqual((rest.commitment_discount, rest.commitment_clawback), (290.32, 0.0))
+		self.assertEqual(frappe.db.get_value("Commitment", commitment, "status"), "Active")
+
+	def test_a_cut_never_breaks_a_commitment_and_the_month_end_invoice_judges_the_whole_month(self):
+		# June meets the 1500 floor at 1600 and gets 320. July has one rate up to the cut on the 10th, then another.
+		push_event("e1", "R1", 1600, "2026-06-01 00:00:00", "subscribed")
+		commitment = make_commitment(TEAM, floor=1500, discount_pct=20)
+		invoicing.generate_team_invoice(TEAM, "2026-06-01", "2026-06-30")
+
+		# Rates before and after the cut, (discount, clawback) of the cut and of the month-end, then the status.
+		# A 1000 cut bills 322.58, under its floor of 483.87; a 1600 cut bills 516.13 and gets 103.23.
+		cases = (
+			# 322.58 + 1354.84 meets the floor: 20% of 1677.42.
+			("cut misses, month meets", 1000, 2000, (0.0, 0.0), (335.48, 0.0), "Active"),
+			# 20% of 516.13 + 1354.84, less the 103.23 of the cut.
+			("both meet", 1600, 2000, (103.23, 0.0), (270.96, 0.0), "Active"),
+			# The month-end invoice repays June's discount, and the cut's when it had one.
+			("month misses, cut missed", 1000, 500, (0.0, 0.0), (0.0, 320.0), "Breached"),
+			("month misses, cut met", 1600, 500, (103.23, 0.0), (0.0, 423.23), "Breached"),
+		)
+		for case, before_cut, after_cut, cut_terms, rest_terms, status in cases:
+			with self.subTest(case):
+				frappe.db.savepoint("july")
+				try:
+					push_event("e2", "R1", before_cut, "2026-07-01 00:00:00", "changed")
+					cut = frappe.get_doc(
+						"Invoice", invoicing.generate_team_invoice(TEAM, "2026-07-01", "2026-07-10")
+					)
+					self.assertEqual((cut.commitment_discount, cut.commitment_clawback), cut_terms)
+					self.assertEqual(frappe.db.get_value("Commitment", commitment, "status"), "Active")
+
+					push_event("e3", "R1", after_cut, "2026-07-11 00:00:00", "changed")
+					rest = frappe.get_doc(
+						"Invoice", invoicing.generate_team_invoice(TEAM, "2026-07-01", "2026-07-31")
+					)
+					self.assertEqual((rest.commitment_discount, rest.commitment_clawback), rest_terms)
+					self.assertEqual(frappe.db.get_value("Commitment", commitment, "status"), status)
+				finally:
+					frappe.db.rollback(save_point="july")
+
+	def test_a_month_end_make_up_never_exceeds_its_own_bundle_spend(self):
+		# A cut to Jul 30 bills 1403.23, under its floor of 1451.61. With 100 of bundle on Jul 31 the month meets
+		# the 1500 floor, and 20% of 1503.23 is 300.65: more than the month-end invoice bills on bundles.
+		push_event("e1", "R1", 1450, "2026-07-01 00:00:00", "subscribed")
+		self._metered_rollup("R-transfer", "Transfer", quantity=300, rate=1, month_end="2026-07-31")
+		make_commitment(TEAM, floor=1500, discount_pct=20)
+		invoicing.generate_team_invoice(TEAM, "2026-07-01", "2026-07-30")
+		push_event("e2", "R1", 3100, "2026-07-31 00:00:00", "changed")
+
+		rest = frappe.get_doc("Invoice", invoicing.generate_team_invoice(TEAM, "2026-07-01", "2026-07-31"))
+
+		# The discount stops at the 100 of bundle, so the 300 of usage still bills in full.
+		self.assertEqual((rest.subtotal, rest.commitment_discount, rest.total), (400.0, 100.0, 300.0))
 
 
 class TestCommitmentClawback(CommitmentTestBase):

@@ -25,8 +25,9 @@ from central.billing.gateways.base import (
 )
 from central.billing.gateways.razorpay_recurring import recurring_charge, recurring_result, refused
 from central.billing.gateways.razorpay_setup import TRANSIENT as _TRANSIENT
-from central.billing.gateways.razorpay_setup import RazorpaySetup
+from central.billing.gateways.razorpay_setup import RazorpaySetup, customer_name
 from central.billing.gateways.razorpay_setup import order_payments as _order_payments
+from central.billing.gateways.razorpay_setup import with_answer as _with_answer
 
 # The events the webhook spine consumes (see webhooks.handle_webhook_event).
 RAZORPAY_WEBHOOK_EVENTS = (
@@ -66,9 +67,6 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 	supports_off_session_charge = True
 
 	webhook_events = RAZORPAY_WEBHOOK_EVENTS
-
-	def _client(self):
-		return razorpay.Client(auth=(self.get_credential("api_key"), self.get_credential("api_secret")))
 
 	def validate_credentials(self) -> dict:
 		"""List one payment to prove the keys; a BadRequestError means bad keys. Settles in INR."""
@@ -124,24 +122,24 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 	def setup_payment_method(self, team, setup_data: dict) -> dict:
 		"""Create a recurring authorisation order on the `method` rail ("upi" or "card"), with
 		`max_amount` as the token's ceiling. The UI runs Checkout against it to get the token."""
-		client = self._client()
 		method = setup_data.get("method") or "upi"
 		max_amount = int(setup_data.get("max_amount") or 0)
 		receipt = "Authorize UPI Autopay" if method == "upi" else "Authorize card mandate"
-		order = client.order.create(
-			{
-				"amount": 100,
-				"currency": "INR",
-				"method": method,
-				"customer_id": setup_data.get("customer_id"),
-				"receipt": receipt,
-				# Auto-capture the registration auth; without it the payment stays
-				# "authorized" (manual capture) and Checkout reports the mandate failed.
-				"payment_capture": 1,
-				"token": {"max_amount": max_amount * 100},
-				"notes": {"team": team},
-			}
-		)
+		with self._client_with_gateway_errors() as client:
+			order = client.order.create(
+				{
+					"amount": 100,
+					"currency": (setup_data.get("currency") or "INR").upper(),
+					"method": method,
+					"customer_id": setup_data.get("customer_id"),
+					"receipt": receipt,
+					# Auto-capture the registration auth; without it the payment stays
+					# "authorized" (manual capture) and Checkout reports the mandate failed.
+					"payment_capture": 1,
+					"token": {"max_amount": max_amount * 100},
+					"notes": {"team": team},
+				}
+			)
 		return {
 			"order_id": order.get("id"),
 			"customer_id": setup_data.get("customer_id"),
@@ -223,7 +221,9 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 					return _refund_result(earlier)
 			return _refund_result(client.payment.refund(payment_id, body))
 		except _TRANSIENT as e:
-			raise GatewayTimeout(str(e)) from e
+			raise GatewayTimeout(_with_answer(client, e)) from e
+		except razorpay.errors.BadRequestError as e:
+			raise razorpay.errors.BadRequestError(_with_answer(client, e)) from e
 
 	def get_refund_status(self, gateway_refund_id: str) -> str:
 		"""Completed, Pending or Failed, as Razorpay reports the refund now."""
@@ -397,22 +397,25 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 	def create_customer(self, team) -> str:
 		# owner_user is the email. fail_existing="0" returns a customer Razorpay already
 		# has for it instead of an error; it must be the string "0", as int 0 means fail.
-		customer = self._client().customer.create(
-			{
-				"name": getattr(team, "name", None),
-				"email": team.get("owner_user") if hasattr(team, "get") else None,
-				"contact": team.get("phone") if hasattr(team, "get") else None,
-				"fail_existing": "0",
-			}
-		)
+		with self._client_with_gateway_errors() as client:
+			customer = client.customer.create(
+				{
+					"name": customer_name(team.get("name"), team.get("team")),
+					"email": team.get("owner_user") if hasattr(team, "get") else None,
+					"contact": team.get("phone") if hasattr(team, "get") else None,
+					"fail_existing": "0",
+				}
+			)
 		return customer.get("id")
 
 	def update_customer(self, customer_id: str, info: dict) -> None:
 		"""Set the non-empty name, email and contact. A clash with a customer that owns the same email
 		and contact is raised, because the caller recovers by switching to that customer."""
+		info = {**info, "name": customer_name(info.get("name"), info.get("team"))}
 		fields = {k: info.get(k) for k in ("name", "email", "contact") if info.get(k)}
 		if fields:
-			self._client().customer.edit(customer_id, fields)
+			with self._client_with_gateway_errors() as client:
+				client.customer.edit(customer_id, fields)
 
 	def verify_payment_signature(self, data: dict) -> bool:
 		"""Verify a Checkout callback (payment_id, order_id, signature), not a webhook signature."""

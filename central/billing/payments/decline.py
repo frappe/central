@@ -33,8 +33,15 @@ class Failure(TypedDict, total=False):
 REQUEST_REFUSED = "request_refused"
 
 # The gateway cannot charge a card issued in this country in the team's currency, so the
-# card is refused when it is saved, before any charge. Another card fixes it.
+# card is refused when it is saved, before any charge. Another card fixes it. The first
+# code is a card issued in India for a team not billed in INR, the second the reverse.
 CARD_COUNTRY_REFUSED = "card_country_not_supported"
+FOREIGN_CARD_REFUSED = "foreign_card_not_supported"
+# An operator paused new auto-pay setups of the card's network on its gateway.
+NETWORK_PAUSED = "network_paused"
+# Setups Central refuses itself after the gateway saved the card or token, so the
+# authorisation and the saved card or token are given back.
+REFUSED_BY_CENTRAL = (NETWORK_PAUSED, CARD_COUNTRY_REFUSED, FOREIGN_CARD_REFUSED)
 
 # The card is refused, or the gateway refused to open the charge. Nothing was taken,
 # and charging this rail again in the same round gives the same answer.
@@ -109,6 +116,7 @@ _CUSTOMER_REASON = {
 # The same declines when a method is being added, where no payment was being made.
 _SETUP_REASON = {
 	CARD_COUNTRY_REFUSED: _lt("Cards issued in India can pay only in INR"),
+	FOREIGN_CARD_REFUSED: _lt("Cards issued outside India can't pay in INR"),
 	"card_declined": _lt("Your bank declined the card"),
 	"do_not_honor": _lt("Your bank declined the card"),
 }
@@ -164,6 +172,8 @@ def method_failure_message(
 	bank's decline code is the more specific reason, so it is used when we can word it."""
 	if failure_code in MANDATE_REFUSALS:
 		return _("The mandate authorisation could not be confirmed. Try adding it again.")
+	if failure_code == NETWORK_PAUSED:
+		return _paused_message(method_type)
 	if failure_code == TOKEN_REFUSED:
 		return _(
 			"Your bank did not approve automatic payments on this method. Try another card or UPI ID, or add credit to your account instead."
@@ -175,6 +185,17 @@ def method_failure_message(
 		)
 	return _("{0}. Try again, or add credit to your account instead.").format(
 		_setup_reason(code, method_type)
+	)
+
+
+def _paused_message(method_type: str) -> str:
+	"""Why a setup of a network paused on its gateway was refused, said about the method."""
+	if method_type == "UPI Autopay":
+		return _(
+			"This UPI ID can't be saved for auto-pay right now. Choose another option, or add credit to your account instead."
+		)
+	return _(
+		"This card can't be saved for auto-pay right now. Choose another option, or add credit to your account instead."
 	)
 
 

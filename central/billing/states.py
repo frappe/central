@@ -103,12 +103,14 @@ PAYMENT_METHOD = StateMachine(
 	"status",
 	{
 		# Expired: a setup the customer did not finish within a day.
-		"Pending Validation": {"Active", "Failed", "Cancelled", "Expired"},
-		"Active": {"Paused", "Cancelled", "Expired", "Failed"},
-		"Paused": {"Active", "Cancelled", "Expired"},
-		"Failed": set(),  # terminal — a fresh attempt is a new method
-		"Cancelled": set(),  # terminal
-		"Expired": set(),  # terminal
+		# Removed: the customer removed the method. The row stays for its payment history.
+		"Pending Validation": {"Active", "Failed", "Cancelled", "Expired", "Removed"},
+		"Active": {"Paused", "Cancelled", "Expired", "Failed", "Removed"},
+		"Paused": {"Active", "Cancelled", "Expired", "Removed"},
+		"Failed": {"Removed"},  # a fresh attempt is a new method
+		"Cancelled": {"Removed"},
+		"Expired": {"Removed"},
+		"Removed": set(),  # terminal
 	},
 )
 
@@ -136,6 +138,18 @@ TOP_UP_ORDER = StateMachine(
 		"Expired": {"Credited"},
 		"Credited": set(),  # terminal
 		"Failed": set(),  # terminal
+	},
+)
+
+CREDIT_TRANSFER = StateMachine(
+	"Credit Transfer",
+	"status",
+	{
+		"Pending": {"On Hold", "Awaiting Approval", "Completed", "Rejected"},
+		"On Hold": {"Completed", "Rejected"},
+		"Awaiting Approval": {"Completed", "Rejected"},
+		"Completed": set(),  # terminal
+		"Rejected": set(),  # terminal
 	},
 )
 
@@ -174,14 +188,24 @@ COMMITMENT = StateMachine(
 	},
 )
 
+# An operator's incident waiver. It is cancelled only while no live invoice applied it.
+BILLING_WAIVER = StateMachine(
+	"Billing Waiver",
+	"status",
+	{
+		"Active": {"Cancelled"},
+		"Cancelled": set(),  # terminal: waive the days again with a new waiver
+	},
+)
+
 # A later value for a day an invoice already billed (ADR 0028).
 USAGE_MONTH_CORRECTION = StateMachine(
 	"Usage Month Correction",
 	"status",
 	{
 		"Open": {"Billed", "Credit Due", "No Charge", "Written Off"},
-		# A reissued invoice gives it back, so the replacement bills it again; one a later value
-		# replaced is written off instead.
+		# A reissue, or a cancel that gives the days of the invoice back (a cut whose month is still open),
+		# reopens it, so the next invoice bills it again; one a later value replaced is written off instead.
 		"Billed": {"Open", "Written Off"},
 		# An operator issued the credit note; or a reissue gave back the value it was rated against,
 		# and it reopens, or closes when a later value of its day is the one rated again.
@@ -219,9 +243,11 @@ _MACHINES = {
 		PAYMENT_METHOD,
 		WEBHOOK_EVENT,
 		TOP_UP_ORDER,
+		CREDIT_TRANSFER,
 		BILLING_RUN,
 		RERATING_RUN,
 		COMMITMENT,
+		BILLING_WAIVER,
 		USAGE_MONTH_CORRECTION,
 	)
 }

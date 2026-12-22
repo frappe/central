@@ -191,6 +191,13 @@ class TestGroveClientCalls(IntegrationTestCase):
 				),
 			),
 			(
+				lambda: self.client.set_allowed_ips("TEAM-1", [{"ip_range": "203.0.113.7", "note": ""}]),
+				(
+					"grove.api.teams.set_allowed_ips",
+					{"team": "TEAM-1", "allowed_ips": [{"ip_range": "203.0.113.7", "note": ""}]},
+				),
+			),
+			(
 				lambda: self.client.rename_tier("Growth", "Grow"),
 				("grove.api.teams.rename_tier", {"old": "Growth", "new": "Grow"}),
 			),
@@ -299,6 +306,7 @@ class TestAI(IntegrationTestCase):
 			return ai.enable(self.team)
 
 	def test_enabling_registers_the_team_and_sends_its_limits(self):
+		complete_billing_profile(self.team)  # AI is subscribed once the team has a billing currency
 		frappe.set_user(self.owner)
 		with (
 			patch.object(GroveClient, "provision_team", return_value={"team": self.team}) as provision_team,
@@ -410,6 +418,21 @@ class TestAI(IntegrationTestCase):
 		self.assertEqual((created["api_key"], created["models"]), (MINTED["api_key"], []))
 		self.assertNotIn("Grove", str(frappe.local.message_log), "the swallowed refusal leaves no message")
 
+	def test_a_key_is_minted_with_an_expiry_and_lists_when_it_expires(self):
+		self.enabled()
+		with (
+			patch.object(GroveClient, "provision_key", return_value=MINTED) as provision_key,
+			patch.object(GroveClient, "list_models", return_value=MODELS),
+		):
+			api.create_api_key("app", "eu", "5", self.team, "7 Days")
+		provision_key.assert_called_once_with(self.team, "app", "eu", 5, "7 Days")
+		self.assertIn({"label": "Expiry", "from": None, "to": "7 Days"}, self.ai_events()[-1][3])
+
+		keys = [{**LISTED, "expires_at": "2026-10-13T10:00:00Z"}]
+		with patch.object(GroveClient, "get_figures", return_value={"keys": keys}):
+			[listed] = api.list_api_keys(self.team)
+		self.assertEqual(listed["expires_at"], "2026-10-13T10:00:00Z")
+
 	def test_a_key_is_minted_in_a_geography_with_a_cap_and_its_secret_is_returned_once(self):
 		self.enabled()
 		with (
@@ -430,7 +453,7 @@ class TestAI(IntegrationTestCase):
 					self.assertRaises(frappe.ValidationError),
 				):
 					api.create_api_key(label, geography, cap, self.team)
-		provision_key.assert_called_once_with(self.team, "app", "eu", 5)
+		provision_key.assert_called_once_with(self.team, "app", "eu", 5, None)
 		list_models.assert_called_once_with(team=self.team, geography="eu")
 		self.assertEqual(
 			self.ai_events()[-1],
@@ -504,6 +527,7 @@ class TestAI(IntegrationTestCase):
 
 		frappe.set_user("Administrator")
 		servers_only = ensure_user("ai.servers.only@example.test")
+		outsider = ensure_user("grove.outsider@example.test")
 		role = frappe.get_doc(
 			{
 				"doctype": "Team Role",
@@ -518,7 +542,7 @@ class TestAI(IntegrationTestCase):
 		frappe.set_user(servers_only)
 		self.assertEqual(team_activity(team=self.team, category="ai")["events"], [])
 
-		frappe.set_user(ensure_user("grove.outsider@example.test"))
+		frappe.set_user(outsider)
 		with self.assertRaises(frappe.PermissionError):
 			team_activity(team=self.team, category="ai")
 
@@ -588,6 +612,48 @@ class TestAI(IntegrationTestCase):
 				[{"label": "Prompt logging", "from": None, "to": "off"}],
 			),
 		)
+
+	def test_the_allowed_ips_are_set_at_grove_by_a_service_manager_only(self):
+		self.enabled()
+		outsider = ensure_user("grove.outsider@example.test")
+		sent = [{"ip_range": "203.0.113.7", "note": "office"}]
+		kept = [{"ip_range": "203.0.113.7/32", "note": "office"}]
+		frappe.set_user(self.owner)
+		with patch.object(
+			GroveClient, "set_allowed_ips", side_effect=[{"allowed_ips": kept}, {"allowed_ips": []}]
+		) as set_allowed_ips:
+			self.assertEqual(api.set_allowed_ips(sent, team=self.team), {"allowed_ips": kept})
+			self.assertEqual(api.set_allowed_ips([], team=self.team), {"allowed_ips": []})
+			frappe.set_user(outsider)
+			with self.assertRaises(frappe.PermissionError):
+				api.set_allowed_ips([], team=self.team)
+		self.assertEqual(
+			[call.args for call in set_allowed_ips.call_args_list], [(self.team, sent), (self.team, [])]
+		)
+		self.assertEqual(
+			self.ai_events()[-2:],
+			[
+				(
+					"ai.allowed_ips_changed",
+					self.owner,
+					"ai",
+					[{"label": "Allowed IPs", "from": None, "to": ranges}],
+				)
+				for ranges in ("203.0.113.7/32", "any address")
+			],
+		)
+
+	def test_refused_allowed_ips_leave_no_event(self):
+		self.enabled()
+		refusal = "Allowed IPs row 1: office is not an IPv4 address or CIDR range."
+		before = len(self.ai_events())
+		frappe.set_user(self.owner)
+		with (
+			patch.object(GroveClient, "set_allowed_ips", side_effect=frappe.ValidationError(refusal)),
+			self.assertRaisesRegex(frappe.ValidationError, "office is not an IPv4 address"),
+		):
+			api.set_allowed_ips([{"ip_range": "office"}], team=self.team)
+		self.assertEqual(len(self.ai_events()), before)
 
 	def test_refresh_usage_asks_grove_to_pull_the_team(self):
 		self.enabled()

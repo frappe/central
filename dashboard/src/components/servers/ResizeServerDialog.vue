@@ -112,7 +112,6 @@ const useSizeErrorTitle = __("Can't use this size")
 
 // A signup customer sees this dialog only to keep or upgrade the site, until it runs its paid plan.
 const dialogTitle = computed(() => {
-	if (trial.value?.state === 'Ended') return __('Keep your site')
 	if (trial.value || starting.value || convertedPlan.value)
 		return __('Upgrade from free trial')
 	return __('Resize server')
@@ -303,7 +302,7 @@ function getConvertedPlanTitle(plan: string): string {
 					v-if="trial.can_keep"
 					variant="solid"
 					icon-left="lucide-play"
-					:label="__('Keep this site')"
+					:label="__('Upgrade from trial')"
 					:disabled="!trialPanel?.canContinue"
 					:loading="trialPanel?.saving"
 					@click="trialPanel?.choosePlan()"

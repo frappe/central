@@ -62,8 +62,8 @@ class ServicePlanCase(BillingTestCase):
 		)
 		return sub
 
-	def plan_lines(self, period_end=MONTH_END):
-		return team_line_items(TEAM, MONTH_START, period_end)
+	def plan_lines(self):
+		return team_line_items(TEAM, MONTH_START, MONTH_END)
 
 
 class TestMonthlyServicePlan(ServicePlanCase):
@@ -100,12 +100,20 @@ class TestMonthlyServicePlan(ServicePlanCase):
 
 				self.assertEqual([(line["plan"], line["amount"]) for line in lines], expected)
 
-	def test_an_invoice_for_part_of_the_month_leaves_the_price_to_the_month_end(self):
+	def test_each_part_of_a_cut_month_bills_its_days_of_the_plan_held_at_its_end(self):
 		sub = self.service_subscription(self.ai_20)
 		add_segment(sub, "Created", 20, IN_MONTH - timedelta(days=5), plan=self.ai_20)
+		add_segment(sub, "Plan Changed", 40, utc_day_start("2026-06-20"), plan=self.ai_40)
 
-		self.assertEqual(self.plan_lines(period_end="2026-06-15"), [])
-		self.assertEqual(len(self.plan_lines()), 1)
+		(cut,) = team_line_items(TEAM, MONTH_START, "2026-06-15")
+		(rest,) = team_line_items(TEAM, "2026-06-16", MONTH_END)
+
+		# 15 of 30 days of the plan held at the cut, then 15 of 30 days of the plan held at month end.
+		self.assertEqual((cut["plan"], cut["days"], cut["amount"]), (self.ai_20, 15, 10))
+		self.assertEqual((rest["plan"], rest["days"], rest["amount"]), (self.ai_40, 15, 20))
+		self.assertEqual(
+			(rest["period_from"], rest["period_to"]), (utc_day_start("2026-06-16"), UTC_MONTH_END)
+		)
 
 
 class TestOtherServicePlans(ServicePlanCase):

@@ -18,6 +18,7 @@ const EVENT_ICONS: Record<string, string> = {
 	'server.updated': 'lucide-sliders-horizontal',
 	'server.ssh_keys_changed': 'lucide-key-round',
 	'server.kernel_changed': 'lucide-cpu',
+	'server.support_opened_bench': 'lucide-log-in',
 	'snapshot.created': 'lucide-camera',
 	'snapshot.available': 'lucide-camera',
 	'snapshot.failed': 'lucide-camera',
@@ -25,6 +26,8 @@ const EVENT_ICONS: Record<string, string> = {
 	'site.created': 'lucide-globe',
 	'site.claimed': 'lucide-globe',
 	'site.deleted': 'lucide-trash-2',
+	'server.support_access_allowed': 'lucide-shield-check',
+	'server.support_access_revoked': 'lucide-shield-off',
 	'site.support_access_allowed': 'lucide-shield-check',
 	'site.support_access_revoked': 'lucide-shield-off',
 	'site.support_signed_in': 'lucide-log-in',
@@ -46,6 +49,7 @@ const EVENT_ICONS: Record<string, string> = {
 	'ai.key_revoked': 'lucide-trash-2',
 	'ai.key_cap_changed': 'lucide-gauge',
 	'ai.prompt_logging_changed': 'lucide-file-text',
+	'ai.allowed_ips_changed': 'lucide-shield',
 	'ai.key_alert_changed': 'lucide-bell',
 }
 

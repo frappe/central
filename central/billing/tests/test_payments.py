@@ -7,8 +7,9 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
+from central.billing.doctype.gateway_customer import gateway_customer
 from central.billing.gateways.base import PaymentResult
-from central.billing.payments import decline, payments
+from central.billing.payments import decline, payments, setup_expiry
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import complete_billing_profile, ensure_team
@@ -202,25 +203,30 @@ class TestSetupAndConfirm(CardTestBase):
 		self.assertTrue(str(raised.exception).startswith("We couldn't add this card."))
 		self.assertNotIn("some_new_code", str(raised.exception))
 
-	def test_a_card_issued_in_india_fails_before_any_charge_unless_the_team_pays_in_inr(self):
-		for currency, status in (("USD", "Failed"), ("INR", "Active")):
-			with self.subTest(currency=currency):
+	def test_a_card_fails_before_any_charge_when_its_country_cannot_pay_in_the_team_currency(self):
+		# The card that is accepted comes last: an active card fixes the team's currency.
+		cases = (
+			("IN", "USD", "Cards issued in India can pay only in INR."),
+			("US", "INR", "Cards issued outside India can't pay in INR."),
+			("IN", "INR", None),
+		)
+		for country, currency, refusal in cases:
+			with self.subTest(country=country, currency=currency):
 				complete_billing_profile(TEAM, currency=currency)
-				with stub_adapter(card=saved_card(country="IN")) as adapter:
+				with stub_adapter(card=saved_card(country=country)) as adapter:
 					setup = payments.initiate_payment_method_setup(TEAM, GATEWAY)
 					method = payments.confirm_payment_method(setup["payment_method"])
 
-				self.assertEqual(method.status, status)
-				self.assertEqual(adapter.validate_payment_method.called, status == "Active")
-				if status == "Failed":
-					self.assertTrue(
-						method.get_confirmation()["message"].startswith(
-							"Cards issued in India can pay only in INR."
-						)
-					)
+				self.assertEqual(method.status, "Failed" if refusal else "Active")
+				self.assertEqual(adapter.validate_payment_method.called, not refusal)
+				if refusal:
+					self.assertTrue(method.get_confirmation()["message"].startswith(refusal))
+					# The card Stripe saved is detached by the late release.
+					self.assertTrue(setup_expiry.is_released_setup(method))
 
 		# The bank did not refuse the card, so the failure does not count toward the setup lockout.
-		self.assertFalse(decline.is_bank_refusal(decline.CARD_COUNTRY_REFUSED))
+		for code in (decline.CARD_COUNTRY_REFUSED, decline.FOREIGN_CARD_REFUSED):
+			self.assertFalse(decline.is_bank_refusal(code))
 
 	def test_a_card_saved_to_another_customer_fails(self):
 		with stub_adapter(card=saved_card(customer="cus_someone_else")) as adapter:
@@ -228,6 +234,26 @@ class TestSetupAndConfirm(CardTestBase):
 			method = payments.confirm_payment_method(setup["payment_method"])
 		adapter.validate_payment_method.assert_not_called()
 		self.assertEqual(method.status, "Failed")
+
+
+class TestCustomerDetailsSync(CardTestBase):
+	def test_a_changed_name_or_address_updates_the_stripe_customer(self):
+		complete_billing_profile(TEAM, currency="USD")
+		profile = frappe.get_doc("Billing Profile", TEAM)
+		with stub_adapter() as adapter, patch("frappe.enqueue") as enqueue:
+			profile.city = "Dallas"
+			profile.save()  # the team has no Stripe customer yet
+			payments.ensure_gateway_customer(TEAM, GATEWAY, adapter)
+			profile.save()  # nothing changed
+			profile.city = "Houston"
+			profile.save()
+
+			syncs = [call for call in enqueue.call_args_list if call.args == (gateway_customer.SYNC_JOB,)]
+			self.assertEqual([call.kwargs["team"] for call in syncs], [TEAM])
+			gateway_customer.sync_details(TEAM)
+
+		customer_id, info = adapter.update_customer.call_args.args
+		self.assertEqual((customer_id, info.team, info.name), ("cus_created", TEAM, f"{TEAM} Ltd"))
 
 
 class TestDefaultAndDelete(CardTestBase):
@@ -267,19 +293,44 @@ class TestDefaultAndDelete(CardTestBase):
 		with self.assertRaises(frappe.ValidationError):
 			payments.set_default_payment_method(setup["payment_method"])
 
-	def test_deleting_default_promotes_another(self):
+	def test_removing_default_promotes_another(self):
 		first = self.add_active_card()
 		second = self.add_active_card(last4="5555")
 
-		result = payments.delete_payment_method(first)  # the default
+		result = payments.remove_payment_method(first)  # the default
 		self.assertEqual(result["new_default"], second)
 		self.assertTrue(frappe.db.get_value("Payment Method", second, "is_default"))
 
-	def test_deleting_last_card_leaves_no_default(self):
+	def test_removing_last_card_leaves_no_default(self):
 		only = self.add_active_card()
-		result = payments.delete_payment_method(only)
+		result = payments.remove_payment_method(only)
 		self.assertIsNone(result["new_default"])
-		self.assertFalse(frappe.db.exists("Payment Method", only))
+		self.assertEqual(frappe.db.get_value("Payment Method", only, "status"), "Removed")
+
+	def test_a_card_with_payment_history_is_removed_and_its_history_kept(self):
+		from central.billing.api import billing_api, dashboard
+
+		card = self.add_active_card()
+		attempt = frappe.get_doc(
+			{"doctype": "Payment Attempt", "team": TEAM, "status": "Captured", "payment_method": card}
+		).insert(ignore_permissions=True, ignore_mandatory=True)
+		event = frappe.get_doc(
+			{
+				"doctype": "Webhook Event",
+				"gateway": GATEWAY,
+				"gateway_event_id": frappe.generate_hash(length=10),
+				"event_type": "setup_intent.succeeded",
+				"payment_method": card,
+			}
+		).insert(ignore_permissions=True)
+
+		payments.remove_payment_method(card)
+
+		self.assertEqual(frappe.db.get_value("Payment Method", card, "status"), "Removed")
+		self.assertEqual(frappe.db.get_value("Payment Attempt", attempt.name, "payment_method"), card)
+		self.assertEqual(frappe.db.get_value("Webhook Event", event.name, "payment_method"), card)
+		self.assertEqual(dashboard.list_payment_methods(TEAM), [])
+		self.assertEqual(billing_api._payment_method_rows(TEAM), [])
 
 
 class TestExpiry(CardTestBase):
@@ -308,6 +359,8 @@ class TestStripeTestModeIntegration(CardTestBase):
 	def test_add_validate_active_via_stripe_adapter(self):
 		import stripe
 
+		# The card check charges in USD, an export that needs the billing address.
+		complete_billing_profile(TEAM, currency="USD")
 		with (
 			patch.object(stripe.SetupIntent, "create") as setup_create,
 			patch.object(stripe.Customer, "create") as customer_create,
@@ -317,6 +370,7 @@ class TestStripeTestModeIntegration(CardTestBase):
 			setup = payments.initiate_payment_method_setup(TEAM, GATEWAY)
 
 		self.assertEqual(setup["client_secret"], "seti_secret")
+		self.assertTrue(setup["publishable_key"])  # Stripe's card field needs it
 		self.assertEqual(
 			frappe.db.get_value("Payment Method", setup["payment_method"], "status"),
 			"Pending Validation",

@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
+from central.billing.gateways.base import MandateState, TokenState
 from central.billing.payments import mandate_refunds, mandates
 from central.billing.tests.test_mandates import CALLBACK, GATEWAY, TEAM, MandateTestBase, stub_adapter
 
@@ -47,6 +48,15 @@ class TestAuthorisationRefund(MandateTestBase):
 				"enqueue_after_commit": True,
 			},
 		)
+
+	def test_a_refused_token_still_queues_the_refund_of_its_authorisation(self):
+		with stub_adapter(payment=CAPTURED_SETUP_PAYMENT) as adapter:
+			adapter.get_token_state.return_value = TokenState(MandateState.REFUSED, "Failed to tokenise")
+			method, refunds = self._confirm()
+
+		self.assertEqual(method.status, "Failed")
+		self.assertEqual(method.authorisation_payment_id, "pay_mandate")
+		self.assertEqual(len(refunds), 1)
 
 	def test_an_uncaptured_payment_is_left_to_the_hourly_job(self):
 		with stub_adapter(payment={**CAPTURED_SETUP_PAYMENT, "status": "authorized"}) as adapter:
@@ -120,4 +130,28 @@ class TestAuthorisationRefund(MandateTestBase):
 
 		self.assertEqual(
 			frappe.db.get_value("Payment Method", method.name, "authorisation_payment_id"), "pay_refused"
+		)
+
+	def test_a_new_refund_error_adds_a_comment_with_the_full_error(self):
+		with (
+			stub_adapter(payment=CAPTURED_SETUP_PAYMENT) as adapter,
+			patch("central.billing.platform.alerts.notify_operators") as notify,
+		):
+			method, _refunds = self._confirm()
+			adapter.refund.side_effect = ValueError("Access is forbidden")
+			mandate_refunds.refund_owed_authorisation(method.name)
+			adapter.refund.side_effect = ValueError("The payment has been fully refunded already")
+			mandate_refunds.refund_owed_authorisation(method.name)
+
+		notify.assert_called_once()
+		comments = frappe.get_all(
+			"Comment",
+			{"reference_doctype": "Payment Method", "reference_name": method.name, "comment_type": "Comment"},
+			pluck="content",
+		)
+		self.assertEqual(len([c for c in comments if "ValueError: Access is forbidden" in c]), 1)
+		self.assertEqual(len([c for c in comments if "fully refunded already" in c]), 1)
+		self.assertEqual(
+			frappe.db.get_value("Payment Method", method.name, "authorisation_refund_error"),
+			"ValueError: The payment has been fully refunded already",
 		)

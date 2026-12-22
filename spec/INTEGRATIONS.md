@@ -84,6 +84,8 @@ Server creation has three network options. Central sends an option to Atlas only
 
 Each option has a flag in Central Settings > Feature Flags > Networking: Enable Public IPv4, Enable Public IPv6, and Enable Firewall. Each flag is off by default. When a flag is off, the New server page hides that option, and Central refuses a creation request that selects it.
 
+Every creation sends `ipv4_internet_access: true`, so a new server reaches sites that have only IPv4 addresses, such as GitHub, without a public IPv4. Atlas has the same default, but Central sends the value so that a change of the Atlas default does not change new servers. The customer can turn it off later on the Networking tab.
+
 Every creation also sends the disk IOPS, disk throughput, and private and public network throughput from Central Settings > Servers > Server Limits. A change applies to servers created after it.
 
 Every new server gets the default rules in [Firewall](#firewall): inbound all traffic from the private network, ICMP, and TCP ports 22, 80, and 443, and all outbound traffic. The option only sets `firewall.enabled`. A disabled firewall permits all traffic and keeps the rules for when the customer turns it on.
@@ -187,6 +189,18 @@ The server owner changes only `sleep_after_idle_seconds`, on the **Settings** ta
 Zero turns a setting off. Atlas refuses deep sleep and coma on a VM with more than 4 GiB of memory or 50 GiB of disk. Desk makes these two fields read-only on a larger server. Atlas explains sleep in [Sleepy VMs](https://github.com/frappe/atlas/blob/develop/docs/compute/sleepy-vms.md).
 
 A resize keeps the sleep settings, because Atlas keeps every field that a resize leaves out. When the new size is past the offload limit, Central first turns deep sleep and coma off, because Atlas refuses that size while they are set. A resize off a trial plan turns all three sleep settings off.
+
+### Usage alerts
+
+Pilot owns the usage alert limits of a server and Central stores no copy. The **Settings** tab of the server reads them from `GET /api/v1/settings` and sends only the changed values to `PATCH /api/v1/settings`, in the `resource_limits` object. Each value is a whole percentage from 1 to 95, or 0 to turn that alert off. Central refuses a higher value, because an alert above 95 percent leaves no time to act. Pilot turns each alert on at 90 percent by default, also on older hosts. A value outside that range, a value that is not a whole number, or an unknown key is refused before Central calls Pilot.
+
+| Field | Pilot key | Alert |
+|---|---|---|
+| CPU % | `cpu_usage_limit` | CPU use stays above this percentage. |
+| Memory % | `memory_usage_limit` | Memory use stays above this percentage. |
+| Disk % | `disk_space_limit` | Disk use stays above this percentage. |
+
+`central.api.servers.get_usage_alert_limits` needs `server:view`. `central.api.servers.set_usage_alert_limits` needs `server:resize`. Both routes resolve the server from the team and the resource id.
 
 ## Termination protection
 
@@ -292,6 +306,8 @@ The App needs one callback URL, `central.api.integrations.github.oauth_callback`
 9. Return the site login through the dashboard.
 
 Metadata contains `central_endpoint`, `central_auth_token`, `jwks_url`, `jwks_audience_id`, and `initial_jwks_cache`. Do not put customer credentials into the shared image.
+
+`pilot-central-address` holds the host name of Central and its public IPv4 addresses, such as `{"host": "central.example.com", "ipv4": ["203.0.113.10"]}`. A new server can start before its DNS works. The domain provider in the image asks DNS first and uses these addresses only when DNS gives no answer, so a change of the address needs no update of old servers. Central finds the addresses in DNS and caches them for 1 hour. It leaves the value out when DNS gives no answer.
 
 A VM running event can finish VM provisioning. It cannot prove that the site is ready for login. Keep VM state and site readiness separate.
 
@@ -529,7 +545,7 @@ Central calls a Frappe Helpdesk site through `central/integrations/helpdesk.py`.
 
 A request to Helpdesk carries `Authorization: token <key>:<secret>`. Frappe reads the key, finds the service user and runs the request as that user. No customer session and no Central token reaches Helpdesk. The service user is the actor that Helpdesk records as `owner` and `modified_by`.
 
-Central sends stock `HD Ticket` fields only. It does not change the Helpdesk schema or its forms. For site access, Central also reads the existing custom fields `custom_allow_database_access` and `custom_site_name`. A console ticket about a site sets `custom_site_name`.
+Central sends stock `HD Ticket` fields only. It does not change the Helpdesk schema or its forms. For support access, Central also reads the existing custom fields `custom_allow_database_access`, `custom_server_name`, and `custom_site_name`. A console ticket sets `custom_server_name`, and `custom_site_name` when the customer picked a site.
 
 | Field | Value |
 | --- | --- |
@@ -557,13 +573,13 @@ Central waits up to 3 seconds to connect and 5 seconds for a search or list answ
 
 Central logs each failed Helpdesk call once in the Error Log, with the status and the body. When Helpdesk cannot be reached, or answers 502, 503, or 504, the customer reads that support is unavailable. Any other refusal, or a reply that is not Frappe JSON, shows a generic message. An operator also sees the status and the start of the body.
 
-A ticket row opens `<Helpdesk URL>/help/my-tickets/<ticket name>`. This is the Helpdesk customer portal, so the customer needs a Helpdesk account there. The portal opens a ticket only for the person who raised it, so a teammate's ticket shows who raised it and has no link. The portal opens a teammate's ticket for a Customer Manager once Helpdesk links their Contact to their Helpdesk user. An operator keeps every link.
+A ticket row opens `<Helpdesk URL>/help/my-tickets/<ticket name>`. This is the Helpdesk customer portal, so the customer needs a Helpdesk account there. The portal opens a ticket for the person who raised it and for a Customer Manager of the team. A member with `support:manage` is a Customer Manager, so every ticket they list links to the portal. Helpdesk links the Contact to the Helpdesk user by email, so the link works from their first sign-in.
 
 A member needs `support:view` in an Active team to open or list tickets. Owner, Admin, Billing, Developer and Viewer have it, and Viewer does not have `support:manage`. A member of a suspended team can create and list their own tickets without it, because a suspended team holds no grants and that member needs support to learn why the team was suspended. See [Capabilities](../CAPABILITIES.md). When Helpdesk is not configured, the console keeps the external Support Ticket URL and shows no in-app form.
 
 ### Helpdesk portal ticket form
 
-A customer can also open a ticket in the Helpdesk portal. The portal's Server Name and Site Name fields ask Central for their options. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints `get_portal_resources` and `request_site_access`. Only that user can call `record_site_access_consent`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
+A customer can also open a ticket in the Helpdesk portal. The portal's Server and Site fields ask Central for their options. The Site field is optional. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Frappe refuses a Website User on these endpoints, so Central Settings accepts only a user with a role that has desk access or with a custom User Type. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints `get_portal_resources` and `request_site_access`. Only that user can call `record_site_access_consent`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
 
 Central finds the enabled user with that email and reads the lists as that user, so the same grants as the console apply. Only teams where the user holds `support:view` are in the lists, because the console refuses a ticket in any other team. A member scoped to one server gets only that server and its sites. A terminated server, a site on it, and a deleted trial site are not in the lists.
 
@@ -571,7 +587,7 @@ Central finds the enabled user with that email and reads the lists as that user,
 {
   "has_account": true,
   "servers": [
-    {"label": "web-1 (Acme Retail)", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB"}
+    {"label": "web-1 (Acme Retail)", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB", "can_allow_access": true}
   ],
   "sites": [
     {
@@ -596,11 +612,11 @@ Central finds the enabled user with that email and reads the lists as that user,
 | `server` | The site's server. |
 | `plan` | The title of the server's plan, which the console shows for the server and its sites. |
 | `console_url` | The console page that shows the site. The console has no page for one site, so this is the page of its server, opened on its team. |
-| `can_allow_access` | Whether the user may allow support to sign in to the site as Administrator. It uses the approver rule of [IAM: Support Access](IAM.md#support-access), through `iam.can_allow_site_access`. |
+| `can_allow_access` | Whether the user may allow support to access the server. On a site row, this is the site's server. It uses the approver rule of [IAM: Support Access](IAM.md#support-access), through `iam.is_support_access_approver`. A site that Central does not manage has no Administrator login, but its server access still uses this rule. |
 
 `has_account` is `false` when no enabled user has the email, and both lists are then empty.
 
-## How does support get access to a customer site?
+## How does support get access to a customer server?
 
 Helpdesk server scripts call Central with the same **Helpdesk Caller** key that the portal ticket form uses. To check a consent, Central reads the ticket's `Version` rows in Helpdesk, so the Helpdesk user of Central's own API key must read `Version`, for example as a `System Manager` on Helpdesk. When Central cannot read them, it gives no access. The key cannot give access, because Central checks the ticket, and it cannot sign in to a site, because only a `Support Operator` or a `System Manager` can. Central then reads the ticket from Helpdesk with its own key. The rules and states are in [IAM: Support Access](IAM.md#support-access).
 
@@ -609,7 +625,7 @@ Helpdesk server scripts call Central with the same **Helpdesk Caller** key that 
 | A customer creates a ticket in the portal with **Allow Site Access: Yes** | `POST /api/method/central.api.support.record_site_access_consent` | `{"ticket": "<HD Ticket name>"}` |
 | An agent asks for access on a ticket | `POST /api/method/central.api.support.request_site_access` | `{"ticket": "<name>", "reason": "<text>", "agent": "<agent email>"}` |
 
-Both return `{"name", "status", "site", "access_allowed_till"}`. Central reads `owner`, `raised_by`, `custom_allow_database_access` and `custom_site_name` from the ticket. `custom_site_name` holds the Central site name, which the portal form stores from `get_portal_resources`. After the customer answers, Central adds an internal comment for the agents through `HD Ticket.new_comment`. Helpdesk accepts it only from an agent, so the Central service user on Helpdesk must be an active agent.
+Both return `{"name", "status", "site", "access_allowed_till"}`. Central reads `owner`, `raised_by`, `customer`, `custom_allow_database_access`, `custom_server_name`, and `custom_site_name` from the ticket. `custom_server_name` holds the server name. `custom_site_name` holds the Central site name when the customer picked one. An older ticket without `custom_server_name` uses `custom_site_name` to find the server. After the customer answers, Central adds an internal comment for the agents through `HD Ticket.new_comment`. Helpdesk accepts it only from an agent, so the Central service user on Helpdesk must be an active agent.
 
 ## Validation
 

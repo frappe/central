@@ -902,20 +902,9 @@ def _extract_failure(adapter_key: str, payload: dict) -> Failure | None:
 			"raw": err,
 		}
 	if adapter_key == "Razorpay":
-		entity = (((payload.get("payload") or {}).get("payment") or {}).get("entity")) or {}
-		if not entity.get("error_code") and not entity.get("error_reason"):
-			return None
-		# Razorpay's error_reason is the granular bucket (payment_failed,
-		# insufficient_balance, …) — the decline_code analogue.
-		return {
-			"failure_code": entity.get("error_code"),
-			"decline_code": entity.get("error_reason"),
-			"failure_reason": entity.get("error_description"),
-			"raw": {
-				k: entity.get(k)
-				for k in ("error_code", "error_description", "error_reason", "error_source", "error_step")
-			},
-		}
+		from central.billing.gateways.razorpay_setup import failure_from_payment
+
+		return failure_from_payment(((payload.get("payload") or {}).get("payment") or {}).get("entity") or {})
 	return None
 
 
@@ -932,7 +921,7 @@ def _retire_method_if_mandate_failed(attempt, failure_code):
 	if not decline.is_mandate_failure(failure_code) or not attempt.payment_method:
 		return
 	method = frappe.get_doc("Payment Method", attempt.payment_method)
-	if method.status == "Cancelled":
+	if method.status in ("Cancelled", "Removed"):
 		return
 	transition(method, "Cancelled", actor="gateway", reason=f"mandate failure: {failure_code}")
 	method.reauth_required = 1

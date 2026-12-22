@@ -9,6 +9,7 @@ import {
 } from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
+import UpiLimitField from '@/components/billing/UpiLimitField.vue'
 import PaymentNetworkMark from '@/components/PaymentNetworkMark.vue'
 import TopupDialog from '@/components/TopupDialog.vue'
 import { useAddPaymentMethod } from '@/composables/useAddPaymentMethod'
@@ -64,19 +65,27 @@ async function launchGateway(
 	methodType: string,
 	contact?: string,
 	instrument?: string,
+	maxAmount?: number,
+	gateway?: string,
 ): Promise<void> {
 	clearGatewayError()
-	const keepInstrument = selected.value?.instrument ?? null
+	const keepKey = selected.value?.key ?? null
 	const keepPhone = phone.value
 	open.value = false
 	await nextTick()
-	const res = await run(methodType, contact, instrument, props.afterDecline)
+	const res = await run(
+		methodType,
+		contact,
+		instrument,
+		props.afterDecline,
+		maxAmount,
+		gateway,
+	)
 	if (!res) {
 		open.value = true
 		await nextTick()
 		phone.value = keepPhone
-		selected.value =
-			tiles.value.find((t) => t.instrument === keepInstrument) ?? null
+		selected.value = tiles.value.find((t) => t.key === keepKey) ?? null
 	}
 }
 
@@ -121,15 +130,15 @@ function select(tile: PaymentInstrument): void {
 	if (blockedReason(tile)) return
 	clearGatewayError()
 	selected.value = tile
+	if (isUpiSelected.value) upiLimit.value = maxUpiLimit.value
 }
 
 watch(
 	() => options.data,
 	(d) => {
+		upiLimit.value = d?.upi_limit ?? undefined
 		if (!selected.value) return
-		const fresh = d?.instruments?.find(
-			(t) => t.instrument === selected.value?.instrument,
-		)
+		const fresh = d?.instruments?.find((t) => t.key === selected.value?.key)
 		selected.value = fresh && !blockedReason(fresh) ? fresh : null
 	},
 )
@@ -145,6 +154,8 @@ function onContinue(): void {
 		tile.instrument === 'UPI Autopay' ? 'UPI Autopay' : 'Card',
 		phone.value.trim() || undefined,
 		tile.instrument,
+		chosenUpiLimit(),
+		tile.gateway,
 	)
 }
 
@@ -153,8 +164,31 @@ const canContinue = computed(
 		!!selected.value &&
 		!blockedReason(selected.value) &&
 		!loading.value &&
-		!(askPhone.value && !phone.value.trim()),
+		!(askPhone.value && !phone.value.trim()) &&
+		!(canChooseUpiLimit.value && validUpiLimit.value === null),
 )
+
+// The UPI Autopay limit the customer typed, and that limit once it is valid.
+const upiLimit = ref<number | string>()
+const validUpiLimit = ref<number | null>(null)
+const maxUpiLimit = computed(() => options.data?.upi_limit ?? 0)
+const isUpiSelected = computed(
+	() => selected.value?.instrument === 'UPI Autopay',
+)
+// Frappe Cloud decides per team whether the customer can set a lower limit.
+const canChooseUpiLimit = computed(
+	() =>
+		isUpiSelected.value &&
+		!!maxUpiLimit.value &&
+		!!options.data?.can_choose_upi_limit,
+)
+
+// Only a lower limit is sent. Without one, the server registers the most the mandate can have.
+function chosenUpiLimit(): number | undefined {
+	const value = validUpiLimit.value
+	if (!canChooseUpiLimit.value || value === null) return undefined
+	return value < maxUpiLimit.value ? value : undefined
+}
 
 // A Razorpay card mandate needs a customer contact. Phone is optional on the
 // billing profile, so collect it inline when it's missing. This asks the *tile*
@@ -196,6 +230,7 @@ async function startStripeMode(): Promise<void> {
 		await mountStripe(cardEl.value!, {
 			team: activeTeam.value!,
 			publishableKey: options.data?.publishable_key,
+			gateway: selected.value?.gateway,
 		})
 		if (!stripeMode.value || !open.value) destroyStripe()
 	} catch (e) {
@@ -282,12 +317,12 @@ const addPaymentMethodErrorTitle = __("Couldn't add the payment method")
 				<div :aria-label="__('Payment method')" class="space-y-2.5">
 					<button
 						v-for="tile in tiles"
-						:key="tile.instrument"
+						:key="tile.key"
 						type="button"
-						:aria-pressed="selected?.instrument === tile.instrument"
+						:aria-pressed="selected?.key === tile.key"
 						class="flex w-full items-center gap-2.5 rounded-6 border p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60"
 						:class="
-							selected?.instrument === tile.instrument
+							selected?.key === tile.key
 								? 'border-outline-gray-6 bg-surface-gray-2'
 								: 'border-outline-gray-2 hover:border-outline-gray-3'
 						"
@@ -315,7 +350,7 @@ const addPaymentMethodErrorTitle = __("Couldn't add the payment method")
 						>
 						<span v-else class="ml-auto flex shrink-0 items-center gap-1.5">
 							<span
-								v-if="selected?.instrument === tile.instrument"
+								v-if="selected?.key === tile.key"
 								class="lucide-circle-check mr-1 size-4 text-ink-gray-9"
 								aria-hidden="true"
 							/>
@@ -339,6 +374,15 @@ const addPaymentMethodErrorTitle = __("Couldn't add the payment method")
 						:description="__('A phone number is required to set up automatic card payments. It will be saved to your billing profile.')"
 					/>
 				</div>
+
+				<UpiLimitField
+					v-if="canChooseUpiLimit"
+					v-model="upiLimit"
+					v-model:valid="validUpiLimit"
+					:max="maxUpiLimit"
+					:last-invoice="options.data.upi_last_invoice ?? 0"
+					:currency="options.data.currency"
+				/>
 
 				<div v-if="options.data.note" class="flex items-center gap-2">
 					<span

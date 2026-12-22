@@ -116,6 +116,14 @@ class TestPeriodsInFlight(EstimateTestBase):
 		self.assertEqual(lines[0]["amount"], 75.0)
 		self.assertIn("10 of 30 days", lines[0]["estimated_from"])
 
+	def test_a_reported_total_after_a_cut_is_scaled_from_the_first_of_the_month(self):
+		# A reported total has no days and bills on the month-end invoice, so its 50 GB over the
+		# allowance is scaled from 20 of the month's 30 days, not from the 5 of the 15 days after the cut.
+		self._rollup("2026-06", 150)
+		lines = estimate.metered_lines(TEAM, [CLUSTER], "2026-06-16", "2026-06-30", today="2026-06-20")
+		self.assertEqual(lines[0]["amount"], 37.5)
+		self.assertIn("20 of 30 days", lines[0]["estimated_from"])
+
 
 class TestClosedPeriods(EstimateTestBase):
 	def test_a_finished_month_is_measured_not_estimated(self):

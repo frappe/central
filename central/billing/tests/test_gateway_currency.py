@@ -8,12 +8,23 @@ Covers:
 - the roster invariant: exactly one row per adapter, named after it
 """
 
+import inspect
+from unittest.mock import MagicMock, patch
+
 import frappe
 
+from central.billing.api import billing_api, dashboard
 from central.billing.gateways.registry import GatewayNotFound, resolve_gateway_for_currency
 from central.billing.gateways.setup import adapter_keys, ensure_gateway_records
+from central.billing.tests.test_paypal_adapter import make_paypal_gateway
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
-from central.billing.tests.utils import configure_gateway, disable_gateway, reset_gateway_roster
+from central.billing.tests.utils import (
+	complete_billing_profile,
+	configure_gateway,
+	disable_gateway,
+	ensure_team,
+	reset_gateway_roster,
+)
 
 ADAPTERS = ("Stripe", "Razorpay", "Paypal")
 
@@ -139,14 +150,15 @@ class TestRazorpayIsAnInrRail(GatewayCurrencyTestCase):
 		configure_gateway("Razorpay", [("INR", 0), ("USD", 0)], is_enabled=1)
 
 	def test_razorpay_routes_only_inr(self):
-		from central.billing.api.dashboard._shared import _add_method_gateway, _enabled_gateway_for_currency
+		from central.billing.api.dashboard._shared import _enabled_gateway_for_currency
+		from central.billing.payments import instruments
 
 		cases = {("INR", "Razorpay"): "Razorpay", ("USD", "Razorpay"): None, ("USD", "Stripe"): "Stripe"}
 		for (currency, adapter_key), expected in cases.items():
 			with self.subTest(currency=currency, adapter_key=adapter_key):
 				self.assertEqual(_enabled_gateway_for_currency(currency, adapter_key), expected)
 
-		self.assertEqual(_add_method_gateway("USD").name, "Stripe")
+		self.assertEqual(instruments.gateway_for(instruments.CARD, "USD"), "Stripe")
 
 	def test_a_usd_team_cannot_name_razorpay_but_paypal_still_settles_on_it(self):
 		"""The rail check reads the stored row, so a case variant of the name is refused too."""
@@ -155,7 +167,6 @@ class TestRazorpayIsAnInrRail(GatewayCurrencyTestCase):
 
 		from central.billing.api import billing_api, dashboard
 		from central.billing.api.dashboard.invoices import _top_up_gateway
-		from central.billing.tests.test_paypal_adapter import make_paypal_gateway
 		from central.billing.tests.utils import complete_billing_profile, ensure_team
 
 		team = ensure_team("team-usd-rail")
@@ -191,6 +202,48 @@ class TestRazorpayIsAnInrRail(GatewayCurrencyTestCase):
 	def test_razorpay_cannot_be_the_default_outside_inr(self):
 		with self.assertRaises(frappe.ValidationError):
 			configure_gateway("Razorpay", [("USD", 1)], is_enabled=1)
+
+
+class TestPayPalSavesNoPaymentMethod(GatewayCurrencyTestCase):
+	"""A saved method is charged later without the customer, which PayPal cannot do."""
+
+	def setUp(self):
+		super().setUp()
+		self.team = ensure_team("team-usd-paypal")
+		complete_billing_profile(self.team, currency="USD")
+		frappe.local.pilot_credential = frappe._dict(team=self.team)
+		self.get_adapter = self.enterContext(
+			patch("central.billing.gateways.registry.get_adapter", MagicMock())
+		)
+		self.add = inspect.unwrap(billing_api.add_payment_method)
+
+	def _enable(self, stripe_default: int, paypal_default: int):
+		configure_gateway("Stripe", [("USD", stripe_default)], is_enabled=1)
+		make_paypal_gateway([("USD", paypal_default)])
+		frappe.db.set_value(
+			"Payment Gateway",
+			{"name": ("in", ADAPTERS)},
+			"credentials_validated_at",
+			frappe.utils.now_datetime(),
+		)
+
+	def test_paypal_is_not_offered_and_cannot_be_named(self):
+		self._enable(stripe_default=1, paypal_default=0)
+
+		offered = [option["adapter_key"] for option in inspect.unwrap(billing_api.get_payment_gateways)()]
+		self.assertEqual(offered, ["Stripe"])
+		for start in (
+			lambda: self.add(gateway="Paypal"),
+			lambda: dashboard.setup_payment_method_order(team=self.team, gateway="Paypal"),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "can't save a payment method"):
+				start()
+		self.get_adapter.assert_not_called()
+
+	def test_paypal_as_the_currency_default_sends_the_card_to_stripe(self):
+		self._enable(stripe_default=0, paypal_default=1)
+
+		self.assertEqual(billing_api._resolve_add_gateway("USD", None).name, "Stripe")
 
 
 class TestRazorpayBecomesTheInrDefault(GatewayCurrencyTestCase):

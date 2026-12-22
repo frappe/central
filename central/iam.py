@@ -14,7 +14,7 @@ SUPPORT_OPERATOR_ROLE = "Support Operator"
 STAFF_READ_ROLES = frozenset({STAFF_VIEWER_ROLE, SUPPORT_OPERATOR_ROLE})
 
 # The revision of the capability taxonomy. Bump it with every change (see CAPABILITIES.md).
-CAPABILITY_VERSION = 9
+CAPABILITY_VERSION = 10
 
 # Granting a key implies each capability in its value, because acting on a resource needs
 # seeing it. Every grant is closed under these before it is checked.
@@ -376,23 +376,25 @@ def get_support_session_grant() -> dict[str, Any]:
 
 @request_cache
 def get_support_access_servers(user: str) -> list[dict[str, str]]:
-	"""The team and server of each site a customer lets support open now, when `user` is a Support
-	Operator in their own open support session on that team."""
+	"""The team, server and ticket of each server a customer lets support access now, when `user` is a
+	Support Operator in their own open support session on that team."""
 	if SUPPORT_OPERATOR_ROLE not in frappe.get_roles(user):
 		return []
 
 	access = frappe.qb.DocType("Support Access")
 	team = frappe.qb.DocType("Team")
-	site = frappe.qb.DocType("Site")
+	machine = frappe.qb.DocType("Virtual Machine")
 	session = frappe.qb.DocType("Support Session")
 	now = now_datetime()
-	# A site that moved to another server or team takes no access with it.
+	# A server that moved to another team or was terminated takes no access with it.
 	return (
 		frappe.qb.from_(access)
 		.join(team)
 		.on(team.name == access.team)
-		.join(site)
-		.on((site.name == access.site) & (site.server == access.server) & (site.team == access.team))
+		.join(machine)
+		.on(
+			(machine.name == access.server) & (machine.team == access.team) & (machine.status != "Terminated")
+		)
 		.join(session)
 		.on(
 			(session.team == access.team)
@@ -400,15 +402,15 @@ def get_support_access_servers(user: str) -> list[dict[str, str]]:
 			& session.ended_at.isnull()
 			& (session.expires_at > now)
 		)
-		.select(access.team, access.server)
+		.select(access.team, access.server, access.ticket)
 		.distinct()
 		.where((access.status == "Accepted") & (access.access_allowed_till > now) & (team.status == "Active"))
 	).run(as_dict=True)
 
 
 def get_support_access_grant(server: str) -> dict[str, Any]:
-	"""The grant of an open Support Access: console access to the site's server only, so support
-	opens the site, Pilot and the terminal as a member with `server:console` does."""
+	"""The grant of an open Support Access: console access to that server only, so support
+	opens every site, Pilot and the terminal as a member with `server:console` does."""
 	return {
 		"role": SUPPORT_OPERATOR_ROLE,
 		"source": "support_access",
@@ -520,10 +522,10 @@ def get_capability_gate(capability_field, server_field, team: str, user: str):
 	return gate
 
 
-def can_allow_site_access(user: str | None, team: str, server: str) -> bool:
-	"""Whether `user` may allow support to sign in as Administrator to a site on `server`.
+def is_support_access_approver(user: str | None, team: str, server: str) -> bool:
+	"""Whether `user` may allow support to access `server`.
 	1. An Active member of the Active `team`. The operator bypass or a support session alone does not count.
-	2. Who holds `server:console` on `server`, because the access signs in as Administrator."""
+	2. Who holds `server:console` on `server`, because support opens every site, Pilot and the terminal."""
 	return (
 		bool(user)
 		and team in _get_active_member_team_names(user)

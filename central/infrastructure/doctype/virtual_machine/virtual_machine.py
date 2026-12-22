@@ -5,14 +5,14 @@ from typing import TYPE_CHECKING, Self
 
 import frappe
 from frappe import _
-from frappe.utils import get_user_display_id
+from frappe.utils import cint, get_user_display_id
 from pydantic import ValidationError
 from redis.exceptions import LockError
 from requests import RequestException
 
 from central.deploy.doctype.deploy_app.deploy_app import DeployApp
 from central.errors import AtlasConnectionError, PilotStarting
-from central.iam import can, user_has_operator_bypass
+from central.iam import can, is_active_team_member, user_has_operator_bypass
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.region.region import Region
 from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES, ResourceAction
@@ -75,9 +75,13 @@ class VirtualMachine(SystemRecord):
 		admin_domain_task: DF.Data | None
 		allow_in_app_billing: DF.Check
 		application: DF.Data | None
+		are_mail_ports_allowed: DF.Check
 		atlas_image_id: DF.Data | None
 		atlas_host_id: DF.Data | None
 		atlas_vm_id: DF.Data | None
+		crm_diagnostic: DF.Code | None
+		crm_lead: DF.Data | None
+		crm_paid_update: DF.Data | None
 		disk_gigabytes: DF.Float
 		documentation_url: DF.Data | None
 		firewall_rules: DF.JSON | None
@@ -290,12 +294,49 @@ class VirtualMachine(SystemRecord):
 			PilotCredential.revoke_by_id(name)
 
 	@frappe.whitelist(methods=["POST"])
-	def open_bench_as_administrator(self) -> str:
+	def open_bench_as_administrator(self, reason: str, notify_team: bool | int = 1) -> str:
 		"""Operator action: a one-click Administrator login to this bench, recorded on the server."""
 		frappe.only_for("System Manager")
-		url = self.get_bench_login_url(frappe.session.user)
-		self.add_comment("Info", _("{0} opened the bench as Administrator.").format(get_user_display_id()))
+		return self.open_bench_for_support(reason, bool(cint(notify_team)))
+
+	def open_bench(self, reason: str | None = None, notify_team: bool = True) -> str:
+		"""A bench login URL for the session user. Anyone outside the team opens it for support."""
+		if is_active_team_member(frappe.session.user, self.team):
+			return self.get_bench_login_url(frappe.session.user)
+
+		return self.open_bench_for_support(reason, notify_team)
+
+	def open_bench_for_support(self, reason: str | None, notify_team: bool) -> str:
+		"""A bench login URL for support, with the reason on the server for staff. The team gets an
+		email. Only a System Manager can skip it, for example during an abuse review. The team reads
+		the audit log of Pilot, so that login does not name the person."""
+		notify_team = notify_team or not user_has_operator_bypass()
+		url = self.get_bench_login_url(frappe.session.user, is_named=notify_team)
+		reason = (reason or "").strip()
+		if not reason:
+			frappe.throw(_("Enter why you are opening this server."))
+
+		if notify_team:
+			self.tell_team_support_opened_bench()
+			comment = _("{0} opened the bench as Administrator and emailed the team. Reason: {1}")
+		else:
+			comment = _("{0} opened the bench as Administrator. Reason: {1}")
+		self.add_comment("Info", comment.format(get_user_display_id(), reason))
+
 		return url
+
+	def tell_team_support_opened_bench(self) -> None:
+		from central.central.doctype.activity_event.activity_event import ActivityEvent
+		from central.central.doctype.activity_event.tracked import CONSOLE
+		from central.notification.engine import queue_event
+
+		ActivityEvent.record(self, "server.support_opened_bench", CONSOLE)
+		queue_event(
+			self.team,
+			"support_opened_server",
+			reference_doctype=self.doctype,
+			reference_name=self.name,
+		)
 
 	@frappe.whitelist(methods=["POST"])
 	def retry_admin_domain(self) -> None:
@@ -314,6 +355,18 @@ class VirtualMachine(SystemRecord):
 		self.add_comment(
 			"Info", _("{0} revoked the Pilot credentials of this server.").format(get_user_display_id())
 		)
+
+	@frappe.whitelist(methods=["POST"])
+	def set_mail_ports(self, is_allowed: bool) -> None:
+		"""Operator action: allow or block the mail ports of this server, recorded on the server."""
+		from central.integrations.servers import set_mail_ports
+
+		frappe.only_for("System Manager")
+		self.require_live()
+		is_allowed = frappe.utils.sbool(is_allowed)
+		set_mail_ports(self, is_allowed)
+		message = _("{0} allowed the mail ports.") if is_allowed else _("{0} blocked the mail ports.")
+		self.add_comment("Info", message.format(get_user_display_id()))
 
 	@frappe.whitelist()
 	def get_compute_settings(self) -> dict:
@@ -451,6 +504,32 @@ class VirtualMachine(SystemRecord):
 			message = _("{0} turned sleep when idle off.").format(get_user_display_id())
 		self.add_comment("Info", message)
 
+	def get_usage_alert_limits(self) -> dict[str, int]:
+		"""Read the server's CPU, memory, and disk usage alert percentages from its Pilot."""
+		from central.integrations.pilot import get_usage_alert_limits
+
+		self.require_live()
+		return get_usage_alert_limits(self.name)
+
+	@requires_server_access
+	def set_usage_alert_limits(self, limits: dict) -> None:
+		"""Set the usage alert percentages. Pilot owns the values and sends the alert."""
+		from central.integrations import pilot
+
+		self.require_live()
+		message = _("Set each usage alert to a percentage from 1 to {0}, or 0 to turn it off.").format(
+			pilot.USAGE_ALERT_LIMIT_MAXIMUM
+		)
+		if not limits or not set(limits) <= set(pilot.USAGE_ALERT_LIMIT_FIELDS):
+			frappe.throw(message)
+		if any(
+			type(value) is not int or not 0 <= value <= pilot.USAGE_ALERT_LIMIT_MAXIMUM
+			for value in limits.values()
+		):
+			frappe.throw(message)
+
+		pilot.set_usage_alert_limits(self.name, limits)
+
 	def enqueue_route_removal(self) -> None:
 		"""A terminated server serves nothing, so its site and custom-domain routes go too."""
 		frappe.enqueue(
@@ -546,6 +625,7 @@ class VirtualMachine(SystemRecord):
 		"gateway_url",
 		"is_firewall_enabled",
 		"firewall_rules",
+		"are_mail_ports_allowed",
 		"has_ipv4_internet",
 		"has_wireguard_access",
 		"atlas_host_id",
@@ -644,10 +724,11 @@ class VirtualMachine(SystemRecord):
 		return {"status": observe_server(self)}
 
 	@requires_server_access
-	def get_bench_login_url(self, user: str) -> str:
+	def get_bench_login_url(self, user: str, is_named: bool = True) -> str:
 		"""A login URL for a Running or sleeping server in an active region, gated on `server:console`.
 
 		The SID is single-use and its audience is this bench's own, so it opens no other bench.
+		It names `user` for the audit log of Pilot, unless `is_named` is false.
 		The Pilot health check below is traffic, so it wakes a sleeping server."""
 		if not can(user, self.team, "server:console", server=self.name):
 			frappe.throw(_("You can't open servers for this team."), frappe.PermissionError)
@@ -691,7 +772,7 @@ class VirtualMachine(SystemRecord):
 				PilotStarting,
 			)
 
-		return f"{gateway}/?sid={mint_bench_login(audience)}"
+		return f"{gateway}/?sid={mint_bench_login(audience, user if is_named else None)}"
 
 	@requires_server_access
 	@requires_live
@@ -870,11 +951,14 @@ class VirtualMachine(SystemRecord):
 		):
 			return
 
-		from central.integrations.pilot import rename_admin_domain
+		from central.integrations.pilot import is_pilot_starting_error, rename_admin_domain
 
 		try:
 			task = rename_admin_domain(self.name, tls=False)
-		except (RequestException, OSError, ValueError):
+		except (RequestException, OSError, ValueError) as exception:
+			# Not a failure: the next Running report asks again.
+			if is_pilot_starting_error(exception):
+				return
 			self.record_admin_domain_failure(
 				_("Pilot did not accept the admin hostname change. Central will retry it."),
 				"Pilot admin domain rename failed",

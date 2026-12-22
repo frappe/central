@@ -105,7 +105,7 @@ def get_data(filters: dict):
 
 def _method_mix(filters: dict):
 	"""The instrument inventory — one row per configured method type, by status."""
-	conditions = {}
+	conditions = {"status": ["!=", "Removed"]}
 	if filters.get("team"):
 		conditions["team"] = filters["team"]
 	if filters.get("gateway"):
@@ -212,8 +212,9 @@ def _credit_settlement(filters: dict):
 			f["welcome"] += amount
 		elif e.entry_type == "Credit" and e.reference_type in PURCHASED_REFS:
 			f["purchased"] += amount
-		elif e.entry_type == "Debit" and e.reference_type == "Invoice":
-			f["applied"] += amount
+		elif e.reference_type == "Invoice":
+			# A cancelled invoice gives back, as a Credit, the credit its Debit drew.
+			f["applied"] += amount if e.entry_type == "Debit" else -amount
 
 	# Attribute each team's applied credit to origin, then roll up per currency.
 	per_currency: dict[str, dict] = {}
