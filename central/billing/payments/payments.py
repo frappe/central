@@ -445,17 +445,13 @@ def reorder_payment_methods(team: str, ordered: list | str) -> dict:
 
 
 def remove_payment_method(payment_method: str) -> dict:
-	"""Remove a payment method and re-densify so the team keeps a dense, primary-
-	first order (or none if it was the last).
-
-	The row is kept as Removed, not deleted: its Payment Attempts and Webhook Events
-	link to it, and the payment history must keep that link. Removed methods are not
-	listed and are never charged.
+	"""Move a payment method to Removed and re-densify the team's order. The row is
+	kept: its Payment Attempts and Webhook Events link to it as payment history.
 
 	A live mandate is revoked at the gateway FIRST. Removing only our row would leave a
 	standing debit permission alive at the bank while the customer believes they
 	have withdrawn it — the one failure here that costs them money rather than
-	convenience. If the gateway refuses the revoke we keep the row, so the method
+	convenience. If the gateway refuses the revoke the method stays as it is, so the method
 	the customer can still see is the one the bank still honours.
 	"""
 	from central.billing.payments import mandates
@@ -470,6 +466,7 @@ def remove_payment_method(payment_method: str) -> dict:
 
 	transition(method, "Removed", actor=frappe.session.user, reason="removed by the customer")
 	method.is_default = 0
+	# The route checked the caller's team; billing code owns the status move.
 	method.save(ignore_permissions=True)
 	densify_priorities(method.team)
 	new_default = frappe.db.get_value(
