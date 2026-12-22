@@ -201,8 +201,9 @@ def _networks(currency: str) -> list[str]:
 	for entry in CATALOGUE:
 		if entry["surface"] != MANDATE or (entry["currencies"] and currency not in entry["currencies"]):
 			continue
-		for adapter_key, _gateway in _carriers(entry, currency):
-			networks.update(dict.fromkeys(_adapter_networks(entry, adapter_key, currency)))
+		for adapter_key, on_adapter in entry["adapters"].items():
+			if capabilities.is_rail_for(adapter_key, currency):
+				networks.update(dict.fromkeys(on_adapter["networks"]))
 	return list(networks)
 
 
