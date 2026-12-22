@@ -42,6 +42,8 @@ interface ConfirmCardResult {
 interface MountOptions {
 	team: string
 	publishableKey: string | null | undefined
+	// The Stripe gateway of the tile the customer tapped.
+	gateway?: string
 }
 
 export function useAddStripeCard({
@@ -49,7 +51,7 @@ export function useAddStripeCard({
 }: {
 	onDone?: (res: ConfirmCardResult) => void
 } = {}) {
-	const initiate = useCall<CardSetupOrder, { team: string }>({
+	const initiate = useCall<CardSetupOrder, { team: string; gateway?: string }>({
 		url: method(API.initiateCardSetup),
 		method: 'POST',
 		immediate: false,
@@ -67,12 +69,13 @@ export function useAddStripeCard({
 	let card: StripeCardElement | null = null
 	let orderPromise: Promise<CardSetupOrder | null> | null = null
 	let setupTeam = ''
+	let setupGateway: string | undefined
 	const { closedAttemptMessage } = useSetupWait()
 
 	// useCall.submit() resolves void — read the order off `.data` once it settles.
 	function startSetup(): Promise<CardSetupOrder | null> {
 		return initiate
-			.submit({ team: setupTeam })
+			.submit({ team: setupTeam, gateway: setupGateway })
 			.then(() => initiate.data)
 			.catch(() => null)
 	}
@@ -108,7 +111,7 @@ export function useAddStripeCard({
 	// backend, by far the bigger source of perceived load time.
 	async function mount(
 		el: string | HTMLElement,
-		{ team, publishableKey }: MountOptions,
+		{ team, publishableKey, gateway }: MountOptions,
 	): Promise<void> {
 		error.value = ''
 		if (!publishableKey)
@@ -124,6 +127,7 @@ export function useAddStripeCard({
 		// Swallow here so a reject doesn't become an unhandled rejection if the user
 		// cancels before submitting; submit() turns the null into a clean message.
 		setupTeam = team
+		setupGateway = gateway
 		orderPromise = startSetup()
 		card = stripe.elements().create('card', {
 			hidePostalCode: true,

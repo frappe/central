@@ -6,6 +6,7 @@ from frappe import _
 from pypika.terms import ExistsCriterion
 
 from central.billing.gateways.base import GatewayError
+from central.billing.payments.decline import NETWORK_PAUSED
 from central.billing.platform import notifications
 from central.billing.platform.jobs import each_isolated
 from central.billing.states import transition
@@ -211,8 +212,8 @@ def _ended_status(method) -> str:
 
 
 def queue_late_release(method) -> None:
-	"""Queue giving back what a setup saved at the gateway after it expired or was
-	cancelled here."""
+	"""Queue giving back what a setup saved at the gateway after it expired, was cancelled,
+	or was refused here."""
 	if not is_released_setup(method):
 		return
 
@@ -297,6 +298,7 @@ def _unreleased_setups(condition) -> list[str]:
 		.where(
 			method.status.isin(["Expired", "Cancelled"])
 			| ((method.status == "Failed") & (method.method_type == FAILING_SETUP_METHOD_TYPE))
+			| ((method.status == "Failed") & (method.failure_code == NETWORK_PAUSED))
 		)
 		.where(method.validated_at.isnull())
 		.where(method.setup_reference.notnull() & (method.setup_reference != ""))
@@ -337,10 +339,12 @@ def _remove_saved_method(method, adapter, method_id: str, customer: str | None) 
 
 def is_released_setup(method) -> bool:
 	"""True for a setup that ended before it was ever validated, and that the gateway may
-	have saved something for: one that expired or was cancelled, or a UPI setup that failed.
-	A UPI approval can still land after its setup failed."""
+	have saved something for: one that expired or was cancelled, a UPI setup that failed,
+	or one refused because its network was paused. A UPI approval can still land after its
+	setup failed."""
 	is_ended = method.status in ("Expired", "Cancelled") or (
-		method.status == "Failed" and method.method_type == FAILING_SETUP_METHOD_TYPE
+		method.status == "Failed"
+		and (method.method_type == FAILING_SETUP_METHOD_TYPE or method.failure_code == NETWORK_PAUSED)
 	)
 	return is_ended and not method.validated_at and bool(method.setup_reference)
 
@@ -351,19 +355,11 @@ def is_expiring_setup(method) -> bool:
 
 
 def _is_held_by_another_method(method, method_id: str) -> bool:
-	"""True when another live method on the gateway holds the same card or token.
-	Razorpay gives the same card and customer the same token."""
-	return bool(
-		frappe.db.exists(
-			"Payment Method",
-			{
-				"gateway": method.gateway,
-				"gateway_method_id": method_id,
-				"status": ["!=", "Cancelled"],
-				"name": ["!=", method.name],
-			},
-		)
-	)
+	"""True when another live method on the gateway holds the same card or token. Razorpay
+	gives the same card and customer the same token, so two refused setups must not keep it."""
+	from central.billing.doctype.payment_method.payment_method import has_live_holder
+
+	return has_live_holder(method_id, method.name, gateway=method.gateway)
 
 
 def _adapter(gateway: str):

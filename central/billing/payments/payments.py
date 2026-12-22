@@ -27,7 +27,7 @@ from frappe.utils.translations import N_
 from central.billing.doctype.billing_event import billing_event
 from central.billing.gateways import capabilities
 from central.billing.gateways.base import GatewayError, GatewayTimeout, GatewayUnsupported
-from central.billing.payments import decline, setup_expiry, setup_lockout
+from central.billing.payments import decline, instruments, setup_expiry, setup_lockout
 from central.billing.states import record_event, transition
 
 CARD_METHOD = "Card"
@@ -305,7 +305,10 @@ def confirm_payment_method(payment_method: str) -> Document:
 	if not card:
 		frappe.throw(_("The card has not been saved yet. Finish adding it, then try again."), CardNotSaved)
 	if failure := _get_card_refusal(card, method):
-		return _fail_method(method, failure)
+		method.card_network = card.get("brand")
+		_fail_method(method, failure)
+		setup_expiry.queue_late_release(method)
+		return method
 
 	method.update(_saved_card_fields(card, method))
 	method.set_instrument_fingerprint(card.get("fingerprint"))
@@ -338,7 +341,7 @@ def _get_card_refusal(card: dict, method) -> dict | None:
 			else decline.FOREIGN_CARD_REFUSED,
 			"failure_reason": f"{method.gateway} cannot charge a card issued in {card.get('country')} in {currency}.",
 		}
-	return None
+	return instruments.get_pause_refusal(method.gateway, card.get("brand"))
 
 
 def _is_saved_to_another_customer(card: dict, method) -> bool:
