@@ -27,6 +27,7 @@ Each module specification below describes current behavior. Update it in the sam
 - [Products](../central/signups/doctype/product/SPEC.md): apps customers sign up for from their own page, and the image their trial starts.
 - [Signups](../central/signups/SPEC.md): welcome credit, the trial clock, its emails, conversion to paid, and affiliate referrals.
 - [Trials operator guide](TRIALS_OPERATOR_GUIDE.md): settings to check and Desk tasks for trials and credit, in plain words.
+- [Team mail tenants](../central/services/doctype/team_mail_tenant/SPEC.md): mail for a Team in a region, the Mailroom tenant behind it, its states, and the Desk actions.
 - [VM snapshots](../central/infrastructure/doctype/vm_snapshot/SPEC.md): the free-snapshot pricing rule, daily snapshots, terminate with a snapshot, and restore.
 
 ## Cross-cutting specifications

@@ -3,6 +3,7 @@ from frappe import _
 from frappe.utils import get_first_day, today
 
 from central.billing.doctype.invoice.invoice import owed_filters, unissued_filters
+from central.services.mail import count_live_tenants
 from central.signups.eligibility import has_active_payment_method
 
 
@@ -12,15 +13,17 @@ def get_archive_checks(team: str) -> list[dict]:
 	1. No server is left that is not terminated.
 	2. No paid snapshot is left.
 	3. No bucket subscription is still billing.
-	4. No other add-on subscription is still billing, such as a public address.
-	5. No invoice is unpaid.
-	6. The current month's charges have a card to go to. Without an active payment method,
+	4. Mail is off in every region. Closing a Mail Tenant deletes its mailboxes, so an owner does it.
+	5. No other add-on subscription is still billing, such as a public address.
+	6. No invoice is unpaid.
+	7. The current month's charges have a card to go to. Without an active payment method,
 	   the month's draft would become an invoice that nobody can open or pay."""
 	add_ons = _count_billing_add_ons(team)
 	return [
 		_get_check("servers", _count_live_servers(team)),
 		_get_check("snapshots", add_ons["snapshots"]),
 		_get_check("buckets", add_ons["buckets"]),
+		_get_check("mail", count_live_tenants(team)),
 		_get_check("add_ons", add_ons["other"]),
 		_get_check("invoices", _count_unpaid_invoices(team)),
 		_get_check("final_bill", int(_has_current_charges(team) and not has_active_payment_method(team))),
@@ -33,6 +36,7 @@ def get_archive_blockers(team: str) -> list[str]:
 		"servers": _("{0} servers not terminated"),
 		"snapshots": _("{0} paid snapshots"),
 		"buckets": _("{0} buckets"),
+		"mail": _("{0} regions with mail on"),
 		"add_ons": _("{0} other paid add-ons"),
 		"invoices": _("{0} unpaid invoices"),
 		"final_bill": _("a payment method for this month's charges"),

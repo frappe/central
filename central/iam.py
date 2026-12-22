@@ -29,6 +29,7 @@ CAP_IMPLICATIONS = {
 	"server:wireguard": ("server:view",),
 	"server:console": ("server:view",),
 	"service:manage": ("service:view",),
+	"mail:manage": ("mail:view",),
 	"support:manage": ("support:view",),
 }
 
