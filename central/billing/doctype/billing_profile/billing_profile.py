@@ -11,6 +11,7 @@ from frappe.utils import flt
 
 from central.billing import settings
 from central.billing.catalog.subscriptions import team_active_segments
+from central.billing.doctype.gateway_customer.gateway_customer import enqueue_details_sync
 from central.billing.doctype.payment_method.payment_method import held_method_filters
 from central.billing.india_gst import GST_STATE_CODES, INDIA
 from central.billing.payments.payment_notices import notify_payment_date_changed
@@ -244,6 +245,7 @@ class BillingProfile(Document):
 		self.release_held_invoices()
 		self.refresh_gst_status_on_change()
 		self.enqueue_profile_sync()
+		enqueue_details_sync(self)
 		self.apply_tier_change()
 		notify_payment_date_changed(self)
 		self.capture_details_saved()

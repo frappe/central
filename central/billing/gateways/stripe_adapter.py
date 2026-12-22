@@ -92,16 +92,27 @@ def _export_shipping(team: str | None, currency: str | None) -> dict | None:
 		_require_export_details(profile, country, currency)
 	if not profile or not profile.address_line1:
 		return None
+	return {"name": profile.legal_name or team, "address": _address(profile, country)}
+
+
+def _customer_address(team: str | None) -> dict | None:
+	"""The Billing Profile address for a Stripe customer, or None without a street or a country code.
+	Stripe India reads an export charge's billing address from the customer."""
+	profile = _billing_address(team)
+	country = _country_code(profile.country) if profile else None
+	if not profile or not profile.address_line1 or not country:
+		return None
+	return _address(profile, country)
+
+
+def _address(profile: frappe._dict, country: str | None) -> dict:
 	return {
-		"name": profile.legal_name or team,
-		"address": {
-			"line1": profile.address_line1,
-			"line2": profile.address_line2 or None,
-			"city": profile.city,
-			"state": profile.state,
-			"postal_code": profile.pincode,
-			"country": country,
-		},
+		"line1": profile.address_line1,
+		"line2": profile.address_line2 or None,
+		"city": profile.city,
+		"state": profile.state,
+		"postal_code": profile.pincode,
+		"country": country,
 	}
 
 
@@ -725,15 +736,21 @@ class StripeAdapter(GatewayAdapter):
 	def create_customer(self, team) -> str:
 		self._configure()
 		# `owner_user` here is the owner's email, from `gateway_customer_info`.
+		params = {"name": team.get("name"), "email": team.get("owner_user")}
+		if address := _customer_address(team.get("team")):
+			params["address"] = address
 		with _stripe_errors():
-			customer = _to_dict(
-				stripe.Customer.create(
-					name=getattr(team, "name", None),
-					email=team.get("owner_user") if hasattr(team, "get") else None,
-					**self._options(),
-				)
-			)
+			customer = _to_dict(stripe.Customer.create(**params, **self._options()))
 		return customer.get("id")
+
+	def update_customer(self, customer_id: str, info: dict) -> None:
+		"""Set the customer's name and address as the Billing Profile has them now."""
+		self._configure()
+		# The SDK drops a None value, which keeps the old one at Stripe; an empty string clears it.
+		address = _customer_address(info.get("team"))
+		address = {key: value or "" for key, value in address.items()} if address else ""
+		with _stripe_errors():
+			stripe.Customer.modify(customer_id, name=info.get("name"), address=address, **self._options())
 
 	def get_mandate_status(self, mandate_reference: str) -> str:
 		self._configure()
