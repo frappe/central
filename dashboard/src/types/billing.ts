@@ -405,7 +405,8 @@ export type PaymentNetwork = 'visa' | 'mastercard' | 'rupay' | 'diners' | 'upi'
 
 /** get_payment_method_options — what the team may add, resolved from its currency. */
 /** One tile on a payment surface. The customer picks an instrument and the
- *  instrument picks the gateway (ADR 0029) — we never detect the card network.
+ *  instrument picks the gateway (ADR 0029). The customer is never asked for the
+ *  card network: the gateway reports it when the setup is confirmed.
  *  Recharge and auto-pay setup return different lists. */
 export interface PaymentInstrument {
 	/** Unique per tile: two card tiles can show when a network goes to another gateway. */
