@@ -328,8 +328,6 @@ Each run handles up to 100 records for each step, oldest first: sites, then serv
 
 The lead's `app` is the v1 product name, such as `Frappe HR` for `hrms`, so CRM views and emails match v1. A product with no v1 name, a direct site, and a server go in as `Frappe Cloud`. A server's `fc_account`, and its CRM Deal's site URL, is the server's title, or its name when it has no title.
 
-The lead and the paid update carry `FCv2` as the platform, so the sales team can tell a dashboard.frappe.io customer from a cloud.frappe.io (`FCv1`) one. The lead sends it as `platform`, and the paid update sets `custom_platform` on the CRM Deal or CRM Lead.
-
 ### Failure
 
 When a call fails, the Site's CRM Lead or CRM Paid Update keeps Error, and an Error Log with the title "CRM Lead Creation from Central Error" or "CRM Paid Update from Central Error" refers to the Site or the Virtual Machine. The record's CRM Diagnostic keeps that title and the traceback, so the reason stays on the record after Frappe clears the Error Log. Only a System Manager reads it. An answer of `Error` from `create_lead_from_fc` is a failed call too. Central does not send an Error site again.

@@ -21,8 +21,6 @@ INTERNAL_DOMAINS = ("@frappe.io", "@frappecloud.com", "@erpnext.com")
 NO_LEAD = ("Error", "Skipped")
 LEAD_ERROR = "CRM Lead Creation from Central Error"
 PAID_ERROR = "CRM Paid Update from Central Error"
-# Tells CRM the customer came from dashboard.frappe.io, not cloud.frappe.io (FCv1).
-PLATFORM = "FCv2"
 # The Central Settings Products option that sends only ERPNext sites.
 ERPNEXT_ONLY = "ERPNext Only"
 
@@ -157,16 +155,11 @@ class CRMLeadSync:
 				"custom_plan": record.plan,
 				"custom_site_url": record.fc_account,
 				"custom_account_email_id": record.email,
-				"custom_platform": PLATFORM,
 			}
 			self.client.update("CRM Deal", deal, values)
 			return "Won"
 
-		self.client.update(
-			"CRM Lead",
-			record.crm_lead,
-			{"status": "Converted", "custom_plan": record.plan, "custom_platform": PLATFORM},
-		)
+		self.client.update("CRM Lead", record.crm_lead, {"status": "Converted", "custom_plan": record.plan})
 		return "Lead Converted"
 
 
@@ -300,7 +293,6 @@ def get_lead_data(record: frappe._dict) -> dict:
 		"source": "SaaS" if is_app else "FC",
 		"app": APPS[record.product] if is_app else "Frappe Cloud",
 		"fc_account": record.fc_account,
-		"platform": PLATFORM,
 		"setup_wizard_complete": 0,
 		"agreed_to_partner_consent": record.agreed_to_partner_consent,
 		# ISO, because a formatted date follows this site's day-first format and CRM reads it month-first.

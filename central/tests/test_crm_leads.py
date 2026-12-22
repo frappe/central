@@ -168,7 +168,7 @@ class TestCRMLeadSync(IntegrationTestCase):
 			if call.args[0]["fc_account"] == site.name
 		)
 		self.assertEqual((data["first_name"], data["last_name"]), ("Asha", "Rao Patil"))
-		self.assertEqual((data["source"], data["app"], data["platform"]), ("SaaS", "ERPNext", "FCv2"))
+		self.assertEqual((data["source"], data["app"]), ("SaaS", "ERPNext"))
 		self.assertEqual(data["country"], "India")
 		self.assertEqual(data["trial_end_date"], "2027-01-05")
 
@@ -244,7 +244,7 @@ class TestCRMLeadSync(IntegrationTestCase):
 		}
 		self.assertIn(untitled_server, accounts)
 		data = accounts["Redis cache"]
-		self.assertEqual((data["app"], data["platform"]), ("Frappe Cloud", "FCv2"))
+		self.assertEqual(data["app"], "Frappe Cloud")
 
 		# A switch to ERPNext Only stops new server leads, not the paid update of one already sent.
 		self.add_subscription(server, now_datetime())
@@ -252,9 +252,7 @@ class TestCRMLeadSync(IntegrationTestCase):
 		CRMLeadSync(self.client, ERPNEXT_ONLY).run()
 		self.assertEqual(frappe.db.get_value("Virtual Machine", server, "crm_paid_update"), "Lead Converted")
 		self.client.update.assert_any_call(
-			"CRM Lead",
-			"CRM-LEAD-1",
-			{"status": "Converted", "custom_plan": "Starter", "custom_platform": "FCv2"},
+			"CRM Lead", "CRM-LEAD-1", {"status": "Converted", "custom_plan": "Starter"}
 		)
 
 	def test_a_site_that_is_not_a_new_lead_is_skipped(self):
@@ -309,7 +307,7 @@ class TestCRMLeadSync(IntegrationTestCase):
 				doctype, name, values = self.client.update.call_args.args
 				self.assertEqual((doctype, name), ("CRM Deal", deal) if deal else ("CRM Lead", "CRM-LEAD-1"))
 				self.assertEqual(values["status"], "Won" if deal else "Converted")
-				self.assertEqual((values["custom_plan"], values["custom_platform"]), ("Starter", "FCv2"))
+				self.assertEqual(values["custom_plan"], "Starter")
 
 	def test_a_site_without_an_owner_email_is_not_marked_paid(self):
 		site = self.add_site(team="team-crm-leads-gone", trial_state="Converted", crm_lead="CRM-LEAD-1")
