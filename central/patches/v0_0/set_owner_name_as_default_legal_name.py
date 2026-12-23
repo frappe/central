@@ -15,15 +15,8 @@ def execute() -> None:
 
 		doc = frappe.get_doc("Billing Profile", row.team)
 		doc.legal_name = suggested_legal_name(row.team)
-		try:
-			# Saved, not set, so the customer sync and the Stripe customers get the new name.
-			doc.save()
-		except frappe.ValidationError:
-			frappe.log_error(
-				title=f"Legal name not set for {row.team}",
-				reference_doctype="Billing Profile",
-				reference_name=row.team,
-			)
+		# Saved, not set, so the customer sync and the Stripe customers get the new name.
+		doc.save_as_system("owner name as the default legal name")
 
 
 def _uninvoiced_profiles_named_like_a_team() -> list[frappe._dict]:
