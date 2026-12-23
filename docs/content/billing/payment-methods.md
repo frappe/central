@@ -12,7 +12,7 @@ You need the Owner, Admin, or Billing role to add, order, or remove payment meth
 
 ## Before you begin
 
-Add your billing details first. Frappe Cloud needs your currency, legal name, and address before you can add a payment method or credit. A billing address in India also needs its state, because the GST on your bills depends on it. Until you add the state, GST is charged as IGST. **Billing > Overview** shows **Your bills carry IGST 18% until you add your state.** with your GST rate. Click **Add state** to add it. When they are missing, **Billing > Payments** shows **Add your billing details**. Click **Add billing details**, complete the form, and click **Save**. The **Add payment method** dialog then opens, so you can add a card at once.
+Add your billing details first. Frappe Cloud needs your currency, legal name, and address before you can add a payment method or credit. A billing address in India also needs its state, because the GST on your bills depends on it. Until you add the state, GST is charged as IGST. **Billing > Overview** shows **Your bills carry IGST 18% until you add your state.** with your GST rate. Click **Add state** to add it. When they are missing, **Billing > Payments** shows **Add your billing details**. Click **Add billing details**. If the legal name is empty, the form fills in the team owner's name. Your invoices show this name, so if a company pays, change it to the company's registered name. Complete the form, and click **Save**. The **Add payment method** dialog then opens, so you can add a card at once.
 
 ## How payment methods are used
 
