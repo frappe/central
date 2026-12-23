@@ -4,11 +4,13 @@ import { ref } from 'vue'
 import FirewallSection from '@/components/servers/firewall/FirewallSection.vue'
 import RenameServerDialog from '@/components/servers/RenameServerDialog.vue'
 import ResizeServerDialog from '@/components/servers/ResizeServerDialog.vue'
+import TrialBackupDialog from '@/components/servers/TrialBackupDialog.vue'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import type { FirewallRules } from '@/lib/firewall'
 
 const resizing = ref(false)
 const renaming = ref(false)
+const backupSite = ref<string | null>(null)
 const enabled = ref(!new URLSearchParams(location.search).has('emptyFirewall'))
 const server: VirtualMachineRow = {
 	name: 'test-vm',
@@ -48,6 +50,7 @@ function refresh(): void {
 	<main style="max-width: 960px; margin: 48px auto; padding: 16px;">
 		<Button label="Resize server" @click="resizing = true" />
 		<Button label="Rename server" @click="renaming = true" />
+		<Button label="Back up trial" @click="backupSite = 'trial-site'" />
 		<Button label="Refresh observed rules" @click="refresh" />
 		<Button label="Remove observed SSH" @click="removeObservedSsh" />
 		<FirewallSection
@@ -60,5 +63,6 @@ function refresh(): void {
 		/>
 		<ResizeServerDialog v-model:open="resizing" :server="server" />
 		<RenameServerDialog v-model:open="renaming" :server="server" />
+		<TrialBackupDialog v-model:site="backupSite" />
 	</main>
 </template>

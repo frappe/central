@@ -267,6 +267,50 @@ test('a failed rename clears when the dialog reopens or the name changes', async
 	await expect(reason).toHaveCount(0)
 })
 
+test('a backup reply that arrives after the dialog closes is dropped', async ({
+	page,
+}) => {
+	await openControls(page)
+	let reply = (): void => {}
+	const replied = new Promise<void>((resolve) => {
+		reply = resolve
+	})
+	await page.route(
+		'**/api/method/central.api.sites.backup_trial_site',
+		async (route) => {
+			await replied
+			await route.fulfill({
+				status: 417,
+				json: { exc_type: 'ValidationError', exception: 'The server is busy.' },
+			})
+		},
+	)
+	const openBackup = () =>
+		page.getByRole('button', { name: 'Back up trial', exact: true }).click()
+	await openBackup()
+	const request = page.waitForRequest('**/central.api.sites.backup_trial_site')
+	await page.getByRole('button', { name: 'Take backup', exact: true }).click()
+	await request
+	await page.keyboard.press('Escape')
+	await openBackup()
+	const response = page.waitForResponse(
+		'**/central.api.sites.backup_trial_site',
+	)
+	reply()
+	await (await response).finished()
+	// Let the rejected request reach the composable and the dialog render.
+	await page.evaluate(
+		() =>
+			new Promise((resolve) =>
+				requestAnimationFrame(() => setTimeout(resolve, 100)),
+			),
+	)
+	await expect(page.getByText("Couldn't take the backup")).toHaveCount(0)
+	await expect(
+		page.getByRole('button', { name: 'Take backup', exact: true }),
+	).toBeVisible()
+})
+
 test('retained storage cannot bypass the spending limit or a missing rate', async ({
 	page,
 }) => {
