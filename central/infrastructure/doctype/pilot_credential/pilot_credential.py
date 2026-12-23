@@ -132,6 +132,7 @@ class PilotCredential(Document):
 		if self.last_used_at and frappe.utils.get_datetime(self.last_used_at) > stale_before:
 			return
 
+		# nosemgrep: frappe-enqueue-without-after-commit -- the job needs no change of this call, and a GET call never commits.
 		frappe.enqueue(
 			save_last_used,
 			queue="short",
