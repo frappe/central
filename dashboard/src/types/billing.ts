@@ -473,6 +473,8 @@ export interface BillingProfile {
 	gst_state_missing?: boolean
 	/** The GST rate charged as IGST while the state is missing. */
 	igst_rate?: number | null
+	/** What a blank legal name in the edit form starts from: the team owner's name. */
+	suggested_legal_name?: string | null
 	/** A new server needs a payment method first: no credit covers it. */
 	payment_method_required?: boolean
 	/** What the team's first payment method adds, while the owner has not had it. */
