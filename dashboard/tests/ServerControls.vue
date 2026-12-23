@@ -2,11 +2,13 @@
 import { Button } from 'frappe-ui'
 import { ref } from 'vue'
 import FirewallSection from '@/components/servers/firewall/FirewallSection.vue'
+import RenameServerDialog from '@/components/servers/RenameServerDialog.vue'
 import ResizeServerDialog from '@/components/servers/ResizeServerDialog.vue'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import type { FirewallRules } from '@/lib/firewall'
 
 const resizing = ref(false)
+const renaming = ref(false)
 const enabled = ref(!new URLSearchParams(location.search).has('emptyFirewall'))
 const server: VirtualMachineRow = {
 	name: 'test-vm',
@@ -45,6 +47,7 @@ function refresh(): void {
 <template>
 	<main style="max-width: 960px; margin: 48px auto; padding: 16px;">
 		<Button label="Resize server" @click="resizing = true" />
+		<Button label="Rename server" @click="renaming = true" />
 		<Button label="Refresh observed rules" @click="refresh" />
 		<Button label="Remove observed SSH" @click="removeObservedSsh" />
 		<FirewallSection
@@ -56,5 +59,6 @@ function refresh(): void {
 			:attached="[]"
 		/>
 		<ResizeServerDialog v-model:open="resizing" :server="server" />
+		<RenameServerDialog v-model:open="renaming" :server="server" />
 	</main>
 </template>

@@ -230,6 +230,43 @@ test('another refusal has no Billing link and clears when the dialog reopens', a
 	await expect(reason).toHaveCount(0)
 })
 
+test('a failed rename clears when the dialog reopens or the name changes', async ({
+	page,
+}) => {
+	await openControls(page)
+	await page.route('**/central.api.servers.rename_server', (route) =>
+		route.fulfill({
+			status: 417,
+			json: {
+				errors: [
+					{
+						type: 'ValidationError',
+						message: 'The name is taken.',
+						title: 'Error',
+						indicator: 'red',
+					},
+				],
+			},
+		}),
+	)
+	const rename = async (): Promise<void> => {
+		await page.getByRole('textbox').fill('New name')
+		await page.getByRole('button', { name: 'Save', exact: true }).click()
+	}
+	const reason = page.getByText('The name is taken.', { exact: true })
+	await page.getByRole('button', { name: 'Rename server', exact: true }).click()
+	await rename()
+	await expect(reason).toBeVisible()
+	await page.keyboard.press('Escape')
+	await page.getByRole('button', { name: 'Rename server', exact: true }).click()
+	await expect(page.getByRole('textbox')).toHaveValue('Test server')
+	await expect(reason).toHaveCount(0)
+	await rename()
+	await expect(reason).toBeVisible()
+	await page.getByRole('textbox').fill('Another name')
+	await expect(reason).toHaveCount(0)
+})
+
 test('retained storage cannot bypass the spending limit or a missing rate', async ({
 	page,
 }) => {
