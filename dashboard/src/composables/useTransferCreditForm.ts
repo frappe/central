@@ -1,6 +1,6 @@
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useCreditTransfers } from '@/composables/useCreditTransfers'
-import { getErrorMessage } from '@/lib/feedback'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { money } from '@/lib/format'
 import { __ } from '@/lib/translate'
 
@@ -11,8 +11,11 @@ export function useTransferCreditForm() {
 	const toTeam = ref('')
 	const amount = ref<number>()
 	const reason = ref('')
-	const formError = ref('')
-	watch([toTeam, amount, reason], () => (formError.value = ''))
+	const failure = useLatestFailure(__("The transfer couldn't be requested."), [
+		toTeam,
+		amount,
+		reason,
+	])
 
 	const transferable = computed(() => Number(transfers.data?.transferable ?? 0))
 	const currency = computed(() => transfers.data?.currency)
@@ -39,29 +42,22 @@ export function useTransferCreditForm() {
 		toTeam.value = ''
 		amount.value = undefined
 		reason.value = ''
-		formError.value = ''
+		failure.clear()
 		transfers.reload()
 	}
 
 	async function submit(): Promise<boolean> {
 		if (!canSubmit.value) return false
-		try {
-			await request(toTeam.value.trim(), value.value, reason.value.trim())
-			return true
-		} catch (error) {
-			formError.value = getErrorMessage(
-				error,
-				__("The transfer couldn't be requested."),
-			)
-			return false
-		}
+		return failure.run(() =>
+			request(toTeam.value.trim(), value.value, reason.value.trim()),
+		)
 	}
 
 	return {
 		toTeam,
 		amount,
 		reason,
-		formError,
+		formError: failure.message,
 		transferable,
 		currency,
 		needsApproval,

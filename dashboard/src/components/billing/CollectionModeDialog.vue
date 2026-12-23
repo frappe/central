@@ -2,9 +2,10 @@
 import { Alert, Button, Dialog, useCall } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useSession } from '@/composables/useSession'
 import { limitText } from '@/lib/collectionText'
-import { getErrorMessage, successToast } from '@/lib/feedback'
+import { successToast } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { CollectionStatus } from '@/types/billing'
 
@@ -22,12 +23,13 @@ const MODE_OF_CHOICE: Record<Choice, string> = {
 }
 
 const chosen = ref<Choice | null>(null)
-const formError = ref('')
+const { message: formError, run } = useLatestFailure(
+	__('Could not update how you pay'),
+	[open, chosen],
+)
 watch(open, (isOpen) => {
 	if (isOpen) chosen.value = props.status.choice
-	formError.value = ''
 })
-watch(chosen, () => (formError.value = ''))
 
 const isUnchanged = computed(() => chosen.value === props.status.choice)
 
@@ -92,15 +94,14 @@ const setMode = useCall<unknown, { team: string; mode: string }>({
 async function save(): Promise<void> {
 	const choice = chosen.value
 	if (!choice || isUnchanged.value) return
-	try {
-		await setMode.submit({
+	const saved = await run(() =>
+		setMode.submit({
 			team: activeTeam.value!,
 			mode: MODE_OF_CHOICE[choice],
-		})
-	} catch (error) {
-		formError.value = getErrorMessage(error, __('Could not update how you pay'))
-		return
-	}
+		}),
+	)
+	if (!saved) return
+
 	successToast(
 		choice === 'Automatic'
 			? __(
