@@ -2,9 +2,9 @@
 import { Alert, Button, Dialog, TextInput } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import MailAddressField from '@/components/services/mail/MailAddressField.vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import type { NewMailAccount } from '@/composables/useMailAccounts'
 import { freeDiskGb } from '@/composables/useMailTenant'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { MailAccount, MailTenantProfile } from '@/types/mail'
 
@@ -23,7 +23,10 @@ const emit = defineEmits<{ created: [email: string] }>()
 const address = ref('')
 const displayName = ref('')
 const creating = ref(false)
-const error = ref('')
+const { message: error, run } = useLatestFailure(
+	__("The account couldn't be created."),
+	[open, address, displayName],
+)
 
 // Accounts that share their storage each need a limit, and a new account takes the default.
 const needsDefaultQuota = computed(
@@ -35,26 +38,21 @@ const needsDefaultQuota = computed(
 const reset = (): void => {
 	address.value = ''
 	displayName.value = ''
-	error.value = ''
 }
 
 const create = async (): Promise<void> => {
 	if (creating.value || needsDefaultQuota.value) return
 
 	creating.value = true
-	error.value = ''
-	try {
+	await run(async () => {
 		const account = await props.create({
 			email: address.value.toLowerCase(),
 			display_name: displayName.value.trim() || undefined,
 		})
 		emit('created', account.email)
 		open.value = false
-	} catch (e) {
-		error.value = getErrorMessage(e, __("The account couldn't be created."))
-	} finally {
-		creating.value = false
-	}
+	})
+	creating.value = false
 }
 
 const errorTitle = __("Couldn't create the account")

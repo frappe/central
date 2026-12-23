@@ -2,7 +2,7 @@
 import { Alert, Button, Dialog, TextInput } from 'frappe-ui'
 import { ref } from 'vue'
 import DnsRecordsTable from '@/components/common/DnsRecordsTable.vue'
-import { getErrorMessage } from '@/lib/feedback'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { __ } from '@/lib/translate'
 import type { MailDomain, MailOwnershipCheck } from '@/types/mail'
 
@@ -20,12 +20,15 @@ const emit = defineEmits<{ created: [domain: string] }>()
 const name = ref('')
 const ownership = ref<MailOwnershipCheck | null>(null)
 const busy = ref(false)
-const error = ref('')
+const { message: error, run } = useLatestFailure(__('Try again in a moment.'), [
+	open,
+	name,
+	ownership,
+])
 
 const reset = (): void => {
 	name.value = ''
 	ownership.value = null
-	error.value = ''
 }
 
 // One submit for both steps: first the record to publish, then the domain itself.
@@ -33,8 +36,7 @@ const submit = async (): Promise<void> => {
 	if (busy.value) return
 
 	busy.value = true
-	error.value = ''
-	try {
+	await run(async () => {
 		if (!ownership.value) {
 			ownership.value = await props.check(name.value.trim().toLowerCase())
 			return
@@ -43,16 +45,12 @@ const submit = async (): Promise<void> => {
 		const domain = await props.create(ownership.value.domain)
 		emit('created', domain.domain)
 		open.value = false
-	} catch (e) {
-		error.value = getErrorMessage(e, __('Try again in a moment.'))
-	} finally {
-		busy.value = false
-	}
+	})
+	busy.value = false
 }
 
 const back = (): void => {
 	ownership.value = null
-	error.value = ''
 }
 
 const errorTitle = __("Couldn't add the domain")
