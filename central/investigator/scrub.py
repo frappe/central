@@ -23,7 +23,7 @@ SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 	),
 	(
 		re.compile(
-			rf"(?i)([\w.-]*(?:{SECRET_NAMES})[\w.-]*[\"']?[ \t]*[:=][ \t]*[\"']?)(?!\[REDACTED)[^\s\"',;}}]+"
+			rf"(?i)((?<![\w.-])[\w.-]*(?:{SECRET_NAMES})[\w.-]*[\"']?[ \t]*[:=][ \t]*[\"']?)(?!\[REDACTED)[^\s\"',;}}]+"
 		),
 		rf"\1{REDACTED}",
 	),
