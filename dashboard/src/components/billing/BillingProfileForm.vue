@@ -45,9 +45,9 @@ const FIELDS = [
 ] as const
 const form = reactive<Record<string, string>>({})
 
-// A blank legal name starts from the team owner's name, not the team name, which
-// is often "<name>'s Team". A blank billing email starts from the signed-in user.
-// They are only suggestions: nothing is stored until the form is saved.
+// A blank legal name starts from the team owner's name, and a blank billing email
+// from the signed-in user. They are only suggestions: nothing is stored until the
+// form is saved.
 function resetForm(): void {
 	if (!profile.data) return
 	const row = profile.data as unknown as Record<string, unknown>
