@@ -331,6 +331,46 @@ test('a backup reply that arrives after the dialog closes is dropped', async ({
 	).toBeVisible()
 })
 
+test('a usage alert refusal clears when the customer edits a value', async ({
+	page,
+}) => {
+	await page.route(
+		'**/api/method/central.api.servers.get_usage_alert_limits**',
+		(route) =>
+			route.fulfill({
+				json: {
+					message: {
+						cpu_usage_limit: 80,
+						memory_usage_limit: 80,
+						disk_space_limit: 80,
+					},
+				},
+			}),
+	)
+	await page.route(
+		'**/api/method/central.api.servers.set_usage_alert_limits',
+		(route) =>
+			route.fulfill({
+				status: 417,
+				json: {
+					exc_type: 'ValidationError',
+					_error_message: 'Alerts are paused.',
+				},
+			}),
+	)
+	await openControls(page)
+	await page.goto('/tests/server-controls.html?usageAlerts')
+	await page.getByRole('button', { name: 'Edit', exact: true }).click()
+	const dialog = page.getByRole('dialog')
+	await dialog.getByLabel('CPU').fill('70')
+	await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+	const reason = dialog.getByText('Alerts are paused.')
+	await expect(reason).toBeVisible()
+	// The page owns the save error, so only the dialog's edit event clears it.
+	await dialog.getByLabel('CPU').fill('60')
+	await expect(reason).toHaveCount(0)
+})
+
 test('retained storage cannot bypass the spending limit or a missing rate', async ({
 	page,
 }) => {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
 import { ref } from 'vue'
+import UsageAlertsSection from '@/components/servers/detail/UsageAlertsSection.vue'
 import FirewallSection from '@/components/servers/firewall/FirewallSection.vue'
 import RenameServerDialog from '@/components/servers/RenameServerDialog.vue'
 import ResizeServerDialog from '@/components/servers/ResizeServerDialog.vue'
@@ -12,6 +13,7 @@ const resizing = ref(false)
 const renaming = ref(false)
 const backupSite = ref<string | null>(null)
 const enabled = ref(!new URLSearchParams(location.search).has('emptyFirewall'))
+const hasUsageAlerts = new URLSearchParams(location.search).has('usageAlerts')
 const server: VirtualMachineRow = {
 	name: 'test-vm',
 	resource_id: 'test-vm',
@@ -64,5 +66,11 @@ function refresh(): void {
 		<ResizeServerDialog v-model:open="resizing" :server="server" />
 		<RenameServerDialog v-model:open="renaming" :server="server" />
 		<TrialBackupDialog v-model:site="backupSite" />
+		<UsageAlertsSection
+			v-if="hasUsageAlerts"
+			resource-id="test-vm"
+			:can-change="true"
+			:is-locked="false"
+		/>
 	</main>
 </template>
