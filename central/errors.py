@@ -206,6 +206,7 @@ ERROR_CATALOG: dict[str, dict] = {
 			"Open Billing to add your billing details and a payment method. Ask a team admin if you cannot manage billing."
 		),
 		"retriable": False,
+		"exc": BillingActionRequired,
 	},
 	"PAYMENT_OVERDUE": {
 		"title": N_("Pay what your team owes to continue"),
@@ -216,6 +217,7 @@ ERROR_CATALOG: dict[str, dict] = {
 			"Open Billing and pay the unpaid invoice. Ask a team admin if you cannot manage billing."
 		),
 		"retriable": False,
+		"exc": BillingActionRequired,
 	},
 	"TRIAL_IN_PROGRESS": {
 		"title": N_("You already have a free trial"),
@@ -244,10 +246,6 @@ ERROR_CATALOG: dict[str, dict] = {
 		"retriable": False,
 	},
 }
-
-
-# The codes whose remediation is "Open Billing".
-BILLING_ACTION_CODES = frozenset({"PAYMENT_METHOD_REQUIRED", "PAYMENT_OVERDUE"})
 
 
 class _SafeContext(dict):
@@ -280,13 +278,14 @@ def build_envelope(
 
 
 def throw_action_error(code: str, *, exc: type[Exception] | None = None, **context) -> None:
-	"""Raise a known server-flow failure as a clean, structured error. Pass `exc` to keep
-	the right HTTP status (e.g. frappe.PermissionError for 403); pass `message`/`remediation`
-	in `context` to override the catalog copy."""
+	"""Raise a known server-flow failure as a clean, structured error. The code picks the
+	default type from its catalog entry. Pass `exc` to keep the right HTTP status (e.g.
+	frappe.PermissionError for 403); pass `message`/`remediation` in `context` to override
+	the catalog copy."""
 	envelope = build_envelope(code, **context)
 	_carry(envelope)
 
-	error = (exc or _exception_for(code))(envelope["message"])
+	error = (exc or ERROR_CATALOG.get(code, {}).get("exc", ResourceActionError))(envelope["message"])
 	error.envelope = envelope
 	raise error
 
@@ -363,10 +362,6 @@ def _display_message(envelope: dict) -> str:
 	this line and drops the structured envelope, so the remediation has to ride here too."""
 	remediation = envelope.get("remediation")
 	return f"{envelope['message']} {remediation}".strip() if remediation else envelope["message"]
-
-
-def _exception_for(code: str) -> type[ResourceActionError]:
-	return BillingActionRequired if code in BILLING_ACTION_CODES else ResourceActionError
 
 
 def _carry(envelope: dict) -> None:
