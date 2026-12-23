@@ -13,7 +13,7 @@ from central.api.oauth import get_active_providers as oauth_get_active_providers
 from central.api.oauth import start as oauth_start
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
-from central.integrations.oauth.oauth import PROVIDER, PROVIDER_UNAVAILABLE
+from central.integrations.oauth.oauth import PROVIDER, PROVIDER_UNAVAILABLE, exchange_token
 from central.integrations.oauth.setup import DEFAULT_PROVIDERS, ensure_email_oauth_providers
 from central.tests.test_iam import ensure_user
 from central.tests.utils import ensure_atlas_instance
@@ -404,9 +404,8 @@ class TestEmailOAuth(IntegrationTestCase):
 		self.enable_quickbooks()
 		post = self.enterContext(patch("central.integrations.oauth.oauth.requests.post"))
 		post.return_value = Mock(ok=True, json=Mock(return_value={"access_token": "at"}))
-		self.as_pilot("/api/method/central.api.oauth.relay_token")
 
-		relay_token(provider="quickbooks", grant_type="refresh_token", refresh_token="old", code_verifier="v")
+		exchange_token("quickbooks", "refresh_token", refresh_token="old", code_verifier="v")
 
 		sent = post.call_args.kwargs
 		self.assertEqual(sent["auth"], ("qb-client-id", "qb-secret"))

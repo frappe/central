@@ -44,7 +44,16 @@ A refusal is one of these texts, which the site matches:
 | `account_not_proved` | The new token cannot read the account. |
 | `account_check_failed` | The provider did not answer the check. Sign in again. |
 
-A token refresh does not change the route.
+## Refresh a token
+
+The site calls `relay_token` with `grant_type` `refresh_token`, `refresh_token`, `account_id` and `webhook_secret`. Central refuses with `account_not_connected`, before it calls the provider, unless both of these are true:
+
+- The account has a route to the team and the server of the call.
+- `webhook_secret` is the secret of that route. For 24 hours after a new sign-in, Central also accepts the previous secret.
+
+The secret proves the site, so the check does not use the site's name. A site with a new name can still refresh. A copy of a site on another server cannot refresh, and so it cannot use up the refresh token of the first site. A copy on the same server has the same secret, so Central cannot refuse it.
+
+A refresh does not change the route. After `account_not_connected`, the user must sign in again.
 
 ## Which site calls
 

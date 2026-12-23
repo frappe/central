@@ -6,13 +6,19 @@ from unittest.mock import Mock, patch
 import frappe
 import requests
 from frappe.tests import IntegrationTestCase
-from frappe.utils import set_request
+from frappe.utils import add_to_date, now_datetime, set_request
 
 from central.api.oauth import disconnect, relay_token, start
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.integrations.oauth.accounts import ACCOUNT_CHECK_FAILED, ACCOUNT_MISSING, ACCOUNT_NOT_PROVED
 from central.integrations.oauth.oauth import PROVIDER
-from central.integrations.oauth.routes import ACCOUNT_IN_USE, ROUTE, get_route_name, save_route
+from central.integrations.oauth.routes import (
+	ACCOUNT_IN_USE,
+	ACCOUNT_NOT_CONNECTED,
+	ROUTE,
+	get_route_name,
+	save_route,
+)
 from central.integrations.oauth.setup import ensure_email_oauth_providers
 from central.integrations.oauth.sites import CallingSite
 from central.tests import test_email_oauth, test_meta_signin
@@ -184,12 +190,49 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 					self.relay()
 				self.token_call.assert_not_called()
 
-	def test_a_refresh_needs_no_company(self):
+	def refresh(self, token: str | None = None, **values) -> tuple[str | None, int]:
+		"""Refresh as the connected site. Returns the new token or the refusal, and how often Intuit was called."""
+		self.as_pilot("/api/method/central.api.oauth.relay_token", token)
 		with patch("central.integrations.oauth.oauth.requests.post") as post:
 			post.return_value = Mock(ok=True, json=Mock(return_value={"access_token": "new-token"}))
-			self.as_pilot("/api/method/central.api.oauth.relay_token")
-			result = relay_token(provider="quickbooks", grant_type="refresh_token", refresh_token="old")
-		self.assertEqual(result, {"access_token": "new-token"})
+			body = {"account_id": self.realm_id, "webhook_secret": "secret", **values}
+			try:
+				token = relay_token(
+					provider="quickbooks", grant_type="refresh_token", refresh_token="old", **body
+				)
+			except frappe.ValidationError as e:
+				return str(e), post.call_count
+			sent = post.call_args.kwargs["data"]
+			self.assertEqual(sent, {"grant_type": "refresh_token", "refresh_token": "old"})
+			return token["access_token"], post.call_count
+
+	def test_only_the_connected_site_can_refresh_the_token(self):
+		refused = (ACCOUNT_NOT_CONNECTED, 0)
+		self.assertEqual(self.refresh(), refused)  # no route
+
+		save_route("quickbooks", self.realm_id, CallingSite(self.team, self.server, self.site), "secret")
+		self.assertEqual(self.refresh(), ("new-token", 1))
+		for name, values in (
+			("no account", {"account_id": None}),
+			("another account", {"account_id": f"9{self.realm_id}"}),
+			("no secret", {"webhook_secret": None}),
+			("another secret", {"webhook_secret": "other"}),
+			("a secret that is not ASCII", {"webhook_secret": "sécret"}),
+			("another server with the secret", {"token": self.other_server_token()}),
+		):
+			with self.subTest(name):
+				self.assertEqual(self.refresh(**values), refused)
+
+	def test_a_refresh_accepts_the_previous_secret_for_a_day(self):
+		site = CallingSite(self.team, self.server, self.site)
+		save_route("quickbooks", self.realm_id, site, "secret")
+		save_route("quickbooks", self.realm_id, site, "new secret")
+		self.assertEqual(self.refresh()[0], "new-token")
+		self.assertEqual(self.refresh(webhook_secret="new secret")[0], "new-token")
+
+		frappe.db.set_value(ROUTE, self.route, "proved_at", add_to_date(now_datetime(), hours=-25))
+		self.assertEqual(self.refresh()[0], ACCOUNT_NOT_CONNECTED)
+		self.assertEqual(self.refresh(webhook_secret="new secret")[0], "new-token")
 
 	def test_a_network_error_at_intuit_hides_the_request(self):
 		self.sign_in(realmId=self.realm_id)
@@ -202,8 +245,8 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		):
 			relay_token(provider="quickbooks", grant_type="authorization_code", code="intuit-code")
 
-	def test_only_the_server_of_the_route_can_disconnect_the_company(self):
-		save_route("quickbooks", self.realm_id, CallingSite(self.team, self.server, self.site), "secret")
+	def other_server_token(self) -> str:
+		"""The Pilot credential of another server of the same team."""
 		other_server = frappe.get_doc(
 			{
 				"doctype": "Virtual Machine",
@@ -212,12 +255,15 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 				"region": frappe.db.get_value("Virtual Machine", self.server, "region"),
 			}
 		).insert()
-		token = PilotCredential.mint(
+		return PilotCredential.mint(
 			team=self.team,
 			pilot_credential_id=f"oauth-{frappe.generate_hash(length=6)}",
 			server=other_server.name,
 		)
-		self.as_pilot("/api/method/central.api.oauth.disconnect", token)
+
+	def test_only_the_server_of_the_route_can_disconnect_the_company(self):
+		save_route("quickbooks", self.realm_id, CallingSite(self.team, self.server, self.site), "secret")
+		self.as_pilot("/api/method/central.api.oauth.disconnect", self.other_server_token())
 		with self.assertRaises(frappe.PermissionError):
 			disconnect(provider="quickbooks", account_id=self.realm_id)
 		self.assertTrue(frappe.db.exists(ROUTE, self.route))

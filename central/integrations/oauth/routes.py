@@ -1,12 +1,14 @@
 """Which site a connected provider account belongs to. Every provider with accounts uses this one table."""
 
 import base64
+import hmac
 import secrets
 from dataclasses import asdict
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime
+from frappe.utils import add_to_date, now_datetime
+from frappe.utils.password import get_decrypted_password
 
 from central.integrations.oauth.oauth import refuse_with
 from central.integrations.oauth.sites import CallingSite, find_site_record
@@ -14,7 +16,10 @@ from central.integrations.oauth.sites import CallingSite, find_site_record
 ROUTE = "OAuth Account Route"
 SITE_FIELDS = ("team", "server", "site", "site_name", "host")
 ACCOUNT_IN_USE = "account_in_use"  # another site has the account
+ACCOUNT_NOT_CONNECTED = "account_not_connected"  # the caller is not the site that connected the account
 WEBHOOK_SECRET_PREFIX = "whsec_"
+# a site saves its new secret only after Central saves the route, so both are good for a while
+PREVIOUS_SECRET_HOURS = 24
 
 
 def get_route_name(provider: str, account_id: str) -> str:
@@ -66,6 +71,30 @@ def save_route(
 	route.previous_webhook_secret = route.get_password("webhook_secret", raise_exception=False)
 	route.update(values)
 	route.save(ignore_permissions=True)
+
+
+def get_route_secrets(route: dict) -> list[str]:
+	"""The current secret, then the one of the last sign-in while the site may still use it."""
+	fields = ["webhook_secret"]
+	if route.proved_at > add_to_date(now_datetime(), hours=-PREVIOUS_SECRET_HOURS):
+		fields.append("previous_webhook_secret")
+	secrets = [get_decrypted_password(ROUTE, route.name, field, raise_exception=False) for field in fields]
+	return [secret for secret in secrets if secret]
+
+
+def check_connected_site(
+	provider: str, account_id: str | None, team: str, server: str | None, webhook_secret: str | None
+) -> None:
+	"""Refuse a refresh from any site but the one that connected the account. The secret of its sign-in proves
+	the site, so a site that was renamed can still refresh."""
+	name = get_route_name(provider, account_id or "")
+	fields = ["name", "team", "server", "proved_at"]
+	route = frappe.db.get_value(ROUTE, name, fields, as_dict=True)
+	if not route or (route.team, route.server) != (team, server):
+		refuse_with(ACCOUNT_NOT_CONNECTED)
+	given = (webhook_secret or "").encode()
+	if not any(hmac.compare_digest(secret.encode(), given) for secret in get_route_secrets(route)):
+		refuse_with(ACCOUNT_NOT_CONNECTED)
 
 
 def disconnect_account(

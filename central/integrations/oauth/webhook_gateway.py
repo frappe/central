@@ -18,12 +18,12 @@ import traceback
 import frappe
 import requests
 from frappe.utils import add_to_date, now_datetime
-from frappe.utils.password import decrypt, encrypt, get_decrypted_password
+from frappe.utils.password import decrypt, encrypt
 from werkzeug.wrappers import Request, Response
 
 from central.integrations.oauth.adapters import InboundEvent, OAuthAdapter, get_adapter
 from central.integrations.oauth.oauth import PROVIDER
-from central.integrations.oauth.routes import ROUTE, WEBHOOK_SECRET_PREFIX, delete_routes
+from central.integrations.oauth.routes import ROUTE, WEBHOOK_SECRET_PREFIX, delete_routes, get_route_secrets
 from central.integrations.oauth.sites import is_host_on_server
 
 EVENT = "Provider Webhook Event"
@@ -36,9 +36,8 @@ LONGEST_RETRY_SECONDS = 60 * 60
 RETRY_HOURS = 24
 DEAD_BODY_DAYS = 7
 EVENT_DAYS = 30
-# A site saves its new secret only after Central saves the route, so for a while Central signs with both,
-# and a 410 from a site that has not saved yet does not remove the route
-PREVIOUS_SECRET_HOURS = 24
+# A site saves its new secret only after Central saves the route, so a 410 from a site that has not
+# saved yet does not remove the route
 ROUTE_SETTLE_MINUTES = 10
 # Which other events wait after a failure. A refused signature is usually one account with a wrong secret,
 # and the site's other accounts must still get their events
@@ -263,15 +262,6 @@ def get_held_by(status_code: int) -> str | None:
 	if status_code in SITE_DOWN_CODES:
 		return "site"
 	return "route" if status_code in ROUTE_REFUSED_CODES else None
-
-
-def get_route_secrets(route: dict) -> list[str]:
-	"""The current secret, then the one of the last sign-in while the site may still use it."""
-	fields = ["webhook_secret"]
-	if route.proved_at > add_to_date(now_datetime(), hours=-PREVIOUS_SECRET_HOURS):
-		fields.append("previous_webhook_secret")
-	secrets = [get_decrypted_password(ROUTE, route.name, field, raise_exception=False) for field in fields]
-	return [secret for secret in secrets if secret]
 
 
 def sign(message_id: str, body: str, secrets: list[str]) -> dict[str, str]:

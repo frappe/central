@@ -26,7 +26,7 @@ from central.integrations.oauth.oauth import (
 	revoke_token,
 	start_sign_in,
 )
-from central.integrations.oauth.routes import disconnect_account
+from central.integrations.oauth.routes import check_connected_site, disconnect_account
 from central.integrations.oauth.sites import CallingSite
 
 LOGIN_PATH = "/dashboard/login"
@@ -130,8 +130,11 @@ def relay_token(
 	code_verifier: str | None = None,
 	refresh_token: str | None = None,
 	scope: str | None = None,
+	account_id: str | None = None,
+	webhook_secret: str | None = None,
 ) -> dict:
-	"""Called by a site through its Pilot: swap a code or refresh token at the provider using Frappe Cloud's app secret."""
+	"""Called by a site through its Pilot: swap a code or refresh token at the provider using Frappe Cloud's app secret.
+	To refresh the token of an account, the site also sends the `account_id` and `webhook_secret` of its sign-in."""
 	credential = frappe.local.pilot_credential
 	adapter = get_adapter(provider)
 	is_sign_in = grant_type == "authorization_code"
@@ -142,8 +145,11 @@ def relay_token(
 	site = CallingSite.from_sign_in(owner)
 	if adapter.needs_site and not site.is_known and (is_sign_in or provider == "meta"):
 		frappe.throw(_("This sign-in did not come from a site on this server"), frappe.PermissionError)
-	if is_sign_in and adapter.account_param:
-		check_account(provider, owner)
+	if adapter.account_param:
+		if is_sign_in:
+			check_account(provider, owner)
+		else:
+			check_connected_site(provider, account_id, credential.team, credential.server, webhook_secret)
 	token = exchange_token(
 		provider,
 		grant_type,
