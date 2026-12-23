@@ -13,7 +13,6 @@ import { computed, ref, toRef } from 'vue'
 import { useRouter } from 'vue-router'
 import DialogScrollList from '@/components/common/DialogScrollList.vue'
 import PlanGroup from '@/components/servers/PlanGroup.vue'
-import SeeTiersLink from '@/components/servers/SeeTiersLink.vue'
 import TrialUpgradePanel from '@/components/servers/TrialUpgradePanel.vue'
 import { useResizeServer } from '@/composables/useResizeServer'
 import { useServerMapData } from '@/composables/useServerMapData'
@@ -51,7 +50,6 @@ const {
 	currentPlanKey,
 	groups,
 	howToFit,
-	canSeeTiers,
 	designableProfile,
 	rateCard,
 	available,
@@ -246,10 +244,9 @@ function getConvertedPlanTitle(plan: string): string {
 						</template>
 					</Radio>
 				</RadioGroup>
-				<div class="flex items-center justify-between gap-3 text-p-sm">
-					<p class="text-ink-gray-6">{{ __('Prices include storage.') }}</p>
-					<SeeTiersLink v-if="canSeeTiers" />
-				</div>
+				<p class="text-p-sm text-ink-gray-6">
+					{{ __('Prices include storage.') }}
+				</p>
 
 				<Tabs v-if="hasTabs" v-model="activeTab" :tabs="classTabs">
 					<template #tab-panel="{ tab }">

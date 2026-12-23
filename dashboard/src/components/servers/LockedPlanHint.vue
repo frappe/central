@@ -40,7 +40,7 @@ const requirements = computed(() => {
 				@click="setOpen(true)"
 				role="group"
 				:aria-label="`${label}. ${advice.reason}. ${advice.detail}`"
-				class="grid cursor-not-allowed rounded-6 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-outline-gray-4"
+				class="grid cursor-default rounded-6 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-outline-gray-4"
 			>
 				<!-- A disabled button swallows the hover. -->
 				<div class="pointer-events-none grid"><slot /></div>

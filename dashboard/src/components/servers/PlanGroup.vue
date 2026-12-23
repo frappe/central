@@ -3,6 +3,7 @@ import { Badge } from 'frappe-ui'
 import { computed, nextTick } from 'vue'
 import ConfigDesigner from '@/components/servers/ConfigDesigner.vue'
 import LockedPlanHint from '@/components/servers/LockedPlanHint.vue'
+import RaiseLimitRow from '@/components/servers/RaiseLimitRow.vue'
 import { configSpecs, estimateConfig } from '@/lib/composed'
 import { money } from '@/lib/format'
 import {
@@ -40,6 +41,8 @@ interface Props {
 	currentDisk?: number
 	/** Shown once under the plans, since every server includes the same transfer. */
 	includedTransferGigabytes?: number
+	/** The page already explains the limit above the plans. */
+	hasLimitNotice?: boolean
 }
 
 const props = defineProps<Props>()
@@ -98,6 +101,10 @@ function adviceFor(plan: Plan): LimitAdvice | null {
 	return price > props.available ? props.howToFit(price) : null
 }
 
+const unlockingTier = computed(() =>
+	props.presets.map((plan) => adviceFor(plan)?.tier).find(Boolean),
+)
+
 const matchingPreset = computed<Plan | null>(() => {
 	const c = composedConfig.value
 	if (!c || !isCustom.value) return null
@@ -117,6 +124,10 @@ const matchingPreset = computed<Plan | null>(() => {
 
 <template>
 	<div class="space-y-3">
+		<RaiseLimitRow
+			v-if="unlockingTier && !hasLimitNotice"
+			:tier="unlockingTier"
+		/>
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
 			<LockedPlanHint
 				v-for="plan in presets"
@@ -128,7 +139,8 @@ const matchingPreset = computed<Plan | null>(() => {
 					type="button"
 					:aria-pressed="selectedPlan === plan.plan"
 					:disabled="diskTooSmall(plan) || priceFor(plan) === null || priceFor(plan)! > available"
-					class="flex flex-col rounded-6 border border-outline-gray-2 p-4 text-start transition-colors hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-outline-gray-4 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-outline-gray-6"
+					class="flex flex-col rounded-6 border p-4 text-start transition-colors hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-outline-gray-4 disabled:cursor-not-allowed aria-pressed:border-outline-gray-6"
+					:class="adviceFor(plan) ? 'border-transparent bg-surface-gray-1' : 'border-outline-gray-2 disabled:opacity-50'"
 					@click="selectedPlan = plan.plan"
 				>
 					<span class="flex w-full items-start justify-between gap-2">
@@ -138,7 +150,10 @@ const matchingPreset = computed<Plan | null>(() => {
 								class="mb-2 block text-sm-medium text-ink-gray-7"
 								>{{ planName(plan) }}</span
 							>
-							<span class="block text-2xl-semibold text-ink-gray-9">
+							<span
+								class="block text-2xl-semibold"
+								:class="adviceFor(plan) ? 'text-ink-gray-6' : 'text-ink-gray-9'"
+							>
 								{{ priceFor(plan) === null ? 'Price unavailable' : money(priceFor(plan)!, plan.currency, { trimTrailingZeros: true }) }}
 								<span
 									v-if="priceFor(plan) !== null"
@@ -153,11 +168,6 @@ const matchingPreset = computed<Plan | null>(() => {
 							theme="gray"
 							variant="subtle"
 							size="sm"
-						/>
-						<span
-							v-else-if="adviceFor(plan)"
-							class="lucide-lock size-4 shrink-0 text-ink-gray-7"
-							aria-hidden="true"
 						/>
 					</span>
 					<span class="mt-2 block text-p-sm text-ink-gray-5">

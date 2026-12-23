@@ -376,14 +376,7 @@ function indexOf(ladder: number[], value: number): number {
 				v-if="limitNotes.length"
 				class="space-y-2 text-sm leading-4 text-ink-gray-7"
 			>
-				<li
-					v-for="note in limitNotes"
-					:key="note"
-					class="flex items-center gap-1.5"
-				>
-					<span class="lucide-lock size-3.5 shrink-0" aria-hidden="true" />
-					{{ note }}
-				</li>
+				<li v-for="note in limitNotes" :key="note">{{ note }}</li>
 			</ul>
 			<p
 				v-if="cappedByCapacity && !overHeadroom"

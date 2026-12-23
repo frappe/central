@@ -838,7 +838,7 @@ const locked = (page: Page, name: string, reason: string) =>
 		.getByRole('group', { name: new RegExp(`^${name}\\. ${reason}\\.`) })
 		.getByRole('button')
 
-test('locked plans stay in the plan list, disabled, with one tiers link', async ({
+test('locked plans stay in the plan list, disabled, with one way to raise the limit', async ({
 	page,
 }) => {
 	await openControls(page, 2000, false, true, {
@@ -859,7 +859,10 @@ test('locked plans stay in the plan list, disabled, with one tiers link', async 
 	await expect(locked(page, 'Pro', 'Needs Emerging tier')).toBeDisabled()
 	await expect(locked(page, 'Elite', 'Over your spending limit')).toBeDisabled()
 	await expect(card(page, 'Standard')).toBeEnabled()
-	await expect(page.getByRole('dialog').locator('.lucide-lock')).toHaveCount(3)
+	await expect(page.getByText('Raise your limit to ₹25,000/mo')).toBeVisible()
+	await expect(
+		page.getByText('Emerging tier · ₹1,500 of ₹5,000 paid'),
+	).toBeVisible()
 	await expect(page.getByRole('button', { name: 'See tiers' })).toHaveCount(1)
 	await page.getByRole('button', { name: 'See tiers' }).click()
 	const tiers = page.getByRole('dialog', { name: 'Limit tiers' })
@@ -937,6 +940,18 @@ test('a member without billing access and a manual limit are sent to support', a
 		.getByRole('group', { name: /^Pro\. Over your spending limit/ })
 		.hover()
 	await expect(page.getByText('Contact support')).toBeVisible()
+})
+
+test('no higher tier is offered when removing a server is enough', async ({
+	page,
+}) => {
+	await openControls(page, 2000, false, true, {
+		lockedPlans: lockedPlans.slice(0, 1),
+		capabilities: ['billing:view'],
+	})
+	await openResize(page)
+	await expect(locked(page, 'Growth', 'Remove a server to fit')).toBeDisabled()
+	await expect(page.getByText(/Raise your limit/)).toHaveCount(0)
 })
 
 test('a custom size says what the next step needs when the limit stops it', async ({

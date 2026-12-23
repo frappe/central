@@ -53,7 +53,7 @@ The button shows each stage of the request: **Request accepted**, **Sent to the 
 | **We couldn't create this server** | Read the reason in the message. Correct the settings, then click **Create server** again. |
 | **Couldn't create** and the server name | Click **Try again**, or click **Change configuration** to edit the settings. |
 
-Plans that cost more than your remaining [spending limit](/billing/limits) are grey and show a lock. You cannot select them. Point to a grey plan, or tap it, to see how to get it:
+Plans that cost more than your remaining [spending limit](/billing/limits) are grey. You cannot select them. Point to a grey plan, or tap it, to see how to get it:
 
 | Reason | What to do |
 | --- | --- |

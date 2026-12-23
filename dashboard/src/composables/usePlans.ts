@@ -162,8 +162,10 @@ export function usePlans(
 		groups,
 		classes: computed<string[]>(() => Object.keys(groups.value)),
 		howToFit,
-		canSeeTiers: computed(
-			() => lockedPlans.value.length > 0 && tierLevels.value.length > 0,
+		hasHigherTier: computed(() =>
+			tierLevels.value.some(
+				({ max_spend }) => Number(max_spend) > spendingLimit.value,
+			),
 		),
 		plans,
 		currency: computed<string | null>(() => call.data?.currency ?? null),
