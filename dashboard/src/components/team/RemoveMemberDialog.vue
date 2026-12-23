@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { Alert, Dialog } from 'frappe-ui'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import TranslatedText from '@/components/common/TranslatedText.vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useSession } from '@/composables/useSession'
 import { useTeamMembers } from '@/composables/useTeamMembers'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { TeamMemberRow } from '@/types/api'
 
@@ -19,21 +19,18 @@ const { remove } = useTeamMembers()
 const { activeTeamLabel } = useSession()
 
 const removing = ref(false)
-const formError = ref('')
-watch([open, () => props.member], () => (formError.value = ''))
+const { message: formError, run } = useLatestFailure(
+	"The member couldn't be removed.",
+	[open, () => props.member],
+)
 
 const confirmRemove = async (): Promise<void> => {
 	if (!props.member) return
+	const user = props.member.user
 	removing.value = true
-	formError.value = ''
-	try {
-		await remove(props.member.user, { throwOnError: true })
-		open.value = false
-	} catch (e) {
-		formError.value = getErrorMessage(e, "The member couldn't be removed.")
-	} finally {
-		removing.value = false
-	}
+	const removed = await run(() => remove(user, { throwOnError: true }))
+	removing.value = false
+	if (removed) open.value = false
 }
 
 const dialogOptions = computed(() => ({

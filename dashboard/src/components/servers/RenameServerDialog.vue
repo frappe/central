@@ -2,9 +2,10 @@
 import { Alert, Dialog, TextInput, useCall } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import { useSession } from '@/composables/useSession'
-import { getErrorMessage, successToast } from '@/lib/feedback'
+import { successToast } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 
 interface Props {
@@ -27,12 +28,10 @@ const renameCall = useCall<
 	immediate: false,
 })
 
-// The failure of the latest save. useCall keeps its error until the next request,
-// so the dialog holds its own and clears it when it opens or the name changes.
-const failure = ref<unknown>(null)
-watch([open, title], () => {
-	failure.value = null
-})
+const { message: error, run } = useLatestFailure(
+	"Couldn't rename the server.",
+	[open, title],
+)
 
 watch(open, (isOpen) => {
 	if (!isOpen) return
@@ -45,27 +44,19 @@ const canSave = computed(() => {
 	return !!next && next !== props.server.title && !!activeTeam.value
 })
 
-const error = computed(() =>
-	failure.value
-		? getErrorMessage(failure.value, "Couldn't rename the server.")
-		: '',
-)
-
 async function save(): Promise<void> {
 	if (!canSave.value || !activeTeam.value) return
 
 	// The dialog shows a failure above the name.
-	failure.value = null
-	try {
-		await renameCall.submit({
-			team: activeTeam.value,
+	const team = activeTeam.value
+	const saved = await run(() =>
+		renameCall.submit({
+			team,
 			resource_id: props.server.resource_id,
 			title: title.value.trim(),
-		})
-	} catch (exception) {
-		failure.value = exception
-		return
-	}
+		}),
+	)
+	if (!saved) return
 
 	successToast(__('Server renamed'))
 	open.value = false

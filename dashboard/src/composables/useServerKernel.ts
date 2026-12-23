@@ -1,6 +1,7 @@
 import { call, frappeRequest } from 'frappe-ui'
 import { onScopeDispose, type Ref, ref, watch } from 'vue'
 import { API, methodV1 } from '@/api/methods'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useSession } from '@/composables/useSession'
 import { getErrorMessage } from '@/lib/feedback'
 import type { KernelState } from '@/types/servers'
@@ -11,7 +12,9 @@ export function useServerKernel(resourceId: Ref<string>) {
 	const loading = ref(false)
 	const error = ref('')
 	const saving = ref(false)
-	const saveError = ref('')
+	const saveFailure = useLatestFailure(
+		"The kernel couldn't be changed. Try again.",
+	)
 	let generation = 0
 
 	async function refresh() {
@@ -38,30 +41,32 @@ export function useServerKernel(resourceId: Ref<string>) {
 
 	async function change(kernelId: string): Promise<boolean> {
 		if (saving.value || !activeTeam.value) return false
+		const team = activeTeam.value
 		saving.value = true
-		saveError.value = ''
-		try {
+		const changed = await saveFailure.run(async () => {
 			await call(API.changeKernel, {
-				team: activeTeam.value,
+				team,
 				resource_id: resourceId.value,
 				kernel_id: kernelId,
 			})
 			await refresh()
-			return true
-		} catch (failure) {
-			saveError.value = getErrorMessage(
-				failure,
-				"The kernel couldn't be changed. Try again.",
-			)
-			return false
-		} finally {
-			saving.value = false
-		}
+		})
+		saving.value = false
+		return changed
 	}
 
 	watch([activeTeam, resourceId], refresh, { immediate: true })
 	onScopeDispose(() => {
 		generation++
 	})
-	return { state, loading, error, saving, saveError, refresh, change }
+	return {
+		state,
+		loading,
+		error,
+		saving,
+		saveError: saveFailure.message,
+		clearSaveError: saveFailure.clear,
+		refresh,
+		change,
+	}
 }

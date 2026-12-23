@@ -3,8 +3,8 @@ import { Alert, Dialog, useCall } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import SSHKeysField from '@/components/servers/SSHKeysField.vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useSession } from '@/composables/useSession'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { ServerSSHKey } from '@/types/servers'
 
@@ -29,12 +29,10 @@ const keysCall = useCall<
 	immediate: false,
 })
 
-// The failure of the latest save. useCall keeps its error until the next request,
-// so the dialog holds its own and clears it when it opens or the keys change.
-const failure = ref<unknown>(null)
-watch([open, () => selected.value.join()], () => {
-	failure.value = null
-})
+const { message: error, run } = useLatestFailure(
+	"Couldn't change the SSH keys.",
+	[open, () => selected.value.join()],
+)
 
 watch(open, (isOpen) => {
 	if (!isOpen) return
@@ -46,27 +44,19 @@ const isChanged = computed(
 	() => selected.value.join() !== props.keys.map((key) => key.name).join(),
 )
 
-const error = computed(() =>
-	failure.value
-		? getErrorMessage(failure.value, "Couldn't change the SSH keys.")
-		: '',
-)
-
 async function save(): Promise<void> {
 	if (!isChanged.value || !activeTeam.value) return
 
 	// The dialog shows a failure above the keys.
-	failure.value = null
-	try {
-		await keysCall.submit({
-			team: activeTeam.value,
+	const team = activeTeam.value
+	const saved = await run(() =>
+		keysCall.submit({
+			team,
 			resource_id: props.resourceId,
 			ssh_keys: selected.value,
-		})
-	} catch (exception) {
-		failure.value = exception
-		return
-	}
+		}),
+	)
+	if (!saved) return
 
 	open.value = false
 	emit('saved')
