@@ -2,8 +2,8 @@
 import { Alert, Dialog, TextInput, useCall } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useSession } from '@/composables/useSession'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 
 // Create a new Project for the active team — a tag it can attach to
@@ -17,15 +17,16 @@ const { activeTeam } = useSession()
 
 const title = ref('')
 const spendingLimit = ref<number>()
-const formError = ref('')
+const { message: formError, run } = useLatestFailure(
+	"The project couldn't be created.",
+	[open, title, spendingLimit],
+)
 watch(open, (isOpen) => {
 	if (isOpen) {
 		title.value = ''
 		spendingLimit.value = undefined
-		formError.value = ''
 	}
 })
-watch([title, spendingLimit], () => (formError.value = ''))
 
 const canSubmit = computed(() => title.value.trim().length > 0)
 
@@ -40,7 +41,7 @@ const create = useCall<
 
 async function submit(): Promise<void> {
 	if (!canSubmit.value) return
-	try {
+	await run(async () => {
 		await create.submit({
 			title: title.value.trim(),
 			team: activeTeam.value!,
@@ -49,9 +50,7 @@ async function submit(): Promise<void> {
 		if (create.error) throw create.error
 		open.value = false
 		emit('created', create.data!.name)
-	} catch (e) {
-		formError.value = getErrorMessage(e, "The project couldn't be created.")
-	}
+	})
 }
 
 const dialogOptions = computed(() => ({
