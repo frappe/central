@@ -14,6 +14,11 @@ class ResourceActionError(frappe.ValidationError):
 	"""A server-flow failure already shaped into a user-facing envelope."""
 
 
+class BillingActionRequired(ResourceActionError):
+	"""A failure that the team fixes in Billing. The console reads this exception type to
+	offer a link to Billing."""
+
+
 class RequestKeyReusedError(frappe.ValidationError):
 	"""A request key already names a request with other settings. A client that sees this
 	sends its request again under a new key."""
@@ -201,6 +206,7 @@ ERROR_CATALOG: dict[str, dict] = {
 			"Open Billing to add your billing details and a payment method. Ask a team admin if you cannot manage billing."
 		),
 		"retriable": False,
+		"exc": BillingActionRequired,
 	},
 	"PAYMENT_OVERDUE": {
 		"title": N_("Pay what your team owes to continue"),
@@ -211,6 +217,7 @@ ERROR_CATALOG: dict[str, dict] = {
 			"Open Billing and pay the unpaid invoice. Ask a team admin if you cannot manage billing."
 		),
 		"retriable": False,
+		"exc": BillingActionRequired,
 	},
 	"TRIAL_IN_PROGRESS": {
 		"title": N_("You already have a free trial"),
@@ -270,14 +277,15 @@ def build_envelope(
 	}
 
 
-def throw_action_error(code: str, *, exc: type[Exception] = ResourceActionError, **context) -> None:
-	"""Raise a known server-flow failure as a clean, structured error. Pass `exc` to keep
-	the right HTTP status (e.g. frappe.PermissionError for 403); pass `message`/`remediation`
-	in `context` to override the catalog copy."""
+def throw_action_error(code: str, *, exc: type[Exception] | None = None, **context) -> None:
+	"""Raise a known server-flow failure as a clean, structured error. The code picks the
+	default type from its catalog entry. Pass `exc` to keep the right HTTP status (e.g.
+	frappe.PermissionError for 403); pass `message`/`remediation` in `context` to override
+	the catalog copy."""
 	envelope = build_envelope(code, **context)
 	_carry(envelope)
 
-	error = exc(envelope["message"])
+	error = (exc or ERROR_CATALOG.get(code, {}).get("exc", ResourceActionError))(envelope["message"])
 	error.envelope = envelope
 	raise error
 

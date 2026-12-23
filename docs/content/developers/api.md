@@ -88,7 +88,9 @@ Read the action again with `central.api.servers.action_status`, with `name` set 
 | `401` | The key or the secret is wrong, the key expired, or the `Frappe-Authorization-Source` header is missing. |
 | `403` | Your role or the key's permissions do not allow this operation on this team. |
 | `404` | The team, server or other record does not exist, or you cannot see it. |
-| `417` | An argument is not valid, for example an unknown ticket category. |
+| `417` | An argument is not valid, for example an unknown ticket category, or the team must fix its billing first. |
 | `429` | Too many requests. Wait, then try again. |
 
 The body of an error names it in `exc_type`. The message for a person is in `_server_messages`, which is a JSON string.
+
+An `exc_type` of `BillingActionRequired` means that the team must fix its billing before Central does the operation. For example, the team must add a payment method or pay an overdue invoice. Open Billing in the console to fix it, then try again.

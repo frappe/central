@@ -4,7 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import RowActionsMenu from '@/components/common/RowActionsMenu.vue'
 import { useBillingOverview } from '@/composables/useBillingOverview'
-import { getErrorMessage, successToast } from '@/lib/feedback'
+import { useLatestFailure } from '@/composables/useLatestFailure'
+import { successToast } from '@/lib/feedback'
 import { subscriptionTitle } from '@/lib/subscriptions'
 import { __ } from '@/lib/translate'
 import type { Project, SubscriptionRow } from '@/types/billing'
@@ -39,14 +40,21 @@ const candidates = computed(() =>
 
 const NONE = ''
 const toAdd = ref(NONE)
-const formError = ref('')
+// Two so that each keeps its own fallback; an attempt of one clears the other.
+const addFailure = useLatestFailure("The server couldn't be added.", [
+	open,
+	toAdd,
+])
+const removeFailure = useLatestFailure("The server couldn't be removed.", [
+	open,
+	toAdd,
+])
+const formError = computed(
+	() => addFailure.message.value || removeFailure.message.value,
+)
 watch(open, (isOpen) => {
-	if (isOpen) {
-		toAdd.value = NONE
-		formError.value = ''
-	}
+	if (isOpen) toAdd.value = NONE
 })
-watch(toAdd, () => (formError.value = ''))
 
 const assign = useCall<
 	unknown,
@@ -62,36 +70,30 @@ const busy = ref('')
 
 async function addMember(): Promise<void> {
 	if (!toAdd.value || !props.project) return
+	const project = props.project.name
 	busy.value = toAdd.value
-	try {
-		await assign.submit({
-			subscription: toAdd.value,
-			project: props.project.name,
-		})
+	removeFailure.clear()
+	await addFailure.run(async () => {
+		await assign.submit({ subscription: toAdd.value, project })
 		if (assign.error) throw assign.error
 		toAdd.value = NONE
 		reloadSubscriptionGrouping()
 		emit('changed')
-	} catch (e) {
-		formError.value = getErrorMessage(e, "The server couldn't be added.")
-	} finally {
-		busy.value = ''
-	}
+	})
+	busy.value = ''
 }
 
 async function removeMember(sub: SubscriptionRow): Promise<void> {
 	busy.value = sub.name
-	try {
+	addFailure.clear()
+	await removeFailure.run(async () => {
 		await assign.submit({ subscription: sub.name, project: null })
 		if (assign.error) throw assign.error
 		successToast(__('{0} removed from this project.', [subscriptionTitle(sub)]))
 		reloadSubscriptionGrouping()
 		emit('changed')
-	} catch (e) {
-		formError.value = getErrorMessage(e, "The server couldn't be removed.")
-	} finally {
-		busy.value = ''
-	}
+	})
+	busy.value = ''
 }
 
 const updateServersErrorTitle = __("Couldn't update the project's servers")

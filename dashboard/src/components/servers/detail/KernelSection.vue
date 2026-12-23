@@ -18,13 +18,24 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const { state, loading, error, saving, saveError, refresh, change } =
-	useServerKernel(computed(() => props.server.resource_id))
+const {
+	state,
+	loading,
+	error,
+	saving,
+	saveError,
+	clearSaveError,
+	refresh,
+	change,
+} = useServerKernel(computed(() => props.server.resource_id))
 
 const isDialogOpen = ref<true | null>(null)
 const selectedKernel = ref('')
 const hasModules = ref(false)
-watch(selectedKernel, () => (hasModules.value = false))
+watch(selectedKernel, () => {
+	hasModules.value = false
+	clearSaveError()
+})
 
 const currentTitle = computed(() => {
 	if (!state.value) return ''
@@ -108,7 +119,7 @@ const isChangeDisabled = computed(
 function openDialog(): void {
 	selectedKernel.value = ''
 	hasModules.value = false
-	saveError.value = ''
+	clearSaveError()
 	isDialogOpen.value = true
 }
 

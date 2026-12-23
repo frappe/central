@@ -18,7 +18,8 @@ export function useServerOwner(
 		[resourceId, isMissing],
 		([id, missing]) => {
 			ownerCall.reset()
-			if (missing) ownerCall.submit({ resource_id: id })
+			// A refused call is expected for a non-operator and leaves `owner` empty.
+			if (missing) ownerCall.submit({ resource_id: id }).catch(() => {})
 		},
 		{ immediate: true },
 	)

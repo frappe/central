@@ -1,6 +1,7 @@
 import { call, frappeRequest } from 'frappe-ui'
 import { onScopeDispose, type Ref, ref, watch } from 'vue'
 import { API, methodV1 } from '@/api/methods'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useSession } from '@/composables/useSession'
 import { getErrorMessage } from '@/lib/feedback'
 import type { UsageAlertLimits } from '@/types/servers'
@@ -27,12 +28,16 @@ export function useServerUsageAlerts(resourceId: Ref<string>) {
 	const loading = ref(false)
 	const saving = ref(false)
 	const error = ref('')
+	const saveFailure = useLatestFailure(
+		"The usage alerts couldn't be saved. Try again.",
+	)
 	let generation = 0
 
 	async function refresh() {
 		const current = ++generation
 		limits.value = null
 		error.value = ''
+		saveFailure.clear()
 		loading.value = false
 		if (!activeTeam.value) return
 		loading.value = true
@@ -66,34 +71,35 @@ export function useServerUsageAlerts(resourceId: Ref<string>) {
 		if (saving.value || !activeTeam.value) return false
 		const changed = changedLimits(next)
 		if (!Object.keys(changed).length) return true
+		const team = activeTeam.value
 		const current = ++generation
 		loading.value = false
 		saving.value = true
-		error.value = ''
-		try {
-			await call(API.setUsageAlertLimits, {
-				team: activeTeam.value,
+		const saved = await saveFailure.run(() =>
+			call(API.setUsageAlertLimits, {
+				team,
 				resource_id: resourceId.value,
 				limits: changed,
-			})
-			if (current === generation && limits.value)
-				limits.value = { ...limits.value, ...changed }
-			return current === generation
-		} catch (failure) {
-			if (current === generation)
-				error.value = getErrorMessage(
-					failure,
-					"The usage alerts couldn't be saved. Try again.",
-				)
-			return false
-		} finally {
-			saving.value = false
-		}
+			}),
+		)
+		saving.value = false
+		if (!saved || current !== generation) return false
+		if (limits.value) limits.value = { ...limits.value, ...changed }
+		return true
 	}
 
 	watch([activeTeam, resourceId], refresh, { immediate: true })
 	onScopeDispose(() => {
 		generation++
 	})
-	return { limits, loading, saving, error, refresh, save }
+	return {
+		limits,
+		loading,
+		saving,
+		error,
+		saveError: saveFailure.message,
+		clearSaveError: saveFailure.clear,
+		refresh,
+		save,
+	}
 }

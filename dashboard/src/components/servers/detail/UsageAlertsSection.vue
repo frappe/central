@@ -17,9 +17,8 @@ interface Props {
 }
 
 const props = defineProps<Props>()
-const { limits, loading, saving, error, save } = useServerUsageAlerts(
-	computed(() => props.resourceId),
-)
+const { limits, loading, saving, error, saveError, clearSaveError, save } =
+	useServerUsageAlerts(computed(() => props.resourceId))
 const isDialogOpen = ref(false)
 
 const percent = (value: number): string => (value ? `${value}%` : __('off'))
@@ -42,6 +41,11 @@ const summary = computed(() => {
 		percent(value.disk_space_limit),
 	])
 })
+
+function openDialog(): void {
+	clearSaveError()
+	isDialogOpen.value = true
+}
 
 async function submit(next: UsageAlertLimits): Promise<void> {
 	if (!(await save(next))) return
@@ -67,7 +71,7 @@ async function submit(next: UsageAlertLimits): Promise<void> {
 			<Button
 				:label="__('Edit')"
 				:disabled="!canChange || isLocked || loading || !limits"
-				@click="isDialogOpen = true"
+				@click="openDialog"
 			/>
 		</template>
 	</SettingsSection>
@@ -77,7 +81,8 @@ async function submit(next: UsageAlertLimits): Promise<void> {
 		v-model:open="isDialogOpen"
 		:limits="limits"
 		:saving="saving"
-		:error="error"
+		:error="saveError"
 		@save="submit"
+		@edit="clearSaveError"
 	/>
 </template>

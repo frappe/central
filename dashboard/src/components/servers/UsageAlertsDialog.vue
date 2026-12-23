@@ -16,7 +16,7 @@ interface Props {
 
 const props = defineProps<Props>()
 const open = defineModel<boolean>('open', { default: false })
-const emit = defineEmits<{ save: [limits: UsageAlertLimits] }>()
+const emit = defineEmits<{ save: [limits: UsageAlertLimits]; edit: [] }>()
 
 const fields = [
 	{ key: 'cpu_usage_limit', label: __('CPU') },
@@ -35,6 +35,11 @@ watch(open, (isOpen) => {
 	for (const field of fields)
 		values[field.key] = String(props.limits[field.key])
 })
+// The page holds the save error, so it clears it when a value changes.
+watch(
+	() => JSON.stringify(values),
+	() => emit('edit'),
+)
 
 const invalidMessage = __(
 	'Set a percentage from 1 to {0}, or 0 to turn it off.',

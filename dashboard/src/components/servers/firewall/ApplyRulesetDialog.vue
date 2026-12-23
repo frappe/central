@@ -9,8 +9,8 @@ import {
 } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import FirewallRulesTable from '@/components/servers/firewall/FirewallRulesTable.vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { openSettings } from '@/composables/useSettings'
-import { getErrorMessage } from '@/lib/feedback'
 import {
 	type Firewall,
 	type FirewallRule,
@@ -59,7 +59,6 @@ const checked = ref<string[]>([])
 const previewed = ref('')
 const search = ref('')
 const busy = ref(false)
-const error = ref('')
 
 const choices = computed<Choice[]>(() => [
 	// The applied rulesets come first, so they are in view when the dialog opens.
@@ -201,6 +200,10 @@ const addressCount = computed(() =>
 )
 /** True after Apply was clicked once with risks on screen. */
 const isConfirming = ref(false)
+const { message: error, run } = useLatestFailure(
+	__("The rulesets weren't applied."),
+	[open, () => checked.value.join()],
+)
 
 const isChanged = computed(
 	() => [...checked.value].sort().join() !== [...props.applied].sort().join(),
@@ -220,7 +223,6 @@ watch(open, (isOpen) => {
 	checked.value = [...props.applied]
 	previewed.value = props.applied.length ? '' : choices.value[0].value
 	search.value = ''
-	error.value = ''
 	isConfirming.value = false
 })
 
@@ -241,15 +243,9 @@ async function submit(): Promise<void> {
 	}
 
 	busy.value = true
-	error.value = ''
-	try {
-		await props.apply(checked.value)
-		open.value = false
-	} catch (failure) {
-		error.value = getErrorMessage(failure, __("The rulesets weren't applied."))
-	} finally {
-		busy.value = false
-	}
+	const applied = await run(() => props.apply(checked.value))
+	busy.value = false
+	if (applied) open.value = false
 }
 
 function useBuiltIn(rules: FirewallRules): void {

@@ -84,8 +84,13 @@ const allowedIpsDescription = computed(() => {
 	)
 })
 
+const openAlert = (): void => {
+	keyCapAlert.clearError()
+	alertOpen.value = true
+}
+
 const openAllowedIps = (): void => {
-	allowedIps.error.value = ''
+	allowedIps.clearError()
 	allowedIpsOpen.value = true
 }
 
@@ -113,7 +118,7 @@ const saveAllowedIps = async (entries: AIAllowedIp[]): Promise<void> => {
 			<Button
 				:label="__('Edit')"
 				:disabled="!canManage || !!ai?.spend?.suspended"
-				@click="alertOpen = true"
+				@click="openAlert"
 			/>
 		</SettingsRow>
 		<KeyCapAlertDialog
@@ -121,6 +126,7 @@ const saveAllowedIps = async (entries: AIAllowedIp[]): Promise<void> => {
 			:percent="keyCapAlert.percent.value"
 			:saving="keyCapAlert.saving.value"
 			:error="keyCapAlert.error.value"
+			@edit="keyCapAlert.clearError"
 			@save="saveAlert"
 		/>
 		<SettingsRow
@@ -138,6 +144,7 @@ const saveAllowedIps = async (entries: AIAllowedIp[]): Promise<void> => {
 			:allowed-ips="allowedIps.allowedIps.value"
 			:saving="allowedIps.saving.value"
 			:error="allowedIps.error.value"
+			@edit="allowedIps.clearError"
 			@save="saveAllowedIps"
 		/>
 	</section>

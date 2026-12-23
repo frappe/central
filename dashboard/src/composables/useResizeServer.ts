@@ -1,6 +1,7 @@
 import { useCall } from 'frappe-ui'
 import { computed, onScopeDispose, type Ref, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { usePlans } from '@/composables/usePlans'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import { useSession } from '@/composables/useSession'
@@ -9,7 +10,12 @@ import {
 	estimateConfig,
 	rateCardComplete,
 } from '@/lib/composed'
-import { getErrorMessage, isAbortError, successToast } from '@/lib/feedback'
+import {
+	getErrorMessage,
+	isAbortError,
+	isBillingActionRequired,
+	successToast,
+} from '@/lib/feedback'
 import { money } from '@/lib/format'
 import { planQuantity, presetPrice } from '@/lib/plans'
 import { __ } from '@/lib/translate'
@@ -161,12 +167,14 @@ export function useResizeServer(
 				}
 			: null,
 	)
-	// The custom designer seeds its profile from initial.sub_category, so only hand
-	// `initial` to the group whose profile actually matches — other tabs start fresh.
+	// Seed the designer with the chosen config, else the running one, only for the tab
+	// of its profile, so a remount after a submit keeps the choice.
 	function initialFor(profile: Profile | null): ComposedConfig | null {
-		return profile && initial.value?.sub_category === profile.sub_category
-			? initial.value
-			: null
+		if (!profile) return null
+		const seeds = [composedConfig.value, initial.value]
+		return (
+			seeds.find((seed) => seed?.sub_category === profile.sub_category) ?? null
+		)
 	}
 
 	// Pre-select what the server runs today, once the config + menu have loaded: the
@@ -401,14 +409,19 @@ export function useResizeServer(
 		immediate: false,
 	})
 
-	// A failed resize keeps the dialog open with the reason. Cleared when the
-	// selection changes so a fresh attempt starts clean.
-	const resizeError = computed(() =>
-		resizeCall.error
-			? getErrorMessage(resizeCall.error, "Couldn't resize the server.")
-			: '',
-	)
-	watch([selectedPlan, composedConfig, computeOnly], () => resizeCall.reset())
+	// A designer remounted after a submit republishes an equal config, so compare content.
+	const configContent = computed(() => JSON.stringify(composedConfig.value))
+	const {
+		failure,
+		message: resizeError,
+		run,
+	} = useLatestFailure("Couldn't resize the server.", [
+		selectedPlan,
+		configContent,
+		computeOnly,
+		isOpen,
+	])
+	const needsBilling = computed(() => isBillingActionRequired(failure.value))
 
 	async function confirm() {
 		const currentServer = server.value
@@ -439,8 +452,8 @@ export function useResizeServer(
 					disk_gigabytes: disk,
 				}
 
-		await resizeCall.submit(payload)
-		if (resizeCall.error) return
+		// The dialog shows a failure from `resizeError`.
+		if (!(await run(() => resizeCall.submit(payload)))) return
 
 		// The reshape runs in the background, so confirm and close instead of holding the dialog.
 		const name = currentServer.title || currentServer.resource_id
@@ -463,6 +476,7 @@ export function useResizeServer(
 		starting,
 		nothingToShow,
 		resizeError,
+		needsBilling,
 		losesLockedRate,
 		lock,
 		hasTabs,

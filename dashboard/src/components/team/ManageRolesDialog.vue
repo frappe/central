@@ -11,11 +11,11 @@ import {
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import DialogScrollList from '@/components/common/DialogScrollList.vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useRegions } from '@/composables/useRegions'
 import { useTeamMembers } from '@/composables/useTeamMembers'
 import { useTeamRoles } from '@/composables/useTeamRoles'
 import { teamParams } from '@/composables/useTeamScope'
-import { getErrorMessage } from '@/lib/feedback'
 import { getResourceOptions } from '@/lib/resourceScope'
 import { __ } from '@/lib/translate'
 import type {
@@ -119,8 +119,10 @@ const canSubmit = computed(
 )
 
 const submitting = ref(false)
-const formError = ref('')
-watch(rows, () => (formError.value = ''), { deep: true })
+const { message: formError, run } = useLatestFailure(
+	"The member's access couldn't be saved.",
+	[open, () => JSON.stringify(rows.value)],
+)
 
 const submit = async (): Promise<void> => {
 	if (!canSubmit.value || !props.member) return
@@ -128,17 +130,10 @@ const submit = async (): Promise<void> => {
 	const grants = rows.value.filter(
 		(_, index) => !shadowedIndexes.value.has(index),
 	)
-	try {
-		await setRoles(props.member.user, grants, { throwOnError: true })
-		open.value = false
-	} catch (e) {
-		formError.value = getErrorMessage(
-			e,
-			"The member's access couldn't be saved.",
-		)
-	} finally {
-		submitting.value = false
-	}
+	const user = props.member.user
+	const saved = await run(() => setRoles(user, grants, { throwOnError: true }))
+	submitting.value = false
+	if (saved) open.value = false
 }
 
 const dialogOptions = computed(() => ({
