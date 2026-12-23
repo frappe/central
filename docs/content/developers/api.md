@@ -92,3 +92,5 @@ Read the action again with `central.api.servers.action_status`, with `name` set 
 | `429` | Too many requests. Wait, then try again. |
 
 The body of an error names it in `exc_type`. The message for a person is in `_server_messages`, which is a JSON string.
+
+An `exc_type` of `BillingActionRequired` means that the team must fix its billing before Central does the operation. For example, the team must add a payment method or pay an overdue invoice. Open Billing in the console to fix it, then try again.
