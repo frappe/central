@@ -6,8 +6,9 @@ import type {
 	OnboardingStep,
 	OnboardingStepHandle,
 } from '@/components/onboarding/steps'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { type StepStatus, useOnboarding } from '@/composables/useOnboarding'
-import { getErrorMessage } from '@/lib/feedback'
+import { GENERIC_ERROR_MESSAGE } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 
 // The dialog orders the steps, moves between them, and records each answer. Every
@@ -22,7 +23,10 @@ const index = ref(0)
 const answers = ref<Partial<Record<OnboardingStep['key'], StepStatus>>>({})
 const stepHandle = ref<OnboardingStepHandle | null>(null)
 const busy = ref(false)
-const error = ref('')
+const { message: error, run } = useLatestFailure(GENERIC_ERROR_MESSAGE, [
+	open,
+	index,
+])
 
 const current = computed(() => steps.value[index.value])
 const isLast = computed(() => index.value === steps.value.length - 1)
@@ -56,16 +60,12 @@ async function runPrimary(): Promise<void> {
 
 async function advance(status: StepStatus): Promise<void> {
 	busy.value = true
-	error.value = ''
-	try {
+	await run(async () => {
 		await record(current.value, status)
 		if (isLast.value) await finish()
 		else index.value += 1
-	} catch (exception) {
-		error.value = getErrorMessage(exception)
-	} finally {
-		busy.value = false
-	}
+	})
+	busy.value = false
 }
 
 async function record(step: OnboardingStep, status: StepStatus): Promise<void> {
@@ -83,7 +83,6 @@ async function record(step: OnboardingStep, status: StepStatus): Promise<void> {
 }
 
 function goBack(): void {
-	error.value = ''
 	index.value -= 1
 }
 

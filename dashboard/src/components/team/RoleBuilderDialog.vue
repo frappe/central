@@ -9,12 +9,12 @@ import {
 	TextInput,
 } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useTeamRoles } from '@/composables/useTeamRoles'
 import {
 	capabilityLabel,
 	groupCapabilitiesByCategory,
 } from '@/lib/capabilities'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 
 interface RoleBuilderDialogProps {
@@ -40,16 +40,17 @@ const open = computed({
 
 const roleName = ref('')
 const picked = ref<string[]>([])
-const formError = ref('')
+const { message: formError, run } = useLatestFailure(
+	"The role couldn't be created.",
+	[open, roleName, () => picked.value.join()],
+)
 
 watch(open, (isOpen) => {
 	if (isOpen) {
 		roleName.value = ''
 		picked.value = []
-		formError.value = ''
 	}
 })
-watch([roleName, picked], () => (formError.value = ''), { deep: true })
 
 const groups = computed(() => groupCapabilitiesByCategory(capabilities.value))
 
@@ -81,13 +82,13 @@ const dialogOptions = computed(() => ({
 
 async function submit() {
 	if (!canSubmit.value || creating.value) return
-	try {
-		await createRole(roleName.value.trim(), picked.value)
-		emit('created')
-		open.value = false
-	} catch (e) {
-		formError.value = getErrorMessage(e, "The role couldn't be created.")
-	}
+	const created = await run(() =>
+		createRole(roleName.value.trim(), picked.value),
+	)
+	if (!created) return
+
+	emit('created')
+	open.value = false
 }
 
 const createRoleErrorTitle = __("Couldn't create the role")
