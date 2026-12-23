@@ -24,7 +24,10 @@ const { state, loading, error, saving, saveError, refresh, change } =
 const isDialogOpen = ref<true | null>(null)
 const selectedKernel = ref('')
 const hasModules = ref(false)
-watch(selectedKernel, () => (hasModules.value = false))
+watch(selectedKernel, () => {
+	hasModules.value = false
+	saveError.value = ''
+})
 
 const currentTitle = computed(() => {
 	if (!state.value) return ''

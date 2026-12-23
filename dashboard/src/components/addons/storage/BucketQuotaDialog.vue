@@ -26,6 +26,7 @@ watch(bucket, (target) => {
 	sizeGib.value = Math.round((props.usage?.quota_bytes ?? 0) / GIB)
 	maxObjects.value = props.usage?.quota_objects ?? 0
 })
+watch([sizeGib, maxObjects], () => (error.value = ''))
 
 const save = async (): Promise<void> => {
 	if (!bucket.value || saving.value) return
