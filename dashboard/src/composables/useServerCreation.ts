@@ -196,6 +196,8 @@ export function useServerCreation() {
 		plans,
 		groups,
 		classes,
+		howToFit,
+		canSeeTiers,
 		rateCard,
 		profiles,
 		available,
@@ -235,8 +237,11 @@ export function useServerCreation() {
 	)
 	// Custom is only offered where the region actually prices every component (else the
 	// estimate would be a $0 dead-end) — so a profile is "designable" only when canDesign.
+	const canOfferCustom = computed(
+		() => canDesign.value && !bracketExhausted.value,
+	)
 	const flatProfile = computed<Profile | null>(() =>
-		canDesign.value
+		canOfferCustom.value
 			? (profileFor(soleClass.value) ??
 				profiles.value.find((p) => p.sub_category === 'General') ??
 				profiles.value[0] ??
@@ -244,7 +249,7 @@ export function useServerCreation() {
 			: null,
 	)
 	function designableProfile(cls: string): Profile | null {
-		return canDesign.value ? profileFor(cls) : null
+		return canOfferCustom.value ? profileFor(cls) : null
 	}
 	const nothingToShow = computed(
 		() => !hasTabs.value && !flatPresets.value.length && !flatProfile.value,
@@ -273,7 +278,7 @@ export function useServerCreation() {
 
 	// Tier bracket exhausted: a region is picked, no preset fits the remaining headroom
 	// (the menu is already headroom-filtered server-side), and even the smallest custom
-	// config is over the limit. Show a dead-end message rather than a Custom slider the
+	// config is over the limit. Show locked plans rather than a Custom slider the
 	// user can only ever drag into red.
 	const availableHeadroom = computed(() => available.value ?? 0)
 	const bracketExhausted = computed(
@@ -483,6 +488,8 @@ export function useServerCreation() {
 		selectedPlan,
 		composedConfig,
 		groups,
+		howToFit,
+		canSeeTiers,
 		rateCard,
 		available,
 		currency,

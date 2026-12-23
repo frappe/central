@@ -37,7 +37,7 @@ test('A payment method during the trial opens the plans', async ({ page, trials 
 	await expect(dialog.getByText('Resize server')).toBeVisible()
 	await expect(dialog.getByText(/Choose a new CPU and memory size/)).toBeVisible()
 
-	await dialog.getByRole('button', { name: /vCPU/ }).last().click()
+	await dialog.getByRole('button', { name: /vCPU/, disabled: false }).last().click()
 	await expect(dialog.getByText(/goes offline for a few minutes/)).toBeVisible()
 	await expect(dialog.getByRole('button', { name: 'Resize' })).toBeEnabled()
 })

@@ -12,6 +12,7 @@ import CreateServerButton from '@/components/servers/CreateServerButton.vue'
 import CreationStatusPanel from '@/components/servers/CreationStatusPanel.vue'
 import ImageOfferingSelector from '@/components/servers/ImageOfferingSelector.vue'
 import PlanGroup from '@/components/servers/PlanGroup.vue'
+import SeeTiersLink from '@/components/servers/SeeTiersLink.vue'
 import ServerMap from '@/components/servers/ServerMap.vue'
 import ServerNetworkOptions from '@/components/servers/ServerNetworkOptions.vue'
 import ServerSummary from '@/components/servers/ServerSummary.vue'
@@ -36,6 +37,8 @@ const {
 	selectedPlan,
 	composedConfig,
 	groups,
+	howToFit,
+	canSeeTiers,
 	rateCard,
 	available,
 	currency,
@@ -359,7 +362,10 @@ watch(
 					<section>
 						<div class="mb-3 flex items-center justify-between gap-3">
 							<h2 class="text-base-semibold text-ink-gray-8">Plan</h2>
-							<span class="text-xs text-ink-gray-5">Resize anytime</span>
+							<div class="flex items-center gap-3 text-xs">
+								<SeeTiersLink v-if="canSeeTiers" />
+								<span class="text-ink-gray-5">Resize anytime</span>
+							</div>
 						</div>
 						<p v-if="!image" class="text-p-sm text-ink-gray-5">
 							{{ source === 'snapshot'
@@ -394,7 +400,7 @@ watch(
 						/>
 
 						<SpendingLimitNotice
-							v-else-if="bracketExhausted || nothingToShow"
+							v-else-if="nothingToShow"
 							:exhausted="bracketExhausted"
 							:available="available"
 							:currency="currency"
@@ -405,6 +411,7 @@ watch(
 								<PlanGroup
 									class="pt-4"
 									:presets="groups[tab.value] ?? []"
+									:how-to-fit="howToFit"
 									:profile="designableProfile(String(tab.value))"
 									:rate-card="rateCard"
 									:available="available ?? 0"
@@ -420,6 +427,7 @@ watch(
 						<PlanGroup
 							v-else
 							:presets="flatPresets"
+							:how-to-fit="howToFit"
 							:profile="flatProfile"
 							:rate-card="rateCard"
 							:available="available ?? 0"

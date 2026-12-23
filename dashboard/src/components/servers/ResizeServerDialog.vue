@@ -13,6 +13,7 @@ import { computed, ref, toRef } from 'vue'
 import { useRouter } from 'vue-router'
 import DialogScrollList from '@/components/common/DialogScrollList.vue'
 import PlanGroup from '@/components/servers/PlanGroup.vue'
+import SeeTiersLink from '@/components/servers/SeeTiersLink.vue'
 import TrialUpgradePanel from '@/components/servers/TrialUpgradePanel.vue'
 import { useResizeServer } from '@/composables/useResizeServer'
 import { useServerMapData } from '@/composables/useServerMapData'
@@ -49,6 +50,8 @@ const {
 	currentDisk,
 	currentPlanKey,
 	groups,
+	howToFit,
+	canSeeTiers,
 	designableProfile,
 	rateCard,
 	available,
@@ -243,9 +246,10 @@ function getConvertedPlanTitle(plan: string): string {
 						</template>
 					</Radio>
 				</RadioGroup>
-				<p class="text-p-sm text-ink-gray-6">
-					{{ __('Prices include storage.') }}
-				</p>
+				<div class="flex items-center justify-between gap-3 text-p-sm">
+					<p class="text-ink-gray-6">{{ __('Prices include storage.') }}</p>
+					<SeeTiersLink v-if="canSeeTiers" />
+				</div>
 
 				<Tabs v-if="hasTabs" v-model="activeTab" :tabs="classTabs">
 					<template #tab-panel="{ tab }">
@@ -256,6 +260,7 @@ function getConvertedPlanTitle(plan: string): string {
 								:current-disk="currentDisk"
 								:current-plan="currentPlanKey"
 								:presets="groups[tab.value] ?? []"
+								:how-to-fit="howToFit"
 								:profile="designableProfile(String(tab.value))"
 								:rate-card="rateCard"
 								:available="available ?? 0"
@@ -275,6 +280,7 @@ function getConvertedPlanTitle(plan: string): string {
 						:current-disk="currentDisk"
 						:current-plan="currentPlanKey"
 						:presets="flatPresets"
+						:how-to-fit="howToFit"
 						:profile="flatProfile"
 						:rate-card="rateCard"
 						:available="available ?? 0"
@@ -286,7 +292,7 @@ function getConvertedPlanTitle(plan: string): string {
 					/>
 				</DialogScrollList>
 				<Alert
-					v-if="selectionError"
+					v-if="changed && selectionError"
 					theme="red"
 					:title="useSizeErrorTitle"
 					:description="selectionError"

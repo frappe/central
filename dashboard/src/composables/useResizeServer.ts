@@ -90,6 +90,8 @@ export function useResizeServer(
 	const {
 		groups,
 		classes,
+		howToFit,
+		canSeeTiers,
 		plans,
 		rateCard,
 		profiles,
@@ -486,6 +488,8 @@ export function useResizeServer(
 		currentPlanKey,
 		computeOnly,
 		groups,
+		howToFit,
+		canSeeTiers,
 		designableProfile,
 		rateCard,
 		available,

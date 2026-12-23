@@ -12,9 +12,15 @@ import {
 	maxVcpuForCapacity,
 	ramFor,
 } from '@/lib/composed'
-import { money } from '@/lib/format'
+import { __ } from '@/lib/translate'
 import { formatGb, formatVcpu } from '@/lib/units'
-import type { Capacity, ComposedConfig, Profile, RateCard } from '@/types/api'
+import type {
+	Capacity,
+	ComposedConfig,
+	LimitAdvice,
+	Profile,
+	RateCard,
+} from '@/types/api'
 
 // Design-your-own config controls (#84). Compute and Storage are both discrete
 // ladders the slider snaps to (vCPU from the configurator's set incl. fractions;
@@ -26,7 +32,7 @@ interface Props {
 	profiles: Profile[]
 	rateCard: RateCard
 	available: number
-	currency: string
+	howToFit: (price: number) => LimitAdvice
 	// The region's live capacity — the slider's second hard stop (below headroom), so a
 	// customer can't design a config the region can't currently seat. Absent → no cap.
 	capacity?: Capacity | null
@@ -194,19 +200,50 @@ function setDisk(d: number) {
 	diskIndex.value = indexOf(diskSteps.value, d)
 }
 
-const overHeadroom = computed<boolean>(() =>
-	profile.value
-		? estimateConfig(
-				{
-					sub_category: profileName.value,
-					vcpus: vcpus.value,
-					memory_gb: ram.value,
-					disk_gb: diskGb.value,
-				},
-				props.rateCard,
-			) > props.available
-		: false,
+function priceOf(cpu: number, disk: number): number {
+	if (!profile.value) return 0
+	return estimateConfig(
+		{
+			sub_category: profileName.value,
+			vcpus: cpu,
+			memory_gb: ramFor(cpu, profile.value),
+			disk_gb: disk,
+		},
+		props.rateCard,
+	)
+}
+
+const overHeadroom = computed<boolean>(
+	() => priceOf(vcpus.value, diskGb.value) > props.available,
 )
+
+function limitNote(label: string, price: number): string[] {
+	return price > props.available
+		? [`${label} · ${props.howToFit(price).reason}`]
+		: []
+}
+
+const limitNotes = computed<string[]>(() => {
+	if (!profile.value) return []
+	if (overHeadroom.value)
+		return limitNote(__('This size'), priceOf(vcpus.value, diskGb.value))
+
+	const cpu = vcpuSteps.value[vcpuIndex.value + 1]
+	const disk = diskSteps.value[diskIndex.value + 1]
+	return [
+		...(cpu && cpu <= maxVcpuForCapacity(profile.value, props.capacity)
+			? limitNote(`${formatVcpu(cpu)} vCPU`, priceOf(cpu, diskGb.value))
+			: []),
+		...(disk &&
+		!props.hideDisk &&
+		disk <= maxDiskForCapacity(diskProfile.value!, props.capacity)
+			? limitNote(
+					`${formatGb(disk)} ${diskUnit.value}`,
+					priceOf(vcpus.value, disk),
+				)
+			: []),
+	]
+})
 
 function stepDisk(delta: number) {
 	diskIndex.value = clamp(diskIndex.value + delta, 0, maxDiskIndex.value)
@@ -335,12 +372,23 @@ function indexOf(ladder: number[], value: number): number {
 				</button>
 			</div>
 
-			<p v-if="overHeadroom" class="text-p-xs text-ink-red-6">
-				{{ __('This config is over your spending limit. Up to {0} a month fits, before tax.', [
-						money(available, currency, { trimTrailingZeros: true }),
-					]) }}
-			</p>
-			<p v-else-if="cappedByCapacity" class="text-p-xs text-ink-gray-5">
+			<ul
+				v-if="limitNotes.length"
+				class="space-y-2 text-sm leading-4 text-ink-gray-7"
+			>
+				<li
+					v-for="note in limitNotes"
+					:key="note"
+					class="flex items-center gap-1.5"
+				>
+					<span class="lucide-lock size-3.5 shrink-0" aria-hidden="true" />
+					{{ note }}
+				</li>
+			</ul>
+			<p
+				v-if="cappedByCapacity && !overHeadroom"
+				class="text-p-xs text-ink-gray-5"
+			>
 				Sizes are limited by this region's available capacity right now.
 			</p>
 		</template>

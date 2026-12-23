@@ -2,9 +2,13 @@ import { useCall } from 'frappe-ui'
 import { computed, type Ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import { useSession } from '@/composables/useSession'
+import { useSpendingLimits } from '@/composables/useSpendingLimits'
 import { isAbortError } from '@/lib/feedback'
+import { money } from '@/lib/format'
+import { __ } from '@/lib/translate'
 import type {
 	Capacity,
+	LimitAdvice,
 	Plan,
 	Profile,
 	ProvisionablePlans,
@@ -34,6 +38,7 @@ export function usePlans(
 	imageSelection?: Ref<ImageSelection | null>,
 ) {
 	const { activeTeam } = useSession()
+	const { tier, levels, spendingLimit } = useSpendingLimits()
 
 	// When resizing, `excludeSubscription` frees the resized server's own spend back
 	// into the headroom the menu is filtered by (so it can grow into its own budget).
@@ -89,9 +94,64 @@ export function usePlans(
 			(!imageSelection ||
 				call.data?.image_id === imageSelection.value?.image_id),
 	)
-	const groups = computed<Record<string, Plan[]>>(() =>
-		current.value ? (call.data?.plans ?? {}) : {},
+	const plans = computed<Plan[]>(() =>
+		current.value ? Object.values(call.data?.plans ?? {}).flat() : [],
 	)
+	const lockedPlans = computed<Plan[]>(() =>
+		current.value ? (call.data?.locked_plans ?? []) : [],
+	)
+	const groups = computed(() => {
+		const grouped: Record<string, Plan[]> = {}
+		for (const plan of [...plans.value, ...lockedPlans.value])
+			(grouped[plan.sub_category] ??= []).push(plan)
+		return grouped
+	})
+	// No tier raises a manual limit.
+	const tierLevels = computed(() =>
+		tier.data?.team === activeTeam.value &&
+		tier.data?.current?.max_spend === spendingLimit.value
+			? levels.value
+			: [],
+	)
+
+	const formatLimit = (amount: number) =>
+		money(Number(amount.toFixed(2)), call.data?.currency ?? 'USD', {
+			trimTrailingZeros: true,
+		})
+
+	function howToFit(price: number): LimitAdvice {
+		const limit = call.data?.max_spend ?? 0
+		if (price <= limit)
+			return {
+				reason: __('Remove a server to fit'),
+				detail: __(
+					'This fits your {0}/mo limit, but only {1} is free. Remove a server to make room.',
+					[formatLimit(limit), formatLimit(call.data?.available ?? 0)],
+				),
+			}
+
+		const spend = (call.data?.current_spend ?? 0) + price
+		const level = tierLevels.value.find(
+			({ max_spend }) => Number(max_spend) >= spend,
+		)
+		if (!level)
+			return {
+				reason: __('Over your spending limit'),
+				detail: __('This plan costs more than your {0}/mo limit.', [
+					formatLimit(limit),
+				]),
+				needsSupport: true,
+			}
+		return {
+			reason: __('Needs {0} tier', [level.tier]),
+			detail: __(
+				'{0} tier raises your limit from {1} to {2}/mo. Pay invoices to reach it.',
+				[level.tier, formatLimit(limit), formatLimit(Number(level.max_spend))],
+			),
+			tier: level.tier,
+		}
+	}
+
 	// A reload aborts the request in flight, and the aborted request still reports its
 	// error after the newer one succeeds. It is not a failure to show.
 	const error = computed(() => (isAbortError(call.error) ? null : call.error))
@@ -101,7 +161,11 @@ export function usePlans(
 		reload: () => call.reload(),
 		groups,
 		classes: computed<string[]>(() => Object.keys(groups.value)),
-		plans: computed<Plan[]>(() => Object.values(groups.value).flat()),
+		howToFit,
+		canSeeTiers: computed(
+			() => lockedPlans.value.length > 0 && tierLevels.value.length > 0,
+		),
+		plans,
 		currency: computed<string | null>(() => call.data?.currency ?? null),
 		tier: computed<string | null>(() => call.data?.tier ?? null),
 		includedTransferGigabytes: computed<number>(
