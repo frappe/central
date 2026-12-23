@@ -399,44 +399,47 @@ watch(
 							"
 						/>
 
-						<SpendingLimitNotice
-							v-else-if="nothingToShow"
-							:exhausted="bracketExhausted"
-							:available="available"
-							:currency="currency"
-						/>
+						<template v-else>
+							<SpendingLimitNotice
+								v-if="nothingToShow || bracketExhausted"
+								class="mb-3"
+								:exhausted="bracketExhausted"
+								:available="available"
+								:currency="currency"
+							/>
 
-						<Tabs v-else-if="hasTabs" v-model="activeTab" :tabs="classTabs">
-							<template #tab-panel="{ tab }">
-								<PlanGroup
-									class="pt-4"
-									:presets="groups[tab.value] ?? []"
-									:how-to-fit="howToFit"
-									:profile="designableProfile(String(tab.value))"
-									:rate-card="rateCard"
-									:available="available ?? 0"
-									:currency="currency ?? 'USD'"
-									:capacity="capacity"
-									:included-transfer-gigabytes="includedTransferGigabytes"
-									v-model:selected-plan="selectedPlan"
-									v-model:composed-config="composedConfig"
-								/>
-							</template>
-						</Tabs>
+							<Tabs v-if="hasTabs" v-model="activeTab" :tabs="classTabs">
+								<template #tab-panel="{ tab }">
+									<PlanGroup
+										class="pt-4"
+										:presets="groups[tab.value] ?? []"
+										:how-to-fit="howToFit"
+										:profile="designableProfile(String(tab.value))"
+										:rate-card="rateCard"
+										:available="available ?? 0"
+										:currency="currency ?? 'USD'"
+										:capacity="capacity"
+										:included-transfer-gigabytes="includedTransferGigabytes"
+										v-model:selected-plan="selectedPlan"
+										v-model:composed-config="composedConfig"
+									/>
+								</template>
+							</Tabs>
 
-						<PlanGroup
-							v-else
-							:presets="flatPresets"
-							:how-to-fit="howToFit"
-							:profile="flatProfile"
-							:rate-card="rateCard"
-							:available="available ?? 0"
-							:currency="currency ?? 'USD'"
-							:capacity="capacity"
-							:included-transfer-gigabytes="includedTransferGigabytes"
-							v-model:selected-plan="selectedPlan"
-							v-model:composed-config="composedConfig"
-						/>
+							<PlanGroup
+								v-else-if="!nothingToShow"
+								:presets="flatPresets"
+								:how-to-fit="howToFit"
+								:profile="flatProfile"
+								:rate-card="rateCard"
+								:available="available ?? 0"
+								:currency="currency ?? 'USD'"
+								:capacity="capacity"
+								:included-transfer-gigabytes="includedTransferGigabytes"
+								v-model:selected-plan="selectedPlan"
+								v-model:composed-config="composedConfig"
+							/>
+						</template>
 					</section>
 				</div>
 			</div>

@@ -278,7 +278,7 @@ export function useServerCreation() {
 
 	// Tier bracket exhausted: a region is picked, no preset fits the remaining headroom
 	// (the menu is already headroom-filtered server-side), and even the smallest custom
-	// config is over the limit. Show locked plans rather than a Custom slider the
+	// config is over the limit. Show a dead-end message rather than a Custom slider the
 	// user can only ever drag into red.
 	const availableHeadroom = computed(() => available.value ?? 0)
 	const bracketExhausted = computed(
