@@ -11,7 +11,13 @@ from frappe.utils import add_days, getdate, now_datetime
 from central.billing.tests.utils import complete_billing_profile, ensure_team
 from central.integrations.crm import TIMEOUT, CRMClient, CRMRequestFailed
 from central.patches.v0_0.remove_crm_lead_sync_custom_fields import execute as remove_custom_fields
-from central.signups.crm_leads import ERPNEXT_ONLY, CRMLeadSync, sync_crm_leads
+from central.signups.crm_leads import (
+	ERPNEXT_ONLY,
+	LOOKBACK_DAYS,
+	CRMLeadSync,
+	retry_failed_crm_calls,
+	sync_crm_leads,
+)
 
 TEAM = "team-crm-leads"
 STAFF_TEAM = "team-crm-leads-staff"
@@ -105,6 +111,26 @@ class TestCRMClient(IntegrationTestCase):
 		):
 			self.client.get_lead_owner("CRM-LEAD-1")
 
+	def test_add_comment_posts_to_the_document_as_the_api_user(self):
+		answers = [response(200, {"message": CENTRAL_USER}), response(200, {"message": {}})]
+		with patch("central.integrations.crm.requests.request", side_effect=answers) as request:
+			self.client.add_comment("CRM Deal", "CRM-DEAL-1", "Paid")
+
+		self.assertEqual(
+			request.call_args.args,
+			("POST", "https://crm.test/api/method/frappe.desk.form.utils.add_comment"),
+		)
+		self.assertEqual(
+			request.call_args.kwargs["json"],
+			{
+				"reference_doctype": "CRM Deal",
+				"reference_name": "CRM-DEAL-1",
+				"content": "Paid",
+				"comment_email": CENTRAL_USER,
+				"comment_by": CENTRAL_USER,
+			},
+		)
+
 	def test_a_failed_request_raises_crm_request_failed(self):
 		failures = {
 			"server error": response(500, {"exc": "Traceback"}),
@@ -134,6 +160,8 @@ class TestCRMLeadSync(IntegrationTestCase):
 	def setUp(self):
 		# The sync commits each site's outcome; the test keeps it inside the rollback.
 		self.enterContext(patch("central.signups.crm_leads.frappe.db.commit"))
+		# Rows stay until the class ends, and an old Subscription makes the team an existing customer.
+		frappe.db.delete("Subscription", {"team": TEAM})
 		self.client = MagicMock(spec=CRMClient)
 		self.client.create_lead.return_value = "CRM-LEAD-1"
 		self.client.get_user.return_value = CENTRAL_USER
@@ -205,7 +233,10 @@ class TestCRMLeadSync(IntegrationTestCase):
 			"older than the lookback": self.add_site(),
 		}
 		frappe.db.set_value(
-			"Site", not_picked["older than the lookback"].name, "creation", add_days(now_datetime(), -8)
+			"Site",
+			not_picked["older than the lookback"].name,
+			"creation",
+			add_days(now_datetime(), -LOOKBACK_DAYS - 1),
 		)
 		hrms = self.add_site(product="hrms")
 		direct = self.add_direct_site()
@@ -357,16 +388,61 @@ class TestCRMLeadSync(IntegrationTestCase):
 				self.assertEqual(values["status"], "Won" if deal else "Converted")
 				self.assertEqual(values["custom_plan"], "Starter")
 
-	def test_a_paid_site_leaves_a_lead_that_central_did_not_create(self):
-		site = self.add_site(trial_state="Converted", crm_lead="CRM-LEAD-V1", conversion_plan="Starter")
+	def test_a_paid_site_only_comments_on_a_lead_that_central_did_not_create(self):
 		self.client.get_lead_owner.return_value = "api@crm.test"
+		cases = {"deal found": ("CRM Deal", "CRM-DEAL-V1"), "no deal": ("CRM Lead", "CRM-LEAD-V1")}
+		for case, target in cases.items():
+			with self.subTest(case):
+				site = self.add_site(
+					trial_state="Converted", crm_lead="CRM-LEAD-V1", conversion_plan="Starter"
+				)
+				self.client.reset_mock()
+				self.client.find_deal.return_value = "CRM-DEAL-V1" if target[0] == "CRM Deal" else None
 
-		self.sync.run()
+				picked = {row.name: row for row in self.sync.get_paid_sites()}
 
-		self.assertEqual(frappe.db.get_value("Site", site.name, "crm_paid_update"), "Skipped")
-		self.client.get_lead_owner.assert_any_call("CRM-LEAD-V1")
-		self.client.find_deal.assert_not_called()
-		self.client.update.assert_not_called()
+				self.assertEqual(self.sync.update_paid(picked[site.name]), "Comment Added")
+				self.assertEqual(self.client.add_comment.call_args.args[:2], target)
+				self.assertIn(site.name, self.client.add_comment.call_args.args[2])
+				self.client.update.assert_not_called()
+
+	def test_a_paid_record_sends_the_plan_title(self):
+		plan = frappe.generate_hash(length=10)
+		frappe.get_doc({"doctype": "Plan", "name": plan, "title": "Early Bird"}).db_insert()
+		site = self.add_site(trial_state="Converted", crm_lead="CRM-LEAD-1", conversion_plan=plan)
+
+		plans = {row.name: row.plan for row in self.sync.get_paid_sites()}
+
+		self.assertEqual(plans[site.name], "Early Bird")
+
+	def test_the_daily_retry_clears_only_an_error_that_the_sync_can_send_again(self):
+		failed_lead = self.add_site(crm_lead="Error", crm_diagnostic="Traceback")
+		failed_paid = self.add_site(crm_lead="CRM-LEAD-1", crm_paid_update="Error", trial_state="Converted")
+		failed_server = self.add_server(has_site=0, crm_lead="Error")
+		kept = {
+			"skipped": (self.add_site(crm_lead="Skipped"), "crm_lead", "Skipped"),
+			"paid with no lead": (self.add_site(crm_paid_update="Error"), "crm_paid_update", "Error"),
+			"older than the lookback": (
+				self.add_site(crm_lead="Error", creation=add_days(now_datetime(), -LOOKBACK_DAYS - 1)),
+				"crm_lead",
+				"Error",
+			),
+		}
+
+		with self.change_settings("Central Settings", crm_lead_sync_enabled=0):
+			retry_failed_crm_calls()
+		self.assertEqual(frappe.db.get_value("Site", failed_lead.name, "crm_lead"), "Error")
+
+		with self.change_settings("Central Settings", crm_lead_sync_enabled=1):
+			retry_failed_crm_calls()
+
+		self.assertIn(failed_lead.name, {site.name for site in self.sync.get_sites_without_lead()})
+		self.assertIsNone(frappe.db.get_value("Site", failed_lead.name, "crm_diagnostic"))
+		self.assertIn(failed_paid.name, {site.name for site in self.sync.get_paid_sites()})
+		self.assertIn(failed_server, {server.name for server in self.sync.get_servers_without_lead()})
+		for case, (site, field, value) in kept.items():
+			with self.subTest(case):
+				self.assertEqual(frappe.db.get_value("Site", site.name, field), value)
 
 	def test_a_crm_failure_records_error_and_logs_it_on_the_site(self):
 		site = self.add_site()

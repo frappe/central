@@ -6,14 +6,14 @@ from datetime import datetime
 import frappe
 from frappe.query_builder import DocType
 from frappe.query_builder.functions import IfNull, Min
-from frappe.utils import add_days, now_datetime
+from frappe.utils import add_days, escape_html, now_datetime
 from pypika.queries import QueryBuilder
 from pypika.terms import Criterion, Field
 
 from central.infrastructure.doctype.resource_action.resource_action import FAILED_STATES
 from central.integrations.crm import CRMClient
 
-LOOKBACK_DAYS = 7
+LOOKBACK_DAYS = 14
 # Sites before this were never sent; the backfill starts here.
 SYNC_START = "2026-12-10 00:00:00"
 BATCH_SIZE = 100
@@ -57,6 +57,17 @@ def sync_crm_leads() -> None:
 		return
 
 	CRMLeadSync(CRMClient.from_settings(), settings.crm_lead_sync_products).run()
+
+
+def retry_failed_crm_calls() -> None:
+	"""Scheduled job: clear each Error, so the next sync sends that record to CRM again. A repeated lead
+	is safe, because CRM matches it by email. A lead older than the lookback keeps its Error."""
+	if not frappe.get_cached_doc("Central Settings").crm_lead_sync_enabled:
+		return
+
+	for table in (SITE, SERVER):
+		clear_error(table, table.crm_lead, table.creation > get_lookback_start())
+		clear_error(table, table.crm_paid_update, has_lead(table))
 
 
 class CRMLeadSync:
@@ -144,13 +155,15 @@ class CRMLeadSync:
 		return add_plans(query.run(as_dict=True))
 
 	def update_paid(self, record: frappe._dict) -> str:
-		"""Mark the record's CRM deal Won, or its lead Converted when it has no deal. → the outcome, or
-		Skipped for a lead that Central did not create."""
+		"""Mark the record's CRM deal Won, or its lead Converted when it has no deal. A lead that Central
+		did not create only gets a comment. → the outcome."""
+		deal = self.client.find_deal(record.crm_lead)
 		# CRM answers a new lead with an existing lead of the same email, such as a Frappe Cloud v1 lead.
 		if self.client.get_lead_owner(record.crm_lead) != self.client.get_user():
-			return "Skipped"
+			target = ("CRM Deal", deal) if deal else ("CRM Lead", record.crm_lead)
+			self.client.add_comment(*target, get_paid_comment(record))
+			return "Comment Added"
 
-		deal = self.client.find_deal(record.crm_lead)
 		if deal:
 			values = {
 				"status": "Won",
@@ -201,9 +214,8 @@ def select_with_owner(table: DocType) -> QueryBuilder:
 
 
 def select_new_records(table: DocType) -> QueryBuilder:
-	"""The oldest records created since the sync start, in the last week, with no CRM outcome, each with
+	"""The oldest records created since the sync start, inside the lookback, with no CRM outcome, each with
 	the lead details of its team owner, in one query."""
-	since = max(SYNC_START, str(add_days(now_datetime(), -LOOKBACK_DAYS)))
 	return (
 		select_with_owner(table)
 		.left_join(BILLING_PROFILE)
@@ -217,7 +229,7 @@ def select_new_records(table: DocType) -> QueryBuilder:
 			OWNER.mobile_no,
 			BILLING_PROFILE.country,
 		)
-		.where(~is_set(table.crm_lead) & (table.creation > since))
+		.where(~is_set(table.crm_lead) & (table.creation > get_lookback_start()))
 	)
 
 
@@ -227,7 +239,7 @@ def select_records_to_mark_paid(table: DocType) -> QueryBuilder:
 	return (
 		select_with_owner(table)
 		.select(table.crm_lead)
-		.where(is_set(table.crm_lead) & table.crm_lead.notin(NO_LEAD))
+		.where(has_lead(table))
 		.where(~is_set(table.crm_paid_update))
 	)
 
@@ -245,10 +257,13 @@ def add_first_payments(records: list[frappe._dict]) -> list[frappe._dict]:
 
 
 def add_plans(records: list[frappe._dict]) -> list[frappe._dict]:
-	"""Set on each record the plan of its server's enabled Subscription, or its trial's Conversion Plan."""
+	"""Set on each record the title of its server's enabled Subscription plan, or of its trial's
+	Conversion Plan. A plan's name can be a random ID, so CRM gets the title."""
 	plans = get_enabled_plans([record.server for record in records])
+	titles = dict(frappe.get_all("Plan", fields=["name", "title"], as_list=True))
 	for record in records:
-		record.plan = plans.get(record.server) or record.conversion_plan
+		plan = plans.get(record.server) or record.conversion_plan
+		record.plan = titles.get(plan) or plan
 	return records
 
 
@@ -307,6 +322,30 @@ def get_lead_data(record: frappe._dict) -> dict:
 		# ISO, because a formatted date follows this site's day-first format and CRM reads it month-first.
 		"trial_end_date": str(record.trial_ends_on) if record.trial_ends_on else None,
 	}
+
+
+def get_paid_comment(record: frappe._dict) -> str:
+	"""The comment CRM shows when a customer with an older lead starts to pay."""
+	account, plan = escape_html(record.fc_account), escape_html(record.plan or "not known")
+	return f"Started to pay on Frappe Cloud v2.<br>Account: {account}<br>Plan: {plan}"
+
+
+def clear_error(table: DocType, field: Field, condition: Criterion) -> None:
+	"""Empty `field` and the CRM Diagnostic on the records that keep Error in `field`."""
+	(
+		frappe.qb.update(table)
+		.set(field, None)
+		.set(table.crm_diagnostic, None)
+		.where((field == "Error") & condition)
+	).run()
+
+
+def get_lookback_start() -> str:
+	return max(SYNC_START, str(add_days(now_datetime(), -LOOKBACK_DAYS)))
+
+
+def has_lead(table: DocType) -> Criterion:
+	return is_set(table.crm_lead) & table.crm_lead.notin(NO_LEAD)
 
 
 def is_set(field: Field) -> Criterion:
