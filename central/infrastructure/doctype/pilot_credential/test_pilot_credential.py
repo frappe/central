@@ -7,7 +7,11 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 
-from central.infrastructure.doctype.pilot_credential.pilot_credential import TOKEN_LENGTH, PilotCredential
+from central.infrastructure.doctype.pilot_credential.pilot_credential import (
+	TOKEN_LENGTH,
+	PilotCredential,
+	save_last_used,
+)
 from central.tests.test_iam import ensure_user
 
 
@@ -40,13 +44,27 @@ class IntegrationTestPilotCredential(IntegrationTestCase):
 		self.assertNotEqual(doc.token_hash, token)
 		self.assertEqual(doc.token_hash, PilotCredential._hash(token))
 
-	def test_verify_resolves_and_stamps_last_used(self):
-		token = self.mint()
-		doc = PilotCredential.verify(token)
+	def test_verify_resolves_the_credential(self):
+		doc = PilotCredential.verify(self.mint())
 		self.assertIsNotNone(doc)
 		self.assertEqual(doc.pilot_credential_id, "pilot-1")
 		self.assertEqual(doc.team, self.team)
-		self.assertIsNotNone(frappe.db.get_value("Pilot Credential", "pilot-1", "last_used_at"))
+
+	def test_verify_stamps_the_use_in_a_job_once_an_hour(self):
+		token = self.mint()
+		for minutes_ago, writes in ((None, True), (5, False), (61, True)):
+			with self.subTest(minutes_ago=minutes_ago), patch.object(frappe, "enqueue") as enqueue:
+				used_at = minutes_ago and add_to_date(now_datetime(), minutes=-minutes_ago)
+				frappe.db.set_value("Pilot Credential", "pilot-1", "last_used_at", used_at)
+				PilotCredential.verify(token)
+				# a write in the call would lock the row that all calls of the server share
+				stored = frappe.db.get_value("Pilot Credential", "pilot-1", "last_used_at")
+				self.assertEqual(stored, used_at)
+				self.assertEqual(enqueue.called, writes)
+
+		save_last_used("pilot-1")
+		stored = frappe.db.get_value("Pilot Credential", "pilot-1", "last_used_at")
+		self.assertGreater(stored, add_to_date(now_datetime(), minutes=-1))
 
 	def test_verify_rejects_unknown_and_empty_token(self):
 		self.mint()
