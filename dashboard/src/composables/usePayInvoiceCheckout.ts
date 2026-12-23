@@ -30,7 +30,6 @@ export function usePayInvoiceCheckout({
 
 	async function run(invoice: string): Promise<unknown> {
 		try {
-			// submit() rejects with the server's error, so the catch below keeps its message.
 			await create.submit({ invoice })
 			const order = create.data
 			if (!order || order.created === false) {
