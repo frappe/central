@@ -13,6 +13,7 @@ from central.billing.tests.utils import (
 	ensure_trust_tier_level,
 	make_billing_subscription,
 	make_plan,
+	make_user,
 )
 from central.patches.v0_0 import set_owner_name_as_default_legal_name
 
@@ -283,15 +284,13 @@ class TestTierSetByHand(IntegrationTestCase):
 
 def _owner() -> str:
 	"""A team owner whose name is stored HTML-escaped, as an older signup stored it."""
-	user = frappe.db.get_value("User", {"email": OWNER_EMAIL}) or (
-		frappe.get_doc(
-			{"doctype": "User", "email": OWNER_EMAIL, "first_name": "Asha", "send_welcome_email": 0}
-		)
-		.insert(ignore_permissions=True)
-		.name
+	user = make_user(OWNER_EMAIL)
+	# A save stores the name decoded, so the escaped form is written directly.
+	frappe.db.set_value(
+		"User",
+		user,
+		{"first_name": "Asha", "last_name": "D&apos;Souza", "full_name": "Asha D&apos;Souza"},
 	)
-	# Written directly: a save now stores the name decoded.
-	frappe.db.set_value("User", user, {"last_name": "D&apos;Souza", "full_name": "Asha D&apos;Souza"})
 	return user
 
 
@@ -307,7 +306,10 @@ class TestDefaultLegalName(IntegrationTestCase):
 		return frappe.db.get_value("Billing Profile", OWNER_TEAM, "legal_name")
 
 	def test_a_legal_name_saved_as_the_team_name_becomes_the_owner_name(self):
-		self.assertEqual(self._legal_name_after_patch("Asha D'Souza's team"), "Asha D'Souza")
+		for legal_name in ("Asha D'Souza's team", "asha's TEAM"):
+			with self.subTest(legal_name=legal_name):
+				frappe.db.delete("Billing Profile", {"team": OWNER_TEAM})
+				self.assertEqual(self._legal_name_after_patch(legal_name), "Asha D'Souza")
 
 	def test_an_invoiced_team_keeps_its_legal_name(self):
 		_invoice(team=OWNER_TEAM)
