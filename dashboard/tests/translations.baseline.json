@@ -135,7 +135,7 @@
 	"src/composables/useUndoHistory.ts": 1,
 	"src/layouts/AppShell.vue": 4,
 	"src/lib/activity.ts": 1,
-	"src/lib/feedback.ts": 2,
+	"src/lib/feedback.ts": 1,
 	"src/lib/firewall.ts": 13,
 	"src/lib/resourceScope.ts": 1,
 	"src/lib/roles.ts": 5,
