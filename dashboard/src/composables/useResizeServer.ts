@@ -166,13 +166,13 @@ export function useResizeServer(
 				}
 			: null,
 	)
-	// The custom designer seeds its profile from initial.sub_category, so only hand
-	// `initial` to the group whose profile actually matches — other tabs start fresh.
-	// The chosen config wins, so a designer remounted after a submit keeps it.
+	// Seed the designer with the chosen config, else the running one, only for the tab
+	// of its profile, so a remount after a submit keeps the choice.
 	function initialFor(profile: Profile | null): ComposedConfig | null {
+		if (!profile) return null
 		const seeds = [composedConfig.value, initial.value]
 		return (
-			seeds.find((seed) => seed?.sub_category === profile?.sub_category) ?? null
+			seeds.find((seed) => seed?.sub_category === profile.sub_category) ?? null
 		)
 	}
 
