@@ -57,6 +57,8 @@ def get_server_plans(
 	plan category and minimum memory narrow the menu. A menu for an existing server uses that
 	server's offering. Atlas performs placement at creation; this catalog does not promise
 	regional capacity.
+
+	`locked_plans` is for display only. Create and resize check against `plans`.
 	"""
 	if not server and exclude_subscription:
 		server = frappe.db.get_value("Subscription", exclude_subscription, "server_id")
@@ -99,7 +101,7 @@ def get_server_plans(
 	}
 	# A "design your own" config needs the same three things the slider does: the
 	# per-resource rate card, the profile bounds, and the headroom ceiling (#83).
-	empty = {**header, "plans": {}, "rate_card": {}, "profiles": []}
+	empty = {**header, "plans": {}, "locked_plans": [], "rate_card": {}, "profiles": []}
 
 	# The tier forbids this cluster outright — nothing is provisionable here, and the
 	# rate card / profiles come back empty too (no composed configs offered either).
@@ -143,7 +145,7 @@ def get_server_plans(
 
 	floor = _get_plan_floor(server, minimum_memory_gib)
 
-	plans = []
+	plans, locked_plans = [], []
 	for p in candidates:
 		rate = resolve_rate(rates_by_plan.get(p.name, []), currency, cluster)
 		if rate is None:
@@ -151,13 +153,20 @@ def get_server_plans(
 		if _is_below(includes_by_plan.get(p.name, []), floor):
 			continue  # smaller than the image runs on, or than the plan a product trial started on
 		# Every team but an internal one is held to its trust-tier headroom, trials included.
-		if is_capped and frappe.utils.flt(rate) > available:
-			continue  # would push the team past its remaining trust-tier headroom
-		plans.append(_plan_row(p, currency, cluster, rate, includes_by_plan.get(p.name, [])))
+		is_locked = is_capped and frappe.utils.flt(rate) > available
+		row = _plan_row(p, currency, cluster, rate, includes_by_plan.get(p.name, []))
+		(locked_plans if is_locked else plans).append(row)
 
 	# Cheapest first; the title-ordered iteration above is a stable tiebreaker.
-	plans.sort(key=lambda p: frappe.utils.flt(p["rate"]))
-	return {**header, "plans": _group_by_sub_category(plans), "rate_card": rate_card, "profiles": profiles}
+	for rows in (plans, locked_plans):
+		rows.sort(key=lambda p: frappe.utils.flt(p["rate"]))
+	return {
+		**header,
+		"plans": _group_by_sub_category(plans),
+		"locked_plans": locked_plans,
+		"rate_card": rate_card,
+		"profiles": profiles,
+	}
 
 
 def _scope_trial_plans(

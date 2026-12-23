@@ -212,11 +212,11 @@ def eligible_plans(team: str, region: str, offering: str, image_id: str, snapsho
 		image, get_image_app_requirements(region, image, snapshot), get_minimum_memory_mib(offering)
 	)
 	catalog = get_server_plans(team, cluster=region, offering=offering)
-	groups = {}
-	for name, plans in catalog["plans"].items():
-		rows = [plan for plan in plans if is_shape_enough(composition_quantities(plan["includes"]), minimum)]
-		if rows:
-			groups[name] = rows
+
+	def fitting(plans: list[dict]) -> list[dict]:
+		return [plan for plan in plans if is_shape_enough(composition_quantities(plan["includes"]), minimum)]
+
+	groups = {name: rows for name, plans in catalog["plans"].items() if (rows := fitting(plans))}
 
 	profiles = []
 	for profile in catalog["profiles"]:
@@ -237,7 +237,13 @@ def eligible_plans(team: str, region: str, offering: str, image_id: str, snapsho
 				}
 			)
 
-	return {**catalog, "plans": groups, "profiles": profiles, "image_id": image_id}
+	return {
+		**catalog,
+		"plans": groups,
+		"locked_plans": fitting(catalog["locked_plans"]),
+		"profiles": profiles,
+		"image_id": image_id,
+	}
 
 
 def get_image_app_requirements(
