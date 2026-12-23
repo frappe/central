@@ -69,6 +69,18 @@ class CRMClient:
 		"""Set `values` on one CRM document."""
 		self.request("PUT", f"/api/resource/{doctype}/{name}", json=values)
 
+	def add_comment(self, doctype: str, name: str, content: str) -> None:
+		"""Add a comment to one CRM document as the CRM user of the API key."""
+		user = self.get_user()
+		values = {
+			"reference_doctype": doctype,
+			"reference_name": name,
+			"content": content,
+			"comment_email": user,
+			"comment_by": user,
+		}
+		self.request("POST", "/api/method/frappe.desk.form.utils.add_comment", json=values)
+
 	def request(self, method: str, path: str, **kwargs) -> dict:
 		try:
 			response = requests.request(
