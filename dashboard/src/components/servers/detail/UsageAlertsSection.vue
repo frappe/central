@@ -43,6 +43,11 @@ const summary = computed(() => {
 	])
 })
 
+function openDialog(): void {
+	error.value = ''
+	isDialogOpen.value = true
+}
+
 async function submit(next: UsageAlertLimits): Promise<void> {
 	if (!(await save(next))) return
 	successToast(__('Usage alerts saved'))
@@ -67,7 +72,7 @@ async function submit(next: UsageAlertLimits): Promise<void> {
 			<Button
 				:label="__('Edit')"
 				:disabled="!canChange || isLocked || loading || !limits"
-				@click="isDialogOpen = true"
+				@click="openDialog"
 			/>
 		</template>
 	</SettingsSection>
