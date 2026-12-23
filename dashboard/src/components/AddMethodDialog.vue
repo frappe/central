@@ -56,9 +56,6 @@ const {
 	clearError: clearGatewayError,
 } = useAddPaymentMethod({ onDone: done })
 
-// True while launchGateway reopens the dialog to show why the gateway failed.
-let reopening = false
-
 // Razorpay opens its own hosted sheet on <body>. Our dialog is a modal with an
 // overlay + focus trap, so leaving it open renders the sheet *behind* our overlay
 // — the user has to dismiss our layers first to reach it. Drop our dialog before
@@ -85,10 +82,8 @@ async function launchGateway(
 		gateway,
 	)
 	if (!res) {
-		reopening = true
 		open.value = true
 		await nextTick()
-		reopening = false
 		phone.value = keepPhone
 		selected.value = tiles.value.find((t) => t.key === keepKey) ?? null
 	}
@@ -252,7 +247,11 @@ function cancelStripe(): void {
 }
 
 watch(open, (isOpen) => {
-	if (!isOpen) return
+	// launchGateway closes the dialog before the gateway runs, so its failure survives the reopen.
+	if (!isOpen) {
+		clearGatewayError()
+		return
+	}
 	options.reload()
 	profile.reload()
 	destroyStripe()
@@ -261,7 +260,6 @@ watch(open, (isOpen) => {
 	phone.value = ''
 	selected.value = null
 	dialogError.value = ''
-	if (!reopening) clearGatewayError()
 })
 
 const addPaymentMethodErrorTitle = __("Couldn't add the payment method")
