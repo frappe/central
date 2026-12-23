@@ -24,6 +24,7 @@ watch(open, (isOpen) => {
 	notifyOwner.value = true
 	reset()
 })
+watch(reason, reset)
 
 const access = computed(() =>
 	props.owner.is_read_only

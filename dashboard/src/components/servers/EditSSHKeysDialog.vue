@@ -29,11 +29,17 @@ const keysCall = useCall<
 	immediate: false,
 })
 
+// The failure of the latest save. useCall keeps its error until the next request,
+// so the dialog holds its own and clears it when it opens or the keys change.
+const failure = ref<unknown>(null)
+watch([open, () => selected.value.join()], () => {
+	failure.value = null
+})
+
 watch(open, (isOpen) => {
 	if (!isOpen) return
 
 	selected.value = props.keys.map((key) => key.name)
-	keysCall.reset()
 })
 
 const isChanged = computed(
@@ -41,8 +47,8 @@ const isChanged = computed(
 )
 
 const error = computed(() =>
-	keysCall.error
-		? getErrorMessage(keysCall.error, "Couldn't change the SSH keys.")
+	failure.value
+		? getErrorMessage(failure.value, "Couldn't change the SSH keys.")
 		: '',
 )
 
@@ -50,13 +56,15 @@ async function save(): Promise<void> {
 	if (!isChanged.value || !activeTeam.value) return
 
 	// The dialog shows a failure above the keys.
+	failure.value = null
 	try {
 		await keysCall.submit({
 			team: activeTeam.value,
 			resource_id: props.resourceId,
 			ssh_keys: selected.value,
 		})
-	} catch {
+	} catch (exception) {
+		failure.value = exception
 		return
 	}
 
