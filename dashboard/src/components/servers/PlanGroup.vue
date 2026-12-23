@@ -154,6 +154,11 @@ const matchingPreset = computed<Plan | null>(() => {
 							variant="subtle"
 							size="sm"
 						/>
+						<span
+							v-else-if="adviceFor(plan)"
+							class="lucide-lock size-4 shrink-0 text-ink-gray-7"
+							aria-hidden="true"
+						/>
 					</span>
 					<span class="mt-2 block text-p-sm text-ink-gray-5">
 						{{ planSize(plan) }}

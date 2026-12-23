@@ -27,6 +27,7 @@ const requirements = computed(() => {
 	<HoverCard
 		v-else
 		side="bottom"
+		align="center"
 		:offset="8"
 		arrow
 		:hover-delay="150"

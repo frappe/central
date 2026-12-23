@@ -859,6 +859,7 @@ test('locked plans stay in the plan list, disabled, with one tiers link', async 
 	await expect(locked(page, 'Pro', 'Needs Emerging tier')).toBeDisabled()
 	await expect(locked(page, 'Elite', 'Over your spending limit')).toBeDisabled()
 	await expect(card(page, 'Standard')).toBeEnabled()
+	await expect(page.getByRole('dialog').locator('.lucide-lock')).toHaveCount(3)
 	await expect(page.getByRole('button', { name: 'See tiers' })).toHaveCount(1)
 	await page.getByRole('button', { name: 'See tiers' }).click()
 	const tiers = page.getByRole('dialog', { name: 'Limit tiers' })
