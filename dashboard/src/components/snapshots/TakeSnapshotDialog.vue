@@ -40,6 +40,7 @@ watch(
 		error.value = ''
 	},
 )
+watch(title, () => (error.value = ''))
 
 const diskGib = computed(() => Math.ceil(props.server?.disk_gigabytes ?? 0))
 const ceiling = computed(() =>

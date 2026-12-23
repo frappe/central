@@ -22,6 +22,7 @@ const error = ref('')
 watch(bucket, (target) => {
 	if (target) text.value = (props.origins ?? []).join('\n')
 })
+watch(text, () => (error.value = ''))
 
 const save = async (): Promise<void> => {
 	if (!bucket.value || saving.value) return
