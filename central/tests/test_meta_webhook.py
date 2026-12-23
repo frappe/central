@@ -13,14 +13,15 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime, set_request
 
 from central.api.meta_webhook import handler
-from central.integrations.oauth.meta import ROUTE, check_route, save_route
 from central.integrations.oauth.meta_webhook import (
 	CENTRAL_SIGNATURE_HEADER,
 	WEBHOOK,
 	deliver,
 	ensure_meta_webhook,
 )
-from central.tests import test_email_oauth
+from central.integrations.oauth.routes import ROUTE, check_route, get_route_name, save_route
+from central.integrations.oauth.sites import CallingSite
+from central.tests import test_email_oauth, test_meta_signin
 
 APP_SECRET = "meta-secret"  # set by enable_meta
 VERIFY_TOKEN = "meta-verify-token"
@@ -55,6 +56,7 @@ def site_reply(status: int) -> requests.Response:
 class TestMetaWebhook(IntegrationTestCase):
 	setUp_site = test_email_oauth.TestEmailOAuth.setUp
 	enable_meta = test_email_oauth.TestEmailOAuth.enable_meta
+	add_domain = test_meta_signin.TestMetaSignIn.add_domain
 
 	def setUp(self):
 		self.setUp_site()
@@ -62,10 +64,12 @@ class TestMetaWebhook(IntegrationTestCase):
 		ensure_meta_webhook()
 		self.enterContext(patch.dict(frappe.local.conf, {"meta_webhook_verify_token": VERIFY_TOKEN}))
 		self.waba_id = f"waba-{frappe.generate_hash(length=8)}"
+		self.route = get_route_name("meta", self.waba_id)
 		frappe.get_doc(
 			{
 				"doctype": ROUTE,
-				"waba_id": self.waba_id,
+				"provider": "meta",
+				"account_id": self.waba_id,
 				"team": self.team,
 				"server": self.server,
 				"site": self.site,
@@ -165,8 +169,22 @@ class TestMetaWebhook(IntegrationTestCase):
 		(log,) = self.logs()
 		self.assertEqual((log.status, log.attempt), ("Delivered", 2))
 
+	def test_a_second_site_of_the_server_gets_its_webhooks_until_its_domain_leaves(self):
+		host = self.add_domain(self.site)
+		second = {"site": None, "site_name": "second.local", "host": host}
+		frappe.db.set_value(ROUTE, self.route, second)
+		with patch("requests.Session.request", return_value=site_reply(200)) as send:
+			deliver(self.waba_id, meta_event(self.waba_id))
+			frappe.db.delete("Site Domain", {"name": host})
+			deliver(self.waba_id, meta_event(self.waba_id))
+
+		self.assertEqual(send.call_count, 1)
+		self.assertTrue(send.call_args.kwargs["url"].startswith(f"https://{host}/"))
+		log = {"webhook": WEBHOOK, "reference_document": self.server, "status": "Delivered"}
+		self.assertTrue(frappe.db.exists("Webhook Request Log", log))
+
 	def test_a_disconnected_waba_is_not_sent(self):
-		frappe.delete_doc(ROUTE, self.waba_id)
+		frappe.delete_doc(ROUTE, self.route)
 		with patch("requests.Session.request") as send:
 			deliver(self.waba_id, meta_event(self.waba_id))
 		send.assert_not_called()
@@ -174,21 +192,21 @@ class TestMetaWebhook(IntegrationTestCase):
 
 	def test_a_410_from_the_site_deletes_the_route_and_is_not_retried(self):
 		old = add_to_date(now_datetime(), minutes=-11)
-		frappe.db.set_value(ROUTE, self.waba_id, "modified", old, update_modified=False)
+		frappe.db.set_value(ROUTE, self.route, "modified", old, update_modified=False)
 		with patch("requests.Session.request", return_value=site_reply(410)):
 			deliver(self.waba_id, meta_event(self.waba_id))
 
-		self.assertFalse(frappe.db.exists(ROUTE, self.waba_id))
+		self.assertFalse(frappe.db.exists(ROUTE, self.route))
 		(log,) = self.logs()
 		self.assertEqual(log.status, "Delivered")
 		self.assertIsNone(frappe.db.get_value("Webhook Request Log", log.name, "next_retry"))
 
 	def test_a_410_does_not_delete_the_route_the_site_saved_again_during_the_post(self):
 		old = add_to_date(now_datetime(), minutes=-11)
-		frappe.db.set_value(ROUTE, self.waba_id, "modified", old, update_modified=False)
+		frappe.db.set_value(ROUTE, self.route, "modified", old, update_modified=False)
 
 		def site_reconnects_then_answers_410(*args, **kwargs):
-			save_route(self.waba_id, self.team, self.server, self.site, "new-secret")
+			save_route("meta", self.waba_id, CallingSite(self.team, self.server, self.site), "new-secret")
 			return site_reply(410)
 
 		with patch(
@@ -197,14 +215,14 @@ class TestMetaWebhook(IntegrationTestCase):
 		):
 			deliver(self.waba_id, meta_event(self.waba_id))
 
-		self.assertTrue(frappe.db.exists(ROUTE, self.waba_id))
+		self.assertTrue(frappe.db.exists(ROUTE, self.route))
 
 	def test_a_410_for_a_route_saved_just_now_is_retried_and_keeps_the_route(self):
 		# the site saves its account only after Central's route, so it can answer 410 meanwhile
 		with patch("requests.Session.request", return_value=site_reply(410)):
 			deliver(self.waba_id, meta_event(self.waba_id))
 
-		self.assertTrue(frappe.db.exists(ROUTE, self.waba_id))
+		self.assertTrue(frappe.db.exists(ROUTE, self.route))
 		(log,) = self.logs()
 		self.assertEqual(log.status, "Failed")
 		self.assertGreater(frappe.db.get_value("Webhook Request Log", log.name, "next_retry"), now_datetime())
@@ -215,7 +233,7 @@ class TestMetaWebhook(IntegrationTestCase):
 			server.status = "Terminated"
 			server.save()
 
-		self.assertFalse(frappe.db.exists(ROUTE, self.waba_id))
+		self.assertFalse(frappe.db.exists(ROUTE, self.route))
 		_, jobs = self.call_meta(meta_event(self.waba_id))
 		self.assertEqual(jobs, [])
 
@@ -235,13 +253,15 @@ class TestMetaWebhook(IntegrationTestCase):
 				"server": other_server.name,
 			}
 		).insert()
-		check_route(self.waba_id, other_site.name)
-		save_route(self.waba_id, self.team, other_server.name, other_site.name, WABA_SECRET)
-		self.assertEqual(frappe.db.get_value(ROUTE, self.waba_id, "site"), other_site.name)
+		check_route("meta", self.waba_id, CallingSite(self.team, other_server.name, other_site.name))
+		save_route(
+			"meta", self.waba_id, CallingSite(self.team, other_server.name, other_site.name), WABA_SECRET
+		)
+		self.assertEqual(frappe.db.get_value(ROUTE, self.route, "site"), other_site.name)
 
 	def test_deleting_a_site_deletes_its_routes(self):
 		frappe.delete_doc("Site", self.site)
-		self.assertFalse(frappe.db.exists(ROUTE, self.waba_id))
+		self.assertFalse(frappe.db.exists(ROUTE, self.route))
 
 	def test_seeded_webhook_is_on_site_with_five_retries_and_never_fires(self):
 		webhook = frappe.get_doc("Webhook", WEBHOOK)

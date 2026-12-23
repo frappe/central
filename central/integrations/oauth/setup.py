@@ -46,6 +46,13 @@ DEFAULT_PROVIDERS = {
 		"scopes": ["com.intuit.quickbooks.accounting"],
 		"query_parameters": {},
 	},
+	# Intuit gives an app other keys for its sandbox companies
+	"quickbooks-sandbox": {
+		"authorize_url": "https://appcenter.intuit.com/connect/oauth2",
+		"token_url": "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer",
+		"scopes": ["com.intuit.quickbooks.accounting"],
+		"query_parameters": {},
+	},
 	# WhatsApp Embedded Signup: the configuration at Meta sets the permissions, so no scopes here
 	"meta": {
 		"authorize_url": "https://www.facebook.com/v23.0/dialog/oauth",

@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import now_datetime
 
 from central.integrations.metrics import (
 	CentralMetrics,
@@ -113,6 +114,32 @@ class TestCentralMetrics(IntegrationTestCase):
 		exhausted = [sample for sample in samples if sample["metric"] == "frappe_webhook_request_exhausted"]
 		self.assertEqual(len(exhausted), 2)
 		self.assertEqual(exhausted[0]["labels"]["error"], "requests.exceptions.HTTPError: 502")
+
+	def test_gateway_events_are_counted_with_the_webhook_requests(self) -> None:
+		provider = f"provider-{frappe.generate_hash(length=6)}"
+		for status in ("Dead", "Retrying", "Delivered", "Dropped"):
+			frappe.get_doc(
+				doctype="Provider Webhook Event",
+				provider=provider,
+				status=status,
+				site="shop.example.com",
+				dedupe_key=frappe.generate_hash(),
+				received_at=now_datetime(),
+				last_error="HTTP 503" if status == "Dead" else None,
+			).db_insert()
+
+		metrics = CentralMetrics()
+		metrics.add_webhooks()
+
+		samples = [s for s in metrics.samples if s["labels"].get("webhook") == f"{provider} gateway"]
+		self.assertEqual(
+			{s["labels"]["status"] for s in samples if s["metric"] == "frappe_webhook_requests_last_day"},
+			{"Exhausted", "Failed", "Delivered"},
+		)
+		(dead,) = [s for s in samples if s["metric"] == "frappe_webhook_request_exhausted"]
+		self.assertEqual(
+			(dead["labels"]["document"], dead["labels"]["error"]), ("Site shop.example.com", "HTTP 503")
+		)
 
 	def test_a_failed_push_keeps_the_request_counts(self) -> None:
 		count_request(

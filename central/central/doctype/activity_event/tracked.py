@@ -216,6 +216,13 @@ SENTENCES = {
 		N_("Site {resource} was opened for the first time"),
 	),
 	"site.deleted": Sentence(N_("{actor} deleted site {resource}"), N_("Site {resource} was deleted")),
+	"site.account_connected": Sentence(
+		N_("{actor} connected an account to {resource}"), N_("An account was connected to {resource}")
+	),
+	"site.account_disconnected": Sentence(
+		N_("{actor} disconnected an account from {resource}"),
+		N_("An account was disconnected from {resource}"),
+	),
 	"domain.created": Sentence(N_("{actor} added domain {resource}"), N_("Domain {resource} was added")),
 	"domain.deleted": Sentence(N_("{actor} removed domain {resource}"), N_("Domain {resource} was removed")),
 	"team.created": Sentence(N_("{actor} created the team"), N_("The team was created")),

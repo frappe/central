@@ -1,6 +1,7 @@
 """Frappe Cloud's OAuth app at each provider, and the note that carries one sign-in."""
 
 import hashlib
+from dataclasses import asdict
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -12,6 +13,7 @@ from oauthlib.oauth2 import WebApplicationClient
 
 from central.infrastructure.doctype.site.site import get_server_hostnames
 from central.integrations.oauth.adapters import get_adapter
+from central.integrations.oauth.sites import get_calling_site
 
 if TYPE_CHECKING:
 	from central.central.doctype.oauth_provider.oauth_provider import OAuthProvider
@@ -31,20 +33,20 @@ def start_sign_in(
 	team: str,
 	server: str | None,
 	login_hint: str | None = None,
+	pilot_site: str | None = None,
 ) -> dict:
 	"""Remember where to send the browser back, and return the provider's sign-in link.
 	With `login_hint`, the provider goes to that account instead of asking which one."""
 	config = get_provider(provider)
 	check_return_url(provider, return_url, team, server)
-	# the calling site, so a sign-in needs no site name from Pilot
-	site = get_host_site(urlsplit(return_url).hostname, team, server)
-	if provider == "meta" and not site:
-		# refuse before Meta's signup changes anything at Meta: the route needs a site
+	site = get_calling_site(urlsplit(return_url).hostname, team, server, pilot_site)
+	if get_adapter(provider).needs_site and not site.is_known:
+		# refuse before the sign-in changes anything at the provider: the route needs a site
 		frappe.throw(_("Return URL must be on a site of this server"), frappe.PermissionError)
 
 	frappe.cache.set_value(
 		note_key(state),
-		{"provider": provider, "return_url": return_url, "team": team, "server": server, "site": site},
+		{"provider": provider, "return_url": return_url, **asdict(site)},
 		expires_in_sec=NOTE_TTL,
 	)
 
@@ -85,17 +87,6 @@ def check_return_url(provider: str, return_url: str, team: str, server: str | No
 	)
 
 
-def get_host_site(hostname: str, team: str, server: str) -> str | None:
-	"""The team's site on `server` that answers on `hostname`: its own address or an active domain."""
-	filters = {"team": team, "server": server}
-	if site := frappe.db.exists("Site", {"name": hostname, **filters}):
-		return site
-
-	# a Site Domain checks only the team of its site, so check the site's server here
-	site = frappe.db.get_value("Site Domain", {"name": hostname, "status": "Active", **filters}, "site")
-	return frappe.db.exists("Site", {"name": site, **filters}) if site else None
-
-
 def get_sign_in(state: str | None) -> dict | None:
 	return frappe.cache.get_value(note_key(state)) if state else None
 
@@ -112,9 +103,17 @@ def note_key(state: str) -> str:
 	return f"email_oauth:{state}"
 
 
-def remember_code_owner(code: str, note: dict) -> None:
-	"""Remember which server's and site's sign-in got `code`, so only that server can swap it."""
-	owner = {"team": note["team"], "server": note["server"], "site": note.get("site")}
+def remember_code_owner(code: str, note: dict, account_id: str | None = None) -> None:
+	"""Remember which server's and site's sign-in got `code`, so only that server can swap it, and
+	the account the provider named with it."""
+	owner = {
+		"team": note["team"],
+		"server": note["server"],
+		"site": note.get("site"),
+		"site_name": note.get("site_name"),
+		"host": note.get("host"),
+		"account_id": account_id,
+	}
 	frappe.cache.set_value(code_key(code), owner, expires_in_sec=NOTE_TTL)
 
 
@@ -149,12 +148,20 @@ def exchange_token(provider: str, grant_type: str, **params: str | None) -> dict
 	request = adapter.get_token_request(
 		{k: v for k, v in data.items() if v}, config.client_id, config.get_password("client_secret")
 	)
-	response = requests.post(config.token_url, timeout=30, allow_redirects=False, **request)
+	response = post_to_provider(config.token_url, request)
 	token = response.json()
 	if not response.ok:
 		# Pilot keeps only this text, so the site can still tell invalid_grant apart (standard OAuth error code)
 		frappe.throw(get_token_error(token) or _("The provider refused the token request"))
 	return token
+
+
+def post_to_provider(url: str, request: dict) -> requests.Response:
+	try:
+		return requests.post(url, timeout=30, allow_redirects=False, **request)
+	except requests.RequestException:
+		# an unhandled error would log `request`, which holds the app secret and the user's token
+		frappe.throw(_("The provider did not answer. Try again."))
 
 
 def revoke_token(provider: str, token: str) -> None:
@@ -165,7 +172,7 @@ def revoke_token(provider: str, token: str) -> None:
 		frappe.throw(_("This provider does not support revoking a sign-in"))
 
 	request = adapter.get_revoke_request(token, config.client_id, config.get_password("client_secret"))
-	response = requests.post(adapter.revoke_url, timeout=30, allow_redirects=False, **request)
+	response = post_to_provider(adapter.revoke_url, request)
 	if not response.ok:
 		frappe.throw(_("The provider refused to revoke the sign-in"))
 
@@ -183,6 +190,13 @@ def get_token_error(token: dict) -> str | None:
 def get_meta_refusal(error: dict) -> str:
 	"""The site's code for a Graph error it has no message for, with Meta's text for users, if any."""
 	return f"meta_refused:{error.get('code')}:{error.get('error_user_msg') or ''}"
+
+
+def refuse_with(code: str) -> None:
+	# the site matches the whole message, so an earlier step's message (an insert's "already exists") must not go with it
+	frappe.clear_messages()
+	# nosemgrep: frappe-missing-translate-function-python, central-untranslated-message -- a code the site matches on, never shown
+	frappe.throw(code)
 
 
 def get_provider(provider: str) -> "OAuthProvider":

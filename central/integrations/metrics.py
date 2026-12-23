@@ -234,6 +234,7 @@ class CentralMetrics:
 		"""Webhook deliveries of the last day by webhook and status. Failed ones retry, Exhausted ones gave up.
 		The creation filter keeps the read on its index."""
 		add_webhook_requests(self, self.now)
+		add_provider_events(self, self.now)
 
 	def add_jobs(self) -> None:
 		"""Queue backlogs, failed jobs, and how late each scheduled Central job is."""
@@ -283,6 +284,44 @@ def add_webhook_requests(metrics: CentralMetrics, now: datetime) -> None:
 				webhook=webhook or "none",
 				document=f"{row.reference_doctype} {row.reference_document}",
 				error=((row.error or "").strip().splitlines() or ["no error"])[-1][:120],
+			)
+
+
+def add_provider_events(metrics: CentralMetrics, now: datetime) -> None:
+	"""Count the events of the webhook gateway under the same names, so the same alert covers them.
+	A dropped event has no site to go to, so it is no delivery."""
+	event = frappe.qb.DocType("Provider Webhook Event")
+	since = now - timedelta(days=1)
+	counts = (
+		frappe.qb.from_(event)
+		.select(event.provider, event.status, Count("*").as_("count"))
+		.where((event.received_at > since) & (event.status != "Dropped"))
+		.groupby(event.provider, event.status)
+		.run(as_dict=True)
+	)
+	statuses = {"Dead": "Exhausted", "Retrying": "Failed"}
+	for row in counts:
+		metrics.add(
+			"frappe_webhook_requests_last_day",
+			row["count"],
+			webhook=f"{row.provider} gateway",
+			status=statuses.get(row.status, row.status),
+		)
+
+	for provider in {row.provider for row in counts if row.status == "Dead"}:
+		for row in frappe.get_all(
+			"Provider Webhook Event",
+			filters={"received_at": (">", since), "status": "Dead", "provider": provider},
+			fields=["site", "last_error"],
+			order_by="received_at desc",
+			limit=FAILURES_NAMED,
+		):
+			metrics.add(
+				"frappe_webhook_request_exhausted",
+				1,
+				webhook=f"{provider} gateway",
+				document=f"Site {row.site}",
+				error=row.last_error or "no error",
 			)
 
 
