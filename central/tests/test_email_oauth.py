@@ -8,22 +8,19 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
 
-from central.api.email_oauth import callback, get_active_providers, relay_token, start
+from central.api.email_oauth import callback, get_active_providers, relay_revoke, relay_token, start
 from central.api.oauth import get_active_providers as oauth_get_active_providers
 from central.api.oauth import start as oauth_start
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
-from central.integrations.oauth.oauth import (
-	PROVIDER,
-	PROVIDER_UNAVAILABLE,
-	SITE_CALLBACK_PATHS,
-)
+from central.integrations.oauth.oauth import PROVIDER, PROVIDER_UNAVAILABLE, exchange_token
 from central.integrations.oauth.setup import DEFAULT_PROVIDERS, ensure_email_oauth_providers
 from central.tests.test_iam import ensure_user
 from central.tests.utils import ensure_atlas_instance
 
 ZONE = "oauth.example.test"
 SITE_CALLBACK = "/api/method/frappe.integrations.frappe_providers.email_oauth.callback"
+QUICKBOOKS_CALLBACK = "/api/method/quickbooks_integration.api.oauth.callback"
 WHATSAPP_CALLBACK = "/api/method/whatsapp.whatsapp.oauth.callback"
 
 
@@ -99,7 +96,8 @@ class TestEmailOAuth(IntegrationTestCase):
 	def call_callback(self, user: str, **params) -> frappe._dict:
 		frappe.set_user(user)
 		frappe.local.response = frappe._dict()
-		callback(**params)
+		frappe.local.form_dict = frappe._dict(params)
+		callback(**{k: v for k, v in params.items() if k != "realmId"})
 		return frappe.local.response
 
 	# start
@@ -229,6 +227,7 @@ class TestEmailOAuth(IntegrationTestCase):
 			"relay_token": lambda: relay_token(
 				provider="microsoft", grant_type="refresh_token", refresh_token="old"
 			),
+			"relay_revoke": lambda: relay_revoke(provider="quickbooks", token="rt"),
 		}
 		for name, call in calls.items():
 			set_request(method="POST", path=f"/api/method/central.api.email_oauth.{name}")
@@ -374,6 +373,64 @@ class TestEmailOAuth(IntegrationTestCase):
 			)
 		self.assertIn("invalid_grant", str(caught.exception))
 
+	# QuickBooks Online
+
+	def enable_quickbooks(self):
+		frappe.get_doc(PROVIDER, "quickbooks").update(
+			{"client_id": "qb-client-id", "client_secret": "qb-secret", "enabled": 1}
+		).save()
+
+	def test_quickbooks_sign_in_skips_pkce_and_returns_the_company(self):
+		self.enable_quickbooks()
+		self.as_pilot("/api/method/central.api.oauth.start")
+		link = start(
+			provider="quickbooks",
+			state="state-1",
+			code_challenge="challenge-1",
+			return_url=f"https://{self.site}{QUICKBOOKS_CALLBACK}",
+		)
+		self.assertNotIn("code_challenge", parse_qs(urlsplit(link["authorize_url"]).query))
+
+		# a logged-out browser keeps the company through the login
+		login = self.call_callback("Guest", state="state-1", code="the-code", realmId="9130").location
+		back = parse_qs(urlsplit(parse_qs(urlsplit(login).query)["redirect-to"][0]).query)
+		self.assertEqual(back["realmId"], ["9130"])
+		response = self.call_callback(self.owner, state="state-1", code="the-code", realmId="9130")
+
+		query = parse_qs(urlsplit(response.location).query)
+		self.assertEqual((query["code"], query["realmId"]), (["the-code"], ["9130"]))
+
+	def test_quickbooks_token_request_sends_the_secret_as_basic_auth(self):
+		self.enable_quickbooks()
+		post = self.enterContext(patch("central.integrations.oauth.oauth.requests.post"))
+		post.return_value = Mock(ok=True, json=Mock(return_value={"access_token": "at"}))
+
+		exchange_token("quickbooks", "refresh_token", refresh_token="old", code_verifier="v")
+
+		sent = post.call_args.kwargs
+		self.assertEqual(sent["auth"], ("qb-client-id", "qb-secret"))
+		self.assertEqual(sent["data"], {"refresh_token": "old", "grant_type": "refresh_token"})
+
+	def test_relay_revoke_revokes_at_intuit_with_the_app_secret(self):
+		self.enable_quickbooks()
+		post = self.enterContext(patch("central.integrations.oauth.oauth.requests.post"))
+		post.return_value = Mock(ok=True)
+		self.as_pilot("/api/method/central.api.oauth.relay_revoke")
+
+		relay_revoke(provider="quickbooks", token="rt")
+
+		self.assertEqual(post.call_args.args[0], "https://developer.api.intuit.com/v2/oauth2/tokens/revoke")
+		self.assertEqual(post.call_args.kwargs["json"], {"token": "rt"})
+		self.assertEqual(post.call_args.kwargs["auth"], ("qb-client-id", "qb-secret"))
+
+	def test_relay_revoke_refuses_a_provider_without_a_revoke_url(self):
+		post = self.enterContext(patch("central.integrations.oauth.oauth.requests.post"))
+		self.as_pilot("/api/method/central.api.oauth.relay_revoke")
+
+		with self.assertRaises(frappe.ValidationError):
+			relay_revoke(provider="microsoft", token="rt")
+		post.assert_not_called()
+
 	# central.api.oauth: the path for every provider, and each provider's site callback
 
 	def enable_meta(self):
@@ -394,23 +451,20 @@ class TestEmailOAuth(IntegrationTestCase):
 		import central.api.email_oauth
 		import central.api.oauth
 
-		for name in ("start", "get_active_providers", "callback", "relay_token"):
+		for name in ("start", "get_active_providers", "callback", "relay_token", "relay_revoke"):
 			old = frappe.get_attr(f"central.api.email_oauth.{name}")
 			with self.subTest(endpoint=name):
 				self.assertIs(old, getattr(central.api.oauth, name))
 				self.assertIs(old, getattr(central.api.email_oauth, name))
 				self.assertIn(old, frappe.guest_methods)
 
-	def test_every_provider_has_a_site_callback(self):
-		self.assertLessEqual(set(DEFAULT_PROVIDERS), set(SITE_CALLBACK_PATHS))
-		self.assertEqual(SITE_CALLBACK_PATHS["microsoft"], SITE_CALLBACK)
-		self.assertEqual(SITE_CALLBACK_PATHS["meta"], WHATSAPP_CALLBACK)
-
 	def test_oauth_start_returns_each_provider_only_to_its_own_callback(self):
 		self.enable_meta()
+		self.enable_quickbooks()
 		self.as_pilot("/api/method/central.api.oauth.start")
 		for provider, good, bad in (
 			("meta", WHATSAPP_CALLBACK, SITE_CALLBACK),
+			("quickbooks", QUICKBOOKS_CALLBACK, SITE_CALLBACK),
 			("microsoft", SITE_CALLBACK, WHATSAPP_CALLBACK),
 		):
 			with self.subTest(provider=provider):

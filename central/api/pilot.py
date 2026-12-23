@@ -12,6 +12,7 @@ TELEMETRY = "telemetry"
 
 
 TOKEN_HEADER = "X-Pilot-Token"
+SITE_HEADER = "X-Pilot-Site"
 
 
 def pilot_credential_auth(func: Callable) -> Callable:
@@ -32,6 +33,12 @@ def pilot_credential_auth(func: Callable) -> Callable:
 		return func(*args, **kwargs)
 
 	return wrapper
+
+
+def get_pilot_site() -> str | None:
+	"""The site that made this call through its Pilot, by its name on the server. Pilot checks the site's
+	own token before it sends the name. An older Pilot sends none."""
+	return (frappe.get_request_header(SITE_HEADER) or "").strip().lower() or None
 
 
 def get_pilot_region(credential: PilotCredential) -> str | None:

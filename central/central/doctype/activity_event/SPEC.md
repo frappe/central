@@ -23,6 +23,7 @@ Central returns a console URL ─► ActivityEvent.record
 | Resource Action | Server created, started, stopped, restarted, resized, terminated |
 | VM Snapshot | Requested, available, failed, deleted |
 | Site and Site Domain | Created, claimed, deleted |
+| OAuth Account Route | Account connected to a site, account disconnected from a site |
 | Team | Created, settings changed, members changed, ownership transferred, suspended, archived, reactivated, opened by support |
 | Team Role | Created, changed, deleted |
 | Team Invitation | Sent, resent, accepted, declined, revoked, expired |

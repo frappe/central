@@ -1,0 +1,155 @@
+{
+ "actions": [],
+ "autoname": "format:{provider}:{account_id}",
+ "creation": "2026-11-18 15:20:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "provider",
+  "account_id",
+  "proved_at",
+  "column_break_owner",
+  "host",
+  "site",
+  "site_name",
+  "team",
+  "server",
+  "signature_section",
+  "webhook_secret",
+  "previous_webhook_secret"
+ ],
+ "fields": [
+  {
+   "fieldname": "provider",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Provider",
+   "options": "OAuth Provider",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "The provider's ID of the connected account, such as a QuickBooks company or a WhatsApp Business Account",
+   "fieldname": "account_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Account ID",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "When a sign-in last proved that the site may use this account",
+   "fieldname": "proved_at",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Proved At",
+   "read_only": 1,
+   "default": "Now",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_owner",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Central sends the webhooks to this address",
+   "fieldname": "host",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Host",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "site",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Site",
+   "options": "Site",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "Empty for a second site of a server, because Central has a Site record only for the first"
+  },
+  {
+   "description": "The name of a second site on its server, as its Pilot names it",
+   "fieldname": "site_name",
+   "fieldtype": "Data",
+   "label": "Name on Server",
+   "read_only": 1
+  },
+  {
+   "fieldname": "team",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Team",
+   "options": "Team",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "server",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Server",
+   "options": "Virtual Machine",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "signature_section",
+   "fieldtype": "Section Break",
+   "label": "Signature"
+  },
+  {
+   "description": "Central signs each webhook it sends to the site with this secret. A new sign-in replaces it.",
+   "fieldname": "webhook_secret",
+   "fieldtype": "Password",
+   "label": "Webhook Secret",
+   "read_only": 1
+  },
+  {
+   "description": "Central also signs with the secret of the last sign-in for one day, so a site that still saves the new one misses nothing",
+   "fieldname": "previous_webhook_secret",
+   "fieldtype": "Password",
+   "label": "Previous Webhook Secret",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "links": [
+  {
+   "link_doctype": "Provider Webhook Event",
+   "link_fieldname": "route"
+  }
+ ],
+ "modified": "2026-12-23 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Central",
+ "name": "OAuth Account Route",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "account_id,host,team",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "host",
+ "track_changes": 1
+}

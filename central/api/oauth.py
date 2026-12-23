@@ -1,6 +1,6 @@
-"""Sign a V2 site in to an OAuth provider in one click: a mailbox (mail providers) or a WhatsApp account (meta).
+"""Sign a V2 site in to an OAuth provider in one click: a mailbox (mail providers), a WhatsApp account (meta) or a QuickBooks Online company (quickbooks).
 
-Central holds Frappe Cloud's app for each provider; a site reaches `get_active_providers`, `start` and `relay_token` through its Pilot.
+Central holds Frappe Cloud's app for each provider; a site reaches `get_active_providers`, `start`, `relay_token`, `relay_revoke` and `disconnect` through its Pilot.
 `central.api.email_oauth` is the old path of these endpoints, kept for live sites.
 """
 
@@ -9,8 +9,10 @@ from urllib.parse import urlencode
 import frappe
 from frappe import _
 
-from central.api.pilot import pilot_credential_auth
+from central.api.pilot import get_pilot_site, pilot_credential_auth
 from central.iam import can
+from central.integrations.oauth.accounts import check_account, connect_account
+from central.integrations.oauth.adapters import get_adapter
 from central.integrations.oauth.meta import connect_whatsapp
 from central.integrations.oauth.oauth import (
 	CALLBACK_PATH,
@@ -21,8 +23,11 @@ from central.integrations.oauth.oauth import (
 	get_sign_in,
 	mark_login_sent,
 	remember_code_owner,
+	revoke_token,
 	start_sign_in,
 )
+from central.integrations.oauth.routes import check_connected_site, disconnect_account
+from central.integrations.oauth.sites import CallingSite
 
 LOGIN_PATH = "/dashboard/login"
 
@@ -36,7 +41,14 @@ def start(
 	"""Called by a site through its Pilot: remember where to send the browser back, return the provider's sign-in link."""
 	credential = frappe.local.pilot_credential
 	return start_sign_in(
-		provider, state, code_challenge, return_url, credential.team, credential.server, login_hint
+		provider,
+		state,
+		code_challenge,
+		return_url,
+		credential.team,
+		credential.server,
+		login_hint,
+		get_pilot_site(),
 	)
 
 
@@ -73,7 +85,7 @@ def callback(
 	# a logged-out browser signs in to Central once, then comes back here with the same code (D3)
 	if code and not error and frappe.session.user == "Guest" and not note.get("login_sent"):
 		mark_login_sent(state, note)
-		back = add_query_params(CALLBACK_PATH, state=state, code=code)
+		back = add_query_params(CALLBACK_PATH, state=state, code=code, **get_provider_values(note))
 		redirect(add_query_params(LOGIN_PATH, **{"redirect-to": back}))
 		return
 	forget_sign_in(state)
@@ -87,9 +99,16 @@ def site_params(note: dict, code: str | None, error: str | None, error_descripti
 		return {"error": error or "invalid_request", "error_description": error_description}
 	# the code goes only to the site's team, so a stranger's site never gets it (consent phishing)
 	if can(frappe.session.user, note["team"], "server:view", server=note["server"]):
-		remember_code_owner(code, note)
-		return {"code": code}
+		adapter = get_adapter(note.get("provider"))
+		account_id = frappe.form_dict.get(adapter.account_param) if adapter.account_param else None
+		remember_code_owner(code, note, account_id)
+		return {"code": code, **get_provider_values(note)}
 	return {"error": "not_team_member"}
+
+
+def get_provider_values(note: dict) -> dict:
+	"""What the provider sends on the callback besides the code, such as QuickBooks' `realmId`."""
+	return {name: frappe.form_dict.get(name) for name in get_adapter(note.get("provider")).callback_params}
 
 
 def redirect(location: str) -> None:
@@ -111,16 +130,26 @@ def relay_token(
 	code_verifier: str | None = None,
 	refresh_token: str | None = None,
 	scope: str | None = None,
+	account_id: str | None = None,
+	webhook_secret: str | None = None,
 ) -> dict:
-	"""Called by a site through its Pilot: swap a code or refresh token at the provider using Frappe Cloud's app secret."""
+	"""Called by a site through its Pilot: swap a code or refresh token at the provider using Frappe Cloud's app secret.
+	To refresh the token of an account, the site also sends the `account_id` and `webhook_secret` of its sign-in."""
 	credential = frappe.local.pilot_credential
-	owner = {}
-	if grant_type == "authorization_code":  # initial exchange of the authorization code for a token
+	adapter = get_adapter(provider)
+	is_sign_in = grant_type == "authorization_code"
+	owner = {"team": credential.team, "server": credential.server}
+	if is_sign_in:  # initial exchange of the authorization code for a token
 		owner = claim_code(code, credential.team, credential.server)
 	# the site whose return URL the sign-in checked; a refresh or a domain with no site has none
-	site = owner.get("site")
-	if provider == "meta" and not site:
+	site = CallingSite.from_sign_in(owner)
+	if adapter.needs_site and not site.is_known and (is_sign_in or provider == "meta"):
 		frappe.throw(_("This sign-in did not come from a site on this server"), frappe.PermissionError)
+	if adapter.account_param:
+		if is_sign_in:
+			check_account(provider, owner)
+		else:
+			check_connected_site(provider, account_id, credential.team, credential.server, webhook_secret)
 	token = exchange_token(
 		provider,
 		grant_type,
@@ -130,5 +159,24 @@ def relay_token(
 		scope=scope,
 	)
 	if provider == "meta":
-		return connect_whatsapp(token["access_token"], credential.team, credential.server, site)
+		return connect_whatsapp(token["access_token"], site)
+	if is_sign_in and adapter.account_param:
+		return {**token, **connect_account(provider, token["access_token"], owner)}
 	return token
+
+
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@pilot_credential_auth
+def relay_revoke(provider: str, token: str) -> None:
+	"""Called by a site through its Pilot when it disconnects: revoke the grant at the provider using Frappe Cloud's app secret."""
+	revoke_token(provider, token)
+
+
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@pilot_credential_auth
+def disconnect(provider: str, account_id: str) -> None:
+	"""Called by a site through its Pilot when it disconnects an account: stop sending it that account's webhooks."""
+	credential = frappe.local.pilot_credential
+	disconnect_account(provider, account_id, credential.team, credential.server, get_pilot_site())
