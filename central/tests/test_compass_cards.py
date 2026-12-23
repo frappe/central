@@ -35,7 +35,7 @@ class TestCompassCards(CompassTestCase):
 
 	def test_the_resize_card_shows_the_new_plan_and_its_price(self):
 		server = self.make_subscribed_server()
-		self.offer_plans()
+		get_server_plans = self.offer_plans()
 
 		self.assertEqual(
 			self.resize_card({"resource_id": server, "plan": "plan-4"}),
@@ -43,6 +43,20 @@ class TestCompassCards(CompassTestCase):
 			"again on the new plan, and the bill changes. From 2 vCPU and 4 GiB memory to plan Standard 4: "
 			"4 vCPU and 8 GiB memory, USD 40.00 (Monthly).",
 		)
+		# The price is the one for the server's region, which is what the resize charges.
+		region = frappe.db.get_value("Virtual Machine", server, "region")
+		self.assertTrue(region)
+		self.assertEqual(get_server_plans.call_args.kwargs["cluster"], region)
+
+	def test_the_resize_card_refuses_a_plan_that_changes_the_disk(self):
+		server = self.make_subscribed_server()
+
+		for disk_gigabytes in (40, 160):
+			with self.subTest(disk_gigabytes=disk_gigabytes):
+				self.offer_plans(disk_gigabytes=disk_gigabytes)
+				card = self.resize_card({"resource_id": server, "plan": "plan-4"})
+				self.assertTrue(card.startswith("Compass cannot make this change:"), card)
+				self.assertIn("changes the disk size", card)
 
 	def test_the_resize_card_refuses_what_compass_must_not_do(self):
 		server = self.make_subscribed_server()

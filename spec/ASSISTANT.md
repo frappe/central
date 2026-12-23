@@ -31,7 +31,7 @@ A how-to answer comes from the user guide only. `read_docs` takes a topic and re
 
 ## Page context
 
-The console tells Compass the page and active team of the user, so "this server" has a meaning. On each route change, `useCompassPage` posts the path and the active team to `central.assistant.page.set_page`. The path has no query string, because a query string can hold a token. Central keeps the page in the cache for 30 minutes, with one key for each user. With 2 tabs, the last page wins.
+The console tells Compass the page and active team of the user, so "this server" has a meaning. On each route change, when the tab gets focus, and every 10 minutes while the tab has focus, `useCompassPage` posts the path and the active team to `central.assistant.page.set_page`. The path has no query string, because a query string can hold a token. Central keeps the page in the cache for 30 minutes, with one key for each user. With 2 tabs, the page of the tab that last had focus or changed route wins.
 
 `current_page` returns the path, the team when the user is still in it, and the server in a `/servers/<id>` path, read with `frappe.get_list` as the user. A server or team of another team is not returned.
 
@@ -87,7 +87,8 @@ Resource Action or Version row -> Activity Event, actor = user, via Compass
 A resize has more limits, because it changes the bill:
 
 - Compass passes only `plan`. It never passes `disk_gigabytes`, `includes` or `sub_category`: a larger disk cannot be made smaller again, and a composed size is not a plan the card can name.
-- The plan must be in the team's own resize menu, from `get_server_plans`. The card shows the current size, the new plan's size and its price.
+- The plan must be in the team's own resize menu, from `get_server_plans` for the server's region. The card shows the current size, the new plan's size and its price.
+- A plan whose disk size differs from the server's disk is refused, because a disk that grows cannot shrink again.
 - A server on a trial is refused. Its resize chooses the paid plan the trial converts to, which is a billing choice.
 - One server is resized through Compass at most once an hour.
 - `act` runs the card's checks again before the change, because the record can change between the card and the approval.

@@ -67,7 +67,7 @@ class CompassTestCase(IntegrationTestCase):
 		return actions.act(operation=operation, arguments=arguments, ctx=ctx)
 
 	def make_subscribed_server(self) -> str:
-		server = self.make_server(vcpus=2, memory_megabytes=4096)
+		server = self.make_server(vcpus=2, memory_megabytes=4096, disk_gigabytes=80)
 		# A fixture without hooks: a Subscription's hooks call billing and the region.
 		subscription = frappe.get_doc(
 			{"doctype": "Subscription", "team": self.team, "server_id": server, "enabled": 1}
@@ -76,7 +76,7 @@ class CompassTestCase(IntegrationTestCase):
 		subscription.db_insert()
 		return server
 
-	def offer_plans(self) -> None:
+	def offer_plans(self, disk_gigabytes: int = 80) -> Mock:
 		row = {
 			"plan": "plan-4",
 			"title": "Standard 4",
@@ -86,14 +86,14 @@ class CompassTestCase(IntegrationTestCase):
 		}
 		self.enterContext(
 			patch(
-				"central.billing.catalog.server_plans.get_server_plans",
-				return_value={"plans": {"General": [row]}},
+				"central.billing.catalog.subscriptions.get_plan_shape",
+				return_value={"vcpus": 4, "memory_megabytes": 8192, "disk_gigabytes": disk_gigabytes},
 			)
 		)
-		self.enterContext(
+		return self.enterContext(
 			patch(
-				"central.billing.catalog.subscriptions.get_plan_shape",
-				return_value={"vcpus": 4, "memory_megabytes": 8192},
+				"central.billing.catalog.server_plans.get_server_plans",
+				return_value={"plans": {"General": [row]}},
 			)
 		)
 
@@ -416,6 +416,19 @@ class TestCompassActions(CompassTestCase):
 		self.assertEqual(
 			calls, [{"team": self.team, "resource_id": server, "plan": "plan-4", "disk_gigabytes": None}]
 		)
+
+	def test_act_refuses_a_plan_that_changes_the_disk(self):
+		self.turn_on()
+		server = self.make_subscribed_server()
+		session = self.make_session()
+		self.offer_plans(disk_gigabytes=160)
+		calls = self.resize_endpoint()
+		frappe.set_user(self.owner)
+
+		result = self.act(session, "Resize server", {"resource_id": server, "plan": "plan-4"})
+
+		self.assertIn("changes the disk size", result)
+		self.assertEqual(calls, [])
 
 	def test_a_server_is_resized_at_most_once_an_hour(self):
 		self.turn_on()

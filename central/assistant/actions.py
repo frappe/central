@@ -60,7 +60,8 @@ def get_resize_plan(target: dict, plan: str) -> dict:
 	if not subscription:
 		frappe.throw(_("Resize a server on a trial in the console."))
 
-	menu = get_server_plans(target["team"], exclude_subscription=subscription, for_resize=1)
+	region = frappe.db.get_value("Virtual Machine", target["name"], "region")
+	menu = get_server_plans(target["team"], cluster=region, exclude_subscription=subscription, for_resize=1)
 	row = next((row for rows in menu["plans"].values() for row in rows if row["plan"] == plan), None)
 	if row is None:
 		frappe.throw(
@@ -79,8 +80,14 @@ def describe_resize(target: dict, arguments: dict) -> str:
 		frappe.throw(_("Name the plan to resize to."))
 
 	row = get_resize_plan(target, plan)
-	now = frappe.db.get_value("Virtual Machine", target["name"], ["vcpus", "memory_megabytes"], as_dict=True)
+	now = frappe.db.get_value(
+		"Virtual Machine", target["name"], ["vcpus", "memory_megabytes", "disk_gigabytes"], as_dict=True
+	)
 	new = get_plan_shape(plan)
+	# A preset plan brings its own disk, and a disk that grows cannot shrink again.
+	if new.get("disk_gigabytes") != now.disk_gigabytes:
+		frappe.throw(_("Plan {0} changes the disk size. Resize in the console.").format(row["title"]))
+
 	return _(
 		"From {0} vCPU and {1} GiB memory to plan {2}: {3} vCPU and {4} GiB memory, {5} {6} ({7})."
 	).format(

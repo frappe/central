@@ -50,7 +50,7 @@ Turn the switch off at any time. Compass then stops making changes for every mem
 
 When the switch is on, Compass can start, stop, restart, rename, or resize a server. It can also take a snapshot, keep a snapshot, and turn automatic snapshots on or off.
 
-Compass cannot create or delete a server, change payment details, change firewall rulesets, or change SSH keys. It cannot resize a server on a trial or change the disk size. Do those tasks in the console.
+Compass cannot create or delete a server, change payment details, change firewall rulesets, or change SSH keys. It cannot resize a server on a trial or change the disk size, so it refuses a plan with a different disk size. Do those tasks in the console.
 
 Before each change, Compass shows an approval card. The card names the action, the server and the team. For a resize, the card also shows the new plan and its price. Compass makes the change only after you click Approve.
 
