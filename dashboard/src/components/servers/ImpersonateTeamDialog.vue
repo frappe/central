@@ -15,16 +15,16 @@ const open = defineModel<boolean>('open', { default: false })
 
 const reason = ref('')
 const notifyOwner = ref(true)
-const { openAsTeam, opening, error, reset } = useImpersonateTeam()
+const { openAsTeam, opening, error, clearError } = useImpersonateTeam()
 
 watch(open, (isOpen) => {
 	if (!isOpen) return
 
 	reason.value = ''
 	notifyOwner.value = true
-	reset()
+	clearError()
 })
-watch(reason, reset)
+watch([reason, notifyOwner], clearError)
 
 const access = computed(() =>
 	props.owner.is_read_only

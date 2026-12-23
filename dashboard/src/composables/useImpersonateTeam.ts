@@ -16,7 +16,7 @@ export function useImpersonateTeam() {
 		immediate: false,
 	})
 	// useCall keeps its error until the next request, so the failure of the latest
-	// attempt is held here and `reset` clears it.
+	// attempt is held here and `clearError` clears it.
 	const failure = ref<unknown>(null)
 
 	async function openAsTeam(
@@ -54,7 +54,7 @@ export function useImpersonateTeam() {
 				? getErrorMessage(failure.value, __("Couldn't open the team."))
 				: '',
 		),
-		reset: () => {
+		clearError: () => {
 			failure.value = null
 		},
 	}
