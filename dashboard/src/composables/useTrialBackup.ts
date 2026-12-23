@@ -27,10 +27,13 @@ export function useTrialBackup(site: Readonly<Ref<string | null>>) {
 	const step = ref<TrialBackupStep>('idle')
 	const error = ref('')
 	let timer: ReturnType<typeof setTimeout> | undefined
+	// A new site or a closed dialog starts a new run. A reply to an earlier run is dropped.
+	let run = 0
 
 	async function prepare(): Promise<void> {
 		const name = site.value
 		if (!name) return
+		const current = ++run
 		step.value = 'preparing'
 		error.value = ''
 		backup.value = null
@@ -38,18 +41,23 @@ export function useTrialBackup(site: Readonly<Ref<string | null>>) {
 		try {
 			await postFrappe(methodUrl(API.backupTrialSite), { name })
 		} catch (exception) {
-			fail(
-				frappeErrorMessage(exception, "Couldn't start the backup. Try again."),
-			)
+			if (current === run)
+				fail(
+					frappeErrorMessage(
+						exception,
+						"Couldn't start the backup. Try again.",
+					),
+				)
 			return
 		}
-		pollBackup(name, requestedAt, 1)
+		if (current === run) pollBackup(name, requestedAt, 1, current)
 	}
 
 	async function pollBackup(
 		name: string,
 		requestedAt: number,
 		attempt: number,
+		current: number,
 	): Promise<void> {
 		// Central answers "no backup yet" while the server wakes up, so an error is a real failure.
 		let status: TrialBackupStatus
@@ -59,11 +67,13 @@ export function useTrialBackup(site: Readonly<Ref<string | null>>) {
 				{ name },
 			)
 		} catch (exception) {
+			if (current !== run) return
 			fail(
 				frappeErrorMessage(exception, "Couldn't read the backup. Try again."),
 			)
 			return
 		}
+		if (current !== run) return
 		if (status.failed) {
 			fail("The backup couldn't be taken. Try again in a few minutes.")
 			return
@@ -81,7 +91,7 @@ export function useTrialBackup(site: Readonly<Ref<string | null>>) {
 			return
 		}
 		timer = setTimeout(
-			() => pollBackup(name, requestedAt, attempt + 1),
+			() => pollBackup(name, requestedAt, attempt + 1, current),
 			POLL_MS,
 		)
 	}
@@ -102,6 +112,7 @@ export function useTrialBackup(site: Readonly<Ref<string | null>>) {
 
 	// A new site, or a closed dialog, starts again from the first step.
 	watch(site, () => {
+		run++
 		clearTimeout(timer)
 		step.value = 'idle'
 		error.value = ''
