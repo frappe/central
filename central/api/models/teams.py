@@ -29,6 +29,7 @@ class TeamSummary(TypedDict):
 	created: str
 	status: str
 	onboarding: list[str]
+	compass_actions: bool
 
 
 class ReceivedInvitation(TypedDict):
@@ -104,6 +105,10 @@ class SetOnboardingStepResponse(TypedDict):
 
 class SetTeamLogoResponse(TypedDict):
 	team_logo: str | None
+
+
+class SetCompassActionsResponse(TypedDict):
+	compass_actions: bool
 
 
 class TransferTeamOwnershipResponse(TypedDict):

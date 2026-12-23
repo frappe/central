@@ -55,6 +55,7 @@ export function useCapabilities() {
 		canManageMembers: computed(() => has('team:manage_members')),
 		canEditTeam: computed(() => has('team:edit')),
 		canDeleteTeam: computed(() => has('team:delete')),
+		canSetCompassActions: computed(() => has('team:compass-actions')),
 		reload: () => capsCall.reload(),
 	}
 }

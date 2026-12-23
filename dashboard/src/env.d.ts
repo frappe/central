@@ -49,4 +49,8 @@ interface Window {
 		firewall?: boolean
 		affiliates?: boolean
 	}
+	/** Flow's chat launcher, when the user may chat with Flow. Set by central/www/dashboard.py. */
+	flow_launcher?: { src: string; island: string; island_css: string } | null
+	/** Set by Flow's launcher script. `open` shows the panel on one chat. */
+	flow?: { open(options?: { session?: string }): void; toggle(): void }
 }

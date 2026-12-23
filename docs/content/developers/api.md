@@ -1,6 +1,7 @@
 ---
 title: Use the API
 description: Manage your team's servers, snapshots and keys from a script or another app with an API key.
+console: /settings/api-keys
 ---
 
 You can manage your team from a script or from another app. The API covers servers, images, snapshots, firewall rules, SSH keys and activity.

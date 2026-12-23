@@ -403,6 +403,7 @@ after_migrate = [
 	"central.services.doctype.ai_settings.ai_settings.sync_webhook",
 	"central.investigator.knowledge.load_knowledge_bases_after_migrate",
 	"central.users.ensure_staff_role_profile",
+	"central.assistant.access.setup_customer_access",
 ]
 
 # Usage Segment subjects: each subject doctype names the module that tells the segment ledger
@@ -431,6 +432,7 @@ before_tests = [
 	"central.integrations.email_oauth.setup.ensure_email_oauth_providers",
 	"central.billing.navigation.ensure_workspace_sidebars",
 	"central.users.ensure_staff_role_profile",
+	"central.assistant.access.setup_customer_access",
 ]
 
 # Extend DocType Class
@@ -455,6 +457,31 @@ enforce_website_user_check = True
 # }
 override_whitelisted_methods = {
 	"frappe.realtime.has_permission": "central.permissions.realtime_has_permission",
+	**{
+		f"{module}.{name}": f"central.assistant.access.{name}"
+		for module in ("frappe.flow.api", "frappe.flow.api.api")
+		for name in (
+			"abort",
+			"boot",
+			"cancel_pending",
+			"create_session",
+			"delete_session",
+			"entries",
+			"find_users",
+			"list_sessions",
+			"resume",
+			"run",
+			"session",
+			"set_approval_mode",
+			"set_general_access",
+			"set_prefs",
+			"set_title",
+			"share_session",
+			"skills",
+			"submit_feedback",
+			"sync_session",
+		)
+	},
 }
 #
 # each overriding function accepts a `data` argument;
@@ -610,4 +637,4 @@ default_log_clearing_doctypes = {
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
-flow_agents = ["central.investigator.agents.get_agents"]
+flow_agents = ["central.investigator.agents.get_agents", "central.assistant.agents.get_agents"]

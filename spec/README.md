@@ -26,6 +26,7 @@ Each module specification below describes current behavior. Update it in the sam
 - [Trial sites](../central/infrastructure/doctype/site/SPEC.md): the site a Pilot image carries, its predictable address, and the signup handoff.
 - [Products](../central/signups/doctype/product/SPEC.md): apps customers sign up for from their own page, and the image their trial starts.
 - [Signups](../central/signups/SPEC.md): welcome credit, the trial clock, its emails, conversion to paid, and affiliate referrals.
+- [Compass](ASSISTANT.md): the console assistant, a Frappe Flow agent that reads team data as the customer and makes the changes the team owner allows, after the user approves each one.
 - [Trials operator guide](TRIALS_OPERATOR_GUIDE.md): settings to check and Desk tasks for trials and credit, in plain words.
 - [Team mail tenants](../central/services/doctype/team_mail_tenant/SPEC.md): mail for a Team in a region, the Mailroom tenant behind it, its states, and the Desk actions.
 - [VM snapshots](../central/infrastructure/doctype/vm_snapshot/SPEC.md): the free-snapshot pricing rule, daily snapshots, terminate with a snapshot, and restore.

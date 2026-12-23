@@ -2,6 +2,7 @@
 title: WireGuard VPN
 description: Connect a laptop or phone to your servers over their private addresses with WireGuard VPN, and see which roles can do what.
 sidebar_position: 8
+console: /settings/wireguard
 ---
 
 WireGuard VPN connects a device to your servers through an encrypted tunnel. A device is a laptop, phone, or other computer that reaches your servers over their private IPv6 addresses. The traffic goes through an encrypted tunnel to the WireGuard gateway of the region. The servers do not need a public address or an open SSH port.

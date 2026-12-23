@@ -5,6 +5,9 @@
     "capability": "team:edit"
    },
    {
+    "capability": "team:compass-actions"
+   },
+   {
     "capability": "team:manage_members"
    },
    {
@@ -80,7 +83,7 @@
   "docstatus": 0,
   "doctype": "Team Role",
   "is_system": 1,
-  "modified": "2026-12-22 13:00:00.000000",
+  "modified": "2026-12-23 12:00:00.000000",
   "name": "Owner",
   "role_name": "Owner",
   "team": null

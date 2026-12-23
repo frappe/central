@@ -2,6 +2,7 @@
 title: Contact support
 description: Search help articles, send a ticket to support from the console, and follow your open tickets.
 sidebar_position: 1
+console: /support
 ---
 
 The support dialog in the console searches help articles and the tickets of your team, and sends a ticket to Frappe Cloud support. Every member of a team can use it.

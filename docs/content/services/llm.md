@@ -2,6 +2,7 @@
 title: LLM
 description: Turn on AI inference for your team, create an API key, call a model, and control what each key spends.
 sidebar_position: 2
+console: /llm
 ---
 
 LLM gives your team AI inference through an API that is compatible with the OpenAI and the Anthropic SDKs. You call hosted models and models from other providers with one key.

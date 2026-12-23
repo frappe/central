@@ -2,6 +2,7 @@
 title: Profile and theme
 description: Your profile is how you appear to every team you belong to.
 sidebar_position: 1
+console: /settings/profile
 ---
 
 Your profile is how you appear to every team you belong to. Change your name and photo in **Settings > Profile**, and the console theme in **Settings > Preferences**. You can also delete your account in **Settings > Profile**.

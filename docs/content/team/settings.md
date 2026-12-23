@@ -2,6 +2,7 @@
 title: Team settings
 description: Change the team name and logo, switch between teams, create a team, or archive a team.
 sidebar_position: 3
+console: /settings/team
 ---
 
 Change the team name and logo, switch between teams, create a team, or archive a team. Team settings are on the **Team** tab of the settings dialog.
@@ -38,6 +39,20 @@ The **Team ID**, such as `TEAM-00012`, shows next to the logo, under the team na
 3. Click **Upload a logo** and select an image. To remove the logo, click **Remove logo**.
 
 Without a logo, the team shows the first letter of its name.
+
+## Let Compass make changes
+
+Compass, the console assistant, can change servers and snapshots for you. It asks you to approve each change before it runs it.
+
+Changes by Compass are off by default. Only the team Owner can turn them on. Open team settings and click **Let Compass make changes**.
+
+Turn the switch off at any time. Compass then stops making changes for every member of the team.
+
+When the switch is on, Compass can start, stop, restart, rename, or resize a server. It can also take a snapshot, keep a snapshot, and turn automatic snapshots on or off.
+
+Compass cannot create or delete a server, change payment details, change firewall rulesets, or change SSH keys. It cannot resize a server on a trial or change the disk size, so it refuses a plan with a different disk size. Do those tasks in the console.
+
+Before each change, Compass shows an approval card. The card names the action, the server and the team. For a resize, the card also shows the new plan and its price. Compass makes the change only after you click Approve.
 
 ## Switch teams
 
