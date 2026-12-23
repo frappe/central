@@ -3,7 +3,7 @@ import { Alert, Button, Dialog, FormControl } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import DialogScrollList from '@/components/common/DialogScrollList.vue'
 import FirewallRulesEditor from '@/components/servers/firewall/FirewallRulesEditor.vue'
-import { getErrorMessage } from '@/lib/feedback'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { type FirewallRules, getRulesError, PRESETS } from '@/lib/firewall'
 import { __ } from '@/lib/translate'
 import type { FirewallRuleset } from '@/types/firewallRulesets'
@@ -25,7 +25,10 @@ const rules = ref<FirewallRules>({ inbound: [], outbound: [] })
 const revision = ref(0)
 const hasIncomplete = ref(false)
 const busy = ref(false)
-const error = ref('')
+const { message: error, run } = useLatestFailure(
+	__("The ruleset couldn't be saved."),
+	[open, title, hasIncomplete, () => JSON.stringify(rules.value)],
+)
 
 // A new ruleset starts from the web server rules, the same as a new server.
 watch(open, (isOpen) => {
@@ -36,7 +39,6 @@ watch(open, (isOpen) => {
 		JSON.stringify(props.ruleset?.rules ?? PRESETS[0].rules),
 	)
 	hasIncomplete.value = false
-	error.value = ''
 	revision.value++
 })
 
@@ -50,16 +52,14 @@ const problem = computed(() => {
 
 async function submit(): Promise<void> {
 	busy.value = true
-	error.value = ''
-	try {
-		await props.save(title.value.trim(), rules.value, props.ruleset?.name)
-		open.value = false
-		emit('saved')
-	} catch (failure) {
-		error.value = getErrorMessage(failure, __("The ruleset couldn't be saved."))
-	} finally {
-		busy.value = false
-	}
+	const saved = await run(() =>
+		props.save(title.value.trim(), rules.value, props.ruleset?.name),
+	)
+	busy.value = false
+	if (!saved) return
+
+	open.value = false
+	emit('saved')
 }
 </script>
 

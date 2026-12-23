@@ -36,9 +36,11 @@ const publicKey = ref('')
 const busy = ref(false)
 // lives only while the dialog is open and never leaves the browser
 const generatedKey = ref<KeyPair | null>(null)
-// Not on hasOwnKey: the browser key check turns it on together with its message.
+// Not on hasOwnKey: the browser key check turns it on together with its message,
+// so only a customer toggle of the checkbox clears.
 const {
 	message: error,
+	clear,
 	run,
 	fail,
 } = useLatestFailure("The device couldn't be added.", [
@@ -91,8 +93,8 @@ async function getPublicKey(): Promise<string | null> {
 async function submit(): Promise<void> {
 	if (busy.value || !canSave.value) return
 	busy.value = true
-	// keep the key on a failure: the request may have reached the gateway before it failed
 	let device: WireGuardDevice | undefined
+	// generatedKey stays after a failure: the request may have reached the gateway before it failed
 	await run(async () => {
 		const key = await getPublicKey()
 		if (key) device = await props.save(region.value, title.value.trim(), key)
@@ -171,7 +173,11 @@ const addDeviceErrorTitle = __("Couldn't add the device")
 				:label="__('Region')"
 				:options="regionOptions"
 			/>
-			<Checkbox v-model="hasOwnKey" :label="__('I have my own key pair')" />
+			<Checkbox
+				v-model="hasOwnKey"
+				:label="__('I have my own key pair')"
+				@update:model-value="clear"
+			/>
 			<template v-if="hasOwnKey">
 				<FormControl
 					v-model="publicKey"
