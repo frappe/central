@@ -2,7 +2,7 @@
 import { Alert, Dialog, TextInput, useCall } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
-import { getErrorMessage } from '@/lib/feedback'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { __ } from '@/lib/translate'
 import type { Project } from '@/types/billing'
 
@@ -28,18 +28,19 @@ const open = computed({
 
 const title = ref('')
 const spendingLimit = ref<number>()
-const formError = ref('')
+const { message: formError, run } = useLatestFailure(
+	"The project couldn't be saved.",
+	[() => props.project, title, spendingLimit],
+)
 watch(
 	() => props.project,
 	(project) => {
-		formError.value = ''
 		if (project) {
 			title.value = project.title
 			spendingLimit.value = project.spending_limit || undefined
 		}
 	},
 )
-watch([title, spendingLimit], () => (formError.value = ''))
 
 const titleChanged = computed(
 	() =>
@@ -68,24 +69,23 @@ const saving = computed(() => rename.loading || setLimit.loading)
 
 async function submit(): Promise<void> {
 	if (!props.project || !canSubmit.value) return
-	try {
+	const name = props.project.name
+	await run(async () => {
 		if (titleChanged.value)
 			await rename.submit({
-				name: props.project.name,
+				name,
 				title: title.value.trim(),
 			})
 		if (rename.error) throw rename.error
 		if (limitChanged.value)
 			await setLimit.submit({
-				name: props.project.name,
+				name,
 				spending_limit: spendingLimit.value || 0,
 			})
 		if (setLimit.error) throw setLimit.error
 		emit('update:project', null)
 		emit('saved')
-	} catch (e) {
-		formError.value = getErrorMessage(e, "The project couldn't be saved.")
-	}
+	})
 }
 
 const dialogOptions = computed(() => ({

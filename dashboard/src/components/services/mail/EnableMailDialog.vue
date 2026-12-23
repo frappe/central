@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Alert, Button, Dialog, Select } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useMail } from '@/composables/useMail'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { MailRegion } from '@/types/mail'
 
@@ -16,13 +16,15 @@ const { openRegions, enableMail } = useMail()
 const choices = ref<MailRegion[]>([])
 const pickedRegion = ref('')
 const enabling = ref(false)
-const error = ref('')
+const { message: error, run } = useLatestFailure(
+	__("Mail couldn't be turned on."),
+	[open, pickedRegion],
+)
 
 watch(open, (isOpen) => {
 	if (!isOpen) return
 	choices.value = openRegions.value
 	pickedRegion.value = ''
-	error.value = ''
 })
 
 const region = computed({
@@ -37,17 +39,14 @@ const regionOptions = computed(() =>
 const enable = async (): Promise<void> => {
 	if (enabling.value || !region.value) return
 
+	const chosen = region.value
 	enabling.value = true
-	error.value = ''
-	try {
-		await enableMail(region.value)
-		emit('enabled', region.value)
-		open.value = false
-	} catch (e) {
-		error.value = getErrorMessage(e, __("Mail couldn't be turned on."))
-	} finally {
-		enabling.value = false
-	}
+	const enabled = await run(() => enableMail(chosen))
+	enabling.value = false
+	if (!enabled) return
+
+	emit('enabled', chosen)
+	open.value = false
 }
 
 const errorTitle = __("Couldn't turn on mail")

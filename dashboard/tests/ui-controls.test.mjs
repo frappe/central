@@ -188,7 +188,10 @@ test('permission loading, empty, retry, and saving states stay inside the role d
 		{
 			'frappe-ui': ui,
 			'@/lib/capabilities': capabilities,
-			'@/lib/feedback': { getErrorMessage: (error) => String(error) },
+			'@/composables/useLatestFailure': loadSource(
+				'../src/composables/useLatestFailure.ts',
+				{ '@/lib/feedback': { getErrorMessage: (error) => String(error) } },
+			),
 			'@/composables/useTeamRoles': {
 				useTeamRoles: () => ({
 					...state,

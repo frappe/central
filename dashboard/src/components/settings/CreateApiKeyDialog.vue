@@ -3,8 +3,8 @@ import { Alert, Button, Dialog, Select, TabButtons, TextInput } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import CopyableValue from '@/components/common/CopyableValue.vue'
 import { useApiKeys } from '@/composables/useApiKeys'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useSession } from '@/composables/useSession'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { ApiKeyAccess } from '@/types/apiKeys'
 
@@ -31,7 +31,6 @@ const title = ref('')
 const days = ref('30')
 const preset = ref<Preset>('custom')
 const levels = ref<Record<string, Level>>({})
-const formError = ref('')
 const token = ref('')
 
 const teamOptions = computed(() =>
@@ -75,6 +74,11 @@ const chosen = computed<Record<string, ApiKeyAccess>>(() => {
 	return result
 })
 
+const { message: formError, run } = useLatestFailure(
+	__("Couldn't create the key."),
+	[open, team, title, days, preset, () => JSON.stringify(levels.value)],
+)
+
 const canCreate = computed(
 	() =>
 		!!team.value &&
@@ -91,23 +95,19 @@ watch(open, (isOpen) => {
 	levels.value = Object.fromEntries(
 		Object.keys(scopes.value).map((category) => [category, 'None']),
 	)
-	formError.value = ''
 	token.value = ''
 })
 
 const submit = async (): Promise<void> => {
 	if (!canCreate.value) return
-	formError.value = ''
-	try {
+	await run(async () => {
 		token.value = await create({
 			team: team.value,
 			title: title.value.trim(),
 			expires_in_days: Number(days.value),
 			scopes: chosen.value,
 		})
-	} catch (e) {
-		formError.value = getErrorMessage(e, __("Couldn't create the key."))
-	}
+	})
 }
 </script>
 

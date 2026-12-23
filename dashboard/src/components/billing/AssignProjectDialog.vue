@@ -3,7 +3,7 @@ import { Alert, Dialog, Select, useCall } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
 import { useBillingOverview } from '@/composables/useBillingOverview'
-import { getErrorMessage } from '@/lib/feedback'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { __ } from '@/lib/translate'
 import type { SubscriptionRow } from '@/types/billing'
 
@@ -31,15 +31,16 @@ const open = computed({
 })
 
 const selected = ref(UNTAGGED)
-const formError = ref('')
+const { message: formError, run } = useLatestFailure(
+	"The project couldn't be changed.",
+	[() => props.subscription, selected],
+)
 watch(
 	() => props.subscription,
 	(sub) => {
-		formError.value = ''
 		if (sub) selected.value = sub.project || UNTAGGED
 	},
 )
-watch(selected, () => (formError.value = ''))
 
 const options = computed(() => [
 	{ label: __('No project'), value: UNTAGGED },
@@ -63,17 +64,16 @@ const assign = useCall<
 
 async function submit(): Promise<void> {
 	if (!props.subscription || !canSubmit.value) return
-	try {
+	const subscription = props.subscription.name
+	await run(async () => {
 		await assign.submit({
-			subscription: props.subscription.name,
+			subscription,
 			project: selected.value || null,
 		})
 		if (assign.error) throw assign.error
 		emit('update:subscription', null)
 		emit('assigned')
-	} catch (e) {
-		formError.value = getErrorMessage(e, "The project couldn't be changed.")
-	}
+	})
 }
 
 const dialogOptions = computed(() => ({

@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, Dialog, FormControl } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import CopyButton from '@/components/common/CopyButton.vue'
 import TranslatedText from '@/components/common/TranslatedText.vue'
-import { getErrorMessage } from '@/lib/feedback'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { __ } from '@/lib/translate'
 import {
 	generateKeyPair,
@@ -34,9 +34,21 @@ const region = ref('')
 const hasOwnKey = ref(false)
 const publicKey = ref('')
 const busy = ref(false)
-const error = ref('')
 // lives only while the dialog is open and never leaves the browser
 const generatedKey = ref<KeyPair | null>(null)
+// Not on hasOwnKey: the browser key check turns it on together with its message,
+// so only a customer toggle of the checkbox clears.
+const {
+	message: error,
+	clear,
+	run,
+	fail,
+} = useLatestFailure("The device couldn't be added.", [
+	open,
+	title,
+	region,
+	publicKey,
+])
 
 const regionOptions = computed(() =>
 	props.regions.map((entry) => ({
@@ -64,7 +76,6 @@ watch(open, (value) => {
 	region.value = props.regions.length === 1 ? props.regions[0].name : ''
 	hasOwnKey.value = false
 	publicKey.value = ''
-	error.value = ''
 })
 
 async function getPublicKey(): Promise<string | null> {
@@ -73,8 +84,7 @@ async function getPublicKey(): Promise<string | null> {
 	generatedKey.value ??= await generateKeyPair()
 	if (!generatedKey.value) {
 		hasOwnKey.value = true
-		error.value =
-			"This browser can't make WireGuard keys. Paste a public key instead."
+		fail("This browser can't make WireGuard keys. Paste a public key instead.")
 		return null
 	}
 	return generatedKey.value.publicKey
@@ -83,23 +93,18 @@ async function getPublicKey(): Promise<string | null> {
 async function submit(): Promise<void> {
 	if (busy.value || !canSave.value) return
 	busy.value = true
-	error.value = ''
-
-	try {
+	let device: WireGuardDevice | undefined
+	// generatedKey stays after a failure: the request may have reached the gateway before it failed
+	await run(async () => {
 		const key = await getPublicKey()
-		if (!key) return
+		if (key) device = await props.save(region.value, title.value.trim(), key)
+	})
+	busy.value = false
 
-		const device = await props.save(region.value, title.value.trim(), key)
-		// a team switch closes the dialog, and the device then belongs to the old team
-		if (!open.value) return
-		emit('added', device, generatedKey.value?.privateKey ?? '')
-		open.value = false
-	} catch (failure) {
-		// keep the key: the request may have reached the gateway before it failed
-		error.value = getErrorMessage(failure, "The device couldn't be added.")
-	} finally {
-		busy.value = false
-	}
+	// a team switch closes the dialog, and the device then belongs to the old team
+	if (!device || !open.value) return
+	emit('added', device, generatedKey.value?.privateKey ?? '')
+	open.value = false
 }
 
 const addDeviceErrorTitle = __("Couldn't add the device")
@@ -168,7 +173,11 @@ const addDeviceErrorTitle = __("Couldn't add the device")
 				:label="__('Region')"
 				:options="regionOptions"
 			/>
-			<Checkbox v-model="hasOwnKey" :label="__('I have my own key pair')" />
+			<Checkbox
+				v-model="hasOwnKey"
+				:label="__('I have my own key pair')"
+				@update:model-value="clear"
+			/>
 			<template v-if="hasOwnKey">
 				<FormControl
 					v-model="publicKey"

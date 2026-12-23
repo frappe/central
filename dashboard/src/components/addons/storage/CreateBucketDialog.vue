@@ -2,9 +2,9 @@
 import { Alert, Button, Dialog, Select, TextInput } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import ServerMap from '@/components/servers/ServerMap.vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useMeteredServices } from '@/composables/useMeteredServices'
 import { useObjectStorage } from '@/composables/useObjectStorage'
-import { getErrorMessage } from '@/lib/feedback'
 import { money } from '@/lib/format'
 import {
 	flagEmoji,
@@ -30,12 +30,14 @@ const region = computed({
 })
 const creating = ref(false)
 
-const error = ref('')
+const { message: error, run } = useLatestFailure(
+	"The bucket couldn't be created.",
+	[open, name, region],
+)
 
 const reset = (): void => {
 	name.value = ''
 	pickedRegion.value = ''
-	error.value = ''
 }
 
 const regionOptions = computed(() =>
@@ -65,15 +67,11 @@ const create = async (): Promise<void> => {
 	if (creating.value) return
 
 	creating.value = true
-	error.value = ''
-	try {
+	await run(async () => {
 		emit('created', await createBucket(name.value, region.value))
 		open.value = false
-	} catch (e) {
-		error.value = getErrorMessage(e, "The bucket couldn't be created.")
-	} finally {
-		creating.value = false
-	}
+	})
+	creating.value = false
 }
 
 const createBucketErrorTitle = __("Couldn't create the bucket")

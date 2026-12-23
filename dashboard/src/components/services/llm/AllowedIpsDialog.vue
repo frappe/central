@@ -13,7 +13,7 @@ interface Props {
 
 const props = defineProps<Props>()
 const open = defineModel<boolean>('open', { default: false })
-const emit = defineEmits<{ save: [allowedIps: AIAllowedIp[]] }>()
+const emit = defineEmits<{ save: [allowedIps: AIAllowedIp[]]; edit: [] }>()
 
 const rows = ref<AIAllowedIp[]>([])
 // Errors wait for the first save, so a half-typed address is not marked wrong.
@@ -25,6 +25,11 @@ watch(open, (isOpen) => {
 	if (!rows.value.length) addRow()
 	showErrors.value = false
 })
+// The page holds the save error, so it clears it when a row changes.
+watch(
+	() => JSON.stringify(rows.value),
+	() => emit('edit'),
+)
 
 // A row left empty is not an entry.
 const entries = computed(() =>

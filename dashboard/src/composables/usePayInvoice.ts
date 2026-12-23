@@ -35,7 +35,12 @@ export function usePayInvoice({
 	const checkout = usePayInvoiceCheckout()
 
 	async function run(invoice: string): Promise<PayResult | undefined> {
-		await pay.submit({ invoice })
+		// onError above already reported a failure.
+		try {
+			await pay.submit({ invoice })
+		} catch {
+			return undefined
+		}
 		const res = pay.data ?? undefined
 		if (res?.charged === false && res.reason === 'action_required') {
 			await checkout.run(invoice)

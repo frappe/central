@@ -247,7 +247,11 @@ function cancelStripe(): void {
 }
 
 watch(open, (isOpen) => {
-	if (!isOpen) return
+	// launchGateway closes the dialog before the gateway runs, so its failure survives the reopen.
+	if (!isOpen) {
+		clearGatewayError()
+		return
+	}
 	options.reload()
 	profile.reload()
 	destroyStripe()

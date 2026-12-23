@@ -2,7 +2,7 @@
 import { Alert, Button, Dialog } from 'frappe-ui'
 import { ref } from 'vue'
 import MailAddressField from '@/components/services/mail/MailAddressField.vue'
-import { getErrorMessage } from '@/lib/feedback'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { __ } from '@/lib/translate'
 
 interface Props {
@@ -16,26 +16,22 @@ const open = defineModel<boolean>({ required: true })
 
 const alias = ref('')
 const adding = ref(false)
-const error = ref('')
+const { message: error, run } = useLatestFailure(
+	__("The alias couldn't be added."),
+	[open, alias],
+)
 
 const reset = (): void => {
 	alias.value = ''
-	error.value = ''
 }
 
 const add = async (): Promise<void> => {
 	if (adding.value) return
 
 	adding.value = true
-	error.value = ''
-	try {
-		await props.add(alias.value.toLowerCase())
-		open.value = false
-	} catch (e) {
-		error.value = getErrorMessage(e, __("The alias couldn't be added."))
-	} finally {
-		adding.value = false
-	}
+	const added = await run(() => props.add(alias.value.toLowerCase()))
+	adding.value = false
+	if (added) open.value = false
 }
 
 const errorTitle = __("Couldn't add the alias")

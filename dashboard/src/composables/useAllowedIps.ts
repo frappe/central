@@ -1,9 +1,9 @@
 import { useCall } from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { API, method } from '@/api/methods'
 import { useAI } from '@/composables/useAI'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useSession } from '@/composables/useSession'
-import { getErrorMessage } from '@/lib/feedback'
 import { getCidrError } from '@/lib/firewall'
 import { submitOrThrow } from '@/lib/frappeCall'
 import { __ } from '@/lib/translate'
@@ -28,30 +28,23 @@ const saveCall = useCall<
 export function useAllowedIps() {
 	const { ai, reloadAI } = useAI()
 	const { activeTeam } = useSession()
-	const error = ref('')
+	const failure = useLatestFailure(__("Couldn't save the allowed IPs."))
 
 	async function save(allowedIps: AIAllowedIp[]): Promise<boolean> {
-		error.value = ''
-		try {
+		return failure.run(async () => {
 			await submitOrThrow(saveCall, {
 				team: activeTeam.value!,
 				allowed_ips: allowedIps,
 			})
 			await reloadAI()
-			return true
-		} catch (failure) {
-			error.value = getErrorMessage(
-				failure,
-				__("Couldn't save the allowed IPs."),
-			)
-			return false
-		}
+		})
 	}
 
 	return {
 		allowedIps: computed(() => ai.value?.spend?.allowed_ips ?? []),
 		saving: computed(() => saveCall.loading),
-		error,
+		error: failure.message,
+		clearError: failure.clear,
 		save,
 	}
 }

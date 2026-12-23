@@ -72,7 +72,7 @@ export function useAddStripeCard({
 	let setupGateway: string | undefined
 	const { closedAttemptMessage } = useSetupWait()
 
-	// useCall.submit() resolves void — read the order off `.data` once it settles.
+	// A failed setup gives no order.
 	function startSetup(): Promise<CardSetupOrder | null> {
 		return initiate
 			.submit({ team: setupTeam, gateway: setupGateway })
