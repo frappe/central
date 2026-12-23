@@ -415,7 +415,6 @@ export function useResizeServer(
 			? getErrorMessage(failure.value, "Couldn't resize the server.")
 			: '',
 	)
-	// The team fixes this failure in Billing, so the dialog offers a link there.
 	const needsBilling = computed(() => isBillingActionRequired(failure.value))
 	watch([selectedPlan, composedConfig, computeOnly, isOpen], () => {
 		failure.value = null
@@ -450,7 +449,7 @@ export function useResizeServer(
 					disk_gigabytes: disk,
 				}
 
-		// submit() rejects on a server error. resizeError shows it in the dialog.
+		// The dialog shows a failure from `resizeError`.
 		failure.value = null
 		try {
 			await resizeCall.submit(payload)

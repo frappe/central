@@ -49,7 +49,7 @@ const error = computed(() =>
 async function save(): Promise<void> {
 	if (!isChanged.value || !activeTeam.value) return
 
-	// submit() rejects on a server error. The dialog shows it above the keys.
+	// The dialog shows a failure above the keys.
 	try {
 		await keysCall.submit({
 			team: activeTeam.value,

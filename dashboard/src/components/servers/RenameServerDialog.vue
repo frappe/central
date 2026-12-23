@@ -48,7 +48,7 @@ const error = computed(() =>
 async function save(): Promise<void> {
 	if (!canSave.value || !activeTeam.value) return
 
-	// submit() rejects on a server error. The dialog shows it above the name.
+	// The dialog shows a failure above the name.
 	try {
 		await renameCall.submit({
 			team: activeTeam.value,

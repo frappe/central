@@ -22,7 +22,7 @@ export function useImpersonateTeam() {
 		reason: string,
 		notifyOwner: boolean,
 	): Promise<void> {
-		// submit() rejects on a server error. The dialog shows it from `error`.
+		// The dialog shows a failure from `error`.
 		try {
 			await impersonateCall.submit({
 				team,

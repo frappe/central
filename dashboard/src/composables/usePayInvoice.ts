@@ -35,7 +35,7 @@ export function usePayInvoice({
 	const checkout = usePayInvoiceCheckout()
 
 	async function run(invoice: string): Promise<PayResult | undefined> {
-		// submit() rejects on a server error. onError above already reported it.
+		// onError above already reported a failure.
 		try {
 			await pay.submit({ invoice })
 		} catch {
