@@ -168,10 +168,12 @@ export function useResizeServer(
 	)
 	// The custom designer seeds its profile from initial.sub_category, so only hand
 	// `initial` to the group whose profile actually matches — other tabs start fresh.
+	// The chosen config wins, so a designer remounted after a submit keeps it.
 	function initialFor(profile: Profile | null): ComposedConfig | null {
-		return profile && initial.value?.sub_category === profile.sub_category
-			? initial.value
-			: null
+		const seeds = [composedConfig.value, initial.value]
+		return (
+			seeds.find((seed) => seed?.sub_category === profile?.sub_category) ?? null
+		)
 	}
 
 	// Pre-select what the server runs today, once the config + menu have loaded: the
@@ -416,7 +418,9 @@ export function useResizeServer(
 			: '',
 	)
 	const needsBilling = computed(() => isBillingActionRequired(failure.value))
-	watch([selectedPlan, composedConfig, computeOnly, isOpen], () => {
+	// A designer remounted after a submit republishes an equal config, so compare content.
+	const configContent = computed(() => JSON.stringify(composedConfig.value))
+	watch([selectedPlan, configContent, computeOnly, isOpen], () => {
 		failure.value = null
 	})
 
