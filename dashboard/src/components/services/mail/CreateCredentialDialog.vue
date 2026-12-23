@@ -9,8 +9,8 @@ import {
 	TextInput,
 } from 'frappe-ui'
 import { computed, ref } from 'vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import type { NewMailCredential } from '@/composables/useMailAccounts'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { MailCredentialKind, MintedMailCredential } from '@/types/mail'
 
@@ -34,7 +34,12 @@ const name = ref('')
 const expiryDays = ref('')
 const allowedIps = ref('')
 const creating = ref(false)
-const error = ref('')
+const { message: error, run } = useLatestFailure(__('Try again in a moment.'), [
+	kind,
+	name,
+	expiryDays,
+	allowedIps,
+])
 
 const isAppPassword = computed(() => kind.value === 'app_password')
 
@@ -42,17 +47,16 @@ const reset = (): void => {
 	name.value = ''
 	expiryDays.value = ''
 	allowedIps.value = ''
-	error.value = ''
 }
 
 const create = async (): Promise<void> => {
 	if (creating.value || !kind.value) return
 
+	const chosenKind = kind.value
 	creating.value = true
-	error.value = ''
-	try {
+	await run(async () => {
 		const credential = await props.create({
-			kind: kind.value,
+			kind: chosenKind,
 			description: name.value,
 			expires_at: expiryDays.value
 				? dayjs().add(Number(expiryDays.value), 'day').toISOString()
@@ -64,11 +68,8 @@ const create = async (): Promise<void> => {
 		})
 		emit('minted', credential)
 		kind.value = null
-	} catch (e) {
-		error.value = getErrorMessage(e, __('Try again in a moment.'))
-	} finally {
-		creating.value = false
-	}
+	})
+	creating.value = false
 }
 
 const errorTitle = __("Couldn't create it")
