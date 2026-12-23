@@ -7,6 +7,7 @@ from frappe.utils import set_request
 
 from central.api.identity import create_api_key
 from central.iam import clear_grants_cache
+from central.identity.api_access import validate_staff_login
 from central.tests.test_iam import ensure_user
 
 CUSTOMER_PATHS = (
@@ -127,3 +128,49 @@ class TestAPIAccess(IntegrationTestCase):
 
 		logger.assert_called_once_with("central.api_access")
 		self.assertIn("/api/v2/document/Team", logger.return_value.warning.call_args.args[0])
+
+	def test_staff_reach_central_only_from_staff_networks(self):
+		inside, outside = (
+			{"X-Real-IP": "100.100.0.5"},
+			{"X-Real-IP": "203.0.113.7", "X-Forwarded-For": "100.100.0.5"},
+		)
+		with patch.dict(frappe.conf, {"enable_corridor": 1, "staff_networks": ["100.100.0.0/20"]}):
+			for path in ("/desk", "/app/user", "/api/method/central.api.identity.my_teams", *REFUSED_PATHS):
+				with self.subTest(path=path):
+					self.call("Administrator", path, headers=inside)
+					with self.assertRaises(frappe.PermissionError):
+						self.call("Administrator", path, headers=outside)
+
+			with self.assertRaises(frappe.PermissionError):
+				self.call("Administrator", "/desk")
+
+			for path in (
+				"/api/method/logout",
+				"/api/method/frappe.realtime.get_user_info",
+				"/api/method/ping",
+			):
+				with self.subTest(path=path):
+					self.call("Administrator", path, headers=outside)
+
+			self.call(self.customer, "/api/method/central.api.identity.my_teams", headers=outside)
+
+	def test_staff_reach_central_from_anywhere_until_corridor_is_enabled(self):
+		outside = {"X-Real-IP": "203.0.113.7"}
+		with patch.dict(frappe.conf, {"staff_networks": ["100.100.0.0/20"]}):
+			self.call("Administrator", "/desk", headers=outside)
+			with patch.dict(frappe.conf, {"enable_corridor": 0}):
+				self.call("Administrator", "/desk", headers=outside)
+
+		with patch.dict(frappe.conf, {"enable_corridor": 1}), self.assertRaises(frappe.PermissionError):
+			self.call("Administrator", "/desk", headers={"X-Real-IP": "100.100.0.5"})
+
+	def test_staff_sign_in_only_from_staff_networks(self):
+		with patch.dict(frappe.conf, {"enable_corridor": 1, "staff_networks": ["100.100.0.0/20"]}):
+			set_request(path="/api/method/login", method="POST", headers={"X-Real-IP": "100.100.0.5"})
+			validate_staff_login(frappe._dict(user="Administrator"))
+			validate_staff_login(frappe._dict(user=self.customer))
+
+			set_request(path="/api/method/login", method="POST", headers={"X-Real-IP": "203.0.113.7"})
+			validate_staff_login(frappe._dict(user=self.customer))
+			with self.assertRaises(frappe.PermissionError):
+				validate_staff_login(frappe._dict(user="Administrator"))
