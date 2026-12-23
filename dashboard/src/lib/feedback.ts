@@ -90,9 +90,12 @@ export function isAbortError(error: unknown): boolean {
 	return message === 'aborted' || message.includes('signal is aborted')
 }
 
+export const GENERIC_ERROR_MESSAGE =
+	"We couldn't complete that. Please try again."
+
 export function getErrorMessage(
 	error: unknown,
-	fallback = "We couldn't complete that. Please try again.",
+	fallback = GENERIC_ERROR_MESSAGE,
 ): string {
 	const value = (error ?? {}) as FrappeError
 	const message =

@@ -18,8 +18,13 @@ import RowActionsMenu from '@/components/common/RowActionsMenu.vue'
 import TranslatedText from '@/components/common/TranslatedText.vue'
 import Quickstart from '@/components/services/llm/Quickstart.vue'
 import { useAI } from '@/composables/useAI'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime'
-import { getErrorMessage, reportError } from '@/lib/feedback'
+import {
+	GENERIC_ERROR_MESSAGE,
+	getErrorMessage,
+	reportError,
+} from '@/lib/feedback'
 import { limitChips } from '@/lib/limits'
 import { __ } from '@/lib/translate'
 import type { AIApiKey } from '@/types/ai'
@@ -153,7 +158,10 @@ const newGeography = ref('')
 const newCap = ref('')
 const newExpiry = ref('Never')
 const creating = ref(false)
-const createError = ref('')
+const { message: createError, run: runCreate } = useLatestFailure(
+	GENERIC_ERROR_MESSAGE,
+	[createOpen, newLabel, newGeography, newCap, newExpiry],
+)
 
 const openCreate = (): void => {
 	newLabel.value = ''
@@ -163,7 +171,6 @@ const openCreate = (): void => {
 		''
 	newCap.value = ''
 	newExpiry.value = 'Never'
-	createError.value = ''
 	createOpen.value = true
 }
 
@@ -189,20 +196,16 @@ const create = async (): Promise<void> => {
 	if (!canCreate.value) return
 
 	creating.value = true
-	createError.value = ''
-	try {
-		await createApiKey({
+	const created = await runCreate(() =>
+		createApiKey({
 			label: newLabel.value.trim(),
 			geography: newGeography.value,
 			cap: Number(newCap.value),
 			expiry: newExpiry.value === 'Never' ? undefined : newExpiry.value,
-		})
-		createOpen.value = false
-	} catch (e) {
-		createError.value = getErrorMessage(e)
-	} finally {
-		creating.value = false
-	}
+		}),
+	)
+	creating.value = false
+	if (created) createOpen.value = false
 }
 
 const capsOpen = ref(false)
@@ -222,7 +225,10 @@ const {
 	rows: capRows,
 } = usePagedSearch(() => capKeys.value)
 const capValues = ref<Record<string, string>>({})
-const capsError = ref('')
+const { message: capsError, run: runCaps } = useLatestFailure(
+	GENERIC_ERROR_MESSAGE,
+	[capsOpen, () => JSON.stringify(capValues.value)],
+)
 const committedTotal = computed(() =>
 	apiKeys.value.reduce(
 		(sum, key) =>
@@ -249,25 +255,21 @@ const openCaps = (only = ''): void => {
 	capValues.value = Object.fromEntries(
 		activeKeys.value.map((key) => [key.name, String(key.cap)]),
 	)
-	capsError.value = ''
 	capsQuery.value = ''
 	capsPage.value = 1
 	capsOpen.value = true
 }
 
 const saveCaps = async (): Promise<void> => {
-	capsError.value = ''
 	const changed = Object.fromEntries(
 		capKeys.value
 			.filter((key) => Number(capValues.value[key.name]) !== key.cap)
 			.map((key) => [key.name, Number(capValues.value[key.name])]),
 	)
-	try {
+	const saved = await runCaps(async () => {
 		if (Object.keys(changed).length) await setCaps(changed)
-		capsOpen.value = false
-	} catch (e) {
-		capsError.value = getErrorMessage(e)
-	}
+	})
+	if (saved) capsOpen.value = false
 }
 
 const helpOpen = ref(false)
