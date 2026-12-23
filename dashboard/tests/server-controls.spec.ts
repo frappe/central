@@ -234,20 +234,21 @@ test('a failed rename clears when the dialog reopens or the name changes', async
 	page,
 }) => {
 	await openControls(page)
+	const refusal = {
+		status: 417,
+		json: {
+			errors: [
+				{
+					type: 'ValidationError',
+					message: 'The name is taken.',
+					title: 'Error',
+					indicator: 'red',
+				},
+			],
+		},
+	}
 	await page.route('**/central.api.servers.rename_server', (route) =>
-		route.fulfill({
-			status: 417,
-			json: {
-				errors: [
-					{
-						type: 'ValidationError',
-						message: 'The name is taken.',
-						title: 'Error',
-						indicator: 'red',
-					},
-				],
-			},
-		}),
+		route.fulfill(refusal),
 	)
 	const rename = async (): Promise<void> => {
 		await page.getByRole('textbox').fill('New name')
@@ -264,6 +265,25 @@ test('a failed rename clears when the dialog reopens or the name changes', async
 	await rename()
 	await expect(reason).toBeVisible()
 	await page.getByRole('textbox').fill('Another name')
+	await expect(reason).toHaveCount(0)
+
+	// A refusal of a save that started before an edit is about the old name, so it is dropped.
+	let release = (): void => {}
+	const held = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	await page.unroute('**/central.api.servers.rename_server')
+	await page.route('**/central.api.servers.rename_server', async (route) => {
+		await held
+		await route.fulfill(refusal)
+	})
+	const save = page.getByRole('button', { name: 'Save', exact: true })
+	await save.click()
+	await page.getByRole('textbox').fill('Third name')
+	const replied = page.waitForResponse('**/central.api.servers.rename_server')
+	release()
+	await replied
+	await expect(save).toBeEnabled()
 	await expect(reason).toHaveCount(0)
 })
 
