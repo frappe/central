@@ -89,6 +89,20 @@ async function openResize(page: Page): Promise<void> {
 	).toBeVisible()
 }
 
+async function refuseResize(
+	page: Page,
+	type: string,
+	message: string,
+): Promise<void> {
+	// The frappe v2 error body. frappe-ui reads the exception type from `type`.
+	await page.route('**/central.api.servers.resize_server', (route) =>
+		route.fulfill({
+			status: 417,
+			json: { errors: [{ type, message, title: 'Error', indicator: 'red' }] },
+		}),
+	)
+}
+
 async function removeSSH(page: Page): Promise<void> {
 	await page
 		.getByRole('button', { name: 'Remove SSH rule', exact: true })
@@ -168,6 +182,52 @@ test('custom disk cannot shrink and the designer submits the displayed disk', as
 			{ resource_type: 'Disk', quantity: 40, unit: 'GB' },
 		]),
 	})
+})
+
+test('a billing refusal stays in the resize dialog and opens Billing', async ({
+	page,
+}) => {
+	const pageErrors: Error[] = []
+	page.on('pageerror', (error) => pageErrors.push(error))
+	await openControls(page)
+	await refuseResize(page, 'BillingActionRequired', 'Your invoice is overdue.')
+	await openResize(page)
+	// The custom designer remounts after the submit, and the alert must survive it.
+	await page.getByRole('button', { name: /Custom/ }).click()
+	await page.getByRole('radio', { name: 'Increase storage' }).click()
+	await page.getByRole('button', { name: '25 GB', exact: true }).click()
+	await page.getByRole('menuitem', { name: '40 GB', exact: true }).click()
+	await page.getByRole('button', { name: 'Resize', exact: true }).click()
+	const reason = page.getByText('Your invoice is overdue.', { exact: true })
+	await expect(reason).toBeVisible()
+	await expect(page.getByText('After resizing').locator('..')).toContainText(
+		'40 GB',
+	)
+	await page.getByRole('button', { name: /^Standard/ }).click()
+	await expect(reason).toHaveCount(0)
+	await page.getByRole('button', { name: 'Resize', exact: true }).click()
+	await page.getByRole('button', { name: 'Open Billing', exact: true }).click()
+	await expect(page.getByRole('dialog')).toHaveCount(0)
+	await expect(page).toHaveURL(/\/billing$/)
+	expect(pageErrors).toEqual([])
+})
+
+test('another refusal has no Billing link and clears when the dialog reopens', async ({
+	page,
+}) => {
+	await openControls(page)
+	await refuseResize(page, 'ResourceActionError', 'The server is busy.')
+	await openResize(page)
+	await page.getByRole('button', { name: /^Hobby/ }).click()
+	await page.getByRole('button', { name: 'Resize', exact: true }).click()
+	const reason = page.getByText('The server is busy.', { exact: true })
+	await expect(reason).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: 'Open Billing', exact: true }),
+	).toHaveCount(0)
+	await page.keyboard.press('Escape')
+	await openResize(page)
+	await expect(reason).toHaveCount(0)
 })
 
 test('retained storage cannot bypass the spending limit or a missing rate', async ({
