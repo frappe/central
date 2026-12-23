@@ -72,7 +72,7 @@ export function useAddStripeCard({
 	let setupGateway: string | undefined
 	const { closedAttemptMessage } = useSetupWait()
 
-	// submit() rejects on a server error, and a failed setup gives no order.
+	// A failed setup gives no order.
 	function startSetup(): Promise<CardSetupOrder | null> {
 		return initiate
 			.submit({ team: setupTeam, gateway: setupGateway })

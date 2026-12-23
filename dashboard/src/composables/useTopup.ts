@@ -114,8 +114,7 @@ export function useTopup({ onDone }: { onDone?: (res: unknown) => void } = {}) {
 	}
 
 	// Run confirm_topup and only declare success when the server actually credited
-	// the wallet. submit() rejects on a server error, so a failed confirm never
-	// reaches finish() and never toasts a false "topped up".
+	// the wallet.
 	async function settle(params: Record<string, unknown>): Promise<void> {
 		await confirm.submit(params)
 		finish(confirm.data)

@@ -84,8 +84,6 @@ export function useAddPaymentMethod({
 			// The gateway of the tile the customer tapped. A network paused on one
 			// gateway goes to another, so the tile, not the currency, names it.
 			if (gateway) params.gateway = gateway
-			// submit() rejects with the server's error, so the catch below shows the
-			// server's own message instead of a generic one.
 			await setup.submit(params)
 			const order = setup.data
 			if (!order) throw new Error('Could not start the payment method setup.')
