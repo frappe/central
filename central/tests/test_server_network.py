@@ -178,6 +178,9 @@ class TestServerConsole(IntegrationTestCase):
 		atlas = self.enterContext(patch("central.integrations.servers.AtlasClient"))
 		self.get_console_url = atlas.return_value.get_console_url
 		self.get_console_url.return_value = CONSOLE_URL
+		# A request always has a caller IP, and the code under test reads it.
+		self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
+		frappe.local.request_ip = "203.0.113.9"
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
