@@ -15,7 +15,7 @@ import type { BillingGeo } from '@/types/billing'
 // The billing profile fields: currency (locked after activity), contact, address,
 // and India GSTIN. The edit dialog and the onboarding billing step both use it, and
 // each puts its own Save button around it.
-const { activeTeam, teams } = useSession()
+const { activeTeam } = useSession()
 const { profile: myProfile } = useMyProfile()
 const { currencyLocked, reload: reloadSetup } = useBillingSetup()
 // The billing profile is the shared singleton (it reloads on team change and
@@ -45,14 +45,14 @@ const FIELDS = [
 ] as const
 const form = reactive<Record<string, string>>({})
 
-// A blank legal name and billing email start from the team name and the signed-in
-// user. They are only suggestions: nothing is stored until the form is saved.
+// A blank legal name starts from the team owner's name, not the team name, which
+// is often "<name>'s Team". A blank billing email starts from the signed-in user.
+// They are only suggestions: nothing is stored until the form is saved.
 function resetForm(): void {
 	if (!profile.data) return
 	const row = profile.data as unknown as Record<string, unknown>
 	for (const field of FIELDS) form[field] = row[field]?.toString() ?? ''
-	form.legal_name ||=
-		teams.value.find((team) => team.name === activeTeam.value)?.label ?? ''
+	form.legal_name ||= profile.data.suggested_legal_name ?? ''
 	form.email ||= myProfile.value?.email ?? ''
 }
 
