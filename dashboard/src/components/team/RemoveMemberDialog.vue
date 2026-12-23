@@ -20,10 +20,7 @@ const { activeTeamLabel } = useSession()
 
 const removing = ref(false)
 const formError = ref('')
-watch(
-	() => props.member,
-	() => (formError.value = ''),
-)
+watch([open, () => props.member], () => (formError.value = ''))
 
 const confirmRemove = async (): Promise<void> => {
 	if (!props.member) return
