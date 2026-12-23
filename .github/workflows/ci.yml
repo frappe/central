@@ -40,21 +40,23 @@ jobs:
           skippable='investigator|www|oidc|support|geo'
           no_billing="$no_server|^dashboard/|\.md\$|^central/($skippable)(/|\.py\$)"
           changed=$(git diff --name-only HEAD^1 HEAD)
+          # With billing in, every test runs as two halves of about equal run time, so both runners end together.
           if [ "${{ github.event_name }}" != pull_request ]; then
-            echo 'groups=["core", "billing"]' >> "$GITHUB_OUTPUT"
+            echo 'groups=["1/2", "2/2"]' >> "$GITHUB_OUTPUT"
           elif ! printf '%s\n' "$changed" | grep -qvE "$no_server"; then
             echo 'groups=[]' >> "$GITHUB_OUTPUT"
           elif ! git grep -qE "central[./]($skippable)([^a-z_]|$)" -- central/billing \
             && ! printf '%s\n' "$changed" | grep -qvE "$no_billing"; then
             echo 'groups=["core"]' >> "$GITHUB_OUTPUT"
           else
-            echo 'groups=["core", "billing"]' >> "$GITHUB_OUTPUT"
+            echo 'groups=["1/2", "2/2"]' >> "$GITHUB_OUTPUT"
           fi
 
   tests:
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.groups != '[]'
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -76,74 +78,142 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3 --tmpfs=/var/lib/mysql:rw,noexec,nosuid,size=4g
 
     steps:
       - name: Clone
         uses: actions/checkout@v6
 
       - name: Setup Python
+        id: python
         uses: actions/setup-python@v6
         with:
           python-version: '3.14'
 
       - name: Setup Node
+        id: node
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          check-latest: true
 
-      - name: Cache pip
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml', '**/setup.py', '**/setup.cfg') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
-            ${{ runner.os }}-
-
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: 'echo "dir=$(yarn cache dir)" >> $GITHUB_OUTPUT'
-
-      - uses: actions/cache@v4
-        id: yarn-cache
-        with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn-
-
-      - name: Install MariaDB Client
+      # The test workers copy the site with mariadb-dump and start their own redis-server.
+      - id: system
+        name: Install MariaDB Client and Redis
+        background: true
         run: |
           sudo apt update
-          sudo apt-get install mariadb-client
+          sudo apt-get install mariadb-client redis-server
+
+      - id: day
+        name: Get the date
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      # A push to develop saves the ready bench once a day, and every run starts from the newest one.
+      - id: bench
+        name: Restore the bench
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/frappe-bench
+          key: bench-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pyproject.toml', 'package.json', 'yarn.lock', 'dashboard/package.json', 'dashboard/yarn.lock') }}-${{ steps.day.outputs.day }}
+          restore-keys: bench-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pyproject.toml', 'package.json', 'yarn.lock', 'dashboard/package.json', 'dashboard/yarn.lock') }}-
 
       - name: Setup
+        if: steps.bench.outputs.cache-matched-key == ''
         run: |
           pip install frappe-bench
           bench init --skip-redis-config-generation --skip-assets --python "$(which python)" ~/frappe-bench
 
-      - name: Install
+      - name: Get apps
+        if: steps.bench.outputs.cache-matched-key == ''
         working-directory: /home/runner/frappe-bench
         run: |
           # Central's required_apps; bench doesn't fetch them for a local checkout.
           bench get-app https://github.com/frappe/cloudtoolkit --branch develop
-          bench get-app central $GITHUB_WORKSPACE
+          bench get-app --skip-assets central $GITHUB_WORKSPACE
           bench setup requirements --dev
+
+      # A restored bench moves Frappe and cloudtoolkit to their newest commit and takes this change's code.
+      - name: Update the bench
+        if: steps.bench.outputs.cache-matched-key != ''
+        working-directory: /home/runner/frappe-bench
+        run: |
+          pip install frappe-bench
+          for app in frappe cloudtoolkit; do
+            git -C apps/$app fetch --quiet --depth 1 https://github.com/frappe/$app develop
+            git -C apps/$app reset --quiet --hard FETCH_HEAD
+          done
+          rsync -a --delete --exclude node_modules "$GITHUB_WORKSPACE"/ apps/central/
+          bench setup requirements --dev
+
+      - name: Save the bench
+        if: github.event_name == 'push' && strategy.job-index == 0 && steps.bench.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/frappe-bench
+          key: ${{ steps.bench.outputs.cache-primary-key }}
+
+      # The site needs no built assets, so the build runs while the site installs.
+      - id: assets
+        name: Build Central
+        background: true
+        working-directory: /home/runner/frappe-bench
+        run: bench build --app central
+
+      - name: Wait for MariaDB Client and Redis
+        wait: system
+
+      - name: Install
+        working-directory: /home/runner/frappe-bench
+        run: |
           bench new-site --db-root-password root --admin-password admin test_site
           bench --site test_site install-app central
-          bench build
         env:
           CI: 'Yes'
+
+      - name: Wait for the Central build
+        wait: assets
+
+      # Each half saves how long its test files took, and the next run splits the tests by those times.
+      - name: Restore test timings of the first half
+        if: matrix.group != 'core'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/test-timings-0.json
+          key: test-timings-0-${{ github.run_id }}
+          restore-keys: test-timings-0-
+
+      - name: Restore test timings of the second half
+        if: matrix.group != 'core'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/test-timings-1.json
+          key: test-timings-1-${{ github.run_id }}
+          restore-keys: test-timings-1-
 
       - name: Run Tests
         working-directory: /home/runner/frappe-bench
         run: |
           bench --site test_site set-config allow_tests true
-          cd sites && ../env/bin/python ../apps/central/scripts/run_test_group.py test_site ${{ matrix.group }}
+          # The test workers copy the site's database as the CI root user.
+          bench set-config -g root_password root
+          git -C "$GITHUB_WORKSPACE" ls-files ':(glob)central/**/test_*.py' > ~/test_modules.txt
+          if [ "${{ matrix.group }}" = core ]; then
+            sed -i '/^central\/billing\//d' ~/test_modules.txt
+            shard=()
+          else
+            jq -s 'add // {}' ~/test-timings-*.json > ~/test-timings.json 2>/dev/null || echo '{}' > ~/test-timings.json
+            shard=(--shard "${{ matrix.group }}" --timings-path ~/test-timings.json --write-timings ~/test-timings-${{ strategy.job-index }}.json)
+          fi
+          bench --site test_site run-tests --app central --module-list-path ~/test_modules.txt --workers auto "${shard[@]}"
         env:
           TYPE: server
+
+      - name: Save test timings
+        if: github.event_name == 'push' && matrix.group != 'core'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/test-timings-${{ strategy.job-index }}.json
+          key: test-timings-${{ strategy.job-index }}-${{ github.run_id }}
 
   server:
     runs-on: ubuntu-latest
