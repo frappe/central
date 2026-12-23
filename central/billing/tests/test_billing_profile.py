@@ -14,8 +14,11 @@ from central.billing.tests.utils import (
 	make_billing_subscription,
 	make_plan,
 )
+from central.patches.v0_0 import set_owner_name_as_default_legal_name
 
 TEAM = "team-billing-profile"
+OWNER_TEAM = "team-billing-profile-owner"
+OWNER_EMAIL = "billing-profile-owner@example.com"
 CLUSTER = "ap-south-1"
 PLAN = "bundle-billing-profile"
 
@@ -33,8 +36,8 @@ def _profile(**overrides):
 		"pincode": "411001",
 	}
 	values.update(overrides)
-	if frappe.db.exists("Billing Profile", TEAM):
-		doc = frappe.get_doc("Billing Profile", TEAM)
+	if frappe.db.exists("Billing Profile", values["team"]):
+		doc = frappe.get_doc("Billing Profile", values["team"])
 		doc.update(values)
 	else:
 		doc = frappe.get_doc(values)
@@ -276,3 +279,40 @@ class TestTierSetByHand(IntegrationTestCase):
 
 		self.assertFalse(doc.manual_override)
 		self.assertEqual(doc.trust_tier, "t2")
+
+
+def _owner() -> str:
+	"""A team owner whose name is stored HTML-escaped, as an older signup stored it."""
+	user = frappe.db.get_value("User", {"email": OWNER_EMAIL}) or (
+		frappe.get_doc(
+			{"doctype": "User", "email": OWNER_EMAIL, "first_name": "Asha", "send_welcome_email": 0}
+		)
+		.insert(ignore_permissions=True)
+		.name
+	)
+	# Written directly: a save now stores the name decoded.
+	frappe.db.set_value("User", user, {"last_name": "D&apos;Souza", "full_name": "Asha D&apos;Souza"})
+	return user
+
+
+class TestDefaultLegalName(IntegrationTestCase):
+	def setUp(self):
+		ensure_team(OWNER_TEAM, owner=_owner())
+		frappe.db.delete("Invoice", {"team": OWNER_TEAM})
+		frappe.db.delete("Billing Profile", {"team": OWNER_TEAM})
+
+	def _legal_name_after_patch(self, legal_name: str) -> str:
+		_profile(team=OWNER_TEAM, legal_name=legal_name)
+		set_owner_name_as_default_legal_name.execute()
+		return frappe.db.get_value("Billing Profile", OWNER_TEAM, "legal_name")
+
+	def test_a_legal_name_saved_as_the_team_name_becomes_the_owner_name(self):
+		self.assertEqual(self._legal_name_after_patch("Asha D'Souza's team"), "Asha D'Souza")
+
+	def test_an_invoiced_team_keeps_its_legal_name(self):
+		_invoice(team=OWNER_TEAM)
+
+		self.assertEqual(self._legal_name_after_patch("Asha's Team"), "Asha's Team")
+
+	def test_a_company_name_ending_in_team_is_kept(self):
+		self.assertEqual(self._legal_name_after_patch("Acme Systems Team"), "Acme Systems Team")
