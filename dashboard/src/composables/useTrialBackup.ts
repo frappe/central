@@ -28,12 +28,12 @@ export function useTrialBackup(site: Readonly<Ref<string | null>>) {
 	const error = ref('')
 	let timer: ReturnType<typeof setTimeout> | undefined
 	// A new site or a closed dialog starts a new run. A reply to an earlier run is dropped.
-	let run = 0
+	let generation = 0
 
 	async function prepare(): Promise<void> {
 		const name = site.value
 		if (!name) return
-		const current = ++run
+		const current = ++generation
 		step.value = 'preparing'
 		error.value = ''
 		backup.value = null
@@ -41,16 +41,14 @@ export function useTrialBackup(site: Readonly<Ref<string | null>>) {
 		try {
 			await postFrappe(methodUrl(API.backupTrialSite), { name })
 		} catch (exception) {
-			if (current === run)
-				fail(
-					frappeErrorMessage(
-						exception,
-						"Couldn't start the backup. Try again.",
-					),
-				)
+			if (current !== generation) return
+			fail(
+				frappeErrorMessage(exception, "Couldn't start the backup. Try again."),
+			)
 			return
 		}
-		if (current === run) pollBackup(name, requestedAt, 1, current)
+		if (current !== generation) return
+		pollBackup(name, requestedAt, 1, current)
 	}
 
 	async function pollBackup(
@@ -67,13 +65,13 @@ export function useTrialBackup(site: Readonly<Ref<string | null>>) {
 				{ name },
 			)
 		} catch (exception) {
-			if (current !== run) return
+			if (current !== generation) return
 			fail(
 				frappeErrorMessage(exception, "Couldn't read the backup. Try again."),
 			)
 			return
 		}
-		if (current !== run) return
+		if (current !== generation) return
 		if (status.failed) {
 			fail("The backup couldn't be taken. Try again in a few minutes.")
 			return
@@ -112,7 +110,7 @@ export function useTrialBackup(site: Readonly<Ref<string | null>>) {
 
 	// A new site, or a closed dialog, starts again from the first step.
 	watch(site, () => {
-		run++
+		generation++
 		clearTimeout(timer)
 		step.value = 'idle'
 		error.value = ''
