@@ -1,5 +1,5 @@
 import { useCall } from 'frappe-ui'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { API, method } from '@/api/methods'
 import { rememberSupportReason } from '@/composables/useSession'
 import { getErrorMessage } from '@/lib/feedback'
@@ -15,6 +15,9 @@ export function useImpersonateTeam() {
 		method: 'POST',
 		immediate: false,
 	})
+	// useCall keeps its error until the next request, so the failure of the latest
+	// attempt is held here and `reset` clears it.
+	const failure = ref<unknown>(null)
 
 	async function openAsTeam(
 		team: string,
@@ -23,13 +26,15 @@ export function useImpersonateTeam() {
 		notifyOwner: boolean,
 	): Promise<void> {
 		// The dialog shows a failure from `error`.
+		failure.value = null
 		try {
 			await impersonateCall.submit({
 				team,
 				reason,
 				notify_owner: notifyOwner ? 1 : 0,
 			})
-		} catch {
+		} catch (exception) {
+			failure.value = exception
 			return
 		}
 
@@ -45,10 +50,12 @@ export function useImpersonateTeam() {
 		openAsTeam,
 		opening: computed(() => impersonateCall.loading),
 		error: computed(() =>
-			impersonateCall.error
-				? getErrorMessage(impersonateCall.error, __("Couldn't open the team."))
+			failure.value
+				? getErrorMessage(failure.value, __("Couldn't open the team."))
 				: '',
 		),
-		reset: () => impersonateCall.reset(),
+		reset: () => {
+			failure.value = null
+		},
 	}
 }

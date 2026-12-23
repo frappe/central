@@ -27,11 +27,17 @@ const renameCall = useCall<
 	immediate: false,
 })
 
+// The failure of the latest save. useCall keeps its error until the next request,
+// so the dialog holds its own and clears it when it opens or the name changes.
+const failure = ref<unknown>(null)
+watch([open, title], () => {
+	failure.value = null
+})
+
 watch(open, (isOpen) => {
 	if (!isOpen) return
 
 	title.value = props.server.title || ''
-	renameCall.reset()
 })
 
 const canSave = computed(() => {
@@ -40,8 +46,8 @@ const canSave = computed(() => {
 })
 
 const error = computed(() =>
-	renameCall.error
-		? getErrorMessage(renameCall.error, "Couldn't rename the server.")
+	failure.value
+		? getErrorMessage(failure.value, "Couldn't rename the server.")
 		: '',
 )
 
@@ -49,13 +55,15 @@ async function save(): Promise<void> {
 	if (!canSave.value || !activeTeam.value) return
 
 	// The dialog shows a failure above the name.
+	failure.value = null
 	try {
 		await renameCall.submit({
 			team: activeTeam.value,
 			resource_id: props.server.resource_id,
 			title: title.value.trim(),
 		})
-	} catch {
+	} catch (exception) {
+		failure.value = exception
 		return
 	}
 
