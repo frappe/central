@@ -1,8 +1,8 @@
 import { useCall } from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { API, method } from '@/api/methods'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { rememberSupportReason } from '@/composables/useSession'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 
 /** Open a team as its owner and land on one of its servers. */
@@ -15,9 +15,9 @@ export function useImpersonateTeam() {
 		method: 'POST',
 		immediate: false,
 	})
-	// useCall keeps its error until the next request, so the failure of the latest
-	// attempt is held here and `clearError` clears it.
-	const failure = ref<unknown>(null)
+	const { message, clear, run } = useLatestFailure(
+		__("Couldn't open the team."),
+	)
 
 	async function openAsTeam(
 		team: string,
@@ -26,17 +26,14 @@ export function useImpersonateTeam() {
 		notifyOwner: boolean,
 	): Promise<void> {
 		// The dialog shows a failure from `error`.
-		failure.value = null
-		try {
-			await impersonateCall.submit({
+		const opened = await run(() =>
+			impersonateCall.submit({
 				team,
 				reason,
 				notify_owner: notifyOwner ? 1 : 0,
-			})
-		} catch (exception) {
-			failure.value = exception
-			return
-		}
+			}),
+		)
+		if (!opened) return
 
 		rememberSupportReason(reason)
 
@@ -49,13 +46,7 @@ export function useImpersonateTeam() {
 	return {
 		openAsTeam,
 		opening: computed(() => impersonateCall.loading),
-		error: computed(() =>
-			failure.value
-				? getErrorMessage(failure.value, __("Couldn't open the team."))
-				: '',
-		),
-		clearError: () => {
-			failure.value = null
-		},
+		error: message,
+		clearError: clear,
 	}
 }

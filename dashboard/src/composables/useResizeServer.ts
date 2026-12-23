@@ -1,6 +1,7 @@
 import { useCall } from 'frappe-ui'
 import { computed, onScopeDispose, type Ref, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { usePlans } from '@/composables/usePlans'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import { useSession } from '@/composables/useSession'
@@ -408,21 +409,19 @@ export function useResizeServer(
 		immediate: false,
 	})
 
-	// A failed resize keeps the dialog open with the reason. Cleared when the
-	// selection changes or the dialog opens, so a fresh attempt starts clean. Held
-	// here because useCall keeps its error until the next request succeeds.
-	const failure = ref<unknown>(null)
-	const resizeError = computed(() =>
-		failure.value
-			? getErrorMessage(failure.value, "Couldn't resize the server.")
-			: '',
-	)
-	const needsBilling = computed(() => isBillingActionRequired(failure.value))
 	// A designer remounted after a submit republishes an equal config, so compare content.
 	const configContent = computed(() => JSON.stringify(composedConfig.value))
-	watch([selectedPlan, configContent, computeOnly, isOpen], () => {
-		failure.value = null
-	})
+	const {
+		failure,
+		message: resizeError,
+		run,
+	} = useLatestFailure("Couldn't resize the server.", [
+		selectedPlan,
+		configContent,
+		computeOnly,
+		isOpen,
+	])
+	const needsBilling = computed(() => isBillingActionRequired(failure.value))
 
 	async function confirm() {
 		const currentServer = server.value
@@ -454,13 +453,7 @@ export function useResizeServer(
 				}
 
 		// The dialog shows a failure from `resizeError`.
-		failure.value = null
-		try {
-			await resizeCall.submit(payload)
-		} catch (error) {
-			failure.value = error
-			return
-		}
+		if (!(await run(() => resizeCall.submit(payload)))) return
 
 		// The reshape runs in the background, so confirm and close instead of holding the dialog.
 		const name = currentServer.title || currentServer.resource_id

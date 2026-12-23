@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Alert, Button, Dialog, Textarea } from 'frappe-ui'
 import { ref, watch } from 'vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { bucketLabel, useObjectStorage } from '@/composables/useObjectStorage'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { StorageBucket } from '@/types/storage'
 
@@ -17,29 +17,27 @@ const { setOrigins } = useObjectStorage()
 
 const text = ref('')
 const saving = ref(false)
-const error = ref('')
 
 watch(bucket, (target) => {
 	if (target) text.value = (props.origins ?? []).join('\n')
 })
-watch(text, () => (error.value = ''))
+const { message: error, run } = useLatestFailure(
+	"The allowed origins couldn't be saved.",
+	[bucket, text],
+)
 
 const save = async (): Promise<void> => {
 	if (!bucket.value || saving.value) return
 
+	const name = bucket.value.name
+	const origins = text.value
+		.split('\n')
+		.map((line) => line.trim())
+		.filter(Boolean)
 	saving.value = true
-	try {
-		const origins = text.value
-			.split('\n')
-			.map((line) => line.trim())
-			.filter(Boolean)
-		await setOrigins(bucket.value.name, origins)
-		bucket.value = null
-	} catch (e) {
-		error.value = getErrorMessage(e, "The allowed origins couldn't be saved.")
-	} finally {
-		saving.value = false
-	}
+	const saved = await run(() => setOrigins(name, origins))
+	saving.value = false
+	if (saved) bucket.value = null
 }
 
 const saveErrorTitle = __("Couldn't update the allowed origins")
@@ -51,7 +49,6 @@ const saveErrorTitle = __("Couldn't update the allowed origins")
 		:title="bucket ? __('Allowed origins for {0}', [bucketLabel(bucket)]) : ''"
 		size="md"
 		@update:model-value="(open: boolean) => !open && (bucket = null)"
-		@after-leave="error = ''"
 	>
 		<Alert
 			v-if="error"

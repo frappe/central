@@ -3,10 +3,11 @@ import { call, FormControl } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API } from '@/api/methods'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import { useSession } from '@/composables/useSession'
 import { useSnapshotPricing } from '@/composables/useSnapshots'
-import { getErrorMessage, successToast } from '@/lib/feedback'
+import { successToast } from '@/lib/feedback'
 import { money } from '@/lib/format'
 import { snapshotMonthlyCost } from '@/lib/snapshots'
 
@@ -31,16 +32,17 @@ const region = computed(() => props.server?.region ?? null)
 const { rate, currency, freePerServer } = useSnapshotPricing(region)
 const title = ref('')
 const loading = ref(false)
-const error = ref('')
 
 watch(
 	() => props.server,
 	(server) => {
 		title.value = server ? `${server.title || server.resource_id} snapshot` : ''
-		error.value = ''
 	},
 )
-watch(title, () => (error.value = ''))
+const { message: error, run } = useLatestFailure(
+	"The snapshot couldn't be started.",
+	[() => props.server, title],
+)
 
 const diskGib = computed(() => Math.ceil(props.server?.disk_gigabytes ?? 0))
 const ceiling = computed(() =>
@@ -49,23 +51,19 @@ const ceiling = computed(() =>
 
 async function take(server: VirtualMachineRow) {
 	loading.value = true
-	error.value = ''
-	try {
-		await call(API.takeSnapshot, {
+	const started = await run(() =>
+		call(API.takeSnapshot, {
 			team: activeTeam.value,
 			resource_id: server.resource_id,
 			title: title.value,
-		})
-		successToast(
-			'Snapshot started. It appears under Snapshots when it is ready.',
-		)
-		emit('taken')
-		target.value = null
-	} catch (failure) {
-		error.value = getErrorMessage(failure, "The snapshot couldn't be started.")
-	} finally {
-		loading.value = false
-	}
+		}),
+	)
+	loading.value = false
+	if (!started) return
+
+	successToast('Snapshot started. It appears under Snapshots when it is ready.')
+	emit('taken')
+	target.value = null
 }
 </script>
 
