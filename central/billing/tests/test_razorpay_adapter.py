@@ -366,6 +366,17 @@ class TestRazorpayAdapter(SavedMethodContract, IntegrationTestCase):
 			with self.assertRaises(WebhookNotFound):
 				adapter.get_webhook("wh_old")
 
+	def test_a_payment_in_another_account_is_not_found(self):
+		import razorpay
+
+		from central.billing.gateways.base import PaymentNotFound
+
+		adapter = self.make_adapter()
+		with self._client() as c:
+			c.payment.fetch.side_effect = razorpay.errors.BadRequestError("The id provided does not exist")
+			with self.assertRaises(PaymentNotFound):
+				adapter.verify_payment("pay_forged")
+
 	def test_update_webhook_events_sends_the_url_and_event_map(self):
 		adapter = self.make_adapter()
 		with self._client() as c:

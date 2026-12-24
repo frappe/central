@@ -22,6 +22,7 @@ from central.billing.gateways.base import (
 	GatewayTimeout,
 	MandateState,
 	NormalisedEvent,
+	PaymentNotFound,
 	PaymentResult,
 	RefundResult,
 	TokenState,
@@ -556,7 +557,14 @@ class StripeAdapter(GatewayAdapter):
 		}
 
 	def verify_payment(self, payment_id: str) -> VerifiedPayment:
-		return _verified(self.get_payment_intent(payment_id))
+		try:
+			return _verified(self.get_payment_intent(payment_id))
+		except stripe.error.InvalidRequestError as e:
+			if _is_missing_object(e):
+				raise PaymentNotFound(payment_id) from e
+			raise
+		except (stripe.error.APIConnectionError, stripe.error.RateLimitError) as e:
+			raise GatewayTimeout(str(e)) from e
 
 	def find_order_payment(self, order_id: str) -> VerifiedPayment | None:
 		"""An in-app order is a PaymentIntent (`pi_`); a hosted one is a Checkout Session (`cs_`)."""

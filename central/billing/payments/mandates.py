@@ -529,13 +529,13 @@ def _has_live_method_on_token(method, token_id: str) -> bool:
 	)
 
 
-def apply_setup_payment_event(event) -> str | None:
+def apply_setup_payment_event(event, payment_id: str) -> str | None:
 	"""Activate the mandate a captured setup payment proves. The method, or None when the
-	payment is for no setup of ours."""
+	payment is for no setup of ours. The payment is read from the gateway, never from the
+	event body, which anyone who holds the webhook secret can sign."""
 	if event.event_type not in SETUP_PROOF_EVENTS:
 		return None
-	payload = frappe.parse_json(event.raw_payload) if event.raw_payload else {}
-	payment = ((payload.get("payload") or {}).get("payment") or {}).get("entity") or {}
+	payment = _adapter(event.gateway).get_payment(payment_id)
 	if not payment.get("order_id"):
 		return None
 	name = frappe.db.get_value(

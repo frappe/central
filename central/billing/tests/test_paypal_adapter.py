@@ -113,6 +113,29 @@ class TestPayPalAdapter(GatewayAdapterContract, IntegrationTestCase):
 		self.assertNotIn("pp_client", key)
 		self.assertNotIn("pp_secret", key)
 
+	def test_verify_payment_reads_the_capture_from_paypal(self):
+		capture = {
+			"id": "cap_1",
+			"status": "COMPLETED",
+			"amount": {"value": "40.00", "currency_code": "USD"},
+			"supplementary_data": {"related_ids": {"order_id": "ord_1"}},
+		}
+		with patch.object(PayPalAdapter, "_get_capture", return_value=capture):
+			payment = self.make_adapter().verify_payment("cap_1")
+		self.assertEqual(
+			(payment.payment_id, payment.captured, payment.amount, payment.currency, payment.order_id),
+			("cap_1", True, 40.0, "USD", "ord_1"),
+		)
+
+	def test_a_capture_paypal_does_not_have_is_not_found(self):
+		from central.billing.gateways.base import PaymentNotFound
+
+		error = requests.exceptions.HTTPError("404 Not Found")
+		error.response = MagicMock(status_code=404)
+		with patch.object(PayPalAdapter, "_get_capture", side_effect=error):
+			with self.assertRaises(PaymentNotFound):
+				self.make_adapter().verify_payment("cap_forged")
+
 	def test_a_401_drops_the_cached_token(self):
 		adapter = self.make_adapter()
 		frappe.cache.set_value(adapter._token_key(), "tok_old")

@@ -201,6 +201,16 @@ class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
 			with self.assertRaises(WebhookNotFound):
 				adapter.get_webhook("we_old")
 
+	def test_a_payment_in_another_account_is_not_found(self):
+		from central.billing.gateways.base import PaymentNotFound
+
+		missing = stripe.error.InvalidRequestError(
+			"No such payment_intent", "intent", code="resource_missing"
+		)
+		with patch.object(stripe.PaymentIntent, "retrieve", side_effect=missing):
+			with self.assertRaises(PaymentNotFound):
+				self.make_adapter().verify_payment("pi_forged")
+
 	def test_update_webhook_events_replaces_the_event_list(self):
 		adapter = self.make_adapter()
 		with patch.object(stripe.WebhookEndpoint, "modify") as modify:

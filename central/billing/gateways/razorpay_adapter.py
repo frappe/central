@@ -15,6 +15,7 @@ from central.billing.gateways.base import (
 	GatewayError,
 	GatewayTimeout,
 	NormalisedEvent,
+	PaymentNotFound,
 	PaymentResult,
 	RefundResult,
 	VerifiedPayment,
@@ -25,7 +26,7 @@ from central.billing.gateways.base import (
 )
 from central.billing.gateways.razorpay_recurring import recurring_charge, recurring_result, refused
 from central.billing.gateways.razorpay_setup import TRANSIENT as _TRANSIENT
-from central.billing.gateways.razorpay_setup import RazorpaySetup, customer_name
+from central.billing.gateways.razorpay_setup import RazorpaySetup, customer_name, is_missing_id
 from central.billing.gateways.razorpay_setup import order_payments as _order_payments
 from central.billing.gateways.razorpay_setup import with_answer as _with_answer
 
@@ -302,6 +303,10 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 	def verify_payment(self, payment_id: str) -> VerifiedPayment:
 		try:
 			return _verified(self._client().payment.fetch(payment_id))
+		except razorpay.errors.BadRequestError as e:
+			if is_missing_id(e):
+				raise PaymentNotFound(payment_id) from e
+			raise
 		except _TRANSIENT as e:
 			raise GatewayTimeout(str(e)) from e
 

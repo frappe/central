@@ -194,6 +194,10 @@ class WebhookNotFound(GatewayError):
 	"""The stored webhook endpoint does not exist in the account these keys belong to."""
 
 
+class PaymentNotFound(GatewayError):
+	"""The gateway has no payment with this id in the account these keys belong to."""
+
+
 class GatewayAdapter(ABC):
 	"""One instance per Payment Gateway config row."""
 
@@ -413,7 +417,8 @@ class GatewayAdapter(ABC):
 		raise GatewayUnsupported(f"{type(self).__name__} does not support remove_saved_method")
 
 	def verify_payment(self, payment_id: str) -> VerifiedPayment:
-		"""Read one payment back from the gateway (server-side)."""
+		"""Read one payment back from the gateway (server-side). Raises PaymentNotFound when the
+		gateway has no such payment, and GatewayTimeout when the gateway cannot be reached."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support verify_payment")
 
 	def find_order_payment(self, order_id: str) -> VerifiedPayment | None:

@@ -11,11 +11,18 @@ import frappe
 
 from central.billing.catalog import subscriptions
 from central.billing.doctype.payment_attempt.payment_attempt import idempotency_key
-from central.billing.gateways.base import GatewayError, PaymentResult
+from central.billing.gateways.base import GatewayError, PaymentResult, VerifiedPayment
+from central.billing.gateways.stripe_adapter import StripeAdapter
 from central.billing.payments import charges, webhooks
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
-from central.billing.tests.utils import ensure_atlas_instance, ensure_team, make_plan, stripe_intent
+from central.billing.tests.utils import (
+	ensure_atlas_instance,
+	ensure_team,
+	gateway_agrees_with_events,
+	make_plan,
+	stripe_intent,
+)
 
 TEAM = "team-charge"
 CLUSTER = "ap-south-1"
@@ -70,6 +77,7 @@ class ChargeTestBase(IntegrationTestCase):
 		make_plan(PLAN)
 		make_stripe_gateway()
 		self._purge()
+		gateway_agrees_with_events(self)
 		self.method = self._active_card()
 		self.sub = subscriptions.create_subscription(
 			team=TEAM,
@@ -714,6 +722,18 @@ class TestDeclineDetail(ChargeTestBase):
 		self.assertEqual(a.decline_code, "insufficient_funds")
 		self.assertIn("insufficient funds", a.failure_reason)
 		self.assertTrue(a.gateway_response)  # raw error persisted for audit
+
+	def test_a_failure_the_gateway_reports_captured_does_not_fail_the_attempt(self):
+		inv = self._open_invoice(1000)
+		attempt = self._initiated_attempt(inv, "pi_paid_on_retry")
+		event = self._stripe_failed_event("evt_stale_failure", "pi_paid_on_retry", {"code": "card_declined"})
+		paid = VerifiedPayment("pi_paid_on_retry", captured=True, amount=1000.0, currency="INR")
+
+		with patch.object(StripeAdapter, "verify_payment", return_value=paid):
+			out = charges.apply_webhook(event)
+
+		self.assertEqual(out["reason"], "captured_at_gateway")
+		self.assertEqual(frappe.db.get_value("Payment Attempt", attempt, "status"), "Initiated")
 
 	def test_a_failure_webhook_without_a_reason_still_gets_a_code(self):
 		inv = self._open_invoice(1000)
