@@ -4,14 +4,11 @@
 frappe.ui.form.on("Payment Gateway", {
 	refresh(frm) {
 		show_routing(frm);
-		show_site_config_keys(frm);
 		// A PayPal gateway that settles through Razorpay has no webhook of its own.
 		const via_razorpay = frm.doc.adapter_key === "Paypal" && frm.doc.paypal_settlement_mode === "Via Razorpay";
 		if (frm.is_new() || via_razorpay) return;
 
-		const label = frm.doc.webhook_endpoint_id ? __("Re-register Webhook") : __("Register Webhook");
-		frm.add_custom_button(label, () => reregister(frm));
-
+		show_site_config_keys(frm);
 		const group = __("Webhook Events");
 		frm.add_custom_button(__("Pull"), () => run(frm, "pull_webhook_events"), group);
 		frm.add_custom_button(__("Update"), () => run(frm, "update_webhook_events"), group);
@@ -74,14 +71,21 @@ function show_report(report) {
 	});
 }
 
-// A key that site config sets is read from there, so its field here cannot be used.
+// A key that site config sets is read from there, so its field here cannot be used. Central
+// does not register a webhook while site config sets its secret.
 function show_site_config_keys(frm) {
-	if (frm.is_new()) return;
 	frm.call({ method: "get_site_config_keys", doc: frm.doc }).then(({ message: keys }) => {
 		Object.entries(keys || {}).forEach(([field, config_key]) => {
 			frm.set_df_property(field, "read_only", 1);
-			frm.set_df_property(field, "description", __("Read from site config key {0}. Change it there.", [config_key]));
+			frm.set_df_property(
+				field,
+				"description",
+				__("Read from site config key {0}. Change it there. When you remove it from site config, a key stored here earlier is read again.", [config_key])
+			);
 		});
+		if (keys?.webhook_secret) return;
+		const label = frm.doc.webhook_endpoint_id ? __("Re-register Webhook") : __("Register Webhook");
+		frm.add_custom_button(label, () => reregister(frm));
 	});
 }
 

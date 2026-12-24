@@ -8,8 +8,6 @@ from frappe.utils import get_url, now_datetime
 
 from central.billing.gateways.base import GatewayAuthError, GatewayError, GatewayUnsupported, WebhookNotFound
 
-CREDENTIAL_FIELDS = ("api_key", "api_secret", "webhook_secret")
-
 
 def _is_local_url(url: str) -> bool:
 	"""A callback URL a gateway's servers can't reach — a local/dev host, so webhook
@@ -180,10 +178,8 @@ class PaymentGateway(Document):
 	def _refuse_keys_set_in_site_config(self):
 		"""Central reads a key from site config when site config sets it, so a value typed
 		here for the same key would never be used, and a rotation here would not take effect."""
-		adapter = self.get_adapter()
-		for field in CREDENTIAL_FIELDS:
-			config_key = adapter.get_config_key(field)
-			if config_key and self._is_typed(field):
+		for field, config_key in self.get_adapter().get_site_config_keys().items():
+			if self._is_typed(field):
 				frappe.throw(
 					_(
 						"Site config sets {0}, so Central does not read the key typed here. "
@@ -198,8 +194,7 @@ class PaymentGateway(Document):
 		from central.billing import authz
 
 		authz.require_operator()
-		adapter = self.get_adapter()
-		return {field: key for field in CREDENTIAL_FIELDS if (key := adapter.get_config_key(field))}
+		return self.get_adapter().get_site_config_keys()
 
 	def _validate_credentials(self):
 		"""Prove the keys, then make sure their account sends us our webhook events.
@@ -281,14 +276,19 @@ class PaymentGateway(Document):
 				indicator="orange",
 			)
 			return
-		if config_key := adapter.get_config_key("webhook_secret"):
-			frappe.throw(
+		# Central reads the webhook secret from site config, so it would not read the secret of a
+		# new endpoint. The keys are still proven, so a key rotation still saves.
+		if config_key := adapter.get_site_config_keys().get("webhook_secret"):
+			frappe.msgprint(
 				_(
-					"The webhook secret is set in site config as {0}, so Central would not read the "
-					"secret of a new endpoint. Remove it from site config first."
+					"Site config sets the webhook secret as {0}, so Central does not register a "
+					"webhook endpoint. Register it at the gateway with that secret, or remove the "
+					"secret from site config."
 				).format(config_key),
-				title=_("Key Set in Site Config"),
+				title=_("Webhook Registration Skipped"),
+				indicator="orange",
 			)
+			return
 		try:
 			result = adapter.register_webhook(url)
 		except GatewayUnsupported:

@@ -212,8 +212,9 @@ class TestKeysSetInSiteConfig(GatewayTestCase):
 		with patch.dict(frappe.local.conf, {"stripe_secret_key": "sk_from_config"}):
 			doc.save(ignore_permissions=True)
 
-	def test_a_new_endpoint_is_refused_while_site_config_sets_the_webhook_secret(self):
+	def test_no_endpoint_is_registered_while_site_config_sets_the_webhook_secret(self):
 		make_stripe_gateway()
+		frappe.db.set_value("Payment Gateway", "Stripe", "credentials_validated_at", None)
 		doc = frappe.get_doc("Payment Gateway", "Stripe")
 		with (
 			patch(f"{_CONTROLLER}.get_url", return_value="https://billing.example.com"),
@@ -221,9 +222,12 @@ class TestKeysSetInSiteConfig(GatewayTestCase):
 			patch.object(StripeAdapter, "validate_credentials", return_value=_IDENTITY),
 			patch.object(StripeAdapter, "register_webhook") as register,
 		):
-			with self.assertRaisesRegex(frappe.ValidationError, "stripe_webhook_secret"):
-				doc.revalidate_and_register_webhook()
+			out = doc.revalidate_and_register_webhook()
+
 		register.assert_not_called()
+		self.assertFalse(out["registered"])
+		# The keys are proven, so a gateway whose keys are all in site config can still go live.
+		self.assertTrue(frappe.db.get_value("Payment Gateway", "Stripe", "credentials_validated_at"))
 
 
 _IDENTITY = {"account_id": "acct_1", "currency": "USD"}

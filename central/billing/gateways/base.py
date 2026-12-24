@@ -225,23 +225,24 @@ class GatewayAdapter(ABC):
 		self.gateway = gateway
 
 	def get_credential(self, field: str) -> str | None:
-		"""A gateway credential: from site config when its key is set there, else from the
-		Payment Gateway doc. The doc refuses a typed value for a key that site config sets,
-		so the two never disagree."""
-		config_key = self.get_config_key(field)
-		if config_key:
-			return frappe.conf.get(config_key)
+		"""Resolve a gateway credential, preferring common_site_config.json over
+		the Payment Gateway doc. If `conf_keys[field]` is set in site config we use
+		that; otherwise fall back to the encrypted password on the gateway doc."""
+		conf_key = self.conf_keys.get(field)
+		if conf_key:
+			value = frappe.conf.get(conf_key)
+			if value:
+				return value
 		# A credential that is neither in site config nor stored on the doc returns
 		# None rather than raising: a non-secret field (e.g. Stripe's publishable
 		# key) may simply be unconfigured, and a checkout flow must not die on a
 		# ValidationError deep in the gateway.
 		return self.gateway.get_password(field, raise_exception=False)
 
-	def get_config_key(self, field: str) -> str | None:
-		"""The site config key that sets `field`, or None when site config does not set it.
-		Site config is `site_config.json` and `common_site_config.json` together."""
-		config_key = self.conf_keys.get(field)
-		return config_key if config_key and frappe.conf.get(config_key) else None
+	def get_site_config_keys(self) -> dict[str, str]:
+		"""The credential fields that site config sets, each with its site config key. Site
+		config is `site_config.json` and `common_site_config.json` together."""
+		return {field: key for field, key in self.conf_keys.items() if frappe.conf.get(key)}
 
 	def default_currency(self) -> str | None:
 		"""The gateway's default settlement currency (ISO code), or None.
