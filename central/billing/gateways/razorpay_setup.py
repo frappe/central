@@ -120,6 +120,10 @@ class RazorpaySetup:
 			frappe.log_error(title=f"Razorpay token {payment['token_id']} not read for its fingerprint")
 			return {}
 
+	def get_mandate_state(self, method) -> TokenState:
+		"""Razorpay has no mandate id of its own: the recurring token is the mandate."""
+		return self.get_token_state(method.gateway_customer_id, method.gateway_method_id)
+
 	def get_token_state(self, customer_reference: str, token_reference: str) -> TokenState:
 		"""Razorpay refuses a charge on a token that is not `confirmed` as `request_refused`."""
 		try:

@@ -669,6 +669,10 @@ class RazorpaySetupBase(SetupExpiryTestBase):
 		self.adapter.read_instrument_fingerprint.return_value = None
 		self.adapter.get_payment.return_value = setup_payment()
 		self.adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
+		# Razorpay reads a mandate as its recurring token, as RazorpayAdapter.get_mandate_state does.
+		self.adapter.get_mandate_state.side_effect = lambda method: self.adapter.get_token_state(
+			method.gateway_customer_id, method.gateway_method_id
+		)
 		self.enterContext(patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter))
 		self.enterContext(patch("frappe.enqueue", side_effect=self.enqueue))
 

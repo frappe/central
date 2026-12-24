@@ -36,11 +36,18 @@ def is_dispute(event_type: str) -> bool:
 
 
 def apply_dispute(event, payload: dict) -> dict:
-	"""Act on one dispute event. Returns what was done, for the Webhook Event."""
+	"""Act on one dispute event. Returns what was done, for the Webhook Event.
+
+	A lost dispute moves money, so it is acted on only when the gateway reports it lost for
+	the same payment: anyone who holds the webhook secret can sign a body."""
 	from central.billing.gateways.registry import adapter_class
 
 	adapter_key = frappe.db.get_value("Payment Gateway", event.gateway, "adapter_key")
 	dispute = adapter_class(adapter_key).dispute_from_event(payload)
+	if dispute and dispute["status"] == "lost":
+		dispute = _lost_at_gateway(event, dispute)
+		if not dispute:
+			return {"handled": False, "reason": "not_lost_at_gateway"}
 	attempt = attempt_for(dispute and dispute["payment_id"], event.gateway)
 	if not attempt:
 		return {"handled": False, "reason": "no_matching_attempt"}
@@ -54,6 +61,28 @@ def apply_dispute(event, payload: dict) -> dict:
 	if dispute["status"] != "lost":
 		_note(invoice, f"Card dispute {dispute['id']} closed: {dispute['status']}.")
 		return {"handled": True, "result": dispute["status"]}
+	return _apply_lost_dispute(invoice, attempt, dispute)
+
+
+def _lost_at_gateway(event, dispute: dict) -> dict | None:
+	"""The dispute as the gateway reports it, when the gateway reports it lost for the same
+	payment. Otherwise None, with an Error Log: the event is forged, or the gateway changed it."""
+	from central.billing.payments.charges import adapter_for
+
+	found = adapter_for(event.gateway).get_dispute(dispute["id"])
+	if found and found["status"] == "lost" and found["payment_id"] == dispute["payment_id"]:
+		return found
+	frappe.log_error(
+		title="Lost dispute not confirmed by the gateway",
+		message=f"Webhook Event {event.name} names dispute {dispute['id']} on {event.gateway} as lost.",
+		reference_doctype="Webhook Event",
+		reference_name=event.name,
+	)
+	return None
+
+
+def _apply_lost_dispute(invoice, attempt, dispute: dict) -> dict:
+	"""Take back what a lost dispute took, or put it in front of an operator."""
 	if invoice.status != "Paid":
 		_flag(
 			invoice,

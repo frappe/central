@@ -422,23 +422,41 @@ def _flag_failed_after_completion(refund) -> str:
 
 def apply_refund_event(event_name: str) -> dict:
 	"""Finish a pending refund from the gateway's refund webhook, or flag a completed refund
-	the gateway failed later."""
+	the gateway failed later. The event only names the refund: its status is read from the
+	gateway, because anyone who holds the webhook secret can sign a body."""
 	from central.billing.gateways.registry import adapter_class
 	from central.billing.payments.charges import _mark_event
 
 	event = frappe.get_doc("Webhook Event", event_name)
 	adapter_key = frappe.db.get_value("Payment Gateway", event.gateway, "adapter_key")
 	found = adapter_class(adapter_key).refund_from_event(frappe.parse_json(event.raw_payload or "{}"))
-	name = found and frappe.db.get_value("Refund", {"gateway_refund_id": found["id"]}, "name")
+	name = found and _refund_on_gateway(found["id"], event.gateway)
 	if not name:
 		_mark_event(event, "Ignored")  # a refund made outside Central, or not ours
 		return {"handled": False, "reason": "no_matching_refund"}
-	result = settle_gateway_refund(frappe.get_doc("Refund", name), found["status"])
+	status = _adapter(event.gateway).get_refund_status(found["id"])
+	result = settle_gateway_refund(frappe.get_doc("Refund", name), status)
 	enqueue_steps(
 		frappe.db.get_value("Refund", name, "invoice")
 	)  # the credit note and payment record wait on it
 	_mark_event(event, "Processed")
-	return {"handled": True, "refund": name, "status": found["status"], "result": result}
+	return {"handled": True, "refund": name, "status": status, "result": result}
+
+
+def _refund_on_gateway(gateway_refund_id: str, gateway: str) -> str | None:
+	"""The Refund that gave money back through `gateway` under this gateway refund id."""
+	refund = frappe.qb.DocType("Refund")
+	attempt = frappe.qb.DocType("Payment Attempt")
+	rows = (
+		frappe.qb.from_(refund)
+		.join(attempt)
+		.on(attempt.name == refund.payment_attempt)
+		.select(refund.name)
+		.where((refund.gateway_refund_id == gateway_refund_id) & (attempt.gateway == gateway))
+		.limit(1)
+		.run()
+	)
+	return rows[0][0] if rows else None
 
 
 def _mark_refunded(doc, refund, actor: str) -> None:

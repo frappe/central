@@ -804,6 +804,54 @@ def gateway_agrees_with_events(case) -> None:
 			side_effect=lambda adapter, payment_id: read_razorpay_entity(payment_id),
 		)
 	)
+	reads = {
+		"get_refund_status": read_event_refund_status,
+		"get_dispute": read_event_dispute,
+		"get_mandate_state": read_event_mandate_state,
+	}
+	for adapter_class in (StripeAdapter, RazorpayAdapter, PayPalAdapter):
+		for name, read in reads.items():
+			case.enterContext(
+				patch.object(
+					adapter_class,
+					name,
+					autospec=True,
+					side_effect=lambda adapter, reference, read=read: read(type(adapter), reference),
+				)
+			)
+
+
+def read_event_refund_status(adapter_class, refund_id: str) -> str:
+	"""The refund status the latest stored Webhook Event gives."""
+	from central.billing.gateways.base import GatewayError
+
+	for payload in _stored_event_payloads(refund_id):
+		found = adapter_class.refund_from_event(payload)
+		if found and found["id"] == refund_id:
+			return found["status"]
+	raise GatewayError(f"no refund {refund_id}")
+
+
+def read_event_dispute(adapter_class, dispute_id: str) -> dict | None:
+	"""The dispute the latest stored Webhook Event gives, or None."""
+	for payload in _stored_event_payloads(dispute_id):
+		found = adapter_class.dispute_from_event(payload)
+		if found and found["id"] == dispute_id:
+			return found
+	return None
+
+
+def read_event_mandate_state(adapter_class, method):
+	"""The mandate state the latest stored Webhook Event gives for the method's mandate or token."""
+	from central.billing.gateways.base import GatewayError
+
+	references = [ref for ref in (method.gateway_mandate_id, method.gateway_method_id) if ref]
+	for reference in references:
+		for payload in _stored_event_payloads(reference):
+			mandate_id, token = adapter_class.mandate_from_event(payload)
+			if mandate_id == reference:
+				return token
+	raise GatewayError(f"no mandate for {method}")
 
 
 def answer_payment_reads_from_events(adapter, adapter_class) -> None:

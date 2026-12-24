@@ -153,16 +153,20 @@ class PayPalAdapter(GatewayAdapter):
 		if not (payload.get("event_type") or "").startswith("CUSTOMER.DISPUTE."):
 			return None
 		resource = payload.get("resource") or {}
-		transactions = resource.get("disputed_transactions") or [{}]
-		outcome = _dig(resource, "dispute_outcome", "outcome_code")
-		opened = payload.get("event_type") == "CUSTOMER.DISPUTE.CREATED"
-		return {
-			"id": resource.get("dispute_id"),
-			"payment_id": transactions[0].get("seller_transaction_id"),
-			"amount": frappe_flt(_dig(resource, "dispute_amount", "value")),
-			"reason": resource.get("reason") or "unknown",
-			"status": "open" if opened else _DISPUTE_OUTCOMES.get(outcome, resource.get("status")),
-		}
+		return _dispute(resource, opened=payload.get("event_type") == "CUSTOMER.DISPUTE.CREATED")
+
+	def get_dispute(self, dispute_id: str) -> dict | None:
+		try:
+			resp = requests.get(
+				f"{self._base()}/v1/customer/disputes/{dispute_id}", headers=self._headers(), timeout=30
+			)
+			if resp.status_code == 404:
+				return None
+			return _dispute(self._checked(resp))
+		except requests.exceptions.HTTPError as e:
+			raise GatewayError(str(e)) from e
+		except _TRANSIENT as e:
+			raise GatewayTimeout(str(e)) from e
 
 	# --- optional ------------------------------------------------------------
 
@@ -329,6 +333,18 @@ class PayPalAdapter(GatewayAdapter):
 
 # A pending refund can still fail, so it is not Completed.
 _REFUND_STATUS = {"COMPLETED": "Completed", "PENDING": "Pending", "FAILED": "Failed", "CANCELLED": "Failed"}
+
+
+def _dispute(resource: dict, opened: bool = False) -> dict:
+	transactions = resource.get("disputed_transactions") or [{}]
+	outcome = _dig(resource, "dispute_outcome", "outcome_code")
+	return {
+		"id": resource.get("dispute_id"),
+		"payment_id": transactions[0].get("seller_transaction_id"),
+		"amount": frappe_flt(_dig(resource, "dispute_amount", "value")),
+		"reason": resource.get("reason") or "unknown",
+		"status": "open" if opened else _DISPUTE_OUTCOMES.get(outcome, resource.get("status")),
+	}
 
 
 def _capture_payment(capture: dict) -> VerifiedPayment:

@@ -7,6 +7,7 @@ import frappe
 
 from central.billing.gateways.base import MandateState, TokenState
 from central.billing.gateways.razorpay_adapter import RazorpayAdapter
+from central.billing.gateways.razorpay_setup import token_state
 from central.billing.payments import mandate_refunds, mandate_status, setup_expiry, webhooks
 from central.billing.payments.decline import TOKEN_REFUSED, method_failure_message
 from central.billing.tests.test_setup_expiry import (
@@ -51,11 +52,11 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		return webhooks.handle_webhook_event(event.name)
 
 	def deliver_token(self, status: str, token: str = "token_setup") -> dict:
-		return self.deliver(
-			f"token.{status}",
-			"token",
-			{"id": token, "recurring_details": {"status": status, "failure_reason": None}},
-		)
+		"""A token event, with the gateway reporting the token at the same status."""
+		entity = {"id": token, "recurring_details": {"status": status, "failure_reason": None}}
+		self.adapter.get_token_state.side_effect = None
+		self.adapter.get_token_state.return_value = token_state(entity)
+		return self.deliver(f"token.{status}", "token", entity)
 
 	def make_active_mandate(self, token: str = "token_setup") -> str:
 		return self.make_mandate_setup(
@@ -122,6 +123,17 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		method = frappe.get_doc("Payment Method", setup)
 		self.assertEqual(method.status, "Failed")
 		self.assertEqual(method.failure_code, TOKEN_REFUSED)
+
+	def test_a_token_event_follows_the_gateway_not_the_event_body(self):
+		active = self.make_active_mandate()
+		self.adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
+
+		self.deliver(
+			"token.cancelled", "token", {"id": "token_setup", "recurring_details": {"status": "cancelled"}}
+		)
+
+		self.assertEqual(self.status(active), "Active")
+		self.adapter.get_token_state.assert_called_with("cust_setup", "token_setup")
 
 	def test_a_paused_token_pauses_the_method_until_it_is_confirmed_again(self):
 		active = self.make_active_mandate()

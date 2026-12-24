@@ -484,14 +484,16 @@ class StripeAdapter(GatewayAdapter):
 		obj = (payload.get("data") or {}).get("object") or {}
 		if obj.get("object") != "dispute":
 			return None
-		opened = payload.get("type") == "charge.dispute.created"
-		return {
-			"id": obj.get("id"),
-			"payment_id": obj.get("payment_intent"),
-			"amount": frappe.utils.flt(obj.get("amount")) / 100,
-			"reason": obj.get("reason") or "unknown",
-			"status": "open" if opened else obj.get("status"),
-		}
+		return _dispute(obj, opened=payload.get("type") == "charge.dispute.created")
+
+	def get_dispute(self, dispute_id: str) -> dict | None:
+		self._configure()
+		try:
+			return _dispute(_to_dict(stripe.Dispute.retrieve(dispute_id, **self._options())))
+		except stripe.error.InvalidRequestError as e:
+			if _is_missing_object(e):
+				return None
+			raise
 
 	@staticmethod
 	def refund_from_event(payload: dict) -> dict | None:
@@ -772,6 +774,19 @@ class StripeAdapter(GatewayAdapter):
 	def get_mandate_status(self, mandate_reference: str) -> str:
 		self._configure()
 		return _to_dict(stripe.Mandate.retrieve(mandate_reference, **self._options())).get("status")
+
+	def get_mandate_state(self, method) -> TokenState:
+		return TokenState(_mandate_status(self.get_mandate_status(method.gateway_mandate_id)))
+
+
+def _dispute(obj: dict, opened: bool = False) -> dict:
+	return {
+		"id": obj.get("id"),
+		"payment_id": obj.get("payment_intent"),
+		"amount": frappe.utils.flt(obj.get("amount")) / 100,
+		"reason": obj.get("reason") or "unknown",
+		"status": "open" if opened else obj.get("status"),
+	}
 
 
 def _mandate_status(status: str | None) -> MandateState:
