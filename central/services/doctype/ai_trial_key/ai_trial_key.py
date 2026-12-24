@@ -10,7 +10,11 @@ from frappe.model.naming import make_autoname
 from frappe.query_builder import Interval
 from frappe.query_builder.functions import Now
 from frappe.utils import add_to_date, cint, flt, now_datetime
-from frappe.utils.password import get_decrypted_password, remove_encrypted_password
+from frappe.utils.password import (
+	get_decrypted_password,
+	remove_encrypted_password,
+	set_encrypted_password,
+)
 
 from central.integrations.grove import TIMEOUT, GroveClient, get_key_balance
 from central.notification.engine import queue_event
@@ -37,6 +41,12 @@ RETRIED = {
 	"Converting": "convert_at_grove",
 	"Conversion Failed": "revoke_at_grove",
 }
+# The step a rotation waits on, and the queue of its job. Grove answers at once. A push waits for a
+# sleeping server to wake, as the trial jobs on the long queue do.
+ROTATION_STEPS = {"Rotating": "rotate_at_grove", "Pushing": "push_to_server"}
+ROTATION_QUEUES = {"Rotating": "default", "Pushing": "long"}
+# A key on its way out has nothing left to rotate or to push.
+ENDED = ("Revoking", "Revoked", "Conversion Failed")
 
 
 class AITrialKey(Document):
@@ -66,6 +76,8 @@ class AITrialKey(Document):
 		product: DF.Link | None
 		resource_action: DF.Link | None
 		revoked: DF.Check
+		rotated_at: DF.Datetime | None
+		rotation: DF.Literal["", "Rotating", "Pushing"]
 		server: DF.Link | None
 		status: DF.Literal[
 			"Available", "Assigned", "Converting", "Converted", "Conversion Failed", "Revoking", "Revoked"
@@ -261,11 +273,20 @@ class AITrialKey(Document):
 		site = self.converted_site()
 		enable(site.team)
 		GroveClient.from_settings().transfer_key(TRIAL_TEAM, self.grove_key, site.team, site.name)
-		# The team's key now: Central keeps no customer secret.
-		remove_encrypted_password("AI Trial Key", self.name, "api_key")
-		self.db_set(
-			{"status": "Converted", "team": site.team, "last_error": None, "api_key": None}, commit=True
+		self.db_set({"status": "Converted", "team": site.team, "last_error": None})
+		self.forget_delivered_secret()
+		frappe.db.commit()
+
+	def forget_delivered_secret(self) -> None:
+		"""Central keeps no customer secret: a converted key's goes once no rotation waits to push it
+		to the server. The hand-over and the push each write their own field and then ask here,
+		under the row lock, so the one that lands last removes it."""
+		status, rotation = frappe.db.get_value(
+			"AI Trial Key", self.name, ["status", "rotation"], for_update=True
 		)
+		if status == "Converted" and not rotation:
+			remove_encrypted_password("AI Trial Key", self.name, "api_key")
+			self.db_set("api_key", None)
 
 	def converted_site(self) -> frappe._dict:
 		"""The converted trial site on this key's server: its name is the key's title at Grove."""
@@ -337,6 +358,87 @@ class AITrialKey(Document):
 
 		self.queue_revoke(name=self.name)
 
+	@classmethod
+	def queue_rotate(cls, **filters) -> int:
+		"""Mark the matching ready or assigned keys Rotating and queue their new secret at Grove; the
+		count. A key whose rotation is under way is left to it."""
+		names = frappe.get_all(
+			"AI Trial Key",
+			filters={"status": ("in", ("Available", "Assigned")), "rotation": ("is", "not set"), **filters},
+			pluck="name",
+		)
+		for name in names:
+			frappe.db.set_value("AI Trial Key", name, "rotation", "Rotating")
+			enqueue_rotation(name, "Rotating")
+		return len(names)
+
+	@classmethod
+	def queue_push(cls, server: str) -> None:
+		"""Queue the new secret that a key of `server` still owes it: the server runs again."""
+		filters = {"server": server, "rotation": "Pushing"}
+		for name in frappe.get_all("AI Trial Key", filters=filters, pluck="name"):
+			enqueue_rotation(name, "Pushing")
+
+	@frappe.whitelist(methods=["POST"])
+	def rotate(self) -> None:
+		if not self.queue_rotate(name=self.name):
+			frappe.throw(_("Only an available or assigned key that is not being rotated can be rotated."))
+
+	def try_rotation(self) -> None:
+		"""One try at the step the rotation waits on. A failed try writes the record: the answer as
+		`last_error`, and `modified`, which spaces the retries."""
+		if self.status in ENDED:
+			self.db_set("rotation", "")
+			return
+
+		try:
+			getattr(self, ROTATION_STEPS[self.rotation])()
+		except Exception as error:
+			frappe.log_error(title=f"Trial key rotation failed for {self.name}")
+			self.db_set({"rotation": self.rotation, "last_error": str(error) or type(error).__name__})
+
+	def rotate_at_grove(self) -> None:
+		"""Take a new secret from Grove, under the team that holds the key. Grove sends it once, so
+		Central keeps it before anything else can fail. The gateways stop the old secret within a
+		minute. A retry after a lost answer rotates again."""
+		team = self.team if self.status == "Converted" else TRIAL_TEAM
+		rotated = GroveClient.from_settings().rotate_key(team, self.grove_key)
+		set_encrypted_password("AI Trial Key", self.name, rotated["api_key"], "api_key")
+
+		# Read under the row lock, which waits for a creation that takes the key now: its server
+		# boots with the old secret. No server holds a key that is still ready.
+		status = frappe.db.get_value("AI Trial Key", self.name, "status", for_update=True)
+		rotation = "" if status == "Available" else "Pushing"
+		self.db_set({"rotation": rotation, "rotated_at": now_datetime(), "last_error": None}, commit=True)
+		frappe.cache.delete_value(credits_cache_key(self.grove_key))
+		if rotation:
+			enqueue_rotation(self.name, rotation)
+
+	@property
+	def is_server_reachable(self) -> bool:
+		"""Whether a request reaches the key's server: it runs, or it sleeps and wakes for one."""
+		if not self.server:
+			return False
+
+		server = frappe.get_doc("Virtual Machine", self.server)
+		return server.status == "Running" or server.is_sleeping
+
+	def push_to_server(self) -> None:
+		"""Write the secret into the common site config of the key's server, where the boot config
+		put the first one. A sleeping server wakes for it. A server that is stopped, or does not
+		exist yet, takes it when it next runs (`VirtualMachine.on_update`). Safe to repeat."""
+		from central.integrations.pilot import update_common_site_configuration
+
+		if not self.is_server_reachable:
+			waiting = _("The server is not running. It takes the new secret when it next runs.")
+			self.db_set({"rotation": "Pushing", "last_error": waiting})
+			return
+
+		update_common_site_configuration(self.server, self.get_site_config())
+		self.db_set({"rotation": "", "last_error": None})
+		self.forget_delivered_secret()
+		frappe.db.commit()
+
 	@frappe.whitelist(methods=["POST"])
 	def raise_cap(self, cap: float) -> None:
 		"""Lift the cap of a running trial's key at Grove. Only an Assigned record is one: End,
@@ -402,6 +504,33 @@ def revoke_available_keys() -> int:
 	return AITrialKey.queue_revoke(status="Available")
 
 
+def enqueue_rotation(name: str, rotation: str) -> None:
+	"""Queue the step a key's rotation waits on, once however often it is asked."""
+	frappe.enqueue(
+		"central.services.doctype.ai_trial_key.ai_trial_key.rotate_trial_key",
+		queue=ROTATION_QUEUES[rotation],
+		job_id=f"ai-trial-key-{rotation.lower()}:{name}",
+		deduplicate=True,
+		enqueue_after_commit=True,
+		name=name,
+	)
+
+
+def rotate_trial_key(name: str) -> None:
+	"""The queued rotation step. A refusal (Grove down, the server out of reach) is kept on the
+	record as `last_error` and tried again hourly."""
+	key = frappe.get_doc("AI Trial Key", name)
+	if key.rotation:
+		key.try_rotation()
+
+
+@frappe.whitelist(methods=["POST"])
+def rotate_live_keys() -> int:
+	"""Desk, Rotate Live Keys: every ready and assigned key is queued for a new secret at Grove."""
+	frappe.has_permission("AI Trial Key", "write", throw=True)
+	return AITrialKey.queue_rotate()
+
+
 def convert_trial_key(name: str) -> None:
 	key = frappe.get_doc("AI Trial Key", name)
 	if key.status == "Converting":
@@ -437,8 +566,8 @@ def refill_trial_keys() -> None:
 
 def retry_stale() -> None:
 	"""A Revoking, Converting or unrevoked Conversion Failed record left alone for an hour is tried
-	again. Why Grove refused is Grove's to say; each attempt writes the record, so `modified` spaces
-	the attempts."""
+	again, and so is a rotation, in its own job. Why Grove refused is Grove's to say; each attempt
+	writes the record, so `modified` spaces the attempts."""
 	stale = add_to_date(now_datetime(), minutes=-RETRY_AFTER_MINUTES)
 	waiting = frappe.get_all(
 		"AI Trial Key",
@@ -452,6 +581,14 @@ def retry_stale() -> None:
 	)
 	for name in waiting + failed:
 		frappe.get_doc("AI Trial Key", name).try_at_grove()
+
+	rotating = frappe.get_all(
+		"AI Trial Key",
+		filters={"rotation": ("is", "set"), "modified": ("<", stale)},
+		fields=["name", "rotation"],
+	)
+	for key in rotating:
+		enqueue_rotation(key.name, key.rotation)
 
 
 def revoke_expired_keys(settings: AISettings) -> None:
