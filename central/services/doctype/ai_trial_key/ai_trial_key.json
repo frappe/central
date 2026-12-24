@@ -25,7 +25,7 @@
   "credentials_section",
   "api_key",
   "column_break_credentials",
-  "rotation",
+  "rotating",
   "rotated_at"
  ],
  "fields": [
@@ -169,17 +169,17 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Rotating: Grove still owes the key its new secret. Pushing: the new secret waits for the trial server, which takes it within an hour after it next runs. Empty: no rotation is under way.",
-   "fieldname": "rotation",
-   "fieldtype": "Select",
+   "default": "0",
+   "description": "Ticked while a new secret is on its way. Grove gives it first, and Rotated At is empty until then. The trial server then takes it; a stopped server takes it within an hour after it next runs.",
+   "fieldname": "rotating",
+   "fieldtype": "Check",
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "label": "Rotation",
-   "options": "\nRotating\nPushing",
+   "label": "Rotating",
    "read_only": 1
   },
   {
-   "description": "When Grove last gave the key a new secret. Empty for a key that still has the secret it was minted with.",
+   "description": "When Grove last gave the key a new secret. Empty for a key that still has the secret it was minted with, and while a rotation waits for Grove.",
    "fieldname": "rotated_at",
    "fieldtype": "Datetime",
    "label": "Rotated At",
@@ -188,7 +188,7 @@
  ],
  "grid_page_length": 50,
  "links": [],
- "modified": "2026-12-24 12:00:00.000000",
+ "modified": "2026-12-24 23:30:00.000000",
  "modified_by": "Administrator",
  "module": "Services",
  "name": "AI Trial Key",

@@ -14,7 +14,7 @@ frappe.ui.form.on("AI Trial Key", {
 				frm.call({ doc: frm.doc, method: "revoke", freeze: true }).then(() => frm.reload_doc()),
 			),
 		);
-		if (!frm.doc.rotation) {
+		if (!frm.doc.rotating) {
 			frm.add_custom_button(__("Rotate Key"), () =>
 				frappe.confirm(
 					__(
