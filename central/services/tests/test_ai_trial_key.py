@@ -482,7 +482,7 @@ class TestAITrialKey(IntegrationTestCase):
 		ai_trial_key.rotate_trial_key(name)
 
 		self.grove.rotate_key.assert_called_once_with(TRIAL_TEAM, key.grove_key)
-		self.assertEqual((key.reload().rotating, key.get_password("api_key")), (0, "gr_new"))
+		self.assertEqual((key.reload().rotation or "", key.get_password("api_key")), ("", "gr_new"))
 		self.assertIsNotNone(key.rotated_at)
 
 	def test_an_assigned_keys_new_secret_waits_for_a_server_a_request_reaches(self):
@@ -501,7 +501,7 @@ class TestAITrialKey(IntegrationTestCase):
 			self.age(key)
 			ai_trial_key.retry_stale()
 		push.assert_not_called()
-		self.assertEqual((key.reload().rotating, enqueue.call_args.kwargs["name"]), (1, key.name))
+		self.assertEqual((key.reload().rotation, enqueue.call_args.kwargs["name"]), ("Pushing", key.name))
 		self.assertIn("not running", key.last_error)
 		self.grove.rotate_key.assert_called_once()
 
@@ -511,7 +511,7 @@ class TestAITrialKey(IntegrationTestCase):
 		push.assert_called_once_with(
 			"vm-credits", {"ai_keys": [{"gateway_url": GATEWAY, "api_key": "gr_new"}]}
 		)
-		self.assertEqual((key.reload().rotating, key.last_error), (0, None))
+		self.assertEqual((key.reload().rotation or "", key.last_error), ("", None))
 		self.grove.rotate_key.assert_called_once()
 
 	def test_a_refused_rotation_is_queued_again_once_stale_and_a_revoke_ends_it(self):
@@ -520,7 +520,7 @@ class TestAITrialKey(IntegrationTestCase):
 		self.grove.rotate_key.side_effect = Exception("Grove refused")
 		with patch(f"{MODULE}.frappe.log_error"):
 			ai_trial_key.rotate_trial_key(name)
-		self.assertEqual((key.reload().rotating, key.last_error), (1, "Grove refused"))
+		self.assertEqual((key.reload().rotation, key.last_error), ("Rotating", "Grove refused"))
 		self.assertEqual(key.get_password("api_key"), f"gr_{key.grove_key}")
 
 		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
@@ -533,12 +533,12 @@ class TestAITrialKey(IntegrationTestCase):
 
 		self.grove.rotate_key.reset_mock()
 		ai_trial_key.rotate_trial_key(name)
-		self.assertFalse(key.reload().rotating)
+		self.assertFalse(key.reload().rotation)
 		self.grove.rotate_key.assert_not_called()
 
 	def test_a_hand_over_keeps_the_secret_its_server_has_not_taken_until_the_push_lands(self):
 		key, name = self.converting()
-		key.db_set("rotating", 1)
+		key.db_set("rotation", "Rotating")
 		self.grove.rotate_key.return_value = {"name": key.grove_key, "api_key": "gr_new"}
 		site, enable = self.handing_over()
 		with site, enable:
