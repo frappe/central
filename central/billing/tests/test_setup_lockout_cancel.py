@@ -17,6 +17,7 @@ from central.billing.tests.utils import (
 	configure_gateway,
 	ensure_team,
 	make_user,
+	read_event_payment,
 	run_enqueued_inline,
 )
 
@@ -43,6 +44,9 @@ class TestSetupLockoutCancel(BillingTestCase):
 		self.adapter = MagicMock()
 		self.adapter.cancel_setup.return_value = "canceled"
 		self.adapter.cancel_order.return_value = "canceled"
+		self.adapter.verify_payment.side_effect = lambda payment_id: read_event_payment(
+			StripeAdapter, payment_id
+		)
 		patcher = patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter)
 		patcher.start()
 		self.addCleanup(patcher.stop)

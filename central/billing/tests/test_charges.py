@@ -21,6 +21,7 @@ from central.billing.tests.utils import (
 	ensure_team,
 	gateway_agrees_with_events,
 	make_plan,
+	read_event_payment,
 	stripe_intent,
 )
 
@@ -66,6 +67,7 @@ def stub_adapter(success=True, txn_id="pi_x"):
 		failure_code=None if success else "card_declined",
 		failure_reason=None if success else "declined",
 	)
+	adapter.verify_payment.side_effect = lambda payment_id: read_event_payment(StripeAdapter, payment_id)
 	with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 		yield adapter
 

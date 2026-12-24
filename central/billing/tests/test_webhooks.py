@@ -317,7 +317,7 @@ class TestWalletTopupWebhookBackstop(IntegrationTestCase):
 		self.assertEqual(out["reason"], "not_captured_at_gateway")
 		self.assertEqual(frappe.db.get_value("Webhook Event", ev.name, "status"), "Ignored")
 		self.assertEqual(len(self._credits_for(pid)), 0)
-		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": ev.name}))
+		self.assertTrue(frappe.get_all("Error Log", {"reference_name": ev.name}, limit=1))
 
 	def test_a_payment_the_gateway_does_not_know_credits_nothing(self):
 		pid = "pay_forged_id"
@@ -328,7 +328,7 @@ class TestWalletTopupWebhookBackstop(IntegrationTestCase):
 
 		self.assertEqual(out["reason"], "payment_not_at_gateway")
 		self.assertEqual(len(self._credits_for(pid)), 0)
-		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": ev.name}))
+		self.assertTrue(frappe.get_all("Error Log", {"reference_name": ev.name}, limit=1))
 
 	def test_non_captured_topup_event_credits_nothing(self):
 		pid = "pay_backstop_4"
