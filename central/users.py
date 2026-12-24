@@ -9,6 +9,7 @@ import frappe
 from disposable_email_domains import blocklist
 from frappe import _
 from frappe.rate_limiter import rate_limit
+from frappe.twofactor import two_factor_is_enabled
 from frappe.utils import cint, escape_html, random_string, today
 from frappe.utils.telemetry import capture
 
@@ -16,6 +17,7 @@ from central.geo import warm_country_cache
 from central.iam import STAFF_VIEWER_ROLE
 from central.identity.doctype.consent_log.consent_log import ConsentLog, ConsentSource
 from central.identity.email_code import EmailCode
+from central.identity.two_factor import TwoFactorChallenge
 
 if TYPE_CHECKING:
 	from central.signups.doctype.product.product import Product
@@ -111,7 +113,8 @@ def sign_in_with_code(
 ) -> dict:
 	"""Sign in with a verified code, creating the account for a new address.
 
-	A new address needs a name. Without one the code stays valid, so the person can add it."""
+	A new address needs a name. Without one the code stays valid, so the person can add it.
+	A user with a two-factor role gets a challenge instead of a session."""
 	email_code = EmailCode(email)
 	with email_code.lock():
 		pending = email_code.verify(code)
@@ -124,9 +127,13 @@ def sign_in_with_code(
 			return {"needs_name": True}
 
 		name = user.name if user else create_account_from_code(email, full_name)
-		if user:
+		needs_two_factor = bool(user and two_factor_is_enabled(name))
+		if user and not needs_two_factor:
 			ConsentLog.record_sign_in(name)
 		email_code.discard()
+
+	if needs_two_factor:
+		return {"two_factor": TwoFactorChallenge.start(name)}
 
 	frappe.local.login_manager.login_as(name)
 	if not user:
@@ -135,6 +142,17 @@ def sign_in_with_code(
 			frappe.get_doc("Team Invitation", invitation).accept()
 
 	return {"user": name}
+
+
+def sign_in_with_two_factor(token: str, code: str) -> dict:
+	"""Finish a sign-in that `sign_in_with_code` answered with a challenge."""
+	user = TwoFactorChallenge(token).verify(code)
+	if not frappe.db.get_value("User", user, "enabled"):
+		_throw_disabled()
+
+	ConsentLog.record_sign_in(user)
+	frappe.local.login_manager.login_as(user)
+	return {"user": user}
 
 
 def create_account_from_code(email: str, full_name: str) -> str:

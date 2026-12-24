@@ -9,8 +9,14 @@ import { productOnboarding, signInDestination } from '@/lib/authRedirect'
 
 export type SignedIn = { user: string; csrf_token: string }
 
-/** A new email has no account until a name arrives with its code. */
-export type VerifyCodeResponse = SignedIn | { needs_name: true }
+/** The authenticator step. `setup_uri` is set until the user has added the account to an app. */
+export type TwoFactorChallenge = { token: string; setup_uri: string | null }
+
+/** A new email has no account until a name arrives with its code. A staff account gets a challenge. */
+export type VerifyCodeResponse =
+	| SignedIn
+	| { needs_name: true }
+	| { two_factor: TwoFactorChallenge }
 
 // One door for sign-in and signup: every email gets a code, and a new email
 // becomes an account when its code is verified. The product only labels the
@@ -43,6 +49,13 @@ export function useEmailSignIn() {
 		})
 	}
 
+	async function verifyTwoFactor(
+		token: string,
+		code: string,
+	): Promise<SignedIn> {
+		return postFrappe<SignedIn>(methodUrl(API.verifyTwoFactor), { token, code })
+	}
+
 	// A product signup goes on in place. Anywhere else, or after a failed start, a full load boots the console.
 	async function enterConsole(
 		signedIn: SignedIn,
@@ -61,5 +74,5 @@ export function useEmailSignIn() {
 		}
 	}
 
-	return { sendCode, verifyCode, enterConsole }
+	return { sendCode, verifyCode, verifyTwoFactor, enterConsole }
 }

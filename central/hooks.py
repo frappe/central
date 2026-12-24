@@ -15,7 +15,8 @@ fixtures = [
 	# Product Operators create and edit products; only System Managers delete them.
 	# Staff Viewers read Team, Site, Virtual Machine and the records the product dashboards use,
 	# and manage Product and Email OAuth Provider. Support Operators read Team, Site and
-	# Virtual Machine, and open support sessions.
+	# Virtual Machine, and open support sessions. Frappe Staff marks a colleague and grants nothing.
+	# Every role except Central User needs two-factor authentication.
 	{
 		"dt": "Role",
 		"filters": [
@@ -29,6 +30,7 @@ fixtures = [
 					"Product Operator",
 					"Staff Viewer",
 					"Support Operator",
+					"Frappe Staff",
 				],
 			]
 		],

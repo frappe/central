@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 import frappe
 import requests
 from frappe import _
+from frappe.twofactor import two_factor_is_enabled
 from frappe.utils import get_url
 from frappe.utils.password import get_decrypted_password
 from frappe.utils.telemetry import capture
@@ -105,9 +106,9 @@ class PressSignup:
 
 def open_signup(key: str) -> str:
 	"""Sign in with a login key, make the trial team, and return the page to open. A used or
-	expired key returns the sign-in page."""
+	expired key, or a user with a two-factor role, returns the sign-in page."""
 	login = redeem_login_key(key)
-	if not login:
+	if not login or two_factor_is_enabled(login["user"]):
 		return "/dashboard/login"
 
 	frappe.local.login_manager.login_as(login["user"])

@@ -6,9 +6,13 @@ import AuthErrorMessage from '@/components/auth/AuthErrorMessage.vue'
 import AuthShell from '@/components/auth/AuthShell.vue'
 import ProductLogo from '@/components/auth/ProductLogo.vue'
 import TermsNotice from '@/components/auth/TermsNotice.vue'
+import TwoFactorForm from '@/components/auth/TwoFactorForm.vue'
 import ValidatedFormControl from '@/components/common/formComponents/ValidatedFormControl.vue'
 import OtpInput from '@/components/common/OtpInput.vue'
-import { useEmailSignIn } from '@/composables/useEmailSignIn'
+import {
+	type TwoFactorChallenge,
+	useEmailSignIn,
+} from '@/composables/useEmailSignIn'
 import { useProduct } from '@/composables/useProduct'
 import {
 	frappeErrorMessage,
@@ -29,6 +33,7 @@ const email = queryString(route.query.email)
 const code = ref('')
 const otpInput = ref<InstanceType<typeof OtpInput> | null>(null)
 const needsName = ref(false)
+const challenge = ref<TwoFactorChallenge | null>(null)
 const fullName = ref('')
 const nameSubmitted = ref(false)
 const loading = ref(false)
@@ -66,6 +71,10 @@ async function verify() {
 			needsName.value = true
 			return
 		}
+		if ('two_factor' in response) {
+			challenge.value = response.two_factor
+			return
+		}
 		redirecting.value = true
 		await enterConsole(response, route.query)
 	} catch (exception) {
@@ -98,7 +107,14 @@ onBeforeUnmount(() => clearInterval(resendTimer))
 
 <template>
 	<AuthShell :show-progress="Boolean(productKey)" :step="2">
-		<template v-if="needsName">
+		<TwoFactorForm
+			v-if="challenge"
+			:challenge="challenge"
+			:back-to="backTo"
+			@signed-in="(signedIn) => enterConsole(signedIn, route.query)"
+		/>
+
+		<template v-else-if="needsName">
 			<h1 class="flex items-center gap-2 text-xl-semibold text-ink-gray-9">
 				<ProductLogo />
 				Set up your profile
