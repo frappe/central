@@ -24,6 +24,7 @@ from central.billing.tests.utils import (
 	usage_days,
 )
 from central.services.doctype.team_service import team_service
+from central.tests.utils import set_request_ip
 
 TEAM = "team-service-reports"
 CLUSTER = "ap-south-1"
@@ -74,9 +75,7 @@ class ServiceReportsCase(IntegrationTestCase):
 		storage.save()
 		self.addCleanup(self.restore_storage, before)
 		self.enterContext(patch("frappe.utils.now_datetime", return_value=frappe.utils.get_datetime(NOW)))
-		# A request always has a caller IP, and the code under test reads it.
-		self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
-		frappe.local.request_ip = "203.0.113.9"
+		set_request_ip(self)
 
 	def make_bucket(self, created: str = "2026-06-01 00:00:00") -> None:
 		"""The team's bucket, created at `created` and billed on a storage subscription from June 1."""

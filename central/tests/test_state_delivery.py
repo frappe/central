@@ -19,6 +19,7 @@ from central.integrations.state_delivery import (
 	accept_cargo_report,
 	apply_atlas_report,
 )
+from central.tests.utils import set_request_ip
 
 SECRET = "delivery-test-secret"
 
@@ -30,9 +31,7 @@ class TestStateDelivery(IntegrationTestCase):
 	def setUp(self):
 		super().setUp()
 		frappe.set_user("Administrator")
-		# A request always has a caller IP, and the code under test reads it.
-		self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
-		frappe.local.request_ip = "203.0.113.9"
+		set_request_ip(self)
 		self.addCleanup(frappe.db.rollback)
 		self.enterContext(patch.object(VirtualMachine, "ensure_subscription_enabled"))
 		self.enterContext(patch.object(VirtualMachine, "disable_active_subscription"))
@@ -425,9 +424,7 @@ class TestDeliveryRouting(IntegrationTestCase):
 	def setUp(self):
 		super().setUp()
 		frappe.set_user("Administrator")
-		# A request always has a caller IP, and the code under test reads it.
-		self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
-		frappe.local.request_ip = "203.0.113.9"
+		set_request_ip(self)
 		self.accepted = self.enterContext(
 			patch("central.api.state_delivery.state_delivery.accept_atlas_report")
 		)
@@ -473,9 +470,7 @@ class TestCargoServiceDelivery(IntegrationTestCase):
 	def setUp(self):
 		super().setUp()
 		frappe.set_user("Administrator")
-		# A request always has a caller IP, and the code under test reads it.
-		self.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
-		frappe.local.request_ip = "203.0.113.9"
+		set_request_ip(self)
 		self.addCleanup(frappe.db.rollback)
 		self.region = frappe.get_doc(
 			{
