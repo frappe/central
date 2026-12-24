@@ -243,13 +243,18 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 
 	def get_dispute(self, dispute_id: str) -> dict | None:
 		try:
-			return _dispute(self._client().dispute.fetch(dispute_id))
+			dispute = self._client().dispute.fetch(dispute_id)
 		except razorpay.errors.BadRequestError as e:
 			if is_missing_id(e):
 				return None
-			raise
+			raise GatewayError(str(e)) from e
 		except _TRANSIENT as e:
 			raise GatewayTimeout(str(e)) from e
+		# Razorpay's statuses are open, under_review, won, lost and closed.
+		return {
+			**_dispute(dispute),
+			"status": {"won": "won", "lost": "lost", "closed": "closed"}.get(dispute.get("status"), "open"),
+		}
 
 	@staticmethod
 	def refund_from_event(payload: dict) -> dict | None:

@@ -9,6 +9,7 @@ import frappe
 
 from central.billing.gateways.base import GatewayTimeout, GatewayUnsupported, MandateState, TokenState
 from central.billing.gateways.razorpay_adapter import RazorpayAdapter
+from central.billing.gateways.razorpay_setup import RazorpaySetup
 from central.billing.payments import mandates, payments, setup_expiry
 from central.billing.tests.test_payments import card_check, saved_card, stub_adapter
 from central.billing.tests.test_paypal_adapter import make_paypal_gateway
@@ -669,9 +670,8 @@ class RazorpaySetupBase(SetupExpiryTestBase):
 		self.adapter.read_instrument_fingerprint.return_value = None
 		self.adapter.get_payment.return_value = setup_payment()
 		self.adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
-		# Razorpay reads a mandate as its recurring token, as RazorpayAdapter.get_mandate_state does.
-		self.adapter.get_mandate_state.side_effect = lambda method: self.adapter.get_token_state(
-			method.gateway_customer_id, method.gateway_method_id
+		self.adapter.get_mandate_state.side_effect = lambda method: RazorpaySetup.get_mandate_state(
+			self.adapter, method
 		)
 		self.enterContext(patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter))
 		self.enterContext(patch("frappe.enqueue", side_effect=self.enqueue))

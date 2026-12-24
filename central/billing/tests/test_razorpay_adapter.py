@@ -375,6 +375,26 @@ class TestRazorpayAdapter(SavedMethodContract, IntegrationTestCase):
 			with self.assertRaises(PaymentNotFound):
 				adapter.verify_payment("pay_forged")
 
+	def test_a_dispute_is_read_with_its_own_status(self):
+		import razorpay
+
+		adapter = self.make_adapter()
+		with self._client() as c:
+			c.dispute.fetch.return_value = {
+				"id": "disp_1",
+				"payment_id": "pay_1",
+				"amount": 3540,
+				"reason_code": "chargeback",
+				"status": "under_review",
+			}
+			self.assertEqual(adapter.get_dispute("disp_1")["status"], "open")
+			c.dispute.fetch.return_value = {**c.dispute.fetch.return_value, "status": "lost"}
+			found = adapter.get_dispute("disp_1")
+			self.assertEqual((found["status"], found["payment_id"], found["amount"]), ("lost", "pay_1", 35.4))
+
+			c.dispute.fetch.side_effect = razorpay.errors.BadRequestError("The id provided does not exist")
+			self.assertIsNone(adapter.get_dispute("disp_forged"))
+
 	def test_update_webhook_events_sends_the_url_and_event_map(self):
 		adapter = self.make_adapter()
 		with self._client() as c:

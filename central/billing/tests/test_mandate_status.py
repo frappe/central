@@ -135,6 +135,24 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		self.assertEqual(self.status(active), "Active")
 		self.adapter.get_token_state.assert_called_with("cust_setup", "token_setup")
 
+	def test_a_mandate_event_from_another_gateway_matches_nothing(self):
+		from central.billing.tests.test_stripe_adapter import make_stripe_gateway
+
+		active = self.make_active_mandate()
+		event = frappe.get_doc(
+			{
+				"doctype": "Webhook Event",
+				"gateway": make_stripe_gateway().name,
+				"gateway_event_id": f"evt_{frappe.generate_hash(length=8)}",
+				"event_type": "mandate.updated",
+				"raw_payload": json.dumps({"data": {"object": {"id": "token_setup", "status": "inactive"}}}),
+				"status": "Received",
+			}
+		).insert(ignore_permissions=True)
+
+		self.assertEqual(webhooks.handle_webhook_event(event.name)["reason"], "no_method_for_mandate")
+		self.assertEqual(self.status(active), "Active")
+
 	def test_a_paused_token_pauses_the_method_until_it_is_confirmed_again(self):
 		active = self.make_active_mandate()
 

@@ -47,22 +47,22 @@ def apply_mandate_event(event_name: str) -> dict:
 		charges._mark_event(event, "Ignored")
 		return {"handled": False, "reason": "no_method_for_mandate"}
 	adapter = charges.adapter_for(event.gateway)
-	results = [follow_gateway_mandate(adapter, method) for method in methods]
+	results = [follow_gateway_mandate(adapter, method, actor="webhook") for method in methods]
 	event.payment_method = methods[0]
 	charges._mark_event(event, "Processed")
 	return {"handled": True, "result": results[0], "payment_method": methods[0]}
 
 
-def follow_gateway_mandate(adapter, payment_method: str) -> str:
+def follow_gateway_mandate(adapter, payment_method: str, actor: str) -> str:
 	"""Read the method's mandate or token at the gateway and follow its status. Raises
-	GatewayError when it cannot be read now, so the event stays Failed and is retried."""
+	GatewayError when it cannot be read now, so the caller can try again later."""
 	method = frappe.db.get_value(
 		"Payment Method",
 		payment_method,
 		["gateway_customer_id", "gateway_method_id", "gateway_mandate_id"],
 		as_dict=True,
 	)
-	return apply_mandate_status(payment_method, adapter.get_mandate_state(method), actor="webhook")
+	return apply_mandate_status(payment_method, adapter.get_mandate_state(method), actor=actor)
 
 
 def apply_mandate_status(payment_method: str, token: TokenState, actor: str) -> str:
@@ -172,10 +172,7 @@ def recheck_mandate_tokens() -> list:
 def recheck_token(payment_method: str) -> str:
 	"""Read the method's token at the gateway and follow its status. Raises GatewayError when
 	the token cannot be read now."""
-	from central.billing.gateways.registry import get_adapter
+	from central.billing.payments.charges import adapter_for
 
-	gateway, customer, token = frappe.db.get_value(
-		"Payment Method", payment_method, ["gateway", "gateway_customer_id", "gateway_method_id"]
-	)
-	adapter = get_adapter(frappe.get_doc("Payment Gateway", gateway))
-	return apply_mandate_status(payment_method, adapter.get_token_state(customer, token), actor="scheduler")
+	gateway = frappe.db.get_value("Payment Method", payment_method, "gateway")
+	return follow_gateway_mandate(adapter_for(gateway), payment_method, actor="scheduler")

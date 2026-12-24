@@ -162,11 +162,15 @@ class PayPalAdapter(GatewayAdapter):
 			)
 			if resp.status_code == 404:
 				return None
-			return _dispute(self._checked(resp))
+			dispute = _dispute(self._checked(resp))
 		except requests.exceptions.HTTPError as e:
 			raise GatewayError(str(e)) from e
 		except _TRANSIENT as e:
 			raise GatewayTimeout(str(e)) from e
+		# With no outcome yet, a dispute is RESOLVED or still waits for an answer.
+		if dispute["status"] not in ("won", "lost"):
+			dispute["status"] = "closed" if dispute["status"] == "RESOLVED" else "open"
+		return dispute
 
 	# --- optional ------------------------------------------------------------
 

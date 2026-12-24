@@ -58,6 +58,36 @@ class TestDispute(CorrectionsTestCase):
 
 		self.assertEqual((out["status"], self._refund(inv, "Source").status), ("Pending", "Pending"))
 
+	def test_a_refund_event_from_another_gateway_matches_nothing(self):
+		from central.billing.tests.test_razorpay_adapter import make_razorpay_gateway
+
+		self.gateway.refund.return_value = RefundResult(
+			status="Pending", gateway_refund_id="re_pending", raw={}
+		)
+		inv = self._paid_invoice()
+		corrections.cancel_and_refund(inv, "customer asked")
+		self._run_all(inv)
+		payload = {
+			"event": "refund.processed",
+			"payload": {"refund": {"entity": {"id": "re_pending", "status": "processed"}}},
+		}
+		event = frappe.get_doc(
+			{
+				"doctype": "Webhook Event",
+				"gateway": make_razorpay_gateway().name,
+				"gateway_event_id": f"evt_{frappe.generate_hash(length=8)}",
+				"event_type": "refund.processed",
+				"raw_payload": frappe.as_json(payload),
+				"status": "Received",
+			}
+		).insert(ignore_permissions=True)
+
+		out = corrections.apply_refund_event(event.name)
+
+		self.assertEqual(out["reason"], "no_matching_refund")
+		self.assertEqual(self._refund(inv, "Source").status, "Pending")
+		self.gateway.get_refund_status.assert_not_called()
+
 	def test_a_pending_refund_that_fails_is_kept_for_a_person(self):
 		from central.billing.payments import reconciliation
 
@@ -213,23 +243,42 @@ class TestDisputeWebhook(CorrectionsTestCase):
 		)
 		self.assertTrue(records[0].opened_at <= records[0].closed_at)
 
-	def test_a_lost_dispute_the_gateway_does_not_report_lost_changes_nothing(self):
+	def test_a_dispute_the_gateway_does_not_have_for_the_payment_changes_nothing(self):
 		inv = self._paid_invoice()
-		reported = {"id": "dp_1", "payment_id": "pi_card", "amount": 35.4, "reason": "fraudulent"}
-		for gateway_dispute in (
-			None,
-			{**reported, "status": "won"},
-			{**reported, "status": "lost", "payment_id": "pi_other"},
-		):
-			with patch.object(StripeAdapter, "get_dispute", return_value=gateway_dispute):
+		elsewhere = {
+			"id": "dp_1",
+			"payment_id": "pi_other",
+			"amount": 35.4,
+			"reason": "fraudulent",
+			"status": "lost",
+		}
+		for gateway_dispute in (None, elsewhere):
+			with (
+				self.subTest(gateway_dispute=gateway_dispute),
+				patch.object(StripeAdapter, "get_dispute", return_value=gateway_dispute),
+			):
 				out = self._event("charge.dispute.closed", status="lost")
-			self.assertEqual(out["reason"], "not_lost_at_gateway")
+				self.assertEqual(out["reason"], "not_at_gateway")
 
 		self.assertEqual(frappe.db.get_value("Invoice", inv, "status"), "Paid")
 		self.assertFalse(frappe.db.exists("Payment Dispute", {"invoice": inv}))
 		self.assertFalse(frappe.db.exists("Refund", {"invoice": inv}))
 
-	def test_a_lost_dispute_takes_the_amount_the_gateway_reports(self):
+	def test_the_gateway_status_wins_over_the_event_body(self):
+		inv = self._paid_invoice()
+		dispute = {"id": "dp_1", "payment_id": "pi_card", "amount": 35.4, "reason": "fraudulent"}
+		with patch.object(StripeAdapter, "get_dispute", return_value={**dispute, "status": "open"}):
+			out = self._event("charge.dispute.closed", status="won")  # a signed close of an open dispute
+		self.assertEqual(out["result"], "noted")
+		self.assertEqual(frappe.db.get_value("Payment Dispute", {"invoice": inv}, "status"), "Open")
+
+		with patch.object(StripeAdapter, "get_dispute", return_value={**dispute, "status": "won"}):
+			out = self._event("charge.dispute.closed", status="lost")  # a signed loss the gateway has not
+		self.assertEqual(out["result"], "won")
+		self.assertEqual(frappe.db.get_value("Invoice", inv, "status"), "Paid")
+		self.assertFalse(frappe.db.exists("Refund", {"invoice": inv}))
+
+	def test_a_lost_dispute_takes_the_amount_the_gateway_reports_once(self):
 		inv = self._paid_invoice()
 		lost_part = {
 			"id": "dp_1",
@@ -240,8 +289,10 @@ class TestDisputeWebhook(CorrectionsTestCase):
 		}
 		with patch.object(StripeAdapter, "get_dispute", return_value=lost_part):
 			out = self._event("charge.dispute.closed", status="lost")  # the body claims the whole charge
+			again = self._event("charge.dispute.closed", status="lost")  # the gateway sends it again
 
-		self.assertEqual(out["result"], "partly_refunded")
+		self.assertEqual((out["result"], again["result"]), ("partly_refunded", "already_taken_back"))
+		self.assertEqual(frappe.db.count("Refund", {"invoice": inv, "destination": "Dispute"}), 1)
 		self.assertEqual(self._refund(inv, "Dispute").amount, 1000)
 
 	def test_losing_the_whole_charge_cancels_the_invoice(self):

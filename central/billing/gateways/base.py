@@ -391,12 +391,14 @@ class GatewayAdapter(ABC):
 	@staticmethod
 	def dispute_from_event(payload: dict) -> dict | None:
 		"""`{id, payment_id, amount, reason, status}` of the dispute a verified webhook body
-		carries, or None. `status` is open, won, lost or the gateway's own closing reason."""
+		carries, or None. `status` is open, won, lost or the gateway's own closing reason.
+		A webhook trusts only `id` and `payment_id`, and reads the rest with `get_dispute`."""
 		return None
 
 	@staticmethod
 	def refund_from_event(payload: dict) -> dict | None:
-		"""`{id, status}` of the refund a verified webhook body carries, or None."""
+		"""`{id, status}` of the refund a verified webhook body carries, or None. A webhook
+		trusts only `id`, and reads the status with `get_refund_status`."""
 		return None
 
 	def read_saved_card(self, setup_reference: str) -> dict:
@@ -461,8 +463,8 @@ class GatewayAdapter(ABC):
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_token_state")
 
 	def get_dispute(self, dispute_id: str) -> dict | None:
-		"""A dispute as the gateway reports it now, shaped as `dispute_from_event` gives it, or
-		None when the gateway has no such dispute."""
+		"""A dispute as the gateway reports it now, shaped as `dispute_from_event` gives it with
+		`status` as open, won, lost or closed, or None when the gateway has no such dispute."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_dispute")
 
 	def get_mandate_state(self, method) -> TokenState:
@@ -471,7 +473,8 @@ class GatewayAdapter(ABC):
 
 	@staticmethod
 	def mandate_from_event(payload: dict) -> tuple[str | None, TokenState]:
-		"""The mandate or token id a verified webhook body names, and its TokenState."""
+		"""The mandate or token id a verified webhook body names, and its TokenState. A webhook
+		trusts only the id, and reads the state with `get_mandate_state`."""
 		raise GatewayUnsupported("This gateway sends no mandate events")
 
 	def read_instrument_fingerprint(self, payment: dict) -> str | None:

@@ -223,6 +223,30 @@ class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
 			):
 				self.assertEqual(adapter.verify_payment("pi_1").failed, failed)
 
+	def test_a_dispute_is_read_as_open_won_lost_or_closed(self):
+		adapter = self.make_adapter()
+		for stripe_status, status in (
+			("needs_response", "open"),
+			("warning_closed", "closed"),
+			("lost", "lost"),
+		):
+			dispute = {
+				"id": "dp_1",
+				"payment_intent": "pi_1",
+				"amount": 3540,
+				"reason": "fraudulent",
+				"status": stripe_status,
+			}
+			with self.subTest(stripe_status), patch.object(stripe.Dispute, "retrieve", return_value=dispute):
+				found = adapter.get_dispute("dp_1")
+				self.assertEqual(
+					(found["status"], found["payment_id"], found["amount"]), (status, "pi_1", 35.4)
+				)
+
+		missing = stripe.error.InvalidRequestError("No such dispute", "id", code="resource_missing")
+		with patch.object(stripe.Dispute, "retrieve", side_effect=missing):
+			self.assertIsNone(adapter.get_dispute("dp_forged"))
+
 	def test_update_webhook_events_replaces_the_event_list(self):
 		adapter = self.make_adapter()
 		with patch.object(stripe.WebhookEndpoint, "modify") as modify:

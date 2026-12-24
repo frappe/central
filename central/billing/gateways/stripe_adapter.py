@@ -488,12 +488,14 @@ class StripeAdapter(GatewayAdapter):
 
 	def get_dispute(self, dispute_id: str) -> dict | None:
 		self._configure()
-		try:
-			return _dispute(_to_dict(stripe.Dispute.retrieve(dispute_id, **self._options())))
-		except stripe.error.InvalidRequestError as e:
-			if _is_missing_object(e):
+		with _stripe_errors():
+			try:
+				dispute = _to_dict(stripe.Dispute.retrieve(dispute_id, **self._options()))
+			except stripe.error.InvalidRequestError as e:
+				if not _is_missing_object(e):
+					raise
 				return None
-			raise
+		return {**_dispute(dispute), "status": _dispute_state(dispute.get("status"))}
 
 	@staticmethod
 	def refund_from_event(payload: dict) -> dict | None:
@@ -776,7 +778,8 @@ class StripeAdapter(GatewayAdapter):
 		return _to_dict(stripe.Mandate.retrieve(mandate_reference, **self._options())).get("status")
 
 	def get_mandate_state(self, method) -> TokenState:
-		return TokenState(_mandate_status(self.get_mandate_status(method.gateway_mandate_id)))
+		with _stripe_errors():
+			return TokenState(_mandate_status(self.get_mandate_status(method.gateway_mandate_id)))
 
 
 def _dispute(obj: dict, opened: bool = False) -> dict:
@@ -787,6 +790,14 @@ def _dispute(obj: dict, opened: bool = False) -> dict:
 		"reason": obj.get("reason") or "unknown",
 		"status": "open" if opened else obj.get("status"),
 	}
+
+
+def _dispute_state(status: str | None) -> str:
+	"""Stripe's dispute status as open, won, lost or closed. An inquiry (a `warning_*` status)
+	can close with no chargeback; every other status still waits for an answer."""
+	if status in ("won", "lost"):
+		return status
+	return "closed" if status == "warning_closed" else "open"
 
 
 def _mandate_status(status: str | None) -> MandateState:

@@ -135,6 +135,22 @@ class TestPayPalAdapter(GatewayAdapterContract, IntegrationTestCase):
 			with self.assertRaises(PaymentNotFound):
 				self.make_adapter().verify_payment("cap_forged")
 
+	def test_a_dispute_is_read_from_paypal(self):
+		resolved = {
+			"dispute_id": "PP-D-1",
+			"disputed_transactions": [{"seller_transaction_id": "cap_1"}],
+			"dispute_amount": {"value": "40.00"},
+			"status": "RESOLVED",
+			"dispute_outcome": {"outcome_code": "RESOLVED_BUYER_FAVOUR"},
+		}
+		answers = {200: MagicMock(status_code=200, json=lambda: resolved), 404: MagicMock(status_code=404)}
+		with patch.object(PayPalAdapter, "_headers", return_value={}):
+			with patch("central.billing.gateways.paypal_adapter.requests.get", return_value=answers[200]):
+				found = self.make_adapter().get_dispute("PP-D-1")
+			with patch("central.billing.gateways.paypal_adapter.requests.get", return_value=answers[404]):
+				self.assertIsNone(self.make_adapter().get_dispute("PP-D-forged"))
+		self.assertEqual((found["status"], found["payment_id"], found["amount"]), ("lost", "cap_1", 40.0))
+
 	def test_a_401_drops_the_cached_token(self):
 		adapter = self.make_adapter()
 		frappe.cache.set_value(adapter._token_key(), "tok_old")

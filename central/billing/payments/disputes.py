@@ -38,16 +38,15 @@ def is_dispute(event_type: str) -> bool:
 def apply_dispute(event, payload: dict) -> dict:
 	"""Act on one dispute event. Returns what was done, for the Webhook Event.
 
-	A lost dispute moves money, so it is acted on only when the gateway reports it lost for
-	the same payment: anyone who holds the webhook secret can sign a body."""
+	The event only names the dispute: its status, amount and payment are read from the
+	gateway, because anyone who holds the webhook secret can sign a body."""
 	from central.billing.gateways.registry import adapter_class
 
 	adapter_key = frappe.db.get_value("Payment Gateway", event.gateway, "adapter_key")
-	dispute = adapter_class(adapter_key).dispute_from_event(payload)
-	if dispute and dispute["status"] == "lost":
-		dispute = _lost_at_gateway(event, dispute)
-		if not dispute:
-			return {"handled": False, "reason": "not_lost_at_gateway"}
+	named = adapter_class(adapter_key).dispute_from_event(payload)
+	dispute = named and _dispute_at_gateway(event, named)
+	if named and not dispute:
+		return {"handled": False, "reason": "not_at_gateway"}
 	attempt = attempt_for(dispute and dispute["payment_id"], event.gateway)
 	if not attempt:
 		return {"handled": False, "reason": "no_matching_attempt"}
@@ -64,17 +63,17 @@ def apply_dispute(event, payload: dict) -> dict:
 	return _apply_lost_dispute(invoice, attempt, dispute)
 
 
-def _lost_at_gateway(event, dispute: dict) -> dict | None:
-	"""The dispute as the gateway reports it, when the gateway reports it lost for the same
-	payment. Otherwise None, with an Error Log: the event is forged, or the gateway changed it."""
+def _dispute_at_gateway(event, named: dict) -> dict | None:
+	"""The dispute as the gateway reports it, when the gateway has it for the payment the event
+	names. Otherwise None, with an Error Log: the event is forged, or from another account."""
 	from central.billing.payments.charges import adapter_for
 
-	found = adapter_for(event.gateway).get_dispute(dispute["id"])
-	if found and found["status"] == "lost" and found["payment_id"] == dispute["payment_id"]:
+	found = adapter_for(event.gateway).get_dispute(named["id"])
+	if found and found["payment_id"] == named["payment_id"]:
 		return found
 	frappe.log_error(
-		title="Lost dispute not confirmed by the gateway",
-		message=f"Webhook Event {event.name} names dispute {dispute['id']} on {event.gateway} as lost.",
+		title="Dispute not confirmed by the gateway",
+		message=f"Webhook Event {event.name} names dispute {named['id']} on {event.gateway}.",
 		reference_doctype="Webhook Event",
 		reference_name=event.name,
 	)
@@ -82,7 +81,12 @@ def _lost_at_gateway(event, dispute: dict) -> dict | None:
 
 
 def _apply_lost_dispute(invoice, attempt, dispute: dict) -> dict:
-	"""Take back what a lost dispute took, or put it in front of an operator."""
+	"""Take back what a lost dispute took, or put it in front of an operator. The gateway can
+	send a lost dispute more than once, so a dispute already taken back is left alone."""
+	if frappe.db.exists(
+		"Refund", {"invoice": invoice.name, "destination": "Dispute", "gateway_refund_id": dispute["id"]}
+	):
+		return {"handled": True, "result": "already_taken_back"}
 	if invoice.status != "Paid":
 		_flag(
 			invoice,
