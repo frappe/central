@@ -391,7 +391,7 @@ class GatewayAdapter(ABC):
 	@staticmethod
 	def dispute_from_event(payload: dict) -> dict | None:
 		"""`{id, payment_id, amount, reason, status}` of the dispute a verified webhook body
-		carries, or None. `status` is open, won, lost or the gateway's own closing reason.
+		carries, or None. `status` is open, won, lost or closed.
 		A webhook trusts only `id` and `payment_id`, and reads the rest with `get_dispute`."""
 		return None
 
@@ -463,8 +463,8 @@ class GatewayAdapter(ABC):
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_token_state")
 
 	def get_dispute(self, dispute_id: str) -> dict | None:
-		"""A dispute as the gateway reports it now, shaped as `dispute_from_event` gives it with
-		`status` as open, won, lost or closed, or None when the gateway has no such dispute."""
+		"""A dispute as the gateway reports it now, shaped as `dispute_from_event` gives it, or
+		None when the gateway has no such dispute."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_dispute")
 
 	def get_mandate_state(self, method) -> TokenState:
