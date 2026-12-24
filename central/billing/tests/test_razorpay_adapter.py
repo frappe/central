@@ -9,7 +9,7 @@ import frappe
 import razorpay
 import requests
 
-from central.billing.gateways.base import GatewayError
+from central.billing.gateways.base import GatewayError, PaymentNotFound
 from central.billing.gateways.razorpay_adapter import RazorpayAdapter
 from central.billing.gateways.razorpay_setup import customer_name
 from central.billing.tests.gateway_contract import SavedMethodContract
@@ -368,8 +368,6 @@ class TestRazorpayAdapter(SavedMethodContract, IntegrationTestCase):
 
 	def test_a_payment_in_another_account_is_not_found(self):
 		import razorpay
-
-		from central.billing.gateways.base import PaymentNotFound
 
 		adapter = self.make_adapter()
 		with self._client() as c:

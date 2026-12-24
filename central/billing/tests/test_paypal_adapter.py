@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import frappe
 import requests
 
+from central.billing.gateways.base import PaymentNotFound
 from central.billing.gateways.paypal_adapter import PayPalAdapter
 from central.billing.gateways.registry import get_adapter
 from central.billing.tests.gateway_contract import GatewayAdapterContract
@@ -128,8 +129,6 @@ class TestPayPalAdapter(GatewayAdapterContract, IntegrationTestCase):
 		)
 
 	def test_a_capture_paypal_does_not_have_is_not_found(self):
-		from central.billing.gateways.base import PaymentNotFound
-
 		error = requests.exceptions.HTTPError("404 Not Found")
 		error.response = MagicMock(status_code=404)
 		with patch.object(PayPalAdapter, "_get_capture", side_effect=error):

@@ -535,6 +535,7 @@ def apply_setup_payment_event(event, payment_id: str) -> str | None:
 	event body, which anyone who holds the webhook secret can sign."""
 	if event.event_type not in SETUP_PROOF_EVENTS:
 		return None
+	# A second read: the raw entity carries the token and card that VerifiedPayment does not.
 	payment = _adapter(event.gateway).get_payment(payment_id)
 	if not payment.get("order_id"):
 		return None

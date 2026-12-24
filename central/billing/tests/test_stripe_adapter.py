@@ -7,7 +7,7 @@ from unittest.mock import patch
 import frappe
 import stripe
 
-from central.billing.gateways.base import GatewayError, GatewayTimeout, GatewayUnsupported
+from central.billing.gateways.base import GatewayError, GatewayTimeout, GatewayUnsupported, PaymentNotFound
 from central.billing.gateways.stripe_adapter import ExportDetailsMissing, StripeAdapter
 from central.billing.payments.decline import REQUEST_REFUSED
 from central.billing.tests.gateway_contract import SavedMethodContract
@@ -202,8 +202,6 @@ class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
 				adapter.get_webhook("we_old")
 
 	def test_a_payment_in_another_account_is_not_found(self):
-		from central.billing.gateways.base import PaymentNotFound
-
 		missing = stripe.error.InvalidRequestError(
 			"No such payment_intent", "intent", code="resource_missing"
 		)

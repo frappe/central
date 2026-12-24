@@ -781,7 +781,7 @@ def gateway_agrees_with_events(case) -> None:
 
 	`apply_webhook` reads every payment back from the gateway. A test of what an event does
 	uses this, so the read agrees with the event body. A test of the read patches the adapter.
-	A test with a mocked adapter gives it `read_event_payment` and `read_razorpay_entity`."""
+	A test with a mocked adapter calls `answer_payment_reads_from_events`."""
 	from central.billing.gateways.paypal_adapter import PayPalAdapter
 	from central.billing.gateways.razorpay_adapter import RazorpayAdapter
 	from central.billing.gateways.stripe_adapter import StripeAdapter
@@ -803,6 +803,11 @@ def gateway_agrees_with_events(case) -> None:
 			side_effect=lambda adapter, payment_id: read_razorpay_entity(payment_id),
 		)
 	)
+
+
+def answer_payment_reads_from_events(adapter, adapter_class) -> None:
+	"""A mocked adapter reads each payment as the latest stored Webhook Event names it."""
+	adapter.verify_payment.side_effect = lambda payment_id: read_event_payment(adapter_class, payment_id)
 
 
 def read_event_payment(adapter_class, payment_id: str):

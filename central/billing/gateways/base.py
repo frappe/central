@@ -119,6 +119,8 @@ class VerifiedPayment:
 	currency: str
 	order_id: str | None = None
 	receipt: str | None = None
+	failed: bool = False  # the gateway ended the payment unpaid: declined, failed or cancelled
+	refunded: bool = False  # the gateway captured the payment and then gave all of it back
 
 	def is_enough_for(self, amount, currency: str) -> bool:
 		"""Whether this payment is captured, in `currency`, for at least `amount`."""
@@ -432,7 +434,9 @@ class GatewayAdapter(ABC):
 
 	@staticmethod
 	def payment_from_event(payload: dict) -> VerifiedPayment | None:
-		"""The payment a verified webhook body carries, or None if it carries none."""
+		"""The payment a verified webhook body names, or None if it names none. Only its
+		`payment_id` is trusted: anyone who holds the webhook secret can sign a body, so
+		what was paid is read with `verify_payment`."""
 		return None
 
 	def create_customer(self, team) -> str:

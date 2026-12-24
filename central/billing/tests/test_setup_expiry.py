@@ -16,8 +16,8 @@ from central.billing.tests.test_razorpay_adapter import make_razorpay_gateway
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 from central.billing.tests.utils import (
 	BillingTestCase,
+	answer_payment_reads_from_events,
 	ensure_team,
-	read_event_payment,
 	read_razorpay_entity,
 	run_enqueued_inline,
 )
@@ -811,9 +811,7 @@ class TestRazorpaySweep(RazorpaySetupBase):
 class TestRazorpaySetupWebhook(RazorpaySetupBase):
 	def setUp(self):
 		super().setUp()
-		self.adapter.verify_payment.side_effect = lambda payment_id: read_event_payment(
-			RazorpayAdapter, payment_id
-		)
+		answer_payment_reads_from_events(self.adapter, RazorpayAdapter)
 		self.adapter.get_payment.side_effect = read_razorpay_entity
 
 	def store_event(self, event_type="payment.captured", **fields) -> str:

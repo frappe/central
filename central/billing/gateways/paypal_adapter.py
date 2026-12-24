@@ -340,6 +340,8 @@ def _capture_payment(capture: dict) -> VerifiedPayment:
 		amount=frappe_flt(_dig(capture, "amount", "value")),
 		currency=str(_dig(capture, "amount", "currency_code") or "").upper(),
 		order_id=_dig(capture, "supplementary_data", "related_ids", "order_id"),
+		failed=capture.get("status") in ("DECLINED", "FAILED"),
+		refunded=capture.get("status") == "REFUNDED",
 	)
 
 

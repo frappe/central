@@ -451,6 +451,8 @@ def _verified(payment: dict) -> VerifiedPayment:
 		amount=frappe.utils.flt(payment.get("amount")) / 100,
 		currency=(payment.get("currency") or "").upper(),
 		order_id=payment.get("order_id"),
+		failed=payment.get("status") == "failed",
+		refunded=payment.get("status") == "refunded",
 	)
 
 

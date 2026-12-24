@@ -196,6 +196,16 @@ def _verified(intent: dict) -> VerifiedPayment:
 		currency=(intent.get("currency") or "").upper(),
 		order_id=intent.get("id"),
 		receipt=(intent.get("metadata") or {}).get("receipt"),
+		failed=_is_failed_intent(intent),
+	)
+
+
+def _is_failed_intent(intent: dict) -> bool:
+	"""Stripe cancels an intent, or puts a declined one back to `requires_payment_method` with
+	the decline as `last_payment_error`. A refund does not change an intent's status."""
+	status = intent.get("status")
+	return status == "canceled" or (
+		status == "requires_payment_method" and bool(intent.get("last_payment_error"))
 	)
 
 
@@ -557,14 +567,13 @@ class StripeAdapter(GatewayAdapter):
 		}
 
 	def verify_payment(self, payment_id: str) -> VerifiedPayment:
-		try:
-			return _verified(self.get_payment_intent(payment_id))
-		except stripe.error.InvalidRequestError as e:
-			if _is_missing_object(e):
-				raise PaymentNotFound(payment_id) from e
-			raise
-		except (stripe.error.APIConnectionError, stripe.error.RateLimitError) as e:
-			raise GatewayTimeout(str(e)) from e
+		with _stripe_errors():
+			try:
+				return _verified(self.get_payment_intent(payment_id))
+			except stripe.error.InvalidRequestError as e:
+				if _is_missing_object(e):
+					raise PaymentNotFound(payment_id) from e
+				raise
 
 	def find_order_payment(self, order_id: str) -> VerifiedPayment | None:
 		"""An in-app order is a PaymentIntent (`pi_`); a hosted one is a Checkout Session (`cs_`)."""

@@ -319,6 +319,18 @@ class TestWalletTopupWebhookBackstop(IntegrationTestCase):
 		self.assertEqual(len(self._credits_for(pid)), 0)
 		self.assertTrue(frappe.get_all("Error Log", {"reference_name": ev.name}, limit=1))
 
+	def test_a_success_the_gateway_refunded_is_ignored_without_an_error_log(self):
+		pid = "pay_refunded"
+		ev = self._store_event(pid)
+		gone = VerifiedPayment(pid, captured=False, amount=0.0, currency="INR", refunded=True)
+
+		with patch.object(RazorpayAdapter, "verify_payment", return_value=gone):
+			out = charges.apply_webhook(ev.name)
+
+		self.assertEqual(out["reason"], "refunded_at_gateway")
+		self.assertEqual(len(self._credits_for(pid)), 0)
+		self.assertFalse(frappe.get_all("Error Log", {"reference_name": ev.name}, limit=1))
+
 	def test_a_payment_the_gateway_does_not_know_credits_nothing(self):
 		pid = "pay_forged_id"
 		ev = self._store_event(pid)

@@ -556,7 +556,7 @@ def apply_webhook(event_name: str) -> dict:
 
 	from central.billing.gateways.registry import adapter_class
 
-	named = adapter_class(adapter_key).payment_from_event(payload)
+	named = adapter_class(adapter_key).payment_from_event(payload)  # only its id is trusted
 	is_authorised = event.event_type in _AUTHORISED_EVENTS
 	is_success = event.event_type in _SUCCESS_EVENTS
 	is_failure = event.event_type in _FAILURE_EVENTS
@@ -594,17 +594,23 @@ def _read_event_payment(
 	The signature proves that the event comes from someone who holds the webhook secret, and a
 	leaked secret can sign any body. So the body only names the payment, and the gateway decides.
 	1. A payment the gateway does not know is ignored and logged: the event is forged, or from another account.
-	2. A success the gateway does not report as captured is ignored and logged.
-	3. A failure the gateway reports as captured is ignored: a later try paid it.
+	2. A success the gateway does not report as captured is ignored and logged, unless the
+	   gateway refunded it: a mandate setup refunds its authorisation seconds after it is paid.
+	3. A failure the gateway does not report as failed is ignored. It is logged unless the
+	   gateway reports it captured, because a later try paid it.
 	A gateway that cannot be reached raises, so the event stays Failed and is retried."""
 	try:
 		payment = adapter_for(event.gateway).verify_payment(payment_id)
 	except PaymentNotFound:
 		return None, _log_unconfirmed_event(event, payment_id, "payment_not_at_gateway")
 	if is_success and not payment.captured:
-		return None, _log_unconfirmed_event(event, payment_id, "not_captured_at_gateway")
-	if is_failure and payment.captured:
-		return None, "captured_at_gateway"
+		return None, "refunded_at_gateway" if payment.refunded else _log_unconfirmed_event(
+			event, payment_id, "not_captured_at_gateway"
+		)
+	if is_failure and not payment.failed:
+		return None, "captured_at_gateway" if payment.captured else _log_unconfirmed_event(
+			event, payment_id, "not_failed_at_gateway"
+		)
 	return payment, None
 
 

@@ -17,11 +17,11 @@ from central.billing.payments import charges, webhooks
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import (
+	answer_payment_reads_from_events,
 	ensure_atlas_instance,
 	ensure_team,
 	gateway_agrees_with_events,
 	make_plan,
-	read_event_payment,
 	stripe_intent,
 )
 
@@ -67,7 +67,7 @@ def stub_adapter(success=True, txn_id="pi_x"):
 		failure_code=None if success else "card_declined",
 		failure_reason=None if success else "declined",
 	)
-	adapter.verify_payment.side_effect = lambda payment_id: read_event_payment(StripeAdapter, payment_id)
+	answer_payment_reads_from_events(adapter, StripeAdapter)
 	with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 		yield adapter
 
@@ -736,6 +736,22 @@ class TestDeclineDetail(ChargeTestBase):
 
 		self.assertEqual(out["reason"], "captured_at_gateway")
 		self.assertEqual(frappe.db.get_value("Payment Attempt", attempt, "status"), "Initiated")
+
+	def test_a_failure_the_gateway_has_not_failed_changes_nothing(self):
+		inv = self._open_invoice(1000)
+		attempt = self._initiated_attempt(inv, "pi_in_flight")
+		event = self._stripe_failed_event("evt_forged_failure", "pi_in_flight", {"code": "card_declined"})
+		in_flight = VerifiedPayment("pi_in_flight", captured=False, amount=0.0, currency="INR")
+
+		with (
+			patch.object(StripeAdapter, "verify_payment", return_value=in_flight),
+			patch("central.billing.payments.collection.collect_invoice") as collect,
+		):
+			out = charges.apply_webhook(event)
+
+		self.assertEqual(out["reason"], "not_failed_at_gateway")
+		self.assertEqual(frappe.db.get_value("Payment Attempt", attempt, "status"), "Initiated")
+		collect.assert_not_called()  # no other method is charged
 
 	def test_a_failure_webhook_without_a_reason_still_gets_a_code(self):
 		inv = self._open_invoice(1000)
