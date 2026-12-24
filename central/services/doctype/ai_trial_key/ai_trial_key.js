@@ -14,6 +14,19 @@ frappe.ui.form.on("AI Trial Key", {
 				frm.call({ doc: frm.doc, method: "revoke", freeze: true }).then(() => frm.reload_doc()),
 			),
 		);
+		if (!frm.doc.rotation) {
+			frm.add_custom_button(__("Rotate Key"), () =>
+				frappe.confirm(
+					__(
+						"Give this key a new secret at Grove? The old secret stops working within a minute. Its trial server takes the new one at once, and wakes for it if it sleeps.",
+					),
+					() =>
+						frm
+							.call({ doc: frm.doc, method: "rotate", freeze: true })
+							.then(() => frm.reload_doc()),
+				),
+			);
+		}
 		if (frm.doc.status !== "Assigned") return;
 		frm.add_custom_button(__("Raise Cap"), () =>
 			frappe.prompt(

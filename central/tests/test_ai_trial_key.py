@@ -8,6 +8,7 @@ from central.services.doctype.ai_trial_key.ai_trial_key import (
 	AITrialKey,
 	refill_trial_keys,
 	revoke_available_keys,
+	rotate_live_keys,
 )
 
 TRIAL_KEYS = "central.services.doctype.ai_trial_key.ai_trial_key"
@@ -86,6 +87,28 @@ class TestAITrialKey(IntegrationTestCase):
 			["Revoking", "Assigned", "Revoked"],
 		)
 		self.assertEqual(enqueue.call_args.kwargs["name"], ready.name)
+
+	def test_rotate_live_keys_takes_the_live_keys_of_the_chosen_server_states(self):
+		ready, gone, handed = self.key("Available"), self.key("Revoked"), self.key("Converted")
+		awake = self.key("Assigned", server=self.server("Running"))
+		asleep = self.key("Assigned", server=self.server("Stopped", sleep_state="Sleeping"))
+		held = self.key("Assigned", server=self.server("Stopped"))
+
+		for state, keys in (("running", [awake]), ("sleeping", [asleep]), ("other", [ready, held])):
+			chosen = dict.fromkeys(("running", "sleeping", "other"), False) | {state: True}
+			with patch(f"{TRIAL_KEYS}.frappe.enqueue") as enqueue:
+				self.assertEqual(rotate_live_keys(**chosen), len(keys))
+			self.assertEqual({call.kwargs["name"] for call in enqueue.call_args_list}, {k.name for k in keys})
+
+		self.assertEqual(
+			[frappe.db.get_value("AI Trial Key", k.name, "rotation") for k in (gone, handed)], ["", ""]
+		)
+
+	def server(self, status: str, sleep_state: str = "") -> str:
+		server = frappe.new_doc("Virtual Machine", status=status, sleep_state=sleep_state)
+		server.name = frappe.generate_hash(length=10)
+		server.db_insert()
+		return server.name
 
 	def key(self, status: str, **values) -> AITrialKey:
 		key = frappe.get_doc(
