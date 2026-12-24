@@ -250,11 +250,7 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 			raise GatewayError(str(e)) from e
 		except _TRANSIENT as e:
 			raise GatewayTimeout(str(e)) from e
-		# Razorpay's statuses are open, under_review, won, lost and closed.
-		return {
-			**_dispute(dispute),
-			"status": {"won": "won", "lost": "lost", "closed": "closed"}.get(dispute.get("status"), "open"),
-		}
+		return _dispute(dispute)
 
 	@staticmethod
 	def refund_from_event(payload: dict) -> dict | None:
@@ -443,22 +439,21 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 		self._client().token.cancel(customer_reference, mandate_reference)
 		return True
 
-	def get_mandate_status(self, mandate_reference: str) -> str:
-		return self._client().invoice.fetch(mandate_reference).get("status")
-
 
 # A pending refund can still fail, so it is not Completed.
 _REFUND_STATUS = {"processed": "Completed", "pending": "Pending", "failed": "Failed"}
+# Razorpay's dispute statuses are open, under_review, won, lost and closed; an event ends in created.
+_DISPUTE_STATUS = {"created": "open", "won": "won", "lost": "lost", "closed": "closed"}
 
 
 def _dispute(entity: dict, outcome: str | None = None) -> dict:
-	"""A dispute entity. An event names its outcome; a read gives the entity's own status."""
+	"""A dispute entity, as open, won, lost or closed. An event's outcome wins over the entity's status."""
 	return {
 		"id": entity.get("id"),
 		"payment_id": entity.get("payment_id"),
 		"amount": frappe.utils.flt(entity.get("amount")) / 100,
 		"reason": entity.get("reason_code") or "unknown",
-		"status": {"created": "open", "won": "won", "lost": "lost"}.get(outcome, entity.get("status")),
+		"status": _DISPUTE_STATUS.get(outcome) or _DISPUTE_STATUS.get(entity.get("status"), "open"),
 	}
 
 

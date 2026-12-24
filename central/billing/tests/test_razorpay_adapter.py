@@ -485,12 +485,6 @@ class TestRazorpayAdapter(SavedMethodContract, IntegrationTestCase):
 			self.assertTrue(adapter.cancel_mandate("token_x", customer_reference="cust_x"))
 			c.token.cancel.assert_called_once_with("cust_x", "token_x")
 
-	def test_get_mandate_status(self):
-		adapter = self.make_adapter()
-		with self._client() as c:
-			c.invoice.fetch.return_value = {"status": "authenticated"}
-			self.assertEqual(adapter.get_mandate_status("order_x"), "authenticated")
-
 	def test_a_upi_mandate_is_fingerprinted_by_its_upi_id(self):
 		adapter = self.make_adapter()
 		with self._client() as c:

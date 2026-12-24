@@ -153,7 +153,7 @@ class PayPalAdapter(GatewayAdapter):
 		if not (payload.get("event_type") or "").startswith("CUSTOMER.DISPUTE."):
 			return None
 		resource = payload.get("resource") or {}
-		return _dispute(resource, opened=payload.get("event_type") == "CUSTOMER.DISPUTE.CREATED")
+		return _dispute(resource)
 
 	def get_dispute(self, dispute_id: str) -> dict | None:
 		try:
@@ -162,15 +162,11 @@ class PayPalAdapter(GatewayAdapter):
 			)
 			if resp.status_code == 404:
 				return None
-			dispute = _dispute(self._checked(resp))
+			return _dispute(self._checked(resp))
 		except requests.exceptions.HTTPError as e:
 			raise GatewayError(str(e)) from e
 		except _TRANSIENT as e:
 			raise GatewayTimeout(str(e)) from e
-		# With no outcome yet, a dispute is RESOLVED or still waits for an answer.
-		if dispute["status"] not in ("won", "lost"):
-			dispute["status"] = "closed" if dispute["status"] == "RESOLVED" else "open"
-		return dispute
 
 	# --- optional ------------------------------------------------------------
 
@@ -339,7 +335,7 @@ class PayPalAdapter(GatewayAdapter):
 _REFUND_STATUS = {"COMPLETED": "Completed", "PENDING": "Pending", "FAILED": "Failed", "CANCELLED": "Failed"}
 
 
-def _dispute(resource: dict, opened: bool = False) -> dict:
+def _dispute(resource: dict) -> dict:
 	transactions = resource.get("disputed_transactions") or [{}]
 	outcome = _dig(resource, "dispute_outcome", "outcome_code")
 	return {
@@ -347,8 +343,13 @@ def _dispute(resource: dict, opened: bool = False) -> dict:
 		"payment_id": transactions[0].get("seller_transaction_id"),
 		"amount": frappe_flt(_dig(resource, "dispute_amount", "value")),
 		"reason": resource.get("reason") or "unknown",
-		"status": "open" if opened else _DISPUTE_OUTCOMES.get(outcome, resource.get("status")),
+		"status": _DISPUTE_OUTCOMES.get(outcome) or _unsettled_status(resource.get("status")),
 	}
+
+
+def _unsettled_status(status: str | None) -> str:
+	"""A dispute with no outcome yet is RESOLVED, or it still waits for an answer."""
+	return "closed" if status == "RESOLVED" else "open"
 
 
 def _capture_payment(capture: dict) -> VerifiedPayment:
