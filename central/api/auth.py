@@ -7,7 +7,7 @@ from frappe.utils import validate_email_address
 from central.identity.doctype.consent_log.consent_log import ConsentSource
 from central.identity.doctype.team_invitation.team_invitation import get_invitation_by_token
 from central.identity.email_code import EmailCode
-from central.users import create_user, send_sign_in_code, sign_in_with_code
+from central.users import create_user, send_sign_in_code, sign_in_with_code, sign_in_with_two_factor
 
 FULL_NAME_MAX_LENGTH = 140
 # The rate limit key holds its window, so the window cannot follow a setting.
@@ -45,16 +45,27 @@ def send_code(email: str, full_name: str | None = None, product: str | None = No
 	methods="POST",
 )
 def verify_code(email: str, code: str, full_name: str | None = None, product: str | None = None) -> dict:
-	"""Sign in with an emailed code. Returns `needs_name` when a new account has no name yet, and
-	the new session's CSRF token once signed in."""
+	"""Sign in with an emailed code. Returns `needs_name` when a new account has no name yet,
+	`two_factor` when `verify_two_factor` must follow, and the new session's CSRF token once signed in."""
 	email = _validated_email(email)
-	if len(code) != 6 or not code.isascii() or not code.isdigit():
+	if not _is_six_digits(code):
 		frappe.throw(_("Enter the 6-digit code from your email."), frappe.ValidationError)
 
 	result = sign_in_with_code(email, code, _optional_full_name(full_name), _known_product(product))
 	if "user" in result:
 		result["csrf_token"] = get_csrf_token()
 	return result
+
+
+# nosemgrep: guest-whitelisted-method -- the token proves the email step, and wrong codes lock the user.
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=20, seconds=RATE_LIMIT_WINDOW_SECONDS, methods="POST")
+def verify_two_factor(token: str, code: str) -> dict:
+	"""Sign in with the authenticator code that `verify_code` asked for."""
+	if not _is_six_digits(code):
+		frappe.throw(_("Enter the 6-digit code from your authenticator app."), frappe.ValidationError)
+
+	return {**sign_in_with_two_factor(token, code), "csrf_token": get_csrf_token()}
 
 
 # nosemgrep: guest-whitelisted-method -- the emailed token verifies the address, and the IP rate limit applies.
@@ -82,6 +93,10 @@ def sign_up_with_invitation(token: str, full_name: str) -> dict:
 	invitation.accept()
 
 	return {"user": user.name, "team": invitation.team}
+
+
+def _is_six_digits(code: str) -> bool:
+	return len(code) == 6 and code.isascii() and code.isdigit()
 
 
 def _validated_email(email: str) -> str:

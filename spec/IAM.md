@@ -166,12 +166,13 @@ A `Support Access` is a customer's permission for support to access one server: 
 
 ## User And Invitation Flow
 
-Sign-in and signup use the same emailed 6-digit code. There is no password.
+Sign-in and signup use the same emailed 6-digit code. There is no password. Staff also need an [authenticator code](#two-factor-authentication).
 
 | Step | Endpoint | Behavior |
 |---|---|---|
 | Send | `central.api.auth.send_code(email, full_name=None)` | Sends a code to every email. An existing account gets a sign-in code. A new email gets a code to create an account. A disabled account gets the same response and no code. Its owner gets an email that says the account is disabled. |
-| Verify | `central.api.auth.verify_code(email, code, full_name=None)` | Signs in an existing account. Creates a new account with the name from the send or the verify step. A new email without a name returns `needs_name` and keeps the code valid. |
+| Verify | `central.api.auth.verify_code(email, code, full_name=None)` | Signs in an existing account. Creates a new account with the name from the send or the verify step. A new email without a name returns `needs_name` and keeps the code valid. A user with a two-factor role gets `two_factor` and no session. |
+| Verify two-factor | `central.api.auth.verify_two_factor(token, code)` | Signs in the user of the `two_factor` token with a code from the authenticator app. |
 
 - The signup page sends the name with the email. The sign-in page sends only the email, so a new email gives its name after the code.
 - `central.identity.email_code.EmailCode` owns the code. It holds one cache entry per email, checks and spends a code under a lock, and expires it ten minutes after the last send or incorrect attempt.
@@ -179,6 +180,25 @@ Sign-in and signup use the same emailed 6-digit code. There is no password.
 - Central limits code sends to five per email and 20 per IP in ten minutes, and verifies to ten per email and 20 per IP. New accounts also follow System Settings, Max Signups Allowed Per Hour.
 - Central refuses a new signup from a disposable email domain or its subdomain before it sends a code. The list comes from the `disposable-email-domains` package and from Central Settings, **Blocked Email Domains**. Central also refuses a domain whose MX hosts are on, or under, a host in **Blocked Mail Servers**. This catches a new temporary domain that the package does not list yet. A failed MX lookup does not stop the signup. Central Settings, Block Disposable Emails, turns all of this off. An existing account on such a domain still signs in.
 - Website Settings, Disable Signup, does not apply. It turns off Frappe's own signup page, not Central's.
+
+### Two-Factor Authentication
+
+A user needs an authenticator code when System Settings, **Enable Two Factor Auth**, is on and one of the user's roles has **Two Factor Authentication** on.
+
+| Role | Two-factor | Set by |
+|---|---|---|
+| `Staff Viewer`, `Support Operator`, `Product Operator`, `Atlas Host Access`, `Atlas Warpgate Admin`, `Frappe Staff` | On | `central/fixtures/role.json`, on each migrate |
+| `System Manager` | Set on the Role in Desk | An operator |
+| `Central User`, `All` | Off. Customers sign in with the emailed code only. | An operator must keep `All` off, because every customer has it. |
+
+- `Frappe Staff` grants no permission. Give it to a colleague who has no other staff role but is a member of a Frappe team, so that the account needs two-factor.
+- When an operator turns on **Enable Two Factor Auth**, Frappe also turns it on for the role `All`. Turn that role off again at once.
+- `central.identity.two_factor.TwoFactorChallenge` owns the step. A challenge starts after the emailed code, lasts ten minutes, and signs in once. The user has no session until the authenticator code is correct.
+- The first sign-in shows a QR code. Each new setup makes a new secret, so a setup that someone opened and left stops working. The setup finishes with the first correct code.
+- The secret is the one that Frappe's `/login` page uses, so one setup covers both pages.
+- Incorrect codes count as failed logins of the user. System Settings, **Allow Consecutive Login Attempts** and **Allow Login After Fail**, set the lock.
+- To reset a lost device, a System Manager opens the User in Desk and selects **Password > Reset OTP Secret**. The next sign-in shows a new QR code.
+- A signup link from Frappe Cloud v1 does not sign in a user who needs two-factor. It opens the sign-in page.
 
 ```mermaid
 flowchart TD
