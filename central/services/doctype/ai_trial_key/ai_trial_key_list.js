@@ -4,14 +4,42 @@
 frappe.listview_settings["AI Trial Key"] = {
 	onload(listview) {
 		listview.page.add_inner_button(__("Rotate Live Keys"), () =>
-			frappe.confirm(
-				__(
-					"Give every available and assigned key a new secret at Grove? Each old secret stops working within a minute. Every sleeping trial server wakes to take its new secret.",
-				),
-				() =>
+			frappe.prompt(
+				[
+					{
+						fieldtype: "HTML",
+						options: `<p class="text-muted">${__(
+							"Grove gives each chosen key a new secret. Each old secret stops working within a minute.",
+						)}</p>`,
+					},
+					{
+						fieldname: "running",
+						fieldtype: "Check",
+						label: __("Keys on running servers"),
+						default: 1,
+						description: __("The server takes its new secret at once."),
+					},
+					{
+						fieldname: "sleeping",
+						fieldtype: "Check",
+						label: __("Keys on sleeping servers"),
+						description: __("Each sleeping server wakes to take its new secret."),
+					},
+					{
+						fieldname: "other",
+						fieldtype: "Check",
+						label: __("All other keys"),
+						default: 1,
+						description: __(
+							"Available keys, and keys on a server that is stopped or not created yet. Such a server takes its new secret within an hour after it next runs.",
+						),
+					},
+				],
+				(states) =>
 					frappe
 						.call({
 							method: "central.services.doctype.ai_trial_key.ai_trial_key.rotate_live_keys",
+							args: states,
 							freeze: true,
 						})
 						.then(({ message: count }) => {
@@ -21,6 +49,8 @@ frappe.listview_settings["AI Trial Key"] = {
 							});
 							listview.refresh();
 						}),
+				__("Rotate Live Keys"),
+				__("Rotate"),
 			),
 		);
 		listview.page.add_inner_button(__("Revoke Available Keys"), () =>

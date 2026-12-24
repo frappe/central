@@ -169,7 +169,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Rotating: Grove still owes the key its new secret. Pushing: the new secret waits for the trial server, which takes it when it next runs. Empty: no rotation is under way.",
+   "description": "Rotating: Grove still owes the key its new secret. Pushing: the new secret waits for the trial server, which takes it within an hour after it next runs. Empty: no rotation is under way.",
    "fieldname": "rotation",
    "fieldtype": "Select",
    "in_list_view": 1,

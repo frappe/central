@@ -471,7 +471,7 @@ class TestAITrialKey(IntegrationTestCase):
 		name = self.rotating(key)
 		push = self.enterContext(patch("central.integrations.pilot.update_common_site_configuration"))
 
-		# Stopped, or not created yet: the secret is kept, and goes when the server next runs.
+		# Stopped, or not created yet: the secret is kept, and the hourly retry asks again.
 		with (
 			patch.object(AITrialKey, "is_server_reachable", False),
 			patch(f"{MODULE}.frappe.enqueue") as enqueue,
@@ -479,7 +479,8 @@ class TestAITrialKey(IntegrationTestCase):
 			ai_trial_key.rotate_trial_key(name)
 			self.assertEqual(enqueue.call_args.kwargs["queue"], "long")
 			ai_trial_key.rotate_trial_key(name)
-			AITrialKey.queue_push(server="vm-credits")
+			self.age(key)
+			ai_trial_key.retry_stale()
 		push.assert_not_called()
 		self.assertEqual((key.reload().rotation, enqueue.call_count), ("Pushing", 2))
 		self.assertIn("not running", key.last_error)

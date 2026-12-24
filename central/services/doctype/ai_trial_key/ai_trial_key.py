@@ -373,11 +373,19 @@ class AITrialKey(Document):
 		return len(names)
 
 	@classmethod
-	def queue_push(cls, server: str) -> None:
-		"""Queue the new secret that a key of `server` still owes it: the server runs again."""
-		filters = {"server": server, "rotation": "Pushing"}
-		for name in frappe.get_all("AI Trial Key", filters=filters, pluck="name"):
-			enqueue_rotation(name, "Pushing")
+	def get_live_keys(cls, server_states: list[str]) -> list[str]:
+		"""The ready and assigned keys whose server is in one of `server_states`: Running, Sleeping,
+		or Other for a key with no server or with one that neither runs nor sleeps."""
+		keys = frappe.get_all(
+			"AI Trial Key", filters={"status": ("in", ("Available", "Assigned"))}, fields=["name", "server"]
+		)
+		servers = frappe.get_all(
+			"Virtual Machine",
+			filters={"name": ("in", [key.server for key in keys if key.server])},
+			fields=["name", "status", "sleep_state"],
+		)
+		states = {server.name: get_server_state(server) for server in servers}
+		return [key.name for key in keys if states.get(key.server, "Other") in server_states]
 
 	@frappe.whitelist(methods=["POST"])
 	def rotate(self) -> None:
@@ -426,11 +434,11 @@ class AITrialKey(Document):
 	def push_to_server(self) -> None:
 		"""Write the secret into the common site config of the key's server, where the boot config
 		put the first one. A sleeping server wakes for it. A server that is stopped, or does not
-		exist yet, takes it when it next runs (`VirtualMachine.on_update`). Safe to repeat."""
+		exist yet, takes it on the hourly retry once it runs. Safe to repeat."""
 		from central.integrations.pilot import update_common_site_configuration
 
 		if not self.is_server_reachable:
-			waiting = _("The server is not running. It takes the new secret when it next runs.")
+			waiting = _("The server is not running. Central tries again every hour.")
 			self.db_set({"rotation": "Pushing", "last_error": waiting})
 			return
 
@@ -524,11 +532,21 @@ def rotate_trial_key(name: str) -> None:
 		key.try_rotation()
 
 
+def get_server_state(server: dict) -> str:
+	if server.status == "Running":
+		return "Running"
+
+	return "Sleeping" if frappe.get_doc({"doctype": "Virtual Machine", **server}).is_sleeping else "Other"
+
+
 @frappe.whitelist(methods=["POST"])
-def rotate_live_keys() -> int:
-	"""Desk, Rotate Live Keys: every ready and assigned key is queued for a new secret at Grove."""
+def rotate_live_keys(running: bool, sleeping: bool, other: bool) -> int:
+	"""Desk, Rotate Live Keys: the ready and assigned keys of the chosen server states are queued for
+	a new secret at Grove."""
 	frappe.has_permission("AI Trial Key", "write", throw=True)
-	return AITrialKey.queue_rotate()
+	chosen = {"Running": running, "Sleeping": sleeping, "Other": other}
+	names = AITrialKey.get_live_keys([state for state, is_chosen in chosen.items() if is_chosen])
+	return AITrialKey.queue_rotate(name=("in", names))
 
 
 def convert_trial_key(name: str) -> None:
