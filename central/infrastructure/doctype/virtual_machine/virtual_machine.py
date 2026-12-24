@@ -241,6 +241,8 @@ class VirtualMachine(SystemRecord):
 			self.queue_status_notification("server_failed")
 		elif self.status == "Terminated":
 			self.release_resources()
+		elif self.status == "Running":
+			AITrialKey.queue_push(server=self.name)
 
 	def release_resources(self) -> None:
 		"""A terminated server ends its trial, loses its routes and Pilot access, and releases what

@@ -445,6 +445,102 @@ class TestAITrialKey(IntegrationTestCase):
 		self.grove.revoke_key.assert_not_called()
 		key.reload().delete()
 
+	def rotating(self, key: AITrialKey, secret: str = "gr_new") -> str:
+		"""The key's rotation queued, Grove ready to answer `secret`: the name its job was given."""
+		self.grove.rotate_key.return_value = {"name": key.grove_key, "api_key": secret}
+		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
+			self.assertEqual(AITrialKey.queue_rotate(name=key.name), 1)
+			# Under way: asking again queues nothing.
+			self.assertEqual(AITrialKey.queue_rotate(name=key.name), 0)
+		return enqueue.call_args.kwargs["name"]
+
+	def test_a_ready_key_keeps_its_new_secret_and_no_server_is_asked(self):
+		key = self.available()
+		name = self.rotating(key)
+
+		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
+			ai_trial_key.rotate_trial_key(name)
+
+		self.grove.rotate_key.assert_called_once_with(TRIAL_TEAM, key.grove_key)
+		self.assertEqual((key.reload().rotation or "", key.get_password("api_key")), ("", "gr_new"))
+		self.assertIsNotNone(key.rotated_at)
+		enqueue.assert_not_called()
+
+	def test_an_assigned_keys_new_secret_waits_for_a_server_a_request_reaches(self):
+		key = self.held()
+		name = self.rotating(key)
+		push = self.enterContext(patch("central.integrations.pilot.update_common_site_configuration"))
+
+		# Stopped, or not created yet: the secret is kept, and goes when the server next runs.
+		with (
+			patch.object(AITrialKey, "is_server_reachable", False),
+			patch(f"{MODULE}.frappe.enqueue") as enqueue,
+		):
+			ai_trial_key.rotate_trial_key(name)
+			self.assertEqual(enqueue.call_args.kwargs["queue"], "long")
+			ai_trial_key.rotate_trial_key(name)
+			AITrialKey.queue_push(server="vm-credits")
+		push.assert_not_called()
+		self.assertEqual((key.reload().rotation, enqueue.call_count), ("Pushing", 2))
+		self.assertIn("not running", key.last_error)
+
+		with patch.object(AITrialKey, "is_server_reachable", True):
+			ai_trial_key.rotate_trial_key(name)
+
+		push.assert_called_once_with(
+			"vm-credits", {"ai_keys": [{"gateway_url": GATEWAY, "api_key": "gr_new"}]}
+		)
+		self.assertEqual((key.reload().rotation or "", key.last_error), ("", None))
+		self.grove.rotate_key.assert_called_once()
+
+	def test_a_refused_rotation_is_queued_again_once_stale_and_a_revoke_ends_it(self):
+		key = self.available()
+		name = self.rotating(key)
+		self.grove.rotate_key.side_effect = Exception("Grove refused")
+		with patch(f"{MODULE}.frappe.log_error"):
+			ai_trial_key.rotate_trial_key(name)
+		self.assertEqual((key.reload().rotation, key.last_error), ("Rotating", "Grove refused"))
+		self.assertEqual(key.get_password("api_key"), f"gr_{key.grove_key}")
+
+		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
+			ai_trial_key.retry_stale()
+			enqueue.assert_not_called()
+			self.age(key)
+			ai_trial_key.retry_stale()
+			self.assertEqual(
+				(enqueue.call_args.kwargs["name"], enqueue.call_args.kwargs["queue"]), (key.name, "default")
+			)
+			AITrialKey.queue_revoke(name=key.name)
+
+		self.grove.rotate_key.reset_mock()
+		ai_trial_key.rotate_trial_key(name)
+		self.assertFalse(key.reload().rotation)
+		self.grove.rotate_key.assert_not_called()
+
+	def test_a_hand_over_keeps_the_secret_its_server_has_not_taken_until_the_push_lands(self):
+		key, name = self.converting()
+		key.db_set("rotation", "Rotating")
+		self.grove.rotate_key.return_value = {"name": key.grove_key, "api_key": "gr_new"}
+		site, enable = self.handing_over()
+		with site, enable:
+			ai_trial_key.convert_trial_key(name)
+		self.assertEqual(key.reload().status, "Converted")
+		self.assertEqual(key.get_password("api_key"), f"gr_{key.grove_key}")
+
+		with (
+			patch(f"{MODULE}.frappe.enqueue"),
+			patch.object(AITrialKey, "is_server_reachable", True),
+			patch("central.integrations.pilot.update_common_site_configuration") as push,
+		):
+			ai_trial_key.rotate_trial_key(name)
+			# The team holds the key now, so Grove is asked under it.
+			self.grove.rotate_key.assert_called_once_with("TEAM-00001", key.grove_key)
+			push.assert_not_called()
+			ai_trial_key.rotate_trial_key(name)
+
+		push.assert_called_once_with("server-1", {"ai_keys": [{"gateway_url": GATEWAY, "api_key": "gr_new"}]})
+		self.assertIsNone(key.reload().get_password("api_key", raise_exception=False))
+
 	def held(self, status: str = "Assigned", team: str = "TEAM-00001") -> AITrialKey:
 		key = self.available()
 		key.db_set({"status": status, "server": "vm-credits", "team": team})

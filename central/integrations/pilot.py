@@ -370,6 +370,12 @@ def update_site_configuration(server: str, site_names: list[str], values: dict) 
 	)
 
 
+def update_common_site_configuration(server: str, values: dict) -> None:
+	"""Merge `values` into the common site config of the server's bench, which every site on it
+	reads. A None value removes the key. Waits out a pilot that is still starting."""
+	write_pilot_when_awake(server, "PATCH", "/api/v1/settings/common-site-config", values)
+
+
 def queue_site_backup(server: str, site_names: list[str]) -> str:
 	"""Queue a backup of the site with its files, as the bench, which a free trial's lock does not
 	refuse. Returns the Pilot task. A sleeping server wakes."""

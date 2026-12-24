@@ -8,6 +8,7 @@ from central.services.doctype.ai_trial_key.ai_trial_key import (
 	AITrialKey,
 	refill_trial_keys,
 	revoke_available_keys,
+	rotate_live_keys,
 )
 
 TRIAL_KEYS = "central.services.doctype.ai_trial_key.ai_trial_key"
@@ -86,6 +87,19 @@ class TestAITrialKey(IntegrationTestCase):
 			["Revoking", "Assigned", "Revoked"],
 		)
 		self.assertEqual(enqueue.call_args.kwargs["name"], ready.name)
+
+	def test_rotate_live_keys_takes_the_ready_and_the_assigned_ones(self):
+		ready, taken, gone = self.key("Available"), self.key("Assigned"), self.key("Revoked")
+		handed = self.key("Converted")
+
+		with patch(f"{TRIAL_KEYS}.frappe.enqueue") as enqueue:
+			self.assertEqual(rotate_live_keys(), 2)
+
+		self.assertEqual(
+			[frappe.db.get_value("AI Trial Key", k.name, "rotation") for k in (ready, taken, gone, handed)],
+			["Rotating", "Rotating", "", ""],
+		)
+		self.assertEqual({call.kwargs["name"] for call in enqueue.call_args_list}, {ready.name, taken.name})
 
 	def key(self, status: str, **values) -> AITrialKey:
 		key = frappe.get_doc(
