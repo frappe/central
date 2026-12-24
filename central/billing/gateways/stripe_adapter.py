@@ -201,12 +201,12 @@ def _verified(intent: dict) -> VerifiedPayment:
 
 
 def _is_failed_intent(intent: dict) -> bool:
-	"""Stripe cancels an intent, or puts a declined one back to `requires_payment_method` with
-	the decline as `last_payment_error`. A refund does not change an intent's status."""
+	"""Stripe cancels an intent, or puts a declined one back to `requires_payment_method` with the
+	failed charge as `latest_charge`. An intent the payer has not paid yet has no charge, and Stripe
+	clears `last_payment_error` when the intent changes. A refund does not change an intent's status."""
 	status = intent.get("status")
-	return status == "canceled" or (
-		status == "requires_payment_method" and bool(intent.get("last_payment_error"))
-	)
+	tried = intent.get("latest_charge") or intent.get("last_payment_error")
+	return status == "canceled" or (status == "requires_payment_method" and bool(tried))
 
 
 def _to_dict(obj) -> dict:

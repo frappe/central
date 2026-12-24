@@ -209,6 +209,20 @@ class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
 			with self.assertRaises(PaymentNotFound):
 				self.make_adapter().verify_payment("pi_forged")
 
+	def test_only_a_declined_or_cancelled_intent_reads_as_failed(self):
+		adapter = self.make_adapter()
+		for intent, failed in (
+			({"status": "requires_payment_method"}, False),  # the payer has not paid yet
+			({"status": "processing", "latest_charge": "ch_1"}, False),
+			({"status": "requires_payment_method", "latest_charge": "ch_1"}, True),
+			({"status": "canceled"}, True),
+		):
+			with (
+				self.subTest(intent),
+				patch.object(stripe.PaymentIntent, "retrieve", return_value={"id": "pi_1", **intent}),
+			):
+				self.assertEqual(adapter.verify_payment("pi_1").failed, failed)
+
 	def test_update_webhook_events_replaces_the_event_list(self):
 		adapter = self.make_adapter()
 		with patch.object(stripe.WebhookEndpoint, "modify") as modify:

@@ -772,6 +772,7 @@ def stripe_intent(txn_id, event_type="payment_intent.succeeded", **fields):
 		"status": "succeeded" if succeeded else "requires_payment_method",
 		"amount_received": round(frappe.utils.flt(attempt.amount) * 100) if succeeded else 0,
 		"currency": (attempt.currency or "INR").lower(),
+		"latest_charge": f"ch_{txn_id}",  # a declined intent keeps the charge that failed
 		**fields,
 	}
 
