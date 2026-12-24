@@ -189,6 +189,7 @@ export const API = {
 	getProduct: 'central.api.signups.get_product',
 	sendCode: 'central.api.auth.send_code',
 	verifyCode: 'central.api.auth.verify_code',
+	verifyTwoFactor: 'central.api.auth.verify_two_factor',
 	siteDomain: 'central.api.sites.site_domain',
 	checkSubdomain: 'central.api.sites.check_subdomain',
 	createTrialTeam: 'central.api.sites.create_trial_team',
