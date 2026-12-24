@@ -3,11 +3,18 @@
 """Shared fixtures for central tests."""
 
 import typing
+import unittest
 from contextlib import contextmanager
 
 import frappe
 from frappe.auth import validate_auth
 from frappe.utils import set_request
+
+
+def set_request_ip(test_case: unittest.TestCase, ip: str = "203.0.113.9") -> None:
+	"""Give the test the caller IP a request always has, and put back the previous one after it."""
+	test_case.addCleanup(setattr, frappe.local, "request_ip", getattr(frappe.local, "request_ip", None))
+	frappe.local.request_ip = ip
 
 
 def ensure_region(region: str) -> str:
