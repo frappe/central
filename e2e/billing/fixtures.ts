@@ -4,12 +4,12 @@ import { test as base } from '../fixtures'
 const method = (dotted) => `/api/method/${dotted}`
 
 export const test = base.extend({
-  billing: async ({ backend }, use) => {
+  billing: async ({ backend: admin }, use) => {
     // Call any test-only backend helper (System Manager, allow_tests-gated) and return its
     // result. Used by the settlement specs to arrange real backend state and to
     // deliver the gateway webhook the local bench can't receive.
     const backend = async (name, form) => {
-      const res = await backend.post(method(`central.billing.tests.e2e.${name}`), { form })
+      const res = await admin.post(method(`central.billing.tests.e2e.${name}`), { form })
       expect(res.ok(), `${name} failed: ${res.status()} ${await res.text()}`).toBeTruthy()
       return (await res.json()).message
     }
