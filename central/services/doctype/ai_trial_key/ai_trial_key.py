@@ -131,13 +131,7 @@ class AITrialKey(Document):
 		if frappe.db.get_single_value("AI Settings", "pause_key_assignment"):
 			return None
 
-		name = frappe.db.get_value(
-			"AI Trial Key",
-			{"status": "Available", "product": action.product},
-			order_by="creation asc",
-			for_update=True,
-			skip_locked=True,
-		)
+		name = cls.lock_ready_key(action.product)
 		key = frappe.get_doc("AI Trial Key", name) if name else cls.mint_for_assignment(action)
 		if not key:
 			return None
@@ -152,6 +146,24 @@ class AITrialKey(Document):
 		)
 
 		return key
+
+	@classmethod
+	def lock_ready_key(cls, product: str) -> str | None:
+		"""The oldest ready key of `product` that no rotation holds, locked for this creation. None
+		too for a key rotated after this transaction first read: it would give the old secret."""
+		key = frappe.db.get_value(
+			"AI Trial Key",
+			{"status": "Available", "product": product, "rotation": ("is", "not set")},
+			["name", "rotated_at"],
+			order_by="creation asc",
+			for_update=True,
+			skip_locked=True,
+			as_dict=True,
+		)
+		if key and frappe.db.get_value("AI Trial Key", key.name, "rotated_at") == key.rotated_at:
+			return key.name
+
+		return None
 
 	@classmethod
 	def mint_for_assignment(cls, action: ResourceAction) -> Self | None:
@@ -367,10 +379,10 @@ class AITrialKey(Document):
 			filters={"status": ("in", ("Available", "Assigned")), "rotation": ("is", "not set"), **filters},
 			pluck="name",
 		)
-		for name in names:
-			frappe.db.set_value("AI Trial Key", name, "rotation", "Rotating")
+		claimed = [name for name in names if has_claimed_rotation(name)]
+		for name in claimed:
 			enqueue_rotation(name, "Rotating")
-		return len(names)
+		return len(claimed)
 
 	@classmethod
 	def get_live_keys(cls, server_states: list[str]) -> list[str]:
@@ -413,10 +425,8 @@ class AITrialKey(Document):
 		rotated = GroveClient.from_settings().rotate_key(team, self.grove_key)
 		set_encrypted_password("AI Trial Key", self.name, rotated["api_key"], "api_key")
 
-		# Read under the row lock, which waits for a creation that takes the key now: its server
-		# boots with the old secret. No server holds a key that is still ready.
-		status = frappe.db.get_value("AI Trial Key", self.name, "status", for_update=True)
-		rotation = "" if status == "Available" else "Pushing"
+		# No creation takes a ready key while it rotates, so a ready one has no server to write to.
+		rotation = "" if self.status == "Available" else "Pushing"
 		self.db_set({"rotation": rotation, "rotated_at": now_datetime(), "last_error": None}, commit=True)
 		frappe.cache.delete_value(credits_cache_key(self.grove_key))
 		if rotation:
@@ -510,6 +520,19 @@ def revoke_available_keys() -> int:
 	Assigned key stays; its trial runs on."""
 	frappe.has_permission("AI Trial Key", "write", throw=True)
 	return AITrialKey.queue_revoke(status="Available")
+
+
+def has_claimed_rotation(name: str) -> bool:
+	"""Mark the key Rotating unless another request did it first or the key has ended. Only the
+	request whose update changes the row queues the rotation, so a key is never rotated twice at
+	once: a second secret from Grove would leave the server with the first."""
+	key = frappe.qb.DocType("AI Trial Key")
+	frappe.qb.update(key).set(key.rotation, "Rotating").set(key.modified, now_datetime()).where(
+		key.name == name
+	).where(key.status.isin(("Available", "Assigned"))).where(
+		key.rotation.isnull() | (key.rotation == "")
+	).run()
+	return frappe.db._cursor.rowcount == 1
 
 
 def enqueue_rotation(name: str, rotation: str) -> None:
