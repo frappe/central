@@ -28,6 +28,7 @@ from central.billing.tests.utils import (
 	clear_team_tier,
 	complete_billing_profile,
 	ensure_team,
+	gateway_agrees_with_events,
 	run_enqueued_inline,
 )
 
@@ -561,6 +562,7 @@ class TestMandateRevokedAtTheGateway(IntegrationTestCase):
 		frappe.db.delete("Webhook Event", {})
 		frappe.db.set_value("Billing Profile", self.TEAM, "collection_mode", "Auto Charge")
 		self.gateway = make_stripe_gateway(currencies=(("USD", 1), ("INR", 0))).name
+		gateway_agrees_with_events(self)
 		self.method = (
 			frappe.get_doc(
 				{
