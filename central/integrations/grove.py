@@ -126,6 +126,13 @@ class GroveClient:
 	def revoke_key(self, team: str, key: str) -> None:
 		self.call("grove.api.keys.revoke_key", team=team, key=key)
 
+	def rotate_key(self, team: str, key: str) -> dict:
+		"""Give a live key of `team` a new secret: the same key, with its cap, its usage and its
+		limits. The gateways stop the old secret and take the new one within a minute. → the key as
+		`get_figures` lists it, with its `api_key`. The secret is never sent again, and a second call
+		rotates again."""
+		return self.call("grove.api.keys.rotate_key", team=team, key=key)
+
 	def archive_team(self, team: str) -> list[str]:
 		"""Tell Grove that `team` is closing: Grove revokes every live key, suspended or not. → the
 		names revoked."""
