@@ -7,6 +7,7 @@ from frappe.utils import set_request
 
 from central.api.identity import create_api_key
 from central.iam import clear_grants_cache
+from central.identity.api_access import validate_staff_network
 from central.tests.test_iam import ensure_user
 
 CUSTOMER_PATHS = (
@@ -127,3 +128,58 @@ class TestAPIAccess(IntegrationTestCase):
 
 		logger.assert_called_once_with("central.api_access")
 		self.assertIn("/api/v2/document/Team", logger.return_value.warning.call_args.args[0])
+
+
+class TestStaffNetwork(IntegrationTestCase):
+	VPN_ADDRESS = "100.100.0.3"
+	PUBLIC_ADDRESS = "203.0.113.9"
+	PATH = "/api/method/central.api.identity.my_teams"
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		frappe.set_user("Administrator")
+		cls.customer = ensure_user("staff.network.customer@example.test")
+		cls.desk_staff = ensure_user("staff.network.desk@example.test")
+		frappe.get_doc("User", cls.desk_staff).add_roles("Support Operator")
+		cls.website_staff = ensure_user("staff.network.website@example.test")
+		frappe.get_doc("User", cls.website_staff).add_roles("Atlas Host Access")
+
+	def setUp(self):
+		self.request = getattr(frappe.local, "request", None)
+		self.enterContext(patch.dict(frappe.conf, {"staff_networks": ["100.100.0.0/20"]}))
+
+	def tearDown(self):
+		frappe.local.request = self.request
+		frappe.set_user("Administrator")
+
+	def call(self, user: str, forwarded_for: str, path: str = PATH) -> None:
+		frappe.set_user(user)
+		set_request(path=path, headers={"X-Forwarded-For": forwarded_for})
+		validate_staff_network()
+
+	def test_customers_and_guests_pass_from_anywhere(self):
+		for user in (self.customer, "Guest"):
+			with self.subTest(user=user):
+				self.call(user, self.PUBLIC_ADDRESS)
+
+	def test_staff_pass_only_from_the_staff_network(self):
+		self.assertEqual(frappe.db.get_value("User", self.desk_staff, "user_type"), "System User")
+		for user in (self.desk_staff, self.website_staff, "Administrator"):
+			with self.subTest(user=user):
+				self.call(user, self.VPN_ADDRESS)
+				with self.assertRaisesRegex(frappe.AuthenticationError, "staff VPN"):
+					self.call(user, self.PUBLIC_ADDRESS)
+
+	def test_a_client_cannot_choose_its_address(self):
+		with self.assertRaises(frappe.AuthenticationError):
+			self.call(self.desk_staff, f"{self.VPN_ADDRESS}, {self.PUBLIC_ADDRESS}")
+
+		self.call(self.desk_staff, f"{self.PUBLIC_ADDRESS}, {self.VPN_ADDRESS}")
+
+	def test_realtime_calls_pass(self):
+		self.call(self.desk_staff, self.PUBLIC_ADDRESS, path="/api/method/frappe.realtime.get_user_info")
+
+	def test_off_without_staff_networks(self):
+		with patch.dict(frappe.conf, {"staff_networks": None}):
+			self.call(self.desk_staff, self.PUBLIC_ADDRESS)
