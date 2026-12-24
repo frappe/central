@@ -522,7 +522,7 @@ When a Raven post fails, or Raven is not configured, the alert goes to the email
 
 **Webhook endpoint.** On the Payment Gateway form:
 
-- **Register Webhook** (or **Re-register Webhook** when an endpoint exists) checks the keys and creates a new endpoint and a new signing secret. The old endpoint is not deleted at the gateway. When no new endpoint is registered, for example on a local site, the current endpoint and secret are kept.
+- **Register Webhook** (or **Re-register Webhook** when an endpoint exists) checks the keys and creates a new endpoint and a new signing secret. The old endpoint is not deleted at the gateway. When no new endpoint is registered, for example on a local site, the current endpoint and secret are kept. When site config sets the webhook secret, the button is **Validate Keys**: it checks the keys and registers no endpoint.
 - **Webhook Events → Pull** reads the endpoint from the gateway and fills the Webhook Events table. Each event is OK, Missing (Central needs it, the gateway does not send it) or Not Used.
 - **Webhook Events → Update** sets the endpoint's events to the adapter's list. The signing secret does not change.
 

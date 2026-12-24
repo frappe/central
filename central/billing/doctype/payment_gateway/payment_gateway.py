@@ -248,9 +248,8 @@ class PaymentGateway(Document):
 	def _forget_previous_endpoint(self):
 		frappe.msgprint(
 			_(
-				"Webhook endpoint {0} is not in the account of the new keys, so a new endpoint is "
-				"registered. The old endpoint is not deleted. Remove it in the old account if no "
-				"other site uses it."
+				"Webhook endpoint {0} is not in the account of the new keys. The old endpoint is "
+				"not deleted. Remove it in the old account if no other site uses it."
 			).format(self.webhook_endpoint_id),
 			title=_("Gateway Account Changed"),
 			indicator="orange",
@@ -282,8 +281,8 @@ class PaymentGateway(Document):
 			frappe.msgprint(
 				_(
 					"Site config sets the webhook secret as {0}, so Central does not register a "
-					"webhook endpoint. Register it at the gateway with that secret, or remove the "
-					"secret from site config."
+					"webhook endpoint. Register an endpoint at the gateway and put its signing "
+					"secret in site config key {0}, or remove the secret from site config."
 				).format(config_key),
 				title=_("Webhook Registration Skipped"),
 				indicator="orange",

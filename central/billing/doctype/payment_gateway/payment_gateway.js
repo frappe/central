@@ -52,6 +52,20 @@ function reregister(frm) {
 	);
 }
 
+// Site config sets the webhook secret, so the same check proves the keys and registers nothing.
+function validate_keys(frm) {
+	if (frm.is_dirty()) {
+		frappe.msgprint(__("Save the gateway first."));
+		return;
+	}
+	frappe.confirm(__("Check the keys with the gateway? Site config sets the webhook secret, so no webhook endpoint is registered."), () =>
+		frm.call({ method: "revalidate_and_register_webhook", doc: frm.doc, freeze: true }).then(() => {
+			frm.reload_doc();
+			frappe.show_alert({ message: __("Keys validated"), indicator: "green" });
+		})
+	);
+}
+
 function show_report(report) {
 	if (!report) return;
 	const problems = [];
@@ -83,7 +97,10 @@ function show_site_config_keys(frm) {
 				__("Read from site config key {0}. Change it there. When you remove it from site config, a key stored here earlier is read again.", [config_key])
 			);
 		});
-		if (keys?.webhook_secret) return;
+		if (keys?.webhook_secret) {
+			frm.add_custom_button(__("Validate Keys"), () => validate_keys(frm));
+			return;
+		}
 		const label = frm.doc.webhook_endpoint_id ? __("Re-register Webhook") : __("Register Webhook");
 		frm.add_custom_button(label, () => reregister(frm));
 	});
