@@ -8,6 +8,8 @@ from frappe.utils import get_url, now_datetime
 
 from central.billing.gateways.base import GatewayAuthError, GatewayError, GatewayUnsupported, WebhookNotFound
 
+CREDENTIAL_FIELDS = ("api_key", "api_secret", "webhook_secret")
+
 
 def _is_local_url(url: str) -> bool:
 	"""A callback URL a gateway's servers can't reach — a local/dev host, so webhook
@@ -54,6 +56,8 @@ class PaymentGateway(Document):
 
 	def validate(self):
 		self._enforce_regulatory_ceiling()
+		if self._validation_active():
+			self._refuse_keys_set_in_site_config()
 		if self._should_validate_credentials():
 			self._validate_credentials()
 		self._guard_enable()
@@ -165,12 +169,37 @@ class PaymentGateway(Document):
 		return self._validation_active() and self._credentials_entered()
 
 	def _credentials_entered(self) -> bool:
-		"""True when api_key/api_secret hold freshly-typed plaintext, not the
-		'*****' mask Frappe substitutes for an unchanged Password field."""
-		return any(
-			self.get(field) and not self.is_dummy_password(self.get(field))
-			for field in ("api_key", "api_secret")
-		)
+		return self._is_typed("api_key") or self._is_typed("api_secret")
+
+	def _is_typed(self, field: str) -> bool:
+		"""True when the field holds freshly-typed plaintext, not the '*****' mask Frappe
+		substitutes for an unchanged Password field."""
+		value = self.get(field)
+		return bool(value) and not self.is_dummy_password(value)
+
+	def _refuse_keys_set_in_site_config(self):
+		"""Central reads a key from site config when site config sets it, so a value typed
+		here for the same key would never be used, and a rotation here would not take effect."""
+		adapter = self.get_adapter()
+		for field in CREDENTIAL_FIELDS:
+			config_key = adapter.get_config_key(field)
+			if config_key and self._is_typed(field):
+				frappe.throw(
+					_(
+						"Site config sets {0}, so Central does not read the key typed here. "
+						"Change it in site config, or remove it from site config first."
+					).format(config_key),
+					title=_("Key Set in Site Config"),
+				)
+
+	@frappe.whitelist()
+	def get_site_config_keys(self) -> dict[str, str]:
+		"""The credentials Central reads from site config, with the site config key of each."""
+		from central.billing import authz
+
+		authz.require_operator()
+		adapter = self.get_adapter()
+		return {field: key for field in CREDENTIAL_FIELDS if (key := adapter.get_config_key(field))}
 
 	def _validate_credentials(self):
 		"""Prove the keys, then make sure their account sends us our webhook events.
@@ -252,6 +281,14 @@ class PaymentGateway(Document):
 				indicator="orange",
 			)
 			return
+		if config_key := adapter.get_config_key("webhook_secret"):
+			frappe.throw(
+				_(
+					"The webhook secret is set in site config as {0}, so Central would not read the "
+					"secret of a new endpoint. Remove it from site config first."
+				).format(config_key),
+				title=_("Key Set in Site Config"),
+			)
 		try:
 			result = adapter.register_webhook(url)
 		except GatewayUnsupported:

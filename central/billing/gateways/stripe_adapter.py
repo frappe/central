@@ -211,7 +211,7 @@ def _to_dict(obj) -> dict:
 
 
 class StripeAdapter(GatewayAdapter):
-	# common_site_config.json overrides for live keys (see GatewayAdapter.get_credential).
+	# Site config keys that set these credentials instead of the doc (see GatewayAdapter.get_credential).
 	conf_keys: ClassVar[dict[str, str]] = {
 		"api_secret": "stripe_secret_key",
 		"api_key": "stripe_publishable_key",

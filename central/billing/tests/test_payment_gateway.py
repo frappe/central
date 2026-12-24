@@ -44,6 +44,14 @@ def _new_gateway(**overrides):
 	return doc
 
 
+class GatewayTestCase(IntegrationTestCase):
+	"""Keeps this bench's own Stripe keys out of the test, because site config wins over the doc."""
+
+	def setUp(self):
+		super().setUp()
+		self.enterContext(patch.dict(frappe.local.conf, dict.fromkeys(StripeAdapter.conf_keys.values())))
+
+
 class TestPaymentGatewaySecrets(IntegrationTestCase):
 	def test_secrets_are_encrypted_at_rest_but_recoverable(self):
 		gw = make_stripe_gateway()
@@ -61,7 +69,7 @@ class TestPaymentGatewaySecrets(IntegrationTestCase):
 		self.assertNotEqual(gw.as_dict().get("api_secret"), "sk_test_123")
 
 
-class TestGatewaySetupValidation(IntegrationTestCase):
+class TestGatewaySetupValidation(GatewayTestCase):
 	"""Setup validates the keys and auto-fills the webhook secret (issue #40)."""
 
 	def test_invalid_keys_reject_the_save(self):
@@ -155,17 +163,15 @@ class TestGatewaySetupValidation(IntegrationTestCase):
 		vc.assert_not_called()
 
 
-class TestGatewayCredentialResolution(IntegrationTestCase):
-	"""GatewayAdapter.get_credential lets live keys live in common_site_config.json
-	(overriding the Payment Gateway doc) while falling back to the doc otherwise."""
+class TestGatewayCredentialResolution(GatewayTestCase):
+	"""GatewayAdapter.get_credential reads a key from site config when site config sets it,
+	and from the Payment Gateway doc otherwise."""
 
 	def test_falls_back_to_doc_when_not_in_site_config(self):
 		from central.billing.gateways.registry import get_adapter
 
 		gw = make_stripe_gateway()
 		adapter = get_adapter(gw)
-		# stripe_webhook_secret is not in this site's config -> read off the doc.
-		self.assertNotIn("stripe_webhook_secret", frappe.conf)
 		self.assertEqual(adapter.get_credential("webhook_secret"), "whsec_test_123")
 
 	def test_site_config_key_overrides_the_doc(self):
@@ -178,6 +184,47 @@ class TestGatewayCredentialResolution(IntegrationTestCase):
 		# Override gone -> doc value again.
 		self.assertEqual(adapter.get_credential("webhook_secret"), "whsec_test_123")
 
+	def test_the_form_lists_only_keys_set_in_site_config(self):
+		gw = make_stripe_gateway()
+		with patch.dict(frappe.local.conf, {"stripe_secret_key": "sk_from_config"}):
+			self.assertEqual(gw.get_site_config_keys(), {"api_secret": "stripe_secret_key"})
+
+
+class TestKeysSetInSiteConfig(GatewayTestCase):
+	"""A key typed in Desk is refused while site config sets it, because Central would not read it."""
+
+	def test_a_typed_key_that_site_config_sets_is_refused(self):
+		doc = _new_gateway()
+		with (
+			patch.dict(frappe.local.conf, {"stripe_secret_key": "sk_from_config"}),
+			patch.object(StripeAdapter, "validate_credentials") as validate,
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "stripe_secret_key"):
+				doc.save(ignore_permissions=True)
+		validate.assert_not_called()
+
+	def test_a_stored_key_still_takes_an_unrelated_edit(self):
+		make_stripe_gateway()
+		frappe.db.set_value("Payment Gateway", "Stripe", "credentials_validated_at", frappe.utils.now())
+		doc = frappe.get_doc("Payment Gateway", "Stripe")
+		doc.flags.force_credential_validation = True
+		doc.supports_mandates = 1
+		with patch.dict(frappe.local.conf, {"stripe_secret_key": "sk_from_config"}):
+			doc.save(ignore_permissions=True)
+
+	def test_a_new_endpoint_is_refused_while_site_config_sets_the_webhook_secret(self):
+		make_stripe_gateway()
+		doc = frappe.get_doc("Payment Gateway", "Stripe")
+		with (
+			patch(f"{_CONTROLLER}.get_url", return_value="https://billing.example.com"),
+			patch.dict(frappe.local.conf, {"stripe_webhook_secret": "whsec_from_config"}),
+			patch.object(StripeAdapter, "validate_credentials", return_value=_IDENTITY),
+			patch.object(StripeAdapter, "register_webhook") as register,
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "stripe_webhook_secret"):
+				doc.revalidate_and_register_webhook()
+		register.assert_not_called()
+
 
 _IDENTITY = {"account_id": "acct_1", "currency": "USD"}
 
@@ -186,10 +233,11 @@ def _webhook(events, url="https://billing.example.com/api/method/central.billing
 	return {"url": url, "is_active": True, "events": list(events)}
 
 
-class TestWebhookOnKeyChange(IntegrationTestCase):
+class TestWebhookOnKeyChange(GatewayTestCase):
 	"""New keys keep the endpoint when they can see it, and register one when they cannot."""
 
 	def setUp(self):
+		super().setUp()
 		patch(f"{_CONTROLLER}.get_url", return_value="https://billing.example.com").start()
 		patch.object(StripeAdapter, "validate_credentials", return_value=_IDENTITY).start()
 		self.register = patch.object(
@@ -304,10 +352,11 @@ class TestWebhookEventList(IntegrationTestCase):
 		self.assertLessEqual(set(REFUND_EVENTS), subscribed)
 
 
-class TestReregisterWebhook(IntegrationTestCase):
+class TestReregisterWebhook(GatewayTestCase):
 	"""Re-register makes a new endpoint and secret, and never loses the current one."""
 
 	def setUp(self):
+		super().setUp()
 		make_stripe_gateway()
 		frappe.db.set_value("Payment Gateway", "Stripe", "webhook_endpoint_id", "we_old")
 		self.doc = frappe.get_doc("Payment Gateway", "Stripe")
@@ -344,7 +393,7 @@ class TestReregisterWebhook(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Payment Gateway", "Stripe", "webhook_endpoint_id"), "we_old")
 
 
-class TestEnableNeedsAWebhookSecret(IntegrationTestCase):
+class TestEnableNeedsAWebhookSecret(GatewayTestCase):
 	def test_a_gateway_without_a_webhook_secret_cannot_be_enabled(self):
 		doc = _new_gateway()
 		with (

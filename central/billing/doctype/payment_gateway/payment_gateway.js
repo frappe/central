@@ -4,6 +4,7 @@
 frappe.ui.form.on("Payment Gateway", {
 	refresh(frm) {
 		show_routing(frm);
+		show_site_config_keys(frm);
 		// A PayPal gateway that settles through Razorpay has no webhook of its own.
 		const via_razorpay = frm.doc.adapter_key === "Paypal" && frm.doc.paypal_settlement_mode === "Via Razorpay";
 		if (frm.is_new() || via_razorpay) return;
@@ -70,6 +71,17 @@ function show_report(report) {
 		message: problems.length
 			? problems.map((line) => frappe.utils.escape_html(line)).join("<br>")
 			: __("The endpoint is active and sends every event Central needs."),
+	});
+}
+
+// A key that site config sets is read from there, so its field here cannot be used.
+function show_site_config_keys(frm) {
+	if (frm.is_new()) return;
+	frm.call({ method: "get_site_config_keys", doc: frm.doc }).then(({ message: keys }) => {
+		Object.entries(keys || {}).forEach(([field, config_key]) => {
+			frm.set_df_property(field, "read_only", 1);
+			frm.set_df_property(field, "description", __("Read from site config key {0}. Change it there.", [config_key]));
+		});
 	});
 }
 
