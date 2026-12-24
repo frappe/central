@@ -101,7 +101,7 @@ class TestAITrialKey(IntegrationTestCase):
 			self.assertEqual({call.kwargs["name"] for call in enqueue.call_args_list}, {k.name for k in keys})
 
 		self.assertEqual(
-			[frappe.db.get_value("AI Trial Key", k.name, "rotating") for k in (gone, handed)], [0, 0]
+			[frappe.db.get_value("AI Trial Key", k.name, "rotation") for k in (gone, handed)], ["", ""]
 		)
 
 	def server(self, status: str, sleep_state: str = "") -> str:
