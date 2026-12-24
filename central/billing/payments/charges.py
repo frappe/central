@@ -604,13 +604,13 @@ def _read_event_payment(
 	except PaymentNotFound:
 		return None, _log_unconfirmed_event(event, payment_id, "payment_not_at_gateway")
 	if is_success and not payment.captured:
-		return None, "refunded_at_gateway" if payment.refunded else _log_unconfirmed_event(
-			event, payment_id, "not_captured_at_gateway"
-		)
+		if payment.refunded:
+			return None, "refunded_at_gateway"
+		return None, _log_unconfirmed_event(event, payment_id, "not_captured_at_gateway")
 	if is_failure and not payment.failed:
-		return None, "captured_at_gateway" if payment.captured else _log_unconfirmed_event(
-			event, payment_id, "not_failed_at_gateway"
-		)
+		if payment.captured:
+			return None, "captured_at_gateway"
+		return None, _log_unconfirmed_event(event, payment_id, "not_failed_at_gateway")
 	return payment, None
 
 
