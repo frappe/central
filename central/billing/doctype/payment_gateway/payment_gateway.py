@@ -281,8 +281,8 @@ class PaymentGateway(Document):
 			frappe.msgprint(
 				_(
 					"Site config sets the webhook secret as {0}, so Central does not register a "
-					"webhook endpoint. Register an endpoint at the gateway and put its signing "
-					"secret in site config key {0}, or remove the secret from site config."
+					"webhook endpoint. If no endpoint at the gateway uses that secret, register one "
+					"and put its signing secret in site config key {0}."
 				).format(config_key),
 				title=_("Webhook Registration Skipped"),
 				indicator="orange",
@@ -412,7 +412,8 @@ class PaymentGateway(Document):
 		"""Re-check the keys and register a new webhook endpoint with a new signing secret.
 
 		The old endpoint is not deleted at the gateway. When no new endpoint is registered
-		(a local site, or a gateway that cannot register one), the old one is kept.
+		(a local site, a gateway that cannot register one, or a webhook secret that site config
+		sets), the old one is kept.
 		"""
 		self.check_permission("write")
 		if self.is_paypal_via_razorpay():
