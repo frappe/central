@@ -149,6 +149,7 @@ jobs:
         run: npx playwright test
         env:
           E2E_BASE_URL: http://${{ env.SITE }}:8000
+          E2E_ADMIN_PASSWORD: admin
           CI: 'Yes'
 
       - name: Upload report

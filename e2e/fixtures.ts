@@ -2,8 +2,20 @@ import { test as base, expect } from '@playwright/test'
 
 const method = (dotted) => `/api/method/${dotted}`
 
+// The test-only backend endpoints need a System Manager session. CI creates the site with
+// --admin-password admin; set E2E_ADMIN_PASSWORD when your site uses another password.
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || 'admin'
+
 export const test = base.extend({
-  teams: async ({ page, request, users }, use) => {
+  backend: async ({ playwright, baseURL }, use) => {
+    const backend = await playwright.request.newContext({ baseURL })
+    const res = await backend.post(method('login'), { form: { usr: 'Administrator', pwd: ADMIN_PASSWORD } })
+    expect(res.ok(), `Administrator login failed: ${res.status()}`).toBeTruthy()
+    await use(backend)
+    await backend.dispose()
+  },
+
+  teams: async ({ page, backend, users }, use) => {
     const api = (endpoint) => method(`central.api.teams.${endpoint}`)
 
     const addMember = async ({ owner, role = 'Developer' }) => {
@@ -24,7 +36,7 @@ export const test = base.extend({
     }
 
     const setTrustTier = async ({ team, maxSpend = 50000 }) => {
-      const res = await request.post(method('central.billing.tests.e2e.set_trust_tier'), {
+      const res = await backend.post(method('central.billing.tests.e2e.set_trust_tier'), {
         form: { team, max_spend: maxSpend },
       })
       expect(res.ok(), `set_trust_tier failed: ${res.status()}`).toBeTruthy()
@@ -34,14 +46,14 @@ export const test = base.extend({
     await use({ addMember, setTrustTier })
   },
 
-  users: async ({ page, request }, use) => {
+  users: async ({ page, backend }, use) => {
     const seeded = []
 
     const seed = async ({ scenario = 'profile_pending', currency = 'INR' } = {}) => {
       let creds
 
       await expect(async () => {
-        const res = await request.post(method('central.billing.tests.e2e.seed'), {
+        const res = await backend.post(method('central.billing.tests.e2e.seed'), {
           form: { scenario, currency },
         })
         expect(res.ok(), `seed failed: ${res.status()} ${await res.text()}`).toBeTruthy()
@@ -64,14 +76,14 @@ export const test = base.extend({
     }
 
     const reopenOnboarding = async ({ team }) => {
-      const res = await page.request.post(method('central.billing.tests.e2e.reopen_onboarding'), { form: { team } })
+      const res = await backend.post(method('central.billing.tests.e2e.reopen_onboarding'), { form: { team } })
       expect(res.ok(), `reopen_onboarding failed: ${res.status()} ${await res.text()}`).toBeTruthy()
     }
 
     await use({ seed, login, signIn, reopenOnboarding })
 
     for (const creds of seeded) {
-      await request
+      await backend
         .post(method('central.billing.tests.e2e.teardown'), { form: { team: creds.team, email: creds.email } })
         .catch(() => {})
     }
