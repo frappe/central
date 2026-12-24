@@ -586,10 +586,11 @@ has_permission = {
 
 # --------------------------------
 
-# Narrows a request signed with an API Key to its team, scopes and methods, then keeps
-# customers and guests on Central's own API methods.
+# Narrows a request signed with an API Key to its team, scopes and methods, keeps staff accounts
+# on the staff networks, then keeps customers and guests on Central's own API methods.
 auth_hooks = [
 	"central.identity.doctype.api_key.api_key.authenticate",
+	"central.identity.api_access.validate_staff_network",
 	"central.identity.api_access.validate_request",
 ]
 
