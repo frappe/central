@@ -230,6 +230,26 @@ class TestAITrialKey(IntegrationTestCase):
 		sent = self.grove.provision_key.call_args.kwargs
 		self.assertEqual((sent["title"], sent["timeout"]), (key.name, ASSIGNMENT_MINT_TIMEOUT_SECONDS))
 
+	def test_a_creation_leaves_a_ready_key_that_a_rotation_holds(self):
+		held = self.available()
+		self.rotating(held)
+
+		self.assertNotEqual(AITrialKey.assign(self.action()).name, held.name)
+		self.assertEqual(held.reload().status, "Available")
+
+	def test_a_creation_leaves_a_ready_key_rotated_after_its_first_read(self):
+		rotated = self.available()
+		read = frappe.db.get_value
+
+		def first_read(*args, **kwargs):
+			# What the transaction saw before the rotation; the locked read sees the row as it is.
+			is_unlocked = args[2:] == ("rotated_at",) and not kwargs.get("for_update")
+			return now_datetime() if is_unlocked else read(*args, **kwargs)
+
+		with patch.object(frappe.db, "get_value", side_effect=first_read):
+			self.assertNotEqual(AITrialKey.assign(self.action()).name, rotated.name)
+		self.assertEqual(rotated.reload().status, "Available")
+
 	def test_an_empty_pool_mints_nothing_while_the_pool_is_off_or_assignment_is_paused(self):
 		for products, enrolled, paused in (
 			({"raven": 0}, True, 0),
@@ -450,8 +470,9 @@ class TestAITrialKey(IntegrationTestCase):
 		self.grove.rotate_key.return_value = {"name": key.grove_key, "api_key": secret}
 		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
 			self.assertEqual(AITrialKey.queue_rotate(name=key.name), 1)
-			# Under way: asking again queues nothing.
+			# Under way: asking again queues nothing, and neither does a request that read it free.
 			self.assertEqual(AITrialKey.queue_rotate(name=key.name), 0)
+			self.assertFalse(ai_trial_key.has_claimed_rotation(key.name))
 		return enqueue.call_args.kwargs["name"]
 
 	def test_a_ready_key_keeps_its_new_secret_and_no_server_is_asked(self):
