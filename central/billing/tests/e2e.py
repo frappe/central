@@ -25,7 +25,7 @@ E2E_PASSWORD = "e2e-Test-Pass-123"
 
 
 def _enter_test_mode() -> None:
-	"""Gate, then elevate. Checked first, before any elevation.
+	"""Gate, then elevate.
 
 	1. A site without `allow_tests` in its own site_config.json refuses every endpoint here.
 	2. Only a System Manager may call one: they create and delete teams and users and move
