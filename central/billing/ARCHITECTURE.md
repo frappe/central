@@ -382,6 +382,19 @@ clear the same balance. Every read is an index range scoped to the one team, and
 is always Team, pending requests, wallet. The run is unaffected: a plain consistent read
 never waits on them.
 
+A credit transfer locks the same Team row first, so it and a create run one after the other.
+The one that waited reads the wallet balance under the lock and takes off any credit that left
+after its own view of the ledger (`credits.credit_spent_since_read`).
+
+**Credit that backs servers stays in the team.** A team with no other way to pay
+(`resource_actions.has_way_to_pay`, the rule a server create uses) can transfer only the paid
+credit that its running and pending servers and services do not need. `credits.transferable_credit`
+gives that amount to the console and to `credits.reserve_transfer`, which refuses more. What stays
+must fund `resource_actions.get_credit_backed_rate` as `settlement.credit_funded_spend` measures it,
+so promotional credit counts too. A transfer takes its credit out of the wallet when it is requested,
+so approval checks nothing again. A pending creation counts until its server runs, because its
+subscription joins the run rate only then.
+
 There is exactly one **global** lock in the run, and it is not a data table. Every
 Invoice insert calls `make_autoname("INV-YYYY-MM-.#####")`, which takes the `tabSeries`
 row `FOR UPDATE` and holds it **until the transaction commits** — so every worker in
@@ -413,6 +426,8 @@ An invoice is `Outstanding` from creation. The due date marks that collection be
 ### Why a team has no invoice
 
 **Billing Run Team** keeps the outcome of the run for each team and month: Invoiced, Nothing to Bill, Below Minimum or Failed, with the reason. The **Billing Run Coverage** report shows every team that existed by month end with one result and its reason: Invoiced, Waiting, Needs Action, Waived (Internal), Below Minimum, Nothing to Bill or No Subscription. The results add up to the team count. The top of the **Billing Day** dashboard shows the same counts. Its SQL query repeats the report's rules, so change both together. It also lists the settings that an operator must set by hand. The same list shows as a banner at the top of the **Billing** workspace, for a System Manager only, and only while a value is missing. A run cannot reach Complete while a team is Failed.
+
+An invoice bills the locked rate of a Subscription Change segment at its own number, so the segment must be locked in the invoice's currency. When a segment that bills more than 0 has another currency, the draft of that team fails and the reason names each resource and its currency. The other teams are billed as usual. Central does not convert the rate. An operator decides how to bill those charges.
 
 A month whose total is below the **Minimum Invoice Amount** for its currency (Billing Settings) gets no invoice. The amount is written off, and a Below Minimum row and a Billing Event record it. The minimum is the smallest charge the payment gateways accept (`settings.GATEWAY_MINIMUM_CHARGES`: INR 1 and USD 1, from the Razorpay limit of 100 subunits). Billing Settings does not accept a higher minimum, because a month that a gateway can charge must be invoiced. A period with a waiver row is issued at any total, so the customer sees the waiver (see Incident waiver in §4 B).
 
@@ -567,7 +582,7 @@ central.api.servers.create_server | create_composed_server
 
 Resize: `central.api.servers.resize_server` → `catalog.subscriptions.begin_resize` (validates, persists a Resource Action) → `central.integrations.resource_actions` → `apply_resize_billing` → `resize_composed_subscription` → new Subscription Change (re-prices).
 
-Pause and resume: `catalog.subscriptions.pause_billing` writes a `Paused` change on the server's subscription, which closes its segment. It locks the Virtual Machine row and refuses while the server has a pending action, such as a start or a resize, because that action would leave the server running with its billing paused. A public IPv4 day bills only when the address was held at a moment the server's segment was open, so a day paused throughout bills no address. `resume_billing` checks the team and project headroom, then writes a `Resumed` change that carries the rate locked before the pause. A Start on a paused server reopens its billing through the same headroom checks, and does not need `billing:manage`. A `Running` report from the region never enables a paused subscription again.
+Pause and resume: `catalog.subscriptions.pause_billing` writes a `Paused` change on the server's subscription, which closes its segment. It locks the Virtual Machine row and refuses while the server has a pending action, such as a start or a resize, because that action would leave the server running with its billing paused. A public IPv4 day bills only when the address was held at a moment the server's segment was open, so a day paused throughout bills no address. `resume_billing` checks the team and project headroom, then writes a `Resumed` change that carries the rate locked before the pause. A Start on a paused server reopens its billing through the same headroom checks, and does not need `billing:manage`. A `Running` report from the region never enables a paused subscription again. Instead, `catalog.subscriptions.stop_paused_server` queues the normal stop, as the system. It queues one stop for each change to `Running`, so a stop that the region refuses is not sent again. It queues none for a free trial, or while another action is pending. It reads the pause under a lock, so a resume wins over the stop. `resume_billing` refuses while the server has a pending action, because a stop on its way would leave the server billed and stopped.
 
 ### B. Bill a period (draft → open → collect)
 ```mermaid

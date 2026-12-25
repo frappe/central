@@ -1319,6 +1319,10 @@ def resume_billing(subscription: str, changed_by: str | None = None):
 	doc = frappe.get_doc("Subscription", subscription)
 	if not doc.server_id:
 		frappe.throw(frappe._("Only a server's billing can be resumed."))
+	# Lock the server, as a start does. A stop still on its way would leave the server billed and stopped.
+	server = frappe.get_doc("Virtual Machine", doc.server_id, for_update=True)
+	if is_billing_paused(subscription) and server.get_pending_action():
+		frappe.throw(frappe._("Wait for the server's current action to finish, then resume its billing."))
 	reopened = reopen_paused_billing(subscription, changed_by=changed_by)
 	if reopened:
 		_control_subscription_server(reopened, "start")
@@ -1331,6 +1335,29 @@ def resume_billing(subscription: str, changed_by: str | None = None):
 def is_billing_paused(subscription: str) -> bool:
 	"""Whether the subscription's latest segment change is a pause."""
 	return _latest_change_type(subscription) == "Paused"
+
+
+def stop_paused_server(server) -> None:
+	"""Stop a server that reports Running while its billing is paused, so it does not run unbilled.
+
+	1. A free trial is left alone: it has no billing to pause.
+	2. A pending action is left to finish. It is the stop itself, or a resize that bills the server again.
+	3. The pause is read with a lock, so a resume that committed while the report waited wins."""
+	from central.signups.trial import is_billing_deferred
+
+	sub = frappe.db.get_value(
+		"Subscription",
+		{"team": server.team, "server_id": server.name},
+		["name", "server_id", "enabled"],
+		order_by="creation desc",
+		as_dict=True,
+	)
+	if not sub or sub.enabled or is_billing_deferred(server.name) or server.get_pending_action():
+		return
+
+	state = latest_segment_by_subscription([sub.name], for_update=True).get(sub.name)
+	if state and state.change_type == "Paused":
+		_queue_power_for_billing(sub, "stop", f"Could not stop server {server.name} with paused billing")
 
 
 def reopen_paused_billing(subscription: str, changed_by: str | None = None):

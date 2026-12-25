@@ -4,12 +4,16 @@
 mode, synthesized team-level subjects, dual-mode usage ingestion, and the
 pilot-authenticated service API."""
 
+from unittest.mock import patch
+
 import frappe
 
+from central.billing.api import billing_api
 from central.billing.catalog import subscriptions
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import (
 	complete_billing_profile,
+	ensure_atlas_instance,
 	ensure_team,
 	give_team_a_card,
 	make_metered_plan,
@@ -470,8 +474,6 @@ class TestServiceAPI(IntegrationTestCase):
 	def setUp(self):
 		import inspect
 
-		from central.billing.api import billing_api
-
 		# Fully unwrap the whitelist + pilot-auth decorators to reach the facade body,
 		# then exercise it with a stubbed credential (there is no request in tests).
 		self.list_service_plans = inspect.unwrap(billing_api.list_service_plans)
@@ -489,6 +491,45 @@ class TestServiceAPI(IntegrationTestCase):
 
 	def _act_as(self, team):
 		frappe.local.pilot_credential = frappe._dict(team=team)
+
+	def _act_as_server(self, allow_in_app_billing):
+		"""Stand in for the Pilot token check, with a credential bound to a server."""
+		server = frappe.get_doc(
+			{
+				"doctype": "Virtual Machine",
+				"resource_id": f"svc-{frappe.generate_hash(length=8)}",
+				"team": self.TEAM,
+				"region": ensure_atlas_instance("svc-api-region"),
+				"status": "Running",
+				"allow_in_app_billing": allow_in_app_billing,
+			}
+		).insert(ignore_permissions=True)
+		credential = frappe._dict(team=self.TEAM, server=server.name)
+		self.enterContext(patch("central.api.pilot.frappe.get_request_header", return_value="token"))
+		self.enterContext(patch("central.api.pilot.PilotCredential.verify", return_value=credential))
+
+	def test_sites_subscribe_and_read_credit_while_in_app_billing_is_on(self):
+		self._act_as_server(allow_in_app_billing=1)
+
+		self.assertTrue(billing_api.subscribe_service(self.plan)["service_subject"])
+		self.assertEqual(billing_api.get_credit_balance()["currency"], "INR")
+
+	def test_sites_cannot_subscribe_or_read_credit_while_in_app_billing_is_off(self):
+		self._act_as_server(allow_in_app_billing=0)
+
+		with self.assertRaisesRegex(frappe.PermissionError, "managed on Frappe Cloud"):
+			billing_api.subscribe_service(self.plan)
+		with self.assertRaisesRegex(frappe.PermissionError, "managed on Frappe Cloud"):
+			billing_api.get_credit_balance()
+
+		self.assertFalse(self.get_service_subscription()["services"])
+
+	def test_a_service_still_reports_usage_while_in_app_billing_is_off(self):
+		self.subscribe_service(self.plan)
+		self._act_as_server(allow_in_app_billing=0)
+
+		self.assertTrue(billing_api.report_usage(service="PDF API", quantity=5)["recorded"])
+		self.assertEqual(billing_api.check_service_allowance("PDF API")["used"], 5)
 
 	def test_list_service_plans_priced_for_team_currency(self):
 		out = self.list_service_plans(cluster="mumbai")

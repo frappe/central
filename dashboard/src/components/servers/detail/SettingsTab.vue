@@ -3,20 +3,27 @@ import { Alert, Button } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
+import { useCapabilities } from '@/composables/useCapabilities'
 import { useServerRescue } from '@/composables/useServerRescue'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import type { ServerActions } from '@/lib/capabilities'
 import { canStart, isUnavailable } from '@/lib/status'
 import IdleSleepSection from './IdleSleepSection.vue'
+import InAppBillingSection from './InAppBillingSection.vue'
 import KernelSection from './KernelSection.vue'
 import UsageAlertsSection from './UsageAlertsSection.vue'
 
 interface Props {
 	server: VirtualMachineRow
 	actions: ServerActions
+	/** The saved in-app billing setting, or null until the server details load. */
+	allowInAppBilling: boolean | null
+	/** Why the server details did not load. */
+	detailsError: string
 }
 
 const props = defineProps<Props>()
+const { canManageBilling } = useCapabilities()
 const { state, loading, saving, error, refresh, select } = useServerRescue(
 	computed(() => props.server.resource_id),
 )
@@ -70,6 +77,7 @@ watch(
 const emit = defineEmits<{
 	resize: []
 	terminate: []
+	reload: []
 }>()
 
 const isLocked = computed(
@@ -92,6 +100,14 @@ const isLocked = computed(
 			:resource-id="server.resource_id"
 			:can-change="actions.resize"
 			:is-locked="isLocked"
+		/>
+
+		<InAppBillingSection
+			v-if="canManageBilling && server.pilot_audience"
+			:resource-id="server.resource_id"
+			:saved-value="allowInAppBilling"
+			:load-error="detailsError"
+			@reload="emit('reload')"
 		/>
 
 		<SettingsSection

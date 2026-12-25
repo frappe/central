@@ -6,9 +6,12 @@ from unittest.mock import patch
 
 import frappe
 
+from central import resource_actions
 from central.billing.api.dashboard import credit_transfers as api
+from central.billing.catalog.subscriptions import create_subscription
 from central.billing.doctype.credit_transfer.credit_transfer import process_due_transfers
 from central.billing.ingester import credit_transfer as journal
+from central.billing.payments import settlement
 from central.billing.revenue import credits
 from central.billing.tests.accounting_fake import (
 	FakeAccountingSystem,
@@ -17,10 +20,20 @@ from central.billing.tests.accounting_fake import (
 	requires_accounting_system,
 	sync_mode,
 )
-from central.billing.tests.utils import BillingTestCase, complete_billing_profile, ensure_team, make_user
+from central.billing.tests.test_credits import run_workers
+from central.billing.tests.utils import (
+	BillingTestCase,
+	complete_billing_profile,
+	ensure_atlas_instance,
+	ensure_team,
+	make_plan,
+	make_user,
+	set_team_tier,
+)
 
 SOURCE, DESTINATION, DOLLAR_TEAM = "team-transfer-from", "team-transfer-to", "team-transfer-usd"
 EURO_TEAM = "team-transfer-eur"
+REGION = "ap-south-1"
 
 
 class CreditTransferTestCase(BillingTestCase):
@@ -108,6 +121,154 @@ class TestRequest(CreditTransferTestCase):
 		frappe.set_user(self.other_owner)
 		with self.assertRaises(frappe.PermissionError):
 			self.request()
+
+
+class CreditBehindServersTestCase(CreditTransferTestCase):
+	"""The source holds 1,000 of paid credit with its GST, and no payment method."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+		ensure_atlas_instance(REGION)
+		set_team_tier(SOURCE, level="t0", max_spend=100000)
+		frappe.db.delete("Credit Ledger Entry", {"team": SOURCE, "reference_type": "Promotion"})
+		entry = frappe.db.get_value("Credit Ledger Entry", {"team": SOURCE}, "name")
+		frappe.db.set_value("Credit Wallet", {"team": SOURCE}, {"balance": 1000, "last_entry": entry})
+		frappe.set_user(self.owner)
+
+	def run_server(self, rate):
+		"""Open billing for a server that the region reports as running."""
+		return self.accept_server(rate).enable()
+
+	def accept_server(self, rate):
+		"""Open billing for a server that the region accepted and has not started."""
+		plan = make_plan(f"bundle-transfer-{rate}", rates=[{"cluster": "", "currency": "INR", "rate": rate}])
+		return create_subscription(SOURCE, REGION, plan=plan, resource_id=f"res-transfer-{rate}")
+
+	def request_server(self, rate, **values):
+		return frappe.get_doc(
+			{
+				"doctype": "Resource Action",
+				"action": "create",
+				"team": SOURCE,
+				"region": REGION,
+				"title": "web",
+				"resource_type": "Server",
+				"request_key": frappe.generate_hash(length=12),
+				"reserved_monthly_rate": rate,
+				**values,
+			}
+		).insert(ignore_permissions=True)
+
+
+class TestCreditBehindServers(CreditBehindServersTestCase):
+	def test_credit_that_running_servers_need_stays(self):
+		self.run_server(900)
+
+		shown = api.list_credit_transfers(SOURCE)
+		self.assertEqual((shown["transferable"], shown["needed_by_servers"]), (100, 900))
+		with self.assertRaises(frappe.ValidationError) as refused:
+			self.request(amount=100.01)
+		self.assertIn("no active payment method", str(refused.exception))
+
+		self.request(amount=100)
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 0)
+		self.assertEqual(settlement.credit_funded_headroom(SOURCE), 0)
+		self.assertEqual(credits.advance_gst_balance(SOURCE, "INR"), 162)
+
+	def test_a_requested_server_counts_until_it_runs(self):
+		creation = self.request_server(900)
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 100)
+
+		subscription = self.accept_server(900)
+		creation.db_set("server", subscription.server_id)
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 100)
+		self.assertEqual(resource_actions.reserved_rate(SOURCE), 900)
+
+		subscription.enable()
+		creation.db_set("status", "Succeeded")
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 100)
+
+	def test_promotional_credit_backs_servers_too(self):
+		credits.grant_promotional_credits(SOURCE, 590, "INR")  # 500 before GST
+		self.run_server(900)
+
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 600)
+
+	def test_a_team_with_a_payment_method_sends_all_its_paid_credit(self):
+		self.run_server(900)
+
+		with patch.object(resource_actions, "has_active_payment_method", return_value=True):
+			self.assertEqual(api.list_credit_transfers(SOURCE)["needed_by_servers"], 0)
+			self.request(amount=1000)
+
+	def test_a_rejected_transfer_backs_servers_again(self):
+		self.run_server(900)
+		name = self.request(amount=100)
+		frappe.set_user("Administrator")
+		frappe.get_doc("Credit Transfer", name).reject()
+
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 100)
+
+
+class TestConcurrentCreditUse(CreditBehindServersTestCase):
+	"""A request that waited for another one must not use credit the first one took."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+		frappe.db.commit()  # the other request is on its own connection
+		self.addCleanup(self.purge_committed)
+
+	def purge_committed(self):
+		frappe.db.rollback()
+		for doctype in ("Resource Action", "Credit Ledger Entry", "Credit Wallet"):
+			frappe.db.delete(doctype, {"team": SOURCE})
+		frappe.db.commit()
+
+	def commit_elsewhere(self, function):
+		"""Commit another request after this transaction took its view of the data."""
+		frappe.db.count("Credit Ledger Entry", {"team": SOURCE})
+		self.assertEqual(run_workers(1, lambda _index: function()), {0: "ok"})
+
+	def reserve(self, amount, name):
+		credits.reserve_transfer(SOURCE, amount, "INR", name)
+
+	def assert_refused(self, function):
+		"""MariaDB with snapshot isolation refuses the lock itself. Without it, the check refuses."""
+		with self.assertRaises((credits.InsufficientCredits, frappe.QueryDeadlockError)):
+			function()
+
+	def test_a_create_does_not_count_credit_a_transfer_took(self):
+		self.commit_elsewhere(lambda: self.reserve(900, "first"))
+
+		try:
+			self.assertFalse(settlement.wallet_funds(SOURCE, 900))
+		except frappe.QueryDeadlockError:
+			pass
+
+	def test_a_transfer_counts_a_server_requested_before_it(self):
+		self.commit_elsewhere(lambda: self.request_server(900))
+
+		self.assert_refused(lambda: self.reserve(1000, "second"))
+
+	def test_a_create_and_a_transfer_at_once_do_not_both_pass(self):
+		def create():
+			frappe.db.get_value("Team", SOURCE, "name", for_update=True)
+			resource_actions.require_payment_method_or_credit(
+				SOURCE, 900 + resource_actions.reserved_rate(SOURCE)
+			)
+			self.request_server(900)
+
+		requests = [create, lambda: self.reserve(900, "race")]
+		results = run_workers(2, lambda index: requests[index]())
+
+		self.assertEqual(list(results.values()).count("ok"), 1, results)
+
+	def test_a_second_transfer_does_not_send_credit_the_first_took(self):
+		self.commit_elsewhere(lambda: self.request_server(500) and self.reserve(400, "first"))
+
+		self.assert_refused(lambda: self.reserve(200, "second"))
 
 
 class TestObjection(CreditTransferTestCase):

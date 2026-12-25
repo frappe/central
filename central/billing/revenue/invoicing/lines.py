@@ -284,6 +284,7 @@ def _segment(sub, cluster: str | None, change, following, b) -> dict | None:
 		# was this price set", which is what grandfathering turns on.
 		"opened_at": opened_at,
 		"rate": frappe.utils.flt(change.locked_rate),
+		"locked_currency": change.get("currency"),
 		"plan": change.new_value,
 		# A service plan with no server bills against its service subject (ADR 0031).
 		"server": sub.server_id or sub.get("service_subject"),
@@ -393,7 +394,7 @@ def _changes_by_subscription(subscription_names: list[str]) -> dict:
 			"subscription": ["in", subscription_names],
 			"change_type": ["in", SEGMENT_CHANGE_TYPES],
 		},
-		fields=["subscription", "change_type", "new_value", "locked_rate", "effective_at"],
+		fields=["subscription", "change_type", "new_value", "locked_rate", "currency", "effective_at"],
 		# Secondary sort on creation so changes sharing an effective_at (e.g. a
 		# same-instant provision then cancel) order deterministically by when they were
 		# recorded — otherwise a Cancelled could sort ahead of its Created.
@@ -414,6 +415,7 @@ def _daily_line(seg: dict, days: int, day_units: int, explain: bool = False, bil
 		"unit": "day",
 		"quantity": 1,
 		"rate": seg["rate"],
+		"locked_currency": seg["locked_currency"],
 		"days": days,
 		"hours": None,
 		# The window this line actually billed. Without it a resized month is a list
@@ -459,6 +461,7 @@ def _hourly_line(
 		"unit": "hour",
 		"quantity": 1,
 		"rate": seg["rate"],
+		"locked_currency": seg["locked_currency"],
 		"days": None,
 		"hours": frappe.utils.flt(hours, 2),
 		"charge_date": charge_date,

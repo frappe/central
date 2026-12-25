@@ -12,6 +12,7 @@ from central.investigator.access import (
 	refuse_destruction,
 	require_read_write,
 )
+from central.investigator.scope import describe_server
 from central.investigator.scrub import scrub_value
 
 
@@ -20,13 +21,31 @@ def _confirm_switch(arguments: dict) -> str:
 
 
 def _confirm_desk_action(arguments: dict) -> str:
-	return _("Run {0} on {1} {2} with {3}?").format(
-		arguments.get("method"), arguments.get("doctype"), arguments.get("name"), arguments.get("args") or {}
+	doctype, name = str(arguments.get("doctype")), str(arguments.get("name"))
+	question = _("Run {0} on {1} {2} with {3}?").format(
+		arguments.get("method"), doctype, name, arguments.get("args") or {}
 	)
+	return _name_servers(question, [_get_document_server(doctype, name)])
+
+
+def _get_document_server(doctype: str, name: str) -> str | None:
+	if doctype == "Virtual Machine":
+		return name
+	if frappe.db.exists("DocType", doctype) and frappe.get_meta(doctype).has_field("server"):
+		return frappe.db.get_value(doctype, name, "server")
+	return None
+
+
+def _name_servers(question: str, servers: list[str | None]) -> str:
+	lines = [_("Server: {0}").format(describe_server(server)) for server in servers if server]
+	return "\n\n".join([question, *lines])
 
 
 def _confirm_central_api(arguments: dict) -> str:
-	return _("Call {0} with {1}?").format(arguments.get("method"), arguments.get("args") or {})
+	args = arguments.get("args") or {}
+	question = _("Call {0} with {1}?").format(arguments.get("method"), args)
+	resource_ids = [args.get("resource_id"), *(frappe.parse_json(args.get("resource_ids")) or [])]
+	return _name_servers(question, resource_ids)
 
 
 @tool(requires_confirmation=True, confirm_prompt=_confirm_switch)

@@ -302,6 +302,7 @@ scheduler_events = {
 		"*/10 * * * *": [
 			# Repair observed state through scoped regional reads.
 			"central.integrations.servers.reconcile",
+			"central.infrastructure.doctype.virtual_machine.backup_key.settle_pending_backup_keys",
 			"central.infrastructure.doctype.region.cargo_connection.register_pending_cargo",
 		],
 		# 09:00 system time (Asia/Kolkata): remind INR teams to top up before the payment date.

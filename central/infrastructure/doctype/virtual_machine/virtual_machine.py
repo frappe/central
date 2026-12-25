@@ -17,6 +17,7 @@ from central.infrastructure.doctype.pilot_credential.pilot_credential import Pil
 from central.infrastructure.doctype.region.region import Region
 from central.infrastructure.doctype.resource_action.resource_action import PENDING_STATES, ResourceAction
 from central.infrastructure.doctype.user_mail_account.user_mail_account import UserMailAccount
+from central.infrastructure.doctype.virtual_machine.backup_key import BackupKey
 from central.infrastructure.system_record import SystemRecord
 from central.integrations.images import APP_PURPOSE
 from central.integrations.object_storage import BucketInteractions
@@ -79,6 +80,8 @@ class VirtualMachine(SystemRecord):
 		atlas_image_id: DF.Data | None
 		atlas_host_id: DF.Data | None
 		atlas_vm_id: DF.Data | None
+		backup_key_error: DF.SmallText | None
+		backup_key_state: DF.Literal["", "Replacing", "Replaced"]
 		crm_diagnostic: DF.Code | None
 		crm_lead: DF.Data | None
 		crm_paid_update: DF.Data | None
@@ -244,12 +247,13 @@ class VirtualMachine(SystemRecord):
 
 	def release_resources(self) -> None:
 		"""A terminated server ends its trial, loses its routes and Pilot access, and releases what
-		it held: its mailbox, its AI trial key, and the push-to-deploy apps it ran."""
+		it held: its mailbox, its AI trial key, its backup key, and the push-to-deploy apps it ran."""
 		self.close_trial()
 		self.enqueue_route_removal()
 		self.revoke_pilot_credentials()
 		UserMailAccount.queue_removal(server=self.name)
 		AITrialKey.queue_revoke(server=self.name)
+		BackupKey.queue_replacement(name=self.name)
 		DeployApp.disable_for_server(self.name)
 		self.queue_status_notification("server_terminated")
 
@@ -556,9 +560,13 @@ class VirtualMachine(SystemRecord):
 		)
 
 	def sync_subscription_on_status_change(self):
-		"""Provision/enable the subscription on Running; disable it on Terminated."""
+		"""On Running, provision or enable the subscription, or stop the server when its billing is
+		paused. On Terminated, disable the subscription."""
+		from central.billing.catalog.subscriptions import stop_paused_server
+
 		if self.status == "Running":
 			self.ensure_subscription_enabled()
+			stop_paused_server(self)
 		elif self.status == "Terminated":
 			self.disable_active_subscription()
 
