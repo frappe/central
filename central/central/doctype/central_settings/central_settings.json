@@ -67,6 +67,8 @@
   "column_break_server_limits",
   "private_network_throughput_mibps",
   "public_network_throughput_mibps",
+  "pilot_token_section",
+  "pilot_token_lifetime_days",
   "site_config_section",
   "common_site_config",
   "limits_tab",
@@ -486,6 +488,19 @@
    "non_negative": 1
   },
   {
+   "fieldname": "pilot_token_section",
+   "fieldtype": "Section Break",
+   "label": "Pilot Token"
+  },
+  {
+   "default": "0",
+   "description": "Central replaces the token of each server's Pilot when it is older than this. 0 turns it off. The intended value is 1. First replace the credential of one server by hand.",
+   "fieldname": "pilot_token_lifetime_days",
+   "fieldtype": "Int",
+   "label": "Pilot Token Lifetime (Days)",
+   "non_negative": 1
+  },
+  {
    "fieldname": "site_config_section",
    "fieldtype": "Section Break",
    "label": "Site Config"
@@ -788,7 +803,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-22 21:00:00.000000",
+ "modified": "2026-12-25 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

@@ -18,6 +18,23 @@ from central.tests.utils import ensure_server
 DOCTYPE = "Pilot Credential"
 
 
+def get_metadata(token: str, audience: str) -> dict[str, str]:
+	return {
+		"central_action_id": "action-1",
+		"pilot-central": json.dumps(
+			{
+				"central_endpoint": "https://central.example.test",
+				"central_auth_token": token,
+				"jwks_url": "https://central.example.test/jwks",
+				"jwks_audience_id": audience,
+				"initial_jwks_cache": {"keys": [{"kid": "one"}]},
+			}
+		),
+		"pilot-config": json.dumps({"s3": {"secret_key": "bucket-secret"}}),
+		"environment": "production",
+	}
+
+
 class FakeAtlas:
 	"""Holds one server's metadata as Atlas does: each write replaces the whole map."""
 
@@ -26,9 +43,14 @@ class FakeAtlas:
 		self.writes = 0
 		self.error = None
 		self.before_write = None
+		self.state = "running"
 
 	def get_remote_server(self, server) -> dict:
-		return {"id": server.atlas_vm_id, "guest": {"metadata": deepcopy(self.metadata)}}
+		return {
+			"id": server.atlas_vm_id,
+			"current_state": self.state,
+			"guest": {"metadata": deepcopy(self.metadata)},
+		}
 
 	def replace_vm_metadata(self, name: str, metadata: dict) -> dict:
 		if self.before_write:
@@ -58,22 +80,7 @@ class TestPilotCredentialReplacement(IntegrationTestCase):
 		self.server = ensure_server("replacement-vm", self.team, atlas_vm_id="vm-00009")
 		self.name = "pilot-" + frappe.generate_hash(length=8)
 		self.old = PilotCredential.mint(self.team, self.name, server=self.server, audience_id=self.name)
-		self.atlas = FakeAtlas(
-			{
-				"central_action_id": "action-1",
-				"pilot-central": json.dumps(
-					{
-						"central_endpoint": "https://central.example.test",
-						"central_auth_token": self.old,
-						"jwks_url": "https://central.example.test/jwks",
-						"jwks_audience_id": self.name,
-						"initial_jwks_cache": {"keys": [{"kid": "one"}]},
-					}
-				),
-				"pilot-config": json.dumps({"s3": {"secret_key": "bucket-secret"}}),
-				"environment": "production",
-			}
-		)
+		self.atlas = FakeAtlas(get_metadata(self.old, self.name))
 		self.start_patch("central.integrations.pilot_credential.get_client", return_value=self.atlas)
 		self.start_patch(
 			"central.integrations.pilot_credential.get_remote_server",

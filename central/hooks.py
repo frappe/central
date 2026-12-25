@@ -384,6 +384,7 @@ scheduler_events = {
 		"central.billing.payments.mandate_refunds.refund_owed_authorisations",
 		"central.billing.platform.alerts.run_operator_alerts",
 		"central.signups.alerts.alert_failed_signups",
+		"central.infrastructure.doctype.pilot_credential.token_lifetime.enforce_token_lifetime",
 		"central.notification.digest.send_due_digests",
 	],
 	"monthly": [

@@ -15,7 +15,8 @@ from central.central.doctype.central_sso_settings.central_sso_settings import (
 BENCH_API_TTL = 5 * 60  # Central mints a fresh bearer for every call to a pilot
 SITE_LOGIN_TTL = 5 * 60  # a single-use assertion that a site exchanges for its own session
 BOOTSTRAP_TTL = 30 * 60  # the first-boot enrollment window
-DATUM_TTL = 7 * 24 * 60 * 60  # short: no revocation list, and the pilot re-fetches on 401 / near expiry
+# Short, because it cannot be revoked. A Pilot renews it in its last day, so each one calls Central daily.
+DATUM_TTL = 2 * 24 * 60 * 60
 ENROLL_SCOPE = "enroll"
 DATUM_SCOPE = "datum"
 DATUM_ACCESS = ["write"]  # datum serves no reads at all; every caller is a producer
