@@ -6,9 +6,12 @@ import hashlib
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import get_user_display_id
+from frappe.utils import create_batch, get_user_display_id
+from frappe.utils.password import remove_encrypted_password
 
 TOKEN_LENGTH = 48  # hex chars of the opaque bearer token (~192 bits of entropy)
+# One job pushes this many credentials in turn, well inside the timeout of the long queue.
+REPLACEMENT_BATCH_SIZE = 10
 
 
 class PilotCredential(Document):
@@ -23,7 +26,12 @@ class PilotCredential(Document):
 		audience_id: DF.Data | None
 		expires_at: DF.Datetime | None
 		last_used_at: DF.Datetime | None
+		pending_token: DF.Password | None
+		pending_token_hash: DF.Data | None
 		pilot_credential_id: DF.Data
+		replaced_at: DF.Datetime | None
+		replacement_error: DF.SmallText | None
+		replacement_status: DF.Literal["", "Requested", "Waiting for Server", "Replaced", "Failed"]
 		server: DF.Link | None
 		status: DF.Literal["Active", "Revoked"]
 		team: DF.Link
@@ -38,9 +46,6 @@ class PilotCredential(Document):
 		so plain SHA-256 suffices — no salted/slow password hash needed."""
 		return hashlib.sha256(token.encode()).hexdigest()
 
-	# `mint` (and `rotate`/`rotate_by_id` below) currently have no production caller —
-	# provisioning uses reserve()/issue_for(); rotation is not wired from Atlas yet.
-	# Kept as the credential-lifecycle API (exercised by tests) for when it is.
 	@classmethod
 	def mint(
 		cls,
@@ -108,20 +113,49 @@ class PilotCredential(Document):
 			return None
 
 		token_hash = cls._hash(token)
-		name = frappe.db.get_value(cls._DOCTYPE_NAME, {"token_hash": token_hash})
+		name = cls._find_by_hash(token_hash)
 		if not name:
 			return None
 
 		doc = frappe.get_doc(cls._DOCTYPE_NAME, name)
+		if doc.pending_token_hash == token_hash:
+			doc = cls._switch_to_pending(name, token_hash)
 
 		# Re-check the hash against the freshly loaded row. The lookup and this load are two
-		# reads; under READ COMMITTED a rotate() committing a new token_hash between them
-		# would otherwise admit the superseded token once (the name still resolves, and
-		# is_usable() only checks status/expiry). Reject if the row no longer holds it.
+		# reads; under READ COMMITTED a new token_hash committed between them would otherwise
+		# admit the superseded token once (the name still resolves, and is_usable() only checks
+		# status/expiry). Reject if the row no longer holds it.
 		if doc.token_hash != token_hash or not doc.is_usable():
 			return None
 
 		doc.db_set("last_used_at", frappe.utils.now_datetime(), update_modified=False)
+
+		return doc
+
+	@classmethod
+	def _find_by_hash(cls, token_hash: str) -> str | None:
+		"""The credential that holds this hash as its current or its pending token. One
+		statement, so a switch between the two columns cannot hide the token."""
+		credential = frappe.qb.DocType(cls._DOCTYPE_NAME)
+		names = (
+			frappe.qb.from_(credential)
+			.select(credential.name)
+			.where((credential.token_hash == token_hash) | (credential.pending_token_hash == token_hash))
+			.limit(1)
+			.run(pluck=True)
+		)
+
+		return names[0] if names else None
+
+	@classmethod
+	def _switch_to_pending(cls, name: str, token_hash: str) -> "PilotCredential":
+		"""Make the pending token the current one on its first use, under the row lock. Of two
+		first uses at once, the second finds the switch already done."""
+		doc = frappe.get_doc(cls._DOCTYPE_NAME, name, for_update=True)
+		if doc.pending_token_hash == token_hash and doc.is_usable():
+			doc._complete_replacement()
+			# Frappe rolls a GET request back, and most Pilot calls are GET requests.
+			frappe.local.flags.commit = True
 
 		return doc
 
@@ -134,10 +168,6 @@ class PilotCredential(Document):
 
 		return True
 
-	def rotate(self) -> str:
-		"""Replace the token, invalidating the old one. Returns the new plaintext once."""
-		return self._issue_token()
-
 	def revoke(self) -> None:
 		if self.status != "Revoked":
 			self.db_set("status", "Revoked")
@@ -148,6 +178,88 @@ class PilotCredential(Document):
 		frappe.only_for("System Manager")
 		self.revoke()
 		self.add_comment("Info", _("{0} revoked this credential.").format(get_user_display_id()))
+
+	# --- replacement of the token on a running server ---
+
+	@frappe.whitelist(methods=["POST"])
+	def replace_from_desk(self) -> None:
+		"""Operator action: give the server a new token, recorded on the credential."""
+		frappe.only_for("System Manager")
+		if not self.server or not self.token_hash or not self.is_usable():
+			frappe.throw(_("Only an active credential that is linked to a server can be replaced."))
+
+		queue_replacements([self.name])
+
+	@frappe.whitelist(methods=["POST"])
+	def end_old_token_from_desk(self) -> None:
+		"""Operator action: refuse the old token now, before the server first uses the new one."""
+		frappe.only_for("System Manager")
+		doc = frappe.get_doc(self._DOCTYPE_NAME, self.name, for_update=True)
+		if doc.replacement_status != "Waiting for Server" or not doc.pending_token_hash:
+			frappe.throw(_("The new token is not on the server yet, or the server already uses it."))
+
+		doc._complete_replacement()
+		doc.add_comment("Info", _("{0} ended the old token.").format(get_user_display_id()))
+
+	def get_replacement_token(self, server_token: str) -> str:
+		"""The token that the server must hold next, given the one it holds now. The pending token
+		stays the same until the server uses it, so a repeated push never cuts the server off."""
+		doc = frappe.get_doc(self._DOCTYPE_NAME, self.name, for_update=True)
+		if not doc.is_usable():
+			frappe.throw(_("This credential is revoked or expired."))
+
+		server_hash = self._hash(server_token)
+		if server_hash == doc.pending_token_hash:
+			return server_token
+		if server_hash != doc.token_hash:
+			frappe.throw(_("The token on the server is not the token of this credential."))
+		if doc.pending_token_hash:
+			return doc.get_password("pending_token")
+
+		token = frappe.generate_hash(length=TOKEN_LENGTH)
+		doc.pending_token = token
+		doc.pending_token_hash = self._hash(token)
+		# system-internal path; no user
+		doc.save(ignore_permissions=True)
+
+		return token
+
+	def record_replacement_placed(self, token: str) -> None:
+		"""The server holds the new token. No-op when the server already used it."""
+		frappe.db.set_value(
+			self._DOCTYPE_NAME,
+			{"name": self.name, "pending_token_hash": self._hash(token)},
+			{"replacement_status": "Waiting for Server", "replacement_error": None},
+		)
+
+	def record_replacement_error(self, message: str) -> None:
+		"""Show why the push stopped. A token that is already on the server stays there."""
+		frappe.db.set_value(
+			self._DOCTYPE_NAME,
+			{"name": self.name, "replacement_status": ["in", ["Requested", "Waiting for Server"]]},
+			"replacement_error",
+			message,
+		)
+		frappe.db.set_value(
+			self._DOCTYPE_NAME,
+			{"name": self.name, "replacement_status": "Requested"},
+			"replacement_status",
+			"Failed",
+		)
+
+	def _complete_replacement(self) -> None:
+		"""Make the pending token the current one. The old token stops working."""
+		self.db_set(
+			{
+				"token_hash": self.pending_token_hash,
+				"pending_token_hash": None,
+				"pending_token": None,
+				"replacement_status": "Replaced",
+				"replacement_error": None,
+				"replaced_at": frappe.utils.now_datetime(),
+			}
+		)
+		remove_encrypted_password(self._DOCTYPE_NAME, self.name, "pending_token")
 
 	# --- lifecycle joins: driven by the Atlas VM events once they echo the id back ---
 
@@ -166,23 +278,58 @@ class PilotCredential(Document):
 		if pilot_credential_id and frappe.db.exists(cls._DOCTYPE_NAME, pilot_credential_id):
 			frappe.get_doc(cls._DOCTYPE_NAME, pilot_credential_id).revoke()
 
-	@classmethod
-	def rotate_by_id(cls, pilot_credential_id: str) -> str:
-		"""Re-issue a live pilot's token (entry point for Atlas-driven rotation). Returns
-		the new plaintext once, for Atlas to push into the bench's bench.toml."""
-		return frappe.get_doc(cls._DOCTYPE_NAME, pilot_credential_id).rotate()
-
 	def _issue_token(self) -> str:
 		"""(Re)set this credential to a fresh Active token; return the plaintext once."""
 		token = frappe.generate_hash(length=TOKEN_LENGTH)
 
 		self.token_hash = self._hash(token)
+		self.pending_token = None
+		self.pending_token_hash = None
+		self.replacement_status = ""
+		self.replacement_error = None
 		self.status = "Active"
 		self.last_used_at = None
 		# system-internal path; no user
 		self.save(ignore_permissions=True)
 
 		return token
+
+
+@frappe.whitelist(methods=["POST"])
+def replace_credentials(servers: list[str] | None = None, team: str | None = None) -> dict:
+	"""Operator action: replace the token on each named server, or on every server of a team.
+	`skipped` names the servers that have no active credential."""
+	frappe.only_for("System Manager")
+	if bool(servers) == bool(team):
+		frappe.throw(_("Name either the servers or the team."))
+
+	filters = {"status": "Active", "token_hash": ["is", "set"], "server": ["is", "set"]}
+	filters |= {"team": team} if team else {"server": ["in", servers]}
+	credentials = frappe.get_all("Pilot Credential", filters=filters, fields=["name", "server"])
+	queue_replacements([credential.name for credential in credentials])
+	found = {credential.server for credential in credentials}
+
+	return {"queued": len(credentials), "skipped": [name for name in servers or [] if name not in found]}
+
+
+def queue_replacements(names: list[str]) -> None:
+	"""Push a new token to the server of each credential, in batches on the long queue."""
+	for name in names:
+		credential = frappe.get_doc("Pilot Credential", name)
+		# A token that waits on its server stays visible while the push runs again.
+		if credential.replacement_status != "Waiting for Server":
+			credential.db_set({"replacement_status": "Requested", "replacement_error": None})
+		credential.add_comment(
+			"Info", _("{0} asked for a new token on the server.").format(get_user_display_id())
+		)
+
+	for batch in create_batch(names, REPLACEMENT_BATCH_SIZE):
+		frappe.enqueue(
+			"central.integrations.pilot_credential.push_replacements",
+			queue="long",
+			credentials=batch,
+			enqueue_after_commit=True,
+		)
 
 
 def on_doctype_update() -> None:
