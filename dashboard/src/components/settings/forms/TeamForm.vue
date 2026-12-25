@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Alert, Button, SettingsRow, TextInput } from 'frappe-ui'
+import { Alert, Button, SettingsRow, Switch, TextInput } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CopyableValue from '@/components/common/CopyableValue.vue'
@@ -12,11 +12,19 @@ import { useTeamSettings } from '@/composables/useTeamSettings'
 import { __ } from '@/lib/translate'
 
 const router = useRouter()
-const { activeTeam, activeTeamLabel, activeTeamLogo } = useSession()
-const { saving, error, clearError, rename, setLogo, archiveTeam } =
-	useTeamSettings()
+const { activeTeam, activeTeamLabel, activeTeamLogo, isTeamInAppBillingOn } =
+	useSession()
+const {
+	saving,
+	error,
+	clearError,
+	rename,
+	setLogo,
+	setInAppBilling,
+	archiveTeam,
+} = useTeamSettings()
 
-const { canEditTeam, canDeleteTeam } = useCapabilities()
+const { canEditTeam, canDeleteTeam, canManageBilling } = useCapabilities()
 
 const name = ref(activeTeamLabel.value)
 watch(activeTeamLabel, (label) => {
@@ -98,6 +106,26 @@ const updateTeamErrorTitle = __("Couldn't update the team")
 			<p v-if="!canEditTeam" class="text-p-sm text-ink-gray-5">
 				{{ __('Editing the team requires the Admin or Owner role.') }}
 			</p>
+		</div>
+
+		<div
+			v-if="canManageBilling && isTeamInAppBillingOn !== null"
+			class="mt-8 border-t border-outline-gray-1"
+		>
+			<SettingsRow
+				:title="__('In-app cloud billing')"
+				:description="__('Let System Managers on your sites change this team\'s billing.')"
+			>
+				<Switch
+					:model-value="isTeamInAppBillingOn"
+					:disabled="saving"
+					@update:model-value="setInAppBilling"
+				>
+					<template #label>
+						<span class="sr-only">{{ __('In-app cloud billing') }}</span>
+					</template>
+				</Switch>
+			</SettingsRow>
 		</div>
 
 		<div v-if="canDeleteTeam" class="mt-8 border-t border-outline-gray-1">

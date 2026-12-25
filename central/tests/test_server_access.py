@@ -6,6 +6,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils.user import is_website_user
 
 from central.api.activity import server_activity
+from central.api.identity import my_teams
 from central.api.models.servers import KernelState, TeamSshKey
 from central.api.servers import (
 	change_kernel,
@@ -28,6 +29,7 @@ from central.api.ssh_keys import (
 	rotate_team_ssh_key,
 	set_server_ssh_keys,
 )
+from central.api.teams import set_in_app_billing as set_team_in_app_billing
 from central.billing.api import billing_api
 from central.errors import AtlasConnectionError, AtlasRejected
 from central.infrastructure.doctype.team_ssh_key.team_ssh_key import TeamSSHKey
@@ -204,6 +206,40 @@ class TestServerAccess(IntegrationTestCase):
 			with self.subTest(is_allowed=is_allowed):
 				server = server_overview(self.team, self.server.resource_id)["server"]
 				self.assertIs(server["allow_in_app_billing"], is_allowed)
+
+	def test_the_team_switch_stops_billing_from_the_sites_of_every_server(self):
+		frappe.local.pilot_credential = frappe._dict(team=self.team, server=self.server.name)
+		self.addCleanup(setattr, frappe.local, "pilot_credential", None)
+		frappe.set_user(self.billing)
+
+		for team, server, is_allowed in ((1, 1, True), (0, 1, False), (1, 0, False), (0, 0, False)):
+			with self.subTest(team=team, server=server):
+				set_team_in_app_billing(self.team, enabled=team)
+				set_in_app_billing(self.team, self.server.name, enabled=server)
+				self.assertIs(billing_api.is_in_app_billing_allowed(), is_allowed)
+
+	def test_members_see_the_team_switch(self):
+		frappe.set_user(self.developer)
+		[team] = [team for team in my_teams() if team["name"] == self.team]
+		self.assertIs(team["allow_in_app_billing"], True)
+
+	def test_only_a_team_wide_billing_grant_changes_the_team_switch(self):
+		frappe.set_user(self.developer)
+		with self.assertRaises(frappe.PermissionError):
+			set_team_in_app_billing(self.team, enabled=0)
+
+		# The endpoint's gate passes for a grant on one server, so the Team refuses it itself.
+		with (
+			patch("central.utils.guards.can_on_any_server", return_value=True),
+			self.assertRaises(frappe.PermissionError),
+		):
+			set_team_in_app_billing(self.team, enabled=0)
+		self.assertTrue(frappe.db.get_value("Team", self.team, "allow_in_app_billing"))
+
+	def test_a_member_of_another_team_cannot_change_the_team_switch(self):
+		frappe.set_user(self.billing)
+		with self.assertRaises(frappe.PermissionError):
+			set_team_in_app_billing(self.other_team, enabled=0)
 
 	def test_a_member_without_billing_access_cannot_change_billing_from_sites(self):
 		frappe.set_user(self.developer)

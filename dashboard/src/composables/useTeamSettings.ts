@@ -25,6 +25,11 @@ const logoCall = useCall<
 	method: 'POST',
 	immediate: false,
 })
+const inAppBillingCall = useCall<null, { team: string; enabled: boolean }>({
+	url: method(API.setTeamInAppBilling),
+	method: 'POST',
+	immediate: false,
+})
 const transferCall = useCall<{ owner: string }, { team: string; user: string }>(
 	{
 		url: method(API.transferOwnership),
@@ -94,6 +99,17 @@ export function useTeamSettings() {
 			{ team: activeTeam.value!, file_url: fileUrl },
 			() => session.reload(),
 			fileUrl ? 'Logo updated' : 'Logo removed',
+		)
+	}
+
+	function setInAppBilling(enabled: boolean) {
+		return run(
+			inAppBillingCall,
+			{ team: activeTeam.value!, enabled },
+			() => session.reload(),
+			enabled
+				? __('In-app cloud billing is on for the team')
+				: __('In-app cloud billing is off for the team'),
 		)
 	}
 
@@ -203,6 +219,7 @@ export function useTeamSettings() {
 		clearError: failure.clear,
 		rename,
 		setLogo,
+		setInAppBilling,
 		transferOwnership,
 		archiveTeam,
 		leaveTeam,

@@ -377,6 +377,14 @@ function add_in_app_billing_button(frm) {
 			__("In-app cloud billing is off. Users on the sites of this server see that the team manages billing and cannot change it in the app."),
 			"orange",
 		);
+	// The team's switch wins over this server's.
+	frappe.db.get_value("Team", frm.doc.team, "allow_in_app_billing").then(({ message }) => {
+		if (message && !message.allow_in_app_billing)
+			frm.dashboard.set_headline_alert(
+				__("In-app cloud billing is off for the whole team. Change it on the Team."),
+				"orange",
+			);
+	});
 
 	const set_in_app_billing = (enabled) =>
 		frappe
