@@ -44,12 +44,16 @@ def _assert_owns(team_of_record: str | None) -> None:
 
 
 def is_in_app_billing_allowed() -> bool:
-	"""Whether the sites of the credential's server may reach billing. Off when someone else, such as a partner, pays."""
-	return bool(frappe.db.get_value("Virtual Machine", _server(), "allow_in_app_billing"))
+	"""Whether the sites of the credential's server may reach billing. The team's switch and the server's must
+	both be on. Off when someone else, such as a partner, pays."""
+	return bool(
+		frappe.db.get_value("Team", _team(), "allow_in_app_billing")
+		and frappe.db.get_value("Virtual Machine", _server(), "allow_in_app_billing")
+	)
 
 
 def require_in_app_billing(func: Callable) -> Callable:
-	"""Refuse an in-app billing call when the credential's server does not allow billing from its sites."""
+	"""Refuse an in-app billing call when the credential's team or server does not allow billing from its sites."""
 
 	@functools.wraps(func)
 	def wrapper(*args, **kwargs):

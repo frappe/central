@@ -3,6 +3,8 @@ import { Skeleton, Switch } from 'frappe-ui'
 import { computed } from 'vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
 import { useInAppBilling } from '@/composables/useInAppBilling'
+import { useSession } from '@/composables/useSession'
+import { openSettings } from '@/composables/useSettings'
 import { successToast } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 
@@ -21,6 +23,9 @@ const { isAllowed, saving, saveError, save } = useInAppBilling(
 	computed(() => props.resourceId),
 	computed(() => props.savedValue),
 )
+
+const { isTeamInAppBillingOn } = useSession()
+const isOffForTeam = computed(() => isTeamInAppBillingOn.value === false)
 
 const isLoadFailed = computed(
 	() => isAllowed.value === null && !!props.loadError,
@@ -42,8 +47,14 @@ async function change(enabled: boolean): Promise<void> {
 	<SettingsSection :title="__('In-app cloud billing')">
 		<template #description>
 			{{ __(
-					'While this is on, every System Manager on this server\'s sites can change your team\'s billing from the site: the plan, payment methods, and billing details. Turn it off to allow changes only on Frappe Cloud.',
+					'Let System Managers on this server\'s sites change your team\'s billing.',
 				) }}
+			<span v-if="isOffForTeam" class="mt-1 block">
+				{{ __('Off for the whole team.') }}
+				<button type="button" class="underline" @click="openSettings('team')">
+					{{ __('Open team settings') }}
+				</button>
+			</span>
 			<span
 				v-if="isLoadFailed || saveError"
 				role="alert"
@@ -69,8 +80,8 @@ async function change(enabled: boolean): Promise<void> {
 			/>
 			<Switch
 				v-else
-				:model-value="isAllowed"
-				:disabled="saving"
+				:model-value="isAllowed && !isOffForTeam"
+				:disabled="saving || isOffForTeam"
 				@update:model-value="change"
 			>
 				<template #label>

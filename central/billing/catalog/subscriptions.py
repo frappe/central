@@ -1292,8 +1292,10 @@ def end_subscription(subscription: str, changed_by: str | None = None) -> None:
 
 def pause_billing(subscription: str, changed_by: str | None = None):
 	"""Stop billing a server and stop the server. The Paused change closes the segment,
-	so nothing on the server bills until it is resumed. A no-op if already paused. If the
-	server can't be stopped the whole pause rolls back."""
+	so nothing on the server bills until it is resumed, and its backup key stops working. A
+	no-op if already paused. If the server can't be stopped the whole pause rolls back."""
+	from central.infrastructure.doctype.virtual_machine.backup_key import BackupKey
+
 	doc = frappe.get_doc("Subscription", subscription)
 	if not doc.server_id:
 		frappe.throw(frappe._("Only a server's billing can be paused."))
@@ -1310,6 +1312,7 @@ def pause_billing(subscription: str, changed_by: str | None = None):
 	doc.save(ignore_permissions=True)
 	_record_change(subscription, "Paused", changed_by=changed_by)
 	_control_subscription_server(doc, "stop")
+	BackupKey.queue_replacement(name=doc.server_id)
 	return doc
 
 

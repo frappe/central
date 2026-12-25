@@ -62,6 +62,7 @@ frappe.ui.form.on("Team", {
 				actions,
 			);
 			if (frm.doc.status === "Active") {
+				add_in_app_billing_action(frm, actions);
 				frm.add_custom_button(__("Suspend Team"), () => suspend_team(frm), actions);
 				frm.add_custom_button(__("Archive Team"), () => archive_team(frm), actions);
 			}
@@ -74,6 +75,41 @@ frappe.ui.form.on("Team", {
 		}
 	},
 });
+
+function add_in_app_billing_action(frm, actions) {
+	const team = frappe.utils.escape_html(frm.doc.team_name);
+	const is_on = Boolean(frm.doc.allow_in_app_billing);
+	const label = is_on ? __("Disable In-App Cloud Billing") : __("Enable In-App Cloud Billing");
+	const question = is_on
+		? __(
+				"Stop all sites of {0} from changing its billing?",
+				[team],
+			)
+		: __(
+				"Let System Managers on the sites of {0} change its billing?",
+				[team],
+			);
+
+	frm.add_custom_button(
+		label,
+		() =>
+			frappe.confirm(question, async () => {
+				await frappe.call({
+					method: "central.api.teams.set_in_app_billing",
+					args: { team: frm.doc.name, enabled: is_on ? 0 : 1 },
+					freeze: true,
+				});
+				await frm.reload_doc();
+				frappe.show_alert({
+					message: is_on
+						? __("In-app cloud billing is off for the team")
+						: __("In-app cloud billing is on for the team"),
+					indicator: "green",
+				});
+			}),
+		actions,
+	);
+}
 
 function sync_helpdesk_customer(frm) {
 	frm.call("sync_helpdesk_customer", {}, () => {

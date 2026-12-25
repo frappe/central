@@ -130,7 +130,7 @@ Your team pays one Object Storage plan for each region that holds a bucket. All 
 
 Storage is billed by the GB-month. Each day counts the most that the bucket held on that day. A bucket that holds 100 GB for a whole month bills 100 GB-months. A bucket that holds 100 GB for half the month bills 50.
 
-A server whose plan includes storage gets its own backup bucket. The invoice shows that bucket's storage on its own line, named after the server. Each day bills only what the bucket held above the storage the server's plan included that day. A paused server's bucket is not billed.
+A server whose plan includes storage gets its own backup bucket. The invoice shows that bucket's storage on its own line, named after the server. Each day bills only what the bucket held above the storage the server's plan included that day. If you move the server to a plan without storage, the server keeps its backup bucket and its offsite backups, and each day bills all that the bucket holds. A paused server's bucket is not billed, and its key does not work until the server runs again.
 
 When the region has a price, the **Create bucket** dialog shows the included storage and the price for a month. Read [How billing works](/billing/overview) for the invoice.
 

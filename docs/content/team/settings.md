@@ -39,6 +39,17 @@ The **Team ID**, such as `TEAM-00012`, shows next to the logo, under the team na
 
 Without a logo, the team shows the first letter of its name.
 
+## Stop billing changes from your sites
+
+A System Manager on one of your sites can change the team's billing from **Cloud Settings** in that site: the plan, the payment methods, and the billing details. You can stop this for the whole team.
+
+1. Open team settings.
+2. Turn off **In-app cloud billing**.
+
+It is on by default. While it is off, no server of the team can allow it. To stop it on one server only, leave it on here and turn it off on that server's **Settings** tab.
+
+You need the Owner, Admin, or Billing role.
+
 ## Switch teams
 
 You can belong to more than one team. Each team has its own servers, members, and billing.
