@@ -556,9 +556,13 @@ class VirtualMachine(SystemRecord):
 		)
 
 	def sync_subscription_on_status_change(self):
-		"""Provision/enable the subscription on Running; disable it on Terminated."""
+		"""On Running, provision or enable the subscription, or stop the server when its billing is
+		paused. On Terminated, disable the subscription."""
+		from central.billing.catalog.subscriptions import stop_paused_server
+
 		if self.status == "Running":
 			self.ensure_subscription_enabled()
+			stop_paused_server(self)
 		elif self.status == "Terminated":
 			self.disable_active_subscription()
 
