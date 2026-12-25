@@ -196,3 +196,5 @@ central.patches.v0_0.mark_card_country_refusals_released
 central.patches.v0_0.sync_stripe_customer_details
 # A legal name saved as the default team name, on a team with no invoice, becomes the owner's name.
 central.patches.v0_0.set_owner_name_as_default_legal_name
+# Grove Token Hash is a Password field: the stored hash moves into the password store.
+central.patches.v0_0.move_grove_token_hash_to_password

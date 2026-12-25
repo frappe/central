@@ -8,9 +8,11 @@ import frappe
 import jwt
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
+from frappe.utils.password import set_encrypted_password
 
 from central.api.grove import datum_token
 from central.central.doctype.central_sso_settings.central_sso_settings import CentralSSOSettings
+from central.patches.v0_0.move_grove_token_hash_to_password import execute as move_hash_to_password
 from central.sso import DATUM_SCOPE, DATUM_TTL
 from central.tests.utils import ensure_atlas_instance
 
@@ -32,7 +34,7 @@ class TestGroveDatumToken(IntegrationTestCase):
 		frappe.set_user("Guest")
 
 	def set_hash(self, value):
-		frappe.db.set_single_value("AI Settings", "grove_token_hash", value)
+		set_encrypted_password("AI Settings", "AI Settings", value, "grove_token_hash")
 
 	def call(self, region, resource_id, token=TOKEN):
 		"""Invoke the endpoint as Grove would: an X-Grove-Token header, or none."""
@@ -71,6 +73,17 @@ class TestGroveDatumToken(IntegrationTestCase):
 		self.set_hash("")
 		with self.assertRaises(frappe.AuthenticationError):
 			self.call(self.region, "grove:mc-1")
+
+	def test_a_hash_saved_before_the_field_was_a_password_still_admits_grove(self):
+		self.set_hash("")
+		plain = hashlib.sha256(TOKEN.encode()).hexdigest()
+		frappe.db.set_single_value("AI Settings", "grove_token_hash", plain)
+
+		move_hash_to_password()
+		move_hash_to_password()
+
+		self.assertEqual("*" * len(plain), frappe.db.get_single_value("AI Settings", "grove_token_hash"))
+		self.assertEqual("grove:mc-1", self.claims(self.region, "grove:mc-1")["resource_id"])
 
 	def test_a_resource_outside_groves_namespace_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
