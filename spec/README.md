@@ -17,6 +17,7 @@ Each module specification below describes current behavior. Update it in the sam
 - [Signing keys](../central/central/doctype/central_sso_settings/SPEC.md): separate Atlas, Pilot, and OIDC trust, operator initialization, and token verification.
 - [Regional configuration](../central/infrastructure/doctype/region/SPEC.md): signed connection checks, tenant selection, and regional identity.
 - [Image offerings](../central/infrastructure/doctype/image_offering/SPEC.md): presentation records and on-demand regional System image discovery.
+- [Pilot credentials](../central/infrastructure/doctype/pilot_credential/SPEC.md): the token of a server's Pilot, and how an operator replaces it on a running server.
 - [Resource actions](../central/infrastructure/doctype/resource_action/SPEC.md): durable intent, states, authorization, and recovery for server operations.
 - [Activity ledger](../central/central/doctype/activity_event/SPEC.md): how events are recorded, visibility, and retention.
 - [Team SSH keys](../central/infrastructure/doctype/team_ssh_key/SPEC.md): public login keys, server selection, and rotation.

@@ -139,6 +139,22 @@ class TestAtlasErrors(IntegrationTestCase):
 			self.client.create_vm({"image_id": "pilot", "metadata": metadata})
 		request.assert_called_once()
 
+	def test_metadata_replacement_sends_the_whole_map_to_the_server(self):
+		metadata = {"central_action_id": "action-1", "pilot-central": "{}"}
+		with (
+			patch.object(self.client, "_configuration", return_value=("https://atlas.example.test", 1)),
+			patch("central.integrations.atlas.mint_atlas_token", return_value="test-token"),
+			patch(
+				"central.integrations.atlas.requests.request", return_value=self.response(202, {})
+			) as request,
+		):
+			self.client.replace_vm_metadata("vm-1", metadata)
+		method, url = request.call_args.args
+		self.assertEqual(
+			(method, url), ("PUT", "https://atlas.example.test/api/atlas/virtual-machines/vm-1/metadata")
+		)
+		self.assertEqual(request.call_args.kwargs["json"], {"metadata": metadata})
+
 	def test_unknown_error_does_not_claim_nothing_changed(self):
 		with patch("central.errors.frappe.log_error"):
 			error = to_error_response(RuntimeError("private internal detail"))
