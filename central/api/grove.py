@@ -10,6 +10,7 @@ from collections.abc import Callable
 import frappe
 from frappe import _
 from frappe.rate_limiter import rate_limit
+from frappe.utils.password import get_decrypted_password
 
 from central.sso import DATUM_TTL, mint_datum_token
 
@@ -25,7 +26,10 @@ def grove_token_auth(func: Callable) -> Callable:
 
 	@functools.wraps(func)
 	def wrapper(*args, **kwargs):
-		expected = frappe.db.get_single_value("AI Settings", "grove_token_hash") or ""
+		expected = (
+			get_decrypted_password("AI Settings", "AI Settings", "grove_token_hash", raise_exception=False)
+			or ""
+		)
 		presented = hashlib.sha256((frappe.get_request_header(TOKEN_HEADER) or "").encode()).hexdigest()
 		if not expected or not hmac.compare_digest(presented, expected):
 			frappe.throw(_("Invalid Grove token."), frappe.AuthenticationError)
