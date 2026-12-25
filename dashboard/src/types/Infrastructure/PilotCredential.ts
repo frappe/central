@@ -25,15 +25,22 @@ export interface PilotCredential {
 	expires_at?: string
 	/**	Last Used At : Datetime - Stamped on each successful bench to Central call.	*/
 	last_used_at?: string
-	/**	Replacement Status : Select - Waiting for Server: the new token is on the server, and Central accepts both tokens until the server first uses the new one. Replaced: only the new token works.	*/
+	/**	Replacement Status : Select - Waiting for Server: the new token is on the server, and Central accepts both tokens until the server first uses the new one. Old Token Ended: only the new token works, and the server has not used it yet. Replaced: the server uses the new token.	*/
 	replacement_status?:
 		| ''
 		| 'Requested'
 		| 'Waiting for Server'
+		| 'Old Token Ended'
 		| 'Replaced'
 		| 'Failed'
 	/**	Last Replaced At : Datetime - When the old token last stopped working because a new one took its place.	*/
 	replaced_at?: string
+	/**	Waiting Since : Datetime - When Atlas confirmed the new token that the server has not used yet.	*/
+	waiting_since?: string
+	/**	Last Attempt At : Datetime - When Central last queued work on this token.	*/
+	last_attempt_at?: string
+	/**	Operators Alerted At : Datetime - When Central told the operators that this running server does not use its new token.	*/
+	operators_alerted_at?: string
 	/**	Last Replacement Error : Small Text	*/
 	replacement_error?: string
 	/**	Pending Token Hash : Data - Hash of the new token, accepted beside the current one until the server uses it.	*/
