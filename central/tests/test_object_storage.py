@@ -30,6 +30,16 @@ class TestObjectStorageClient(TestCase):
 	def client(self) -> ObjectStorageClient:
 		return ObjectStorageClient(self.region())
 
+	def test_the_access_key_is_read_from_a_url_that_cargo_signs(self):
+		signed = "https://s3.example.test/b?X-Amz-Credential=GK-1%2F20261225%2Fpar-2%2Fs3%2Faws4_request"
+		with patch.object(ObjectStorageClient, "get_signed_url", return_value=signed) as get_signed_url:
+			self.assertEqual(self.client().get_access_key("b", "https://s3.example.test"), "GK-1")
+			get_signed_url.assert_called_once_with("b", "https://s3.example.test", "list_objects_v2")
+
+			get_signed_url.return_value = "https://s3.example.test/b"
+			with self.assertRaises(ObjectStorageRequestUncertain):
+				self.client().get_access_key("b", "https://s3.example.test")
+
 	def test_create_bucket_uses_the_cargo_method_contract(self):
 		response = Mock(status_code=200)
 		response.json.return_value = {
