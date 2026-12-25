@@ -157,6 +157,8 @@ export interface AIApiKey {
 	month_spent: number
 	// When Grove revokes the key on its own, UTC. Null: the key does not expire.
 	expires_at: string | null
+	// The last UTC day the key served a request, as Grove counted it. Null: no use on record.
+	last_used: string | null
 }
 
 // What a new key is minted with.

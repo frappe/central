@@ -439,10 +439,11 @@ class TestAI(IntegrationTestCase):
 		provision_key.assert_called_once_with(self.team, "app", "eu", 5, "7 Days")
 		self.assertIn({"label": "Expiry", "from": None, "to": "7 Days"}, self.ai_events()[-1][3])
 
-		keys = [{**LISTED, "expires_at": "2026-10-13T10:00:00Z"}]
+		keys = [{**LISTED, "expires_at": "2026-10-13T10:00:00Z", "last_used": "2026-10-08"}]
 		with patch.object(GroveClient, "get_figures", return_value={"keys": keys}):
 			[listed] = api.list_api_keys(self.team)
 		self.assertEqual(listed["expires_at"], "2026-10-13T10:00:00Z")
+		self.assertEqual(listed["last_used"], "2026-10-08")
 
 	def test_a_key_is_minted_in_a_geography_with_a_cap_and_its_secret_is_returned_once(self):
 		self.enabled()

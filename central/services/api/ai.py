@@ -24,6 +24,7 @@ KEY_FIELDS = (
 	"cap",
 	"month_spent",
 	"expires_at",
+	"last_used",
 )
 
 # Grove owns the keys. Central keeps none: a secret is shown once, in the answer that mints it.
@@ -62,8 +63,8 @@ def enable_ai(team: str | None = None) -> dict:
 @require_capability("service:view", VIEW_DENIED)
 def list_api_keys(team: str | None = None) -> list[dict]:
 	"""The team's keys, newest first, masked, each with its geography and the gateway it
-	calls, its monthly cap, its spend this month and when it expires. Rate limits are the team's:
-	the overview's `spend.limits`."""
+	calls, its monthly cap, its spend this month, when it expires and the last UTC day it was used.
+	Rate limits are the team's: the overview's `spend.limits`."""
 	require_ai(team)
 	keys = GroveClient.from_settings().get_figures(team)["keys"]
 	return [{field: row.get(field) for field in KEY_FIELDS} for row in keys]
