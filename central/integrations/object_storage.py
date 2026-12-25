@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from functools import cache
 from typing import TYPE_CHECKING
+from urllib.parse import parse_qs, urlsplit
 
 import frappe
 import requests
@@ -177,6 +178,15 @@ class ObjectStorageClient:
 		return self._call(
 			"get_signed_url", name, endpoint_url=endpoint_url, operation=operation, params=params or {}
 		)["url"]
+
+	def get_access_key(self, name: str, endpoint_url: str) -> str:
+		"""The ID of the bucket's key now. Cargo has no call for it, but a URL it signs names the key."""
+		url = self.get_signed_url(name, endpoint_url, "list_objects_v2")
+		credential = parse_qs(urlsplit(url).query).get("X-Amz-Credential")
+		if not credential:
+			raise ObjectStorageRequestUncertain()
+
+		return credential[0].split("/")[0]
 
 	def set_allowed_origins(self, name: str, origins: list[str]) -> dict:
 		"""Replace the websites that may call a bucket from a browser. Cargo always allows the
