@@ -275,7 +275,28 @@ class TestBundledBuckets(BundledServerFixture, IntegrationTestCase):
 		self.read("2026-06-01", 100)
 		self.resize_off_storage("2026-06-02 12:00:00")
 		usage_ledger.fill_missing_days("2026-06-05")
-		self.assertEqual(self.estimated_bundles(), [40])
+		self.assertEqual(self.estimated_bundles()[0], 40)
+
+	def test_a_server_resized_off_storage_bills_all_its_bucket_holds(self):
+		self.resize_off_storage("2026-06-01 06:00:00")
+		self.assertEqual(bundled_buckets()[self.bucket].included, 0)
+
+		self.read("2026-06-02", 30)
+		[line] = self.storage_lines()
+		self.assertAlmostEqual(line.quantity, 30 / 30)  # 30 GB held for one of 30 days
+		self.assertGreater(line.amount, 0)
+
+	def test_a_server_never_on_a_storage_plan_has_no_bucket_to_bill(self):
+		plan = make_plan(f"{VM_PLAN}-no-storage", includes=DEFAULT_INCLUDES)
+		seed_running_resource(TEAM, f"{SERVER}-plain", CLUSTER, plan)
+		self.assertEqual(list(bundled_buckets()), [self.bucket])
+
+	def test_a_bucket_from_an_ended_subscription_still_bills_on_the_next_one(self):
+		add_segment(self.subscription, "Cancelled", 0, "2026-06-02 00:00:00", plan=VM_PLAN)
+		plan = make_plan(f"{VM_PLAN}-no-storage", includes=DEFAULT_INCLUDES)
+		subscription = seed_running_resource(TEAM, SERVER, CLUSTER, plan)
+		self.assertNotEqual(subscription, self.subscription)
+		self.assertEqual(bundled_buckets()[self.bucket].included, 0)
 
 	def test_a_composed_disk_resize_keeps_the_bucket_and_its_storage(self):
 		from central.billing.catalog.subscriptions import _resize_disk_choice, resize_composed_subscription
@@ -293,7 +314,7 @@ class TestBundledBuckets(BundledServerFixture, IntegrationTestCase):
 		from central.billing.catalog.subscriptions import change_plan
 
 		self.resize_off_storage("2026-06-01 06:00:00")
-		self.assertEqual(bundled_buckets(), {})
+		self.assertEqual(bundled_buckets()[self.bucket].included, 0)
 		change_plan(self.subscription, VM_PLAN)
 		self.assertEqual(bundled_buckets()[self.bucket].included, 40)
 

@@ -19,8 +19,8 @@ SERVERS_PER_RUN = 100
 
 class BackupKey:
 	"""The key that a server's Pilot uploads offsite backups with. It works only while the server is
-	live and its team is Active. Cargo cannot pause a key, so a new one that stays in Cargo replaces
-	it. The bucket and its backups stay."""
+	live, its billing is not paused and its team is Active. Cargo cannot pause a key, so a new one
+	that stays in Cargo replaces it. The bucket and its backups stay."""
 
 	def __init__(self, server: VirtualMachine):
 		self.server = server
@@ -51,7 +51,25 @@ class BackupKey:
 		"""Whether nobody outside Cargo may hold a working key."""
 		team_status = frappe.db.get_value("Team", self.server.team, "status", for_update=for_update)
 
-		return self.server.status == "Terminated" or team_status != "Active"
+		return (
+			self.server.status == "Terminated"
+			or team_status != "Active"
+			or self.is_billing_paused(for_update)
+		)
+
+	def is_billing_paused(self, for_update: bool = False) -> bool:
+		"""Whether the server's billing is paused. Nothing then bills what its bucket holds."""
+		from central.billing.catalog.subscriptions import latest_segment_by_subscription
+
+		subscription = frappe.db.get_value(
+			"Subscription",
+			{"team": self.server.team, "server_id": self.server.name},
+			"name",
+			order_by="creation desc",
+		)
+		latest = latest_segment_by_subscription([subscription], for_update).get(subscription)
+
+		return bool(latest) and latest.change_type == "Paused"
 
 	def withhold(self) -> None:
 		"""Replace the key and keep the new one from everyone. A server without a bucket has no key."""
@@ -133,17 +151,15 @@ def settle_pending_backup_keys() -> None:
 	"""Scheduler: queue the servers whose key Cargo has not replaced yet, and the running servers of an
 	Active team that wait for a new key. The server tried longest ago goes first."""
 	server, team = frappe.qb.DocType("Virtual Machine"), frappe.qb.DocType("Team")
-	is_withheld = (server.status == "Terminated") | (team.status != "Active")
+	is_waiting_for_a_key = (
+		(server.backup_key_state == "Replaced") & (server.status == "Running") & (team.status == "Active")
+	)
 	names = (
 		frappe.qb.from_(server)
 		.join(team)
 		.on(team.name == server.team)
 		.select(server.name)
-		.where(server.backup_key_state.isin(["Replacing", "Replaced"]))
-		.where(
-			(is_withheld & (server.backup_key_state == "Replacing"))
-			| ((server.status == "Running") & (team.status == "Active"))
-		)
+		.where((server.backup_key_state == "Replacing") | is_waiting_for_a_key)
 		.orderby(server.modified)
 		.limit(SERVERS_PER_RUN)
 		.run(pluck=True)
