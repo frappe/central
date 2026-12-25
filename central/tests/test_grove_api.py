@@ -79,8 +79,10 @@ class TestGroveDatumToken(IntegrationTestCase):
 		plain = hashlib.sha256(TOKEN.encode()).hexdigest()
 		frappe.db.set_single_value("AI Settings", "grove_token_hash", plain)
 
+		frappe.set_user("Administrator")
 		move_hash_to_password()
 		move_hash_to_password()
+		frappe.set_user("Guest")
 
 		self.assertEqual("*" * len(plain), frappe.db.get_single_value("AI Settings", "grove_token_hash"))
 		self.assertEqual("grove:mc-1", self.claims(self.region, "grove:mc-1")["resource_id"])
