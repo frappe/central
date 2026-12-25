@@ -133,6 +133,7 @@ class TestGstinStanding(TaxTestBase):
 
 	def test_lapsed_gstin_keeps_overseas_zero_rating(self):
 		self._gstin("Cancelled")
+		self._price_in_usd()
 		frappe.db.set_value("Billing Profile", TEAM, {"country": "United States", "currency": "USD"})
 		set_tax_profile(
 			output_tax_type="GST", output_tax_rate=18, zero_rated=1, zero_rating_reason="Overseas"
