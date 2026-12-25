@@ -14,6 +14,8 @@ export interface Team {
 	label: string
 	/** Public file URL of the team's logo, or null for the initial-letter tint. */
 	logo: string | null
+	/** Off: no site of the team can see or change its billing, whatever each server allows. */
+	allow_in_app_billing: boolean
 	owner: string | null
 	owner_email: string | null
 	role: string | null

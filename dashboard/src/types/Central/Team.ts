@@ -26,6 +26,8 @@ export interface Team {
 	status: 'Active' | 'Suspended' | 'Archived'
 	/**	Staging Trial : Check - Staging trials: create servers on free welcome credits without a full billing profile. Central sets it from Billing Settings when the team is created. Only a System Manager can change it.	*/
 	is_staging_trial?: 0 | 1
+	/**	In-App Cloud Billing : Check - Let System Managers on the team's sites change its billing. Each server can also turn it off.	*/
+	allow_in_app_billing?: 0 | 1
 	/**	Members : Table - Team Member	*/
 	members?: TeamMember[]
 	/**	Onboarding Steps : Table - Team Onboarding Step - The console onboarding steps of this team, and what the owner did with each. Set when the team is created.	*/
