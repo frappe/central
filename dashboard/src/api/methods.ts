@@ -35,6 +35,7 @@ export const API = {
 	setOnboardingStep: 'central.api.teams.set_onboarding_step',
 	renameTeam: 'central.api.teams.rename_team',
 	setTeamLogo: 'central.api.teams.set_team_logo',
+	setTeamInAppBilling: 'central.api.teams.set_in_app_billing',
 	myProfile: 'central.api.identity.my_profile',
 	updateProfile: 'central.api.identity.update_profile',
 	setProfilePhoto: 'central.api.identity.set_profile_photo',

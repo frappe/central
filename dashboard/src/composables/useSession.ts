@@ -252,6 +252,12 @@ export function useSession() {
 				(teamsCall.data ?? []).find((t) => t.name === activeTeam.value)?.logo ??
 				null,
 		),
+		/** Null until my_teams answers. */
+		isTeamInAppBillingOn: computed(
+			() =>
+				(teamsCall.data ?? []).find((t) => t.name === activeTeam.value)
+					?.allow_in_app_billing ?? null,
+		),
 		impersonatedTeam: computed(
 			() =>
 				(teamsCall.data ?? []).find(

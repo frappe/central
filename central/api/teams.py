@@ -191,6 +191,17 @@ def set_team_logo(team: str, file_url: str | None = None) -> SetTeamLogoResponse
 
 
 @frappe.whitelist(methods=["POST"], allow_website_user=True)
+@require_capability(
+	"billing:manage",
+	_lt("You can't change billing for this team. Ask a team admin to review your access."),
+)
+def set_in_app_billing(team: str, enabled: bool | int | str = False) -> None:
+	"""Turn in-app cloud billing on or off for every site of the team. While it is off, no server can
+	allow it. Team.validate re-checks billing:manage."""
+	frappe.get_doc("Team", team).set_in_app_billing(bool(frappe.utils.cint(enabled)))
+
+
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_team_member
 def transfer_team_ownership(team: str, user: str) -> TransferTeamOwnershipResponse:
 	"""Hand the Owner role to another active member. Current-owner only."""
