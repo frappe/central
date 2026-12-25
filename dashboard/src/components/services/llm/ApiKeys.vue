@@ -5,6 +5,7 @@ import {
 	Button,
 	Dialog,
 	type DropdownOptions,
+	dayjs,
 	LoadingText,
 	Select,
 	Spinner,
@@ -122,6 +123,9 @@ const capBarClass = (key: AIApiKey): string =>
 		: capPercent(key) >= 80
 			? 'bg-surface-amber-7'
 			: 'bg-surface-gray-10'
+// Grove counts use by UTC day: shown as that calendar date in every time zone.
+const lastUsed = (key: AIApiKey): string =>
+	formatCalendarDate(dayjs(key.last_used).valueOf())
 const geographies = computed(() => ai.value?.geographies ?? [])
 const mintable = computed(() => geographies.value.filter((g) => g.endpoint))
 const geographyLabel = (name: string): string =>
@@ -386,11 +390,14 @@ const revokeText = __(
 			<thead>
 				<tr class="text-sm text-ink-gray-5">
 					<th scope="col" class="pb-2 font-normal">{{ __('Name') }}</th>
-					<th scope="col" class="hidden w-1/5 pb-2 font-normal sm:table-cell">
+					<th scope="col" class="hidden w-32 pb-2 font-normal sm:table-cell">
 						{{ __('Geography') }}
 					</th>
-					<th scope="col" class="hidden w-1/5 pb-2 font-normal md:table-cell">
+					<th scope="col" class="hidden w-32 pb-2 font-normal md:table-cell">
 						{{ __('Created') }}
+					</th>
+					<th scope="col" class="hidden w-32 pb-2 font-normal xl:table-cell">
+						{{ __('Last used') }}
 					</th>
 					<th scope="col" class="hidden w-32 pb-2 font-normal lg:table-cell">
 						{{ __('Expires') }}
@@ -451,6 +458,19 @@ const revokeText = __(
 						<Tooltip :text="formatDateTime(key.creation)">
 							<span>{{ formatCalendarDate(key.creation) }}</span>
 						</Tooltip>
+					</td>
+
+					<td
+						class="hidden border-t border-outline-gray-1 py-2.5 pr-3 text-sm xl:table-cell"
+						:class="key.status === 'active' && 'text-ink-gray-6'"
+					>
+						<Tooltip
+							v-if="key.last_used"
+							:text="__('The last day (UTC) this key was used, as of {0}.', [asOf])"
+						>
+							<span>{{ lastUsed(key) }}</span>
+						</Tooltip>
+						<template v-else>—</template>
 					</td>
 
 					<td
