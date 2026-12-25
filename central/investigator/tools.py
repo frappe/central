@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import re
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
@@ -17,7 +18,14 @@ from frappe.utils import get_system_timezone
 from central.integrations.atlas import AtlasClient
 from central.integrations.pilot import read_pilot, write_pilot
 from central.investigator.access import refuse_destruction, require_operator, require_read_write
-from central.investigator.scrub import scrub, scrub_value
+from central.investigator.scope import (
+	claim_server,
+	describe_server,
+	mark_untrusted,
+	require_server,
+	server_needs_confirmation,
+)
+from central.investigator.scrub import scrub_value
 
 NAME = r"[A-Za-z0-9_][A-Za-z0-9._-]*"
 PILOT_PATH = re.compile(rf"{NAME}(/{NAME})*")
@@ -37,6 +45,20 @@ UNSCRUBBED_READ_PATHS = re.compile(
 	r"(database|monitor)(/.*)?|metrics|system|storage|waf|sites/[^/]+/(monitoring|uptime|storage)"
 )
 MAXIMUM_TEXT_CHARACTERS = 20000
+# Only these parameters go to a Pilot without approval. Any other value is text that the model wrote.
+FIXED_PARAMETERS = {
+	"window": ("30m", "1h", "6h", "12h", "24h", "1w"),
+	"status": ("queued", "running", "success", "failed", "killed"),
+	"search": ("Traceback", "Error"),
+	"report_type": (
+		"time_consuming_queries",
+		"full_table_scan_queries",
+		"unused_indexes",
+		"redundant_indexes",
+	),
+}
+NUMBER_PARAMETERS = ("lines", "limit", "offset", "start")
+MAXIMUM_NUMBER_PARAMETER = 10000
 
 READ_QUERY = re.compile(r"\s*(select|with|explain|show|describe|desc)\b", re.IGNORECASE)
 # A second statement, a file write, or the password table.
@@ -49,7 +71,40 @@ MAXIMUM_DASHBOARD_ROWS = 50
 Window = Literal["30m", "1h", "6h", "12h", "24h", "1w"]
 
 
-@tool
+def has_model_text(params: dict | None) -> bool:
+	"""Whether the parameters carry anything but a fixed word or a small number."""
+	return not all(_is_fixed_parameter(name, value) for name, value in (params or {}).items())
+
+
+def _is_fixed_parameter(name: str, value: object) -> bool:
+	if name in NUMBER_PARAMETERS:
+		return type(value) is int and 0 <= value <= MAXIMUM_NUMBER_PARAMETER
+	return value in FIXED_PARAMETERS.get(name, ())
+
+
+def _call_pilot(request: Callable, server: str, *arguments) -> dict | list | str:
+	"""Call a Pilot. An error status is a result too, because the server writes its reason text."""
+	try:
+		return request(server, *arguments)
+	except requests.HTTPError as error:
+		return {"error": str(error)}
+
+
+def _confirm_pilot_read(arguments: dict) -> str:
+	return _("Read /api/v1/{0} with {1} from the Pilot of {2}?").format(
+		normalize_pilot_path(str(arguments.get("path"))),
+		arguments.get("params") or {},
+		describe_server(arguments.get("server")),
+	)
+
+
+@tool(
+	requires_confirmation=lambda arguments: server_needs_confirmation(
+		arguments.get("server"), has_model_text(arguments.get("params"))
+	),
+	confirm_prompt=_confirm_pilot_read,
+	needs_user=True,
+)
 def send_pilot_read_request(
 	server: Annotated[str, "Virtual Machine name."],
 	path: Annotated[str, "Admin API path after /api/v1/, such as tasks or sites/<site>/monitoring."],
@@ -59,28 +114,37 @@ def send_pilot_read_request(
 	] = None,
 	*,
 	ctx: ToolContext,
-) -> dict | list | str:
+) -> dict:
 	"""Read any GET path of the Pilot Admin API of one server. Pilot runs the benches and sites inside the VM.
 
 	Search the Pilot knowledge base for docs/admin-api-reference.md to find a path and its parameters.
 	Paths that return a credential, a login, or a backup file are refused. Performance data (database,
 	monitor, metrics, system, storage, site monitoring) comes back exact. Other results are scrubbed.
-	Text output keeps its last 20000 characters.
+	Text output keeps its last 20000 characters. The user approves the first call to a server, each call to
+	another server, and parameters other than a window, a status, a count, or a search for Traceback or Error.
 	"""
-	require_operator(ctx)
+	require_server(ctx, server, has_model_text(params))
 	path = normalize_pilot_path(path)
 	if not PILOT_PATH.fullmatch(path) or PILOT_DENIED_READ_PATHS.fullmatch(path):
 		frappe.throw(_("The agent cannot read the Pilot path {0}.").format(path), frappe.PermissionError)
 
-	result = read_pilot(server, f"/api/v1/{path}", params)
-	if UNSCRUBBED_READ_PATHS.fullmatch(path):
-		return result[-MAXIMUM_TEXT_CHARACTERS:] if isinstance(result, str) else result
+	result = _call_pilot(read_pilot, server, f"/api/v1/{path}", params)
+	if not UNSCRUBBED_READ_PATHS.fullmatch(path):
+		result = scrub_value(result)
 	if isinstance(result, str):
-		return scrub(result)[-MAXIMUM_TEXT_CHARACTERS:]
-	return scrub_value(result)
+		result = result[-MAXIMUM_TEXT_CHARACTERS:]
+	return mark_untrusted(server, result)
 
 
-@tool
+def _confirm_snapshot(arguments: dict) -> str:
+	return _("Read the performance data of {0}?").format(describe_server(arguments.get("server")))
+
+
+@tool(
+	requires_confirmation=lambda arguments: server_needs_confirmation(arguments.get("server")),
+	confirm_prompt=_confirm_snapshot,
+	needs_user=True,
+)
 def get_performance_snapshot(
 	server: Annotated[str, "Virtual Machine name."],
 	site: Annotated[str | None, "Site name. Without it, only the server and database are read."] = None,
@@ -95,7 +159,7 @@ def get_performance_snapshot(
 	jobs, reports, and queries) and the database performance report for time consuming and full table
 	scan queries. A path that fails has {"error": ...} and does not stop the others.
 	"""
-	require_operator(ctx)
+	require_server(ctx, server)
 	if site and not re.fullmatch(NAME, site):
 		frappe.throw(_("{0} is not a site name.").format(site))
 
@@ -105,7 +169,7 @@ def get_performance_snapshot(
 			snapshot[label] = read_pilot(server, f"/api/v1/{path}", params)
 		except Exception as error:
 			snapshot[label] = {"error": str(error)}
-	return snapshot
+	return mark_untrusted(server, snapshot)
 
 
 def _snapshot_reads(site: str | None, window: str) -> list[tuple[str, str, dict | None]]:
@@ -127,7 +191,20 @@ def _snapshot_reads(site: str | None, window: str) -> list[tuple[str, str, dict 
 	return reads
 
 
-@tool
+def _confirm_database_query(arguments: dict) -> str:
+	question = _("Run this query on the database of {0} on {1}?").format(
+		arguments.get("site"), describe_server(arguments.get("server"))
+	)
+	return "{0}\n\n{1}".format(question, arguments.get("query"))
+
+
+@tool(
+	requires_confirmation=lambda arguments: server_needs_confirmation(
+		arguments.get("server"), sends_text=True
+	),
+	confirm_prompt=_confirm_database_query,
+	needs_user=True,
+)
 def run_database_query(
 	server: Annotated[str, "Virtual Machine name."],
 	site: Annotated[str, "Site whose database the query reads."],
@@ -139,8 +216,9 @@ def run_database_query(
 
 	The query runs in a read-only transaction and stops after 10 seconds. Prefer EXPLAIN to running a slow
 	query. The result is exact and is not scrubbed. The password table is refused.
+	The user approves each query.
 	"""
-	require_operator(ctx)
+	require_server(ctx, server, sends_text=True)
 	query = query.strip().removesuffix(";")
 	if not READ_QUERY.match(query) or REFUSED_QUERY.search(query):
 		frappe.throw(_("The agent can run only one read-only query."), frappe.PermissionError)
@@ -148,14 +226,16 @@ def run_database_query(
 	if re.match(r"\s*(select|with)\b", query, re.IGNORECASE):
 		query = f"SET STATEMENT max_statement_time={QUERY_TIMEOUT_SECONDS} FOR {query}"
 	payload = {"site": site, "query": query, "read_only": True}
-	return write_pilot(server, "POST", "/api/v1/database/queries", payload)
+	return mark_untrusted(
+		server, _call_pilot(write_pilot, server, "POST", "/api/v1/database/queries", payload)
+	)
 
 
 def _confirm_pilot_write(arguments: dict) -> str:
 	return _("Send {0} /api/v1/{1} to the Pilot of {2} with {3}?").format(
 		arguments.get("method"),
 		arguments.get("path"),
-		arguments.get("server"),
+		describe_server(arguments.get("server")),
 		arguments.get("payload") or {},
 	)
 
@@ -168,7 +248,7 @@ def send_pilot_write_request(
 	payload: Annotated[dict | None, 'JSON body, such as {"process_id": 42}.'] = None,
 	*,
 	ctx: ToolContext,
-) -> dict | list | str:
+) -> dict:
 	"""Change something through the Pilot Admin API of one server. Needs a read-write session.
 
 	Examples: POST sites/<site>/actions/clear-cache, sites/<site>/actions/migrate, benches/<bench>/actions/restart,
@@ -180,8 +260,10 @@ def send_pilot_write_request(
 	if not PILOT_PATH.fullmatch(path) or PILOT_DENIED_WRITE_PATHS.fullmatch(path):
 		frappe.throw(_("The agent cannot change the Pilot path {0}.").format(path), frappe.PermissionError)
 	refuse_destruction(path)
+	claim_server(ctx, server)
 
-	return scrub_value(write_pilot(server, method, f"/api/v1/{path}", payload))
+	result = _call_pilot(write_pilot, server, method, f"/api/v1/{path}", payload)
+	return mark_untrusted(server, scrub_value(result))
 
 
 @tool

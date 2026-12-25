@@ -5,7 +5,7 @@ description: Finds why a customer site or server is slow, for L1, L2, and L4 sup
 
 # Inspect performance
 
-Find the bottleneck, the work that causes it, and the fix. Run the steps without asking the user. Ask only when you cannot find the server or the site.
+Find the bottleneck, the work that causes it, and the fix. Run the steps without asking the user. Ask only when you cannot find the server or the site. The tools show the user a card to approve the first call to the server and each `run_database_query`.
 
 Do not show code or SQL to support staff. Name the page, report, DocType, and field instead. Put the exact query only in the developer section of the report.
 
