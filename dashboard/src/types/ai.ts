@@ -23,13 +23,14 @@ export interface AIModel {
 
 // One rate limit: a metric over a window, on every model (blank `model_key`, each model counted
 // on its own) or on one model alone, which then stands in for the blank row there. A `value` of
-// 0 is no limit.
+// 0 is no limit. `concurrent_sessions` is the requests and realtime sessions open at once: it has
+// no window, so `window` is blank.
 export interface AIRateLimit {
 	model_key: string
 	// Where a row naming a vendor's model holds; blank holds everywhere.
 	geography?: string
-	metric: 'requests' | 'total_tokens' | string
-	window: '1m' | '1h' | '1d' | '1M' | string
+	metric: 'requests' | 'total_tokens' | 'concurrent_sessions' | string
+	window: '' | '1m' | '1h' | '1d' | '1M' | string
 	value: number
 }
 
