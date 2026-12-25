@@ -3,9 +3,12 @@ from unittest.mock import Mock, patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from central.billing.catalog.subscriptions import pause_billing, reopen_paused_billing
+from central.billing.tests.utils import DEFAULT_INCLUDES, make_plan, seed_running_resource
 from central.infrastructure.doctype.virtual_machine import backup_key
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
 from central.integrations.object_storage import ObjectStorageNotFound, ObjectStorageRequestUncertain
+from central.patches.v0_0.replace_paused_backup_keys import execute as mark_paused_servers
 from central.patches.v0_0.replace_withheld_backup_keys import execute as mark_withheld_servers
 from central.tests.utils import ensure_atlas_instance, ensure_server
 
@@ -44,6 +47,7 @@ class TestBackupKey(IntegrationTestCase):
 		self.read_pilot = self.enterContext(patch("central.integrations.pilot.read_pilot"))
 		self.read_pilot.return_value = {"s3": {"bucket": self.bucket}}
 		self.write_pilot = self.enterContext(patch("central.integrations.pilot.write_pilot"))
+		self.enterContext(patch("central.billing.catalog.subscriptions.enforce_headroom"))
 
 	def add_server(self, status: str = "Running") -> str:
 		name = f"backup-key-{frappe.generate_hash(length=8)}"
@@ -133,6 +137,55 @@ class TestBackupKey(IntegrationTestCase):
 		keys = {"access_key": "GK-new", "secret_key": "new-secret"}
 		self.write_pilot.assert_called_once_with(self.server, "PATCH", "/api/v1/settings", {"s3": keys})
 		self.assertEqual(self.state(), "")
+
+	def test_a_paused_server_loses_its_key_until_it_runs_again(self):
+		subscription = self.add_subscription()
+		with patch("central.billing.catalog.subscriptions._control_subscription_server"):
+			pause_billing(subscription)
+		self.enqueue.assert_called_once_with(self.server)
+
+		backup_key.settle_backup_key(self.server)
+		self.cargo.rotate_credentials.assert_called_once_with(self.bucket, "GK-old")
+		self.assertEqual(self.state(), "Replaced")
+
+		# The server still reports Running until its stop lands, and it must not get a key then.
+		backup_key.settle_backup_key(self.server)
+		self.write_pilot.assert_not_called()
+
+		reopen_paused_billing(subscription)
+		backup_key.settle_backup_key(self.server)
+		self.write_pilot.assert_called_once()
+		self.assertEqual(self.state(), "")
+
+	def test_a_pause_during_the_restore_keeps_its_mark(self):
+		subscription = self.add_subscription()
+		self.replace_for_suspension()
+
+		def pause(*args):
+			with patch("central.billing.catalog.subscriptions._control_subscription_server"):
+				pause_billing(subscription)
+
+		self.write_pilot.side_effect = pause
+		backup_key.settle_backup_key(self.server)
+		self.assertEqual(self.state(), "Replacing")
+
+	def test_the_patch_marks_only_paused_servers(self):
+		self.add_subscription()
+		mark_paused_servers()
+		self.assertEqual(self.state(), "")
+
+		with patch("central.billing.catalog.subscriptions._control_subscription_server"):
+			pause_billing(frappe.db.get_value("Subscription", {"server_id": self.server}))
+		frappe.db.set_value("Virtual Machine", self.server, "backup_key_state", "")
+		mark_paused_servers()
+		self.assertEqual(self.state(), "Replacing")
+
+	def add_subscription(self) -> str:
+		plan = make_plan(
+			"backup-key-plan",
+			includes=[*DEFAULT_INCLUDES, {"resource_type": "Storage", "quantity": 20, "unit": "GB"}],
+		)
+		return seed_running_resource(self.team.name, self.server, REGION, plan)
 
 	def test_a_bucket_the_customer_chose_in_pilot_stays(self):
 		self.replace_for_suspension()

@@ -200,3 +200,5 @@ central.patches.v0_0.set_owner_name_as_default_legal_name
 central.patches.v0_0.move_grove_token_hash_to_password
 # A terminated server's backup key, and that of a suspended team's server, is replaced once. The scheduler does it in batches.
 central.patches.v0_0.replace_withheld_backup_keys
+# A server with paused billing loses its backup key until it runs again. The scheduler does it in batches.
+central.patches.v0_0.replace_paused_backup_keys
