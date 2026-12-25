@@ -345,7 +345,7 @@ The App needs one callback URL, `central.api.integrations.github.oauth_callback`
 8. Record the site already present in the prepared image.
 9. Return the site login through the dashboard.
 
-Metadata contains `central_endpoint`, `central_auth_token`, `jwks_url`, `jwks_audience_id`, and `initial_jwks_cache`. Do not put customer credentials into the shared image.
+Metadata contains `central_endpoint`, `central_auth_token`, `jwks_url`, `jwks_audience_id`, and `initial_jwks_cache`. Do not put customer credentials into the shared image. An operator can replace `central_auth_token` on an existing server, see [Pilot credentials](../central/infrastructure/doctype/pilot_credential/SPEC.md).
 
 `pilot-central-address` holds the host name of Central and its public IPv4 addresses, such as `{"host": "central.example.com", "ipv4": ["203.0.113.10"]}`. A new server can start before its DNS works. The domain provider in the image asks DNS first and uses these addresses only when DNS gives no answer, so a change of the address needs no update of old servers. Central finds the addresses in DNS and caches them for 1 hour. It leaves the value out when DNS gives no answer.
 

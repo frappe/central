@@ -37,12 +37,12 @@ The console (bench) login is carried by the browser. Only the site login is a re
 | What | Stored | Notes |
 |------|--------|-------|
 | Pilot signing key | `Central SSO Settings`: `pilot_private_key` (Password, encrypted), `pilot_public_key`, `pilot_key_id` | Signs bench login, site login, and bootstrap tokens. An operator initializes it. |
-| Bench durable credential | `Pilot Credential.token_hash` (SHA-256) | Plaintext bearer returned once at enroll, never stored |
+| Bench durable credential | `Pilot Credential.token_hash` (SHA-256) | Plaintext bearer returned once at enroll. Only a [replacement token](../central/infrastructure/doctype/pilot_credential/SPEC.md) is stored, encrypted, until the server uses it |
 | Site to bench binding | `Site.server` to `Pilot Credential` (`server`, `audience_id`) | A reference, not a token |
 | Bench and site login assertions | Nowhere | Stateless JWTs, minted on demand and handed off |
 | Bootstrap single-use guard | Redis SETNX on the `jti` | Ephemeral |
 
-On the bench (Pilot), the durable bearer is `bench.toml [central].auth_token`. Central holds only its hash. `[admin].jwks_url` and `jwks_audience` are public verification configuration shared by the host. The bench does not store login assertions. It tracks the single-use `jti` in memory (`used_logins`) and then drops it. The real site session id lives in the Frappe site's own session store.
+On the bench (Pilot), the durable bearer is in the `pilot-central` key of the instance metadata, which Pilot reads on every call. Central holds only its hash. `[admin].jwks_url` and `jwks_audience` are public verification configuration shared by the host. The bench does not store login assertions. It tracks the single-use `jti` in memory (`used_logins`) and then drops it. The real site session id lives in the Frappe site's own session store.
 
 ## Contract
 
