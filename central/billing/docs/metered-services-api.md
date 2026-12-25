@@ -293,7 +293,7 @@ Failures return a non-200 with a Frappe exception payload. The common ones:
 | HTTP | Exception | When |
 | --- | --- | --- |
 | 401 | `AuthenticationError` | Missing / invalid / expired `X-Pilot-Token`. |
-| 403 | `PermissionError` | Session lacks `billing:manage`, or a non-operator hits an admin path. |
+| 403 | `PermissionError` | Session lacks `billing:manage`, or a non-operator hits an admin path. `subscribe_service` and `get_credit_balance` also refuse when **In-App Cloud Billing** is off for the credential's server, or when the credential has no linked server. |
 | 417 | `ValidationError` | Team not subscribed to the service; billing profile incomplete; a server plan subscribed as a service. |
 
 > `report_usage` returning `{ "recorded": false }` is **not** an error — it means the subject has no

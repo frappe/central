@@ -406,9 +406,12 @@ watch(
 					v-else-if="activeTab === 'settings'"
 					:server="server"
 					:actions="actions"
+					:allow-in-app-billing="details?.server.allow_in_app_billing ?? null"
+					:details-error="overviewError"
 					class="mt-6"
 					@resize="resizing = true"
 					@terminate="pendingTerminate = server"
+					@reload="reloadOverview"
 				/>
 
 				<EmptyState

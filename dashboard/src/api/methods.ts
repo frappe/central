@@ -85,6 +85,7 @@ export const API = {
 	getUsageAlertLimits: 'central.api.servers.get_usage_alert_limits',
 	setUsageAlertLimits: 'central.api.servers.set_usage_alert_limits',
 	setTerminationProtection: 'central.api.servers.set_termination_protection',
+	setInAppBilling: 'central.api.servers.set_in_app_billing',
 	updateServerFirewall: 'central.api.servers.update_server_firewall',
 	listFirewallRulesets: 'central.api.firewall_rulesets.list_firewall_rulesets',
 	saveFirewallRuleset: 'central.api.firewall_rulesets.save_firewall_ruleset',

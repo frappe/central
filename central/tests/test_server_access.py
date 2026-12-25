@@ -3,6 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
+from frappe.utils.user import is_website_user
 
 from central.api.activity import server_activity
 from central.api.models.servers import KernelState, TeamSshKey
@@ -14,6 +15,7 @@ from central.api.servers import (
 	get_usage_alert_limits,
 	rename_server,
 	resize_server,
+	server_overview,
 	set_idle_sleep,
 	set_in_app_billing,
 	set_rescue_mode,
@@ -189,6 +191,19 @@ class TestServerAccess(IntegrationTestCase):
 		set_in_app_billing(self.team, self.server.name, enabled=0)
 
 		self.assertFalse(frappe.db.get_value("Virtual Machine", self.server.name, "allow_in_app_billing"))
+
+	def test_a_website_user_can_reach_the_in_app_billing_switch(self):
+		frappe.set_user(self.billing)
+		self.assertTrue(is_website_user())
+
+		frappe.is_whitelisted(set_in_app_billing)
+
+	def test_the_server_page_shows_whether_sites_may_change_billing(self):
+		for is_allowed in (True, False):
+			self.server.set_in_app_billing(is_allowed)
+			with self.subTest(is_allowed=is_allowed):
+				server = server_overview(self.team, self.server.resource_id)["server"]
+				self.assertIs(server["allow_in_app_billing"], is_allowed)
 
 	def test_a_member_without_billing_access_cannot_change_billing_from_sites(self):
 		frappe.set_user(self.developer)
