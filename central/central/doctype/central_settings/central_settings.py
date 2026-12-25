@@ -62,6 +62,7 @@ class CentralSettings(Document):
 		invitation_expiry_days: DF.Int
 		invitation_resend_cooldown_minutes: DF.Int
 		invitations_per_hour: DF.Int
+		pilot_token_lifetime_days: DF.Int
 		press_signup_token: DF.Password | None
 		privacy_version: DF.Data | None
 		private_network_throughput_mibps: DF.Int

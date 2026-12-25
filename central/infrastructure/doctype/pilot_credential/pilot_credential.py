@@ -25,17 +25,22 @@ class PilotCredential(Document):
 
 		audience_id: DF.Data | None
 		expires_at: DF.Datetime | None
+		last_attempt_at: DF.Datetime | None
 		last_used_at: DF.Datetime | None
+		operators_alerted_at: DF.Datetime | None
 		pending_token: DF.Password | None
 		pending_token_hash: DF.Data | None
 		pilot_credential_id: DF.Data
 		replaced_at: DF.Datetime | None
 		replacement_error: DF.SmallText | None
-		replacement_status: DF.Literal["", "Requested", "Waiting for Server", "Replaced", "Failed"]
+		replacement_status: DF.Literal[
+			"", "Requested", "Waiting for Server", "Old Token Ended", "Replaced", "Failed"
+		]
 		server: DF.Link | None
 		status: DF.Literal["Active", "Revoked"]
 		team: DF.Link
 		token_hash: DF.Data | None
+		waiting_since: DF.Datetime | None
 	# end: auto-generated types
 
 	_DOCTYPE_NAME = "Pilot Credential"
@@ -128,6 +133,8 @@ class PilotCredential(Document):
 		if doc.token_hash != token_hash or not doc.is_usable():
 			return None
 
+		if doc.replacement_status == "Old Token Ended":
+			doc._record_first_use()
 		doc.db_set("last_used_at", frappe.utils.now_datetime(), update_modified=False)
 
 		return doc
@@ -159,6 +166,17 @@ class PilotCredential(Document):
 
 		return doc
 
+	def _record_first_use(self) -> None:
+		"""The server started and uses the token that waited for it, so its age counts again."""
+		frappe.db.set_value(
+			self._DOCTYPE_NAME,
+			{"name": self.name, "replacement_status": "Old Token Ended"},
+			"replacement_status",
+			"Replaced",
+		)
+		# Frappe rolls a GET request back, and most Pilot calls are GET requests.
+		frappe.local.flags.commit = True
+
 	def is_usable(self) -> bool:
 		if self.status != "Active":
 			return False
@@ -188,7 +206,11 @@ class PilotCredential(Document):
 		if not self.server or not self.token_hash or not self.is_usable():
 			frappe.throw(_("Only an active credential that is linked to a server can be replaced."))
 
+		self._comment_request()
 		queue_replacements([self.name])
+
+	def _comment_request(self) -> None:
+		self.add_comment("Info", _("{0} asked for a new token on the server.").format(get_user_display_id()))
 
 	@frappe.whitelist(methods=["POST"])
 	def end_old_token_from_desk(self) -> None:
@@ -198,8 +220,19 @@ class PilotCredential(Document):
 		if doc.replacement_status != "Waiting for Server" or not doc.pending_token_hash:
 			frappe.throw(_("The new token is not on the server yet, or the server already uses it."))
 
-		doc._complete_replacement()
+		doc._complete_replacement("Old Token Ended")
 		doc.add_comment("Info", _("{0} ended the old token.").format(get_user_display_id()))
+
+	def end_old_token(self, server_token: str) -> None:
+		"""Refuse the old token of a stopped server, given the token that it reads when it starts."""
+		doc = frappe.get_doc(self._DOCTYPE_NAME, self.name, for_update=True)
+		# The server started and used the new token in the meantime.
+		if doc.replacement_status != "Waiting for Server":
+			return
+		if self._hash(server_token) != doc.pending_token_hash:
+			frappe.throw(_("The new token is not on the server. Replace the credential again."))
+
+		doc._complete_replacement("Old Token Ended")
 
 	def get_replacement_token(self, server_token: str) -> str:
 		"""The token that the server must hold next, given the one it holds now. The pending token
@@ -226,10 +259,18 @@ class PilotCredential(Document):
 
 	def record_replacement_placed(self, token: str) -> None:
 		"""The server holds the new token. No-op when the server already used it."""
+		waiting = {"name": self.name, "pending_token_hash": self._hash(token)}
 		frappe.db.set_value(
 			self._DOCTYPE_NAME,
-			{"name": self.name, "pending_token_hash": self._hash(token)},
+			waiting,
 			{"replacement_status": "Waiting for Server", "replacement_error": None},
+		)
+		# A repeated push does not restart the wait.
+		frappe.db.set_value(
+			self._DOCTYPE_NAME,
+			waiting | {"waiting_since": ["is", "not set"]},
+			"waiting_since",
+			frappe.utils.now_datetime(),
 		)
 
 	def record_replacement_error(self, message: str) -> None:
@@ -247,15 +288,17 @@ class PilotCredential(Document):
 			"Failed",
 		)
 
-	def _complete_replacement(self) -> None:
+	def _complete_replacement(self, status: str = "Replaced") -> None:
 		"""Make the pending token the current one. The old token stops working."""
 		self.db_set(
 			{
 				"token_hash": self.pending_token_hash,
 				"pending_token_hash": None,
 				"pending_token": None,
-				"replacement_status": "Replaced",
+				"replacement_status": status,
 				"replacement_error": None,
+				"waiting_since": None,
+				"operators_alerted_at": None,
 				"replaced_at": frappe.utils.now_datetime(),
 			}
 		)
@@ -287,6 +330,8 @@ class PilotCredential(Document):
 		self.pending_token_hash = None
 		self.replacement_status = ""
 		self.replacement_error = None
+		self.waiting_since = None
+		self.operators_alerted_at = None
 		self.status = "Active"
 		self.last_used_at = None
 		# system-internal path; no user
@@ -306,6 +351,8 @@ def replace_credentials(servers: list[str] | None = None, team: str | None = Non
 	filters = {"status": "Active", "token_hash": ["is", "set"], "server": ["is", "set"]}
 	filters |= {"team": team} if team else {"server": ["in", servers]}
 	credentials = frappe.get_all("Pilot Credential", filters=filters, fields=["name", "server"])
+	for credential in credentials:
+		frappe.get_doc("Pilot Credential", credential.name)._comment_request()
 	queue_replacements([credential.name for credential in credentials])
 	found = {credential.server for credential in credentials}
 
@@ -313,19 +360,24 @@ def replace_credentials(servers: list[str] | None = None, team: str | None = Non
 
 
 def queue_replacements(names: list[str]) -> None:
-	"""Push a new token to the server of each credential, in batches on the long queue."""
+	"""Push a new token to the server of each credential."""
 	for name in names:
 		credential = frappe.get_doc("Pilot Credential", name)
 		# A token that waits on its server stays visible while the push runs again.
 		if credential.replacement_status != "Waiting for Server":
 			credential.db_set({"replacement_status": "Requested", "replacement_error": None})
-		credential.add_comment(
-			"Info", _("{0} asked for a new token on the server.").format(get_user_display_id())
-		)
 
+	queue_in_batches("push_replacements", names)
+
+
+def queue_in_batches(job: str, names: list[str]) -> None:
+	"""Run a job of the integration on these credentials, in batches on the long queue."""
 	for batch in create_batch(names, REPLACEMENT_BATCH_SIZE):
+		frappe.db.set_value(
+			"Pilot Credential", {"name": ["in", batch]}, "last_attempt_at", frappe.utils.now_datetime()
+		)
 		frappe.enqueue(
-			"central.integrations.pilot_credential.push_replacements",
+			f"central.integrations.pilot_credential.{job}",
 			queue="long",
 			credentials=batch,
 			enqueue_after_commit=True,
