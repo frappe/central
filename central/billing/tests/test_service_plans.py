@@ -10,6 +10,7 @@ from central.billing.api.dashboard._shared import _describe_line
 from central.billing.catalog import subscriptions
 from central.billing.payments import settlement
 from central.billing.revenue import credits
+from central.billing.revenue.invoicing.generate import generate_team_invoice
 from central.billing.revenue.invoicing.lines import team_line_items
 from central.billing.revenue.usage_ledger import utc_day_start
 from central.billing.tests.utils import (
@@ -81,6 +82,13 @@ class TestMonthlyServicePlan(ServicePlanCase):
 		self.assertEqual(
 			(line["period_from"], line["period_to"]), (utc_day_start(MONTH_START), UTC_MONTH_END)
 		)
+
+	def test_a_price_locked_in_another_currency_is_not_invoiced(self):
+		sub = self.service_subscription(self.ai_20)
+		add_segment(sub, "Created", 20, IN_MONTH, plan=self.ai_20, currency="USD")
+
+		with self.assertRaisesRegex(frappe.ValidationError, "svc-subject \\(USD\\)"):
+			generate_team_invoice(TEAM, MONTH_START, MONTH_END)
 
 	def test_a_change_in_the_month_bills_the_plan_held_at_its_end(self):
 		cases = {

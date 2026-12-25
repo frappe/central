@@ -173,6 +173,7 @@ def generate_draft_invoice(subscription: str, period_start, period_end):
 	rated = rate_subscription_period(subscription, period_start, period_end)
 	if not rated:
 		return None
+	_refuse_other_currency(rated.payload)
 
 	name = _insert_invoice(rated.payload)
 	commitments.mark_breached(rated.commitment)
@@ -361,6 +362,7 @@ def _generate_team_invoice(team: str, period_start, period_end, issue_below_mini
 		frappe.throw(
 			_("Team {0} has no billing currency. Add its Billing Profile to draft its invoice.").format(team)
 		)
+	_refuse_other_currency(rated.payload)
 	if not issue_below_minimum and is_skipped_below_minimum(
 		rated.payload["total"], rated.payload["currency"], bool(rated.payload["waivers"])
 	):
@@ -373,6 +375,25 @@ def _generate_team_invoice(team: str, period_start, period_end, issue_below_mini
 	record_outcome(team, period_end, INVOICED, invoice=name)
 	record_team_event(team, "Invoice Generated", "Invoice", reason=name, amount=rated.payload["total"])
 	return name
+
+
+def _refuse_other_currency(payload: dict) -> None:
+	"""Refuse an invoice with a charge whose rate was locked in another currency, because the invoice would
+	bill the same number in its own. A charge of 0, such as an ended free trial, bills nothing and is allowed."""
+	others = sorted(
+		{
+			f"{line['subscription_resource']} ({line['locked_currency']})"
+			for line in payload["items"]
+			if line["amount"] and line.get("locked_currency") not in (None, "", payload["currency"])
+		}
+	)
+	if others:
+		frappe.throw(
+			_(
+				"Team {0} is billed in {1}, but these resources have charges locked in another currency: {2}. Central does not convert them, so decide how to bill them first."
+			).format(payload["team"], payload["currency"], ", ".join(others)),
+			frappe.ValidationError,
+		)
 
 
 def is_skipped_below_minimum(total: float, currency: str, has_waivers: bool) -> bool:
