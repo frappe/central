@@ -5,6 +5,7 @@ from frappe.utils.translations import _lt
 
 from central.billing.payments.settlement import is_behind_on_payment, require_good_standing
 from central.errors import throw_action_error
+from central.iam import refuse_credential_for_oauth_request
 from central.integrations.object_storage import (
 	validate_delete_targets,
 	validate_object_key,
@@ -131,6 +132,8 @@ def create_bucket(team: str | None = None, bucket_name: str | None = None, regio
 @require_capability("service:manage", MANAGE_DENIED)
 def rotate_credentials(team: str | None = None, name: str | None = None) -> dict:
 	"""Replace a bucket's key and return the new secret once. The old key stops at once."""
+	# Not in the controller: suspending a team also replaces its keys there, and shows them to nobody.
+	refuse_credential_for_oauth_request()
 	service = _team_bucket(team, name, for_update=True)
 	# The route checked service:manage; Team Service is operator-only because it holds keys.
 	service.flags.ignore_permissions = True

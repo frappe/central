@@ -6,6 +6,8 @@ import typing
 from contextlib import contextmanager
 
 import frappe
+from frappe.auth import validate_auth
+from frappe.utils import set_request
 
 
 def ensure_region(region: str) -> str:
@@ -94,6 +96,36 @@ def set_helpdesk_caller(test, user: str) -> None:
 	"""Name the user Helpdesk calls Central as, until the test ends."""
 	frappe.db.set_single_value("Central Settings", "helpdesk_caller", user)
 	test.addCleanup(frappe.db.set_single_value, "Central Settings", "helpdesk_caller", None)
+
+
+@contextmanager
+def oauth_request(user: str):
+	"""Sign `user` in with an OAuth bearer token, the way a request from a connected app does."""
+	previous_user = frappe.session.user
+	request, login_manager = (
+		getattr(frappe.local, "request", None),
+		getattr(frappe.local, "login_manager", None),
+	)
+	frappe.set_user("Administrator")
+	client = {"doctype": "OAuth Client", "app_name": "connected-app", "scopes": "all openid"}
+	redirect = "http://localhost/callback"
+	client = frappe.get_doc({**client, "redirect_uris": redirect, "default_redirect_uri": redirect}).insert()
+	token = frappe.generate_hash(length=30)
+	bearer = {"client": client.name, "user": user, "scopes": "all openid", "access_token": token}
+	frappe.get_doc(
+		{"doctype": "OAuth Bearer Token", "status": "Active", "expires_in": 3600, **bearer}
+	).insert()
+
+	frappe.set_user("Guest")
+	frappe.local.login_manager = frappe._dict(user="Guest")
+	path = "/api/method/central.api.identity.my_teams"
+	set_request(path=path, headers={"Authorization": f"Bearer {token}"})
+	try:
+		validate_auth()
+		yield
+	finally:
+		frappe.local.request, frappe.local.login_manager = request, login_manager
+		frappe.set_user(previous_user)
 
 
 def assert_matches_model(test, value: dict, model) -> None:

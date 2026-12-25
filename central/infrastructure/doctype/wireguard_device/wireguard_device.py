@@ -7,7 +7,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.query_builder.functions import Max
 
-from central.iam import can, get_team_names_with_role
+from central.iam import can, get_team_names_with_role, refuse_credential_for_oauth_request
 from central.identity.doctype.team.tenant import validate_tenant_id
 from central.infrastructure.doctype.region.region import Region
 from central.integrations.wireguard import WireGuardGatewayClient, WireGuardGatewayError
@@ -53,6 +53,7 @@ class WireGuardDevice(Document):
 			frappe.throw(_("Enter a WireGuard public key. It has 44 characters and ends with =."))
 
 	def before_insert(self) -> None:
+		refuse_credential_for_oauth_request()
 		validate_tenant_id(self.tenant_id)
 		if frappe.db.count("WireGuard Device", {"team": self.team}) >= MAXIMUM_TEAM_DEVICES:
 			frappe.throw(

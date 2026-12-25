@@ -3,6 +3,7 @@ from frappe import _
 from frappe.utils.translations import _lt
 
 from central.errors import MailroomUnavailable
+from central.iam import refuse_credential_for_oauth_request
 from central.integrations.mailroom import CREDENTIAL_KINDS
 from central.services import mail
 from central.signups.access import require_service_access
@@ -275,6 +276,7 @@ def create_credential(
 	only time it is shown. `expires_at` is an ISO 8601 time; without one it does not expire.
 	`allowed_ips` are the only addresses and networks that can use it; without them, any address
 	can. Mailroom checks them and answers with the form that the mail server keeps."""
+	refuse_credential_for_oauth_request()
 	validate_kind(kind)
 	description = description.strip()
 	if not description:

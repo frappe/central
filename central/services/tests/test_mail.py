@@ -13,6 +13,7 @@ from central.identity.doctype.team.archive import get_archive_checks
 from central.services import mail
 from central.services.api import mail as api
 from central.tests.test_iam import ensure_user
+from central.tests.utils import oauth_request
 
 MAILROOM = "https://mailroom.example.test"
 TENANT_ID = "0199e1a2-3b4c-7d5e-8f60-123456789abc"
@@ -367,6 +368,14 @@ class TestMailApi(MailTestCase):
 		):
 			with self.assertRaisesRegex(frappe.ValidationError, "app password or an API key"):
 				call()
+
+		self.assertFalse(self.calls)
+
+	def test_a_connected_app_cannot_create_a_credential(self):
+		with oauth_request(self.owner):
+			for kind in ("app_password", "api_key"):
+				with self.assertRaisesRegex(frappe.PermissionError, "connected app"):
+					api.create_credential(self.name, EMAIL, kind, "Phone", team=self.team)
 
 		self.assertFalse(self.calls)
 
