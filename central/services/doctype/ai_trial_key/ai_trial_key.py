@@ -43,6 +43,8 @@ RETRIED = {
 }
 # A key on its way out has nothing left to rotate or to push.
 ENDED = ("Revoking", "Revoked", "Conversion Failed")
+# A key that can take a new secret: the pool's, a trial's, and one its team now holds.
+ROTATABLE = ("Available", "Assigned", "Converted")
 
 
 class AITrialKey(Document):
@@ -368,11 +370,11 @@ class AITrialKey(Document):
 
 	@classmethod
 	def queue_rotate(cls, **filters) -> int:
-		"""Mark the matching ready or assigned keys Rotating and queue their rotation; the count. A
-		key whose rotation is under way is left to it."""
+		"""Mark the matching ready, assigned or converted keys Rotating and queue their rotation; the
+		count. A key whose rotation is under way is left to it."""
 		names = frappe.get_all(
 			"AI Trial Key",
-			filters={"status": ("in", ("Available", "Assigned")), "rotation": ("is", "not set"), **filters},
+			filters={"status": ("in", ROTATABLE), "rotation": ("is", "not set"), **filters},
 			pluck="name",
 		)
 		claimed = [name for name in names if has_claimed_rotation(name)]
@@ -380,41 +382,40 @@ class AITrialKey(Document):
 			enqueue_rotation(name)
 		return len(claimed)
 
-	@classmethod
-	def get_live_keys(cls, server_states: list[str]) -> list[str]:
-		"""The ready and assigned keys whose server is in one of `server_states`: Running, Sleeping,
-		or Other for a key with no server or with one that neither runs nor sleeps."""
-		keys = frappe.get_all(
-			"AI Trial Key", filters={"status": ("in", ("Available", "Assigned"))}, fields=["name", "server"]
-		)
-		servers = frappe.get_all(
-			"Virtual Machine",
-			filters={"name": ("in", [key.server for key in keys if key.server])},
-			fields=["name", "status", "sleep_state"],
-		)
-		states = {server.name: get_server_state(server) for server in servers}
-		return [key.name for key in keys if states.get(key.server, "Other") in server_states]
-
 	@frappe.whitelist(methods=["POST"])
 	def rotate(self) -> None:
 		if not self.queue_rotate(name=self.name):
-			frappe.throw(_("Only an available or assigned key that is not being rotated can be rotated."))
+			frappe.throw(
+				_("Only an available, assigned or converted key that is not being rotated can be rotated.")
+			)
 
 	def try_rotation(self) -> None:
 		"""One try at what the rotation still owes: the new secret from Grove while it is Rotating,
-		then its write to the server. A failed try writes the record: the answer as `last_error`,
-		and `modified`, which spaces the retries."""
-		if self.status in ENDED:
-			self.db_set("rotation", "")
-			return
-
+		then its write to the server. A key that has ended drops its rotation: a revoke comes first.
+		A failed try writes the record: the answer as `last_error`, and `modified`, which spaces the
+		retries."""
 		try:
+			if self.has_ended():
+				self.db_set("rotation", "")
+				return
+
 			if self.rotation == "Rotating":
 				self.rotate_at_grove()
 			self.push_to_server()
 		except Exception as error:
 			frappe.log_error(title=f"Trial key rotation failed for {self.name}")
 			self.db_set("last_error", str(error) or type(error).__name__)
+
+	def has_ended(self) -> bool:
+		"""Whether the key has nothing left to rotate: it is on its way out here, or it is a
+		converted key its team revoked at Grove, which Central is not told."""
+		if self.status in ENDED:
+			return True
+		if self.status != "Converted" or self.rotation != "Rotating":
+			return False
+
+		keys = GroveClient.from_settings().get_figures(self.team)["keys"]
+		return not any(row["name"] == self.grove_key and row["status"] == "active" for row in keys)
 
 	def rotate_at_grove(self) -> None:
 		"""Take a new secret from Grove, under the team that holds the key. Grove sends it once, so
@@ -426,28 +427,23 @@ class AITrialKey(Document):
 		self.db_set({"rotation": "Pushing", "rotated_at": now_datetime(), "last_error": None}, commit=True)
 		frappe.cache.delete_value(credits_cache_key(self.grove_key))
 
-	@property
-	def is_server_reachable(self) -> bool:
-		"""Whether a request reaches the key's server: it runs, or it sleeps and wakes for one."""
-		if not self.server:
-			return False
-
-		server = frappe.get_doc("Virtual Machine", self.server)
-		return server.status == "Running" or server.is_sleeping
+	def get_server_status(self) -> str | None:
+		return frappe.db.get_value("Virtual Machine", self.server, "status") if self.server else None
 
 	def push_to_server(self) -> None:
 		"""Write the secret into the common site config of the key's server, where the boot config
-		put the first one, and end the rotation. A sleeping server wakes for it. A server that is
-		stopped, or does not exist yet, takes it on the hourly retry once it runs. A ready key has
-		no server: no creation takes one while it rotates. Safe to repeat."""
+		put the first one, and end the rotation. Only a running server takes it: one that sleeps is
+		not woken, and one that sleeps, is stopped or does not exist yet takes it once it runs. A
+		terminated server takes none, and neither does a ready key, which has no server: no creation
+		takes one while it rotates. Safe to repeat."""
 		from central.integrations.pilot import update_common_site_configuration
 
-		if self.status != "Available":
-			if not self.is_server_reachable:
-				self.db_set("last_error", _("The server is not running. Central tries again every hour."))
-				return
-
+		server_status = self.get_server_status()
+		if server_status == "Running":
 			update_common_site_configuration(self.server, self.get_site_config())
+		elif self.status != "Available" and server_status != "Terminated":
+			self.db_set("last_error", _("The server is not running. It takes the new secret once it runs."))
+			return
 
 		self.db_set({"rotation": "", "last_error": None})
 		self.forget_delivered_secret()
@@ -525,15 +521,13 @@ def has_claimed_rotation(name: str) -> bool:
 	key = frappe.qb.DocType("AI Trial Key")
 	frappe.qb.update(key).set(key.rotation, "Rotating").set(key.modified, now_datetime()).where(
 		key.name == name
-	).where(key.status.isin(("Available", "Assigned"))).where(
-		key.rotation.isnull() | (key.rotation == "")
-	).run()
+	).where(key.status.isin(ROTATABLE)).where(key.rotation.isnull() | (key.rotation == "")).run()
 	return frappe.db._cursor.rowcount == 1
 
 
 def enqueue_rotation(name: str) -> None:
-	"""Queue a key's rotation, once however often it is asked. Its write may wait for a sleeping
-	server to wake, as the trial jobs on the long queue do."""
+	"""Queue a key's rotation, once however often it is asked. Its write may wait for a Pilot that
+	is still starting, as the trial jobs on the long queue do."""
 	frappe.enqueue(
 		"central.services.doctype.ai_trial_key.ai_trial_key.rotate_trial_key",
 		queue="long",
@@ -552,21 +546,14 @@ def rotate_trial_key(name: str) -> None:
 		key.try_rotation()
 
 
-def get_server_state(server: dict) -> str:
-	if server.status == "Running":
-		return "Running"
-
-	return "Sleeping" if frappe.get_doc({"doctype": "Virtual Machine", **server}).is_sleeping else "Other"
-
-
 @frappe.whitelist(methods=["POST"])
-def rotate_live_keys(running: bool, sleeping: bool, other: bool) -> int:
-	"""Desk, Rotate Live Keys: the ready and assigned keys of the chosen server states are queued for
-	a new secret at Grove."""
+def rotate_keys(converted: bool, remaining: bool) -> int:
+	"""Desk, Rotate Keys: the converted keys, the remaining ready and assigned ones, or both are
+	queued for a new secret at Grove."""
 	frappe.has_permission("AI Trial Key", "write", throw=True)
-	chosen = {"Running": running, "Sleeping": sleeping, "Other": other}
-	names = AITrialKey.get_live_keys([state for state, is_chosen in chosen.items() if is_chosen])
-	return AITrialKey.queue_rotate(name=("in", names))
+	chosen = {"Converted": converted, "Available": remaining, "Assigned": remaining}
+	statuses = [status for status, is_chosen in chosen.items() if is_chosen]
+	return AITrialKey.queue_rotate(status=("in", statuses)) if statuses else 0
 
 
 def convert_trial_key(name: str) -> None:
@@ -604,8 +591,9 @@ def refill_trial_keys() -> None:
 
 def retry_stale() -> None:
 	"""A Revoking, Converting or unrevoked Conversion Failed record left alone for an hour is tried
-	again, and so is a rotation, in its own job. Why Grove refused is Grove's to say; each attempt
-	writes the record, so `modified` spaces the attempts."""
+	again, and so is a rotation, in its own job. A rotation that waits for its server does not wait
+	the hour once that server runs. Why Grove refused is Grove's to say; each attempt writes the
+	record, so `modified` spaces the attempts."""
 	stale = add_to_date(now_datetime(), minutes=-RETRY_AFTER_MINUTES)
 	waiting = frappe.get_all(
 		"AI Trial Key",
@@ -623,8 +611,21 @@ def retry_stale() -> None:
 	rotating = frappe.get_all(
 		"AI Trial Key", filters={"rotation": ("is", "set"), "modified": ("<", stale)}, pluck="name"
 	)
-	for name in rotating:
+	for name in {*rotating, *get_rotations_awaited_by_running_servers()}:
 		enqueue_rotation(name)
+
+
+def get_rotations_awaited_by_running_servers() -> list[str]:
+	"""The keys whose new secret waits for a server that now runs."""
+	key = frappe.qb.DocType("AI Trial Key")
+	server = frappe.qb.DocType("Virtual Machine")
+	return (
+		frappe.qb.from_(key)
+		.join(server)
+		.on(server.name == key.server)
+		.select(key.name)
+		.where((key.rotation == "Pushing") & (server.status == "Running"))
+	).run(pluck=True)
 
 
 def revoke_expired_keys(settings: AISettings) -> None:
