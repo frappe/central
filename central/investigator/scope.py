@@ -13,6 +13,7 @@ SHARED_DOCTYPES = ("Region",)
 
 def get_session_server(session_id: str) -> str | None:
 	"""The one server that this session works on, or None before its first Pilot call."""
+	# nosemgrep: frappe-cache-breaks-multitenancy -- make_key adds the site prefix.
 	server = frappe.cache.get(_server_key(session_id))
 	return server.decode() if server else None
 
@@ -115,6 +116,7 @@ def claim_server(ctx: ToolContext, server: str) -> str | None:
 		frappe.throw(_("Central has no server {0}.").format(server), frappe.DoesNotExistError)
 
 	# Calls of one session can run at the same time, so only the first one sets the server.
+	# nosemgrep: frappe-cache-breaks-multitenancy -- make_key adds the site prefix.
 	frappe.cache.set(_server_key(ctx.session_id), server, nx=True, ex=SCOPE_SECONDS)
 	return get_session_server(ctx.session_id)
 
