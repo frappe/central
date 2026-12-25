@@ -34,6 +34,8 @@
   "crm_api_secret",
   "press_signup_section",
   "press_signup_token",
+  "flock_section",
+  "flock_token_hash",
   "signup_consent_section",
   "terms_version",
   "privacy_version",
@@ -288,6 +290,18 @@
    "fieldname": "press_signup_token",
    "fieldtype": "Password",
    "label": "Press Signup Token"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "flock_section",
+   "fieldtype": "Section Break",
+   "label": "Flock"
+  },
+  {
+   "description": "SHA-256 (hex) of the token that Flock Control sends as X-Flock-Token to get Datum tokens for its machines. Leave empty to refuse every request.",
+   "fieldname": "flock_token_hash",
+   "fieldtype": "Data",
+   "label": "Flock Token Hash"
   },
   {
    "fieldname": "signup_consent_section",
@@ -788,7 +802,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-22 21:00:00.000000",
+ "modified": "2026-12-25 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

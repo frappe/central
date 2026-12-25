@@ -48,6 +48,7 @@ class CentralSettings(Document):
 		enable_public_ipv4: DF.Check
 		enable_public_ipv6: DF.Check
 		feedback_url: DF.Data | None
+		flock_token_hash: DF.Data | None
 		github_app_id: DF.Data | None
 		github_app_slug: DF.Data | None
 		github_client_id: DF.Data | None
