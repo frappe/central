@@ -25,4 +25,19 @@ export interface PilotCredential {
 	expires_at?: string
 	/**	Last Used At : Datetime - Stamped on each successful bench to Central call.	*/
 	last_used_at?: string
+	/**	Replacement Status : Select - Waiting for Server: the new token is on the server, and Central accepts both tokens until the server first uses the new one. Replaced: only the new token works.	*/
+	replacement_status?:
+		| ''
+		| 'Requested'
+		| 'Waiting for Server'
+		| 'Replaced'
+		| 'Failed'
+	/**	Last Replaced At : Datetime - When the old token last stopped working because a new one took its place.	*/
+	replaced_at?: string
+	/**	Last Replacement Error : Small Text	*/
+	replacement_error?: string
+	/**	Pending Token Hash : Data - Hash of the new token, accepted beside the current one until the server uses it.	*/
+	pending_token_hash?: string
+	/**	Pending Token : Password - The new token, encrypted, so a repeated push sends the same one. Removed when the server uses it.	*/
+	pending_token?: string
 }

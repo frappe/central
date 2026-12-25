@@ -224,6 +224,14 @@ class AtlasClient:
 			payload={"ssh_keys": public_keys},
 		)
 
+	def replace_vm_metadata(self, name: str, metadata: dict[str, str]) -> dict:
+		"""Replace the whole guest metadata map. Atlas removes each key that is not sent, and
+		refuses a server that migrates or is in rescue mode."""
+		self._validate_metadata(metadata)
+		return self._request(
+			"PUT", f"virtual-machines/{quote(name, safe='')}/metadata", payload={"metadata": metadata}
+		)
+
 	def update_network(self, name: str, payload: dict) -> dict:
 		"""Change network settings. Atlas replaces each firewall field it gets and keeps the rest."""
 		return self._request("PATCH", f"virtual-machines/{quote(name, safe='')}/network", payload=payload)
