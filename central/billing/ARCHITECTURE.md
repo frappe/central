@@ -382,6 +382,19 @@ clear the same balance. Every read is an index range scoped to the one team, and
 is always Team, pending requests, wallet. The run is unaffected: a plain consistent read
 never waits on them.
 
+A credit transfer locks the same Team row first, so it and a create run one after the other.
+The one that waited reads the wallet balance under the lock and takes off any credit that left
+after its own view of the ledger (`credits.credit_spent_since_read`).
+
+**Credit that backs servers stays in the team.** A team with no other way to pay
+(`resource_actions.has_way_to_pay`, the rule a server create uses) can transfer only the paid
+credit that its running and pending servers and services do not need. `credits.transferable_credit`
+gives that amount to the console and to `credits.reserve_transfer`, which refuses more. What stays
+must fund `resource_actions.get_credit_backed_rate` as `settlement.credit_funded_spend` measures it,
+so promotional credit counts too. A transfer takes its credit out of the wallet when it is requested,
+so approval checks nothing again. A pending creation counts until its server runs, because its
+subscription joins the run rate only then.
+
 There is exactly one **global** lock in the run, and it is not a data table. Every
 Invoice insert calls `make_autoname("INV-YYYY-MM-.#####")`, which takes the `tabSeries`
 row `FOR UPDATE` and holds it **until the transaction commits** — so every worker in

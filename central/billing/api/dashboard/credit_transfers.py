@@ -76,9 +76,11 @@ def list_credit_transfers(team: str | None = None) -> dict:
 			row["currency"] = row.to_currency
 		del row["to_currency"], row["exchange_rate"]
 	currency = team_currency(team)
+	transferable = credits.transferable_credit(team, currency)
 	return {
 		"transfers": transfers,
-		"transferable": credits.transferable_credit(team, currency),
+		"transferable": transferable,
+		"needed_by_servers": frappe.utils.flt(credits.paid_credit(team, currency) - transferable, 2),
 		"currency": currency,
 		"approval_limit": APPROVAL_LIMITS.get(currency, 0),
 	}

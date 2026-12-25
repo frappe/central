@@ -601,24 +601,38 @@ def adjust_credits(
 	return {"ledger_entry": entry.name, "new_balance": new_balance}
 
 
-def transferable_credit(team: str, currency: str) -> float:
+def paid_credit(team: str, currency: str) -> float:
 	"""Paid credit the team still holds. Only this credit can move to another team."""
 	return frappe.utils.flt(sum(lot.remaining for lot in credit_lots(team, currency) if lot.paid_in), 2)
+
+
+def transferable_credit(team: str, currency: str, for_update: bool = False) -> float:
+	"""Paid credit the team can send now: what it holds, less what its servers need when only
+	credit pays for them."""
+	from central.billing.payments.settlement import spare_paid_credit
+
+	return spare_paid_credit(team, paid_credit(team, currency), for_update)
+
+
+def credit_spent_since_read(team: str, currency: str, balance: float) -> float:
+	"""Credit that left the wallet after this transaction's snapshot of the ledger was taken.
+
+	`balance` is the one read under the wallet lock. A request that waited for the lock still sees
+	the older ledger, so it must take this amount off what the ledger shows."""
+	held = sum(lot.remaining for lot in credit_lots(team, currency))
+	return max(0.0, frappe.utils.flt(held - balance, 2))
 
 
 def reserve_transfer(team: str, amount, currency: str, reference_name: str) -> None:
 	"""Take paid credit, with its share of top-up GST, out of the wallet until the transfer settles."""
 	amount = frappe.utils.flt(amount, 2)
+	# A server create locks the Team first too, so it and a transfer never use the same credit.
+	frappe.db.get_value("Team", team, "name", for_update=True)
 	_ensure_wallet(team, currency)
 	balance = _lock_and_read_balance(team, currency)
-	available = transferable_credit(team, currency)
-	if amount <= 0 or amount > available:
-		raise InsufficientCredits(
-			_("Enter an amount up to {0}, the paid credit this team holds.").format(
-				frappe.utils.fmt_money(available, currency=currency)
-			)
-		)
-	gst = frappe.utils.flt(advance_gst_balance(team, currency) * amount / available, 2)
+	paid = paid_credit(team, currency)
+	_refuse_untransferable(team, amount, currency, balance, paid)
+	gst = frappe.utils.flt(advance_gst_balance(team, currency) * amount / paid, 2)
 	_post_entry(
 		team,
 		"Debit",
@@ -630,6 +644,27 @@ def reserve_transfer(team: str, amount, currency: str, reference_name: str) -> N
 		note=f"Credit transfer {reference_name}",
 		extra={"tax_amount": gst},
 	)
+
+
+def _refuse_untransferable(team: str, amount: float, currency: str, balance: float, paid: float) -> None:
+	"""Refuse an amount above the paid credit, or above what the team's servers leave of it."""
+	spent = credit_spent_since_read(team, currency, balance)
+	held = max(0.0, frappe.utils.flt(paid - spent, 2))
+	if amount <= 0 or amount > held:
+		raise InsufficientCredits(
+			_("Enter an amount up to {0}, the paid credit this team holds.").format(
+				frappe.utils.fmt_money(held, currency=currency)
+			)
+		)
+
+	available = max(0.0, frappe.utils.flt(transferable_credit(team, currency, for_update=True) - spent, 2))
+	if amount > available:
+		raise InsufficientCredits(
+			_(
+				"You can transfer up to {0}. This team has no active payment method, so its servers and "
+				"services need the rest of its credit. Add a payment method to transfer more."
+			).format(frappe.utils.fmt_money(available, currency=currency))
+		)
 
 
 def convert_transfer(amount, tax, rate: float, gst_rate: float) -> tuple[float, float]:

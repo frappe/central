@@ -756,6 +756,8 @@ export interface CreditTransferRow {
 export interface CreditTransfers {
 	transfers: CreditTransferRow[]
 	transferable: number
+	/** Paid credit that stays, because only credit pays for the team's servers and services. */
+	needed_by_servers: number
 	currency: Currency
 	/** Transfers of this amount or more wait for approval from support. */
 	approval_limit: number
