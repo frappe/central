@@ -44,8 +44,8 @@ def _outcome():
 class TestBillingRunOutcomes(IntegrationTestCase):
 	def setUp(self):
 		make_plan(PLAN)
-		subscription = make_billing_subscription(TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
-		add_segment(subscription, "Created", 1000, "2026-06-01 00:00:00")
+		self.subscription = make_billing_subscription(TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
+		add_segment(self.subscription, "Created", 1000, "2026-06-01 00:00:00")
 
 	def _events(self, event_type):
 		return frappe.db.count("Billing Event", {"team": TEAM, "event_type": event_type})
@@ -81,6 +81,37 @@ class TestBillingRunOutcomes(IntegrationTestCase):
 		frappe.db.set_value("Billing Profile", TEAM, "currency", currency)
 		run.retry_failed_invoices()
 		self.assertEqual(_outcome().outcome, "Invoiced")
+
+	def test_a_rate_locked_in_another_currency_fails_that_team_only(self):
+		add_segment(self.subscription, "Plan Changed", 50, "2026-06-11 00:00:00", currency="USD")
+		other = make_billing_subscription(OTHER_TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
+		add_segment(other, "Created", 1000, "2026-06-01 00:00:00")
+
+		with patch.object(run, "team_pages", return_value=[[TEAM, OTHER_TEAM]]):
+			created = run.generate_draft_invoices(*PERIOD)
+
+		self.assertEqual([frappe.db.get_value("Invoice", name, "team") for name in created], [OTHER_TEAM])
+		self.assertEqual(_outcome().outcome, "Failed")
+		self.assertIn("(USD)", _outcome().reason)
+		self.assertFalse(frappe.db.exists("Invoice", {"team": TEAM, "period_end": PERIOD[1]}))
+
+	def test_a_small_charge_in_another_currency_is_not_written_off(self):
+		add_segment(self.subscription, "Cancelled", None, "2026-06-01 00:00:00")
+		add_segment(self.subscription, "Created", 0.5, "2026-06-02 00:00:00", currency="USD")
+
+		run.draft_team_invoice(TEAM, *PERIOD)
+
+		self.assertEqual(_outcome().outcome, "Failed")
+
+	def test_a_free_period_in_another_currency_does_not_stop_the_invoice(self):
+		add_segment(self.subscription, "Plan Changed", 0, "2026-06-11 00:00:00", currency="USD")
+
+		self.assertTrue(run.draft_team_invoice(TEAM, *PERIOD))
+
+	def test_a_currency_change_after_the_period_does_not_stop_the_invoice(self):
+		add_segment(self.subscription, "Plan Changed", 50, "2026-07-01 00:00:00", currency="USD")
+
+		self.assertTrue(run.draft_team_invoice(TEAM, *PERIOD))
 
 	def test_the_hourly_retry_takes_the_longest_waiting_failure_first(self):
 		with patch(RATE, side_effect=frappe.ValidationError("No rate for Storage")):

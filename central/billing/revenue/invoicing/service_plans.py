@@ -78,6 +78,7 @@ def _month_line(sub, held, run: list, bounds, period_end, explain: bool) -> dict
 		# The share of the month, rounded. The amount bills the exact share; the accounting sync sends quantity 1.
 		"quantity": frappe.utils.flt(share, 4),
 		"rate": rate,
+		"locked_currency": held.get("currency"),
 		"days": None if share == 1 else len(run),
 		"hours": None,
 		"period_from": utc_day_start(run[0]),
