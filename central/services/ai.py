@@ -8,6 +8,7 @@ from frappe.utils.translations import N_
 
 from central.central.doctype.activity_event.activity_event import ActivityEvent, get_detail, truncate
 from central.central.doctype.activity_event.tracked import AI
+from central.iam import refuse_credential_for_oauth_request
 from central.integrations.grove import GroveClient
 from central.services.doctype.team_service.team_service import AI_SERVICE
 
@@ -39,6 +40,7 @@ def enable(team: str) -> str:
 
 def create_key(team: str, label: str, geography: str, cap: int, expiry: str | None = None) -> dict:
 	"""Mint a key at Grove and record who did it. A refused mint records nothing."""
+	refuse_credential_for_oauth_request()
 	key = GroveClient.from_settings().provision_key(team, label, geography, cap, expiry)
 	details = [
 		get_detail(N_("Geography"), new=key.get("geography") or geography),

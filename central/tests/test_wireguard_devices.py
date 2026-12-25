@@ -6,7 +6,7 @@ import jwt
 from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
-from central.api.wireguard import delete_wireguard_device, list_wireguard_devices
+from central.api.wireguard import create_wireguard_device, delete_wireguard_device, list_wireguard_devices
 from central.central.doctype.central_sso_settings.central_sso_settings import CentralSSOSettings
 from central.infrastructure.doctype.wireguard_device.wireguard_device import (
 	remove_departed_devices,
@@ -18,7 +18,7 @@ from central.integrations.wireguard import WireGuardGatewayClient, WireGuardGate
 from central.permissions import wireguard_device_has_permission, wireguard_device_query_conditions
 from central.sso import mint_wireguard_token
 from central.tests.test_iam import ensure_user
-from central.tests.utils import ensure_atlas_instance, ensure_server
+from central.tests.utils import ensure_atlas_instance, ensure_server, oauth_request
 
 REGION = "wg-test"
 PUBLIC_KEY = "HIgo9xNzJMWLKASShiTqIybxZ0U3wGLiUeJ1PKf8ykw="
@@ -86,6 +86,18 @@ class TestWireGuardDevices(IntegrationTestCase):
 		self.assertEqual(second.added_by, self.member)
 		self.assertEqual(second.address, "fdac:1:2:0:2a::2/128")
 		self.gateway.register_peer.assert_called_with(self.team.tenant_id, 2, OTHER_KEY)
+
+	def test_a_connected_app_cannot_add_a_device(self) -> None:
+		with (
+			oauth_request(self.owner),
+			self.assertRaisesRegex(frappe.PermissionError, "connected app"),
+		):
+			create_wireguard_device(self.team.name, REGION, "laptop", PUBLIC_KEY)
+		self.gateway.register_peer.assert_not_called()
+
+		frappe.set_user(self.owner)
+		device = create_wireguard_device(self.team.name, REGION, "laptop", PUBLIC_KEY)
+		self.assertEqual(device["status"], "Active")
 
 	def test_the_device_list_names_the_member_who_added_it(self) -> None:
 		self.add_device(self.member)

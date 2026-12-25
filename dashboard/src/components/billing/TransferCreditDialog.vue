@@ -14,6 +14,7 @@ const {
 	reason,
 	formError,
 	transferable,
+	neededByServers,
 	currency,
 	needsApproval,
 	canSubmit,
@@ -62,6 +63,12 @@ async function requestTransfer(): Promise<void> {
 						<span class="text-sm text-ink-gray-5">{{ currency }}</span>
 					</template>
 				</TextInput>
+				<p v-if="neededByServers > 0" class="text-p-sm text-ink-gray-5">
+					{{ __(
+							'Your servers and services need the other {0}. Add a payment method to transfer more.',
+							[money(neededByServers, currency)],
+						) }}
+				</p>
 				<Textarea
 					v-model="reason"
 					:label="__('Reason')"

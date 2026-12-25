@@ -118,6 +118,7 @@ class ServerDetails(TypedDict):
 	firewall_rulesets: list[str]
 	firewall_rules: dict
 	is_termination_protected: bool
+	allow_in_app_billing: bool
 	has_ipv4_internet: bool
 	has_wireguard_access: bool
 	ssh_command: str | None

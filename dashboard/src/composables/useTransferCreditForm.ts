@@ -18,6 +18,9 @@ export function useTransferCreditForm() {
 	])
 
 	const transferable = computed(() => Number(transfers.data?.transferable ?? 0))
+	const neededByServers = computed(() =>
+		Number(transfers.data?.needed_by_servers ?? 0),
+	)
 	const currency = computed(() => transfers.data?.currency)
 	const value = computed(() => Number(amount.value) || 0)
 	const needsApproval = computed(
@@ -59,6 +62,7 @@ export function useTransferCreditForm() {
 		reason,
 		formError: failure.message,
 		transferable,
+		neededByServers,
 		currency,
 		needsApproval,
 		canSubmit,

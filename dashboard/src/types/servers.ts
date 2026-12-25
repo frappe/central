@@ -78,6 +78,8 @@ export interface ServerOverview {
 		has_public_ipv6: boolean
 		is_firewall_enabled: boolean
 		is_termination_protected: boolean
+		/** System Managers on the server's sites can change the team's billing. */
+		allow_in_app_billing: boolean
 		has_ipv4_internet: boolean
 		has_wireguard_access: boolean
 		/** Null until Central first reads the firewall from the region. */

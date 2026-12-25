@@ -5,7 +5,12 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-from central.iam import expand_capabilities, is_active_team_member, is_api_key_request
+from central.iam import (
+	expand_capabilities,
+	is_active_team_member,
+	is_api_key_request,
+	refuse_credential_for_oauth_request,
+)
 
 # What each scope level grants. Write includes Read, and every level stays inside the user's role:
 # `iam.resolve_user_grants` intersects the two. `server:console` is left out, so a key never opens
@@ -53,6 +58,7 @@ class APIKey(Document):
 	# end: auto-generated types
 
 	def before_insert(self) -> None:
+		refuse_credential_for_oauth_request()
 		self.api_key = frappe.generate_hash(length=20)
 
 	def validate(self) -> None:

@@ -242,6 +242,7 @@ def server_overview(team: str | None = None, resource_id: str | None = None) -> 
 			"is_firewall_enabled": bool(row.is_firewall_enabled),
 			"firewall_rulesets": firewall_rulesets,
 			"is_termination_protected": bool(row.is_termination_protected),
+			"allow_in_app_billing": bool(row.allow_in_app_billing),
 			"has_ipv4_internet": bool(row.has_ipv4_internet),
 			"has_wireguard_access": bool(row.has_wireguard_access),
 			"firewall_rules": frappe.parse_json(row.firewall_rules) if row.firewall_rules else None,
@@ -449,6 +450,7 @@ def _overview_server_row(resource_id: str, team: str):
 			server.has_public_ipv6,
 			server.is_firewall_enabled,
 			server.is_termination_protected,
+			server.allow_in_app_billing,
 			server.has_ipv4_internet,
 			server.has_wireguard_access,
 			server.firewall_rules,
@@ -721,7 +723,7 @@ def set_termination_protection(
 	server.set_termination_protection(bool(frappe.utils.cint(enabled)))
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @handle_resource_operation
 @require_capability(
 	"billing:manage",

@@ -338,6 +338,21 @@ A key stops existing when its user stops being an Active member of its team. `Te
 
 In maintenance mode Central serves reads from a read-only transaction. A key still works there, but `last_used_at` is not updated.
 
+## Connected Apps
+
+A request that an OAuth bearer token signs acts as its user until the token expires or the user revokes the app. Such a request cannot create a credential that keeps working after that. `iam.refuse_credential_for_oauth_request` refuses it with `PermissionError`, whatever the user's role is. The code that owns each credential calls it:
+
+| Credential | Where it is refused |
+| --- | --- |
+| Central API key | `APIKey.before_insert`, so `/api/resource` is covered |
+| WireGuard device | `WireGuardDevice.before_insert`, so `/api/resource` is covered |
+| Object storage key, on a new bucket | `TeamService.before_insert` |
+| Object storage key, on rotation | `central.services.api.storage.rotate_credentials`. `Team.suspend` also replaces keys, but returns none, so it is allowed. |
+| AI key | `central.services.ai.create_key` |
+| Mail app password and mail API key | `central.services.api.mail.create_credential` |
+
+A team SSH key is not refused. Frappe sets `frappe.session.data.oauth_client` on each request that a bearer token signs, and `iam.is_oauth_request` reads it. Call the check in every new operation that creates a lasting credential. A console sign-in, with or without the two-factor step, has no OAuth client in its session.
+
 ## Customer API Access
 
 ### Purpose

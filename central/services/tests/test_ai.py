@@ -17,6 +17,7 @@ from central.services import ai
 from central.services.api import ai as api
 from central.services.doctype.ai_settings import ai_settings
 from central.tests.test_iam import ensure_user
+from central.tests.utils import oauth_request
 
 MINTED = {
 	"name": "k1",
@@ -417,6 +418,16 @@ class TestAI(IntegrationTestCase):
 			created = api.create_api_key("app", "eu", "5", self.team)
 		self.assertEqual((created["api_key"], created["models"]), (MINTED["api_key"], []))
 		self.assertNotIn("Grove", str(frappe.local.message_log), "the swallowed refusal leaves no message")
+
+	def test_a_connected_app_cannot_mint_a_key(self):
+		self.enabled()
+		with (
+			patch.object(GroveClient, "provision_key", return_value=MINTED) as provision_key,
+			oauth_request(self.owner),
+			self.assertRaisesRegex(frappe.PermissionError, "connected app"),
+		):
+			api.create_api_key("app", "eu", "5", self.team)
+		provision_key.assert_not_called()
 
 	def test_a_key_is_minted_with_an_expiry_and_lists_when_it_expires(self):
 		self.enabled()

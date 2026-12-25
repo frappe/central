@@ -72,6 +72,20 @@ def is_api_key_request() -> bool:
 	return bool(request) and request.headers.get("Frappe-Authorization-Source") == API_KEY_SOURCE
 
 
+def is_oauth_request() -> bool:
+	"""Whether an OAuth bearer token signed this request. Frappe names its client in the session."""
+	return bool((frappe.session.data or {}).get("oauth_client"))
+
+
+def refuse_credential_for_oauth_request() -> None:
+	"""Call before a new credential is made. The credential would keep working after the user revokes the app."""
+	if is_oauth_request():
+		frappe.throw(
+			_("A connected app can't create or replace credentials. Sign in to Frappe Cloud to do this."),
+			frappe.PermissionError,
+		)
+
+
 def get_request_api_key(user: str):
 	"""The API Key that signed this request for `user`, or None. `api_key.authenticate` sets it."""
 	key = getattr(frappe.local, "api_key", None)

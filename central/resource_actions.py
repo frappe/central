@@ -542,35 +542,54 @@ def require_payment_method_or_credit(team: str, rate: float) -> None:
 	   method, or must be on Manual Checkout with one invoice already paid."""
 	require_good_standing(team)
 
-	if wallet_funds(team, rate):
+	if wallet_funds(team, rate) or has_way_to_pay(team):
 		return
 
-	if not frappe.get_cached_value("Central Settings", "Central Settings", "require_payment_method"):
+	if not is_payment_method_required():
 		require_billing_profile(team, "create servers")
-		return
-
-	if is_complete(team) and (has_active_payment_method(team) or has_paid_by_hand(team)):
-		return
 
 	throw_action_error("PAYMENT_METHOD_REQUIRED")
 
 
-def reserved_rate(team: str) -> float:
-	# A locking read sees requests committed after this transaction's snapshot, so a
-	# create that waited on the Team lock counts the one that went first.
+def is_payment_method_required() -> bool:
+	return bool(frappe.get_cached_value("Central Settings", "Central Settings", "require_payment_method"))
+
+
+def has_way_to_pay(team: str) -> bool:
+	"""Whether the team can run servers that its credit does not cover: rules 3 and 4 of
+	`require_payment_method_or_credit`."""
+	if not is_complete(team):
+		return False
+
+	return not is_payment_method_required() or has_active_payment_method(team) or has_paid_by_hand(team)
+
+
+def get_credit_backed_rate(team: str, for_update: bool = False) -> float:
+	"""The monthly rate of what the team runs and has requested, when only its credit pays for it.
+	0 for an internal team, or for a team with a way to pay."""
+	if is_internal_team(team) or has_way_to_pay(team):
+		return 0.0
+
+	running = subscriptions.locked_team_run_rate(team) if for_update else subscriptions.team_run_rate(team)
+
+	return running + reserved_rate(team, for_update)
+
+
+def reserved_rate(team: str, for_update: bool = True) -> float:
+	"""The monthly rate of the team's pending creations. A creation counts until its server runs,
+	because the server's subscription joins the run rate only then."""
 	request = frappe.qb.DocType("Resource Action")
-	rows = (
+	query = (
 		frappe.qb.from_(request)
 		.select(Sum(request.reserved_monthly_rate))
-		.where(
-			(request.team == team)
-			& request.status.isin(PENDING_STATES)
-			& (request.server.isnull() | (request.server == ""))
-		)
-		.for_update()
-	).run()
+		.where((request.team == team) & request.status.isin(PENDING_STATES))
+	)
+	if for_update:
+		# A locking read sees requests committed after this transaction's snapshot, so a
+		# create that waited on the Team lock counts the one that went first.
+		query = query.for_update()
 
-	return flt(rows[0][0])
+	return flt(query.run()[0][0])
 
 
 def validate_trial(team: str) -> None:

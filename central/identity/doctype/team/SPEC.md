@@ -74,11 +74,11 @@ A System Manager suspends a team with **Suspend Team** on the Team form, for abu
 
 1. It stops every Running server of the team that has a regional identity, through the usual server stop command.
 2. It suspends the team at Grove, so its AI keys stop working. Unlike archive, this can be undone.
-3. It rotates the key of each bucket through Cargo, which has no way to pause a key. The old key stops working at once. Only staff can read the new one while the team is suspended.
+3. It rotates the key of each bucket through Cargo, which has no way to pause a key. The old key stops working at once. Only staff can read the new one while the team is suspended. It also queues a new key for the backup bucket of each live server. That key stays in Cargo.
 4. It sets the status to `Suspended` and adds a comment with the operator and the reason.
 5. It sends the `team_suspended` email to the owner. The email does not include the reason.
 
-**Unsuspend Team** (`central.api.teams.unsuspend_team`) sets the status back to `Active`, lifts the suspension at Grove, adds a comment and sends the `team_unsuspended` email. The servers stay stopped, and the owner starts them from the console. The owner rotates each bucket key in the console to get a key they can read.
+**Unsuspend Team** (`central.api.teams.unsuspend_team`) sets the status back to `Active`, lifts the suspension at Grove, adds a comment and sends the `team_unsuspended` email. The servers stay stopped, and the owner starts them from the console. Within 10 minutes after a server runs again, Central sends it a new key for its backup bucket. The owner rotates each bucket key in the console to get a key they can read.
 
 `my_teams` lists a suspended team with its `status`, and the team switcher marks it Suspended. When the active team is suspended, the console shows a notice with a link to support instead of its pages. The console selects an active team first when it picks one for the user.
 

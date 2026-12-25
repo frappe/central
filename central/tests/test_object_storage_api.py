@@ -18,7 +18,7 @@ from central.services.api import storage as api
 from central.services.doctype.deleted_bucket.deleted_bucket import DeletedBucket
 from central.services.doctype.team_service.team_service import STORAGE_SERVICE, TeamService
 from central.tests.test_iam import ensure_user
-from central.tests.utils import ensure_region
+from central.tests.utils import ensure_region, oauth_request
 
 CONTROLLER = "central.services.doctype.team_service.team_service"
 ENDPOINT = "https://s3.example.test"
@@ -246,6 +246,29 @@ class TestObjectStorageApi(ObjectStorageTestCase):
 		self.assertEqual(frappe.db.get_value("Team Service", bucket["name"], "access_key"), "rotated")
 		# Cargo replaces the key it is named, so Central names the one it holds.
 		self.cargo.rotate_credentials.assert_called_once_with(bucket["bucket_name"], "access")
+
+	def test_a_connected_app_gets_no_bucket_key(self):
+		bucket = self._create()
+		self.cargo.create_bucket.reset_mock()
+
+		with oauth_request(self.owner):
+			for call in (
+				lambda: api.create_bucket(self.team, f"new-{self.suffix}", self.region),
+				lambda: api.rotate_credentials(self.team, bucket["name"]),
+			):
+				with self.assertRaisesRegex(frappe.PermissionError, "connected app"):
+					call()
+		self.cargo.create_bucket.assert_not_called()
+		self.cargo.rotate_credentials.assert_not_called()
+
+	def test_an_operator_can_replace_bucket_keys_from_a_connected_app(self):
+		"""Suspending a team replaces its keys and shows them to nobody."""
+		bucket = self._create()
+
+		with oauth_request("Administrator"):
+			frappe.get_doc("Team Service", bucket["name"]).rotate_credentials()
+
+		self.assertEqual(frappe.db.get_value("Team Service", bucket["name"], "access_key"), "rotated")
 
 	def test_a_bucket_named_before_the_reservation_still_rotates(self):
 		bucket = self._create()
