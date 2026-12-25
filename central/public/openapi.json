@@ -1287,6 +1287,9 @@
    "ServerDetails": {
     "description": "One server as its page shows it. `operator_links` is set only for staff.",
     "properties": {
+     "allow_in_app_billing": {
+      "type": "boolean"
+     },
      "application": {
       "type": [
        "string",
@@ -1483,6 +1486,7 @@
      }
     },
     "required": [
+     "allow_in_app_billing",
      "application",
      "atlas_vm_id",
      "created_by",

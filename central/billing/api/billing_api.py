@@ -667,6 +667,7 @@ def list_service_plans(cluster: str | None = None) -> dict:
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
+@require_in_app_billing
 def subscribe_service(plan: str, cluster: str | None = None) -> dict:
 	"""Subscribe the team to a team-level metered service. Mints a synthesized subject
 	(no VM) and opens the price-lock segment inline; idempotent per (team, plan, cluster).
@@ -781,6 +782,7 @@ def _billing_period(period: str | None) -> tuple[str, str, str]:
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
+@require_in_app_billing
 def get_credit_balance() -> dict:
 	"""The team's current prepaid wallet balance: `{"balance", "currency"}`."""
 	from central.billing.revenue import credits
