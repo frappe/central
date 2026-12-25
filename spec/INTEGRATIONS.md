@@ -564,6 +564,22 @@ The Central Investigator is a Flow agent for operators. It is defined in `centra
 | Insights | `run_region_dashboard_queries` | None | Runs the SQL of an Atlas workbook query on `Region.telemetry_data_source`. Only workbook queries, no free SQL. |
 | Atlas | `start_region_investigation`, `get_region_investigation_status`, `get_region_investigation` | None | `POST /investigations` and `GET /investigations/<id>` with the operator client of the region. |
 
+A session works on one server. `central/investigator/scope.py` owns this rule. The first Pilot call that the user approves sets the server, and the session keeps it.
+
+| Call | Approval |
+| --- | --- |
+| The first Pilot call of the session | The user approves it. |
+| A Pilot read of the server of the session | None. |
+| A Pilot call to another server | The user approves each call. |
+| `run_database_query`, or a `send_pilot_read_request` with a parameter that is not a fixed word or a small number | The user approves each call, on any server. |
+| `read_records` before the first Pilot call | None, because the agent must find the server. |
+| `read_records` after the first Pilot call | None with a filter that names the server or its team, or for `Region`. The user approves any other read. |
+| `run_report` after the first Pilot call | The user approves each call, because a report can ignore a filter. |
+
+A person answers these cards also in Auto mode, where a model approves other calls. In an Auto-approve session nobody answers a card, so the session reads only its first server and its own records, and Central refuses every call that needs approval. A session that started before a tool asked for approval cannot ask, so its Pilot calls are refused. Start a new session.
+
+A confirmation prompt names the server title, its ID, and its team. The customer controls the server, so each Pilot result comes back as `{"notice", "server", "data"}`, and the notice tells the model that the data is untrusted. An error status comes back in the same form, as `{"error"}` in `data`.
+
 A session starts read-only. A change needs these, in order:
 
 1. The agent asks the user to switch the session to read-write, and the user approves the `switch_to_read_write` call. The switch lasts one hour.
