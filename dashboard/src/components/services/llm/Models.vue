@@ -6,11 +6,12 @@ import { useAI } from '@/composables/useAI'
 import { getErrorMessage } from '@/lib/feedback'
 import { capitalise } from '@/lib/format'
 import { limitChips, limitsFor } from '@/lib/limits'
-import type { AIDialect } from '@/types/ai'
+import type { AIDialect, AIModel } from '@/types/ai'
 import LucideAudioLines from '~icons/lucide/audio-lines'
 import LucideBinary from '~icons/lucide/binary'
 import LucideCaptions from '~icons/lucide/captions'
 import LucideCircleHelp from '~icons/lucide/circle-help'
+import LucideCornerDownRight from '~icons/lucide/corner-down-right'
 import LucideFileText from '~icons/lucide/file-text'
 import LucideImage from '~icons/lucide/image'
 import LucideShieldCheck from '~icons/lucide/shield-check'
@@ -48,6 +49,11 @@ const limitsOf = (model: string) =>
 		limitsFor(ai.value?.spend?.limits ?? [], model, modelsGeography.value),
 		'for the whole team',
 	)
+
+const pathsOf = (model: AIModel) =>
+	model.endpoints
+		.map((endpoint) => `/${endpoint.dialect}${endpoint.path}`)
+		.join(' · ')
 
 const geographies = computed(() => ai.value?.geographies ?? [])
 const geographyOptions = computed(() =>
@@ -170,7 +176,19 @@ watch(
 					<td
 						class="border-t border-outline-gray-1 py-2.5 pr-3 md:whitespace-nowrap"
 					>
-						<CopyableValue :value="model.name" :label="__('Model key')" />
+						<span class="flex items-center gap-1.5">
+							<CopyableValue :value="model.name" :label="__('Model key')" />
+							<Tooltip
+								v-if="model.fallbacks.length"
+								:text="__('With &quot;server_fallbacks&quot;: true a failed request moves to, in this order: {0}. Up to 3 are tried.', [model.fallbacks.join(', ')])"
+							>
+								<LucideCornerDownRight
+									class="size-4 shrink-0 text-ink-gray-5"
+									role="img"
+									:aria-label="__('Has fallback models')"
+								/>
+							</Tooltip>
+						</span>
 					</td>
 
 					<td
@@ -217,7 +235,11 @@ watch(
 					<td
 						class="hidden whitespace-nowrap border-t border-outline-gray-1 py-2 text-right text-sm text-ink-gray-6 md:table-cell"
 					>
-						{{ model.dialects.map((dialect) => DIALECT_LABELS[dialect]).join(' · ') }}
+						<Tooltip :text="pathsOf(model)">
+							<span>
+								{{ model.dialects.map((dialect) => DIALECT_LABELS[dialect]).join(' · ') }}
+							</span>
+						</Tooltip>
 					</td>
 				</tr>
 			</tbody>
