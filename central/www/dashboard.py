@@ -3,9 +3,9 @@ from __future__ import annotations
 import frappe
 from frappe.core.api.file import get_max_file_size
 from frappe.sessions import get_csrf_token
-from frappe.translate import get_translation_version
 
 from central.identity.doctype.team_invitation.team_invitation import get_expiry_days
+from central.utils.translations import get_inline_translations, get_translations_version
 
 no_cache = 1
 
@@ -32,7 +32,9 @@ def get_context(context):
 	boot["max_file_size"] = get_max_file_size()
 	# The console fetches the catalog from a URL with this version, so the browser caches it.
 	boot["lang"] = frappe.local.lang
-	boot["translations_version"] = get_translation_version()
+	boot["translations_version"] = get_translations_version()
+	if (translations := get_inline_translations()) is not None:
+		boot["translations"] = translations
 	# Frappe stores datetimes as a naive clock in this zone. The dashboard parses
 	# them here, then shows the viewer's local time. Asia/Calcutta is the old name
 	# for Asia/Kolkata, and browsers do not know the old one.

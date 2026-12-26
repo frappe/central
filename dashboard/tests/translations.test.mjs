@@ -423,3 +423,27 @@ test('__ shows English when the catalog does not load', async () => {
 		console.warn = warn
 	}
 })
+
+test('__ uses inlined window.translations without fetching the endpoint', async () => {
+	const requested = []
+	const fetch = async (url) => {
+		requested.push(url)
+		return { ok: true, json: async () => ({ message: {} }) }
+	}
+
+	const { __ } = await importTranslate(fetch, {
+		lang: 'hi',
+		translations: { Open: 'खोलें' },
+	})
+
+	assert.deepEqual(requested, [])
+	assert.equal(__('Open'), 'खोलें')
+
+	const english = await importTranslate(fetch, {
+		lang: 'en',
+		translations: {},
+	})
+
+	assert.deepEqual(requested, [])
+	assert.equal(english.__('Open'), 'Open')
+})
