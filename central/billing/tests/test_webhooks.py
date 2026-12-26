@@ -13,7 +13,12 @@ from central.billing.payments.webhooks import process_webhook
 from central.billing.tests.test_razorpay_adapter import make_razorpay_gateway
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
-from central.billing.tests.utils import processing_jobs, run_enqueued_inline, run_repeat_counts
+from central.billing.tests.utils import (
+	gateway_agrees_with_events,
+	processing_jobs,
+	run_enqueued_inline,
+	run_repeat_counts,
+)
 
 EVENT_ID = "evt_webhook_500"
 PAYLOAD = (
@@ -185,6 +190,7 @@ class TestRazorpayWebhookReceiver(IntegrationTestCase):
 
 import json
 
+from central.billing.gateways.base import PaymentNotFound, VerifiedPayment
 from central.billing.gateways.razorpay_adapter import RazorpayAdapter
 from central.billing.payments import charges
 from central.billing.revenue import credits
@@ -226,6 +232,7 @@ class TestWalletTopupWebhookBackstop(IntegrationTestCase):
 		self._purge()
 		self.order = TopupOrder.start(TOPUP_TEAM, self.gateway, "INR", 1000, credit=1000)
 		self.order.record_gateway_order("order_topup_wh")
+		gateway_agrees_with_events(self)
 
 	def tearDown(self):
 		self._purge()
@@ -288,6 +295,52 @@ class TestWalletTopupWebhookBackstop(IntegrationTestCase):
 
 		self.assertEqual(len(self._credits_for(pid)), 1)
 		self.assertEqual(credits.get_balance(TOPUP_TEAM)["balance"], 1000.0)
+
+	def test_the_credit_is_what_the_gateway_reports_not_what_the_event_says(self):
+		pid = "pay_forged_amount"
+		ev = self._store_event(pid, amount_paisa=100_000_000)  # a signed body that claims ₹10,00,000
+		paid = VerifiedPayment(pid, captured=True, amount=1000.0, currency="INR", order_id="order_topup_wh")
+
+		with patch.object(RazorpayAdapter, "verify_payment", return_value=paid):
+			charges.apply_webhook(ev.name)
+
+		self.assertEqual(credits.get_balance(TOPUP_TEAM)["balance"], 1000.0)
+
+	def test_a_success_the_gateway_does_not_report_captured_credits_nothing(self):
+		pid = "pay_not_captured"
+		ev = self._store_event(pid)
+		held = VerifiedPayment(pid, captured=False, amount=0.0, currency="INR", order_id="order_topup_wh")
+
+		with patch.object(RazorpayAdapter, "verify_payment", return_value=held):
+			out = charges.apply_webhook(ev.name)
+
+		self.assertEqual(out["reason"], "not_captured_at_gateway")
+		self.assertEqual(frappe.db.get_value("Webhook Event", ev.name, "status"), "Ignored")
+		self.assertEqual(len(self._credits_for(pid)), 0)
+		self.assertTrue(frappe.get_all("Error Log", {"reference_name": ev.name}, limit=1))
+
+	def test_a_success_the_gateway_refunded_is_ignored_without_an_error_log(self):
+		pid = "pay_refunded"
+		ev = self._store_event(pid)
+		gone = VerifiedPayment(pid, captured=False, amount=0.0, currency="INR", refunded=True)
+
+		with patch.object(RazorpayAdapter, "verify_payment", return_value=gone):
+			out = charges.apply_webhook(ev.name)
+
+		self.assertEqual(out["reason"], "refunded_at_gateway")
+		self.assertEqual(len(self._credits_for(pid)), 0)
+		self.assertFalse(frappe.get_all("Error Log", {"reference_name": ev.name}, limit=1))
+
+	def test_a_payment_the_gateway_does_not_know_credits_nothing(self):
+		pid = "pay_forged_id"
+		ev = self._store_event(pid)
+
+		with patch.object(RazorpayAdapter, "verify_payment", side_effect=PaymentNotFound(pid)):
+			out = charges.apply_webhook(ev.name)
+
+		self.assertEqual(out["reason"], "payment_not_at_gateway")
+		self.assertEqual(len(self._credits_for(pid)), 0)
+		self.assertTrue(frappe.get_all("Error Log", {"reference_name": ev.name}, limit=1))
 
 	def test_non_captured_topup_event_credits_nothing(self):
 		pid = "pay_backstop_4"

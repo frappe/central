@@ -6,6 +6,8 @@ import json
 import frappe
 
 from central.billing.gateways.base import MandateState, TokenState
+from central.billing.gateways.razorpay_adapter import RazorpayAdapter
+from central.billing.gateways.razorpay_setup import token_state
 from central.billing.payments import mandate_refunds, mandate_status, setup_expiry, webhooks
 from central.billing.payments.decline import TOKEN_REFUSED, method_failure_message
 from central.billing.tests.test_setup_expiry import (
@@ -15,7 +17,7 @@ from central.billing.tests.test_setup_expiry import (
 	hours_before_now,
 	setup_payment,
 )
-from central.billing.tests.utils import complete_billing_profile
+from central.billing.tests.utils import answer_payment_reads_from_events, complete_billing_profile
 
 
 class TestRazorpayTokenStatus(RazorpaySetupBase):
@@ -23,6 +25,7 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 
 	def setUp(self):
 		super().setUp()
+		answer_payment_reads_from_events(self.adapter, RazorpayAdapter)
 		# A retired mandate asks the team to act on its billing profile.
 		complete_billing_profile(TEAM)
 		self.set_collection_mode("Auto Charge")
@@ -49,11 +52,11 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		return webhooks.handle_webhook_event(event.name)
 
 	def deliver_token(self, status: str, token: str = "token_setup") -> dict:
-		return self.deliver(
-			f"token.{status}",
-			"token",
-			{"id": token, "recurring_details": {"status": status, "failure_reason": None}},
-		)
+		"""A token event, with the gateway reporting the token at the same status."""
+		entity = {"id": token, "recurring_details": {"status": status, "failure_reason": None}}
+		self.adapter.get_token_state.side_effect = None
+		self.adapter.get_token_state.return_value = token_state(entity)
+		return self.deliver(f"token.{status}", "token", entity)
 
 	def make_active_mandate(self, token: str = "token_setup") -> str:
 		return self.make_mandate_setup(
@@ -120,6 +123,35 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		method = frappe.get_doc("Payment Method", setup)
 		self.assertEqual(method.status, "Failed")
 		self.assertEqual(method.failure_code, TOKEN_REFUSED)
+
+	def test_a_token_event_follows_the_gateway_not_the_event_body(self):
+		active = self.make_active_mandate()
+		self.adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
+
+		self.deliver(
+			"token.cancelled", "token", {"id": "token_setup", "recurring_details": {"status": "cancelled"}}
+		)
+
+		self.assertEqual(self.status(active), "Active")
+		self.adapter.get_token_state.assert_called_with("cust_setup", "token_setup")
+
+	def test_a_mandate_event_from_another_gateway_matches_nothing(self):
+		from central.billing.tests.test_stripe_adapter import make_stripe_gateway
+
+		active = self.make_active_mandate()
+		event = frappe.get_doc(
+			{
+				"doctype": "Webhook Event",
+				"gateway": make_stripe_gateway().name,
+				"gateway_event_id": f"evt_{frappe.generate_hash(length=8)}",
+				"event_type": "mandate.updated",
+				"raw_payload": json.dumps({"data": {"object": {"id": "token_setup", "status": "inactive"}}}),
+				"status": "Received",
+			}
+		).insert(ignore_permissions=True)
+
+		self.assertEqual(webhooks.handle_webhook_event(event.name)["reason"], "no_method_for_mandate")
+		self.assertEqual(self.status(active), "Active")
 
 	def test_a_paused_token_pauses_the_method_until_it_is_confirmed_again(self):
 		active = self.make_active_mandate()

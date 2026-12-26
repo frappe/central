@@ -21,6 +21,7 @@ from central.billing.gateways.base import (
 	MandateState,
 	TokenState,
 )
+from central.billing.gateways.razorpay_setup import RazorpaySetup
 from central.billing.payments import mandates
 from central.billing.tests.test_entitlements import make_ladder
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
@@ -28,6 +29,7 @@ from central.billing.tests.utils import (
 	clear_team_tier,
 	complete_billing_profile,
 	ensure_team,
+	gateway_agrees_with_events,
 	run_enqueued_inline,
 )
 
@@ -71,6 +73,7 @@ def stub_adapter(signature_ok=True, token="token_live", payment=None):
 	adapter.create_customer.return_value = "cust_created"
 	adapter.read_instrument_fingerprint.return_value = "upi:payer@razorpay"
 	adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
+	adapter.get_mandate_state.side_effect = lambda method: RazorpaySetup.get_mandate_state(adapter, method)
 	with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 		yield adapter
 
@@ -561,6 +564,7 @@ class TestMandateRevokedAtTheGateway(IntegrationTestCase):
 		frappe.db.delete("Webhook Event", {})
 		frappe.db.set_value("Billing Profile", self.TEAM, "collection_mode", "Auto Charge")
 		self.gateway = make_stripe_gateway(currencies=(("USD", 1), ("INR", 0))).name
+		gateway_agrees_with_events(self)
 		self.method = (
 			frappe.get_doc(
 				{

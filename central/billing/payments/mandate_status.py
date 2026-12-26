@@ -13,14 +13,15 @@ ENDED_MANDATE_STATUSES = (MandateState.REFUSED, MandateState.REVOKED)
 LIVE_METHOD_STATUSES = ("Pending Validation", "Active", "Paused")
 
 
-def _live_methods_for_mandate(mandate_id: str) -> list[str]:
-	"""The live Payment Methods a gateway's mandate id refers to, oldest first. Stripe keeps
+def _live_methods_for_mandate(mandate_id: str, gateway: str) -> list[str]:
+	"""The live Payment Methods of `gateway` a mandate id refers to, oldest first. Stripe keeps
 	it in gateway_mandate_id; Razorpay has no separate mandate id and reuses the recurring
 	token, gateway_method_id, for the same purpose. Several methods can share one token."""
 	method = frappe.qb.DocType("Payment Method")
 	rows = (
 		frappe.qb.from_(method)
 		.select(method.name)
+		.where(method.gateway == gateway)
 		.where((method.gateway_mandate_id == mandate_id) | (method.gateway_method_id == mandate_id))
 		.where(method.status.isin(LIVE_METHOD_STATUSES))
 		.orderby(method.creation)
@@ -31,23 +32,37 @@ def _live_methods_for_mandate(mandate_id: str) -> list[str]:
 
 def apply_mandate_event(event_name: str) -> dict:
 	"""Bring every live Payment Method that holds the mandate or token an event names in line
-	with it. The answer reports the oldest of them."""
+	with the mandate as the gateway reports it now. The event only names the mandate, because
+	anyone who holds the webhook secret can sign a body. The answer reports the oldest method."""
 	from central.billing.gateways.registry import adapter_class
 	from central.billing.payments import charges
 
 	event = frappe.get_doc("Webhook Event", event_name)
 	payload = frappe.parse_json(event.raw_payload) if event.raw_payload else {}
 	adapter_key = frappe.db.get_value("Payment Gateway", event.gateway, "adapter_key")
-	mandate_id, token = adapter_class(adapter_key).mandate_from_event(payload)
+	mandate_id, _token = adapter_class(adapter_key).mandate_from_event(payload)
 
-	methods = _live_methods_for_mandate(mandate_id) if mandate_id else []
+	methods = _live_methods_for_mandate(mandate_id, event.gateway) if mandate_id else []
 	if not methods:
 		charges._mark_event(event, "Ignored")
 		return {"handled": False, "reason": "no_method_for_mandate"}
-	results = [apply_mandate_status(method, token, actor="webhook") for method in methods]
+	adapter = charges.adapter_for(event.gateway)
+	results = [follow_gateway_mandate(adapter, method, actor="webhook") for method in methods]
 	event.payment_method = methods[0]
 	charges._mark_event(event, "Processed")
 	return {"handled": True, "result": results[0], "payment_method": methods[0]}
+
+
+def follow_gateway_mandate(adapter, payment_method: str, actor: str) -> str:
+	"""Read the method's mandate or token at the gateway and follow its status. Raises
+	GatewayError when it cannot be read now, so the caller can try again later."""
+	method = frappe.db.get_value(
+		"Payment Method",
+		payment_method,
+		["gateway_customer_id", "gateway_method_id", "gateway_mandate_id"],
+		as_dict=True,
+	)
+	return apply_mandate_status(payment_method, adapter.get_mandate_state(method), actor=actor)
 
 
 def apply_mandate_status(payment_method: str, token: TokenState, actor: str) -> str:
@@ -157,10 +172,7 @@ def recheck_mandate_tokens() -> list:
 def recheck_token(payment_method: str) -> str:
 	"""Read the method's token at the gateway and follow its status. Raises GatewayError when
 	the token cannot be read now."""
-	from central.billing.gateways.registry import get_adapter
+	from central.billing.payments.charges import adapter_for
 
-	gateway, customer, token = frappe.db.get_value(
-		"Payment Method", payment_method, ["gateway", "gateway_customer_id", "gateway_method_id"]
-	)
-	adapter = get_adapter(frappe.get_doc("Payment Gateway", gateway))
-	return apply_mandate_status(payment_method, adapter.get_token_state(customer, token), actor="scheduler")
+	gateway = frappe.db.get_value("Payment Method", payment_method, "gateway")
+	return follow_gateway_mandate(adapter_for(gateway), payment_method, actor="scheduler")

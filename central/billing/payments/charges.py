@@ -20,7 +20,13 @@ from frappe import _
 from central.billing import settings
 from central.billing.doctype.invoice.invoice import is_issued
 from central.billing.doctype.payment_attempt.payment_attempt import in_flight_condition
-from central.billing.gateways.base import GatewayError, GatewayTimeout, PaymentResult
+from central.billing.gateways.base import (
+	GatewayError,
+	GatewayTimeout,
+	PaymentNotFound,
+	PaymentResult,
+	VerifiedPayment,
+)
 from central.billing.payments.decline import Failure
 from central.billing.platform.records import delete_billing_record, save_billing_record
 from central.billing.states import transition
@@ -532,8 +538,9 @@ def apply_webhook(event_name: str) -> dict:
 	its payment: a Top-up Order, or a Payment Attempt on an invoice.
 
 	The record is found by the gateway's ids (transaction, order, our receipt), never by
-	payment notes. A success credits the top-up or settles the invoice for what was
-	captured; reconciliation settles through the same path when a webhook is lost.
+	payment notes. The body only names the payment: what was paid is read back from the
+	gateway. A success credits the top-up or settles the invoice for what was captured;
+	reconciliation settles through the same path when a webhook is lost.
 	"""
 	event = frappe.get_doc("Webhook Event", event_name)
 	event.flags.ignore_links = True  # only its status and outcome change here
@@ -549,20 +556,25 @@ def apply_webhook(event_name: str) -> dict:
 
 	from central.billing.gateways.registry import adapter_class
 
-	payment = adapter_class(adapter_key).payment_from_event(payload)
+	named = adapter_class(adapter_key).payment_from_event(payload)  # only its id is trusted
 	is_authorised = event.event_type in _AUTHORISED_EVENTS
 	is_success = event.event_type in _SUCCESS_EVENTS
 	is_failure = event.event_type in _FAILURE_EVENTS
 
-	if not payment or not (is_authorised or is_success or is_failure):
+	if not named or not (is_authorised or is_success or is_failure):
 		_mark_event(event, "Ignored")
 		return {"handled": False, "reason": "not_a_charge_event"}
+
+	payment, reason = _read_event_payment(event, named.payment_id, is_success, is_failure)
+	if reason:
+		_mark_event(event, "Ignored")
+		return {"handled": False, "reason": reason}
 
 	# A payment settles only the record Central stored for it before the payer acted,
 	# found by the gateway's own ids. Payment notes are never read: the payer sets them.
 	from central.billing.doctype.top_up_order.top_up_order import TopupOrder
 
-	decline = (_extract_failure(adapter_key, payload) or {}) if is_failure else None
+	decline = _event_decline(adapter_key, payload, is_failure)
 	order = TopupOrder.for_payment(payment, event.gateway)
 	if order:
 		return _apply_topup_event(event, order, payment, is_success, decline)
@@ -572,6 +584,51 @@ def apply_webhook(event_name: str) -> dict:
 		return _apply_unmatched_event(event, payment, decline)
 
 	return _apply_attempt_event(event, attempt_name, payment, is_authorised, decline)
+
+
+def _read_event_payment(
+	event, payment_id: str, is_success: bool, is_failure: bool
+) -> tuple[VerifiedPayment | None, str | None]:
+	"""The payment as the gateway reports it now, and None; or None and why the event is ignored.
+
+	The signature proves that the event comes from someone who holds the webhook secret, and a
+	leaked secret can sign any body. So the body only names the payment, and the gateway decides.
+	1. A payment the gateway does not know is ignored and logged: the event is forged, or from another account.
+	2. A success the gateway does not report as captured is ignored and logged, unless the
+	   gateway refunded it: a mandate setup refunds its authorisation seconds after it is paid.
+	3. A failure the gateway does not report as failed is ignored. It is logged unless the
+	   gateway reports it captured, because a later try paid it.
+	A gateway that cannot be reached raises, so the event stays Failed and is retried."""
+	try:
+		payment = adapter_for(event.gateway).verify_payment(payment_id)
+	except PaymentNotFound:
+		return None, _log_unconfirmed_event(event, payment_id, "payment_not_at_gateway")
+	if is_success and not payment.captured:
+		if payment.refunded:
+			return None, "refunded_at_gateway"
+		return None, _log_unconfirmed_event(event, payment_id, "not_captured_at_gateway")
+	if is_failure and not payment.failed:
+		if payment.captured:
+			return None, "captured_at_gateway"
+		return None, _log_unconfirmed_event(event, payment_id, "not_failed_at_gateway")
+	return payment, None
+
+
+def _log_unconfirmed_event(event, payment_id: str, reason: str) -> str:
+	frappe.log_error(
+		title=f"Webhook payment not confirmed by the gateway: {reason}",
+		message=f"Webhook Event {event.name} ({event.event_type}) names payment {payment_id} on {event.gateway}.",
+		reference_doctype="Webhook Event",
+		reference_name=event.name,
+	)
+	return reason
+
+
+def _event_decline(adapter_key: str, payload: dict, is_failure: bool) -> dict | None:
+	"""The decline a failure event carries, or None for any other event."""
+	if not is_failure:
+		return None
+	return _extract_failure(adapter_key, payload) or {}
 
 
 def _apply_attempt_event(
@@ -868,7 +925,7 @@ def _apply_unmatched_event(event, payment, decline: dict | None) -> dict:
 	if decline is not None:
 		method = payments.note_setup_payment_failure(event.gateway, payment.order_id, decline)
 	else:
-		method = mandates.apply_setup_payment_event(event)
+		method = mandates.apply_setup_payment_event(event, payment.payment_id)
 	if method:
 		event.payment_method = method
 		_mark_event(event, "Processed")

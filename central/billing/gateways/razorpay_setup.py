@@ -5,6 +5,7 @@
 import unicodedata
 from contextlib import contextmanager
 
+import frappe
 import razorpay
 import requests
 
@@ -97,6 +98,31 @@ class RazorpaySetup:
 		"""A `token.*` event. Razorpay sends the token as `payload.token.entity`."""
 		token = ((payload.get("payload") or {}).get("token") or {}).get("entity") or {}
 		return token.get("id"), token_state(token)
+
+	def read_instrument_fingerprint(self, payment: dict) -> str | None:
+		"""What identifies the UPI ID or card a mandate payment authorised, across customers.
+		Razorpay gives a card no fingerprint, so a card is keyed on what its token shows of it."""
+		if payment.get("vpa"):
+			return f"upi:{payment['vpa'].lower()}"
+
+		card = self._read_token(payment).get("card") or {}
+		if not card.get("last4"):
+			return None
+		parts = (card.get(key) for key in ("network", "issuer", "last4", "expiry_month", "expiry_year"))
+		return "card:" + ":".join(str(part or "") for part in parts)
+
+	def _read_token(self, payment: dict) -> dict:
+		"""The mandate token, or `{}` when Razorpay cannot give it. The mandate is already
+		registered, so a failed read must not undo it."""
+		try:
+			return self._client().token.fetch(payment.get("customer_id"), payment["token_id"])
+		except (*TRANSIENT, razorpay.errors.BadRequestError):
+			frappe.log_error(title=f"Razorpay token {payment['token_id']} not read for its fingerprint")
+			return {}
+
+	def get_mandate_state(self, method) -> TokenState:
+		"""Razorpay has no mandate id of its own: the recurring token is the mandate."""
+		return self.get_token_state(method.gateway_customer_id, method.gateway_method_id)
 
 	def get_token_state(self, customer_reference: str, token_reference: str) -> TokenState:
 		"""Razorpay refuses a charge on a token that is not `confirmed` as `request_refused`."""

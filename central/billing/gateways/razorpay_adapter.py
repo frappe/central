@@ -15,6 +15,7 @@ from central.billing.gateways.base import (
 	GatewayError,
 	GatewayTimeout,
 	NormalisedEvent,
+	PaymentNotFound,
 	PaymentResult,
 	RefundResult,
 	VerifiedPayment,
@@ -25,7 +26,7 @@ from central.billing.gateways.base import (
 )
 from central.billing.gateways.razorpay_recurring import recurring_charge, recurring_result, refused
 from central.billing.gateways.razorpay_setup import TRANSIENT as _TRANSIENT
-from central.billing.gateways.razorpay_setup import RazorpaySetup, customer_name
+from central.billing.gateways.razorpay_setup import RazorpaySetup, customer_name, is_missing_id
 from central.billing.gateways.razorpay_setup import order_payments as _order_payments
 from central.billing.gateways.razorpay_setup import with_answer as _with_answer
 
@@ -55,7 +56,7 @@ def _entity_ids(entity: dict) -> set[str]:
 
 
 class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
-	# common_site_config.json overrides for live keys (see GatewayAdapter.get_credential).
+	# Site config keys that set these credentials instead of the doc (see GatewayAdapter.get_credential).
 	conf_keys: ClassVar[dict[str, str]] = {
 		"api_key": "razorpay_key_id",
 		"api_secret": "razorpay_key_secret",
@@ -238,14 +239,18 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 		entity = ((payload.get("payload") or {}).get("dispute") or {}).get("entity")
 		if not entity:
 			return None
-		outcome = (payload.get("event") or "").rsplit(".", 1)[-1]
-		return {
-			"id": entity.get("id"),
-			"payment_id": entity.get("payment_id"),
-			"amount": frappe.utils.flt(entity.get("amount")) / 100,
-			"reason": entity.get("reason_code") or "unknown",
-			"status": {"created": "open", "won": "won", "lost": "lost"}.get(outcome, entity.get("status")),
-		}
+		return _dispute(entity, outcome=(payload.get("event") or "").rsplit(".", 1)[-1])
+
+	def get_dispute(self, dispute_id: str) -> dict | None:
+		try:
+			dispute = self._client().dispute.fetch(dispute_id)
+		except razorpay.errors.BadRequestError as e:
+			if is_missing_id(e):
+				return None
+			raise GatewayError(str(e)) from e
+		except _TRANSIENT as e:
+			raise GatewayTimeout(str(e)) from e
+		return _dispute(dispute)
 
 	@staticmethod
 	def refund_from_event(payload: dict) -> dict | None:
@@ -302,6 +307,10 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 	def verify_payment(self, payment_id: str) -> VerifiedPayment:
 		try:
 			return _verified(self._client().payment.fetch(payment_id))
+		except razorpay.errors.BadRequestError as e:
+			if is_missing_id(e):
+				raise PaymentNotFound(payment_id) from e
+			raise
 		except _TRANSIENT as e:
 			raise GatewayTimeout(str(e)) from e
 
@@ -430,33 +439,22 @@ class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
 		self._client().token.cancel(customer_reference, mandate_reference)
 		return True
 
-	def get_mandate_status(self, mandate_reference: str) -> str:
-		return self._client().invoice.fetch(mandate_reference).get("status")
-
-	def read_instrument_fingerprint(self, payment: dict) -> str | None:
-		"""What identifies the UPI ID or card a mandate payment authorised, across customers.
-		Razorpay gives a card no fingerprint, so a card is keyed on what its token shows of it."""
-		if payment.get("vpa"):
-			return f"upi:{payment['vpa'].lower()}"
-
-		card = self._read_token(payment).get("card") or {}
-		if not card.get("last4"):
-			return None
-		parts = (card.get(key) for key in ("network", "issuer", "last4", "expiry_month", "expiry_year"))
-		return "card:" + ":".join(str(part or "") for part in parts)
-
-	def _read_token(self, payment: dict) -> dict:
-		"""The mandate token, or `{}` when Razorpay cannot give it. The mandate is already
-		registered, so a failed read must not undo it."""
-		try:
-			return self._client().token.fetch(payment.get("customer_id"), payment["token_id"])
-		except (*_TRANSIENT, razorpay.errors.BadRequestError):
-			frappe.log_error(title=f"Razorpay token {payment['token_id']} not read for its fingerprint")
-			return {}
-
 
 # A pending refund can still fail, so it is not Completed.
 _REFUND_STATUS = {"processed": "Completed", "pending": "Pending", "failed": "Failed"}
+# Razorpay's dispute statuses are open, under_review, won, lost and closed; an event ends in created.
+_DISPUTE_STATUS = {"created": "open", "won": "won", "lost": "lost", "closed": "closed"}
+
+
+def _dispute(entity: dict, outcome: str | None = None) -> dict:
+	"""A dispute entity, as open, won, lost or closed. An event's outcome wins over the entity's status."""
+	return {
+		"id": entity.get("id"),
+		"payment_id": entity.get("payment_id"),
+		"amount": frappe.utils.flt(entity.get("amount")) / 100,
+		"reason": entity.get("reason_code") or "unknown",
+		"status": _DISPUTE_STATUS.get(outcome) or _DISPUTE_STATUS.get(entity.get("status"), "open"),
+	}
 
 
 def _verified(payment: dict) -> VerifiedPayment:
@@ -467,6 +465,8 @@ def _verified(payment: dict) -> VerifiedPayment:
 		amount=frappe.utils.flt(payment.get("amount")) / 100,
 		currency=(payment.get("currency") or "").upper(),
 		order_id=payment.get("order_id"),
+		failed=payment.get("status") == "failed",
+		refunded=payment.get("status") == "refunded",
 	)
 
 
