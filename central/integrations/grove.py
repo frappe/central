@@ -87,8 +87,8 @@ class GroveClient:
 		)
 
 	def set_allowed_ips(self, team: str, allowed_ips: list[dict]) -> dict:
-		"""Replace where the team's keys may be used from: each an `ip_range` (an IPv4 address or
-		range) with a `note`, none for anywhere. → the `allowed_ips` as Grove keeps them."""
+		"""Replace where the team's keys may be used from: each an `ip_range` (an IPv4 or IPv6 address
+		or range) with a `note`, none for anywhere. → the `allowed_ips` as Grove keeps them."""
 		return self.call("grove.api.teams.set_allowed_ips", team=team, allowed_ips=allowed_ips)
 
 	def rename_tier(self, old: str, new: str) -> None:
