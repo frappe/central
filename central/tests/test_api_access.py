@@ -22,6 +22,11 @@ CUSTOMER_PATHS = (
 	"/api/method/frappe.realtime.get_user_info",
 	"/api/method/frappe.realtime.has_permission",
 	"/api/method/frappe.integrations.oauth2.authorize",
+	"/api/method/frappe.integrations.oauth2.approve",
+	"/api/method/frappe.integrations.oauth2.get_token",
+	"/api/method/frappe.integrations.oauth2.revoke_token",
+	"/api/method/frappe.integrations.oauth2.openid_profile",
+	"/api/method/frappe.integrations.oauth2.register_client",
 	"/api/method/frappe.email.queue.unsubscribe",
 )
 REFUSED_PATHS = (
@@ -36,6 +41,7 @@ REFUSED_PATHS = (
 	"/api/method/frappe.client.set_value",
 	"/api/method/frappe.desk.reportview.get",
 	"/api/method/frappe.integrations.oauth2_logins.login_via_google",
+	"/api/method/frappe.integrations.oauth2.introspect_token",
 	"/api/method/central.api.identity.my_teams/frappe.client.get_list",
 	"/printview",
 	"/printpreview",
@@ -183,3 +189,63 @@ class TestStaffNetwork(IntegrationTestCase):
 	def test_off_without_staff_networks(self):
 		with patch.dict(frappe.conf, {"staff_networks": None}):
 			self.call(self.desk_staff, self.PUBLIC_ADDRESS)
+
+
+class TestStaffAccessEndsSessions(IntegrationTestCase):
+	"""Sessions that may have started without an authenticator code end when the user becomes staff."""
+
+	def setUp(self):
+		frappe.set_user("Administrator")
+		self.user = ensure_user(f"staff.sessions.{frappe.generate_hash(length=8)}@example.test")
+		# Ending a session commits, so the user must be removed by hand.
+		self.addCleanup(self._delete_user)
+
+	def test_becoming_staff_ends_the_sessions(self):
+		role = frappe.get_doc({"doctype": "Role", "role_name": f"Unmarked {self.user}", "desk_access": 0})
+		role.insert()
+		self.addCleanup(frappe.delete_doc, "Role", role.name, force=True)
+		self._start_session()
+
+		self._save(lambda user: user.append_roles(role.name))
+
+		self.assertEqual(self._count_sessions(), 0)
+
+	def test_a_marked_role_ends_the_sessions_of_staff(self):
+		self._save(lambda user: user.append_roles("Frappe Staff"))
+		self._start_session()
+
+		self._save(lambda user: user.append_roles("Atlas Host Access"))
+
+		self.assertEqual(self._count_sessions(), 0)
+
+	def test_other_saves_keep_the_sessions(self):
+		self._start_session()
+		self._save(lambda user: user.update({"first_name": "Renamed"}))
+		self._save(lambda user: user.append_roles("Central User"))
+		self.assertEqual(self._count_sessions(), 1)
+
+		self._save(lambda user: user.append_roles("Frappe Staff"))
+		self._start_session()
+		self._save(lambda user: user.update({"first_name": "Again"}))
+		self._save(lambda user: user.set("roles", [{"role": "Central User"}]))
+
+		self.assertEqual(self._count_sessions(), 1)
+
+	def _save(self, change) -> None:
+		user = frappe.get_doc("User", self.user)
+		change(user)
+		user.save()
+		frappe.db.commit()
+
+	def _start_session(self) -> None:
+		sessions = frappe.qb.DocType("Sessions")
+		values = (frappe.generate_hash(), self.user, frappe.utils.now())
+		frappe.qb.into(sessions).columns("sid", "user", "lastupdate").insert(*values).run()
+
+	def _count_sessions(self) -> int:
+		return frappe.db.count("Sessions", {"user": self.user})
+
+	def _delete_user(self) -> None:
+		frappe.db.delete("Sessions", {"user": self.user})
+		frappe.delete_doc("User", self.user, force=True)
+		frappe.db.commit()

@@ -503,9 +503,14 @@ class Site(Document):
 		return is_ready
 
 	def get_login_url(
-		self, user: str | None = None, product: str | None = None, return_to: str | None = None
+		self,
+		user: str | None = None,
+		product: str | None = None,
+		return_to: str | None = None,
+		support_access: str | None = None,
 	) -> str | None:
 		"""A one-click session for `user`, or for Administrator, on the site's public address.
+		An Administrator session is recorded in the team's activity, with the `support_access` that allows it.
 		Use the customer hostname once it answers, and the automatic address until then.
 		It lands on the page of `product`, or of the site's own product. With `return_to`, it
 		lands on the product's connector route, which sends the user back to `return_to`."""
@@ -530,10 +535,25 @@ class Site(Document):
 
 		for pilot_name in self.get_pilot_site_names():
 			if minted := fetch_site_login_url(gateway, audience, pilot_name, login_user, full_name):
+				if not login_user:
+					self.record_administrator_sign_in(support_access)
 				url = on_host(minted, host, path)
 				return add_query_params(url, return_to=return_to) if return_to else url
 
 		return None
+
+	def record_administrator_sign_in(self, support_access: str | None) -> None:
+		from central.central.doctype.activity_event.activity_event import ActivityEvent
+		from central.central.doctype.activity_event.tracked import SITE_SIGN_IN
+		from central.iam import is_active_team_member
+
+		is_support = support_access or not is_active_team_member(frappe.session.user, self.team)
+		ActivityEvent.record_sign_in(
+			self,
+			"site.support_signed_in" if is_support else "site.signed_in",
+			SITE_SIGN_IN,
+			reference=("Support Access", support_access) if support_access else None,
+		)
 
 	def get_landing_route(self, product: str | None = None) -> str | None:
 		"""The product's page, where the app runs its own setup, instead of Desk."""

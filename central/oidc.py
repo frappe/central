@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import hmac
 import json
-from urllib.parse import unquote_plus
+from urllib.parse import unquote_plus, urlparse
 
 import frappe
 import jwt
+from frappe import _
 from frappe.integrations.oauth2 import ENDPOINTS
 from frappe.oauth import OAuthWebRequestValidator, get_url_delimiter, get_userinfo
 from frappe.website.page_renderers.base_renderer import BaseRenderer
@@ -64,6 +65,19 @@ def take_client_credentials() -> None:
 	"""Keep Basic client credentials from Frappe's API key check. The token endpoint checks them."""
 	if frappe.request.path.rstrip("/") == TOKEN_PATH:
 		frappe.local.oidc_authorization = frappe.request.environ.pop("HTTP_AUTHORIZATION", None)
+
+
+def validate_registered_client(doc, method: str | None = None) -> None:
+	"""An app that registers itself may send people back only to their own computer, as a
+	command-line tool does. An operator creates any other app in Desk."""
+	if not doc.is_dynamic_client:
+		return
+
+	hosts = {urlparse(uri).hostname for uri in doc.redirect_uris.split()}
+	if not hosts <= {"127.0.0.1", "::1", "localhost"}:
+		frappe.throw(
+			_("An app that does not run on your computer cannot register itself. Ask an admin to add it.")
+		)
 
 
 class OIDCRequestValidator(OAuthWebRequestValidator):

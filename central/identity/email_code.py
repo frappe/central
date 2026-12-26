@@ -6,6 +6,7 @@ from contextlib import contextmanager
 
 import frappe
 from frappe import _
+from frappe.core.doctype.activity_log.activity_log import add_authentication_log
 from frappe.utils import cint
 
 
@@ -93,6 +94,8 @@ class EmailCode:
 		if not secrets.compare_digest(pending["code"], code):
 			pending["attempts"] += 1
 			self._store(pending)
+			user = frappe.db.get_value("User", {"email": self.email}) or self.email
+			add_authentication_log("Incorrect emailed code", user, status="Failed")
 			frappe.throw(_("That code is incorrect. Check your latest email and try again."), EmailCodeError)
 
 		return pending

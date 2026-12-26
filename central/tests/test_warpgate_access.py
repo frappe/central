@@ -222,6 +222,54 @@ class TestWarpgateAccess(IntegrationTestCase):
 			frappe.db.get_value("Warpgate Access", access.name, ["status", "is_revoked"]), ("Expired", 0)
 		)
 
+	def test_a_disabled_user_loses_every_access_on_the_next_run(self) -> None:
+		accesses = [self.make_access().insert(), self.make_admin_access(duration="Never").insert()]
+		for access in accesses:
+			access.submit()
+		self.atlas.revoke_host_access.side_effect = AtlasConnectionError("Atlas could not be reached.")
+
+		user = frappe.get_doc("User", OPERATOR)
+		user.enabled = 0
+		user.save()
+
+		self.atlas.revoke_host_access.assert_not_called()
+		self.assertEqual(self.get_states(accesses), [("Cancelled", 0), ("Cancelled", 0)])
+		with patch.object(frappe.db, "commit"), patch(f"{MODULE}.frappe.log_error") as log_error:
+			revoke_ended_access()
+			self.assertEqual(self.get_states(accesses), [("Cancelled", 0), ("Cancelled", 1)])
+			self.assertEqual(
+				log_error.call_args.kwargs["title"], f"Warpgate Access {accesses[0].name} was not revoked"
+			)
+			self.atlas.revoke_host_access.side_effect = None
+			revoke_ended_access()
+
+		self.assertEqual(self.get_states(accesses), [("Cancelled", 1), ("Cancelled", 1)])
+		self.atlas.close_sessions.assert_called_once_with(OPERATOR)
+		self.assertNotIn(ADMIN_ROLE, frappe.get_roles(OPERATOR))
+
+	def test_a_lost_role_ends_only_the_access_that_needs_it(self) -> None:
+		host_access = self.make_access().insert()
+		admin_access = self.make_admin_access().insert()
+		for access in (host_access, admin_access):
+			access.submit()
+		accesses = [host_access, admin_access]
+
+		user = frappe.get_doc("User", OPERATOR)
+		user.last_name = "Renamed"
+		user.save()
+		self.assertEqual(self.get_states(accesses), [("Active", 0), ("Active", 0)])
+
+		user.remove_roles(ACCESS_ROLE)
+		self.assertEqual(self.get_states(accesses), [("Cancelled", 0), ("Active", 0)])
+		user.remove_roles(ADMIN_ROLE)
+		self.assertEqual(self.get_states(accesses), [("Cancelled", 0), ("Cancelled", 0)])
+
+	def get_states(self, accesses: list) -> list[tuple]:
+		return [
+			frappe.db.get_value("Warpgate Access", access.name, ["status", "is_revoked"])
+			for access in accesses
+		]
+
 	def test_the_ssh_command_names_the_person_host_and_regional_warpgate(self) -> None:
 		access = self.make_access().insert()
 

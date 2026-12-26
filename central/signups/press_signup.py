@@ -7,15 +7,15 @@ from urllib.parse import urlencode
 import frappe
 import requests
 from frappe import _
-from frappe.twofactor import two_factor_is_enabled
 from frappe.utils import get_url
 from frappe.utils.password import get_decrypted_password
 from frappe.utils.telemetry import capture
 
 from central.identity.doctype.consent_log.consent_log import ConsentSource
+from central.identity.two_factor import needs_two_factor
 from central.signups.doctype.product.product import get_signup_product
 from central.site_provisioning import create_trial_team
-from central.users import create_user
+from central.users import create_user, find_user, sign_in
 
 TOKEN_HEADER = "X-Press-Token"
 LOGIN_KEY_PREFIX = "central:press-signup-login:"
@@ -84,7 +84,7 @@ class PressSignup:
 
 	def get_or_create_user(self) -> str:
 		"""v1 verified the mailbox, so an existing enabled user signs in and a new one is created."""
-		user = frappe.db.get_value("User", {"email": self.email}, ["name", "enabled"], as_dict=True)
+		user = find_user(self.email)
 		if user and not user.enabled:
 			frappe.throw(_("This account is disabled. Contact support to restore access."))
 		if user:
@@ -106,12 +106,12 @@ class PressSignup:
 
 def open_signup(key: str) -> str:
 	"""Sign in with a login key, make the trial team, and return the page to open. A used or
-	expired key, or a user with a two-factor role, returns the sign-in page."""
+	expired key, or a user who needs two-factor, returns the sign-in page."""
 	login = redeem_login_key(key)
-	if not login or two_factor_is_enabled(login["user"]):
+	if not login or needs_two_factor(login["user"]):
 		return "/dashboard/login"
 
-	frappe.local.login_manager.login_as(login["user"])
+	sign_in(login["user"], "Frappe Cloud v1 link")
 	attribution = {
 		"product": login["product"],
 		"utm_source": SIGNUP_SOURCE,
