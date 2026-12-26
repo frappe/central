@@ -6,6 +6,7 @@ import jwt
 from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
+from central.api.activity import team_activity
 from central.api.wireguard import create_wireguard_device, delete_wireguard_device, list_wireguard_devices
 from central.central.doctype.central_sso_settings.central_sso_settings import CentralSSOSettings
 from central.infrastructure.doctype.wireguard_device.wireguard_device import (
@@ -117,6 +118,22 @@ class TestWireGuardDevices(IntegrationTestCase):
 		listed = list_wireguard_devices(team=self.team.name)
 
 		self.assertEqual([server.title for server in listed["servers"]], ["bravo", "alpha", "charlie"])
+
+	def test_the_activity_shows_a_device_added_and_removed(self) -> None:
+		device = self.add_device(self.member)
+		frappe.set_user(self.member)
+		self.gateway.remove_peer.side_effect = WireGuardGatewayError("The gateway is down.")
+		device.remove()
+		events = team_activity(self.team.name, category="access")["events"]
+		self.assertEqual([event["event"] for event in events], ["wireguard_device.created"])
+
+		self.gateway.remove_peer.side_effect = None
+		device.remove()
+		events = team_activity(self.team.name, category="access")["events"]
+		self.assertEqual(
+			[(event["event"], event["resource"]["label"]) for event in events],
+			[("wireguard_device.deleted", "laptop"), ("wireguard_device.created", "laptop")],
+		)
 
 	def test_a_bad_public_key_is_refused(self) -> None:
 		with self.assertRaises(frappe.ValidationError):

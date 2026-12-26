@@ -7,7 +7,7 @@ from frappe.utils import validate_email_address
 from central.identity.doctype.consent_log.consent_log import ConsentSource
 from central.identity.doctype.team_invitation.team_invitation import get_invitation_by_token
 from central.identity.email_code import EmailCode
-from central.users import create_user, send_sign_in_code, sign_in_with_code, sign_in_with_two_factor
+from central.users import create_user, send_sign_in_code, sign_in, sign_in_with_code, sign_in_with_two_factor
 
 FULL_NAME_MAX_LENGTH = 140
 # The rate limit key holds its window, so the window cannot follow a setting.
@@ -88,7 +88,7 @@ def sign_up_with_invitation(token: str, full_name: str) -> dict:
 		)
 
 	user = create_user(invitation.email, full_name, source=ConsentSource.INVITATION)
-	frappe.local.login_manager.login_as(user.name)
+	sign_in(user.name, "invitation link")
 	# Only this invitation: the others for the email stay pending for the user to answer.
 	invitation.accept()
 

@@ -146,6 +146,8 @@ TRACKED: dict[str, Tracked] = {
 			"public_key": EventKind("rotated", "access", "server:ssh-key"),
 		},
 	),
+	"API Key": Tracked("api_key", "access", TEAM_MEMBERS),
+	"WireGuard Device": Tracked("wireguard_device", "access", "server:wireguard"),
 	"Team Service": Tracked(
 		"ai",
 		"ai",
@@ -174,6 +176,7 @@ SHAPE_DETAILS: tuple[tuple[str, Callable[[ServerShape], str]], ...] = (
 )
 
 CONSOLE = EventKind("console_opened", "access", "server:console")
+SITE_SIGN_IN = EventKind("signed_in", "access", "server:view")
 KERNEL_CHANGED = EventKind("kernel_changed", "configuration", "server:view")
 AI = EventKind("updated", "ai", "service:view")
 
@@ -225,6 +228,9 @@ SENTENCES = {
 		N_("{actor} opened the serial console (TTY) of {resource}"),
 		N_("The serial console (TTY) of {resource} was opened"),
 	),
+	"server.bench_opened": Sentence(
+		N_("{actor} opened Pilot on {resource}"), N_("Pilot was opened on {resource}")
+	),
 	"server.support_opened_bench": Sentence(
 		N_("{actor} from support opened Pilot on {resource}"), N_("Support opened Pilot on {resource}")
 	),
@@ -257,6 +263,10 @@ SENTENCES = {
 	"site.support_access_revoked": Sentence(
 		N_("{actor} ended support access to site {resource}"),
 		N_("Support access to site {resource} ended"),
+	),
+	"site.signed_in": Sentence(
+		N_("{actor} signed in to site {resource} as Administrator"),
+		N_("An Administrator signed in to site {resource}"),
 	),
 	"site.support_signed_in": Sentence(
 		N_("{actor} from support signed in to site {resource}"), N_("Support signed in to site {resource}")
@@ -313,6 +323,18 @@ SENTENCES = {
 	),
 	"ssh_key.deleted": Sentence(
 		N_("{actor} deleted SSH key {resource}"), N_("SSH key {resource} was deleted")
+	),
+	"api_key.created": Sentence(
+		N_("{actor} created API key {resource}"), N_("API key {resource} was created")
+	),
+	"api_key.deleted": Sentence(
+		N_("{actor} deleted API key {resource}"), N_("API key {resource} was deleted")
+	),
+	"wireguard_device.created": Sentence(
+		N_("{actor} added VPN device {resource}"), N_("VPN device {resource} was added")
+	),
+	"wireguard_device.deleted": Sentence(
+		N_("{actor} removed VPN device {resource}"), N_("VPN device {resource} was removed")
 	),
 	"ai.enabled": Sentence(N_("{actor} turned on LLM"), N_("LLM was turned on")),
 	"ai.key_created": Sentence(
