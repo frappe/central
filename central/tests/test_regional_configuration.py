@@ -5,7 +5,7 @@ import frappe
 import requests
 from frappe.tests import IntegrationTestCase
 
-from central.errors import AtlasConnectionError
+from central.errors import AtlasConnectionError, AtlasRequestUncertain
 from central.integrations.atlas import AtlasClient
 from central.patches.v0_0.reset_atlas_connection_checks import execute as reset_connection_checks
 from central.sso import central_url
@@ -30,6 +30,8 @@ class TestRegionalConfiguration(IntegrationTestCase):
 		)
 		self.request = self.enterContext(patch("central.integrations.atlas.requests.request"))
 		self.request.return_value = self.response({"items": [], "has_more": False})
+		# An enrollment commits before it calls Atlas. A test must leave no region behind.
+		self.commit = self.enterContext(patch("frappe.db.commit"))
 
 	def response(self, body, status=200):
 		response = requests.Response()
@@ -215,14 +217,55 @@ class TestRegionalConfiguration(IntegrationTestCase):
 
 		self.assertEqual(self.request.call_args.kwargs["json"]["central_id"], 4)
 
-	def test_enroll_atlas_reuses_an_existing_secret_on_a_repeated_call(self):
+	def sent_secret(self) -> str:
+		return self.request.call_args.kwargs["json"]["webhook_secret"]
+
+	def test_each_enrollment_replaces_the_secret_and_accepts_the_old_one_for_15_minutes(self):
 		self.request.return_value = self.response({})
 		self.instance.enroll_atlas()
-		first_secret = self.instance.reload().get_password("webhook_secret")
+		first_secret = self.sent_secret()
 
 		self.instance.enroll_atlas()
+		second_secret = self.sent_secret()
 
-		self.assertEqual(self.request.call_args.kwargs["json"]["webhook_secret"], first_secret)
+		self.assertNotEqual(first_secret, second_secret)
+		self.instance.reload()
+		self.assertEqual(self.instance.get_password("webhook_secret"), second_secret)
+		self.assertEqual(self.instance.get_accepted_webhook_secrets(), [second_secret, first_secret])
+
+		with self.freeze_time(frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=16)):
+			self.assertEqual(self.instance.get_accepted_webhook_secrets(), [second_secret])
+
+	def test_central_accepts_the_new_secret_before_atlas_gets_it(self):
+		self.instance.webhook_secret = "current-secret"
+		self.instance.save()
+
+		def answer(*args, **kwargs):
+			self.commit.assert_called_once()
+			accepted = frappe.get_doc("Region", self.instance.name).get_accepted_webhook_secrets()
+			self.assertEqual(accepted, ["current-secret", kwargs["json"]["webhook_secret"]])
+			return self.response({})
+
+		self.request.side_effect = answer
+		self.instance.enroll_atlas()
+
+	def test_an_enrollment_without_an_answer_accepts_both_secrets_and_finishes_on_a_repeat(self):
+		self.instance.webhook_secret = "current-secret"
+		self.instance.save()
+
+		self.request.side_effect = requests.Timeout
+		with self.assertRaises(AtlasRequestUncertain):
+			self.instance.enroll_atlas()
+		unconfirmed_secret = self.sent_secret()
+		self.instance.reload()
+		self.assertEqual(self.instance.get_accepted_webhook_secrets(), ["current-secret", unconfirmed_secret])
+
+		self.request.side_effect = None
+		self.request.return_value = self.response({})
+		self.instance.enroll_atlas()
+
+		self.assertEqual(self.sent_secret(), unconfirmed_secret)
+		self.assertEqual(self.instance.reload().get_password("webhook_secret"), unconfirmed_secret)
 
 	def test_the_atlas_secret_survives_a_later_save(self):
 		"""Frappe deletes a Password whose column is empty when the document is saved."""

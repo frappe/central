@@ -1074,7 +1074,12 @@ class TestTrialLifecycle(TrialOnAMachine):
 			response = download_trial_site_backup(self.site().name, "20261201_120000", config)
 
 		open_file.assert_called_once_with(
-			self.server.name, self.site().get_pilot_site_names(), "20261201_120000", config, None
+			self.server.name,
+			self.site().get_pilot_site_names(),
+			"20261201_120000",
+			config,
+			None,
+			stream=False,
 		)
 		self.assertEqual(frappe.parse_json(response.get_data(as_text=True)), {"encryption_key": "fernet-key"})
 		self.assertIn("site_config_backup.json", response.headers["Content-Disposition"])

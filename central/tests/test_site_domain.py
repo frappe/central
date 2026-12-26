@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 import httpx
+import requests
 from atlas_proxy_client.api.domains import delete_domain, patch_domain
 from atlas_proxy_client.api.sites import patch_site
 from atlas_proxy_client.types import Response
@@ -23,7 +24,6 @@ from central.infrastructure.doctype.site_domain.site_domain import (
 )
 from central.integrations.proxy import (
 	PRE_AUTHORIZE_PATH,
-	PRE_AUTHORIZE_TIMEOUT,
 	ProxyClient,
 	ProxyError,
 	get_pre_authorized_zone,
@@ -36,7 +36,7 @@ GET_PROXY_CLIENT = "central.infrastructure.doctype.site_domain.site_domain.Regio
 RESOLVE_TXT = "central.infrastructure.doctype.site_domain.site_domain._resolve_txt"
 PRE_AUTHORIZED_ZONE = "central.infrastructure.doctype.site_domain.site_domain.get_pre_authorized_zone"
 GETADDRINFO = "central.integrations.proxy.socket.getaddrinfo"
-HTTPX_GET = "central.integrations.proxy.httpx.get"
+SEND_REQUEST = "central.integrations.proxy.send_limited_request"
 # Globally routable addresses. Documentation ranges such as 203.0.113.0/24 and 2001:db8::/32 are
 # not global, so the pre-authorize check refuses them.
 PUBLIC_IPV4 = "93.184.215.14"
@@ -604,6 +604,10 @@ def _run_route_removal(method, **kwargs):
 		remove_server_routes(kwargs["server"])
 
 
+def _answer(text: str, status_code: int = 200) -> SimpleNamespace:
+	return SimpleNamespace(text=text, status_code=status_code)
+
+
 def _resolved(*addresses: str) -> list[tuple]:
 	"""A socket.getaddrinfo answer with one TCP entry for each address."""
 	answer = []
@@ -642,27 +646,24 @@ class TestRegionProxyClient(IntegrationTestCase):
 	def test_pre_authorized_zone_is_empty_unless_a_proxy_answers(self):
 		# The request goes to the address Central resolved, and the Host header carries the domain,
 		# so the proxy still sees the domain it routes.
-		request = httpx.Request("GET", "http://www.example.com")
 		answers = {
-			"mumbai.example.test": httpx.Response(200, text=" Mumbai.Example.Test\n", request=request),
-			"": httpx.Response(301, headers={"Location": "https://www.example.com"}, request=request),
+			"mumbai.example.test": _answer(" Mumbai.Example.Test\n"),
+			"": _answer("", status_code=301),
 		}
 		for zone, response in answers.items():
 			with (
 				self.subTest(zone=zone),
 				patch(GETADDRINFO, return_value=_resolved(PUBLIC_IPV4)),
-				patch(HTTPX_GET, return_value=response) as get,
+				patch(SEND_REQUEST, return_value=response) as get,
 			):
 				self.assertEqual(get_pre_authorized_zone("www.example.com"), zone)
-				get.assert_called_once_with(
-					f"http://{PUBLIC_IPV4}{PRE_AUTHORIZE_PATH}",
-					headers={"Host": "www.example.com"},
-					timeout=PRE_AUTHORIZE_TIMEOUT,
-				)
+				get.assert_called_once()
+				self.assertEqual(get.call_args.args, ("GET", f"http://{PUBLIC_IPV4}{PRE_AUTHORIZE_PATH}"))
+				self.assertEqual(get.call_args.kwargs["headers"], {"Host": "www.example.com"})
 
 		with (
 			patch(GETADDRINFO, return_value=_resolved(PUBLIC_IPV4)),
-			patch(HTTPX_GET, side_effect=httpx.ConnectError("refused")),
+			patch(SEND_REQUEST, side_effect=requests.ConnectionError("refused")),
 		):
 			self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
 
@@ -686,7 +687,7 @@ class TestRegionProxyClient(IntegrationTestCase):
 			with (
 				self.subTest(addresses=addresses),
 				patch(GETADDRINFO, return_value=_resolved(*addresses)),
-				patch(HTTPX_GET) as get,
+				patch(SEND_REQUEST) as get,
 			):
 				self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
 				get.assert_not_called()
@@ -694,7 +695,7 @@ class TestRegionProxyClient(IntegrationTestCase):
 		# A name that does not resolve gets no request either.
 		with (
 			patch(GETADDRINFO, side_effect=socket.gaierror("Name or service not known")),
-			patch(HTTPX_GET) as get,
+			patch(SEND_REQUEST) as get,
 		):
 			self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
 			get.assert_not_called()
@@ -702,42 +703,49 @@ class TestRegionProxyClient(IntegrationTestCase):
 	def test_pre_authorized_zone_reaches_the_frappe_cloud_network(self):
 		# The regional proxy also answers on the Frappe Cloud network (fdaa::/16). Central uses that
 		# network on purpose, so a domain that resolves there is checked like a public one.
-		request = httpx.Request("GET", "http://www.example.com")
-		response = httpx.Response(200, text="zone.example.test", request=request)
+		response = _answer("zone.example.test")
 
 		with (
 			patch(GETADDRINFO, return_value=_resolved(FRAPPE_CLOUD_IPV6)),
-			patch(HTTPX_GET, return_value=response) as get,
+			patch(SEND_REQUEST, return_value=response) as get,
 		):
 			self.assertEqual(get_pre_authorized_zone("www.example.com"), "zone.example.test")
 
-		self.assertEqual(get.call_args.args[0], f"http://[{FRAPPE_CLOUD_IPV6}]{PRE_AUTHORIZE_PATH}")
+		self.assertEqual(get.call_args.args[1], f"http://[{FRAPPE_CLOUD_IPV6}]{PRE_AUTHORIZE_PATH}")
 
 	def test_pre_authorized_zone_tries_the_next_address(self):
 		# When one address does not connect, the next one is tried. An IPv6 address goes in
 		# square brackets in the URL.
-		request = httpx.Request("GET", "http://www.example.com")
 		responses = [
-			httpx.ConnectError("unreachable"),
-			httpx.Response(200, text="zone.example.test", request=request),
+			requests.ConnectionError("unreachable"),
+			_answer("zone.example.test"),
 		]
 
 		with (
 			patch(GETADDRINFO, return_value=_resolved(PUBLIC_IPV6, PUBLIC_IPV4)),
-			patch(HTTPX_GET, side_effect=responses) as get,
+			patch(SEND_REQUEST, side_effect=responses) as get,
 		):
 			self.assertEqual(get_pre_authorized_zone("www.example.com"), "zone.example.test")
 
 		self.assertEqual(
-			[call.args[0] for call in get.call_args_list],
+			[call.args[1] for call in get.call_args_list],
 			[f"http://[{PUBLIC_IPV6}]{PRE_AUTHORIZE_PATH}", f"http://{PUBLIC_IPV4}{PRE_AUTHORIZE_PATH}"],
 		)
+
+		# All addresses share one time limit, also when each one breaks off late.
+		with (
+			patch(GETADDRINFO, return_value=_resolved(PUBLIC_IPV6, PUBLIC_IPV4)),
+			patch("central.integrations.proxy.time.monotonic", side_effect=[0, 0, 9]),
+			patch(SEND_REQUEST, side_effect=requests.ConnectionError("reset")) as get,
+		):
+			self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
+		self.assertEqual([call.kwargs["total_seconds"] for call in get.call_args_list], [10, 1])
 
 		# A timeout ends the check, so a domain with many slow addresses cannot hold a worker
 		# for 10 seconds per address.
 		with (
 			patch(GETADDRINFO, return_value=_resolved(PUBLIC_IPV6, PUBLIC_IPV4)),
-			patch(HTTPX_GET, side_effect=httpx.ReadTimeout("slow")) as get,
+			patch(SEND_REQUEST, side_effect=requests.ConnectTimeout("slow")) as get,
 		):
 			self.assertEqual(get_pre_authorized_zone("www.example.com"), "")
 

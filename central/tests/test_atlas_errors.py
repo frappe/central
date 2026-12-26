@@ -97,7 +97,13 @@ class TestAtlasErrors(IntegrationTestCase):
 
 	def test_not_found_has_a_specific_outcome(self):
 		with self.assertRaises(AtlasResourceGone):
-			self.client._read_response(self.response(404, {}))
+			self.client._read_response(self.response(404, {"error": {"code": "not_found"}}))
+
+	def test_a_not_found_that_atlas_did_not_write_never_means_gone(self):
+		for method in ("GET", "DELETE"):
+			with self.subTest(method=method), self.assertRaises(AtlasConnectionError) as caught:
+				self.client._read_response(self.response(404, {}), method)
+			self.assertNotIsInstance(caught.exception, AtlasResourceGone)
 
 	def test_lost_mutation_reply_never_retries(self):
 		with (

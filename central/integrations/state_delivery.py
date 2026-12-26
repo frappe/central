@@ -74,7 +74,16 @@ def accept_cargo_report(raw_body: bytes, region: str | None, signature: str | No
 	if status not in AVAILABILITY:
 		return _ignored(f"unsupported status '{status}'")
 
-	detail = ServiceDetail.record_report(cargo, service, status, report.get("service_endpoint"))
+	endpoint = report.get("service_endpoint")
+	if endpoint and not frappe.get_cached_doc("Region", cargo).is_service_address(service, endpoint):
+		_log_refusal(
+			f"service-address:{cargo}",
+			"Refused service address",
+			f"Region '{cargo}' reported {service} at an address outside its zone: {endpoint}",
+		)
+		return _ignored("service_endpoint is not an address of this region")
+
+	detail = ServiceDetail.record_report(cargo, service, status, endpoint)
 	return {"recorded": True, "service_detail": detail}
 
 
@@ -87,19 +96,17 @@ def apply_atlas_report(region: str, report: dict) -> None:
 		return
 
 	if report.get("event") == STATE_DELETED:
-		_apply_deletion(server.name)
+		_confirm_deletion(server.name)
 	else:
 		_apply_state(server.name, report)
 
 
-def _apply_deletion(name: str) -> None:
-	"""Record the server as gone. Termination is final, so there is no ordering check."""
-	server = frappe.get_doc("Virtual Machine", name, for_update=True)
-	if server.status == "Terminated":
-		return
+def _confirm_deletion(name: str) -> None:
+	"""Read the server from its region, which ends it only when Atlas has no such server.
+	Termination is final, so a failed read raises and leaves the server to the scheduled reconcile."""
+	from central.integrations.servers import refresh_server
 
-	server.record_terminated()
-	server.settle_pending_action("Terminated")
+	refresh_server(name)
 
 
 def _apply_state(name: str, report: dict) -> None:
@@ -190,14 +197,18 @@ def _parsed(raw_body: bytes) -> dict | None:
 
 
 def _reported_at(report: dict):
-	"""Return the source timestamp, or None when Atlas did not send a valid value."""
+	"""Return the source timestamp, or None when Atlas did not send a valid value. A time more than
+	5 minutes ahead of Central is not valid: every later report would look older than it."""
 	value = report.get("observed_at")
 	if not isinstance(value, str) or not value.strip():
 		return None
 	try:
-		return frappe.utils.get_datetime(value)
+		reported_at = frappe.utils.get_datetime(value)
+		is_ahead = reported_at > frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=5)
 	except (TypeError, ValueError):
 		return None
+
+	return None if is_ahead else reported_at
 
 
 def _atlas_server_for(region: str, virtual_machine: str | None) -> frappe._dict | None:
@@ -222,10 +233,10 @@ def _verified_atlas_region(region: str | None, signature: str | None, raw_body: 
 	if frappe.db.get_value("Region", region, "status") in (None, "Disabled"):
 		_reject(f"unknown or disabled region '{region}'")
 
-	secret = get_decrypted_password("Region", region, "webhook_secret", raise_exception=False)
-	if not secret:
+	secrets = frappe.get_cached_doc("Region", region).get_accepted_webhook_secrets()
+	if not secrets:
 		_reject(f"no webhook secret for region '{region}'")
-	if not _signature_matches(secret, raw_body, signature):
+	if not any(_signature_matches(secret, raw_body, signature) for secret in secrets):
 		_reject(f"signature mismatch for region '{region}'")
 
 	return region
@@ -259,12 +270,18 @@ def _signature_matches(secret: str, raw_body: bytes, signature: str) -> bool:
 def _reject(reason: str) -> NoReturn:
 	"""Log which check failed, at most once per caller per window, and answer every caller
 	with the same sentence so none of them can probe for the reason."""
-	logged_key = f"state-delivery:rejected:{frappe.local.request_ip}"
-	if not frappe.cache.get_value(logged_key):
-		frappe.log_error(title="Rejected regional state report", message=reason[:200])
-		frappe.cache.set_value(logged_key, 1, expires_in_sec=10 * 60)
-
+	_log_refusal(f"rejected:{frappe.local.request_ip}", "Rejected regional state report", reason)
 	frappe.throw(_("Invalid signature."), frappe.PermissionError)
+
+
+def _log_refusal(key: str, title: str, reason: str) -> None:
+	"""Write one Error Log for `key` in 10 minutes."""
+	logged_key = f"state-delivery:{key}"
+	if frappe.cache.get_value(logged_key):
+		return
+
+	frappe.log_error(title=title, message=reason[:200])
+	frappe.cache.set_value(logged_key, 1, expires_in_sec=10 * 60)
 
 
 def _ignored(reason: str) -> dict:
