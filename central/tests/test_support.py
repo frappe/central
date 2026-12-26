@@ -14,7 +14,7 @@ from central.api.support import (
 )
 from central.iam import clear_grants_cache
 from central.integrations.helpdesk import HelpdeskUnavailable
-from central.sso import console_url
+from central.sso import central_url, console_url
 from central.support import add_console_note, team_context_line
 from central.tests.test_iam import ensure_user
 from central.tests.test_staff_viewer import ensure_staff_viewer
@@ -283,10 +283,11 @@ class TestSupportTickets(SupportTestCase):
 		frappe.set_user(self.owner)
 		enqueue = self.enterContext(patch("frappe.enqueue"))
 
-		create_ticket(self.team, "server", SERVER_ISSUE, description="It broke.", server=self.server)
+		with patch("central.support.central_url", return_value="https://central.example.test"):
+			create_ticket(self.team, "server", SERVER_ISSUE, description="It broke.", server=self.server)
 
 		description = self.helpdesk.create_ticket.call_args.kwargs["description"]
-		base = frappe.utils.get_url()
+		base = "https://central.example.test"
 		self.assertIn(f'Open in Central: <a href="{base}/app/team/{self.team}">Team</a>', description)
 		self.assertIn(f'<a href="{base}/app/virtual-machine/{self.server}">Server</a>', description)
 		self.assertNotIn("/app/site/", description)
@@ -315,7 +316,7 @@ class TestSupportTickets(SupportTestCase):
 		self.assertEqual((kwargs["server"], kwargs["site"]), (self.server, self.site))
 		description = kwargs["description"]
 		self.assertIn(f"Site: {self.site}", description)
-		self.assertIn(f'<a href="{frappe.utils.get_url()}/app/site/{self.site}">Site</a>', description)
+		self.assertIn(f'<a href="{central_url()}/app/site/{self.site}">Site</a>', description)
 
 	def test_a_site_on_another_server_is_refused_on_the_console_form(self):
 		other_server = ensure_server(f"support-other-{self.suffix}", self.team, title="web-3")

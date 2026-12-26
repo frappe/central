@@ -944,6 +944,18 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertFalse(config["resizable"])
 		self.assertEqual(config["trial"]["state"], "Active")
 
+	def test_resize_options_say_nothing_about_another_teams_trial(self):
+		from central.billing.api.dashboard.catalog import get_composed_config
+
+		other = frappe.get_doc(
+			{"doctype": "Team", "team_name": "Other", "owner_user": "Administrator"}
+		).insert()
+
+		self.assertEqual(
+			get_composed_config(self.server.name, other.name),
+			get_composed_config("no-such-server", other.name),
+		)
+
 	def test_a_pending_action_defers_the_conversion_to_the_daily_job(self):
 		"""Any pending action on the server, not only a resize, defers it with a reason to retry."""
 		self.site().db_set("trial_state", "Converted")
