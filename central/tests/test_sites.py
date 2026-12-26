@@ -618,6 +618,65 @@ class TestSiteRoutes(SiteOnAMachine):
 		with self.assertRaises(frappe.PermissionError):
 			site.open_as_administrator()
 
+	def sign_ins(self) -> list[tuple]:
+		event = {"resource_name": self.site().name, "event": ("like", "site.%signed_in")}
+		return list(frappe.get_all("Activity Event", event, ["event", "actor"], as_list=True))
+
+	def test_each_administrator_sign_in_shows_in_the_activity_with_its_address(self):
+		self.enroll()
+		member = ensure_user("site.signer@example.test")
+		self.team.append("members", {"user": member, "role": "Admin", "status": "Active"})
+		self.team.save()
+		operator = ensure_user("site.operator@example.test")
+		frappe.get_doc("User", operator).add_roles("System Manager")
+		frappe.local.request_ip = "203.0.113.7"
+		self.addCleanup(setattr, frappe.local, "request_ip", None)
+
+		with (
+			patch("central.api.sites.is_site_reachable", return_value=True),
+			patch("central.integrations.pilot.is_site_reachable", return_value=False),
+			patch(
+				"central.integrations.pilot.fetch_site_login_url",
+				return_value="https://site.local/desk?sid=abc",
+			) as login,
+		):
+			frappe.set_user(member)
+			get_site(self.site().name)
+			self.assertEqual(self.sign_ins(), [])
+
+			login.side_effect = PilotLoginPending
+			login_site(self.site().name)
+			self.assertEqual(self.sign_ins(), [])
+
+			login.side_effect = None
+			login_site(self.site().name)
+			self.assertEqual(self.sign_ins(), [("site.signed_in", member)])
+
+			frappe.set_user(operator)
+			self.site().open_as_administrator()
+
+		self.assertCountEqual(
+			self.sign_ins(), [("site.signed_in", member), ("site.support_signed_in", operator)]
+		)
+		details = frappe.db.get_value(
+			"Activity Event", {"event": "site.signed_in", "actor": member}, "details"
+		)
+		self.assertEqual(frappe.parse_json(details)[0]["to"], "203.0.113.7")
+
+	def test_a_sign_in_as_oneself_is_no_administrator_sign_in(self):
+		self.enroll()
+		with (
+			patch("central.integrations.pilot.is_site_reachable", return_value=False),
+			patch(
+				"central.integrations.pilot.fetch_site_login_url",
+				return_value="https://site.local/desk?sid=abc",
+			),
+			patch.object(Site, "get_login_user", return_value=("asha@example.test", "Asha Rao")),
+		):
+			self.assertTrue(self.site().get_login_url("asha@example.test"))
+
+		self.assertEqual(self.sign_ins(), [])
+
 	def test_an_operator_checks_readiness_and_it_is_recorded(self):
 		site = self.site()
 		with patch("central.integrations.pilot.is_site_reachable", return_value=True):

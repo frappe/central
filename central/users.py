@@ -9,7 +9,6 @@ import frappe
 from disposable_email_domains import blocklist
 from frappe import _
 from frappe.rate_limiter import rate_limit
-from frappe.twofactor import two_factor_is_enabled
 from frappe.utils import cint, escape_html, random_string, today
 from frappe.utils.telemetry import capture
 
@@ -17,7 +16,7 @@ from central.geo import warm_country_cache
 from central.iam import STAFF_VIEWER_ROLE
 from central.identity.doctype.consent_log.consent_log import ConsentLog, ConsentSource
 from central.identity.email_code import EmailCode
-from central.identity.two_factor import TwoFactorChallenge
+from central.identity.two_factor import TwoFactorChallenge, needs_two_factor
 
 if TYPE_CHECKING:
 	from central.signups.doctype.product.product import Product
@@ -33,7 +32,7 @@ def send_sign_in_code(email: str, full_name: str | None = None, product: str | N
 	`product` labels the signup funnel event, and its branding replaces Frappe Cloud's."""
 	from central.signups.doctype.product.product import get_email_product
 
-	user = _find_user(email)
+	user = find_user(email)
 	if user and not user.enabled:
 		EmailCode(email).hold()
 		_send_disabled_notice(email)
@@ -114,11 +113,11 @@ def sign_in_with_code(
 	"""Sign in with a verified code, creating the account for a new address.
 
 	A new address needs a name. Without one the code stays valid, so the person can add it.
-	A user with a two-factor role gets a challenge instead of a session."""
+	A user who needs two-factor gets a challenge instead of a session."""
 	email_code = EmailCode(email)
 	with email_code.lock():
 		pending = email_code.verify(code)
-		user = _find_user(email)
+		user = find_user(email)
 		if user and not user.enabled:
 			_throw_disabled()
 
@@ -127,15 +126,15 @@ def sign_in_with_code(
 			return {"needs_name": True}
 
 		name = user.name if user else create_account_from_code(email, full_name)
-		needs_two_factor = bool(user and two_factor_is_enabled(name))
-		if user and not needs_two_factor:
+		is_challenged = bool(user and needs_two_factor(name))
+		if user and not is_challenged:
 			ConsentLog.record_sign_in(name)
 		email_code.discard()
 
-	if needs_two_factor:
+	if is_challenged:
 		return {"two_factor": TwoFactorChallenge.start(name)}
 
-	frappe.local.login_manager.login_as(name)
+	sign_in(name, "emailed code")
 	if not user:
 		capture("signup_verified", "central", user=email, properties={"product": product})
 		for invitation in get_pending_invitations(email):
@@ -151,8 +150,20 @@ def sign_in_with_two_factor(token: str, code: str) -> dict:
 		_throw_disabled()
 
 	ConsentLog.record_sign_in(user)
-	frappe.local.login_manager.login_as(user)
+	sign_in(user, "emailed code and authenticator code")
 	return {"user": user}
+
+
+def sign_in(user: str, method: str) -> None:
+	"""Give the request a session of `user`. The sign-in record names the `method`."""
+	frappe.flags.sign_in_method = method
+	frappe.local.login_manager.login_as(user)
+
+
+def add_sign_in_method(doc, method: str | None = None) -> None:
+	"""Name the method in Frappe's record of a sign-in that Central made."""
+	if frappe.flags.sign_in_method and doc.operation == "Login" and doc.status == "Success":
+		doc.subject = f"{doc.subject} ({frappe.flags.sign_in_method})"
 
 
 def create_account_from_code(email: str, full_name: str) -> str:
@@ -231,6 +242,12 @@ def ensure_staff_role_profile() -> None:
 	).insert(ignore_permissions=True)
 
 
+def ensure_system_manager_two_factor() -> None:
+	"""Mark System Manager for two-factor, because Frappe's own sign-in page reads only role marks."""
+	if not frappe.db.get_value("Role", "System Manager", "two_factor_auth"):
+		frappe.db.set_value("Role", "System Manager", "two_factor_auth", 1)
+
+
 def validate_user_image(doc, method: str | None = None) -> None:
 	"""A profile photo must be a file uploaded to that user's photo field, not any URL."""
 	if not doc.user_image or not doc.has_value_changed("user_image"):
@@ -258,8 +275,13 @@ def get_pending_invitations(email: str) -> list[str]:
 	)
 
 
-def _find_user(email: str):
-	return frappe.db.get_value("User", {"email": email}, ["name", "enabled"], as_dict=True)
+def find_user(email: str):
+	"""The name and `enabled` of the user with this email. Administrator and Guest count as disabled,
+	because a mailbox alone must never open them."""
+	user = frappe.db.get_value("User", {"email": email}, ["name", "enabled"], as_dict=True)
+	if user and user.name in frappe.STANDARD_USERS:
+		user.enabled = 0
+	return user
 
 
 def _send_disabled_notice(email: str) -> None:

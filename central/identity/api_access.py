@@ -2,6 +2,7 @@ import ipaddress
 
 import frappe
 from frappe import _
+from frappe.sessions import clear_sessions
 
 from central.identity.doctype.api_key.api_key import METHOD_PATH
 from central.users import CENTRAL_USER_ROLE
@@ -23,9 +24,15 @@ CUSTOMER_FRAPPE_METHODS = frozenset(
 		"frappe.core.doctype.user.user.test_password_strength",
 		"frappe.email.queue.unsubscribe",
 		"frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.confirm_deletion",
+		# Tools that sign in through Central, such as Warpgate, Beacon and frappectl.
+		"frappe.integrations.oauth2.authorize",
+		"frappe.integrations.oauth2.approve",
+		"frappe.integrations.oauth2.get_token",
+		"frappe.integrations.oauth2.revoke_token",
+		"frappe.integrations.oauth2.openid_profile",
+		"frappe.integrations.oauth2.register_client",
 	}
 )
-CUSTOMER_METHOD_PREFIXES = ("central.", "frappe.integrations.oauth2.")
 # Frappe's print pages render any document the user can read. The console does not use them.
 PRINT_PAGES = ("/printview", "/printpreview")
 # Frappe gives every Website User All and Guest.
@@ -42,7 +49,7 @@ def validate_request() -> None:
 	3. A Website User or Guest may not open the print pages.
 	4. A request whose path is not under `/api/` passes: pages, assets and files.
 	5. A Website User or Guest may call a method under `central.` through `/api/method/<name>` or `/api/v2/method/<name>`.
-	6. A Website User or Guest may call a method in `CUSTOMER_FRAPPE_METHODS` or under `frappe.integrations.oauth2.`.
+	6. A Website User or Guest may call a method in `CUSTOMER_FRAPPE_METHODS`.
 	7. Every other request is logged and refused.
 	8. With `api_allowlist_report_only` in the site config, such a request is logged and passes."""
 	user_type = frappe.get_cached_value("User", frappe.session.user, "user_type")
@@ -84,7 +91,7 @@ def is_customer_path(path: str) -> bool:
 
 	match = METHOD_PATH.fullmatch(path)
 	method = match.group(1) if match else ""
-	return method in CUSTOMER_FRAPPE_METHODS or method.startswith(CUSTOMER_METHOD_PREFIXES)
+	return method in CUSTOMER_FRAPPE_METHODS or method.startswith("central.")
 
 
 def is_staff_account(user: str) -> bool:
@@ -94,6 +101,26 @@ def is_staff_account(user: str) -> bool:
 	if frappe.get_cached_value("User", user, "user_type") != "Website User":
 		return True
 	return bool(set(frappe.get_roles(user)) - CUSTOMER_ROLES)
+
+
+def end_sessions_on_staff_access(doc, method: str | None = None) -> None:
+	"""End a user's other sessions when a save makes them staff or gives them a role marked for
+	two-factor, because those sessions may have started without an authenticator code."""
+	before = doc.get_doc_before_save()
+	if not before:
+		return
+
+	previous_roles = {row.role for row in before.roles}
+	gained_roles = {row.role for row in doc.roles} - previous_roles
+	if not gained_roles:
+		return
+
+	becomes_staff = bool(gained_roles - CUSTOMER_ROLES) and not previous_roles - CUSTOMER_ROLES
+	if becomes_staff or frappe.db.exists("Role", {"name": ["in", gained_roles], "two_factor_auth": 1}):
+		# Each deleted session commits, so wait until the save itself is committed.
+		frappe.db.after_commit.add(
+			lambda: clear_sessions(doc.name, keep_current=doc.name == frappe.session.user, force=True)
+		)
 
 
 def is_on_staff_network(networks: list[str]) -> bool:

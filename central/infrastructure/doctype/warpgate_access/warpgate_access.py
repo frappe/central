@@ -66,6 +66,10 @@ class WarpgateAccess(Document):
 		return self.access_type == ADMIN
 
 	@property
+	def required_role(self) -> str:
+		return ADMIN_ROLE if self.is_admin else ACCESS_ROLE
+
+	@property
 	def durations(self) -> dict[str, int | None]:
 		return ADMIN_DURATIONS if self.is_admin else HOST_DURATIONS
 
@@ -190,6 +194,25 @@ def get_warpgate_regions() -> list:
 		"Region", filters={"base_url": ["is", "set"], "status": ["!=", "Disabled"]}, pluck="name"
 	)
 	return [frappe.get_doc("Region", name) for name in names]
+
+
+def end_lost_access(user: Document, method: str | None = None) -> None:
+	"""User.on_update: end each active access of a user who is disabled or lost the role it needs.
+	`revoke_ended_access` then revokes it, so a Warpgate outage never stops the save."""
+	roles = {row.role for row in user.roles} if user.enabled else set()
+	filters = {"docstatus": 1, "status": "Active", "user": user.name}
+	for name in frappe.get_all("Warpgate Access", filters=filters, pluck="name"):
+		access = frappe.get_doc("Warpgate Access", name)
+		if access.required_role in roles:
+			continue
+
+		access.db_set("status", "Cancelled")
+		access.add_comment(
+			"Info",
+			_("Access ended, because {0} is disabled or has no {1} role.").format(
+				user.name, access.required_role
+			),
+		)
 
 
 def revoke_ended_access() -> None:

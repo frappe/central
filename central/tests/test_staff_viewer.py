@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.model import get_permitted_fields
+from frappe.permissions import can_export
 from frappe.tests import IntegrationTestCase
 
 from central.iam import can
@@ -59,6 +60,12 @@ class TestStaffViewer(IntegrationTestCase):
 		team.team_name = "Renamed by staff"
 		with self.assertRaises(frappe.PermissionError):
 			team.save()
+
+	def test_a_staff_viewer_exports_no_team_record(self):
+		frappe.set_user(self.staff)
+
+		for doctype in ("Team", "Site", "Virtual Machine", "Site Domain", "VM Snapshot"):
+			self.assertFalse(can_export(doctype), doctype)
 
 	def test_staff_read_customer_data_fields_of_every_team(self):
 		frappe.set_user(self.staff)

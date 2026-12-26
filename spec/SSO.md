@@ -13,6 +13,7 @@ Atlas regional requests use a separate Ed25519 key. The shared `central.api.jwks
 1. The caller supplies a server. Central checks access to that server and resolves its `gateway_url` and the `audience_id` of its Active `Pilot Credential`. A local server uses the same path with its local gateway URL.
 2. Central mints `mint_bench_login(audience, user)`: `scope=bench`, `sub=admin`, single-use `jti`. The `user` claim holds the `email` and `full_name` of the person, for the audit log of Pilot. It grants nothing. A person outside the team opens the server [for support](IAM.md#support-opens-a-server). Its lifetime is **Session Length** in Central SSO Settings, 60 minutes by default.
 3. The browser opens `{gateway}/?sid=<jwt>`. The bench SPA exchanges it for a local session cookie. Pilot ends that session when the token expires, so Session Length is also the session length.
+4. `VirtualMachine.get_bench_login_url` adds an [Activity Event](../central/central/doctype/activity_event/SPEC.md) with the person and the IP address.
 
 **Bench login from a site**: `central.api.sso.open_bench?pilot=<audience>`
 
@@ -20,11 +21,11 @@ The "Open server" link in a site's cloud settings is a browser GET to this route
 
 **Site login**: `central.api.sites.login_site`
 
-1. `login_site` checks `server:view` and calls `Site.get_login_url`.
+1. `login_site` checks `server:console` and calls `Site.get_login_url`.
 2. `Site.get_pilot_access` reads `Virtual Machine.gateway_url` and the `audience_id` of the Active `Pilot Credential` for the site's `{server, team}`.
 3. `central.integrations.pilot.fetch_site_login_url` mints `mint_site_login(audience, site)` (`scope=site`, `site` claim, 5 minutes) and POSTs it to `{gateway}/api/v1/sites/<site>/login` as the `Bearer`.
 4. The bench verifies the assertion (JWKS, `aud`, `site` match), logs into the Frappe site locally, and returns `{url: .../desk?sid=<session id>}`.
-5. `on_host` moves that URL onto the site's public host. Central redirects the member there.
+5. `on_host` moves that URL onto the site's public host. Central redirects the member there. An Administrator session adds an Activity Event with the person and the IP address.
 
 If the Pilot has not enrolled, the server has no Active Pilot Credential and there is no login URL.
 

@@ -34,7 +34,7 @@ Each event is one sentence that names the person and the resource, such as "Zara
 | **Actions** | Create, start, stop, restart, resize, and terminate. |
 | **Configuration** | A new name, plan, firewall or firewall rules, public addresses, termination protection, or automatic snapshots. |
 | **Sites** | A site created, opened for the first time, or deleted. A domain added or removed. |
-| **Access** | A change to the SSH keys of the server. The SSH console or the serial console opened. |
+| **Access** | A change to the SSH keys of the server. The SSH console or the serial console opened. Someone opened Pilot, or signed in to a site as Administrator. |
 | **Snapshots** | A snapshot started, ready, failed, or deleted. |
 
 ## Filter the events

@@ -5,6 +5,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime, set_request
 from frappe.utils.password import get_decrypted_password
 
+from central.api.activity import team_activity
 from central.api.identity import create_api_key, list_api_keys, my_teams, revoke_api_key
 from central.api.models.teams import APIKeyRow
 from central.iam import (
@@ -140,6 +141,21 @@ class TestAPIKeys(IntegrationTestCase):
 		self.assertNotIn("api_key", key)
 		self.assertNotIn("api_secret", key)
 		self.assertEqual(key.scopes, {"Servers": "Read"})
+
+	def test_the_team_admins_see_a_key_created_and_deleted(self):
+		self.create({"Servers": "Read"}, self.other_team)
+		revoke_api_key(frappe.get_last_doc("API Key", {"team": self.other_team}).name)
+
+		def get_key_events(user: str) -> list[str]:
+			frappe.set_user(user)
+			events = team_activity(self.other_team, category="access")["events"]
+			return [event["sentence"] for event in events]
+
+		self.assertEqual(
+			get_key_events(self.owner),
+			["{actor} deleted API key {resource}", "{actor} created API key {resource}"],
+		)
+		self.assertEqual(get_key_events(self.user), [])
 
 	def test_a_user_cannot_see_or_revoke_another_users_key(self):
 		token = self.create({"Servers": "Read"})

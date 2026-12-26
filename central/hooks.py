@@ -215,7 +215,23 @@ doc_events = {
 	"User": {
 		"validate": "central.users.validate_user_image",
 		"after_insert": "central.users.grant_central_user_role",
-		"on_update": "central.infrastructure.doctype.wireguard_device.wireguard_device.remove_disabled_user_devices",
+		"before_validate": "central.identity.staff_credentials.revoke_on_new_password",
+		"validate_reset_password": "central.identity.staff_credentials.revoke_on_password_reset",
+		"on_update": [
+			"central.infrastructure.doctype.wireguard_device.wireguard_device.remove_disabled_user_devices",
+			"central.infrastructure.doctype.warpgate_access.warpgate_access.end_lost_access",
+			"central.identity.api_access.end_sessions_on_staff_access",
+		],
+	},
+	"Activity Log": {
+		"before_insert": "central.users.add_sign_in_method",
+	},
+	# Frappe keeps the mark of a finished authenticator setup here, for both sign-in pages.
+	"DefaultValue": {
+		"after_insert": "central.identity.two_factor.notify_authenticator_setup",
+	},
+	"OAuth Client": {
+		"before_insert": "central.oidc.validate_registered_client",
 	},
 	# A Billing Profile's level reaches Grove by the Webhook AI Settings keeps, with retries.
 	"Trust Tier Level": {
@@ -280,6 +296,14 @@ doc_events = {
 		"on_trash": "central.central.doctype.activity_event.activity_event.record_deleted",
 	},
 	"Team SSH Key": {
+		"after_insert": "central.central.doctype.activity_event.activity_event.record_created",
+		"on_trash": "central.central.doctype.activity_event.activity_event.record_deleted",
+	},
+	"API Key": {
+		"after_insert": "central.central.doctype.activity_event.activity_event.record_created",
+		"on_trash": "central.central.doctype.activity_event.activity_event.record_deleted",
+	},
+	"WireGuard Device": {
 		"after_insert": "central.central.doctype.activity_event.activity_event.record_created",
 		"on_trash": "central.central.doctype.activity_event.activity_event.record_deleted",
 	},
@@ -407,6 +431,7 @@ after_migrate = [
 	"central.services.doctype.ai_settings.ai_settings.sync_webhook",
 	"central.investigator.knowledge.load_knowledge_bases_after_migrate",
 	"central.users.ensure_staff_role_profile",
+	"central.users.ensure_system_manager_two_factor",
 ]
 
 # Usage Segment subjects: each subject doctype names the module that tells the segment ledger
@@ -459,6 +484,7 @@ enforce_website_user_check = True
 # }
 override_whitelisted_methods = {
 	"frappe.realtime.has_permission": "central.permissions.realtime_has_permission",
+	"frappe.twofactor.reset_otp_secret": "central.identity.staff_credentials.reset_otp_secret",
 }
 #
 # each overriding function accepts a `data` argument;

@@ -315,25 +315,18 @@ class SupportAccess(Document):
 			frappe.throw(_("The site moved to another team or server, so this access no longer applies."))
 
 		try:
-			url = site.get_login_url()
+			url = site.get_login_url(support_access=self.name)
 		except PilotLoginPending:
 			url = None
 		if not url:
 			frappe.throw(_("The site could not create a login yet. Try again in a minute."))
 
 		self.add_comment("Info", _("{0} signed in to the site as Administrator.").format(frappe.session.user))
-		self.record_event("site.support_signed_in", frappe.session.user, resource="site")
 		return url
 
-	def record_event(
-		self, event: str, actor: str | None, resource: Literal["server", "site"] = "server"
-	) -> None:
-		if resource == "site":
-			doc = frappe.get_doc("Site", self.site)
-		else:
-			doc = frappe.get_doc("Virtual Machine", self.server)
+	def record_event(self, event: str, actor: str | None) -> None:
 		ActivityEvent.record(
-			doc,
+			frappe.get_doc("Virtual Machine", self.server),
 			event,
 			ACCESS_EVENT,
 			actor=actor,
