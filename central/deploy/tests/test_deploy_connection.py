@@ -34,7 +34,9 @@ REPOSITORY = {"repository_id": "11", "full_name": "octo/app", "default_branch": 
 class IntegrationTestDeployConnection(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
-		frappe.db.set_single_value("Central Settings", "wildcard_domain", "example.test")
+		frappe.db.set_single_value(
+			"Central Settings", {"wildcard_domain": "example.test", "enable_push_to_deploy": 1}
+		)
 		self.owner = ensure_user("github.deploy.owner@example.test")
 		self.outsider = ensure_user("github.deploy.outsider@example.test")
 		self.team = make_team("GitHub Deploy Team", self.owner)
@@ -217,6 +219,18 @@ class IntegrationTestDeployConnection(IntegrationTestCase):
 	def test_a_user_without_deploy_access_cannot_start(self):
 		with self.assertRaises(frappe.PermissionError):
 			DeployConnectionAttempt.start(self.team, self.outsider, "octo/app", self.region)
+
+	def test_no_one_connects_a_repository_while_push_to_deploy_is_off(self):
+		state = self.start()
+		DeployConnectionAttempt.verify(state, "code", "101", self.owner)
+		frappe.db.set_single_value("Central Settings", "enable_push_to_deploy", 0)
+		frappe.set_user(self.owner)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Push to deploy is turned off"):
+			api.connect_repository(self.team, "octo/app", self.region)
+		with self.assertRaisesRegex(frappe.ValidationError, "Push to deploy is turned off"):
+			api.complete_repository_connection(state)
+		self.assertFalse(frappe.db.exists("Deploy App", {"team": self.team}))
 
 	def test_a_repository_the_user_cannot_access_is_refused(self):
 		# The installation covers the repository, but this user's own list doesn't.

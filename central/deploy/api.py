@@ -131,7 +131,10 @@ def finish_github_sign_in(state: str, code: str | None, installation_id: str | N
 
 
 def queue_push_deploys(push: dict, delivery: str | None) -> None:
-	"""Queue a deploy of each app the push matches. GitHub's webhook calls this; each delivery is handled once."""
+	"""Queue a deploy of each app the push matches. GitHub's webhook calls this; each delivery is handled once.
+	While push to deploy is off, a push queues nothing."""
+	if not DeployApp.is_push_to_deploy_enabled():
+		return
 	if not delivery:
 		frappe.throw(_("Missing X-GitHub-Delivery header."))
 	key = frappe.cache.make_key(f"github-deploy:delivery:{delivery}")
