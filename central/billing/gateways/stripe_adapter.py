@@ -22,6 +22,7 @@ from central.billing.gateways.base import (
 	GatewayTimeout,
 	MandateState,
 	NormalisedEvent,
+	PaymentNotFound,
 	PaymentResult,
 	RefundResult,
 	TokenState,
@@ -195,7 +196,17 @@ def _verified(intent: dict) -> VerifiedPayment:
 		currency=(intent.get("currency") or "").upper(),
 		order_id=intent.get("id"),
 		receipt=(intent.get("metadata") or {}).get("receipt"),
+		failed=_is_failed_intent(intent),
 	)
+
+
+def _is_failed_intent(intent: dict) -> bool:
+	"""Stripe cancels an intent, or puts a declined one back to `requires_payment_method` with the
+	failed charge as `latest_charge`. An intent the payer has not paid yet has no charge, and Stripe
+	clears `last_payment_error` when the intent changes. A refund does not change an intent's status."""
+	status = intent.get("status")
+	tried = intent.get("latest_charge") or intent.get("last_payment_error")
+	return status == "canceled" or (status == "requires_payment_method" and bool(tried))
 
 
 def _to_dict(obj) -> dict:
@@ -211,7 +222,7 @@ def _to_dict(obj) -> dict:
 
 
 class StripeAdapter(GatewayAdapter):
-	# common_site_config.json overrides for live keys (see GatewayAdapter.get_credential).
+	# Site config keys that set these credentials instead of the doc (see GatewayAdapter.get_credential).
 	conf_keys: ClassVar[dict[str, str]] = {
 		"api_secret": "stripe_secret_key",
 		"api_key": "stripe_publishable_key",
@@ -556,7 +567,13 @@ class StripeAdapter(GatewayAdapter):
 		}
 
 	def verify_payment(self, payment_id: str) -> VerifiedPayment:
-		return _verified(self.get_payment_intent(payment_id))
+		with _stripe_errors():
+			try:
+				return _verified(self.get_payment_intent(payment_id))
+			except stripe.error.InvalidRequestError as e:
+				if _is_missing_object(e):
+					raise PaymentNotFound(payment_id) from e
+				raise
 
 	def find_order_payment(self, order_id: str) -> VerifiedPayment | None:
 		"""An in-app order is a PaymentIntent (`pi_`); a hosted one is a Checkout Session (`cs_`)."""

@@ -173,7 +173,7 @@ pilot frappe --site central.localhost execute central.billing.demo._factory._wip
 ```
 
 For e2e isolation, each Playwright spec seeds + tears down its own sandbox via
-`central/billing/tests/e2e.py` (`seed`/`teardown`, gated behind `allow_tests: true`). See
+`central/billing/tests/e2e.py` (`seed`/`teardown`, gated behind `allow_tests: true` and a System Manager session). See
 `e2e/README.md`.
 
 ---
