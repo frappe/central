@@ -33,8 +33,10 @@ def subscribe_metered_service(plan: str, cluster: str | None = None, team: str |
 	"""Subscribe the team to a team-level service, or switch it onto a different plan in
 	the same family (an upgrade). Idempotent per (team, family, cluster)."""
 	from central.billing.api.dashboard._shared import require_billing_profile
+	from central.billing.catalog.services import require_known_region
 	from central.billing.catalog.subscriptions import provision_service_subscription
 
 	team = _resolve_team(team, require=authz.MANAGE)
 	require_billing_profile(team, "subscribe to a service")
+	require_known_region(cluster)
 	return provision_service_subscription(team, plan, cluster=cluster)

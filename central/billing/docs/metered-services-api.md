@@ -185,7 +185,7 @@ and idempotency key.
 | `quantity` | body | number | **required** | Authoritative: the period running total. Incremental: the delta since last report. |
 | `cluster` | body | string | optional | Regional services only; omit for global. |
 | `sequence` | body | int | optional | Incremental exactly-once: a monotonic counter, bumped each flush. Default `0`. |
-| `period` | body | string | optional | `"YYYY-MM"` to backfill a past month; defaults to the current one. |
+| `period` | body | string | optional | `"YYYY-MM"`. Defaults to the current month. The month that just closed is accepted until its billing run starts. Any other month is refused. |
 
 ```bash
 # incremental micro-service

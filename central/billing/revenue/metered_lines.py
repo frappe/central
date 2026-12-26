@@ -86,6 +86,17 @@ def rollups_in(table, clusters: list, team_level: bool):
 	return ai if condition is None else condition | ai
 
 
+def reported_by_global_services(table, team: str):
+	"""Rollups that the team's services without a region reported. No region of the team holds them."""
+	subscription = frappe.qb.DocType("Subscription")
+	subjects = (
+		frappe.qb.from_(subscription)
+		.select(subscription.service_subject)
+		.where((subscription.team == team) & (subscription.service_subject != ""))
+	)
+	return _is_blank(table.cluster) & table.resource_id.isin(subjects)
+
+
 def _in_clusters(column, clusters: list):
 	"""`column` is one of `clusters`. A blank cluster is stored as NULL or "", so it matches both."""
 	named = [c for c in clusters if c]

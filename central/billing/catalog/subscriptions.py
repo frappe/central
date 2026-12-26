@@ -333,7 +333,9 @@ def provision_service_subscription(
 		return _service_subscription_result(existing.name, subject, reused=True)
 
 	rate = _require_sellable_service_plan(team, plan, cluster, allow_unlisted_plan)
-	_require_a_way_to_pay_for_more(team, existing.name if existing else None, rate)
+	current = existing.name if existing else None
+	_require_a_way_to_pay_for_more(team, current, rate)
+	_enforce_service_headroom(team, plan, category, rate, current)
 	if existing:
 		# Same family, different plan → an upgrade/downgrade: re-lock in place.
 		change_plan(existing.name, plan, changed_by=changed_by)
@@ -409,6 +411,20 @@ def _require_sellable_service_plan(team: str, plan: str, cluster: str | None, al
 	return frappe.utils.flt(rate)
 
 
+def _enforce_service_headroom(
+	team: str, plan: str, category: str, rate: float, subscription: str | None
+) -> None:
+	"""Hold a fixed-price service to the spending limit, as a server is. A metered service has
+	only a unit price, so it adds no monthly spend that can be checked ahead."""
+	if frappe.db.get_value("Plan Category", category, "billing_type") != "Fixed":
+		return
+	if plans_outside_spending_limit({plan}) or not get_added_rate(subscription, rate):
+		return
+	from central.resource_actions import reserved_rate
+
+	enforce_headroom(team, rate, exclude=subscription, for_update=True, reserved=reserved_rate(team))
+
+
 def _service_subject_id(team: str, category: str, cluster: str | None) -> str:
 	"""A deterministic, collision-safe virtual subject per (team, service *family*,
 	cluster). Keyed on the family — not the specific plan — so an upgrade within the
@@ -449,6 +465,8 @@ def begin_resize(
 	doc = frappe.get_doc("Subscription", subscription)
 	if not _is_resizable(doc):
 		return {"queued": False, "resized": False}
+	# One request of a team at a time, as on create, so two cannot use the same headroom.
+	frappe.db.get_value("Team", doc.team, "name", for_update=True)
 	server = _locked_server(doc.server_id)
 	if server and (pending := frappe.get_doc("Virtual Machine", doc.server_id).get_pending_action("resize")):
 		return {"queued": True, "resized": True, **pending.customer_status()}
@@ -459,8 +477,8 @@ def begin_resize(
 	if not target.plan:
 		profile = get_resize_profile(doc, target.sub_category, target.preset_plan)
 		_validate_resize_shape(profile, target.includes, doc.server_id, target.preset_plan)
-	shape = _plan_resize(doc, server, target.plan, target.includes, target.sub_category, target.override_rate)
-	if shape is None:
+	quote = _plan_resize(doc, server, target.plan, target.includes, target.sub_category, target.override_rate)
+	if quote is None:
 		return {"queued": False, "resized": False}  # same config — nothing to do
 
 	# No live VM to reshape → re-lock the contract inline (nothing slow to defer).
@@ -468,7 +486,7 @@ def begin_resize(
 		_relock_resize(subscription, target, changed_by)
 		return {"queued": False, "resized": True}
 
-	action = _queue_resize(doc, server, target, shape, changed_by)
+	action = _queue_resize(doc, server, target, quote, changed_by)
 	return {"queued": True, "resized": True, **action.customer_status()}
 
 
@@ -530,8 +548,18 @@ def _relock_resize(subscription: str, target: frappe._dict, changed_by: str | No
 	)
 
 
-def _queue_resize(doc, server, target: frappe._dict, shape: dict, changed_by: str | None) -> ResourceAction:
-	"""Persist the resize for the integration worker, which reshapes the VM and then re-locks billing."""
+class ResizeQuote(NamedTuple):
+	"""An approved resize: the target VM shape, and the monthly rate it adds."""
+
+	shape: dict
+	added_rate: float
+
+
+def _queue_resize(
+	doc, server, target: frappe._dict, quote: ResizeQuote, changed_by: str | None
+) -> ResourceAction:
+	"""Persist the resize for the integration worker, which reshapes the VM and then re-locks billing.
+	The action reserves the rate it adds, so the team cannot spend that headroom again meanwhile."""
 	from central.server_models import ResizeConfiguration
 
 	configuration = ResizeConfiguration.model_validate(
@@ -542,14 +570,17 @@ def _queue_resize(doc, server, target: frappe._dict, shape: dict, changed_by: st
 			"sub_category": target.sub_category,
 			"override_rate": float(target.override_rate) if target.override_rate is not None else None,
 			"preset_plan": target.preset_plan,
-			"shape": shape,
+			"shape": quote.shape,
 			"from_plan": server.plan,
 			"from_shape": get_server_shape(server),
 		}
 	)
 	# Billing validated the target and the route already checked server:resize.
 	return frappe.get_doc("Virtual Machine", doc.server_id).queue_action(
-		"resize", requested_by=changed_by, request_payload=configuration.model_dump()
+		"resize",
+		requested_by=changed_by,
+		request_payload=configuration.model_dump(),
+		reserved_monthly_rate=quote.added_rate,
 	)
 
 
@@ -613,7 +644,8 @@ def _require_offered_plan(doc, plan: str, region: str | None) -> None:
 
 
 def apply_resize_billing(action) -> None:
-	"""Re-lock billing after the integration worker confirmed the target shape. A converted
+	"""Re-lock billing after the integration worker confirmed the target shape. The server runs
+	that shape already, so the spending limit checked on request is not checked again. A converted
 	trial's move has no subscription to re-lock: the server opens one on the paid plan it now runs."""
 	configuration = action.get_resize_configuration()
 	if not configuration.subscription:
@@ -624,6 +656,7 @@ def apply_resize_billing(action) -> None:
 			configuration.subscription,
 			configuration.plan,
 			changed_by=action.requested_by,
+			is_approved=True,
 		)
 	else:
 		resize_composed_subscription(
@@ -633,15 +666,17 @@ def apply_resize_billing(action) -> None:
 			changed_by=action.requested_by,
 			override_rate=configuration.override_rate,
 			preset_plan=configuration.preset_plan,
+			is_approved=True,
 		)
 
 
-def _plan_resize(doc, server, plan, includes, sub_category, override_rate=None) -> dict | None:
-	"""Decide a resize synchronously: return the target VM shape (vcpus/memory/disk), or
-	None when it's a no-op (same config). Runs the VM-free checks — no-op detection,
-	headroom, and the disk-shrink guard — so the user gets these errors immediately,
-	before anything is queued; the worker re-runs them authoritatively when it applies
-	the resize."""
+def _plan_resize(doc, server, plan, includes, sub_category, override_rate=None) -> ResizeQuote | None:
+	"""Decide a resize synchronously: return its quote, or None when it's a no-op (same
+	config). Runs every check that may refuse the resize (headroom, the disk-shrink guard
+	and a way to pay) before anything is queued, because the worker bills whatever the
+	region accepted."""
+	from central.resource_actions import reserved_rate
+
 	currency = frappe.db.get_value("Billing Profile", doc.team, "currency")
 	cluster = server.region if server else None
 	if plan:
@@ -662,21 +697,28 @@ def _plan_resize(doc, server, plan, includes, sub_category, override_rate=None) 
 		new_rate = resolve_config_rate(rows, currency, cluster)
 	if override_rate is not None:
 		new_rate = override_rate
-	enforce_headroom(doc.team, new_rate, exclude=doc.name)
+	added_rate = get_added_rate(doc.name, new_rate)
+	reserved = reserved_rate(doc.team) if added_rate else 0.0
+	enforce_headroom(doc.team, new_rate, exclude=doc.name, for_update=True, reserved=reserved)
 	if server and server.status in ("Running", "Paused", "Stopped"):
 		_guard_disk_shrink(doc.server_id, shape)
-	_require_a_way_to_pay_for_more(doc.team, doc.name, new_rate)
-	return shape
+	if added_rate:
+		_require_a_way_to_pay(doc.team, added_rate + reserved)
+	return ResizeQuote(shape, added_rate)
+
+
+def get_added_rate(subscription: str | None, new_rate) -> float:
+	"""What a change adds to the monthly spend: all of a new subscription's rate, or the part
+	over the open segment. A move down adds nothing."""
+	segments = active_segments({"name": subscription}) if subscription else []
+	return max(0.0, frappe.utils.flt(new_rate) - frappe.utils.flt(segments[0].locked_rate if segments else 0))
 
 
 def _require_a_way_to_pay_for_more(team: str, subscription: str | None, new_rate) -> None:
-	"""Added spend passes the same payment gate as a new server: all of a new
-	subscription's rate, or what a change adds over the open segment. A move down adds
-	nothing, so a team behind on payment can still make one."""
-	segments = active_segments({"name": subscription}) if subscription else []
-	increase = frappe.utils.flt(new_rate) - frappe.utils.flt(segments[0].locked_rate if segments else 0)
-	if increase > 0:
-		_require_a_way_to_pay(team, increase)
+	"""Added spend passes the same payment gate as a new server. A move down adds nothing, so
+	a team behind on payment can still make one."""
+	if added_rate := get_added_rate(subscription, new_rate):
+		_require_a_way_to_pay(team, added_rate)
 
 
 def _require_a_way_to_pay(team: str, added_rate: float) -> None:
@@ -754,6 +796,7 @@ def resize_composed_subscription(
 	changed_by: str | None = None,
 	override_rate: float | None = None,
 	preset_plan: str | None = None,
+	is_approved: bool = False,
 ):
 	"""Resize a composed config — or slide a preset onto a custom shape — as the
 	`changed`-event re-lock (#82, ADR 0010).
@@ -764,7 +807,8 @@ def resize_composed_subscription(
 	team's remaining headroom before anything is written. A no-op on an identical
 	composition (matching #54), and records nothing on a never-provisioned or
 	terminated config. `preset_plan` names the preset whose CPU and memory the shape
-	keeps with a larger disk.
+	keeps with a larger disk. `is_approved` bills a shape that the server already runs, so the
+	headroom is not checked again.
 	"""
 	doc = frappe.get_doc("Subscription", subscription)
 	if not _is_resizable(doc):
@@ -786,7 +830,7 @@ def resize_composed_subscription(
 	# A preset grown past its own disk keeps the bundle price plus the extra disk; a genuine
 	# composed shape is priced à la carte. The headroom check uses whichever will be billed.
 	new_rate = override_rate if override_rate is not None else resolve_config_rate(rows, currency, region)
-	enforce_headroom(doc.team, new_rate, exclude=subscription)
+	_check_resize_rate(doc, new_rate, is_approved)
 
 	# Resizing to the identical composition already running is a no-op (no event).
 	if doc.pricing_mode == "Composed" and composition_quantities(doc.includes) == composition_quantities(
@@ -810,8 +854,10 @@ def resize_to_plan(
 	subscription: str,
 	new_plan: str,
 	changed_by: str | None = None,
+	is_approved: bool = False,
 ):
-	"""Re-lock a server subscription on a preset after its resize is confirmed."""
+	"""Re-lock a server subscription on a preset. `is_approved` bills a plan that the server
+	already runs, so the headroom is not checked again."""
 	doc = frappe.get_doc("Subscription", subscription)
 	if not _is_resizable(doc):
 		return None
@@ -824,12 +870,20 @@ def resize_to_plan(
 	)
 	# Refuse a resize that would push the team past its trust-tier headroom — the same
 	# gate resize_composed_subscription applies, so a preset target can't slip past the
-	# spend cap. Authoritative here (covers every caller, incl. the background job);
-	# begin_resize also checks it synchronously for immediate feedback.
+	# spend cap.
 	currency = frappe.db.get_value("Billing Profile", doc.team, "currency")
 	new_rate = frappe.get_doc("Plan", new_plan).get_rate(currency, server.region if server else None)
-	enforce_headroom(doc.team, new_rate, exclude=subscription)
+	_check_resize_rate(doc, new_rate, is_approved)
 	return change_plan(subscription, new_plan, changed_by=changed_by)
+
+
+def _check_resize_rate(doc, new_rate, is_approved: bool) -> None:
+	"""A refusal after the region applied the shape would leave the server on its old price, so
+	only a missing price stops an approved resize."""
+	if is_approved:
+		_require_price(new_rate)
+	else:
+		enforce_headroom(doc.team, new_rate, exclude=doc.name)
 
 
 def get_plan_shape(plan: str) -> dict:
@@ -1178,25 +1232,33 @@ def plans_outside_spending_limit(plans: set) -> set[str]:
 	)
 
 
-def enforce_headroom(team: str, new_rate, exclude: str | None = None, for_update: bool = False) -> None:
+def _require_price(rate) -> None:
+	if rate is None:
+		frappe.throw(frappe._("This configuration cannot be priced in your currency."))
+
+
+def enforce_headroom(
+	team: str, new_rate, exclude: str | None = None, for_update: bool = False, reserved: float = 0.0
+) -> None:
 	"""Reject a config that can't be priced, or that would push the team past its
 	remaining trust-tier headroom (the spend cap minus its other running run-rate).
 	The authoritative server-side gate reused by provision (#83) and resize (#82).
 
 	`for_update` is for the caller that goes on to provision: it reads the run rate
-	under a lock so two creates cannot clear the same headroom."""
+	under a lock so two creates cannot clear the same headroom. `reserved` is the rate that the
+	team's pending requests already hold."""
 	from central.billing.revenue.tax import is_internal_team
 
-	if new_rate is None:
-		frappe.throw(frappe._("This configuration cannot be priced in your currency."))
+	_require_price(new_rate)
 	if is_internal_team(team):
 		return
 	headroom = _headroom(team, exclude, for_update)
+	headroom = headroom._replace(running=headroom.running + reserved)
 	if frappe.utils.flt(new_rate) > headroom.available:
 		frappe.throw(
 			frappe._(
-				"This server adds {0} a month before tax. Your spending limit is {1} and your servers "
-				"already run at {2}. Taxes are added on top."
+				"This adds {0} a month before tax. Your spending limit is {1} and you already run or "
+				"have requested {2}. Taxes are added on top."
 			).format(
 				*(
 					frappe.utils.fmt_money(v, currency=headroom.currency)

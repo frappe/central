@@ -70,6 +70,8 @@ class TestResizeComposed(IntegrationTestCase):
 			frappe.db.delete("Subscription Change", {"subscription": name})
 			frappe.delete_doc("Subscription", name, force=True)
 		frappe.db.delete("Invoice", {"team": TEAM})
+		# A pending action holds a part of the spending limit.
+		frappe.db.delete("Resource Action", {"team": TEAM})
 
 		def record_resize(server, shape, _plan):
 			# Like the real resize, which records the region's report on the server it was given.
@@ -528,6 +530,40 @@ class TestResizeComposed(IntegrationTestCase):
 		with patch("frappe.enqueue", side_effect=run_enqueued_inline):
 			result = subscriptions.begin_resize(big, includes=small_rows, sub_category="General")
 		self.assertTrue(result["resized"])
+
+	def test_a_pending_resize_holds_the_headroom_it_adds(self):
+		first, second = self._enabled_server("vm-resize-first"), self._enabled_server("vm-resize-second")
+		# Room for one server to grow by 3000, not for both.
+		set_team_tier(TEAM, max_spend=2 * 3400 + 3000)
+
+		with patch("frappe.enqueue"):
+			action = subscriptions.begin_resize(first, includes=BIG, sub_category="General")["action"]
+			with self.assertRaisesRegex(frappe.ValidationError, "spending limit"):
+				subscriptions.begin_resize(second, includes=BIG, sub_category="General")
+			self.assertEqual(frappe.db.get_value("Resource Action", action, "reserved_monthly_rate"), 3000)
+
+			frappe.db.set_value("Resource Action", action, "status", "Failed")
+			self.assertTrue(
+				subscriptions.begin_resize(second, includes=BIG, sub_category="General")["queued"]
+			)
+
+	def test_an_accepted_resize_is_billed_when_the_limit_has_moved(self):
+		sub = self._enabled_server("vm-resize-test")
+		with patch("frappe.enqueue"):
+			action = subscriptions.begin_resize(sub, includes=BIG, sub_category="General")["action"]
+		set_team_tier(TEAM, max_spend=100)
+
+		_process_locked(action)
+
+		self.assertEqual(frappe.db.get_value("Resource Action", action, "status"), "Succeeded")
+		self.assertEqual([segment.locked_rate for segment in self._segments(sub)], [3400, 6400])
+
+	def _enabled_server(self, atlas_vm_id: str) -> str:
+		rows = [{key: row[key] for key in ("resource_type", "quantity", "unit")} for row in SMALL]
+		sub = self._provision(rows)
+		frappe.db.set_value("Virtual Machine", self._ready(sub), "atlas_vm_id", atlas_vm_id)
+		frappe.db.set_value("Subscription", sub, "enabled", 1)
+		return sub
 
 	def test_begin_resize_refuses_an_extra_priced_row(self):
 		sub = self._provision()
