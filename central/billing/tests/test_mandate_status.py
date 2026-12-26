@@ -6,6 +6,7 @@ import json
 import frappe
 
 from central.billing.gateways.base import MandateState, TokenState
+from central.billing.gateways.razorpay_adapter import RazorpayAdapter
 from central.billing.payments import mandate_refunds, mandate_status, setup_expiry, webhooks
 from central.billing.payments.decline import TOKEN_REFUSED, method_failure_message
 from central.billing.tests.test_setup_expiry import (
@@ -15,7 +16,7 @@ from central.billing.tests.test_setup_expiry import (
 	hours_before_now,
 	setup_payment,
 )
-from central.billing.tests.utils import complete_billing_profile
+from central.billing.tests.utils import answer_payment_reads_from_events, complete_billing_profile
 
 
 class TestRazorpayTokenStatus(RazorpaySetupBase):
@@ -23,6 +24,7 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 
 	def setUp(self):
 		super().setUp()
+		answer_payment_reads_from_events(self.adapter, RazorpayAdapter)
 		# A retired mandate asks the team to act on its billing profile.
 		complete_billing_profile(TEAM)
 		self.set_collection_mode("Auto Charge")
