@@ -58,9 +58,13 @@ function update_enroll_buttons(frm) {
 				return;
 			}
 
-			await frm.call({ doc: frm.doc, method: "enroll_atlas", freeze: true });
-			frappe.show_alert({ message: __("Atlas enrolled"), indicator: "green" }, 5);
-			await frm.reload_doc();
+			// A failed enrollment also saves the region, so the form always reloads.
+			try {
+				await frm.call({ doc: frm.doc, method: "enroll_atlas", freeze: true });
+				frappe.show_alert({ message: __("Atlas enrolled"), indicator: "green" }, 5);
+			} finally {
+				await frm.reload_doc();
+			}
 		});
 	}
 

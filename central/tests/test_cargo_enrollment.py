@@ -137,6 +137,8 @@ class TestCargoFollowsAtlas(IntegrationTestCase):
 		self.atlas = self.enterContext(
 			patch("central.integrations.atlas.AtlasClient.for_operator")
 		).return_value
+		# An enrollment commits before it calls Atlas. A test must leave no region behind.
+		self.enterContext(patch("frappe.db.commit"))
 
 	def response(self, body, status=200):
 		response = requests.Response()

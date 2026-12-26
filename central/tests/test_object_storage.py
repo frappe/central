@@ -101,6 +101,29 @@ class TestObjectStorageClient(TestCase):
 					post.call_args.kwargs["json"], {"name": "pilot-action-1", "region": "par-2", **arguments}
 				)
 
+	def test_a_signed_url_must_be_at_the_bucket_endpoint(self):
+		endpoint = "https://s3-svc.par-2.example.test"
+		for url, is_accepted in (
+			(f"{endpoint}/bucket?X-Amz-Signature=1", True),
+			("http://s3-svc.par-2.example.test/bucket", False),
+			("https://s3-svc.par-2.example.test@10.0.0.5/bucket", False),
+			("http://10.0.0.5/bucket", False),
+		):
+			message = {"name": "bucket", "region": "par-2", "url": url}
+			with (
+				self.subTest(url=url),
+				patch("central.integrations.object_storage.mint_cargo_token", return_value="cargo-token"),
+				patch(
+					"central.integrations.object_storage.requests.post",
+					return_value=self.response(200, {"message": message}),
+				),
+			):
+				if is_accepted:
+					self.assertEqual(self.client().get_signed_url("bucket", endpoint, "get_object"), url)
+				else:
+					with self.assertRaises(ObjectStorageRequestUncertain):
+						self.client().get_signed_url("bucket", endpoint, "get_object")
+
 	def test_from_region_reads_the_cargo_url_of_a_region_with_available_storage(self):
 		with (
 			patch("central.integrations.object_storage.frappe.db.exists", return_value=True) as exists,

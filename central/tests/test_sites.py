@@ -865,7 +865,7 @@ class TestSiteHandoff(IntegrationTestCase):
 		response = Mock(status_code=401)
 		with (
 			patch("central.integrations.pilot.mint_site_login", return_value="token"),
-			patch("central.integrations.pilot.requests.post", return_value=response),
+			patch("central.integrations.pilot.send_limited_request", return_value=response),
 			self.assertRaises(PilotLoginPending),
 		):
 			fetch_site_login_url("https://pilot.example.test", "pilot-1", "site.local")
@@ -878,7 +878,7 @@ class TestSiteHandoff(IntegrationTestCase):
 			with (
 				self.subTest(attempt),
 				patch("central.integrations.pilot.mint_site_login", return_value="token"),
-				patch("central.integrations.pilot.requests.post", post),
+				patch("central.integrations.pilot.send_limited_request", post),
 				self.assertRaises(PilotLoginPending),
 			):
 				fetch_site_login_url("https://pilot.example.test", "pilot-1", "site.local")

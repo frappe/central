@@ -28,6 +28,8 @@ def pilot_credential_auth(func: Callable) -> Callable:
 		if not credential:
 			frappe.throw(_("Invalid or expired pilot credential."), frappe.AuthenticationError)
 		frappe.local.pilot_credential = credential
+		# `rate_limit` counts by a form value. Set here, so the caller cannot choose it.
+		frappe.form_dict.pilot_credential = credential.name
 
 		return func(*args, **kwargs)
 

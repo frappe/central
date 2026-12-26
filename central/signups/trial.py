@@ -538,14 +538,18 @@ class Trial:
 		"""One file of the newest backup of the ended trial's site, and its content as a stream. With
 		the `resume` headers of a resumed download, only the part the browser still needs. The
 		caller closes the response. For the site config file, it sends only `get_encryption_keys`
-		of it, so it reads the whole file."""
+		of it, so the whole file is read here, not streamed."""
 		from central.integrations.pilot import open_site_backup_file
 
 		file = self.get_backup_file(timestamp, file_id)
-		if file["kind"] == "site_config":
-			resume = None
+		is_config = file["kind"] == "site_config"
 		return file, open_site_backup_file(
-			self.site.server, self.site.get_pilot_site_names(), timestamp, file_id, resume
+			self.site.server,
+			self.site.get_pilot_site_names(),
+			timestamp,
+			file_id,
+			None if is_config else resume,
+			stream=not is_config,
 		)
 
 	def is_server_held_stopped(self) -> bool:
