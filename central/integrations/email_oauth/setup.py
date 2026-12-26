@@ -1,4 +1,4 @@
-"""Seed an Email OAuth Provider record for each provider Frappe Cloud can sign mailboxes in with."""
+"""Seed an Email OAuth Provider record for each provider Frappe Cloud can sign a site in with."""
 
 import frappe
 
@@ -36,6 +36,12 @@ DEFAULT_PROVIDERS = {
 		"authorize_url": "https://oauth.yandex.com/authorize",
 		"token_url": "https://oauth.yandex.com/token",
 		"scopes": ["mail:imap_full", "mail:smtp", "login:email"],
+		"query_parameters": {},
+	},
+	"quickbooks": {
+		"authorize_url": "https://appcenter.intuit.com/connect/oauth2",
+		"token_url": "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer",
+		"scopes": ["com.intuit.quickbooks.accounting"],
 		"query_parameters": {},
 	},
 }
