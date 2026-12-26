@@ -16,6 +16,7 @@ import {
 	useServerAddresses,
 } from '@/composables/useServerAddresses'
 import { reportError, successToast } from '@/lib/feedback'
+import { __ } from '@/lib/translate'
 import type { ServerOverview } from '@/types/servers'
 
 interface Props {
@@ -49,8 +50,8 @@ const { setPublicIp, setIpv4Internet, isSaving } = useServerAddresses(
 
 const ipv4Unavailable = computed(() => {
 	if (props.isTrial)
-		return 'Upgrade from the free trial to attach an IPv4 address'
-	return priceLabel.value ? undefined : 'IPv4 pricing unavailable'
+		return __('Upgrade from the free trial to attach an IPv4 address')
+	return priceLabel.value ? undefined : __('IPv4 pricing unavailable')
 })
 
 const addresses = computed(() =>
