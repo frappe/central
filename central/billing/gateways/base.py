@@ -239,6 +239,11 @@ class GatewayAdapter(ABC):
 		# ValidationError deep in the gateway.
 		return self.gateway.get_password(field, raise_exception=False)
 
+	def get_site_config_keys(self) -> dict[str, str]:
+		"""The credential fields that site config sets, each with its site config key. Site
+		config is `site_config.json` and `common_site_config.json` together."""
+		return {field: key for field, key in self.conf_keys.items() if frappe.conf.get(key)}
+
 	def default_currency(self) -> str | None:
 		"""The gateway's default settlement currency (ISO code), or None.
 
