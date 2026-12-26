@@ -13,10 +13,13 @@ from central.investigator.records import read_records, run_report
 from central.investigator.scope import _asks_key, _server_key, get_session_server
 from central.investigator.tools import (
 	get_performance_snapshot,
+	get_region_investigation,
+	get_region_investigation_status,
 	run_database_query,
 	send_infra_message_to_raven,
 	send_pilot_read_request,
 	send_pilot_write_request,
+	start_region_investigation,
 )
 from central.tests.test_iam import ensure_user
 from central.tests.utils import ensure_server
@@ -378,6 +381,23 @@ class TestWriteRequests(InvestigatorTestCase):
 				self.assertRaises(frappe.PermissionError),
 			):
 				switch_to_read_write(reason="Test.", ctx=OPERATOR)
+
+
+class TestRegionInvestigations(IntegrationTestCase):
+	def test_only_an_operator_runs_a_regional_investigation(self):
+		user = ensure_user("not-an-operator@example.test")
+		context = ToolContext(session_id="test", agent=OPERATOR.agent, user=user)
+
+		with patch("central.investigator.tools.AtlasClient.for_operator") as client:
+			for call in (
+				lambda: start_region_investigation(region="bom", problem="Slow disk", ctx=context),
+				lambda: get_region_investigation_status(region="bom", investigation_id="1", ctx=context),
+				lambda: get_region_investigation(region="bom", investigation_id="1", ctx=context),
+			):
+				with self.assertRaises(frappe.PermissionError):
+					call()
+
+		client.assert_not_called()
 
 
 class TestInfraMessages(IntegrationTestCase):

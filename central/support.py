@@ -18,7 +18,7 @@ from central.iam import (
 )
 from central.infrastructure.doctype.site.site import Site
 from central.integrations.helpdesk import HelpdeskClient
-from central.sso import console_url
+from central.sso import central_url, console_url
 
 SUPPORT_CATEGORIES: dict[str, tuple[str, ...]] = {
 	"server": (
@@ -425,7 +425,7 @@ def build_description(
 
 def central_links(team: str, server: dict | None, site: dict | None) -> str:
 	"""Links to the records the ticket is about, so an agent opens them from the ticket."""
-	base = frappe.utils.get_url()
+	base = central_url()
 	links = [f'<a href="{base}/app/team/{html.escape(team, quote=True)}">Team</a>']
 	if server:
 		name = html.escape(server["name"], quote=True)

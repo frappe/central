@@ -205,7 +205,13 @@ def report_pilot_event(
 	)
 	if not event or event.reportable_by != "Pilot" or event.category not in PILOT_REPORTABLE_CATEGORIES:
 		frappe.throw(_("This event type cannot be reported by a pilot."), frappe.PermissionError)
+	from central.notification import get_reference_server
 	from central.notification.engine import dispatch
+
+	# A credential has no server until its creation finishes, so the reference may name any server.
+	server = credential.server or get_reference_server(reference_doctype, reference_name)
+	if server and frappe.db.get_value("Virtual Machine", server, "team") != team:
+		frappe.throw(_("The Pilot cannot report an event about this record."), frappe.PermissionError)
 
 	return dispatch(
 		team,
@@ -214,7 +220,7 @@ def report_pilot_event(
 		context=context,
 		reference_doctype=reference_doctype,
 		reference_name=reference_name,
-		server=credential.server,
+		server=server,
 	)
 
 
