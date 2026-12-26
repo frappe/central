@@ -51,6 +51,19 @@ Open the **GitHub actions** menu in **Git settings**.
 | **Verify connection** | Pilot checks that it can reach GitHub. |
 | **Disconnect** | Pilot loses access to your repositories. You cannot install or update a private app until you connect again. |
 
+## Keep the connection working
+
+The connection depends on the GitHub access of the person who connected. That person must keep write or admin access to each repository. Frappe Cloud checks this once a day and before each new access token.
+
+| What happens on GitHub | Effect |
+| --- | --- |
+| The person loses write access to a repository, or their GitHub account is deleted | The server loses only the repositories that the person can no longer write to. Your team gets an email. |
+| GitHub does not answer | An install or update of a private app can fail. Try again later. The connection does not change. |
+
+To give the server access again, ask someone with admin access to the repository to [connect GitHub](#connect-your-github-account).
+
+An older connection can have no record of the person who connected. Your team gets an email with the last day of that connection. Connect GitHub again before that day. Your apps keep running after that date, but you cannot install or update a private app until you connect again.
+
 The connection also stops when you remove or suspend the Frappe Cloud GitHub App on GitHub. If you remove one repository from the App, the server loses only that repository.
 
 ## Use a personal access token

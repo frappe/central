@@ -341,6 +341,7 @@ scheduler_events = {
 	"daily_maintenance": ["central.signups.crm_leads.retry_failed_crm_calls"],
 	"daily_long": [
 		"central.infrastructure.doctype.vm_snapshot.vm_snapshot.take_automatic_snapshots",
+		"central.infrastructure.doctype.github_connection.daily_checks.run",
 		"central.billing.ingester.gst_state_backfill.record_missing_gst_states",
 	],
 	"daily": [

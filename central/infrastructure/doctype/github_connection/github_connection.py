@@ -11,12 +11,14 @@ import secrets
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.query_builder.functions import IfNull
+from frappe.utils import getdate, now_datetime
 from frappe.utils.password import decrypt, encrypt
 
 from central.iam import can
 from central.infrastructure.doctype.github_installation.github_installation import GitHubInstallation
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
-from central.integrations.github import GitHubApp
+from central.integrations.github import GitHubAccess, GitHubApp
 
 
 class GitHubRepositoryNotGranted(frappe.PermissionError):
@@ -39,8 +41,12 @@ class GitHubConnection(Document):
 		)
 
 		account: DF.Data | None
+		github_user_id: DF.Data | None
 		installation: DF.Link
 		pilot_credential: DF.Link
+		reconnect_before: DF.Date | None
+		reconnect_emails_sent: DF.Int
+		reconnect_reason: DF.SmallText | None
 		repositories: DF.Table[GitHubConnectionRepository]
 		server: DF.Link | None
 		status: DF.Literal["Active", "Disabled"]
@@ -49,8 +55,11 @@ class GitHubConnection(Document):
 	# end: auto-generated types
 
 	@staticmethod
-	def grant(credential: PilotCredential, installation: dict, repositories: list[dict]) -> GitHubConnection:
-		"""Save the repositories one installation grants to a Pilot, replacing an earlier grant."""
+	def grant(
+		credential: PilotCredential, installation: dict, repositories: list[dict], github_user_id: str
+	) -> GitHubConnection:
+		"""Save the repositories one installation grants to a Pilot, replacing an earlier grant. The grant holds
+		while the GitHub user who made it can write to them."""
 		installation = GitHubInstallation.link(credential.team, installation)
 		name = frappe.db.get_value(
 			"GitHub Connection",
@@ -66,6 +75,10 @@ class GitHubConnection(Document):
 				"server": credential.server,
 				"pilot_credential": credential.name,
 				"installation": installation.name,
+				"github_user_id": github_user_id,
+				"reconnect_before": None,
+				"reconnect_emails_sent": 0,
+				"reconnect_reason": None,
 				"status": "Active",
 				"version": (connection.version or 0) + 1,
 			}
@@ -73,7 +86,11 @@ class GitHubConnection(Document):
 		connection.set(
 			"repositories",
 			[
-				{"repository_id": repository["repository_id"], "full_name": repository["full_name"]}
+				{
+					"repository_id": repository["repository_id"],
+					"full_name": repository["full_name"],
+					"access_checked_at": now_datetime(),
+				}
 				for repository in repositories
 			],
 		)
@@ -89,7 +106,7 @@ class GitHubConnection(Document):
 		)
 		name = frappe.db.get_value(
 			"GitHub Connection",
-			{"pilot_credential": credential.name, "installation": installation, "status": "Active"},
+			{"pilot_credential": credential.name, "installation": installation},
 			for_update=True,
 		)
 		if installation and name:
@@ -97,7 +114,7 @@ class GitHubConnection(Document):
 
 	@staticmethod
 	def get_active(credential: PilotCredential) -> list[GitHubConnection]:
-		"""The Pilot's active grants whose installation is still active."""
+		"""The Pilot's active grants whose installation is still active and whose end date has not passed."""
 		connection = frappe.qb.DocType("GitHub Connection")
 		installation = frappe.qb.DocType("GitHub Installation")
 		names = (
@@ -108,6 +125,7 @@ class GitHubConnection(Document):
 			.where(connection.pilot_credential == credential.name)
 			.where(connection.status == "Active")
 			.where(installation.status == "Active")
+			.where(IfNull(connection.reconnect_before, getdate()) >= getdate())
 			.orderby(connection.creation)
 		).run(pluck=True)
 		return [frappe.get_doc("GitHub Connection", name) for name in names]
@@ -124,19 +142,102 @@ class GitHubConnection(Document):
 			_("Repository {0} is not granted to this server.").format(full_name), GitHubRepositoryNotGranted
 		)
 
+	@staticmethod
+	def get_reconnect_notices(credential: PilotCredential) -> list[dict]:
+		"""Why the team must connect GitHub again, for each account of the Pilot that needs it."""
+		return frappe.get_all(
+			"GitHub Connection",
+			filters={"pilot_credential": credential.name, "reconnect_reason": ["is", "set"]},
+			fields=["account", "reconnect_reason as reason", "reconnect_before"],
+			order_by="creation asc",
+		)
+
 	def get_installation_id(self) -> str:
 		return GitHubInstallation.get_installation_id(self.installation)
 
 	def is_current(self, version: int) -> bool:
 		"""Whether the grant and its installation are still active, and the grant is unchanged since `version`."""
-		status, current_version = frappe.db.get_value("GitHub Connection", self.name, ["status", "version"])
+		# A locking read sees a change that another request saved after this request's first read.
+		status, current_version = frappe.db.get_value(
+			"GitHub Connection", self.name, ["status", "version"], for_update=True
+		)
 		return (
 			status == "Active"
 			and current_version == version
 			and GitHubInstallation.is_active(self.installation)
 		)
 
-	def disable(self) -> None:
+	def require_write_access(self, repository_id: str, full_name: str) -> None:
+		"""Refuse unless GitHub confirms that the person who connected can write to the repository. A repository
+		they lost leaves the grant. When GitHub gives no clear answer, the grant stays as it is."""
+		# A connection with no recorded GitHub user works until its end date.
+		if not self.github_user_id:
+			return
+
+		access = GitHubAccess(self.get_installation_id(), repository_id)
+		if access.has_write_access(self.github_user_id, full_name):
+			return
+
+		if connection := GitHubConnection.lock_unchanged(self.name, self.version):
+			connection.remove_lost_repositories({repository_id}, access.get_login(self.github_user_id))
+		# The refusal below rolls the request back, so save the removal first.
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit
+		frappe.throw(
+			_("The person who connected GitHub can no longer write to {0}. Connect GitHub again.").format(
+				full_name
+			),
+			GitHubRepositoryNotGranted,
+		)
+
+	@staticmethod
+	def lock_unchanged(name: str, version: int) -> GitHubConnection | None:
+		"""The locked grant, or None when it changed since `version`, such as when someone connected again."""
+		connection = frappe.get_doc("GitHub Connection", name, for_update=True)
+		return connection if connection.status == "Active" and connection.version == version else None
+
+	def remove_lost_repositories(self, repository_ids: set[str], login: str | None) -> None:
+		"""Remove the repositories that the person who connected can no longer write to, and tell the team."""
+		from central.notification.engine import queue_event
+
+		names = self.drop_repositories(repository_ids)
+		reason = _("{0} no longer has write access to {1} on GitHub.").format(
+			login or _("The person who connected GitHub"), ", ".join(names)
+		)
+		self.reconnect_reason = f"{self.reconnect_reason}\n{reason}" if self.reconnect_reason else reason
+		# Central narrows the grant after GitHub's answer; no Desk user owns it.
+		self.save(ignore_permissions=True)
+		queue_event(
+			self.team,
+			"github_access_lost",
+			context={"github_user": login, "repositories": names},
+			reference_doctype=self.doctype,
+			reference_name=self.name,
+		)
+
+	def drop_repositories(self, repository_ids: set[str]) -> list[str]:
+		"""Take the repositories out of the grant without saving it. Returns the names of those it had."""
+		dropped = [row for row in self.repositories if row.repository_id in repository_ids]
+		if dropped:
+			self.set("repositories", [row for row in self.repositories if row not in dropped])
+			self.version += 1
+		return [row.full_name for row in dropped]
+
+	@staticmethod
+	def disconnect(credential: PilotCredential) -> None:
+		"""Disable every grant of the Pilot and clear what it says about connecting again."""
+		names = frappe.get_all(
+			"GitHub Connection",
+			filters={"pilot_credential": credential.name},
+			or_filters={"status": "Active", "reconnect_reason": ["is", "set"]},
+			pluck="name",
+		)
+		for name in names:
+			frappe.get_doc("GitHub Connection", name, for_update=True).disable()
+
+	def disable(self, reconnect_reason: str | None = None) -> None:
+		"""Stop the grant. Pilot shows `reconnect_reason` until someone connects or disconnects GitHub."""
+		self.reconnect_before = None
+		self.reconnect_reason = reconnect_reason
 		self.status = "Disabled"
 		self.version += 1
 		# The Pilot or a GitHub webhook disables the grant; no Desk user owns it.
@@ -154,10 +255,7 @@ class GitHubConnection(Document):
 	@staticmethod
 	def remove_repositories(installation_id: str, repository_ids: set[str]) -> None:
 		for connection in GitHubConnection._lock_active(installation_id):
-			kept = [row for row in connection.repositories if row.repository_id not in repository_ids]
-			if len(kept) < len(connection.repositories):
-				connection.set("repositories", kept)
-				connection.version += 1
+			if connection.drop_repositories(repository_ids):
 				# A GitHub webhook narrows the grant; no Desk user owns it.
 				connection.save(ignore_permissions=True)
 
@@ -311,6 +409,7 @@ class GitHubConnectionAttempt:
 		credential = self.credential
 		app = GitHubApp()
 		user_token = self.require_user_token()
+		github_user_id = app.get_user_id(user_token)
 		installations = {item["installation_id"]: item for item in app.get_user_installations(user_token)}
 		if not set(grants) <= set(installations):
 			frappe.throw(_("You can't access this GitHub installation."), frappe.PermissionError)
@@ -322,7 +421,9 @@ class GitHubConnectionAttempt:
 		}
 		for installation_id, repositories in selections.items():
 			if repositories:
-				GitHubConnection.grant(credential, installations[installation_id], repositories)
+				GitHubConnection.grant(
+					credential, installations[installation_id], repositories, github_user_id
+				)
 			else:
 				GitHubConnection.revoke(credential, installation_id)
 

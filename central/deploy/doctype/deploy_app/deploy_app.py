@@ -74,6 +74,10 @@ class DeployApp(Document):
 			names.add(secret.key)
 
 	@staticmethod
+	def is_push_to_deploy_enabled() -> bool:
+		return bool(frappe.db.get_single_value("Central Settings", "enable_push_to_deploy"))
+
+	@staticmethod
 	def get_for_agent(credential: str) -> DeployApp:
 		"""The app whose deploy agent sent `credential`, written `<app>:<token>`."""
 		name, _separator, token = credential.partition(":")
