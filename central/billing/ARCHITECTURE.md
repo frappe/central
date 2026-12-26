@@ -578,9 +578,8 @@ central.api.servers.create_server | create_composed_server
   → Virtual Machine.on_update (status Running)
       → inserts the Subscription and its Created Subscription Change (carries locked_rate)
 ```
-`api/dashboard/catalog.provision_composed_config` still exists, but it only records a subscription. It does not create a server.
 
-Resize: `central.api.servers.resize_server` → `catalog.subscriptions.begin_resize` (validates, persists a Resource Action) → `central.integrations.resource_actions` → `apply_resize_billing` → `resize_composed_subscription` → new Subscription Change (re-prices).
+Resize: `central.api.servers.resize_server` → `catalog.subscriptions.begin_resize` (validates, persists a Resource Action) → `central.integrations.resource_actions` → `apply_resize_billing` → `resize_composed_subscription` → new Subscription Change (re-prices). `begin_resize` runs every check that may refuse the resize, under the Team lock that a create takes. The Resource Action reserves the rate it adds until it ends. `apply_resize_billing` does not check the spending limit again, because the server already runs the new shape.
 
 Pause and resume: `catalog.subscriptions.pause_billing` writes a `Paused` change on the server's subscription, which closes its segment. It locks the Virtual Machine row and refuses while the server has a pending action, such as a start or a resize, because that action would leave the server running with its billing paused. A public IPv4 day bills only when the address was held at a moment the server's segment was open, so a day paused throughout bills no address. `resume_billing` checks the team and project headroom, then writes a `Resumed` change that carries the rate locked before the pause. A Start on a paused server reopens its billing through the same headroom checks, and does not need `billing:manage`. A `Running` report from the region never enables a paused subscription again. Instead, `catalog.subscriptions.stop_paused_server` queues the normal stop, as the system. It queues one stop for each change to `Running`, so a stop that the region refuses is not sent again. It queues none for a free trial, or while another action is pending. It reads the pause under a lock, so a resume wins over the stop. `resume_billing` refuses while the server has a pending action, because a stop on its way would leave the server billed and stopped.
 
@@ -969,7 +968,8 @@ AI (ADR 0027): grove_bridge.read_ai_usage (hourly) → day slot per team, model,
   → a day before Service.bill_from is stored written off and never billed; backfill(since)
     reads explicit days written off and does not move usage_read_until
   → forecasts, re-rating and the draft add the team's blank-cluster AI rollups in one place
-    (metered_lines.rollups_in); other services' blank-cluster rollups are not billed
+    (metered_lines.rollups_in); of the other blank-cluster usage, only what a subscribed service
+    reported through report_usage is billed (metered_lines.reported_by_global_services)
   → readiness M2: a non-USD billing currency of an AI team with no kept rate for the month, none
     from the rate API and no earlier kept rate
 

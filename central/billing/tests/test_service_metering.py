@@ -9,6 +9,7 @@ from unittest.mock import patch
 import frappe
 
 from central.billing.api import billing_api
+from central.billing.api.dashboard.services import subscribe_metered_service
 from central.billing.catalog import subscriptions
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import (
@@ -17,6 +18,7 @@ from central.billing.tests.utils import (
 	ensure_team,
 	give_team_a_card,
 	make_metered_plan,
+	set_team_tier,
 )
 
 
@@ -300,6 +302,19 @@ class TestServiceSubjectProvisioning(IntegrationTestCase):
 			subscriptions.provision_service_subscription(self.TEAM, dearer, cluster="mumbai")
 		self.assertEqual(caught.exception.envelope["code"], "PAYMENT_OVERDUE")
 
+	def test_only_a_fixed_price_service_uses_the_spending_limit(self):
+		plan = _make_metered_family("SM Limit Family", "Tokens Limit", "SM Tokens Limit", rate=200)
+		set_team_tier(self.TEAM, max_spend=100)
+		subscriptions.provision_service_subscription(self.TEAM, plan)
+
+		frappe.db.delete("Subscription", {"team": self.TEAM})
+		frappe.db.set_value("Plan Category", "SM Limit Family", "billing_type", "Fixed")
+		with self.assertRaisesRegex(frappe.ValidationError, "spending limit"):
+			subscriptions.provision_service_subscription(self.TEAM, plan)
+
+		set_team_tier(self.TEAM, max_spend=200)
+		self.assertTrue(subscriptions.provision_service_subscription(self.TEAM, plan)["subscription"])
+
 	def test_plan_without_a_rate_in_team_currency_refused(self):
 		"""A segment with no rate bills nothing, so even an operator cannot open one."""
 		from central.billing.catalog.pricing import set_catalog_rates
@@ -480,6 +495,7 @@ class TestServiceAPI(IntegrationTestCase):
 		self.subscribe_service = inspect.unwrap(billing_api.subscribe_service)
 		self.get_service_subscription = inspect.unwrap(billing_api.get_service_subscription)
 		self.report_usage = inspect.unwrap(billing_api.report_usage)
+		ensure_atlas_instance("mumbai")
 		for t in (self.TEAM, self.OTHER):
 			ensure_team(t)
 			complete_billing_profile(t, currency="INR")
@@ -530,6 +546,54 @@ class TestServiceAPI(IntegrationTestCase):
 
 		self.assertTrue(billing_api.report_usage(service="PDF API", quantity=5)["recorded"])
 		self.assertEqual(billing_api.check_service_allowance("PDF API")["used"], 5)
+
+	def test_an_unknown_region_gets_no_subscription(self):
+		for subscribe in (
+			lambda: self.subscribe_service(self.plan, cluster="no-such-region"),
+			lambda: subscribe_metered_service(self.plan, cluster="no-such-region", team=self.TEAM),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "was not found"):
+				subscribe()
+
+		self.assertFalse(frappe.db.exists("Subscription", {"team": self.TEAM}))
+
+	def test_a_closed_month_takes_usage_only_until_its_billing_run_starts(self):
+		self.subscribe_service(self.plan)
+		self.enterContext(patch("frappe.utils.nowdate", return_value="2031-03-01"))
+
+		def report(period):
+			return self.report_usage(service="PDF API", quantity=5, period=period)["recorded"]
+
+		self.assertTrue(report("2031-03"))
+		self.assertTrue(report("2031-02"))
+		for period in ("2031-01", "2031-04"):
+			with self.assertRaisesRegex(frappe.ValidationError, "current month"):
+				report(period)
+
+		frappe.get_doc(
+			{
+				"doctype": "Billing Run",
+				"period_start": "2031-02-01",
+				"period_end": "2031-02-28",
+				"status": "Drafting",
+			}
+		).insert(ignore_permissions=True)
+		with self.assertRaisesRegex(frappe.ValidationError, "current month"):
+			report("2031-02")
+
+	def test_the_team_invoice_bills_a_service_without_a_region(self):
+		from central.billing.revenue.invoicing.generate import team_clusters
+		from central.billing.revenue.metering import metered_line_items_for_clusters
+
+		subject = self.subscribe_service(self.plan)["service_subject"]
+		self.report_usage(service="PDF API", quantity=500)
+		start = frappe.utils.get_first_day(frappe.utils.nowdate())
+
+		lines = metered_line_items_for_clusters(
+			self.TEAM, team_clusters(self.TEAM), start, frappe.utils.get_last_day(start)
+		)
+
+		self.assertEqual([line["subscription_resource"] for line in lines], [subject])
 
 	def test_list_service_plans_priced_for_team_currency(self):
 		out = self.list_service_plans(cluster="mumbai")
