@@ -764,7 +764,7 @@ def set_server_public_ip(
 ) -> SetServerPublicIpResponse:
 	"""Attach or detach the public IPv4 or IPv6 address. Gated on `server:network`. Returns
 	`is_pending` when Atlas is still applying the change. A public IPv4 is billed, so attaching
-	one is refused while the team is behind on payment."""
+	one is refused on a free trial server and while the team is behind on payment."""
 	version = frappe.utils.cint(version)
 	if version not in (4, 6):
 		frappe.throw(_("Choose IPv4 or IPv6."))

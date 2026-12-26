@@ -3405,7 +3405,7 @@
   "/api/method/central.api.servers.set_server_public_ip": {
    "post": {
     "deprecated": false,
-    "description": "Attach or detach the public IPv4 or IPv6 address. Gated on `server:network`. Returns\n`is_pending` when Atlas is still applying the change. A public IPv4 is billed, so attaching\none is refused while the team is behind on payment.\n\nChanges data.",
+    "description": "Attach or detach the public IPv4 or IPv6 address. Gated on `server:network`. Returns\n`is_pending` when Atlas is still applying the change. A public IPv4 is billed, so attaching\none is refused on a free trial server and while the team is behind on payment.\n\nChanges data.",
     "operationId": "servers.set_server_public_ip",
     "requestBody": {
      "content": {

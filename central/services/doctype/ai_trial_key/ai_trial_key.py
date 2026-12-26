@@ -363,6 +363,7 @@ class AITrialKey(Document):
 
 	@frappe.whitelist(methods=["POST"])
 	def revoke(self) -> None:
+		self.check_permission("write")
 		if self.status not in ("Available", "Assigned"):
 			frappe.throw(_("Only an available or assigned key can be revoked."))
 
@@ -384,6 +385,7 @@ class AITrialKey(Document):
 
 	@frappe.whitelist(methods=["POST"])
 	def rotate(self) -> None:
+		self.check_permission("write")
 		if not self.queue_rotate(name=self.name):
 			frappe.throw(
 				_("Only an available, assigned or converted key that is not being rotated can be rotated.")
@@ -453,6 +455,7 @@ class AITrialKey(Document):
 	def raise_cap(self, cap: float) -> None:
 		"""Lift the cap of a running trial's key at Grove. Only an Assigned record is one: End,
 		conversion and termination all move it on, and a converted key's cap is the team's to set."""
+		self.check_permission("write")
 		if self.status != "Assigned":
 			frappe.throw(_("Only the key of a running trial can have its cap raised."))
 		if flt(cap) <= flt(self.cap):

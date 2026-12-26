@@ -14,6 +14,8 @@ interface Props {
 	overview: ServerOverview
 	/** The viewer holds server:network on this server. */
 	canManageNetwork: boolean
+	/** The server runs an open free trial. */
+	isTrial: boolean
 }
 
 const props = defineProps<Props>()
@@ -29,6 +31,7 @@ const { hostnames, loading, error } = useServerHostnames(
 		<AddressesSection
 			:server="overview.server"
 			:can-edit="canManageNetwork"
+			:is-trial="isTrial"
 			@changed="emit('changed')"
 		/>
 

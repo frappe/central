@@ -15,6 +15,7 @@ from central.services.doctype.ai_trial_key.ai_trial_key import (
 	TRIAL_TEAM,
 	AITrialKey,
 )
+from central.tests.test_staff_viewer import ensure_staff_viewer
 
 MODULE = "central.services.doctype.ai_trial_key.ai_trial_key"
 GATEWAY = "https://eu.llm.frappe.cloud"
@@ -214,6 +215,21 @@ class TestAITrialKey(IntegrationTestCase):
 			with self.assertRaisesRegex(frappe.ValidationError, "running trial"):
 				key.reload().raise_cap(9)
 		self.grove.update_caps.assert_called_once()
+
+	def test_a_reader_of_the_key_cannot_change_it(self):
+		reader = ensure_staff_viewer("trial-key.viewer@example.test")
+		key = self.available()
+		AITrialKey.assign(self.action())
+		frappe.set_user(reader)
+		self.assertTrue(key.reload().has_permission("read"))
+
+		for change in (key.revoke, key.rotate, lambda: key.raise_cap(5)):
+			with self.assertRaises(frappe.PermissionError):
+				change()
+
+		key.reload()
+		self.assertEqual((key.status, key.rotation or "", key.cap), ("Assigned", "", 2))
+		self.grove.update_caps.assert_not_called()
 
 	def test_a_paid_creation_gets_no_key(self):
 		self.available()
