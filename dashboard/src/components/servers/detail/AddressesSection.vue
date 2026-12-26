@@ -22,6 +22,8 @@ interface Props {
 	server: ServerOverview['server']
 	/** The viewer holds server:network on this server. */
 	canEdit: boolean
+	/** An open free trial has no public IPv4. */
+	isTrial: boolean
 }
 
 interface Address {
@@ -44,6 +46,12 @@ const { priceLabel } = usePublicIpv4Pricing(computed(() => props.server.region))
 const { setPublicIp, setIpv4Internet, isSaving } = useServerAddresses(
 	computed(() => props.server.resource_id),
 )
+
+const ipv4Unavailable = computed(() => {
+	if (props.isTrial)
+		return 'Upgrade from the free trial to attach an IPv4 address'
+	return priceLabel.value ? undefined : 'IPv4 pricing unavailable'
+})
 
 const addresses = computed(() =>
 	[
@@ -196,8 +204,8 @@ async function toggleIpv4Internet(enabled: boolean): Promise<void> {
 				size="sm"
 				icon-left="lucide-plus"
 				:label="priceLabel ? `Attach IPv4 · ${priceLabel}` : 'Attach IPv4'"
-				:disabled="!priceLabel || isSaving"
-				:tooltip="priceLabel ? undefined : 'IPv4 pricing unavailable'"
+				:disabled="!!ipv4Unavailable || isSaving"
+				:tooltip="ipv4Unavailable"
 				@click="confirmChange({ version: 4, isAttached: true })"
 			/>
 			<Button

@@ -855,8 +855,15 @@ class VirtualMachine(SystemRecord):
 		"""Attach or detach a public address. Returns False while Atlas is still applying it."""
 		from central.billing.catalog.public_ips import require_public_ipv4_rate
 		from central.integrations.servers import set_public_ip
+		from central.signups.trial import is_billing_deferred
 
 		if version == 4 and is_attached:
+			if is_billing_deferred(self.name):
+				frappe.throw(
+					_(
+						"A public IPv4 address is not part of the free trial. Upgrade your server to attach one."
+					)
+				)
 			require_public_ipv4_rate(self.team, self.region)
 
 		return set_public_ip(self, version, is_attached)
