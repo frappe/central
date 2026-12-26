@@ -75,7 +75,7 @@ class ActivityEvent(Document):
 	@staticmethod
 	def record_sign_in(resource: Document, event: str, kind: EventKind, **values) -> None:
 		"""Append one event for a sign-in link Central hands out, with the address that asked for it."""
-		ip_address = frappe.local.request_ip
+		ip_address = getattr(frappe.local, "request_ip", None)
 		details = [get_detail(N_("IP address"), new=ip_address)] if ip_address else None
 		ActivityEvent.record(resource, event, kind, details=details, **values)
 		# Frappe rolls back a GET request, such as "Open server" in a site, unless this flag is set.
