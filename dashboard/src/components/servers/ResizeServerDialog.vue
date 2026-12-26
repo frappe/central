@@ -49,6 +49,7 @@ const {
 	currentDisk,
 	currentPlanKey,
 	groups,
+	howToFit,
 	designableProfile,
 	rateCard,
 	available,
@@ -256,6 +257,7 @@ function getConvertedPlanTitle(plan: string): string {
 								:current-disk="currentDisk"
 								:current-plan="currentPlanKey"
 								:presets="groups[tab.value] ?? []"
+								:how-to-fit="howToFit"
 								:profile="designableProfile(String(tab.value))"
 								:rate-card="rateCard"
 								:available="available ?? 0"
@@ -275,6 +277,7 @@ function getConvertedPlanTitle(plan: string): string {
 						:current-disk="currentDisk"
 						:current-plan="currentPlanKey"
 						:presets="flatPresets"
+						:how-to-fit="howToFit"
 						:profile="flatProfile"
 						:rate-card="rateCard"
 						:available="available ?? 0"
@@ -286,7 +289,7 @@ function getConvertedPlanTitle(plan: string): string {
 					/>
 				</DialogScrollList>
 				<Alert
-					v-if="selectionError"
+					v-if="changed && selectionError"
 					theme="red"
 					:title="useSizeErrorTitle"
 					:description="selectionError"

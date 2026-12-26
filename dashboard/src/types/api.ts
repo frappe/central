@@ -178,6 +178,8 @@ export interface ProvisionablePlans {
 	/** The monthly transfer every server includes, from Central Settings. */
 	included_transfer_gb: number
 	plans: Record<string, Plan[]>
+	/** Shown, never offered. */
+	locked_plans: Plan[]
 	/** Per-resource component rates for "design your own" (#79). Empty when a
 	 *  component isn't priced for the team's currency — composed configs not offered. */
 	rate_card: RateCard
@@ -353,4 +355,11 @@ export interface TrialOnboardingStatus {
 	journey: SetupJourney | null
 	/** Whether a new site of this product would be free. A team that pays buys its servers. */
 	is_free_trial: boolean
+}
+
+export interface LimitAdvice {
+	reason: string
+	detail: string
+	tier?: string
+	needsSupport?: boolean
 }

@@ -48,7 +48,7 @@ A resize changes the vCPU, memory, and disk of the server.
 
 1. Open the server. Click **Settings**. Under **Resize server**, click **Resize**.
 2. Under **Storage**, select **Keep current** to keep the disk size, or select **Increase storage**.
-3. Select a plan, or select **Custom**.
+3. Select a plan, or select **Custom**. You cannot select a grey plan. Point to it, or tap it, to see [how to get it](/servers/create#if-the-server-is-not-created).
 4. Click **Resize**.
 
 The status shows `Resizing` until the change is done. A CPU or memory change restarts the server. A larger disk does not.

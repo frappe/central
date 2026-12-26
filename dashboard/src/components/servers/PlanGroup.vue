@@ -2,6 +2,8 @@
 import { Badge } from 'frappe-ui'
 import { computed, nextTick } from 'vue'
 import ConfigDesigner from '@/components/servers/ConfigDesigner.vue'
+import LockedPlanHint from '@/components/servers/LockedPlanHint.vue'
+import RaiseLimitRow from '@/components/servers/RaiseLimitRow.vue'
 import { configSpecs, estimateConfig } from '@/lib/composed'
 import { money } from '@/lib/format'
 import {
@@ -17,6 +19,7 @@ import { formatMemory, formatVcpu, gigabytesToMegabytes } from '@/lib/units'
 import type {
 	Capacity,
 	ComposedConfig,
+	LimitAdvice,
 	Plan,
 	Profile,
 	RateCard,
@@ -24,6 +27,7 @@ import type {
 
 interface Props {
 	presets: Plan[]
+	howToFit: (price: number) => LimitAdvice
 	profile: Profile | null
 	rateCard: RateCard
 	available: number
@@ -37,6 +41,8 @@ interface Props {
 	currentDisk?: number
 	/** Shown once under the plans, since every server includes the same transfer. */
 	includedTransferGigabytes?: number
+	/** The page already explains the limit above the plans. */
+	hasLimitNotice?: boolean
 }
 
 const props = defineProps<Props>()
@@ -88,6 +94,17 @@ function priceFor(plan: Plan): number | null {
 	return presetPrice(plan, props.rateCard, diskFor(plan))
 }
 
+function adviceFor(plan: Plan): LimitAdvice | null {
+	const price = priceFor(plan)
+	if (plan.plan === props.currentPlan || diskTooSmall(plan) || price === null)
+		return null
+	return price > props.available ? props.howToFit(price) : null
+}
+
+const unlockingTier = computed(() =>
+	props.presets.map((plan) => adviceFor(plan)?.tier).find(Boolean),
+)
+
 const matchingPreset = computed<Plan | null>(() => {
 	const c = composedConfig.value
 	if (!c || !isCustom.value) return null
@@ -96,6 +113,7 @@ const matchingPreset = computed<Plan | null>(() => {
 	return (
 		props.presets.find(
 			(p) =>
+				!adviceFor(p) &&
 				qty(p, 'Compute') === c.vcpus &&
 				qty(p, 'Memory') === c.memory_gb &&
 				qty(p, 'Disk') === c.disk_gb,
@@ -106,67 +124,72 @@ const matchingPreset = computed<Plan | null>(() => {
 
 <template>
 	<div class="space-y-3">
+		<RaiseLimitRow
+			v-if="unlockingTier && !hasLimitNotice"
+			:tier="unlockingTier"
+		/>
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-			<button
+			<LockedPlanHint
 				v-for="plan in presets"
 				:key="plan.plan"
-				type="button"
-				:aria-pressed="selectedPlan === plan.plan"
-				:disabled="diskTooSmall(plan) || priceFor(plan) === null || priceFor(plan)! > available"
-				class="flex flex-col rounded-6 border border-outline-gray-2 p-4 text-start transition-colors hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-outline-gray-4 disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-outline-gray-6"
-				@click="selectedPlan = plan.plan"
+				:label="planName(plan)"
+				:advice="adviceFor(plan)"
 			>
-				<span class="flex w-full items-start justify-between gap-2">
-					<span class="min-w-0">
-						<span
-							v-if="!hasSizeTitle(plan)"
-							class="mb-2 block text-sm-medium text-ink-gray-7"
-							>{{ planName(plan) }}</span
-						>
-						<span class="block text-2xl-semibold text-ink-gray-9">
-							{{ priceFor(plan) === null ? 'Price unavailable' : money(priceFor(plan)!, plan.currency, { trimTrailingZeros: true }) }}
+				<button
+					type="button"
+					:aria-pressed="selectedPlan === plan.plan"
+					:disabled="diskTooSmall(plan) || priceFor(plan) === null || priceFor(plan)! > available"
+					class="flex flex-col rounded-6 border p-4 text-start transition-colors hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-outline-gray-4 disabled:cursor-not-allowed aria-pressed:border-outline-gray-6"
+					:class="adviceFor(plan) ? 'border-transparent bg-surface-gray-1' : 'border-outline-gray-2 disabled:opacity-50'"
+					@click="selectedPlan = plan.plan"
+				>
+					<span class="flex w-full items-start justify-between gap-2">
+						<span class="min-w-0">
 							<span
-								v-if="priceFor(plan) !== null"
-								class="text-sm text-ink-gray-5"
-								>{{ plan.billing_cycle === 'Annual' ? '/yr' : '/mo' }}</span
+								v-if="!hasSizeTitle(plan)"
+								class="mb-2 block text-sm-medium text-ink-gray-7"
+								>{{ planName(plan) }}</span
 							>
+							<span
+								class="block text-2xl-semibold"
+								:class="adviceFor(plan) ? 'text-ink-gray-6' : 'text-ink-gray-9'"
+							>
+								{{ priceFor(plan) === null ? 'Price unavailable' : money(priceFor(plan)!, plan.currency, { trimTrailingZeros: true }) }}
+								<span
+									v-if="priceFor(plan) !== null"
+									class="text-sm text-ink-gray-5"
+									>{{ plan.billing_cycle === 'Annual' ? '/yr' : '/mo' }}</span
+								>
+							</span>
 						</span>
+						<Badge
+							v-if="currentPlan === plan.plan"
+							label="Current"
+							theme="gray"
+							variant="subtle"
+							size="sm"
+						/>
 					</span>
-					<Badge
-						v-if="currentPlan === plan.plan"
-						label="Current"
-						theme="gray"
-						variant="subtle"
-						size="sm"
-					/>
-				</span>
-				<span class="mt-2 block text-p-sm text-ink-gray-5">
-					{{ planSize(plan) }}
-				</span>
-				<span class="block text-p-sm text-ink-gray-5">
-					{{ planAllowances(plan, { diskGigabytes: diskFor(plan) }) }}
-				</span>
-				<span
-					v-if="diskTooSmall(plan)"
-					class="mt-1 block text-p-xs text-ink-gray-5"
-				>
-					Needs at least {{ minDisk }} GB storage
-				</span>
-				<span
-					v-else-if="priceFor(plan)! > available"
-					class="mt-1 text-p-sm text-ink-gray-5"
-				>
-					{{ __('Over your spending limit. Up to {0} a month fits, before tax.', [
-							money(available, currency, { trimTrailingZeros: true }),
-						]) }}
-				</span>
-				<span
-					v-else-if="omitDisk && currentDisk != null && currentDisk > planQuantity(plan, 'Disk')"
-					class="mt-1 text-p-sm text-ink-gray-5"
-				>
-					Includes your retained storage
-				</span>
-			</button>
+					<span class="mt-2 block text-p-sm text-ink-gray-5">
+						{{ planSize(plan) }}
+					</span>
+					<span class="block text-p-sm text-ink-gray-5">
+						{{ planAllowances(plan, { diskGigabytes: diskFor(plan) }) }}
+					</span>
+					<span
+						v-if="diskTooSmall(plan)"
+						class="mt-1 block text-p-xs text-ink-gray-5"
+					>
+						Needs at least {{ minDisk }} GB storage
+					</span>
+					<span
+						v-else-if="priceFor(plan)! <= available && omitDisk && currentDisk != null && currentDisk > planQuantity(plan, 'Disk')"
+						class="mt-1 text-p-sm text-ink-gray-5"
+					>
+						Includes your retained storage
+					</span>
+				</button>
+			</LockedPlanHint>
 
 			<button
 				v-if="profile"
@@ -212,7 +235,7 @@ const matchingPreset = computed<Plan | null>(() => {
 				:profiles="[profile]"
 				:rate-card="rateCard"
 				:available="available"
-				:currency="currency"
+				:how-to-fit="howToFit"
 				:capacity="capacity"
 				:initial="initial"
 				:hide-disk="omitDisk"
