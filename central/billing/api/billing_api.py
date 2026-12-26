@@ -676,10 +676,12 @@ def subscribe_service(plan: str, cluster: str | None = None) -> dict:
 	"""Subscribe the team to a team-level metered service. Mints a synthesized subject
 	(no VM) and opens the price-lock segment inline; idempotent per (team, plan, cluster).
 	Returns the subject + locked handles."""
+	from central.billing.catalog.services import require_known_region
 	from central.billing.catalog.subscriptions import provision_service_subscription
 
 	team = _team()
 	_require_billing_setup(team)
+	require_known_region(cluster)
 	return provision_service_subscription(team, plan, cluster=cluster)
 
 
@@ -727,7 +729,8 @@ def report_usage(
 	  - the **team** (from the credential — a caller can only ever report its own team's
 	    usage, so there is no subject to forge),
 	  - the **subject** (resolved from team + service + cluster),
-	  - the billing **period** (the current month unless `period="YYYY-MM"` backfills one),
+	  - the billing **period** (the current month, or with `period="YYYY-MM"` the month that just
+	    closed, until its invoices are drafted),
 	  - the **idempotency key** (subject + service + period).
 
 	Authoritative families send the period's running total (replaced); Incremental families
@@ -774,11 +777,31 @@ def report_usage(
 
 def _billing_period(period: str | None) -> tuple[str, str, str]:
 	"""The (start, end, tag) of a billing month. Defaults to the current month; `period`
-	backfills a past one as `"YYYY-MM"`. The tag keys the rollup so all of a month's
-	reports land on one row."""
+	names it as `"YYYY-MM"`. The tag keys the rollup so all of a month's reports land on one row."""
 	anchor = f"{period}-01" if period else frappe.utils.nowdate()
-	first = frappe.utils.get_first_day(anchor)
-	return str(first), str(frappe.utils.get_last_day(anchor)), first.strftime("%Y-%m")
+	first, last = frappe.utils.get_first_day(anchor), frappe.utils.get_last_day(anchor)
+	_require_reportable_month(first, last)
+	return str(first), str(last), first.strftime("%Y-%m")
+
+
+def _require_reportable_month(first, last) -> None:
+	"""Refuse usage for a month that no later invoice bills.
+
+	1. The current month takes reports.
+	2. The month that just closed takes them until its billing run starts.
+	3. No other month does."""
+	current = frappe.utils.get_first_day(frappe.utils.nowdate())
+	if first == current:
+		return
+	is_just_closed = first == frappe.utils.get_first_day(current, d_months=-1)
+	if is_just_closed and not frappe.db.exists("Billing Run", {"period_end": last}):
+		return
+
+	frappe.throw(
+		frappe._("Usage for {0} cannot be reported. Report it in the current month.").format(
+			first.strftime("%Y-%m")
+		)
+	)
 
 
 # ── Credits ──────────────────────────────────────────────────────────────────
