@@ -165,6 +165,8 @@ def has_deploy_permissions(installation: dict) -> bool:
 
 
 def require_deploy_access(user: str, team: str) -> None:
+	if not DeployApp.is_push_to_deploy_enabled():
+		frappe.throw(_("Push to deploy is turned off. You can't connect a repository right now."))
 	if not can(user, team, "app:deploy"):
 		frappe.throw(_("You can't connect GitHub to this team."), frappe.PermissionError)
 

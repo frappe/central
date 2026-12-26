@@ -317,6 +317,8 @@ A team member with `billing:manage` changes it with the **In-app cloud billing**
 
 Central owns one GitHub App, set on the GitHub tab of Central Settings. Pilot grants and push-to-deploy use the same App. The App private key and secrets stay in Central. A Pilot gets only a token for one repository, with `contents: read`, that expires in about an hour. Only a deploy asks GitHub for `statuses: write`, to show its status on a commit, and for `deployments: write`, to record a live deploy in the `production` environment. GitHub then shows the app's domain in the repository's Deployments section.
 
+**Enable Push to Deploy** in Central Settings controls push-to-deploy. It is off by default. While it is off, no one can connect a repository to deploy, and a push queues no deploy. Deployed apps keep running. Pilot grants do not depend on it. Do not clear the App ID to stop deploys: that disables every Pilot grant too.
+
 A `GitHub Installation` is the only record of a team's access to one installation of the App. It holds the installation ID and its status. A `GitHub Connection` (a Pilot's grant) and a `Deploy App` link to it and read the installation ID from it.
 
 ```text
@@ -327,9 +329,23 @@ Pilot ── start_connection ──> Central ── authorize, install ──> 
 
 1. Pilot calls `central.api.integrations.github.start_connection(return_url)` with its credential and gets a link to `/dashboard/github/connect/<attempt>`. The attempt lives in Redis for 1 hour after the last activity. The `return_url` lives 24 hours, so an expired link still leads back to the server.
 2. The first user who opens the link must hold `server:console` on the Pilot's server. The attempt binds to that user. The OAuth `state` and a PKCE verifier bind the GitHub callback to the attempt and the user's session.
-3. The user authorizes or installs the App, then selects repositories in one or more accounts. The user must be a GitHub admin of each one. `complete_connection` links the team's `GitHub Installation` and saves one `GitHub Connection` per Pilot credential and installation. An account sent with no repositories loses its grant.
-4. Pilot calls `status`, `repositories` and `repository_token(repository)` with its credential. Each grant change increases the connection `version`. Central refuses a token when the grant changed while GitHub minted it.
+3. The user authorizes or installs the App, then selects repositories in one or more accounts. The user must be a GitHub admin of each one. `complete_connection` links the team's `GitHub Installation` and saves one `GitHub Connection` per Pilot credential and installation, with the numeric GitHub ID of the user. An account sent with no repositories loses its grant.
+4. Pilot calls `status`, `repositories` and `repository_token(repository)` with its credential. Each grant change increases the connection `version`. Central refuses a token when the grant changed while GitHub minted it. `status` also returns `reconnect`: for each account that someone must connect again, the `account`, the `reason`, and `reconnect_before`, the last day of a grant that still works, or null.
 5. The signed GitHub webhook `central.api.integrations.github.webhook` keeps the `GitHub Installation` in step with GitHub. A removed installation becomes Disabled: its Pilot grants and its deploy apps are disabled, and each must connect again. A suspended installation becomes Suspended: its Pilot grants are disabled, and its deploy apps pause. When GitHub unsuspends it, it becomes Active and its deploy apps resume, but each Pilot must connect again. A suspended installation cannot be linked again. The webhook also removes repositories the installation lost from the grants, updates the name of a renamed repository, and sends a `push` to push-to-deploy. The App must subscribe to the `repository` and `push` events. `disconnect` disables the Pilot's grants. Issued tokens stay valid until they expire.
+
+A grant holds only while the person who made it can write to the repository on GitHub. Before Central asks for a repository token, it reads the login of the recorded GitHub ID (`GET /user/{account_id}`) and the permission of that login (`GET /repos/{owner}/{repo}/collaborators/{username}/permission`), with an installation token that has only `metadata: read`. A daily job asks the same for every grant.
+
+| GitHub's answer | Effect |
+| --- | --- |
+| `admin` or `write`. GitHub reports maintain as `write`, and a custom role as its base permission. | The Pilot gets the token. |
+| `read` or `none`, or the GitHub account does not exist. | Central removes that repository from the grant and notifies the team. The other repositories stay. |
+| No answer, a rate limit, an error, or an unclear answer. | Central refuses this token. The grant does not change. |
+
+The check adds 3 GitHub calls to a token request. Each one waits at most 2 seconds to connect and 3 seconds for an answer, because a Pilot waits 10 seconds for Central. A Pilot process keeps a token until 10 minutes before it expires, so it does not ask on each update.
+
+The daily job, `github_connection/daily_checks.py`, runs one background job per installation, also when several teams use the installation. A job checks at most 400 repositories, those checked longest ago first, so it makes at most 801 calls. GitHub allows 900 a minute and at least 5,000 an hour for each installation. The job stops when GitHub limits its calls or is down.
+
+A grant with no recorded GitHub ID works for 14 days, until **Reconnect Before**. The daily job emails the team at the start and again 3 days before the end, then disables the grant. A new connection records the ID and clears the date.
 
 The App needs one callback URL, `central.api.integrations.github.oauth_callback` on Central's issuer URL (`central_url()`). The callback sends the state of a deploy attempt to push-to-deploy, and every other state to the Pilot connection. "Create GitHub App" in Central Settings creates the App from a manifest and fills the GitHub tab. A new App ID disables every `GitHub Installation`, so each Pilot and each deploy must connect GitHub again.
 
