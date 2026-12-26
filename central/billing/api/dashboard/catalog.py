@@ -5,7 +5,6 @@
 import frappe
 from frappe import _
 
-from central.billing import authz
 from central.billing.api.dashboard._shared import _resolve_resize_team, _resolve_team, _team_currency
 from central.billing.catalog.composition import (
 	COMPUTE,
@@ -41,22 +40,6 @@ def get_eligible_plans(
 		for_resize=for_resize,
 		include_console_only_plans=include_console_only_plans,
 	)
-
-
-@frappe.whitelist(methods=["POST"])
-def provision_composed_config(
-	includes: list | str, sub_category: str, cluster: str, team: str | None = None
-) -> dict:
-	"""Provision a design-your-own config from the slider (#84). The server is the
-	gate: it re-validates composition, ratio, steps, bounds (#81) and that the config
-	fits current headroom (#83) before anything is created — a request that slips past
-	the client is still refused here."""
-	team = _resolve_team(team, require=authz.MANAGE)
-	if isinstance(includes, str):
-		includes = frappe.parse_json(includes)
-	from central.billing.catalog.subscriptions import provision_composed_subscription
-
-	return provision_composed_subscription(team, cluster, includes, sub_category)
 
 
 def _lock_disclosure(team: str, subscription: str, currency: str) -> dict | None:

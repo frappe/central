@@ -1,6 +1,6 @@
 // Pure math for the "design your own" config slider (#84). The server is the gate
-// (central.billing … get_eligible_plans / provision_composed_config re-validate
-// composition, bounds, and headroom); these helpers just keep the slider on-shape
+// (create_composed_server and resize_server re-validate composition, bounds, and
+// headroom); these helpers just keep the slider on-shape
 // and inside headroom so the customer can't drag into a config they can't afford.
 
 import {

@@ -23,7 +23,13 @@ from frappe import _
 from frappe.query_builder.functions import Coalesce
 
 from central.billing.catalog.pricing import get_catalog_rates, resolve_rate
-from central.billing.revenue.metered_lines import line_description, month_rows, reported_in, rollups_in
+from central.billing.revenue.metered_lines import (
+	line_description,
+	month_rows,
+	reported_by_global_services,
+	reported_in,
+	rollups_in,
+)
 from central.billing.revenue.rollup_updates import (
 	apply_report,
 	is_allowance_corrected,
@@ -320,7 +326,8 @@ def metered_line_items_for_clusters(
 	The monthly run consolidates a team's clusters into a single invoice; scanning
 	rollups (and re-resolving each family's plan) once per cluster is the rating-path
 	N+1. This fetches every cluster's rollups in one query and resolves each metered
-	family once. The billed set is the per-cluster union plus the team's AI usage.
+	family once. The billed set is the per-cluster union plus the team's AI usage and what its
+	services without a region reported.
 	"""
 	return _metered_lines(team, list(clusters), period_start, period_end, explain, team_level=True)
 
@@ -336,6 +343,8 @@ def _metered_lines(
 	in_scope = rollups_in(Rollup, clusters, team_level)
 	if in_scope is None:
 		return []
+	if team_level:
+		in_scope |= reported_by_global_services(Rollup, team)
 
 	rollups = (
 		frappe.qb.from_(Rollup)
