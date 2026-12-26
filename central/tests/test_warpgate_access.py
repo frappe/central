@@ -8,6 +8,7 @@ from central.errors import AtlasConnectionError, AtlasRejected
 from central.infrastructure.doctype.warpgate_access.warpgate_access import (
 	ACCESS_ROLE,
 	ADMIN_ROLE,
+	get_hosts,
 	revoke_ended_access,
 )
 from central.tests.utils import ensure_atlas_instance
@@ -35,6 +36,15 @@ class TestWarpgateAccess(IntegrationTestCase):
 
 		with self.assertRaisesRegex(frappe.ValidationError, ACCESS_ROLE):
 			self.make_access(user="no-access@example.com").insert()
+
+	def test_only_a_system_manager_lists_the_hosts_of_a_region(self) -> None:
+		self.atlas.list_hosts.return_value = [
+			{"id": HOST_ID, "title": "node", "status": "Active", "ip": "::1"}
+		]
+		self.assertEqual(get_hosts(REGION), [{"id": HOST_ID, "title": "node", "status": "Active"}])
+
+		with self.set_user(OPERATOR), self.assertRaises(frappe.PermissionError):
+			get_hosts(REGION)
 
 	def test_one_host_needs_a_host(self) -> None:
 		with self.assertRaisesRegex(frappe.ValidationError, "Select a host"):
