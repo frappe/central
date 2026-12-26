@@ -34,7 +34,7 @@ export interface AIRateLimit {
 	value: number
 }
 
-// An IPv4 address or range the team's keys may be used from.
+// An IPv4 or IPv6 address or range the team's keys may be used from.
 export interface AIAllowedIp {
 	ip_range: string
 	note: string

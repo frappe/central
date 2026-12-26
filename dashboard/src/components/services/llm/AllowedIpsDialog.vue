@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Alert, Button, Dialog, TextInput } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
-import { getAllowedIpError } from '@/composables/useAllowedIps'
+import { getCidrError } from '@/lib/firewall'
 import { __ } from '@/lib/translate'
 import type { AIAllowedIp } from '@/types/ai'
 
@@ -45,9 +45,10 @@ function addRow(): void {
 	rows.value.push({ ip_range: '', note: '' })
 }
 
+// Checked before saving; Grove validates the complete list again.
 function getRowError(row: AIAllowedIp): string {
 	const isEmpty = !row.ip_range.trim() && !row.note.trim()
-	return showErrors.value && !isEmpty ? getAllowedIpError(row.ip_range) : ''
+	return showErrors.value && !isEmpty ? getCidrError(row.ip_range) : ''
 }
 
 function save(): void {
@@ -74,7 +75,7 @@ function save(): void {
 		<template #default>
 			<div class="space-y-4">
 				<p class="text-p-sm text-ink-gray-6">
-					{{ __('Your API keys work only from these IPv4 addresses and ranges. Requests from other addresses get a 403 error. Add the public address of every server that uses a key. With no entries, keys work from any address.') }}
+					{{ __('Your API keys work only from these IP addresses and ranges. Requests from other addresses get a 403 error. Add the public address of every server that uses a key. With no entries, keys work from any address.') }}
 				</p>
 
 				<Alert
