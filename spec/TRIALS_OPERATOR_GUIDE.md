@@ -7,9 +7,26 @@ This guide is for the person who runs free trials and welcome credit from Desk. 
 1. A customer signs up and gets a trial site. The site is free. It sleeps when nobody uses it.
 2. The trial ends after **Trial Days**. Central closes the site: the site refuses every request, and its address redirects to Central's page with a link to Frappe Cloud. The server is not stopped. It sleeps when idle.
 3. **Trial Deletion Days** later, Central deletes the server and its data.
-4. Central emails the team before the end, at the end, before deletion and at deletion.
+4. Central emails the team before the end, at the end, before deletion and at deletion. See [When Central sends trial emails](#when-central-sends-trial-emails).
 5. If the team adds a payment method before the end, the trial becomes a paid site. After the end, the team chooses a plan and adds a payment method in the console, and the site opens again. Billing starts.
 6. Until deletion, the team can download the site's data from the console: the database, the public files, the private files and the config, which holds only the encryption keys.
+
+### When Central sends trial emails
+
+Times are India time.
+
+| Email | Time |
+|---|---|
+| Site not opened yet (`trial_unopened`) | 14:00 |
+| Product tips (`trial_tips`) | 14:00 |
+| Product check-in (`trial_check_in`) | 14:00 |
+| Trial ends soon (`trial_expiring`) | 14:00 |
+| Site will be deleted soon (`trial_deletion_soon`) | 14:00 |
+| Trial ended (`trial_ended`) | When the site closes: after midnight, or at once after **End Trial Now** |
+| Trial deleted (`trial_deleted`) | After midnight, when the server is deleted |
+| Trial converted (`trial_converted`) | At once, when the team adds a payment method |
+
+A team that pays before 14:00 gets no warning that day. When the email step fails for a trial at 14:00, Central tries that trial again at 15:00.
 
 A team without a payment method can only have free trial sites. To create any other server, it must add a payment method.
 
@@ -58,7 +75,7 @@ Only a product signup gets a free trial. A direct Central signup adds a card and
 | Delete a deleted trial's backup now | Open the Site. Click **Trial > Delete Backup Now** and confirm. Central deletes the bucket and frees the address. |
 | Convert a trial without a payment method | Open the Site. Click **Trial > Convert Trial**. Billing starts on the paid plan, and a closed site opens again. The plan must fit the team's spending limit. If it does not, Desk shows why and the trial stays open. |
 | A customer converted; where is their AI key | Open the **AI Trial Key** record of their server. **Converted**: the team holds the same key at Grove, titled by the site, and sees it in the dashboard. **Conversion Failed**: Grove refused or could not be reached three times; the key is revoked (the **Revoked** box ticks once Grove has it, retried hourly until then) and the team creates its own key in the dashboard. The record's **Last Error** is what Grove answered; the Error Log named "Trial key converting failed" has the traceback. |
-| Fix a failed trial step | The Site shows the error in red at the top. Click **Trial > Retry Trial Step**. If it fails again, open the Error Log named "Trial step failed". |
+| Fix a failed trial step | The Site shows the error in red at the top. Click **Trial > Retry Trial Step**. After 14:00 it also sends today's trial email. If it fails again, open the Error Log named "Trial step failed". |
 | Give a beta user credit | Open the **Team**. Click **Grant Credit**. Enter the amount in the team's currency, the days it is valid, and a note. The team gets no welcome credit after this. |
 | Let a team create servers without a card, for a demo | Turn off **Require Payment Method for Servers** in Central Settings. Turn it on again after the demo. |
 | See what trials cost | Open the **Trial Sites** report. It shows sites by product, month and state, with their cost. |
