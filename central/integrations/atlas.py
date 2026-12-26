@@ -508,7 +508,8 @@ class AtlasClient:
 				AtlasConnectionError,
 			)
 
-		if response.status_code == 404:
+		# A proxy or a wrong address also answers 404. Only Atlas's own error says the resource is gone.
+		if response.status_code == 404 and self._error_field(response, "code") == "not_found":
 			raise AtlasResourceGone(_("The regional resource was not found."))
 
 		# A 503 that names why is a definite refusal, not an uncertain outcome. The reason is

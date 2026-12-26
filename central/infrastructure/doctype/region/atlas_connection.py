@@ -109,8 +109,8 @@ class AtlasConnectionMixin:
 
 	@frappe.whitelist(methods=["POST"])
 	def enroll_atlas(self) -> None:
-		"""Point this region's Atlas at Central's state-delivery receiver, minting a
-		delivery secret the first time, then register its Cargo if it answers. Separate
+		"""Point this region's Atlas at Central's state-delivery receiver with a new
+		delivery secret, then register its Cargo if it answers. Separate
 		from `test_connection`: that call only reads from Atlas, this one mutates its
 		webhook configuration. A failure raises, same as any other Desk action."""
 		from central.integrations.atlas import AtlasClient
@@ -123,10 +123,14 @@ class AtlasConnectionMixin:
 		self.flags.for_update = True
 		self.reload()
 
-		secret = self.get_password("webhook_secret", raise_exception=False) or frappe.generate_hash(length=32)
+		self._prepare_next_webhook_secret()
+		# Atlas signs with the new secret before it answers, so Central must accept it first.
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- accept the secret before Atlas gets it
+		self.reload()
+
+		secret = self.get_password("alternate_webhook_secret")
 		AtlasClient.for_operator(self).configure_webhooks(secret)
-		self.webhook_secret = secret
-		self.save()
+		self._switch_webhook_secret(secret)
 
 		if self.cargo_status != "Draft":
 			return
@@ -138,6 +142,36 @@ class AtlasConnectionMixin:
 		except frappe.ValidationError:
 			self.log_error("Cargo enrollment failed")
 		frappe.msgprint(_("Atlas enrolled. Cargo is not registered yet; Central retries every 10 minutes."))
+
+	def _prepare_next_webhook_secret(self) -> None:
+		"""Keep the next secret beside the current one, and accept both. An enrollment that did not
+		finish sends its secret again, because Atlas may already sign with it."""
+		if self.alternate_webhook_secret and not self.alternate_webhook_secret_expires_at:
+			return
+
+		self.alternate_webhook_secret = frappe.generate_hash(length=32)
+		self.alternate_webhook_secret_expires_at = None
+		self.save()
+
+	def _switch_webhook_secret(self, secret: str) -> None:
+		"""Make `secret` the current one. The old one stays accepted for 15 minutes: Atlas sends a
+		failed delivery again after 5 to 10 minutes with the signature it already has."""
+		self.alternate_webhook_secret = self.get_password("webhook_secret", raise_exception=False)
+		self.alternate_webhook_secret_expires_at = frappe.utils.add_to_date(
+			frappe.utils.now_datetime(), minutes=15
+		)
+		self.webhook_secret = secret
+		self.save()
+
+	def get_accepted_webhook_secrets(self) -> list[str]:
+		"""The secrets that may sign an Atlas delivery: the current one, and the alternate one until it expires."""
+		fields = ["webhook_secret"]
+		expires_at = self.alternate_webhook_secret_expires_at
+		if not expires_at or frappe.utils.get_datetime(expires_at) > frappe.utils.now_datetime():
+			fields.append("alternate_webhook_secret")
+
+		secrets = [self.get_password(field, raise_exception=False) for field in fields]
+		return [secret for secret in secrets if secret]
 
 
 def is_auto_routed_label(label: str) -> bool:

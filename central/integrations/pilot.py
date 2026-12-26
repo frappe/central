@@ -18,6 +18,7 @@ from central.api.pilot import get_telemetry_base_url
 from central.billing.catalog.trials import is_trial_plan
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.user_mail_account.user_mail_account import UserMailAccount
+from central.integrations.limited_request import send_limited_request
 from central.integrations.object_storage import ObjectStorageClient, ObjectStorageNotFound
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
 from central.services.doctype.team_service.team_service import (
@@ -27,6 +28,11 @@ from central.services.doctype.team_service.team_service import (
 from central.sso import central_url, jwks_url, mint_bench_api_token, mint_site_login
 
 PILOT_TASK_TIMEOUT_SECONDS = 35
+# Pilot can take most of the task timeout to start its reply. The rest is for the reply itself.
+PILOT_TOTAL_SECONDS = 60
+# The largest replies are a page of 5000 log lines and 5000 query rows, 1 to 2 MiB with normal
+# lines. Settings, tasks, apps and backups stay below 200 KiB.
+PILOT_REPLY_BYTES = 5 * 1024 * 1024
 # Metal caps each guest metadata value at 1 KiB. Not checked before a creation: unconfirmed
 # against Metal, and a value this size would already have failed the mail settings. The test on
 # the trial metadata holds pilot-common-site-config under it.
@@ -37,6 +43,9 @@ SITE_LOGIN_TIMEOUT_SECONDS = 120
 # A ping to a booting machine hangs until it times out, and the signup poll waits on it. A short
 # timeout lets the next poll retry instead.
 SITE_PING_TIMEOUT_SECONDS = (0.5, 1.5)
+SITE_PING_TOTAL_SECONDS = 3
+# A ping answers in about 20 bytes. A larger page is not a ping.
+SITE_PING_REPLY_BYTES = 4 * 1024
 # A server that a resize just started needs some minutes before its pilot answers.
 PILOT_WAKE_DELAYS_SECONDS = (5, 10, 20, 40, 60, 60, 60)
 # The regional proxy answers 502 or 503 for a server until its Pilot starts.
@@ -231,11 +240,13 @@ def fetch_site_login_url(
 	bench or Central is diagnosable."""
 	try:
 		token = mint_site_login(audience_id, site, user, full_name)
-		response = requests.post(
+		response = send_limited_request(
+			"POST",
 			f"{_gateway_url(gateway_url)}/api/v1/sites/{site}/login",
 			headers={"Authorization": f"Bearer {token}"},
 			timeout=SITE_LOGIN_TIMEOUT_SECONDS,
-			allow_redirects=False,
+			total_seconds=SITE_LOGIN_TIMEOUT_SECONDS,
+			maximum_bytes=PILOT_REPLY_BYTES,
 		)
 		# A small machine can time out the login it mints while it is busy. Minting again only
 		# starts another session, so these are safe to retry.
@@ -258,7 +269,8 @@ def fetch_site_login_url(
 		return None
 	if not isinstance(url, str) or not url:
 		frappe.log_error(
-			title=f"Site login relay returned no URL: {site}", message=f"{gateway_url}: {response.text}"
+			title=f"Site login relay returned no URL: {site}",
+			message=f"{gateway_url}: {response.text[:2000]}",
 		)
 		return None
 
@@ -271,8 +283,12 @@ def is_site_reachable(url: str) -> bool:
 	The image ships the site already built, so nothing is being provisioned: the question
 	is only whether the machine is awake and its route is live."""
 	try:
-		response = requests.get(
-			f"{url}/api/method/ping", timeout=SITE_PING_TIMEOUT_SECONDS, allow_redirects=False
+		response = send_limited_request(
+			"GET",
+			f"{url}/api/method/ping",
+			timeout=SITE_PING_TIMEOUT_SECONDS,
+			total_seconds=SITE_PING_TOTAL_SECONDS,
+			maximum_bytes=SITE_PING_REPLY_BYTES,
 		)
 	except requests.RequestException:
 		return False
@@ -284,8 +300,12 @@ def is_pilot_reachable(gateway_url: str) -> bool:
 	"""Whether a server's Pilot answers its health check. A server reports Running when it boots,
 	some time before Pilot starts, and the proxy returns 502 until then."""
 	try:
-		response = requests.get(
-			f"{gateway_url}/api/v1/health", timeout=SITE_PING_TIMEOUT_SECONDS, allow_redirects=False
+		response = send_limited_request(
+			"GET",
+			f"{gateway_url}/api/v1/health",
+			timeout=SITE_PING_TIMEOUT_SECONDS,
+			total_seconds=SITE_PING_TOTAL_SECONDS,
+			maximum_bytes=0,
 		)
 	except requests.RequestException:
 		return False
@@ -394,10 +414,16 @@ def get_latest_site_backup(server: str, site_names: list[str]) -> dict | None:
 
 
 def open_site_backup_file(
-	server: str, site_names: list[str], timestamp: str, file_id: str, resume: dict[str, str] | None = None
+	server: str,
+	site_names: list[str],
+	timestamp: str,
+	file_id: str,
+	resume: dict[str, str] | None = None,
+	stream: bool = True,
 ) -> requests.Response:
-	"""Stream one backup file of the site from the bench. `resume` holds the Range and If-Range
-	headers of a resumed download, which Pilot answers with 206. The caller closes the response."""
+	"""One backup file of the site from the bench, as a stream of any size that the caller closes.
+	`resume` holds the Range and If-Range headers of a resumed download, which Pilot answers with
+	206. Without `stream`, the file is read here, within the limits of a normal reply."""
 	base_url = _expected_gateway_url(frappe.get_doc("Virtual Machine", server))
 	backup = f"{quote(timestamp, safe='')}/files/{quote(file_id, safe='')}"
 	_site, response = call_pilot_site(
@@ -407,7 +433,7 @@ def open_site_backup_file(
 			server,
 			base_url,
 			f"/api/v1/sites/{site}/backups/{backup}/content",
-			stream=True,
+			stream=stream,
 			headers=resume,
 		),
 	)
@@ -512,22 +538,23 @@ def _send_pilot_request(
 	stream: bool = False,
 	headers: dict[str, str] | None = None,
 ) -> requests.Response:
-	"""Send one request to a server's pilot as the bench. Raises on an error status."""
+	"""Send one request to a server's pilot as the bench. Raises on an error status, and on a reply
+	that is too large or too slow. Only the body of a `stream` has no limit."""
 	audience_id = frappe.db.get_value(
 		"Pilot Credential", {"server": server, "status": "Active"}, "audience_id"
 	)
 	if not audience_id:
 		frappe.throw(frappe._("Server {0} has no enrolled pilot.").format(server))
 
-	response = requests.request(
+	response = send_limited_request(
 		method,
 		f"{_gateway_url(base_url)}{path}",
 		headers={**(headers or {}), "Authorization": f"Bearer {mint_bench_api_token(audience_id)}"},
 		json=payload,
 		params=params,
 		timeout=PILOT_TASK_TIMEOUT_SECONDS,
-		allow_redirects=False,
-		stream=stream,
+		total_seconds=PILOT_TOTAL_SECONDS,
+		maximum_bytes=None if stream else PILOT_REPLY_BYTES,
 	)
 	response.raise_for_status()
 	return response

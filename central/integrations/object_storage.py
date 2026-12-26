@@ -101,7 +101,7 @@ class ObjectStorageClient:
 		elif method in {"get_allowed_origins", "set_allowed_origins"}:
 			valid = valid and isinstance(receipt.get("allowed_origins"), list)
 		elif method == "get_signed_url":
-			valid = valid and isinstance(receipt.get("url"), str) and receipt["url"].startswith("http")
+			valid = valid and isinstance(receipt.get("url"), str)
 
 		if not valid:
 			raise ObjectStorageRequestUncertain()
@@ -174,10 +174,15 @@ class ObjectStorageClient:
 
 	def get_signed_url(self, name: str, endpoint_url: str, operation: str, params: dict | None = None) -> str:
 		"""A short-lived S3 URL for one list, download, upload or batch delete, signed by Cargo
-		with a key it holds. Cargo Settings decide which operations it signs and for how long."""
-		return self._call(
+		with a key it holds. Cargo Settings decide which operations it signs and for how long.
+		Central and the browser call the URL, so it must be at the bucket's own endpoint."""
+		url = self._call(
 			"get_signed_url", name, endpoint_url=endpoint_url, operation=operation, params=params or {}
 		)["url"]
+		if not url.startswith(f"{endpoint_url.rstrip('/')}/"):
+			raise ObjectStorageRequestUncertain()
+
+		return url
 
 	def get_access_key(self, name: str, endpoint_url: str) -> str:
 		"""The ID of the bucket's key now. Cargo has no call for it, but a URL it signs names the key."""

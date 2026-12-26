@@ -23,7 +23,7 @@ Use Pilot for Frappe commands. Use the commands in CLAUDE.md for lint, tests, an
 Set the Atlas numeric region ID, the direct base URL, and the proxy domain on the [Region](../central/infrastructure/doctype/region/SPEC.md) form. Initialize the Atlas and Pilot signing keys in Central SSO Settings. A server creation fails before dispatch until the Pilot key exists. Then use the Region form buttons:
 
 1. **Test Connection** makes a signed request and records the result on the record.
-2. **Enroll Atlas** sends Central's receiver URL and a webhook secret to Atlas.
+2. **Enroll Atlas** sends Central's receiver URL and a new webhook secret to Atlas.
 3. **Enroll Cargo** registers the region's Cargo connection. The scheduler also retries pending Cargo registration every 10 minutes.
 
 Run `central.tests.test_regional_configuration` and `central.tests.test_image_offerings`. Verify customer read access, operator-only edits, cross-Team denial, pagination, disabled offerings, unavailable images, and malformed regional responses.
@@ -56,7 +56,7 @@ Use Framework's actual serializer and signature producer in the contract tests. 
 | Report before the create response | Central drops it as `unknown server`. A repair read records the state later. |
 | Sender failure after database commit | Repair reads recover the observation. |
 | Delivery exhaustion | The failure is visible in Webhook Request Log and Central stays repairable. |
-| VM deletion | A scoped API read confirms absence despite the missing state-row deletion event. |
+| VM deletion | A scoped API read confirms absence before Central ends the server. |
 | Sleeping VM reports stopped | No false shutdown, failure, or subscription cancellation. |
 
 Verify first-save and change conditions on the deployed Framework, not only on a mocked document.
