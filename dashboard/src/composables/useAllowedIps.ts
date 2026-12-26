@@ -4,17 +4,9 @@ import { API, method } from '@/api/methods'
 import { useAI } from '@/composables/useAI'
 import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useSession } from '@/composables/useSession'
-import { getCidrError } from '@/lib/firewall'
 import { submitOrThrow } from '@/lib/frappeCall'
 import { __ } from '@/lib/translate'
 import type { AIAllowedIp } from '@/types/ai'
-
-/** Check an entry before saving it; Grove validates the complete list again. */
-export function getAllowedIpError(value: string): string {
-	return value.includes(':')
-		? __('Enter an IPv4 address or range. IPv6 is not supported.')
-		: getCidrError(value)
-}
 
 const saveCall = useCall<
 	{ allowed_ips: AIAllowedIp[] },
