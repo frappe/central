@@ -141,7 +141,9 @@ def notify_authenticator_setup(doc, method: str | None = None) -> None:
 			"title": _("An authenticator app was set up"),
 			"paragraphs": [
 				_("It was set up on {0} ({1}) from the IP address {2}.").format(
-					time, get_system_timezone(), escape_html(frappe.local.request_ip or _("unknown"))
+					time,
+					get_system_timezone(),
+					escape_html(getattr(frappe.local, "request_ip", None) or _("unknown")),
 				),
 				_("If this was not you, tell a Frappe Cloud admin at once."),
 			],

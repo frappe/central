@@ -325,7 +325,8 @@ class VirtualMachine(SystemRecord):
 			comment = _("{0} opened the bench as Administrator and emailed the team. Reason: {1}")
 		else:
 			comment = _("{0} opened the bench as Administrator from {2}. Reason: {1}")
-		self.add_comment("Info", comment.format(get_user_display_id(), reason, frappe.local.request_ip))
+		ip_address = getattr(frappe.local, "request_ip", None)
+		self.add_comment("Info", comment.format(get_user_display_id(), reason, ip_address))
 
 		return url
 

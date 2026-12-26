@@ -30,6 +30,7 @@ class TestTwoFactor(IntegrationTestCase):
 		self.login_manager.login_as.side_effect = frappe.set_user
 		# A finished setup emails the person, and a test site has no outgoing email account.
 		self.enterContext(patch("central.identity.two_factor.frappe.sendmail"))
+		self.enterContext(patch("frappe.local.request_ip", "203.0.113.7", create=True))
 		frappe.set_user("Guest")
 
 	def tearDown(self):
@@ -114,7 +115,6 @@ class TestTwoFactor(IntegrationTestCase):
 	def test_a_finished_setup_emails_the_person_once(self):
 		self._make_staff()
 		challenge = self._verify_email()["two_factor"]
-		frappe.local.request_ip = "203.0.113.7"
 
 		with patch("central.identity.two_factor.frappe.sendmail") as sendmail:
 			verify_two_factor(challenge["token"], pyotp.TOTP(self._get_secret(challenge)).now())
