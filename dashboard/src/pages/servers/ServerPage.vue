@@ -450,6 +450,7 @@ watch(
 					:server="server"
 					:overview="details"
 					:can-manage-network="!!actions.network"
+					:is-trial="!!actions.isAccessLocked"
 					class="mt-6"
 					@changed="reloadOverview"
 				/>

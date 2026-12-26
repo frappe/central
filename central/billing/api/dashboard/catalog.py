@@ -106,7 +106,8 @@ def get_composed_config(server: str, team: str | None = None) -> dict:
 	to the region's first profile. `{resizable: False}` when there's no live
 	subscription to resize, with the open free trial that explains why and the paid plans it
 	may move to, if any. `starting` is
-	true while a converted trial's server starts and has no subscription yet."""
+	true while a converted trial's server starts and has no subscription yet. A server of
+	another team gets the same answer as an unknown one."""
 	from central.signups.trial import Trial, get_trial_status, is_conversion_starting
 
 	team = _resolve_resize_team(team, server)
@@ -117,6 +118,15 @@ def get_composed_config(server: str, team: str | None = None) -> dict:
 		as_dict=True,
 	)
 	if not sub:
+		if frappe.db.get_value("Virtual Machine", server, "team") != team:
+			return {
+				"resizable": False,
+				"composed": False,
+				"trial": None,
+				"trial_plans": [],
+				"starting": False,
+			}
+
 		trial = Trial.find_open(server)
 		return {
 			"resizable": False,

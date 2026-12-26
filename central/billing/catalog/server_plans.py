@@ -59,7 +59,9 @@ def get_server_plans(
 	regional capacity.
 	"""
 	if not server and exclude_subscription:
-		server = frappe.db.get_value("Subscription", exclude_subscription, "server_id")
+		server = frappe.db.get_value(
+			"Subscription", {"name": exclude_subscription, "team": team}, "server_id"
+		)
 	image_offering = _get_image_offering(offering, server)
 	minimum_memory_gib = image_offering.minimum_memory_mib / MIB_PER_GIB if image_offering else 0
 

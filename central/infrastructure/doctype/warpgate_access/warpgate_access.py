@@ -180,6 +180,7 @@ class WarpgateAccess(Document):
 @frappe.whitelist(methods=["GET"])
 def get_hosts(region: str) -> list[dict]:
 	"""The hosts of one region, for the host field."""
+	frappe.only_for("System Manager")
 	hosts = AtlasClient.for_operator(frappe.get_doc("Region", region)).list_hosts()
 	return [{"id": host["id"], "title": host["title"], "status": host["status"]} for host in hosts]
 

@@ -282,6 +282,7 @@ def start_region_investigation(
 	It takes a few minutes. Poll get_region_investigation_status, with wait between polls, until the status is completed or failed,
 	then read the report once with get_region_investigation.
 	"""
+	require_operator(ctx)
 	client = AtlasClient.for_operator(frappe.get_doc("Region", region))
 	investigation = client.create_investigation(problem, context, ctx.user)
 	return {"region": region, "id": investigation["id"], "status": investigation["status"]}
@@ -295,6 +296,7 @@ def get_region_investigation_status(
 	ctx: ToolContext,
 ) -> dict:
 	"""Read only the status of one regional investigation, and its error when it failed. Use it to poll."""
+	require_operator(ctx)
 	investigation = AtlasClient.for_operator(frappe.get_doc("Region", region)).get_investigation(
 		investigation_id
 	)
@@ -383,6 +385,7 @@ def get_region_investigation(
 
 	When the status is completed or failed, use its report as evidence and name the investigation ID.
 	"""
+	require_operator(ctx)
 	return AtlasClient.for_operator(frappe.get_doc("Region", region)).get_investigation(investigation_id)
 
 

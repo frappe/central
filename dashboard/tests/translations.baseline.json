@@ -70,7 +70,7 @@
 	"src/components/servers/TerminateServerDialog.vue": 10,
 	"src/components/servers/TrialUpgradePanel.vue": 13,
 	"src/components/servers/detail/AccessTab.vue": 12,
-	"src/components/servers/detail/AddressesSection.vue": 32,
+	"src/components/servers/detail/AddressesSection.vue": 31,
 	"src/components/servers/detail/Header.vue": 12,
 	"src/components/servers/detail/NetworkingTab.vue": 5,
 	"src/components/servers/detail/OverviewTab.vue": 19,

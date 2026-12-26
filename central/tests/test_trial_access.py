@@ -55,6 +55,27 @@ class TestTrialServerAccess(TrialOnAMachine):
 
 		protect.assert_not_called()
 
+	def test_a_public_ipv4_waits_until_the_trial_is_billed(self):
+		frappe.db.set_value("Virtual Machine", self.server.name, "status", "Running")
+		with (
+			patch("central.integrations.servers.set_public_ip", return_value=True) as change,
+			patch("central.billing.catalog.public_ips.require_public_ipv4_rate"),
+		):
+			for state in ("Active", "Ended"):
+				self.site().db_set("trial_state", state)
+				with self.assertRaisesRegex(frappe.ValidationError, "not part of the free trial"):
+					self.machine().set_public_ip(4, True)
+			change.assert_not_called()
+
+			self.machine().set_public_ip(4, False)
+			self.machine().set_public_ip(6, True)
+			self.site().db_set("trial_state", "Converted")
+			self.machine().set_public_ip(4, True)
+
+		self.assertEqual(
+			[call.args[1:] for call in change.call_args_list], [(4, False), (6, True), (4, True)]
+		)
+
 	def test_the_daily_snapshot_skips_an_open_trial(self):
 		from central.infrastructure.doctype.vm_snapshot import vm_snapshot
 

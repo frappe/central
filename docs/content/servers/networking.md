@@ -31,7 +31,7 @@ Every server gets a private IPv6 address when it finishes setting up. Click an a
 1. In **Addresses**, click **Attach IPv4** or **Attach IPv6 · Free**.
 2. For IPv4, read the price. Click **Attach IPv4**.
 
-The IPv4 address is billed for each UTC day it is attached, at the monthly price divided by the days in the month. If the region is still applying the change, the address shows within a few minutes.
+The IPv4 address is billed for each UTC day it is attached, at the monthly price divided by the days in the month. If the region is still applying the change, the address shows within a few minutes. A free trial server has no public IPv4 address until you upgrade.
 
 ### Detach a public address
 
