@@ -463,12 +463,16 @@ class Trial:
 
 	def take_backup(self) -> None:
 		"""Ask Pilot for a backup of the site with its files, and keep its task for the console. A
-		sleeping server wakes for it, and a stopped server is started first."""
+		sleeping server wakes for it, and a stopped server is started first. With a kept backup, Pilot
+		also uses the bucket, and a bucket key that no longer works fails the backup, so it is replaced."""
+		from central.infrastructure.doctype.virtual_machine.backup_key import BackupKey
 		from central.integrations.pilot import queue_site_backup
 		from central.integrations.servers import start_server
 
 		if self.is_server_held_stopped():
 			start_server(self.site.server)
+		if TrialBackup(self).is_kept:
+			BackupKey(frappe.get_doc("Virtual Machine", self.site.server)).repair()
 		task_id = queue_site_backup(self.site.server, self.site.get_pilot_site_names())
 		frappe.cache.set_value(self.backup_task_key, task_id, expires_in_sec=BACKUP_TASK_SECONDS)
 
