@@ -7,6 +7,10 @@ on:
       - main
   pull_request:
 
+# The tests run the pull request's code, so the token only reads.
+permissions:
+  contents: read
+
 concurrency:
   group: central-${{ github.event.number || github.ref }}
   cancel-in-progress: true
@@ -16,7 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     name: Patches listed
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: Every patch module is in patches.txt
         run: python3 scripts/check_patches.py
 
@@ -26,9 +32,10 @@ jobs:
     outputs:
       groups: ${{ steps.groups.outputs.groups }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 2
+          persist-credentials: false
 
       - name: Pick the test groups this change needs
         id: groups
@@ -82,17 +89,19 @@ jobs:
 
     steps:
       - name: Clone
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Setup Python
         id: python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.14'
 
       - name: Setup Node
         id: node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
 
@@ -111,7 +120,7 @@ jobs:
       # A push to develop saves the ready bench once a day, and every run starts from the newest one.
       - id: bench
         name: Restore the bench
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/frappe-bench
           key: bench-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pyproject.toml', 'package.json', 'yarn.lock', 'dashboard/package.json', 'dashboard/yarn.lock') }}-${{ steps.day.outputs.day }}
@@ -147,7 +156,7 @@ jobs:
 
       - name: Save the bench
         if: github.event_name == 'push' && strategy.job-index == 0 && steps.bench.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/frappe-bench
           key: ${{ steps.bench.outputs.cache-primary-key }}
@@ -176,7 +185,7 @@ jobs:
       # Each half saves how long its test files took, and the next run splits the tests by those times.
       - name: Restore test timings of the first half
         if: matrix.group != 'core'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/test-timings-0.json
           key: test-timings-0-${{ github.run_id }}
@@ -184,7 +193,7 @@ jobs:
 
       - name: Restore test timings of the second half
         if: matrix.group != 'core'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/test-timings-1.json
           key: test-timings-1-${{ github.run_id }}
@@ -210,7 +219,7 @@ jobs:
 
       - name: Save test timings
         if: github.event_name == 'push' && matrix.group != 'core'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/test-timings-${{ strategy.job-index }}.json
           key: test-timings-${{ strategy.job-index }}-${{ github.run_id }}
