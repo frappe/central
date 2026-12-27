@@ -51,7 +51,7 @@ function note(row: CreditTransferRow): string {
 	if (row.status === 'On Hold') return __('On hold: {0}', [row.objection || ''])
 	if (row.status === 'Awaiting Approval')
 		return __('Support is reviewing it, up to 2 working days')
-	return row.reason
+	return row.reason ?? ''
 }
 
 export function useCreditTransfers() {
