@@ -48,8 +48,9 @@ function note(row: CreditTransferRow): string {
 		return __('Moves on {0} unless someone objects', [
 			formatDate(row.objection_deadline),
 		])
-	if (row.status === 'On Hold') return __('On hold: {0}', [row.objection || ''])
-	if (row.status === 'Awaiting Approval')
+	if (row.status === 'On Hold' && row.objection)
+		return __('On hold: {0}', [row.objection])
+	if (row.status === 'On Hold' || row.status === 'Awaiting Approval')
 		return __('Support is reviewing it, up to 2 working days')
 	return row.reason ?? ''
 }

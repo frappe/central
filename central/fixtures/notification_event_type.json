@@ -1035,7 +1035,7 @@
   "direct_recipients": "None",
   "docstatus": 0,
   "doctype": "Notification Event Type",
-  "modified": "2026-12-18 00:00:00",
+  "modified": "2026-12-27 00:00:00",
   "required_cap": "billing:view",
   "is_critical": 0,
   "reportable_by": "None",
@@ -1043,7 +1043,7 @@
   "event_type": "credit_transfer_held",
   "severity": "Warning",
   "in_app_title": "Credit transfer of {{ context.amount }} is on hold",
-  "in_app_body": "Someone objected to the transfer of {{ context.amount }} from {{ context.from_team }} to {{ context.to_team }}. Support will review it before any credit moves."
+  "in_app_body": "The transfer of {{ context.amount }} from {{ context.from_team }} to {{ context.to_team }} is on hold. Support will review it before any credit moves."
  },
  {
   "action_label": "View billing",
