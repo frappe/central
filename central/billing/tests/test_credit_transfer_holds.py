@@ -70,6 +70,69 @@ class TestChangedDuringTheWindow(CreditTransferTestCase):
 			"central.billing.doctype.credit_transfer.credit_transfer.APPROVAL_LIMITS", {"INR": 100}
 		):
 			transfer = self.close_window(self.request())
-			frappe.db.set_value("Team", SOURCE, "status", "Suspended")
+			team = frappe.get_doc("Team", SOURCE)
+			team.status = "Suspended"
+			team.save()
 			with self.assertRaisesRegex(frappe.ValidationError, "is not active"):
 				transfer.approve()
+
+
+class TestRequesterLostAccess(CreditTransferTestCase):
+	def setUp(self):
+		super().setUp()
+		self.member = make_user("transfer-member@example.com")
+		frappe.set_user("Administrator")
+		self.source_team = frappe.get_doc("Team", SOURCE)
+		self.source_team.append("members", {"user": self.member, "role": "Billing", "status": "Active"})
+		self.source_team.save()
+		frappe.set_user(self.member)
+
+	def remove_requester(self):
+		frappe.set_user(self.owner)
+		self.source_team.reload()
+		self.source_team.remove_member(self.member)
+
+	def assert_held_until_support_approves(self, transfer):
+		self.assertEqual(transfer.status, "On Hold")
+		self.assertIn(frappe.utils.get_user_display_id(self.member), transfer.error)
+		self.assertEqual(credits.get_balance(DESTINATION, "INR")["balance"], 0)
+		transfer.approve()
+		self.assertEqual((transfer.status, transfer.error), ("Completed", None))
+		self.assertEqual(credits.get_balance(DESTINATION, "INR")["balance"], 400)
+
+	def test_a_requester_still_in_the_team_changes_nothing(self):
+		self.assertEqual(self.close_window(self.request()).status, "Completed")
+
+	def test_a_removed_requester_holds_the_transfer(self):
+		name = self.request()
+		self.remove_requester()
+		self.assert_held_until_support_approves(self.close_window(name))
+
+	def test_a_requester_who_can_only_read_billing_holds_the_transfer(self):
+		name = self.request()
+		frappe.set_user("Administrator")
+		self.source_team.reload()
+		next(row for row in self.source_team.members if row.user == self.member).role = "Viewer"
+		self.source_team.save()
+		self.assert_held_until_support_approves(self.close_window(name))
+
+	def test_a_requester_removed_after_an_objection_needs_a_second_approval(self):
+		name = self.request()
+		api.object_to_credit_transfer(name, "Please check this")
+		self.remove_requester()
+		frappe.set_user("Administrator")
+		transfer = frappe.get_doc("Credit Transfer", name)
+		transfer.approve()
+		self.assert_held_until_support_approves(transfer)
+
+	def test_a_requester_removed_while_support_reviews_needs_a_second_approval(self):
+		with patch.dict(
+			"central.billing.doctype.credit_transfer.credit_transfer.APPROVAL_LIMITS", {"INR": 100}
+		):
+			name = self.request()
+			self.assertEqual(self.close_window(name).status, "Awaiting Approval")
+			self.remove_requester()
+			frappe.set_user("Administrator")
+			transfer = frappe.get_doc("Credit Transfer", name)
+			transfer.approve()
+			self.assert_held_until_support_approves(transfer)

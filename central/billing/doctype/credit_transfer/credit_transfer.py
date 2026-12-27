@@ -6,6 +6,7 @@ from datetime import datetime
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import get_user_display_id
 
 from central.billing import authz
 from central.billing.catalog.entitlements import team_currency
@@ -114,7 +115,7 @@ class CreditTransfer(Document):
 
 	def process(self) -> None:
 		"""After the objection window: run a small transfer, and leave a large or blocked one to Support."""
-		if blocker := self.get_payout_blocker():
+		if blocker := self.get_payout_blocker() or self.get_requester_blocker():
 			self.hold(blocker)
 			return
 		if self.needs_approval:
@@ -128,6 +129,12 @@ class CreditTransfer(Document):
 		authz.require_operator()
 		if self.status not in ("Awaiting Approval", "On Hold"):
 			frappe.throw(_("Only a held transfer or one awaiting approval can be approved."))
+		if blocker := self.get_payout_blocker():
+			frappe.throw(blocker)
+		if (blocker := self.get_requester_blocker()) and self.error != blocker:
+			self.hold(blocker)
+			frappe.msgprint(blocker)
+			return
 		self.run()
 
 	@frappe.whitelist()
@@ -149,10 +156,16 @@ class CreditTransfer(Document):
 			return _("Team {0} is behind on payment.").format(self.team)
 		return None
 
+	def get_requester_blocker(self) -> str | None:
+		"""Why Support must confirm the transfer with the team. A second approval pays it out."""
+		if authz.iam.can(self.owner, self.team, authz.MANAGE):
+			return None
+		return _("{0} can no longer manage billing for team {1}.").format(
+			get_user_display_id(self.owner), self.team
+		)
+
 	def run(self) -> None:
 		"""Book the credit reserved at request on the receiving team."""
-		if blocker := self.get_payout_blocker():
-			frappe.throw(blocker)
 		self.received_amount, received_tax = self.get_received()
 		credits.settle_transfer(self.to_team, self.received_amount, self.to_currency, self.name, received_tax)
 		transition(self, "Completed", amount=self.amount)
