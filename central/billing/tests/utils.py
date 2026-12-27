@@ -77,12 +77,14 @@ class BillingTestCase(IntegrationTestCase):
 		"Payment Dispute",
 		"Credit Ledger Entry",
 		"Credit Wallet",
+		"Credit Transfer",
 		"Invoice",
 		"Subscription Change",
 		"Subscription",
 		"Gateway Customer",
 		"Entitlement Token",
 		"Commitment",
+		"Billing Waiver",
 		"Usage Day",
 		"Usage Month",
 		"Deleted Bucket",
@@ -249,6 +251,21 @@ def _delete_owned_rows(doctype: str, names: list[str]) -> None:
 		_delete_attached_files(doctype, names)
 	if doctype == "Usage Month":
 		frappe.db.delete("Usage Month Correction", {"parent": ["in", names]})
+	if doctype == "Billing Waiver":
+		frappe.db.delete("Billing Waiver Subscription", {"parent": ["in", names]})
+	if doctype == "User":
+		_delete_user_rows(names)
+
+
+def _delete_user_rows(users: list[str]) -> None:
+	"""Delete the role, share, contact and comment rows a new User leaves."""
+	contacts = frappe.get_all("Contact", filters={"user": ["in", users]}, pluck="name")
+	if contacts:
+		frappe.db.delete("Contact Email", {"parent": ["in", contacts]})
+		frappe.db.delete("Contact", {"name": ["in", contacts]})
+	frappe.db.delete("Comment", {"reference_doctype": "User", "reference_name": ["in", users]})
+	frappe.db.delete("DocShare", {"share_doctype": "User", "share_name": ["in", users]})
+	frappe.db.delete("Has Role", {"parenttype": "User", "parent": ["in", users]})
 
 
 def _delete_attached_files(doctype: str, names: list[str]) -> None:
@@ -327,7 +344,8 @@ def configure_gateway(adapter_key, currencies, **values):
 	Gateway rows are seeded per adapter (`gateways.setup.ensure_gateway_records`) and
 	named after it, so a test configures the existing row rather than creating one —
 	there is no second Stripe to create. `currencies` is a list of (currency,
-	is_default) pairs and REPLACES whatever the row carried.
+	is_default) pairs and REPLACES whatever the row carried. Paused networks are
+	cleared unless `paused_networks` is given.
 	"""
 	from central.billing.gateways.setup import ensure_gateway_records
 
@@ -336,6 +354,7 @@ def configure_gateway(adapter_key, currencies, **values):
 	ensure_gateway_records()
 
 	doc = frappe.get_doc("Payment Gateway", adapter_key)
+	doc.paused_networks = []
 	doc.update(values)
 	doc.currencies = []
 	for currency, is_default in currencies:

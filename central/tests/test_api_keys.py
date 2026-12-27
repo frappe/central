@@ -1,9 +1,11 @@
 import frappe
+import frappe.client
 from frappe.auth import validate_auth
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime, set_request
 from frappe.utils.password import get_decrypted_password
 
+from central.api.activity import team_activity
 from central.api.identity import create_api_key, list_api_keys, my_teams, revoke_api_key
 from central.api.models.teams import APIKeyRow
 from central.iam import (
@@ -14,6 +16,7 @@ from central.iam import (
 	user_has_operator_bypass,
 )
 from central.tests.test_iam import ensure_user
+from central.tests.utils import oauth_request
 
 
 class TestAPIKeys(IntegrationTestCase):
@@ -139,6 +142,21 @@ class TestAPIKeys(IntegrationTestCase):
 		self.assertNotIn("api_secret", key)
 		self.assertEqual(key.scopes, {"Servers": "Read"})
 
+	def test_the_team_admins_see_a_key_created_and_deleted(self):
+		self.create({"Servers": "Read"}, self.other_team)
+		revoke_api_key(frappe.get_last_doc("API Key", {"team": self.other_team}).name)
+
+		def get_key_events(user: str) -> list[str]:
+			frappe.set_user(user)
+			events = team_activity(self.other_team, category="access")["events"]
+			return [event["sentence"] for event in events]
+
+		self.assertEqual(
+			get_key_events(self.owner),
+			["{actor} deleted API key {resource}", "{actor} created API key {resource}"],
+		)
+		self.assertEqual(get_key_events(self.user), [])
+
 	def test_a_user_cannot_see_or_revoke_another_users_key(self):
 		token = self.create({"Servers": "Read"})
 		name = frappe.db.get_value("API Key", {"api_key": token.split(":")[0]})
@@ -188,6 +206,24 @@ class TestAPIKeys(IntegrationTestCase):
 		)
 		with self.assertRaises(frappe.ValidationError):
 			key.insert()
+
+	def test_a_connected_app_cannot_create_a_key_on_any_path(self):
+		document = {
+			"doctype": "API Key",
+			"title": "from an app",
+			"user": self.user,
+			"team": self.team,
+			"expires_at": add_to_date(now_datetime(), days=30),
+			"scopes": [{"category": "Servers", "access": "Read"}],
+		}
+		with oauth_request(self.user):
+			self.assertEqual(frappe.session.user, self.user)
+			for create in (lambda: self.create({"Servers": "Read"}), lambda: frappe.client.insert(document)):
+				with self.assertRaisesRegex(frappe.PermissionError, "connected app"):
+					create()
+		self.assertFalse(frappe.db.exists("API Key", {"title": "from an app"}))
+
+		self.assertTrue(self.create({"Servers": "Read"}))
 
 	def test_guest_is_rejected(self):
 		frappe.set_user("Guest")

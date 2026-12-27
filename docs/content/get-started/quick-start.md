@@ -1,13 +1,12 @@
 ---
 title: Quick start
 description: Sign up, create a Frappe server, and open your first site.
+sidebar_position: 1
 ---
-
-# Quick start
 
 This guide shows how to create a server with Pilot and open your first site. It takes about 10 minutes.
 
-::: info
+:::note
 To move a site from the earlier Frappe Cloud, read [Migrate a site from Frappe Cloud Classic](/migrate/classic).
 :::
 
@@ -33,7 +32,10 @@ The console opens a setup dialog with four steps:
 
 Click **Skip** to leave a step for later. Click **Back** to go to an earlier step. You cannot go back to **Create your team**, because the team exists after that step.
 
-<Screenshot name="get-started/onboarding" alt="The setup dialog on the Add a payment method step, with Back, Skip, and Add payment method at the bottom." />
+<picture>
+  <source srcset="../media/dark/get-started/onboarding.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/get-started/onboarding.webp" alt="The setup dialog on the Add a payment method step, with Back, Skip, and Add payment method at the bottom.">
+</picture>
 
 ## 2. Create a server
 
@@ -44,7 +46,10 @@ Click **Skip** to leave a step for later. Click **Back** to go to an earlier ste
 5. Select a plan. You can [resize](/servers/lifecycle) the server later.
 6. Click **Create server**.
 
-<Clip name="servers/create" alt="A recording of the New server page. A name is typed, the Frappe image and an SSH key are selected, the firewall is turned on, and a plan is selected. The summary shows the monthly price." />
+<picture>
+  <source srcset="../media/dark/servers/create.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/create.webp" alt="The New server page with the firewall on and the Growth plan selected. The summary shows 2 vCPU, 8 GB memory, and 100 GB SSD for 100 dollars a month.">
+</picture>
 
 The button shows each stage: **Request accepted**, **Sent to the region**, and **Building your server**. When it shows **Server ready**, the console opens the server.
 
@@ -52,13 +57,19 @@ The button shows each stage: **Request accepted**, **Sent to the region**, and *
 
 The server page shows the status **Active** and live usage charts. The header shows the region, the plan, and the server's address.
 
-<Screenshot name="get-started/server-running" alt="The erp-production server page. The status is Active. Charts show CPU, memory, network, and disk use for the last hour." />
+<picture>
+  <source srcset="../media/dark/get-started/server-running.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/get-started/server-running.webp" alt="The erp-production server page. The status is Active. Charts show CPU, memory, network, and disk use for the last hour.">
+</picture>
 
 ## 4. Open your site
 
 Click **Visit site** in the server header. Your site opens at an address in the region, such as `erp.bom.frappe.cloud`.
 
-<Screenshot name="get-started/server-header" alt="The server header with the Actions menu and the Visit site button." />
+<picture>
+  <source srcset="../media/dark/get-started/server-header.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/get-started/server-header.webp" alt="The server header with the Actions menu and the Visit site button.">
+</picture>
 
 If the image build has no site, the button is **Open Pilot**. Pilot opens, and you can [create a site](/pilot/sites) there.
 

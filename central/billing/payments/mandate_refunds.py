@@ -96,18 +96,23 @@ def refund_authorisation(method, payment: dict) -> str:
 	)
 	if not result.success:
 		# nosemgrep: central-untranslated-exception -- an operator reads it on the method or in the alert
-		raise frappe.ValidationError(f"Gateway refund status: {result.status}")
+		raise frappe.ValidationError(f"Gateway refund status: {result.status}. Gateway answer: {result.raw}")
 	return REFUNDED
 
 
 def _record_failure(method, error: Exception) -> None:
-	message = str(error)[:500] or type(error).__name__
-	if not method.authorisation_refund_error:
+	"""Keep the gateway's full error on the method, to share with its support.
+
+	1. Each new error adds a comment. The same error on a later try adds none.
+	2. The first failure also goes to the operators."""
+	message = f"{type(error).__name__}: {error}"
+	if message != method.authorisation_refund_error:
 		method.add_comment(
 			"Comment",
-			f"Authorisation payment {method.authorisation_payment_id} was not refunded: {message}. "
-			"It is tried again every hour.",
+			f"Authorisation payment {method.authorisation_payment_id} on {method.gateway} was not refunded. "
+			f"Gateway error: {message}. It is tried again every hour.",
 		)
+	if not method.authorisation_refund_error:
 		_alert_operators(method, message)
 	frappe.db.set_value(
 		"Payment Method", method.name, "authorisation_refund_error", message, update_modified=False

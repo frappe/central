@@ -31,7 +31,7 @@ def get_token() -> None:
 		frappe.local.response["http_status_code"] = 400
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep
 def get_jwks() -> Response:
 	response = Response(mimetype="application/json")
 	response.data = frappe.as_json(CentralSSOSettings.instance().get_jwks("oidc"))

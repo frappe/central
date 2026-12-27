@@ -19,8 +19,8 @@ SHAPE = {"vcpus": 2, "memory_megabytes": 4096, "disk_gigabytes": 50}
 class TestServerResize(UnitTestCase):
 	def setUp(self):
 		self.server = SimpleNamespace(atlas_vm_id="vm-00001", plan="paid-plan")
-		self.is_trial_plan = self.enterContext(
-			patch("central.billing.catalog.trials.is_trial_plan", return_value=False)
+		self.is_idle_sleep_plan = self.enterContext(
+			patch("central.billing.catalog.plans.is_idle_sleep_plan", return_value=False)
 		)
 		self.client = MagicMock()
 		self.enterContext(patch("central.integrations.servers.get_client", return_value=self.client))
@@ -111,8 +111,8 @@ class TestServerResize(UnitTestCase):
 		self.client.set_compute_settings.assert_not_called()
 		self.client.update_disk.assert_called_once_with("vm-00001", 51200)
 
-	def test_a_server_leaving_its_trial_stops_sleeping_and_bursting(self):
-		self.is_trial_plan.return_value = True
+	def test_a_server_leaving_a_plan_that_sleeps_when_idle_stops_sleeping_and_bursting(self):
+		self.is_idle_sleep_plan.return_value = True
 		for trial_settings in ({"sleep_after_idle_seconds": 600}, {"is_burstable": True}):
 			with self.subTest(**trial_settings):
 				self.client.reset_mock()
@@ -125,7 +125,7 @@ class TestServerResize(UnitTestCase):
 	def test_a_trial_server_in_coma_is_stopped_before_its_resize(self):
 		"""A sleeping VM reports stopped. Central sends a real stop and waits until the VM is no
 		longer asleep, so the resize never lands while a coma VM wakes."""
-		self.is_trial_plan.return_value = True
+		self.is_idle_sleep_plan.return_value = True
 		asleep = {"desired_state": "running", "sleep_state": "coma"}
 		self.client.get_vm.side_effect = [
 			self.remote(

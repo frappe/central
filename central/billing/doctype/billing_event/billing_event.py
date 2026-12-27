@@ -16,6 +16,7 @@ _FLOW_BY_DOCTYPE = {
 	"Tax Profile": "Billing Profile",
 	"Subscription": "Subscription",
 	"Invoice": "Invoice",
+	"Billing Waiver": "Invoice",
 	"Billing Run": "Billing Run",
 	"Payment Attempt": "Payment",
 	"Refund": "Payment",

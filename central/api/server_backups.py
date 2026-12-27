@@ -12,7 +12,7 @@ from central.utils.guards import require_capability
 BACKUPS_DENIED = _lt("You can't open this server's backups. Ask a team admin to review your access.")
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("server:snapshot", BACKUPS_DENIED, server="resource_id")
 def list_backups(
 	team: str | None = None,
@@ -33,7 +33,7 @@ def list_backups(
 
 
 # A download reads a site's data, which server:view does not grant.
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability("server:snapshot", BACKUPS_DENIED, server="resource_id")
 def get_backup_url(team: str | None = None, resource_id: str | None = None, key: str | None = None) -> dict:
 	"""A short-lived download link for one backup file. Cargo Settings set how long it lasts."""
@@ -42,7 +42,7 @@ def get_backup_url(team: str | None = None, resource_id: str | None = None, key:
 	return {"url": get_team_server(team, resource_id).get_backup_bucket().get_download_url(key)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("server:snapshot", BACKUPS_DENIED, server="resource_id")
 def delete_backups(
 	team: str | None = None,

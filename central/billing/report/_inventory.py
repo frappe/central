@@ -26,7 +26,7 @@ class Inventory:
 
 	A region's monthly metal cost is split by vCPU: each server carries its vCPUs times the
 	region's cost per vCPU. Only a Paid server earns money: its list rate times the share of its
-	team's latest invoice that money paid. The others run at no charge."""
+	team's latest invoices that money paid. The others run at no charge."""
 
 	def __init__(self, filters: dict | None = None):
 		self.filters = filters or {}
@@ -145,7 +145,7 @@ class Inventory:
 class Funding:
 	"""Who pays for a server: Our Own Team, then Free Trial, then Paying Customer, then Not Paying Yet. The first match wins.
 
-	A Paying Customer is a team whose latest invoice was paid in part with money, as `payer_states` decides."""
+	A Paying Customer is a team whose payer state is Paying, as `payer_states` decides."""
 
 	def __init__(self, teams: list[str], servers: list[str]):
 		self.internal = set(

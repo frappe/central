@@ -51,11 +51,12 @@ def dispatch(
 	reference_name: str | None = None,
 	server: str | None = None,
 	affected_user: str | None = None,
+	send_now: bool = False,
 ) -> dict:
 	"""Record one notification event for *team* and email the qualified members.
 
 	A duplicate returns ``reason="duplicate"`` and sends no email. *server* scopes the event
-	when the reference does not name one."""
+	when the reference does not name one. *send_now* sends the emails in this job instead of queuing one."""
 	from central.notification import get_reference_server
 
 	server = server or get_reference_server(reference_doctype, reference_name)
@@ -124,6 +125,7 @@ def dispatch(
 			server=server,
 			affected_user=affected_user,
 			notification=notification,
+			send_now=send_now,
 		)
 	)
 
@@ -342,6 +344,7 @@ def _fan_out_emails(
 	server=None,
 	affected_user=None,
 	notification=None,
+	send_now=False,
 ) -> dict:
 	"""Queue the email to each recipient, sent after the caller's transaction commits.
 
@@ -349,7 +352,10 @@ def _fan_out_emails(
 	recipients are decided here. Returns ``{"queued": N, "attempted": N, "failed": 0}``: a send
 	fails only later, in the job, and leaves an Error Log there."""
 	recipients = _email_recipients(team, event, server=server, affected_user=affected_user)
-	if recipients:
+	if recipients and send_now:
+		# A caller in a background job that holds no lock sends now, and queues no more jobs.
+		send_notification_emails(recipients, event.name, ctx, message=message, notification=notification)
+	elif recipients:
 		# After commit only: a rollback drops the job, so no mail goes out for a change that never happened.
 		frappe.enqueue(
 			send_notification_emails,

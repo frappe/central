@@ -28,6 +28,8 @@ def pilot_credential_auth(func: Callable) -> Callable:
 		if not credential:
 			frappe.throw(_("Invalid or expired pilot credential."), frappe.AuthenticationError)
 		frappe.local.pilot_credential = credential
+		# `rate_limit` counts by a form value. Set here, so the caller cannot choose it.
+		frappe.form_dict.pilot_credential = credential.name
 
 		return func(*args, **kwargs)
 
@@ -51,7 +53,7 @@ def get_telemetry_base_url(region: str | None) -> str | None:
 	return ServiceDetail.endpoint_for(region, TELEMETRY) if region else None
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 @pilot_credential_auth
 def heartbeat() -> dict:
 	"""Liveness + identity probe: proves a pilot can reach and authenticate to Central,
@@ -67,7 +69,7 @@ def heartbeat() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def config() -> dict:
 	"""Discovery the pilot pulls on boot (and refreshes on a TTL): where Central's JWKS
@@ -82,7 +84,7 @@ def config() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def get_server_access() -> dict:
 	"""Whether this server is locked by an open free trial. Pilot then refuses the site's
@@ -95,7 +97,7 @@ def get_server_access() -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def storage_regions() -> dict[str, str]:
 	"""Each region that serves object storage now, mapped to its S3 endpoint. The region
@@ -112,7 +114,7 @@ def storage_regions() -> dict[str, str]:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def datum_token() -> dict:
 	"""The JWT this Pilot presents to Datum for metrics and logs.
@@ -148,7 +150,7 @@ def region_id_of(region: str | None) -> int:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def domain_records(domain: str) -> dict:
 	"""DNS records to set before `register_domain`. Empty for a site in the regional zone."""
@@ -156,7 +158,7 @@ def domain_records(domain: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def register_domain(domain: str) -> None:
 	"""Route a site or a verified custom domain to this Pilot's server."""
@@ -164,7 +166,7 @@ def register_domain(domain: str) -> None:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def deregister_domain(domain: str) -> None:
 	"""Remove a route of this Pilot's server."""
@@ -172,7 +174,7 @@ def deregister_domain(domain: str) -> None:
 
 
 # nosemgrep: guest-whitelisted-method -- a signed, short-lived, single-use token authenticates enrollment.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def enroll(bootstrap_token: str) -> dict:
 	"""First-boot handshake: exchange a single-use, create-time bootstrap token for this
 	pilot's long-lived credential plus its discovery config — in one call. The bootstrap
@@ -213,7 +215,7 @@ def enroll(bootstrap_token: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- the pilot credential authenticates the caller.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def get_team_identity_token(audience: str) -> dict:
 	"""Proves the pilot's team, and the hostnames of its server's sites, to the service at `audience`."""

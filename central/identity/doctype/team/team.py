@@ -43,6 +43,7 @@ class Team(TeamLifecycle, Document):
 
 		affiliate: DF.Link | None
 		agreed_to_partner_consent: DF.Check
+		allow_in_app_billing: DF.Check
 		is_staging_trial: DF.Check
 		landing_product: DF.Link | None
 		members: DF.Table[TeamMember]
@@ -357,6 +358,14 @@ class Team(TeamLifecycle, Document):
 		# The user's room, not the Team room: a socket that joined the Team room stays in it.
 		frappe.publish_realtime("team_membership_removed", {"team": self.name}, user=user, after_commit=True)
 
+	# Internal; the HTTP surface is central.api.teams.set_in_app_billing.
+	def set_in_app_billing(self, enabled: bool) -> None:
+		"""Turn in-app cloud billing on or off for the sites of every server of this team."""
+		self.allow_in_app_billing = int(enabled)
+		# A billing member may hold no write permission on the Team doc; _validate_changes
+		# requires billing:manage for this change.
+		self.save(ignore_permissions=True)
+
 	# Internal; the HTTP surface is central.api.teams.leave_team.
 	def leave(self) -> None:
 		"""Drop your own membership. Leaving is yours to do, so it needs no
@@ -542,6 +551,8 @@ class Team(TeamLifecycle, Document):
 			)
 		if self.team_name != previous.team_name:
 			self._require_capability("team:edit")
+		if self.allow_in_app_billing != previous.allow_in_app_billing:
+			self._require_capability("billing:manage")
 		if self._onboarding_state(self) != self._onboarding_state(previous):
 			self._require_current_owner(previous.owner_user)
 		if self._members_changed(previous) and not self._is_self_removal(previous):

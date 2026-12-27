@@ -10,7 +10,7 @@ SIGNATURE_HEADER = "X-Central-Signature"
 
 
 # nosemgrep: guest-whitelisted-method -- accept_report checks the service's signature before it reads the body.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def report() -> dict:
 	"""Take one signed usage report from a service."""
 	return service_reports.accept_report(

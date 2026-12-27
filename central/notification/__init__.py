@@ -8,7 +8,7 @@ from frappe.query_builder.functions import Count
 CATEGORIES = ("Billing", "Server", "Services", "Team", "Trial")
 SEVERITIES = ("Info", "Success", "Warning", "Error")
 # Records that point at one server through their `server` field.
-SERVER_LINKED_DOCTYPES = ("Resource Action", "VM Snapshot", "Site", "Site Domain")
+SERVER_LINKED_DOCTYPES = ("Resource Action", "VM Snapshot", "Site", "Site Domain", "GitHub Connection")
 
 
 def create_notification(
@@ -175,7 +175,7 @@ def list_notifications(
 	past ``limit`` to report ``has_next_page`` without a count."""
 	user = user or frappe.session.user
 	start = max(0, frappe.utils.cint(start))
-	limit = max(1, frappe.utils.cint(limit))
+	limit = min(max(1, frappe.utils.cint(limit)), 200)
 	tn = frappe.qb.DocType("Team Notification")
 	nr = frappe.qb.DocType("Notification Read")
 

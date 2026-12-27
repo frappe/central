@@ -2,40 +2,55 @@
 
 ## Purpose
 
-This folder holds the customer documentation site for Frappe Cloud. It uses VitePress 1.6.4 with the Frappe UI 1.0.1 docs theme and the Espresso design system. Keep the Frappe UI version the same as the dashboard. The theme entry is marked unstable, so review theme changes when you update it.
+This folder holds the customer documentation for Frappe Cloud. [Frappe Wiki](https://docs.frappe.io/wiki) on `docs.frappe.io` publishes it at `https://docs.frappe.io/cloud/new`. The wiki space syncs from the `develop` branch, docs folder `docs/content`.
 
 | Path | Holds |
 | --- | --- |
-| `content/` | Pages. One folder per sidebar group. |
-| `content/public/media/{light,dark}/` | Screenshots (`.webp`) and recordings (`.mp4` with a `.webp` poster), one file per theme. |
-| `.vitepress/` | Site configuration, sidebar, and theme components. |
+| `content/` | Pages. One folder per sidebar group. `index.md` is the home page. A folder has no page of its own, so its `overview.md` comes first. |
+| `content/.wiki.yml` | The order of the sidebar groups. GitHub Sync reads only the pages in these folders. |
+| `content/media/{light,dark}/` | Screenshots (`.webp`) and recordings (`.mp4` with a `.webp` poster), one file per theme. |
+| `content/apps/` | The guides of the apps in [one-click-templates](https://github.com/frappe/one-click-templates). |
+| `diagrams/` | The Excalidraw sources of the diagrams. Open a file at excalidraw.com to change it. |
 | `capture/` | The demo seed and the scripts that capture media from the real console. |
-| `content/apps/` | The app guides. `scripts/sync-apps.mjs` copies them from [one-click-templates](https://github.com/frappe/one-click-templates) before each build. Do not edit them here. |
+| `scripts/check.py` | The check that CI runs on each change to `content/`. |
 
 Do not put operator procedures, internal hostnames, or credentials in these pages. The operator handbook is a separate site.
 
-## Development
-
-```bash
-cd docs
-yarn install
-yarn dev
-```
-
-Open `http://localhost:5173`. `yarn dev` and `yarn build` clone `frappe/one-click-templates` for the app guides. To preview your own edits to the guides, set `ONE_CLICK_DOCS` to your `_docs` folder: `ONE_CLICK_DOCS=../../one-click-templates/_docs yarn dev`. Set `DOCS_BASE` when the host serves the site below a path, such as `DOCS_BASE=/cloud/ yarn build`.
-
-## Configuration
-
-| Setting | Location | Example |
-| --- | --- | --- |
-| Console URL for the **Open console** link | `consoleUrl` in `.vitepress/config.mts`. The link is hidden while it is empty. | `https://cloud.example.com/dashboard` |
-| Base path | `DOCS_BASE` environment variable at build time | `/central/` |
-
 ## Publication
 
-`.github/workflows/docs.yml` builds the site and publishes it to GitHub Pages at `https://frappe.github.io/central/`. It runs on a push to `develop` that changes `docs/`, every day to pick up changes to the app guides, and on demand from the Actions tab.
+A push to `main` that changes `docs/content` starts a sync on `docs.frappe.io`. The sync adds, changes, and deletes pages so that the space matches the folder. The space is read-only in the wiki. Change a page here, or click **Edit** on the published page to open the file on GitHub.
 
-Before the first run, a repository admin sets **Settings > Pages > Build and deployment > Source** to **GitHub Actions**.
+The URL of a page comes from its path. `content/servers/create.md` is at `https://docs.frappe.io/cloud/new/servers/create`. If you rename or move a file, its old URL stops working.
+
+The old site, `frappe.github.io/central`, redirects each page to its URL here. `redirect/404.html` maps the paths, and `.github/workflows/docs-redirect.yml` deploys it to GitHub Pages.
+
+The sync does not set the space settings. A Wiki Manager sets them once, when the space is created:
+
+| Setting | Value |
+| --- | --- |
+| Route | `cloud/new` |
+| Repository, branch, and docs folder | `frappe/central`, `main`, `docs/content` |
+| Roles | `Guest` with `Read`. A space with no roles is closed to visitors who are not signed in. |
+| App Switcher Logo and Favicon | `central/public/logo.svg` |
+
+## Preview
+
+Preview the folder in Frappe Wiki on a development site with developer mode on:
+
+```bash
+bench --site wiki.localhost wiki preview-docs docs/content --route cloud-preview --watch
+```
+
+Open `http://wiki.localhost:8000/cloud-preview`. The preview syncs again each time you save a file. Check search, navigation, and both themes.
+
+## Validation
+
+```bash
+pip install pyyaml
+python docs/scripts/check.py
+```
+
+The check fails on a page outside `.wiki.yml`, a missing title or description, an H1 in the page body, a dead link, a missing image, and VitePress syntax.
 
 ## Demo data
 
@@ -100,6 +115,8 @@ node capture/run.mjs                  # every scene, both themes
 node capture/run.mjs servers/create   # scenes whose name contains the filter
 ```
 
+`node capture/collage.mjs` builds the home page image, `get-started/overview`, from shots that `run.mjs` captured. Run it after you capture `get-started/` and `billing/spend`.
+
 Each file in `capture/scenes/` exports a list of scenes. A scene captures the console at 1280 × 800 in the light and the dark theme.
 
 | Field | Meaning |
@@ -153,27 +170,47 @@ End every page with **See also** (3 to 5 links) or **What next** (a bold link an
 - Call the earlier Frappe Cloud "Frappe Cloud Classic". Write **Frappe Cloud v1** only for the label in Pilot.
 - State limits as facts with numbers. Do not write "may", "might", "simply", "just", or "easy".
 - Put the consequence before an irreversible step: "This deletes the disk. You cannot undo this."
-- Use at most 2 callouts on a page: `::: info` for a role or plan condition, `::: warning` for data loss or cost.
+- Use at most 2 callouts on a page: `:::note` for a role or plan condition, `:::caution` for data loss or cost.
 - Keep a paragraph to 3 sentences. Use a list for 3 or more parallel items, and a table for options or comparisons.
 - Describe current behavior only. Do not write "new" or "coming soon".
 - Keep each paragraph on one source line. Do not use em dashes.
+
+### Page setup
+
+Start each page with front matter. Search ranks the title first, so use the words a reader types.
+
+```markdown
+---
+title: Create a server
+description: Choose an image, a region, and a plan, then create the server.
+sidebar_position: 1
+---
+```
+
+- `title` is the page title and the sidebar label. Do not repeat it as an H1 in the body.
+- `description` is one sentence about the page.
+- `sidebar_position` sets the order in the group. An `overview.md` has `0`.
+- To add a group, add its folder to `.wiki.yml`.
 
 ### Visuals
 
 Show what is easier to see than to read.
 
-- Use `<Screenshot name="servers/list" alt="..." />` after the sentence that introduces it. Write `alt` text that names the screen and what it shows.
-- Use `<Clip name="servers/create" alt="..." />` for a flow of more than 3 steps on one screen.
+- Add each screenshot as a `<picture>` with a light and a dark file, after the sentence that introduces it. Write `alt` text that names the screen and what it shows.
+
+  ```html
+  <picture>
+    <source srcset="../media/dark/servers/list.webp" media="(prefers-color-scheme: dark)">
+    <img src="../media/light/servers/list.webp" alt="The Servers page with a list of 12 servers.">
+  </picture>
+  ```
+
+- Write paths relative to the page. The sync imports only images inside `content/`.
+- The wiki does not sync videos. For a flow of more than 3 steps, show the `.webp` poster of the recording. The poster is the last frame, so it shows the finished task.
+- Draw a diagram in Excalidraw. Keep its source in `diagrams/`, and add a light and a dark `.webp` to `media/`.
 - Use a table, not an image, for anything a reader copies or compares.
-- Use `<Airport code="bom" />` when the text names a region code.
-- Use `<Cards>` with `<Card title link icon="lucide-...">` for landing pages and next steps.
+- Use a list of bold links for landing pages and next steps.
+- Write a region code as `code`, such as `bom`. Do not write the airport name.
+- Do not name internal systems except Pilot and Cargo. Describe what the reader sees.
 
 Verify each statement against the dashboard source in `dashboard/src` and the owning specification in `spec/`. Do not infer an action from an API name.
-
-## Validation
-
-```bash
-yarn build
-```
-
-The build fails on a dead link or a Markdown error. Then check search, navigation, both themes, and a 375 px width in `yarn preview`.

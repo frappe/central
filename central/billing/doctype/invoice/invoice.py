@@ -6,18 +6,23 @@ Naming is INV-YYYY-MM-NNNNN keyed on the billing month (period_end). Line items
 are generated once and never updated; corrections are by state (cancel+reissue
 before payment; refund / wallet credit after), never by mutation.
 
-`period_key` enforces the invariant a billing system may not get wrong: **a team is
-billed at most once for a period** (ADR 0018, invariant I6). It is a derived column
-with a unique index, so a second bill for the same (team, period) is refused by the
-database rather than by whoever remembered to check first. A team's Project tags
-show up as a breakdown on the invoice's own line items (`Invoice Line Item.project`),
-not as separate invoices.
+`period_key` and `refuse_overlapping_period` enforce the invariant a billing system may
+not get wrong: **a team is billed for a day at most once** (ADR 0018, invariant I6). The
+key is a derived column with a unique index, so a second bill for the same (team,
+period) is refused by the database rather than by whoever remembered to check first. A
+team's Project tags show up as a breakdown on the invoice's own line items (`Invoice
+Line Item.project`), not as separate invoices.
 """
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 from frappe.model.naming import make_autoname
+from pypika.terms import Criterion
 
+from central.billing.doctype.billing_run_team.billing_run_team import drafted_month_ends
+
+BILLABLE = "Billable"
 CANCELLED = "Cancelled"
 OUTSTANDING = "Outstanding"
 OVERDUE = "Overdue"
@@ -32,9 +37,20 @@ def is_issued(invoice) -> bool:
 	return bool(invoice.get("due_date"))
 
 
+def is_cut_before_month_end(invoice) -> bool:
+	"""Whether the invoice ends before the last day of its month, so a later invoice bills the rest of the month."""
+	end = frappe.utils.getdate(invoice.get("period_end"))
+	return end < frappe.utils.get_last_day(end)
+
+
 def is_owed(invoice) -> bool:
 	"""Issued and not settled: what the customer owes."""
 	return invoice.status in UNSETTLED and is_issued(invoice)
+
+
+def is_paid_at_zero(invoice) -> bool:
+	"""Paid at a total of 0, so it collected nothing. An incident waiver that covers the whole invoice opens it so."""
+	return invoice.status == "Paid" and frappe.utils.flt(invoice.total) <= 0
 
 
 def issued_filters() -> list[list]:
@@ -47,6 +63,23 @@ def owed_filters() -> list[list]:
 	return [["status", "in", UNSETTLED], *issued_filters()]
 
 
+def live_filters() -> list[list]:
+	"""Billable invoices that still bill: a cancelled invoice bills nothing, and a Cost Report only records the cost of a trial."""
+	return [["invoice_type", "=", BILLABLE], ["status", "!=", CANCELLED]]
+
+
+def live_criterion(invoice) -> Criterion:
+	"""`live_filters` as a query condition on the Invoice table."""
+	return (invoice.invoice_type == BILLABLE) & (invoice.status != CANCELLED)
+
+
+def live_in_month(invoice, month) -> Criterion:
+	"""Query condition on the Invoice table: the live invoices of the month that starts on `month`.
+
+	Each invoice of a month starts in it: a cut on the 1st, and the month-end invoice on the day after the cut."""
+	return live_criterion(invoice) & invoice.period_start.between(month, frappe.utils.get_last_day(month))
+
+
 def is_unissued(invoice) -> bool:
 	"""`unissued_filters` for one invoice."""
 	return invoice.status == OUTSTANDING and not is_issued(invoice)
@@ -55,6 +88,27 @@ def is_unissued(invoice) -> bool:
 def unissued_filters() -> list[list]:
 	"""Outstanding invoices that collection has not started on yet."""
 	return [["status", "=", OUTSTANDING], ["due_date", "is", "not set"]]
+
+
+def bills_or_forgives_days(invoice) -> Criterion:
+	"""Query condition on the Invoice table: no later invoice bills the days of the invoice.
+
+	1. A live invoice bills its days.
+	2. A cancelled invoice marked Days Forgiven forgives them: no later invoice bills their plan price or usage."""
+	return (invoice.status != CANCELLED) | (invoice.days_forgiven == 1)
+
+
+def lock_team_billing(team: str) -> None:
+	"""Lock the Team row, so the drafts, reissues and incident waivers of one team run one after the other.
+
+	Each takes this lock before it locks the team's invoices, Usage Month rows or waivers, so the second waits and sees what the first committed."""
+	frappe.db.get_value("Team", team, "name", for_update=True)
+
+
+def lock_invoice_team(invoice: str) -> None:
+	"""Lock the Team row of an invoice (`lock_team_billing`). A missing invoice locks nothing, so the caller's read of it fails."""
+	if team := frappe.db.get_value("Invoice", invoice, "team"):
+		lock_team_billing(team)
 
 
 def period_key_for(team: str, period_start, period_end) -> str:
@@ -87,8 +141,89 @@ class Invoice(Document):
 			self.set_onload("refundable", refundable(self))
 			self.set_onload("card_refundable", card_refundable(self.name))
 
+	def before_insert(self):
+		self.refuse_overlapping_period()
+
+	def is_cut_in_open_month(self) -> bool:
+		"""Whether a later invoice can still bill the days of this invoice once it is cancelled.
+
+		1. The invoice ends before the last day of its month.
+		2. No live or forgiven invoice of the team covers a later day of that month.
+		3. The monthly run has not drafted that month, or it failed and drafts it again.
+
+		The caller holds the team lock (`lock_team_billing`). The reads lock, so they see a draft that committed
+		while the caller waited for that lock."""
+		if not is_cut_before_month_end(self):
+			return False
+		end = frappe.utils.getdate(self.period_end)
+		month_end = frappe.utils.get_last_day(end)
+		invoice = frappe.qb.DocType("Invoice")
+		later = (
+			frappe.qb.from_(invoice)
+			.select(invoice.name)
+			.where(invoice.team == self.team)
+			.where(bills_or_forgives_days(invoice))
+			.where(invoice.period_start > end)
+			.where(invoice.period_end <= month_end)
+			.limit(1)
+			.for_update()
+		).run()
+		return not (later or month_end in drafted_month_ends(self.team, for_update=True))
+
 	def validate(self):
 		self.set_period_key()
+		self.set_days_forgiven()
+		self.set_sync_not_required()
+
+	def set_sync_not_required(self):
+		"""An invoice paid at a total of 0 sells nothing, so the accounting system does not get it.
+
+		A fully waived invoice is one. The mark keeps it off the lists of invoices still to send."""
+		if (
+			self.status == "Paid"
+			and not frappe.utils.flt(self.total)
+			and self.erpnext_sync_status == "Pending"
+		):
+			self.erpnext_sync_status = "Not Required"
+
+	def set_days_forgiven(self):
+		"""A cancel keeps the days of the invoice off later invoices.
+
+		A cancel that gives the days back clears the mark after the save (`usage_recount.release_invoice`).
+		Only the change to Cancelled sets it, so a later save of an invoice that gave its days back keeps it clear."""
+		if self.status == CANCELLED and self.has_value_changed("status"):
+			self.days_forgiven = 1
+
+	def refuse_overlapping_period(self):
+		"""A team is billed for a day at most once, and a forgiven day is not billed again.
+
+		1. An invoice for exactly the period of a live invoice is left to the unique
+		   `period_key`, so a worker that loses an insert race yields to the winner.
+		2. An invoice that shares any other day with a live invoice is refused.
+		3. An invoice that shares any day with a cancelled invoice marked Days Forgiven is refused."""
+		# Locked, so two inserts for one team check one after the other.
+		lock_team_billing(self.team)
+		invoice = frappe.qb.DocType("Invoice")
+		other_period = (invoice.period_start != self.period_start) | (invoice.period_end != self.period_end)
+		overlap = (
+			frappe.qb.from_(invoice)
+			.select(invoice.name)
+			.where(invoice.team == self.team)
+			.where(bills_or_forgives_days(invoice))
+			.where(invoice.period_start <= self.period_end)
+			.where(invoice.period_end >= self.period_start)
+			# A cancelled invoice keeps a key of its own, so the key does not stop a second bill of its period.
+			.where((invoice.status == CANCELLED) | other_period)
+			.limit(1)
+			.for_update()
+		).run()
+		if overlap:
+			frappe.throw(
+				_("Invoice {0} already bills or forgives some days of {1} to {2} for team {3}.").format(
+					overlap[0][0], self.period_start, self.period_end, self.team
+				),
+				frappe.ValidationError,
+			)
 
 	def update_child_table(self, fieldname, df=None):
 		# A status save leaves the lines as they were, so they are not written again.

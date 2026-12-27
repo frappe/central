@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Alert, Button, Dialog, FormControl } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
-import { getErrorMessage } from '@/lib/feedback'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { sshKeysProblem } from '@/lib/sshKeys'
 import { __ } from '@/lib/translate'
 import type { TeamSSHKey } from '@/types/sshKeys'
@@ -25,14 +25,16 @@ const open = computed({
 const title = ref('')
 const publicKey = ref('')
 const busy = ref(false)
-const error = ref('')
+const { message: error, run } = useLatestFailure(
+	"The SSH key couldn't be saved.",
+	[open, title, publicKey],
+)
 const problem = computed(() => sshKeysProblem(publicKey.value))
 
 watch(open, (value) => {
 	if (!value) return
 	title.value = props.keyToRotate?.title ?? ''
 	publicKey.value = ''
-	error.value = ''
 })
 
 async function submit() {
@@ -44,16 +46,15 @@ async function submit() {
 	)
 		return
 	busy.value = true
-	error.value = ''
-	try {
-		const key = await props.save(title.value.trim(), publicKey.value.trim())
-		emit('saved', key ?? null)
-		open.value = false
-	} catch (failure) {
-		error.value = getErrorMessage(failure, "The SSH key couldn't be saved.")
-	} finally {
-		busy.value = false
-	}
+	let key: TeamSSHKey | null = null
+	const saved = await run(async () => {
+		key = (await props.save(title.value.trim(), publicKey.value.trim())) ?? null
+	})
+	busy.value = false
+	if (!saved) return
+
+	emit('saved', key)
+	open.value = false
 }
 
 const saveSshKeyErrorTitle = __("Couldn't save the SSH key")

@@ -63,13 +63,6 @@ class IntegrationTestPilotCredential(IntegrationTestCase):
 		token = self.mint(expires_at=add_to_date(now_datetime(), hours=-1))
 		self.assertIsNone(PilotCredential.verify(token))
 
-	def test_rotate_invalidates_old_token(self):
-		old = self.mint()
-		new = frappe.get_doc("Pilot Credential", "pilot-1").rotate()
-		self.assertNotEqual(old, new)
-		self.assertIsNone(PilotCredential.verify(old))
-		self.assertIsNotNone(PilotCredential.verify(new))
-
 	def test_mint_is_idempotent_per_bench(self):
 		old = self.mint()
 		new = self.mint()  # same pilot_credential_id
@@ -94,18 +87,12 @@ class IntegrationTestPilotCredential(IntegrationTestCase):
 		PilotCredential.link_server("pilot-1", None)  # no-op, keeps prior link
 		self.assertEqual(frappe.db.get_value("Pilot Credential", "pilot-1", "server"), "vm-resource-1")
 
-	def test_rotate_by_id_issues_new_working_token(self):
-		old = self.mint()
-		new = PilotCredential.rotate_by_id("pilot-1")
-		self.assertIsNone(PilotCredential.verify(old))
-		self.assertIsNotNone(PilotCredential.verify(new))
-
-	def test_verify_rejects_token_rotated_between_lookup_and_load(self):
-		"""TOCTOU guard: if the row rotates to a new token between the hash lookup and the
+	def test_verify_rejects_token_replaced_between_lookup_and_load(self):
+		"""TOCTOU guard: if the row gets a new token between the hash lookup and the
 		doc load, the superseded token is rejected — not admitted one extra time."""
 		old = self.mint()
-		frappe.get_doc("Pilot Credential", "pilot-1").rotate()  # row now holds a new hash
-		# Force the lookup to resolve the name as if it matched before the rotate committed;
+		self.mint()  # row now holds a new hash
+		# Force the lookup to resolve the name as if it matched before the new token committed;
 		# the post-load hash re-check must still reject the old token.
-		with patch("frappe.db.get_value", return_value="pilot-1"):
+		with patch.object(PilotCredential, "_find_by_hash", return_value="pilot-1"):
 			self.assertIsNone(PilotCredential.verify(old))

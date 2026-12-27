@@ -65,6 +65,9 @@ class BillingTestBase(IntegrationTestCase):
 		for dt in ("Invoice", "Credit Ledger Entry", "Project"):
 			frappe.db.delete(dt, {"team": TEAM})
 		frappe.db.delete("Credit Wallet", {"team": TEAM})
+		if waivers := frappe.get_all("Billing Waiver", {"team": TEAM}, pluck="name"):
+			frappe.db.delete("Billing Waiver Subscription", {"parent": ["in", waivers]})
+			frappe.db.delete("Billing Waiver", {"name": ["in", waivers]})
 		for sub in frappe.get_all("Subscription", {"team": TEAM}, pluck="name"):
 			frappe.db.delete("Subscription Change", {"subscription": sub})
 			frappe.db.delete("Subscription", {"name": sub})

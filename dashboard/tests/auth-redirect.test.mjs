@@ -68,3 +68,18 @@ test('sign-in refuses a foreign origin or a lookalike callback path', () => {
 		)
 	}
 })
+
+test('sign-in carries a connector return and the AI app that sent it to the onboarding', () => {
+	assert.equal(
+		signInDestination({
+			product: 'crm',
+			return_to: 'https://mcp.example.com/connect/return?flow=f1',
+			utm_source: 'chatgpt',
+		}),
+		'/dashboard/onboarding/site?product=crm&return_to=https%3A%2F%2Fmcp.example.com%2Fconnect%2Freturn%3Fflow%3Df1&utm_source=chatgpt',
+	)
+	assert.equal(
+		signInDestination({ product: 'crm' }),
+		'/dashboard/onboarding/site?product=crm',
+	)
+})

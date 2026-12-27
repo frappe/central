@@ -10,6 +10,7 @@ import hashlib
 from datetime import datetime
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 from frappe.query_builder import Case
 from frappe.query_builder.functions import Coalesce, Min
@@ -48,6 +49,20 @@ def in_flight_condition(attempt) -> Criterion:
 	return attempt.status.isin(["Initiated", "Authorised"]) | (
 		(attempt.status == "Captured") & attempt.completed_at.isnull()
 	)
+
+
+def has_live_attempt(invoice: str) -> bool:
+	"""Whether a charge of the invoice is under way or taken, read with a lock, so a charge claimed meanwhile is seen.
+
+	An attempt that another transaction holds refuses at once with a message to try again."""
+	live = {"invoice": invoice, "status": ["in", ["Initiated", "Authorised", "Captured"]]}
+	try:
+		# A settle locks the attempt before the invoice, so a cancel that holds the invoice must not wait on it.
+		return bool(frappe.db.get_value("Payment Attempt", live, "name", for_update=True, wait=False))
+	except frappe.QueryTimeoutError:
+		frappe.throw(
+			_("A payment for this invoice is being recorded. Try again in a minute."), frappe.ValidationError
+		)
 
 
 def get_charge_outcomes(invoices: list[str]) -> dict[str, frappe._dict]:

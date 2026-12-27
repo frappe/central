@@ -47,7 +47,7 @@ export const buildConfig = (
 
 /** The customer guide for WireGuard VPN. */
 export const WIREGUARD_DOCS_URL =
-	'https://frappe.github.io/central/servers/wireguard'
+	'https://docs.frappe.io/cloud/new/servers/wireguard'
 
 /** Stands in for a private key the browser no longer has. */
 export const PRIVATE_KEY_PLACEHOLDER = '<your private key>'

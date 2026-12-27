@@ -156,13 +156,18 @@ def forget(profile) -> None:
 		_enqueue_refresh(profile.name)
 
 
-def _enqueue_refresh(team: str) -> None:
+def queue_lookup(team: str) -> None:
+	"""Queue a lookup of the team's GSTIN now, not at the commit, so it runs also when the caller rolls back."""
+	_enqueue_refresh(team, after_commit=False)
+
+
+def _enqueue_refresh(team: str, after_commit: bool = True) -> None:
 	frappe.enqueue(
 		"central.billing.revenue.gst_status.refresh",
 		queue="short",
 		job_id=f"gst-status::{team}",
 		deduplicate=True,
-		enqueue_after_commit=True,
+		enqueue_after_commit=after_commit,
 		team=team,
 	)
 

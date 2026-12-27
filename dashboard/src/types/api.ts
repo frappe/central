@@ -14,6 +14,8 @@ export interface Team {
 	label: string
 	/** Public file URL of the team's logo, or null for the initial-letter tint. */
 	logo: string | null
+	/** Off: no site of the team can see or change its billing, whatever each server allows. */
+	allow_in_app_billing: boolean
 	owner: string | null
 	owner_email: string | null
 	role: string | null
@@ -28,7 +30,7 @@ export interface Team {
 	/** Set for a Support Operator's support session, which changes nothing except on `support_servers`. */
 	is_read_only?: boolean
 	/** Servers whose console a customer's Support Access lets this support session open. */
-	support_servers?: { name: string; title: string | null }[]
+	support_servers?: { name: string; title: string | null; ticket: string }[]
 }
 
 export type MemberStatus = 'Active' | 'Suspended'
@@ -241,6 +243,15 @@ export interface TrialSiteState {
 	login_pending: boolean
 }
 
+/** A site an AI app's connector can sign in to. */
+export interface ConnectorSite {
+	name: string
+	title: string | null
+	url: string
+	region: string | null
+	claimed: boolean
+}
+
 /** The files of a trial site's backup that Central offers, as in `DOWNLOADABLE_BACKUP_KINDS`. */
 export type TrialBackupFileKind =
 	| 'database'
@@ -251,6 +262,7 @@ export type TrialBackupFileKind =
 /** One file of a trial site's backup, such as the database or the public files. */
 export interface TrialBackupFile {
 	file_id: string
+	is_offsite: boolean
 	kind: TrialBackupFileKind
 	/** Null for the config, which Central cuts down to the encryption keys. */
 	size_bytes: number | null

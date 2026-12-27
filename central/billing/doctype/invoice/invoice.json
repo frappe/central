@@ -14,6 +14,7 @@
   "status",
   "period_start",
   "period_end",
+  "days_forgiven",
   "due_date",
   "payment_date",
   "dunning_starts_on",
@@ -22,6 +23,10 @@
   "period_key",
   "section_break_items",
   "items",
+  "section_break_waivers",
+  "waivers",
+  "plan_price_waived",
+  "plan_lines_before_waiver",
   "section_break_totals",
   "currency",
   "subtotal",
@@ -103,12 +108,22 @@
    "label": "Period End"
   },
   {
+   "default": "0",
+   "depends_on": "eval:doc.status==\"Cancelled\"",
+   "description": "Set when a cancel keeps the days of this invoice off later invoices. No later invoice bills these days again, neither the plan price nor the usage. Not set when the cancel gives the days back: a reissue, or a cancel of a cut whose month is still open.",
+   "fieldname": "days_forgiven",
+   "fieldtype": "Check",
+   "label": "Days Forgiven",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "due_date",
    "fieldtype": "Date",
    "label": "Due Date"
   },
   {
-   "description": "The day the remainder after credits is charged to the payment method. Set from the team's payment day when the invoice opens.",
+   "description": "The day the remainder after credits is charged to the payment method. Set when the invoice opens: the team's payment day in that month, or the opening day when the payment day has passed. A cut made with Cut Invoice Now is charged on the day it opens, also a cut that is held and opens later.",
    "fieldname": "payment_date",
    "fieldtype": "Date",
    "label": "Payment Date",
@@ -156,6 +171,40 @@
    "fieldtype": "Table",
    "label": "Items",
    "options": "Invoice Line Item"
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval:(doc.waivers || []).length",
+   "fieldname": "section_break_waivers",
+   "fieldtype": "Section Break",
+   "label": "Waived Charges"
+  },
+  {
+   "description": "The incident waivers this invoice applied, one row for each run of consecutive days of a waiver and subscription. Written when the invoice is made.",
+   "fieldname": "waivers",
+   "fieldtype": "Table",
+   "label": "Waivers",
+   "no_copy": 1,
+   "options": "Invoice Waiver",
+   "read_only": 1
+  },
+  {
+   "description": "The plan price that the waivers took off this invoice. It counts toward a commitment floor. The usage of waived days is not billed either, and it is not in this amount.",
+   "fieldname": "plan_price_waived",
+   "fieldtype": "Currency",
+   "label": "Plan Price Waived",
+   "no_copy": 1,
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "description": "The number of plan lines that the subscriptions with a waived plan price would have on this invoice with no waived day. The commitment floor allows rounding for each of them.",
+   "fieldname": "plan_lines_before_waiver",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Plan Lines Before Waiver",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "section_break_totals",
@@ -355,7 +404,7 @@
    "label": "ERPNext Sync Status",
    "options": "Pending\nSynced\nFailed\nNot Required",
    "read_only": 1,
-   "description": "Not Required: promotional credit paid the whole invoice, so it is not sent to the accounting system."
+   "description": "Not Required: the invoice total is 0, or promotional credit paid the whole invoice, so it is not sent to the accounting system."
   },
   {
    "description": "When the invoice reached the accounting system.",
@@ -432,7 +481,7 @@
    "link_fieldname": "invoice"
   }
  ],
- "modified": "2026-12-10 13:00:00.000000",
+ "modified": "2026-12-19 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Invoice",

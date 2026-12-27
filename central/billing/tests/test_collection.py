@@ -254,7 +254,7 @@ class TestMethodOrdering(FallbackTestBase):
 		self.assertEqual(frappe.db.get_value("Payment Method", others, "priority"), 1)
 		self.assertRaises(frappe.ValidationError, payments.reorder_payment_methods, TEAM, ordered)
 
-	def test_delete_redensifies(self):
-		payments.delete_payment_method(self.primary)
+	def test_remove_redensifies(self):
+		payments.remove_payment_method(self.primary)
 		self.assertEqual(frappe.db.get_value("Payment Method", self.backup, "priority"), 0)
 		self.assertEqual(frappe.db.get_value("Payment Method", self.backup, "is_default"), 1)

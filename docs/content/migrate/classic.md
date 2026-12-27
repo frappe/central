@@ -1,15 +1,19 @@
 ---
 title: Migrate from Frappe Cloud Classic
 description: Move a site from Frappe Cloud Classic to a server of your own, with its database, files, and domain.
+sidebar_position: 1
 ---
-
-# Migrate a site from Frappe Cloud Classic
 
 This guide shows how to move a site from Frappe Cloud Classic to a server on Frappe Cloud. Frappe Cloud Classic is the earlier Frappe Cloud at `cloud.frappe.io`. Pilot calls it **Frappe Cloud v1**.
 
 Pilot reads a backup of the Classic site and restores it into a site on your server. The Classic site keeps running and does not change. You can do a test migration first, and do the final one when you are ready.
 
-<Clip name="migrate/connect" alt="A recording of the Restore Site dialog in Pilot. The Frappe Cloud v1 source is selected, the address of the Classic site is typed, and Connect is clicked. A pass code shows. After approval, the list of backups shows and the newest backup is selected." />
+If you are a partner, read [Migrate a customer's site as a partner](/migrate/partners) before you create a server.
+
+<picture>
+  <source srcset="../media/dark/migrate/connect.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/migrate/connect.webp" alt="The Restore Site dialog in Pilot on the Frappe Cloud v1 source. It lists three backups of erp.contrail.example with the newest selected, and the database, public files, private files, and site config are selected.">
+</picture>
 
 ## Before you begin
 
@@ -26,7 +30,7 @@ The restore replaces the data of a site that exists on your server. Create that 
 2. Use the site that came with the server, or [create a site](/pilot/sites).
 3. Install each app that the Classic site has. Read [Apps](/pilot/apps).
 
-::: warning
+:::caution
 Install the same apps before you restore. The restore runs a migration, and the migration fails when the database needs an app that the server does not have.
 :::
 
@@ -39,7 +43,10 @@ For a private app, [connect GitHub](/pilot/github) first.
 3. Click **Frappe Cloud v1**.
 4. In **Site on Frappe Cloud**, type the address of the Classic site, such as `erp.example.com`. Click **Connect**.
 
-<Screenshot name="migrate/pass-code" alt="The Restore Site dialog on the Frappe Cloud v1 source. It shows an 8-character pass code, the Open Frappe Cloud and Cancel buttons, and the text Waiting for approval." />
+<picture>
+  <source srcset="../media/dark/migrate/pass-code.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/migrate/pass-code.webp" alt="The Restore Site dialog on the Frappe Cloud v1 source. It shows an 8-character pass code, the Open Frappe Cloud and Cancel buttons, and the text Waiting for approval.">
+</picture>
 
 Pilot shows a pass code of 8 characters.
 
@@ -63,18 +70,21 @@ If Frappe Cloud Classic shows **You don't have access to allow this request**, a
 
 The dialog lists the backups of the Classic site that include files and are stored offsite. Each row shows the date and the total size. The newest backup is selected.
 
-<Screenshot name="migrate/backups" alt="The Restore Site dialog with the backups of erp.contrail.example. Three backups show their date and size, and the newest is selected. Below are the Take new backup button and the checkboxes for the parts to restore." />
+<picture>
+  <source srcset="../media/dark/migrate/backups.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/migrate/backups.webp" alt="The Restore Site dialog with the backups of erp.contrail.example. Three backups show their date and size, and the newest is selected. Below are the Take new backup button and the checkboxes for the parts to restore.">
+</picture>
 
 - For a test migration, keep the selected backup.
 - For the final migration, click **Take new backup**. Pilot asks Frappe Cloud Classic for a fresh backup and shows **Backing up** until it is ready. Click **View job** to follow the backup on Frappe Cloud Classic.
 
-::: info
+:::note
 Data that users add to the Classic site after the backup does not move. For the final migration, ask your users to stop work on the Classic site before you click **Take new backup**.
 :::
 
 ## 4. Restore
 
-::: warning
+:::caution
 The restore deletes the database of the new site and replaces it with the backup. Pilot does not take a backup of the new site first. You cannot undo this.
 :::
 

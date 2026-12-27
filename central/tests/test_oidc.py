@@ -1,10 +1,12 @@
 import base64
 import json
 import time
+from inspect import unwrap
 from unittest.mock import patch
 
 import frappe
 import jwt
+from frappe.integrations.oauth2 import register_client
 from frappe.tests import IntegrationTestCase
 from oauthlib.common import Request
 from oauthlib.openid.connect.core.endpoints.pre_configured import Server
@@ -141,6 +143,38 @@ class TestOIDCProvider(IntegrationTestCase):
 	def test_discovery_page_renders_only_its_path(self) -> None:
 		self.assertTrue(DiscoveryPage("/oidc/.well-known/openid-configuration").can_render())
 		self.assertFalse(DiscoveryPage("/.well-known/openid-configuration").can_render())
+
+	def test_an_app_registers_itself_only_for_its_own_computer(self) -> None:
+		for uris in (
+			["http://127.0.0.1:9876/callback"],
+			["http://[::1]:9876/callback", "http://localhost:9876/callback"],
+		):
+			with self.subTest(uris=uris):
+				self.assertEqual(self.register(uris).status_code, 201)
+
+		for uris in (
+			["https://tool.example/callback"],
+			["http://127.0.0.1:9876/callback", "https://tool.example/callback"],
+			["https://localhost@tool.example/callback"],
+			["https://localhost.tool.example/callback"],
+		):
+			with self.subTest(uris=uris), self.assertRaisesRegex(frappe.ValidationError, "register itself"):
+				self.register(uris)
+
+	def test_an_operator_adds_an_app_at_any_address(self) -> None:
+		self.assertEqual(self.create_client().redirect_uris, REDIRECT_URI)
+
+	def register(self, redirect_uris: list[str]):
+		"""Register an app as frappectl does, without the rate limit."""
+		frappe.set_user("Guest")
+		metadata = {
+			"client_name": "frappectl",
+			"redirect_uris": redirect_uris,
+			"token_endpoint_auth_method": "none",
+			"scope": "openid all",
+		}
+		with patch.object(frappe.local, "request", frappe._dict(json=metadata), create=True):
+			return unwrap(register_client)()
 
 	def issue_id_token(self, user: str = TEST_USER, scopes: list[str] | None = None) -> str:
 		request = Request("https://client.example/callback")

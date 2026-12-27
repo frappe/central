@@ -2,9 +2,10 @@
 import { Alert, Dialog, TextInput, useCall } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import type { VirtualMachineRow } from '@/composables/useServers'
 import { useSession } from '@/composables/useSession'
-import { getErrorMessage, successToast } from '@/lib/feedback'
+import { successToast } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 
 interface Props {
@@ -27,11 +28,15 @@ const renameCall = useCall<
 	immediate: false,
 })
 
+const { message: error, run } = useLatestFailure(
+	"Couldn't rename the server.",
+	[open, title],
+)
+
 watch(open, (isOpen) => {
 	if (!isOpen) return
 
 	title.value = props.server.title || ''
-	renameCall.reset()
 })
 
 const canSave = computed(() => {
@@ -39,21 +44,19 @@ const canSave = computed(() => {
 	return !!next && next !== props.server.title && !!activeTeam.value
 })
 
-const error = computed(() =>
-	renameCall.error
-		? getErrorMessage(renameCall.error, "Couldn't rename the server.")
-		: '',
-)
-
 async function save(): Promise<void> {
 	if (!canSave.value || !activeTeam.value) return
 
-	await renameCall.submit({
-		team: activeTeam.value,
-		resource_id: props.server.resource_id,
-		title: title.value.trim(),
-	})
-	if (renameCall.error) return
+	// The dialog shows a failure above the name.
+	const team = activeTeam.value
+	const saved = await run(() =>
+		renameCall.submit({
+			team,
+			resource_id: props.server.resource_id,
+			title: title.value.trim(),
+		}),
+	)
+	if (!saved) return
 
 	successToast(__('Server renamed'))
 	open.value = false

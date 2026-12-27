@@ -1,9 +1,8 @@
 ---
 title: WireGuard VPN
 description: Connect a laptop or phone to your servers over their private addresses with WireGuard VPN, and see which roles can do what.
+sidebar_position: 8
 ---
-
-# WireGuard VPN
 
 WireGuard VPN connects a device to your servers through an encrypted tunnel. A device is a laptop, phone, or other computer that reaches your servers over their private IPv6 addresses. The traffic goes through an encrypted tunnel to the WireGuard gateway of the region. The servers do not need a public address or an open SSH port.
 
@@ -21,7 +20,7 @@ WireGuard VPN is available only in regions that have a WireGuard VPN gateway. If
 
 Your browser makes the key pair. Only the public key goes to Frappe Cloud. The dialog then shows a QR code and a **Download .conf** button. Both hold the private key. Scan the code on a phone, or download the file on a computer. The file has the name of the device, such as `work-laptop.conf`.
 
-::: warning
+:::caution
 The QR code and the file with the private key show only once. If you lose the file, delete the device and add it again.
 :::
 
@@ -130,7 +129,7 @@ The tunnel works both ways. See [Protect the device](#protect-the-device).
 
 The tunnel connects in both directions, like a site-to-site link. While the tunnel is on, each server of your team in the region that has WireGuard VPN on can open a connection to the device. The server can reach every open port on the tunnel address of the device, such as `fdac:1:1:0:4::1`. Frappe Cloud does not filter this traffic.
 
-::: warning
+:::caution
 If an attacker gets into one of these servers, they can use the tunnel to connect to services on the device. Block incoming traffic from the tunnel on the device.
 :::
 

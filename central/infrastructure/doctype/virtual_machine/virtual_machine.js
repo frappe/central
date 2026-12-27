@@ -22,6 +22,11 @@ frappe.ui.form.on("Virtual Machine", {
 				});
 
 		if (frm.doc.admin_domain_error) frm.set_intro(frappe.utils.escape_html(frm.doc.admin_domain_error), "red");
+		else if (frm.doc.backup_key_error)
+			frm.set_intro(
+				__("Backup key change failed: {0}", [frappe.utils.escape_html(frm.doc.backup_key_error)]),
+				"red",
+			);
 		else if (frm.doc.__onload?.is_access_locked)
 			frm.set_intro(
 				__("Free trial server. The customer has no SSH, console, Pilot or snapshots until the trial converts. Operators keep access."),
@@ -45,10 +50,32 @@ frappe.ui.form.on("Virtual Machine", {
 				frm.add_custom_button(
 					__("Open Bench as Administrator"),
 					() =>
-						frappe.confirm(__("Open this bench as Administrator? The login is recorded on the server."), async () => {
-							const response = await frm.call({ doc: frm.doc, method: "open_bench_as_administrator", freeze: true });
-							if (response.message) window.open(response.message, "_blank");
-						}),
+						frappe.prompt(
+							[
+								{
+									fieldname: "reason",
+									fieldtype: "Small Text",
+									label: __("Reason"),
+									reqd: 1,
+									description: __("Recorded on the server for staff. The team does not see it."),
+								},
+								{
+									fieldname: "notify_team",
+									fieldtype: "Check",
+									label: __("Email the team"),
+									default: 1,
+									description: __(
+										"Tell the team that support opened this server. Clear this only when they must not know, such as during an abuse review. Pilot still logs the sign-in, without your name.",
+									),
+								},
+							],
+							async (args) => {
+								const response = await frm.call({ doc: frm.doc, method: "open_bench_as_administrator", args, freeze: true });
+								if (response.message) window.open(response.message, "_blank");
+							},
+							__("Open Bench as Administrator"),
+							__("Open Pilot"),
+						),
 					__("Server"),
 				);
 			}
@@ -197,6 +224,7 @@ frappe.ui.form.on("Virtual Machine", {
 		if (frappe.user.has_role("System Manager") && frm.doc.atlas_vm_id) {
 			frm.add_custom_button(__("Compute Settings"), () => open_compute_settings(frm), __("Server"));
 			add_plan_cpu_burst_button(frm);
+			add_mail_ports_button(frm);
 		}
 		frm.add_custom_button(__("Start"), () => run(__("Start"), "start_server", "green"), __("Server"));
 		frm.add_custom_button(__("Stop"), () => run(__("Stop"), "stop_server", "orange"), __("Server"));
@@ -239,6 +267,30 @@ async function add_plan_cpu_burst_button(frm) {
 					frm.reload_doc();
 				},
 			),
+		__("Server"),
+	);
+}
+
+function add_mail_ports_button(frm) {
+	const is_allowed = Boolean(frm.doc.are_mail_ports_allowed);
+	const question = is_allowed
+		? __("Block SMTP ports 25 and 2525 on {0}? Open mail connections stop at once.", [frm.doc.resource_id])
+		: __("Allow SMTP ports 25 and 2525 on {0}? The server can then send and receive mail directly.", [
+				frm.doc.resource_id,
+			]);
+
+	frm.add_custom_button(
+		is_allowed ? __("Block Mail Ports") : __("Allow Mail Ports"),
+		() =>
+			frappe.confirm(question, async () => {
+				const result = await frm.call({
+					doc: frm.doc,
+					method: "set_mail_ports",
+					args: { is_allowed: is_allowed ? 0 : 1 },
+					freeze: true,
+				});
+				if (!result.exc) frm.reload_doc();
+			}),
 		__("Server"),
 	);
 }
@@ -325,6 +377,14 @@ function add_in_app_billing_button(frm) {
 			__("In-app cloud billing is off. Users on the sites of this server see that the team manages billing and cannot change it in the app."),
 			"orange",
 		);
+	// The team's switch wins over this server's.
+	frappe.db.get_value("Team", frm.doc.team, "allow_in_app_billing").then(({ message }) => {
+		if (message && !message.allow_in_app_billing)
+			frm.dashboard.set_headline_alert(
+				__("In-app cloud billing is off for the whole team. Change it on the Team."),
+				"orange",
+			);
+	});
 
 	const set_in_app_billing = (enabled) =>
 		frappe

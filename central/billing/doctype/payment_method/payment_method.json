@@ -15,6 +15,7 @@
   "status",
   "is_default",
   "priority",
+  "pending_reason",
   "reauth_required",
   "fallback_reason",
   "section_break_gateway",
@@ -35,6 +36,7 @@
   "expiry_year",
   "column_break_mandate",
   "mandate_max_amount",
+  "has_chosen_limit",
   "mandate_currency",
   "validated_at",
   "section_break_failure",
@@ -43,7 +45,9 @@
   "column_break_failure",
   "failure_code",
   "decline_code",
-  "failure_reason"
+  "failure_reason",
+  "section_break_gateway_response",
+  "gateway_response"
  ],
  "fields": [
   {
@@ -81,7 +85,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Status",
-   "options": "Pending Validation\nActive\nPaused\nCancelled\nExpired\nFailed"
+   "options": "Pending Validation\nActive\nPaused\nCancelled\nExpired\nFailed\nRemoved"
   },
   {
    "default": "0",
@@ -97,6 +101,15 @@
    "in_list_view": 1,
    "label": "Priority",
    "description": "Fallback order: 0 = primary, 1 = first backup, ... (team-scoped, dense)."
+  },
+  {
+   "depends_on": "eval:doc.status=='Pending Validation'",
+   "description": "Why the setup is not finished yet, and when it ends. The system sets it while the method is Pending Validation.",
+   "fieldname": "pending_reason",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Pending Reason",
+   "read_only": 1
   },
   {
    "default": "0",
@@ -142,7 +155,7 @@
    "fieldtype": "Data",
    "label": "Instrument Fingerprint",
    "read_only": 1,
-   "description": "The card, UPI ID or PayPal account behind this method, as the gateway identifies it. The same card on another team has the same value.",
+   "description": "The card or UPI ID behind this method, as the gateway identifies it. The same card on another team has the same value.",
    "permlevel": 1
   },
   {
@@ -232,7 +245,15 @@
    "fieldname": "mandate_max_amount",
    "fieldtype": "Currency",
    "label": "Mandate Max Amount",
-   "description": "Mandate ceiling = team's trust-tier cap at authorisation time."
+   "description": "The most one debit can take: the limit the customer chose, up to the team's trust-tier cap with GST at authorisation time. When the bank set a lower limit, this is the limit the bank confirmed."
+  },
+  {
+   "default": "0",
+   "fieldname": "has_chosen_limit",
+   "fieldtype": "Check",
+   "label": "Has Chosen Limit",
+   "read_only": 1,
+   "description": "The customer chose this limit, or their bank set it, below the maximum. A higher spend tier does not ask them to authorise the mandate again."
   },
   {
    "fieldname": "mandate_currency",
@@ -290,6 +311,20 @@
    "fieldtype": "Small Text",
    "label": "Failure Reason",
    "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_break_gateway_response",
+   "fieldtype": "Section Break",
+   "label": "Gateway Response"
+  },
+  {
+   "description": "The gateway's full answer for the last failure, such as its payment id, error source and error step.",
+   "fieldname": "gateway_response",
+   "fieldtype": "Code",
+   "label": "Gateway Response",
+   "options": "JSON",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
@@ -310,7 +345,7 @@
    "link_fieldname": "payment_method"
   }
  ],
- "modified": "2026-12-07 18:00:00.000000",
+ "modified": "2026-12-22 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Payment Method",

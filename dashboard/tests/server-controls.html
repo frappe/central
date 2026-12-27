@@ -8,9 +8,10 @@ import { FrappeUI } from 'frappe-ui'
 import ServerControls from './ServerControls.vue'
 import { __ } from '../src/lib/translate'
 import '../src/style.css'
-const router = createRouter({history: createWebHistory(), routes: [{path: '/:pathMatch(.*)*', component: ServerControls}]})
+const router = createRouter({history: createWebHistory(), routes: [{path: '/billing', name: 'Billing', component: ServerControls}, {path: '/:pathMatch(.*)*', component: ServerControls}]})
 const app = createApp(ServerControls).use(router).use(FrappeUI)
 app.config.globalProperties.__ = __
+app.config.globalProperties.$socket = {connected: false, on() {}, off() {}, emit() {}}
 app.mount('#app')
 </script></body>
 </html>

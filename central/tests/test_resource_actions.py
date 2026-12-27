@@ -6,6 +6,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 import frappe
+from dns.resolver import NXDOMAIN
 from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
@@ -52,6 +53,7 @@ class TestResourceActions(IntegrationTestCase):
 				return_value="https://central.example.test",
 			)
 		)
+		self.enterContext(patch("central.integrations.pilot.dns.resolver.resolve", side_effect=NXDOMAIN))
 		self.enterContext(
 			patch(
 				"central.integrations.pilot.jwks_url",
@@ -97,6 +99,10 @@ class TestResourceActions(IntegrationTestCase):
 				{"doctype": "Product", "product_key": "raven-trial", "title": "Raven", "signup_app": "raven"}
 			).insert()
 		return SiteCreation(product="raven-trial")
+
+	def make_plan_sleep_when_idle(self):
+		frappe.db.set_value("Plan", self.plan, "sleeps_when_idle", 1)
+		frappe.clear_document_cache("Plan", self.plan)
 
 	def submit(self, **changes):
 		values = dict(
@@ -229,6 +235,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.client.return_value.create_vm.assert_not_called()
 
 	def test_a_trial_server_sleeps_after_the_configured_idle_time(self):
+		self.make_plan_sleep_when_idle()
 		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 45)
 		frappe.clear_cache(doctype="Central Settings")
@@ -238,7 +245,17 @@ class TestResourceActions(IntegrationTestCase):
 		payload = self.client.return_value.create_vm.call_args.args[0]
 		self.assertEqual(payload["sleep_after_idle_seconds"], 45 * 60)
 
+	def test_a_server_sleeps_when_its_plan_sleeps_when_idle(self):
+		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 45)
+		frappe.clear_cache(doctype="Central Settings")
+		self.make_plan_sleep_when_idle()
+		_process_locked(self.submit()["action"])
+
+		payload = self.client.return_value.create_vm.call_args.args[0]
+		self.assertEqual(payload["sleep_after_idle_seconds"], 45 * 60)
+
 	def test_a_trial_server_gets_the_configured_deep_sleep_and_coma(self):
+		self.make_plan_sleep_when_idle()
 		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
 		for fieldname, minutes in (
 			("trial_idle_shutdown_minutes", 10),
@@ -270,6 +287,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertFalse(frappe.db.get_value("Resource Action", name, "is_free_trial"))
 
 	def test_a_free_trial_site_sleeps_in_production(self):
+		self.make_plan_sleep_when_idle()
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 10)
 		frappe.clear_cache(doctype="Central Settings")
 		name = self.submit(resource_type="Site", subdomain="sleepy", site=self.trial_site())["action"]
@@ -289,6 +307,7 @@ class TestResourceActions(IntegrationTestCase):
 		self.assertEqual(self.client.return_value.create_vm.call_args.args[0]["sleep_after_idle_seconds"], 0)
 
 	def test_a_zero_idle_time_keeps_a_trial_server_awake(self):
+		self.make_plan_sleep_when_idle()
 		frappe.db.set_value("Team", self.team.name, "is_staging_trial", 1)
 		frappe.db.set_single_value("Central Settings", "trial_idle_shutdown_minutes", 0)
 		frappe.clear_cache(doctype="Central Settings")
@@ -592,10 +611,17 @@ class TestResourceActions(IntegrationTestCase):
 		action = frappe.get_doc("Resource Action", name)
 		posted = action.as_dict() | {"is_free_trial": 1, "reserved_monthly_rate": 0}
 
+		# The console retries through `retry_action`; the document method is for Desk users.
 		frappe.set_user(user)
-		with patch("frappe.handler.is_valid_http_method"):
+		with (
+			patch("frappe.handler.is_valid_http_method"),
+			self.assertRaises(frappe.WebsiteUserNotAllowedError),
+		):
 			run_doc_method(method="retry", docs=frappe.as_json(posted))
 		frappe.set_user("Administrator")
+
+		with patch("frappe.handler.is_valid_http_method"):
+			run_doc_method(method="retry", docs=frappe.as_json(posted))
 
 		stored = frappe.db.get_value(
 			"Resource Action", name, ["status", "is_free_trial", "reserved_monthly_rate"], as_dict=True

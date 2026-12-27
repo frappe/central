@@ -35,6 +35,7 @@ export function useCapabilities() {
 		canResizeServer: computed(() => has('server:resize')),
 		canTerminateServer: computed(() => has('server:terminate')),
 		canSnapshotServer: computed(() => has('server:snapshot')),
+		canDownloadTrialData: computed(() => has('trial:download')),
 		canManageSSHKeys: computed(() => has('server:ssh-key')),
 		canManageWireGuard: computed(() => has('server:wireguard')),
 		canOpenConsole: computed(() => has('server:console')),
@@ -44,6 +45,9 @@ export function useCapabilities() {
 		// Object storage: view lists buckets and usage; manage creates, rotates and deletes them.
 		canViewServices: computed(() => has('service:view')),
 		canManageServices: computed(() => has('service:manage')),
+		// Mail: view reads domains and accounts; manage changes them and mints credentials.
+		canViewMail: computed(() => has('mail:view')),
+		canManageMail: computed(() => has('mail:manage')),
 		// Team & identity — every active member can view the roster (membership is
 		// "any capability on the team"); managing members/roles and editing or
 		// deleting the team are the gated mutations.

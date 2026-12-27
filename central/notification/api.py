@@ -4,6 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import bulk_insert
+from frappe.rate_limiter import rate_limit
 
 from central.api.pilot import pilot_credential_auth
 from central.iam import (
@@ -49,7 +50,7 @@ def _member_team(team: str | None) -> str:
 	return team
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def save_user_preferences(team: str, preferences: list[dict], digest_hour: int | None = None) -> dict:
 	"""Save the caller's notification preferences and one digest hour for *team*."""
 	user = frappe.session.user
@@ -100,7 +101,7 @@ def save_user_preferences(team: str, preferences: list[dict], digest_hour: int |
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_user_preferences(team: str) -> dict:
 	"""Return the calling user's notification preferences and the event catalog for *team*."""
 	user = frappe.session.user
@@ -188,6 +189,9 @@ def _catalog_entry(event: frappe._dict) -> dict:
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
+# High enough for an outage that takes down each site of a large server. The first alerts always arrive,
+# and a Pilot sends a refused site or resource alert again later.
+@rate_limit(key="pilot_credential", limit=60, seconds=60 * 60, ip_based=False)
 def report_pilot_event(
 	event_type: str,
 	message: str | None = None,
@@ -197,7 +201,8 @@ def report_pilot_event(
 ) -> dict:
 	"""Raise a server or site event from a Pilot. The team and server come from the
 	Pilot's credential, never from the body. Billing and Team events are refused, so a
-	compromised bench cannot email a whole team."""
+	compromised bench cannot email a whole team. An event without a reference is about the
+	server, so the duplicate check covers it too."""
 	credential = frappe.local.pilot_credential
 	team = credential.team
 	event = frappe.db.get_value(
@@ -205,7 +210,17 @@ def report_pilot_event(
 	)
 	if not event or event.reportable_by != "Pilot" or event.category not in PILOT_REPORTABLE_CATEGORIES:
 		frappe.throw(_("This event type cannot be reported by a pilot."), frappe.PermissionError)
+	if not reference_name:
+		reference_doctype = "Virtual Machine" if credential.server else None
+		reference_name = credential.server or credential.name
+
+	from central.notification import get_reference_server
 	from central.notification.engine import dispatch
+
+	# A credential has no server until its creation finishes, so the reference may name any server.
+	server = credential.server or get_reference_server(reference_doctype, reference_name)
+	if server and frappe.db.get_value("Virtual Machine", server, "team") != team:
+		frappe.throw(_("The Pilot cannot report an event about this record."), frappe.PermissionError)
 
 	return dispatch(
 		team,
@@ -214,14 +229,14 @@ def report_pilot_event(
 		context=context,
 		reference_doctype=reference_doctype,
 		reference_name=reference_name,
-		server=credential.server,
+		server=server,
 	)
 
 
 # The team's feed of billing and server events, gated on membership and on each row's capability.
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def list_notifications(
 	team: str | None = None,
 	start: int = 0,
@@ -242,7 +257,7 @@ def list_notifications(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def notification_badge(team: str | None = None) -> dict:
 	"""Lightweight unread count for the console bell badge (no item payload)."""
 	from central.notification import unread_count
@@ -250,7 +265,7 @@ def notification_badge(team: str | None = None) -> dict:
 	return {"unread": unread_count(_member_team(team), user=frappe.session.user)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def mark_notification_read(name: str, team: str | None = None, read: bool = True) -> dict:
 	"""Mark one of the team's notifications read (or unread). Read state is per-user:
 	each member creates/removes a ``Notification Read`` record rather than mutating
@@ -277,7 +292,7 @@ def mark_notification_read(name: str, team: str | None = None, read: bool = True
 	return {"ok": True, "unread": unread_count(team, user=user)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def mark_all_notifications_read(team: str | None = None) -> dict:
 	"""Mark every visible notification for the user read — the bell's 'clear' action.
 	Per-user ``Notification Read`` records, so one member clearing does not affect

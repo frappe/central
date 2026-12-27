@@ -103,6 +103,7 @@ Desk is for Frappe staff. Customers use the console. Desk access uses Frappe rol
 - A role profile replaces all other roles of its users. Do not give a role profile to a user that needs roles that code adds, such as the Atlas roles from Warpgate access.
 - `Support Operator` has the same reads on Team, Site, and Virtual Machine as `Staff Viewer`, through the same `iam.is_staff_read` rule. It also reads Team permission level 2, so it sees the members of every team, because a permission level applies to all records of a DocType. It does not read Virtual Machine permission level 2.
 - `Support Operator` has no access to Product, Email OAuth Provider, or billing records. It passes the same row rules, but it has no read permission on these DocTypes.
+- `Central User` has no export permission on a DocType that `Staff Viewer` reads for every team, because Frappe adds the rights of both roles together. The console does not use Desk export.
 - To add a DocType for staff, add a `Staff Viewer` read permission to the DocType and add the `Staff Viewer` rule to its permission functions.
 
 ## Support Sessions
@@ -125,43 +126,93 @@ A support session lets a `Support Operator` see one customer team in the console
 - A System Manager that opens a team gets no session. It keeps the operator bypass and can change the team.
 - Only `SupportSession.start` creates a session. No role can create or change one in Desk. A System Manager reads every session. A `Support Operator` reads only their own sessions.
 
+## Support opens a server
+
+A person outside the server's team who opens its Pilot does it for support. `VirtualMachine.open_bench` owns these steps, for the console and for **Open Bench as Administrator** in Desk. A member opens the server directly, and Central adds the `server.bench_opened` Activity Event.
+
+| | System Manager | Support Operator |
+|---|---|---|
+| Access | The operator bypass | An open [Support Access](#support-access) and an open [support session](#support-sessions) |
+| Reason | Required | Required |
+| Email to the team | Sent, unless **Email the team** is clear | Always sent |
+
+- Central adds a comment on the server with the person, the reason, and whether the team got an email. Without the email, the comment also holds the IP address. Only staff see it.
+- The `support_opened_server` email goes to members who hold `server:console` on the server. It does not name the person or give the reason. Members cannot turn it off. Central sends at most one email for each server in 60 minutes.
+- With the email, Central also adds the `server.support_opened_bench` Activity Event, which names the person and the IP address. Without the email, it adds no event, and the login token does not name the person. The audit log in Pilot then shows the sign-in and its IP address, without a name.
+- The console suggests the reason from **Impersonate Team Owner** or from the `ticket` in the link. If there is none, it suggests the ticket of the Support Access.
+
 ## Support Access
 
-A `Support Access` is a customer's permission for support to sign in to one site as Administrator and to open its server: every site on that server, Pilot, and a root terminal. It always belongs to a Helpdesk ticket. Central reads the ticket itself, so a Helpdesk script can ask for access but cannot invent the customer's answer. Only the **Helpdesk Caller** user in Central Settings can call the consent endpoint. That user, a `System Manager` or a `Support Operator` can call the request endpoint. `Staff Viewer` alone cannot, so an employee cannot make Central email a customer. The Helpdesk calls are in [Integrations](INTEGRATIONS.md#how-does-support-get-access-to-a-customer-site).
+A `Support Access` is a customer's permission for support to access one server: every site on it, Pilot, and a root terminal. The optional site only gives the one-click Administrator login. It always belongs to a Helpdesk ticket. Central reads the ticket itself, so a Helpdesk script can ask for access but cannot invent the customer's answer. Only the **Helpdesk Caller** user in Central Settings can call the consent endpoint. That user, a `System Manager` or a `Support Operator` can call the request endpoint. `Staff Viewer` alone cannot, so an employee cannot make Central email a customer. The Helpdesk calls are in [Integrations](INTEGRATIONS.md#how-does-support-get-access-to-a-customer-server).
 
 | Step | Where | Result |
 |---|---|---|
-| Consent on the ticket | `central.api.support.record_site_access_consent(ticket)` | The ticket must say **Allow Site Access: Yes**, its `owner` must be its `raised_by`, and the raiser must be an approver. Nobody may have changed **Allow Site Access** or **Site Name** after the ticket was created: Central reads the ticket's `Version` rows in Helpdesk, and refuses when it cannot read them. Central creates the access as `Accepted` for 7 days, ends the site's other open access as `Revoked` and its open request as `Expired`, and emails the raiser a link to revoke it. A ticket gives access once. A second call returns the access the ticket already has, in any state and for any site. |
-| Allow on the console form | `central.api.support.create_ticket(..., site, allow_site_access=True)` | The caller must be an approver of the picked site. Central creates the ticket with the site in **Site Name**, then creates the access as `Accepted` for 7 days for that ticket. It does not set the ticket's **Allow Site Access** field. |
-| Request | `central.api.support.request_site_access(ticket, reason, agent)` | The ticket's raiser must be an Active member of the site's team. Central creates a `Pending` access for the ticket's site and emails a signed link to each approver among the raiser and the team owner. It also adds a `support_access_requested` notification in the console for members who hold `server:console` on the site's server. It returns the site's open request or access when one exists, so a site never has two. |
+| Consent on the ticket | `central.api.support.record_site_access_consent(ticket)` | The ticket must say **Allow Site Access: Yes**, its `owner` must be its `raised_by`, and the raiser must be an approver. Nobody may have changed **Allow Site Access**, **Server Name**, or **Site Name** after the ticket was created: Central reads the ticket's `Version` rows in Helpdesk, and refuses when it cannot read them. Central creates the access for the ticket's server, and for its site when Central knows that site, as `Accepted` for 7 days. It ends the server's other open access as `Revoked` and its open request as `Expired`, then emails the raiser a link to revoke it. A ticket gives access once. A second call returns the access the ticket already has, in any state and for any server. |
+| Allow on the console form | `central.api.support.create_ticket(..., server, site, allow_support_access=True)` | The caller must be an approver of the picked server. The site is optional. Central creates the ticket with the server in **Server Name** and the site in **Site Name**, then creates the access as `Accepted` for 7 days for that ticket. It does not set the ticket's **Allow Site Access** field. |
+| Request | `central.api.support.request_site_access(ticket, reason, agent)` | The ticket's raiser must be an Active member of the server's team. Central creates a `Pending` access for the ticket's server and emails a signed link to each approver among the raiser and the team owner. It also adds a `support_access_requested` notification in the console for members who hold `server:console` on that server. It returns the server's open request or access when one exists, so a server never has two. |
 | Answer | `/support-access?access=<name>&email=<email>&_signature=<hmac>`, `central.api.support.answer_site_access` | The person the link was sent to allows or declines a `Pending` request, or ends an `Accepted` access. To allow, that person must be signed in to Central as the link's email, because anyone who has the link could otherwise allow it. A Guest sees **Sign in to allow**, which opens `/dashboard/login` and returns to the same link. Decline and end need only the link. Central checks the approver rule again when the person answers. The person who allowed the access can always end it. |
-| Sign in | **Log in as Administrator** on the Support Access form, `SupportAccess.open_site` | A `System Manager` or a `Support Operator` gets a one-time Administrator login while the access is `Accepted` and not past `access_allowed_till`. |
-| See and answer in the console | `central.api.support.list_support_access(team)`, `central.api.support.answer_support_access(name, answer)` | **Your tickets** shows **Support can sign in until <date>** on the ticket that gave the access. The **Access** tab of the server shows each `Pending` request with **Allow** and **Decline**, and each open access with **Revoke**. A member reads the requests and access of each server where they hold `server:view`, team-wide or through a scoped grant. Each button calls `SupportAccess.answer`, so only an approver, or the person who allowed the access, can answer. |
+| Sign in | **Log in as Administrator** on the Support Access form, `SupportAccess.open_site` | A `System Manager` or a `Support Operator` gets a one-time Administrator login while the access is `Accepted`, has a site, and is not past `access_allowed_till`. |
+| See and answer in the console | `central.api.support.list_support_access(team)`, `central.api.support.answer_support_access(name, answer)` | **Your tickets** shows **Support can access this server until <date>** on the ticket that gave the access. The **Access** tab of the server shows each `Pending` request with **Allow** and **Decline**, and each open access with **Revoke**. A member reads the requests and access of each server where they hold `server:view`, team-wide or through a scoped grant. Each button calls `SupportAccess.answer`, so only an approver, or the person who allowed the access, can answer. |
 | End | **Revoke** on the form, the emailed link, the console, or the hourly `expire_support_access` job | `Revoked` or `Expired`. A `Pending` request expires after 7 days. |
-| Console | `iam.get_support_access_grant` | While the access is `Accepted` and not past `access_allowed_till`, a `Support Operator` with their own open support session on the team holds `server:console` on the site's server, in a grant with the source `support_access`. Without that session, the operator holds nothing, also through the API. In the console, the operator opens every site on that server, Pilot, and a root terminal on the server. The grant needs the site to stay on that server and team. It names no other server and no team-wide capability. |
+| Console | `iam.get_support_access_grant` | While the access is `Accepted` and not past `access_allowed_till`, a `Support Operator` with their own open support session on the team holds `server:console` on the ticket's server, in a grant with the source `support_access`. Without that session, the operator holds nothing, also through the API. In the console, the operator opens every site on that server, Pilot, and a root terminal on the server. The grant needs the server to stay on that team and to stay out of `Terminated`. It names no other server and no team-wide capability. |
 
-- An approver is an Active member of the site's team who holds `server:console` on the site's server, because the access signs in as Administrator. `iam.can_allow_site_access` holds this rule. The Helpdesk portal reads it for each site through `get_portal_resources`.
+- An approver is an Active member of the server's team who holds `server:console` on that server, because support opens every site, Pilot and the terminal. `iam.is_support_access_approver` holds this rule. The Helpdesk portal reads it for each server through `get_portal_resources`.
 - Any `Support Operator` can sign in while the access is active. The access is not bound to one agent, because the ticket can move between agents.
-- Each allow, revoke and sign in adds an Activity Event on the site: `site.support_access_allowed`, `site.support_access_revoked` and `site.support_signed_in`. Members who hold `server:view` on the site see them. Each sign in also adds a comment on the access.
+- Each allow and revoke adds an Activity Event on the server: `server.support_access_allowed` and `server.support_access_revoked`. A sign in adds `site.support_signed_in` on the site, with the IP address. So does every Administrator login by a person outside the team, such as **Open as Administrator** on the Site form. Members who hold `server:view` on the server see the server events, and members who hold it on the site see the sign in. Each sign in also adds a comment on the access.
 - After an answer, a background job adds a comment for the agents on the ticket. This also tells the agents about access allowed on the console form. Central never writes the ticket's **Allow Site Access** field, so that field always holds the customer's own answer. A failed comment leaves a comment on the access.
-- Helpdesk lets an agent edit **Allow Site Access** and **Site Name**. Helpdesk records each edit in a `Version` row, so Central accepts only a ticket where both fields still hold the values the customer gave. For an edited ticket, support uses the request instead.
+- Helpdesk lets an agent edit **Allow Site Access**, **Server Name** and **Site Name**. Helpdesk records each edit in a `Version` row, so Central accepts only a ticket where all three fields still hold the values the customer gave. For an edited ticket, support uses the request instead.
+- An older ticket that has no **Server Name** field uses **Site Name** to find the server. A site that Central does not manage gives no server. A site in the ticket that Central does not manage is ignored, so the access still covers the server but has no Administrator login.
+- No data backfill is necessary. Every existing `Support Access` already stores its server. Existing rows keep their site for the login.
 - Only `SupportAccess` creates or changes an access. A `System Manager` and a `Support Operator` read every access in Desk. A member reads the access of each server where they hold `server:view`, team-wide or through a scoped grant, which the console lists. Nobody else reads it.
 
 ## User And Invitation Flow
 
-Sign-in and signup use the same emailed 6-digit code. There is no password.
+Sign-in and signup use the same emailed 6-digit code. There is no password. Staff also need an [authenticator code](#two-factor-authentication).
 
 | Step | Endpoint | Behavior |
 |---|---|---|
-| Send | `central.api.auth.send_code(email, full_name=None)` | Sends a code to every email. An existing account gets a sign-in code. A new email gets a code to create an account. A disabled account gets the same response and no code. Its owner gets an email that says the account is disabled. |
-| Verify | `central.api.auth.verify_code(email, code, full_name=None)` | Signs in an existing account. Creates a new account with the name from the send or the verify step. A new email without a name returns `needs_name` and keeps the code valid. |
+| Send | `central.api.auth.send_code(email, full_name=None)` | Sends a code to every email. An existing account gets a sign-in code. A new email gets a code to create an account. A disabled account gets the same response and no code. Its owner gets an email that says the account is disabled. `Administrator` and `Guest` are answered as disabled accounts, so a mailbox alone never opens them. |
+| Verify | `central.api.auth.verify_code(email, code, full_name=None)` | Signs in an existing account. Creates a new account with the name from the send or the verify step. A new email without a name returns `needs_name` and keeps the code valid. A user who needs two-factor gets `two_factor` and no session. |
+| Verify two-factor | `central.api.auth.verify_two_factor(token, code)` | Signs in the user of the `two_factor` token with a code from the authenticator app. |
 
 - The signup page sends the name with the email. The sign-in page sends only the email, so a new email gives its name after the code.
 - `central.identity.email_code.EmailCode` owns the code. It holds one cache entry per email, checks and spends a code under a lock, and expires it ten minutes after the last send or incorrect attempt.
 - An email permits five incorrect codes in total, including after a new code is sent. After that, send and verify refuse until the entry expires.
+- Each incorrect emailed code and each incorrect authenticator code adds a `Failed` login to the Activity Log, with the user or the email and the IP address. The record never holds the code.
+- The `Success` record of a sign-in through Central ends with its method: `emailed code`, `emailed code and authenticator code`, `invitation link`, or `Frappe Cloud v1 link`. A record without a method comes from a Frappe sign-in page.
 - Central limits code sends to five per email and 20 per IP in ten minutes, and verifies to ten per email and 20 per IP. New accounts also follow System Settings, Max Signups Allowed Per Hour.
 - Central refuses a new signup from a disposable email domain or its subdomain before it sends a code. The list comes from the `disposable-email-domains` package and from Central Settings, **Blocked Email Domains**. Central also refuses a domain whose MX hosts are on, or under, a host in **Blocked Mail Servers**. This catches a new temporary domain that the package does not list yet. A failed MX lookup does not stop the signup. Central Settings, Block Disposable Emails, turns all of this off. An existing account on such a domain still signs in.
 - Website Settings, Disable Signup, does not apply. It turns off Frappe's own signup page, not Central's.
+
+### Two-Factor Authentication
+
+`central.identity.two_factor.needs_two_factor` decides this for the emailed code and for the signup link from Frappe Cloud v1. A user needs an authenticator code when System Settings, **Enable Two Factor Auth**, is on and one of these is true:
+
+1. The account is a staff account: a user who is not a Website User, or who has a role besides `Central User`, `All` and `Guest`.
+2. One of the user's roles has **Two Factor Authentication** on.
+
+Frappe's `/login` page reads only the roles, so turn on two-factor for each new staff role. System Settings, **Bypass Two Factor Auth for users who login from restricted IP Address**, applies only to that page for a staff account.
+
+| Role | Two-factor | Set by |
+|---|---|---|
+| `Staff Viewer`, `Support Operator`, `Product Operator`, `Atlas Host Access`, `Atlas Warpgate Admin`, `Frappe Staff` | On | `central/fixtures/role.json`, on each migrate |
+| `System Manager` | On | `users.ensure_system_manager_two_factor`, after each migrate |
+| Any other role | Set on the Role in Desk | An operator |
+| `Central User`, `All` | Off. Customers sign in with the emailed code only. | An operator must keep `All` off, because every customer has it. |
+
+- `Frappe Staff` grants no permission. Give it to a colleague who has no other staff role but is a member of a Frappe team, so that the account needs two-factor.
+- When an operator turns on **Enable Two Factor Auth**, Frappe also turns it on for the role `All`. Turn that role off again at once.
+- `central.identity.two_factor.TwoFactorChallenge` owns the step. A challenge starts after the emailed code, signs in once, and expires ten minutes after the start or the last incorrect code. The user has no session until the authenticator code is correct.
+- A person can correct a wrong code on the same screen. The number of incorrect codes in Central Settings, **Code Attempts** (default 5), ends the challenge, and the person starts again with a new emailed code.
+- The first sign-in shows a QR code. Each new setup makes a new secret and keeps it in the cache for ten minutes. The first correct code finishes the setup and saves the secret, so a setup that someone opened and left never works later.
+- When a setup finishes on either page, Central emails the person the time and the IP address.
+- The secret is the one that Frappe's `/login` page uses, so one setup covers both pages.
+- Incorrect codes count as failed logins of the user. System Settings, **Allow Consecutive Login Attempts** and **Allow Login After Fail**, set the lock.
+- To reset a lost device, a System Manager opens the User in Desk and selects **Password > Reset OTP Secret**. The next sign-in shows a new QR code.
+- When a staff account gets a new password or its authenticator is reset, `central.identity.staff_credentials` revokes its OAuth tokens and turns off its API keys. A staff account is one that `api_access.is_staff_account` names. An operator can turn a key on again. A customer keeps their tokens and keys.
+- Frappe has no hook for `frappe.twofactor.reset_otp_secret`, so Central overrides that method and calls it. A password set with `bench set-password` runs no hook, so revoke the credentials by hand.
+- A signup link from Frappe Cloud v1 does not sign in a user who needs two-factor. It opens the sign-in page.
+- When a save makes a user staff, or gives a user a role with two-factor on, `api_access.end_sessions_on_staff_access` ends the user's other sessions. To turn on two-factor for a role ends no session of the users who already have the role.
 
 ```mermaid
 flowchart TD
@@ -275,7 +326,7 @@ A user creates an API key in Settings > API Keys so that a script or an agent ca
 | `scopes` | One level per category, from `SCOPES` in `central/identity/doctype/api_key/api_key.py`. Write includes Read. |
 | `expires_at` | 1, 7, 30, 90 or 365 days after creation. An expired key is refused. |
 | `api_key`, `api_secret` | The token halves. The secret is a Password field and is shown once, at creation. |
-| `enabled` | An operator clears it to stop a key at once. The user's Revoke deletes the key. |
+| `enabled` | An operator clears it to stop a key at once. A password or authenticator reset clears it for [staff](#two-factor-authentication). The user's Revoke deletes the key. |
 
 ### Operation
 
@@ -301,6 +352,21 @@ A key stops existing when its user stops being an Active member of its team. `Te
 
 In maintenance mode Central serves reads from a read-only transaction. A key still works there, but `last_used_at` is not updated.
 
+## Connected Apps
+
+A request that an OAuth bearer token signs acts as its user until the token expires or the user revokes the app. Such a request cannot create a credential that keeps working after that. `iam.refuse_credential_for_oauth_request` refuses it with `PermissionError`, whatever the user's role is. The code that owns each credential calls it:
+
+| Credential | Where it is refused |
+| --- | --- |
+| Central API key | `APIKey.before_insert`, so `/api/resource` is covered |
+| WireGuard device | `WireGuardDevice.before_insert`, so `/api/resource` is covered |
+| Object storage key, on a new bucket | `TeamService.before_insert` |
+| Object storage key, on rotation | `central.services.api.storage.rotate_credentials`. `Team.suspend` also replaces keys, but returns none, so it is allowed. |
+| AI key | `central.services.ai.create_key` |
+| Mail app password and mail API key | `central.services.api.mail.create_credential` |
+
+A team SSH key is not refused. Frappe sets `frappe.session.data.oauth_client` on each request that a bearer token signs, and `iam.is_oauth_request` reads it. Call the check in every new operation that creates a lasting credential. A console sign-in, with or without the two-factor step, has no OAuth client in its session.
+
 ## Customer API Access
 
 ### Purpose
@@ -316,7 +382,7 @@ Customers and guests call only Central's own API methods. Team access is decided
 3. A Website User or a Guest cannot open the Frappe print pages `/printview` and `/printpreview`. These pages show any document that the user can read, and the console does not use them.
 4. A request whose path is not under `/api/` passes. Pages, assets and files are not under `/api/`.
 5. A Website User or a Guest can call a method under `central.` through `/api/method/<name>`, `/api/v1/method/<name>` or `/api/v2/method/<name>`.
-6. A Website User or a Guest can call a Frappe method in `CUSTOMER_FRAPPE_METHODS`, or a method under `frappe.integrations.oauth2.`.
+6. A Website User or a Guest can call a Frappe method in `CUSTOMER_FRAPPE_METHODS`.
 7. Central refuses the print pages and every other `/api/` request with `PermissionError` (HTTP 403). It writes a warning with the HTTP method, path, user and user type to the `central.api_access` log, in `logs/central.api_access.log`.
 
 The Frappe methods that customers and guests can call:
@@ -331,11 +397,16 @@ The Frappe methods that customers and guests can call:
 | `frappe.core.doctype.user.user.reset_password`, `update_password`, `test_password_strength` | Password reset. |
 | `frappe.email.queue.unsubscribe` | The unsubscribe link in Central's emails. |
 | `frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.confirm_deletion` | The link in the account deletion email. |
-| `frappe.integrations.oauth2.*` | OAuth clients, for example Warpgate and command-line tools. |
+| `frappe.integrations.oauth2.authorize`, `approve`, `get_token`, `revoke_token`, `openid_profile` | Tools that sign in through Central, such as Warpgate, Beacon and `frappectl`. |
+| `frappe.integrations.oauth2.register_client` | `frappectl`, which registers itself. See [Apps that register themselves](#apps-that-register-themselves). |
+
+### Apps that register themselves
+
+An app can register itself as an OAuth Client only when each of its redirect URIs is on the person's own computer: `127.0.0.1`, `::1` or `localhost`. `central.oidc.validate_registered_client` refuses any other address when the client is created. For example, `frappectl` registers `http://127.0.0.1:9876/callback`. An operator creates every other OAuth Client in Desk, with any address. Frappe also has a switch for this, OAuth Settings, **Enable Dynamic Client Registration**.
 
 ### Adding a method
 
-Put a new endpoint for customers under `central.api`. Website Users can then call it without a change here, and the endpoint's own checks still apply. Add a Frappe method to `CUSTOMER_FRAPPE_METHODS` only when a customer page or an email link calls it and Central has no method of its own for it. Add a test for it in `central/tests/test_api_access.py`.
+Put a new endpoint for customers under `central.api`, and give its `@frappe.whitelist` the argument `allow_website_user=True`. Central sets `enforce_website_user_check` in `hooks.py`, so Frappe refuses a Website User on a Central method without this argument. The endpoint must check the team and capability itself, with `can()` or a guard from `central/utils/guards.py`. Add a Frappe method to `CUSTOMER_FRAPPE_METHODS` only when a customer page or an email link calls it, Central has no method of its own for it, and Frappe opens it to Website Users with `allow_guest` or `allow_website_user`. Add a test for it in `central/tests/test_api_access.py`.
 
 ### Configuration
 

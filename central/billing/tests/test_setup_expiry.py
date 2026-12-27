@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
-from central.billing.gateways.base import GatewayTimeout, GatewayUnsupported, MandateState
+from central.billing.gateways.base import GatewayTimeout, GatewayUnsupported, MandateState, TokenState
 from central.billing.payments import mandates, payments, setup_expiry
 from central.billing.tests.test_payments import card_check, saved_card, stub_adapter
 from central.billing.tests.test_paypal_adapter import make_paypal_gateway
@@ -36,7 +36,7 @@ def gateway_reads(answer=None, error=None):
 	adapter = MagicMock()
 	adapter.read_finished_setup.return_value = answer or {}
 	adapter.read_finished_setup.side_effect = error
-	adapter.get_token_state.return_value = (MandateState.CHARGEABLE, None)
+	adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
 	return patch("central.billing.gateways.registry.get_adapter", return_value=adapter)
 
 
@@ -147,16 +147,40 @@ class TestExpiry(SetupExpiryTestBase):
 		self.assertEqual(listed, [card])
 		self.assertEqual(self.status(setup), "Expired")
 
-	def test_a_upi_setup_expires_but_paypal_and_prepaid_rows_are_left_alone(self):
+	def test_a_upi_setup_expires_but_a_prepaid_row_is_left_alone(self):
 		upi = self.make_method(method_type="UPI Autopay")
-		paypal = self.make_method(gateway=make_paypal_gateway().name)
 		prepaid = self.make_method(method_type="Prepaid Credits")
 
 		setup_expiry.expire_unfinished_setups(now=NOW)
 
 		self.assertEqual(self.status(upi), "Expired")
-		self.assertEqual(self.status(paypal), "Pending Validation")
 		self.assertEqual(self.status(prepaid), "Pending Validation")
+
+	def test_the_patch_ends_paypal_setups_so_no_sweep_asks_paypal(self):
+		from central.patches.v0_0 import end_paypal_payment_method_setups
+
+		gateway = make_paypal_gateway().name
+		pending = self.make_method(gateway=gateway)
+		cancelled = self.make_method(gateway=gateway, status="Cancelled", setup_reference="setup_1")
+		active = self.make_method(gateway=gateway, status="Active", validated_at=hours_before_now(800))
+		card = self.make_method(status="Cancelled", setup_reference="seti_1")
+
+		end_paypal_payment_method_setups.execute()
+
+		self.assertEqual(self.status(pending), "Expired")
+		self.assertEqual(
+			[bool(self.released_at(name)) for name in (pending, cancelled, active, card)],
+			[True, True, False, False],
+		)
+
+	def test_a_setup_on_a_gateway_that_saves_nothing_is_released_without_asking_it(self):
+		method = self.make_method(
+			gateway=make_paypal_gateway().name, status="Cancelled", setup_reference="s_1"
+		)
+
+		setup_expiry.release_late_setup(method)
+
+		self.assertTrue(self.released_at(method))
 
 	def test_a_late_confirm_says_the_setup_expired(self):
 		setup = self.make_method()
@@ -514,14 +538,14 @@ class TestNotice(SetupExpiryTestBase):
 	def test_one_failing_team_does_not_stop_the_others(self):
 		broken = self.make_method()
 		other = self.make_method(team=OTHER_TEAM)
-		expire_setup = setup_expiry._expire_setup
+		end_setup = setup_expiry._end_setup
 
-		def fail_on_broken(name, **kwargs):
+		def fail_on_broken(name, *args):
 			if name == broken:
 				raise frappe.ValidationError("broken row")
-			return expire_setup(name, **kwargs)
+			return end_setup(name, *args)
 
-		with patch.object(setup_expiry, "_expire_setup", side_effect=fail_on_broken):
+		with patch.object(setup_expiry, "_end_setup", side_effect=fail_on_broken):
 			result = setup_expiry.expire_unfinished_setups(now=NOW)
 
 		self.assertEqual(self.status(broken), "Pending Validation")
@@ -637,7 +661,7 @@ class RazorpaySetupBase(SetupExpiryTestBase):
 		self.adapter = MagicMock()
 		self.adapter.read_instrument_fingerprint.return_value = None
 		self.adapter.get_payment.return_value = setup_payment()
-		self.adapter.get_token_state.return_value = (MandateState.CHARGEABLE, None)
+		self.adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
 		self.enterContext(patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter))
 		self.enterContext(patch("frappe.enqueue", side_effect=self.enqueue))
 

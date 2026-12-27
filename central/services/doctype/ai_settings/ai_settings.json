@@ -50,7 +50,7 @@
   {
    "description": "SHA-256 (hex) of the Central Token Grove Settings holds. Grove presents that token as X-Grove-Token to mint each box's datum write token (central.api.grove.datum_token). Blank admits nobody.",
    "fieldname": "grove_token_hash",
-   "fieldtype": "Data",
+   "fieldtype": "Password",
    "label": "Grove Token Hash"
   },
   {
@@ -116,7 +116,7 @@
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-25 18:00:00.000000",
+ "modified": "2026-12-25 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Services",
  "name": "AI Settings",

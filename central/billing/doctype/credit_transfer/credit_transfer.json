@@ -1,0 +1,193 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-12-18 00:00:00.000000",
+ "description": "A request to move paid credit from one team's wallet to another team's wallet. Both teams can object before it runs.",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "team",
+  "to_team",
+  "column_break_amount",
+  "amount",
+  "currency",
+  "to_currency",
+  "exchange_rate",
+  "received_amount",
+  "status",
+  "section_break_reason",
+  "reason",
+  "section_break_review",
+  "objection",
+  "section_break_result",
+  "journal_entry",
+  "error"
+ ],
+ "fields": [
+  {
+   "fieldname": "team",
+   "fieldtype": "Link",
+   "label": "From team",
+   "options": "Team",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "to_team",
+   "fieldtype": "Link",
+   "label": "To team",
+   "options": "Team",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "column_break_amount",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount",
+   "options": "currency",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "to_currency",
+   "fieldtype": "Link",
+   "label": "Received in",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "exchange_rate",
+   "fieldtype": "Float",
+   "label": "Exchange rate",
+   "precision": "9",
+   "read_only": 1,
+   "description": "The month's billing rate when the transfer was requested. 1 when both teams bill in one currency."
+  },
+  {
+   "fieldname": "received_amount",
+   "fieldtype": "Currency",
+   "label": "Amount received",
+   "options": "to_currency",
+   "read_only": 1,
+   "description": "Credit booked on the receiving team, without GST."
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Pending\nOn Hold\nAwaiting Approval\nCompleted\nRejected",
+   "default": "Pending",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_reason",
+   "fieldtype": "Section Break",
+   "label": "Request"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_break_review",
+   "fieldtype": "Section Break",
+   "label": "Objection and review"
+  },
+  {
+   "fieldname": "objection",
+   "fieldtype": "Small Text",
+   "label": "Objection",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_result",
+   "fieldtype": "Section Break",
+   "label": "Result",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Data",
+   "label": "Journal Entry",
+   "description": "The Journal Entry in the accounting system that moves the advance between the two customers.",
+   "read_only": 1
+  },
+  {
+   "fieldname": "error",
+   "fieldtype": "Small Text",
+   "label": "Error",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-18 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Billing",
+ "name": "Credit Transfer",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 0
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [
+  {
+   "title": "Pending",
+   "color": "Blue"
+  },
+  {
+   "title": "On Hold",
+   "color": "Orange"
+  },
+  {
+   "title": "Awaiting Approval",
+   "color": "Yellow"
+  },
+  {
+   "title": "Completed",
+   "color": "Green"
+  },
+  {
+   "title": "Rejected",
+   "color": "Gray"
+  }
+ ],
+ "title_field": "team",
+ "show_title_field_in_link": 0,
+ "search_fields": "to_team,status",
+ "track_changes": 1
+}

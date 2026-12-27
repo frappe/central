@@ -131,7 +131,10 @@ def finish_github_sign_in(state: str, code: str | None, installation_id: str | N
 
 
 def queue_push_deploys(push: dict, delivery: str | None) -> None:
-	"""Queue a deploy of each app the push matches. GitHub's webhook calls this; each delivery is handled once."""
+	"""Queue a deploy of each app the push matches. GitHub's webhook calls this; each delivery is handled once.
+	While push to deploy is off, a push queues nothing."""
+	if not DeployApp.is_push_to_deploy_enabled():
+		return
 	if not delivery:
 		frappe.throw(_("Missing X-GitHub-Delivery header."))
 	key = frappe.cache.make_key(f"github-deploy:delivery:{delivery}")
@@ -155,7 +158,7 @@ def get_deploy_apps(push: dict) -> list[str]:
 
 
 # nosemgrep: guest-whitelisted-method -- the app's agent token authenticates the deploy agent.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def get_build() -> dict | None:
 	"""The app's newest build the agent hasn't reported on yet. Changes nothing; only report_build sets the build status."""
 	app = DeployApp.get_for_agent(frappe.get_request_header(AGENT_TOKEN_HEADER) or "")
@@ -172,7 +175,7 @@ def get_build() -> dict | None:
 
 
 # nosemgrep: guest-whitelisted-method -- the app's agent token authenticates the deploy agent.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def report_build(deploy_request: str, status: str, log: str = "") -> dict:
 	"""Save what the agent says about a build it got from get_build, and add the log lines it sent since its last
 	report. `cancel` tells it a newer push replaced the build."""
@@ -195,7 +198,7 @@ def report_build(deploy_request: str, status: str, log: str = "") -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- the app's agent token authenticates the deploy agent.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def report_deployment_status(deploy_request: str, status: str, logs: str = "") -> None:
 	"""Save what the agent says about a release it started after the build. Nothing cancels a release; when the new
 	container fails its health check, the agent removes it, keeps its logs, and the old one keeps serving."""

@@ -235,6 +235,7 @@ def _create_payload(request) -> dict:
 		"ssh_keys": configuration.ssh_keys,
 		"user_data": configuration.user_data,
 		"firewall": firewall.get_new_server_firewall(configuration.is_firewall_enabled),
+		"ipv4_internet_access": True,
 		"sleep_after_idle_seconds": idle_shutdown_seconds(request),
 		"metadata": {"central_action_id": request.name},
 	}
@@ -255,8 +256,11 @@ def _create_payload(request) -> dict:
 
 
 def idle_shutdown_seconds(request) -> int:
-	"""How long a free trial or staging machine may sit idle before its region puts it to sleep. A paid server sleeps only when its owner turns sleep on."""
-	if not request.is_free_trial and not frappe.db.get_value("Team", request.team, "is_staging_trial"):
+	"""How long a new server may sit idle before its region puts it to sleep. Only a server on a plan
+	that sleeps when idle sleeps by default. Any other server sleeps only when its owner turns sleep on."""
+	from central.billing.catalog.plans import is_idle_sleep_plan
+
+	if not is_idle_sleep_plan(request.get_configuration().plan):
 		return 0
 
 	minutes = frappe.get_cached_value("Central Settings", "Central Settings", "trial_idle_shutdown_minutes")
@@ -337,6 +341,7 @@ def process_resize(action) -> None:
 	first_dispatch = action.status == "Queued"
 	if first_dispatch:
 		action.set_status("Dispatching")
+		server.publish_state_change()
 	# Free the row locks before calling Atlas, so a state report for this server does not wait.
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- record the dispatch and free the row locks
 

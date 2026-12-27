@@ -1,9 +1,8 @@
 ---
 title: Sites
 description: Create a site in Pilot, open it, and change its settings. Rename, migrate, reset, or drop a site.
+sidebar_position: 2
 ---
-
-# Sites
 
 A site is one Frappe installation with its own database, files, and domain. A bench can run many sites, and each site uses some of the apps on the bench.
 
@@ -32,7 +31,10 @@ Sites on a server share its CPU, memory, and disk. A new site has no extra cost.
 3. Under **Choose apps**, select the apps to install, such as ERPNext. The list shows the apps on the bench.
 4. Click **Create Site**.
 
-<Screenshot name="pilot/new-site" alt="The New Site dialog. The site name is learn, the web address is learn.bom.frappe.cloud, and the app list shows ERPNext, HR & Payroll, Helpdesk, and more." />
+<picture>
+  <source srcset="../media/dark/pilot/new-site.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/new-site.webp" alt="The New Site dialog. The site name is learn, the web address is learn.bom.frappe.cloud, and the app list shows ERPNext, HR & Payroll, Helpdesk, and more.">
+</picture>
 
 Pilot opens the task page and shows each step. The site shows **Creating** until the task finishes. Read [Logs and tasks](/pilot/logs).
 
@@ -60,7 +62,10 @@ The site actions menu on the **Sites** page has the same actions, plus **Back up
 
 Click a site on the **Sites** page. The site page has five tabs.
 
-<Screenshot name="pilot/site-detail" alt="The erp.bom.frappe.cloud site page on the Apps tab, with Frappe and ERPNext, and the View analytics and Install app buttons." />
+<picture>
+  <source srcset="../media/dark/pilot/site-detail.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/site-detail.webp" alt="The erp.bom.frappe.cloud site page on the Apps tab, with Frappe and ERPNext, and the View analytics and Install app buttons.">
+</picture>
 
 | Tab | What it shows |
 | --- | --- |
@@ -113,7 +118,7 @@ A reset deletes every record on the site. The database goes back to a fresh inst
 
 ## Drop a site
 
-::: warning
+:::caution
 Dropping a site deletes its database and every file of the site. You cannot undo this. Pilot keeps the existing backups for 30 days.
 :::
 

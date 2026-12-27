@@ -29,7 +29,7 @@ from central.billing.doctype.invoice.invoice import is_issued, is_owed, owed_fil
 MAX_MONTHS = 36
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_spend_history(team: str | None = None, months: int = 12) -> dict:
 	"""Month-by-month spend, and where it went by product family and region."""
 	team = _resolve_team(team)
@@ -61,7 +61,7 @@ def get_spend_history(team: str | None = None, months: int = 12) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_statement(team: str | None = None, from_date: str | None = None, to_date: str | None = None) -> dict:
 	"""Opening balance, what was charged, what was paid, what credits absorbed, and
 	the balance left — the shape an accountant expects to be handed."""
@@ -133,7 +133,7 @@ def get_statement(team: str | None = None, from_date: str | None = None, to_date
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_tax_summary(
 	team: str | None = None, from_date: str | None = None, to_date: str | None = None
 ) -> dict:
@@ -198,7 +198,7 @@ def get_tax_summary(
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def list_refunds(team: str | None = None, limit: int = 50) -> list[dict]:
 	"""Refunds raised on this team's payments.
 
@@ -242,7 +242,7 @@ def list_refunds(team: str | None = None, limit: int = 50) -> list[dict]:
 	]
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def export_csv(
 	report: str, team: str | None = None, from_date: str | None = None, to_date: str | None = None
 ):

@@ -15,7 +15,8 @@ fixtures = [
 	# Product Operators create and edit products; only System Managers delete them.
 	# Staff Viewers read Team, Site, Virtual Machine and the records the product dashboards use,
 	# and manage Product and Email OAuth Provider. Support Operators read Team, Site and
-	# Virtual Machine, and open support sessions.
+	# Virtual Machine, and open support sessions. Frappe Staff marks a colleague and grants nothing.
+	# Every role except Central User needs two-factor authentication.
 	{
 		"dt": "Role",
 		"filters": [
@@ -29,6 +30,7 @@ fixtures = [
 					"Product Operator",
 					"Staff Viewer",
 					"Support Operator",
+					"Frappe Staff",
 				],
 			]
 		],
@@ -213,7 +215,23 @@ doc_events = {
 	"User": {
 		"validate": "central.users.validate_user_image",
 		"after_insert": "central.users.grant_central_user_role",
-		"on_update": "central.infrastructure.doctype.wireguard_device.wireguard_device.remove_disabled_user_devices",
+		"before_validate": "central.identity.staff_credentials.revoke_on_new_password",
+		"validate_reset_password": "central.identity.staff_credentials.revoke_on_password_reset",
+		"on_update": [
+			"central.infrastructure.doctype.wireguard_device.wireguard_device.remove_disabled_user_devices",
+			"central.infrastructure.doctype.warpgate_access.warpgate_access.end_lost_access",
+			"central.identity.api_access.end_sessions_on_staff_access",
+		],
+	},
+	"Activity Log": {
+		"before_insert": "central.users.add_sign_in_method",
+	},
+	# Frappe keeps the mark of a finished authenticator setup here, for both sign-in pages.
+	"DefaultValue": {
+		"after_insert": "central.identity.two_factor.notify_authenticator_setup",
+	},
+	"OAuth Client": {
+		"before_insert": "central.oidc.validate_registered_client",
 	},
 	# A Billing Profile's level reaches Grove by the Webhook AI Settings keeps, with retries.
 	"Trust Tier Level": {
@@ -236,6 +254,7 @@ doc_events = {
 			"Payment Dispute",
 			"Credit Ledger Entry",
 			"Credit Wallet",
+			"Credit Transfer",
 			"Usage Day",
 			"Usage Month",
 			"Usage Rollup",
@@ -280,6 +299,14 @@ doc_events = {
 		"after_insert": "central.central.doctype.activity_event.activity_event.record_created",
 		"on_trash": "central.central.doctype.activity_event.activity_event.record_deleted",
 	},
+	"API Key": {
+		"after_insert": "central.central.doctype.activity_event.activity_event.record_created",
+		"on_trash": "central.central.doctype.activity_event.activity_event.record_deleted",
+	},
+	"WireGuard Device": {
+		"after_insert": "central.central.doctype.activity_event.activity_event.record_created",
+		"on_trash": "central.central.doctype.activity_event.activity_event.record_deleted",
+	},
 }
 
 # Scheduled Tasks
@@ -292,10 +319,14 @@ scheduler_events = {
 			"central.infrastructure.doctype.warpgate_access.warpgate_access.revoke_ended_access",
 			"central.integrations.datum.publish_error_logs",
 			"central.integrations.metrics.publish_metrics",
+			# A new server's Pilot can refuse the rename for its first seconds.
+			"central.infrastructure.doctype.site.site.poll_site_renames",
+			"central.infrastructure.doctype.site.site.retry_refused_renames",
 		],
 		"*/10 * * * *": [
 			# Repair observed state through scoped regional reads.
 			"central.integrations.servers.reconcile",
+			"central.infrastructure.doctype.virtual_machine.backup_key.settle_pending_backup_keys",
 			"central.infrastructure.doctype.region.cargo_connection.register_pending_cargo",
 		],
 		# 09:00 system time (Asia/Kolkata): remind INR teams to top up before the payment date.
@@ -320,20 +351,21 @@ scheduler_events = {
 			# Retry proxy routes that failed or never ran, up to the attempt limit.
 			"central.infrastructure.doctype.site_domain.site_domain.retry_failed",
 			"central.infrastructure.doctype.site.site.record_ready_sites",
-			"central.infrastructure.doctype.site.site.poll_site_renames",
-			"central.infrastructure.doctype.site.site.retry_refused_renames",
 			"central.infrastructure.doctype.vm_snapshot.vm_snapshot.sync_pending_snapshots",
 			"central.infrastructure.doctype.frappemail_service.frappemail_service.refill_mailboxes",
 			"central.services.doctype.ai_trial_key.ai_trial_key.refill_trial_keys",
 			"central.infrastructure.doctype.wireguard_device.wireguard_device.remove_pending_devices",
+			"central.signups.crm_leads.sync_crm_leads",
 		],
 	},
 	# Maintenance jobs run once per period at a time Frappe spreads across sites.
 	"hourly_maintenance": [
 		"central.infrastructure.doctype.vm_snapshot.vm_snapshot.delete_expired_snapshots",
 	],
+	"daily_maintenance": ["central.signups.crm_leads.retry_failed_crm_calls"],
 	"daily_long": [
 		"central.infrastructure.doctype.vm_snapshot.vm_snapshot.take_automatic_snapshots",
+		"central.infrastructure.doctype.github_connection.daily_checks.run",
 		"central.billing.ingester.gst_state_backfill.record_missing_gst_states",
 	],
 	"daily": [
@@ -346,7 +378,6 @@ scheduler_events = {
 		"central.billing.payments.charges.cleanup_payment_logs",
 		"central.billing.projection.batch.prune",
 		"central.billing.payments.emandate.run_emandate_cycle",
-		"central.billing.payments.method_replacement.run_replacement_sweep",
 		"central.billing.catalog.subscriptions.backfill_missing_subscriptions",
 		"central.billing.payments.settlement.run_billing_details_reminder",
 		"central.billing.revenue.credits.run_credit_expiry",
@@ -365,6 +396,7 @@ scheduler_events = {
 	"hourly": [
 		"central.identity.doctype.support_access.support_access.expire_support_access",
 		"central.billing.revenue.invoicing.collect_due_invoices",
+		"central.billing.doctype.credit_transfer.credit_transfer.process_due_transfers",
 		"central.billing.revenue.storage_bridge.read_storage_usage",
 		"central.billing.revenue.grove_bridge.read_ai_usage",
 		"central.services.ai.alert_keys_near_cap",
@@ -378,6 +410,7 @@ scheduler_events = {
 		"central.billing.payments.mandate_refunds.refund_owed_authorisations",
 		"central.billing.platform.alerts.run_operator_alerts",
 		"central.signups.alerts.alert_failed_signups",
+		"central.infrastructure.doctype.pilot_credential.token_lifetime.enforce_token_lifetime",
 		"central.notification.digest.send_due_digests",
 	],
 	"monthly": [
@@ -399,6 +432,7 @@ after_migrate = [
 	"central.services.doctype.ai_settings.ai_settings.sync_webhook",
 	"central.investigator.knowledge.load_knowledge_bases_after_migrate",
 	"central.users.ensure_staff_role_profile",
+	"central.users.ensure_system_manager_two_factor",
 ]
 
 # Usage Segment subjects: each subject doctype names the module that tells the segment ledger
@@ -440,6 +474,9 @@ extend_doctype_class = {
 	"Personal Data Deletion Request": ["central.identity.account_deletion.AccountDeletionRequest"],
 }
 
+# Website Users may call only the whitelisted methods that set allow_website_user or allow_guest.
+enforce_website_user_check = True
+
 # Overriding Methods
 # ------------------------------
 #
@@ -448,6 +485,7 @@ extend_doctype_class = {
 # }
 override_whitelisted_methods = {
 	"frappe.realtime.has_permission": "central.permissions.realtime_has_permission",
+	"frappe.twofactor.reset_otp_secret": "central.identity.staff_credentials.reset_otp_secret",
 }
 #
 # each overriding function accepts a `data` argument;
@@ -500,8 +538,10 @@ _BILLING_TEAM_RECORDS = (
 	"Billing Projection Summary",
 	"Billing Run Team",
 	"Billing Scenario",
+	"Billing Waiver",
 	"Commitment",
 	"Credit Ledger Entry",
+	"Credit Transfer",
 	"Credit Wallet",
 	"Customer Month",
 	"Entitlement Token",
@@ -539,6 +579,7 @@ permission_query_conditions = {
 	"Team Role": "central.permissions.team_role_query_conditions",
 	"Notification Digest Setting": "central.permissions.notification_digest_setting_query_conditions",
 	"Team Service": "central.permissions.team_service_query_conditions",
+	"Team Mail Tenant": "central.permissions.team_mail_tenant_query_conditions",
 	"User Notification Preference": "central.permissions.user_notification_preference_query_conditions",
 	"API Key": "central.permissions.api_key_query_conditions",
 	"VM Snapshot": "central.permissions.vm_snapshot_query_conditions",
@@ -565,6 +606,7 @@ has_permission = {
 	"Team Role": "central.permissions.team_role_has_permission",
 	"Notification Digest Setting": "central.permissions.has_notification_digest_setting_permission",
 	"Team Service": "central.permissions.team_service_has_permission",
+	"Team Mail Tenant": "central.permissions.team_mail_tenant_has_permission",
 	"User Notification Preference": "central.permissions.user_notification_preference_has_permission",
 	"API Key": "central.permissions.api_key_has_permission",
 	"VM Snapshot": "central.permissions.vm_snapshot_has_permission",
@@ -575,10 +617,11 @@ has_permission = {
 
 # --------------------------------
 
-# Narrows a request signed with an API Key to its team, scopes and methods, then keeps
-# customers and guests on Central's own API methods.
+# Narrows a request signed with an API Key to its team, scopes and methods, keeps staff accounts
+# on the staff networks, then keeps customers and guests on Central's own API methods.
 auth_hooks = [
 	"central.identity.doctype.api_key.api_key.authenticate",
+	"central.identity.api_access.validate_staff_network",
 	"central.identity.api_access.validate_request",
 ]
 

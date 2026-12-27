@@ -1,41 +1,34 @@
 ---
 title: Regions
 description: Where your servers run, and how region codes appear in addresses.
+sidebar_position: 3
 ---
-
-# Regions
 
 A region is a data center location where Frappe Cloud runs servers. Each server runs in one region. You select the region when you [create a server](/servers/create), and you cannot move a server to another region.
 
-## Each region is an Atlas
+## What a region gives your servers
 
-Every region runs its own copy of Atlas, the system that runs servers. One Atlas manages one region with one provider. Regions do not share servers, disks, or networks.
-
-The Atlas of a region does the work for each server in it:
-
-| Job | What it means for your server |
+| Item | What it means for your server |
 | --- | --- |
-| Places servers on hosts | Atlas selects a physical host with room for the size you choose. |
-| Gives each server a disk | Atlas creates the disk from the [image](/servers/images) you select. |
-| Runs each server | Each server is a separate virtual machine. Nothing else runs inside it. |
-| Connects servers | Your servers in the region reach each other over a private IPv6 network. |
-| Routes web traffic | A regional proxy sends requests for your sites and domains to the right server. |
-| Keeps snapshots | Atlas takes and stores the [snapshots](/servers/snapshots) of your servers in the region. |
-| Moves servers | Atlas can move a server to another host. The server keeps its addresses. |
+| Disk | The server gets a disk made from the [image](/servers/images) that you select. |
+| Isolation | Each server is a separate virtual machine. No other team runs inside it. |
+| Private network | Your servers in the region reach each other over a private IPv6 network. |
+| Web traffic | A regional proxy sends requests for your sites and domains to the right server. |
+| Snapshots | The region stores the [snapshots](/servers/snapshots) of your servers. |
 
-Atlas saves each request before it acts, and checks the result after. If a step fails, it continues from the saved state instead of starting again. Read the [Atlas handbook](https://frappe.github.io/atlas/) for the details.
+Regions do not share servers, disks, or networks.
 
 ## Available regions
 
 | Region | Code | Provider |
 | --- | --- | --- |
-| Mumbai, India | <Airport code="bom" /> | Frappe |
+| Mumbai, India | `bom` | Frappe |
 
 The **New server** page lists the regions that accept new servers. You can select a region in the list or on the map.
 
 ## Region codes
 
-Each region has a short code. The code is the IATA code of the nearest airport. For example, <Airport code="bom" /> is the code of Chhatrapati Shivaji Maharaj International Airport in Mumbai.
+Each region has a short code, such as `bom` for Mumbai.
 
 The addresses of sites and servers include the region code after the first label:
 
@@ -62,6 +55,6 @@ These resources belong to one region:
 
 ## See also
 
-- [Servers](/servers/)
+- [Servers](/servers/overview)
 - [Create a server](/servers/create)
 - [Networking and firewall](/servers/networking)

@@ -23,14 +23,21 @@ export interface AIModel {
 
 // One rate limit: a metric over a window, on every model (blank `model_key`, each model counted
 // on its own) or on one model alone, which then stands in for the blank row there. A `value` of
-// 0 is no limit.
+// 0 is no limit. `concurrent_sessions` is the requests and realtime sessions open at once: it has
+// no window, so `window` is blank.
 export interface AIRateLimit {
 	model_key: string
 	// Where a row naming a vendor's model holds; blank holds everywhere.
 	geography?: string
-	metric: 'requests' | 'total_tokens' | string
-	window: '1m' | '1h' | '1d' | '1M' | string
+	metric: 'requests' | 'total_tokens' | 'concurrent_sessions' | string
+	window: '' | '1m' | '1h' | '1d' | '1M' | string
 	value: number
+}
+
+// An IPv4 or IPv6 address or range the team's keys may be used from.
+export interface AIAllowedIp {
+	ip_range: string
+	note: string
 }
 
 // USD, as of Grove's last pull. `capped` is Σ the live keys' monthly caps; `committed` is what
@@ -50,6 +57,8 @@ export interface AISpend {
 	suspended: boolean
 	// Whether the gateways keep the team's prompts and outputs for a short time, for support.
 	log_payloads: boolean
+	// None: the keys work from any address.
+	allowed_ips: AIAllowedIp[]
 }
 
 // Where a key may be minted, and the gateway its keys call.
@@ -146,6 +155,10 @@ export interface AIApiKey {
 	// USD: what the key may spend a month and what it spent this month.
 	cap: number
 	month_spent: number
+	// When Grove revokes the key on its own, UTC. Null: the key does not expire.
+	expires_at: string | null
+	// The last UTC day the key served a request, as Grove counted it. Null: no use on record.
+	last_used: string | null
 }
 
 // What a new key is minted with.
@@ -153,6 +166,9 @@ export interface NewKey {
 	label: string
 	geography: string
 	cap: number
+	// One of Grove's rules ('1 Day', '7 Days', '14 Days', '30 Days'), counted from the mint.
+	// Left out: the key does not expire.
+	expiry?: string
 }
 
 // A key just minted: the only answer that carries its secret, with what it may call.

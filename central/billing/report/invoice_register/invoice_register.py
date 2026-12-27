@@ -13,11 +13,12 @@ import frappe
 from frappe import _
 from frappe.utils import flt, getdate
 
-from central.billing.doctype.invoice.invoice import is_owed
+from central.billing.doctype.invoice.invoice import CANCELLED, is_owed, is_paid_at_zero
 from central.billing.report._currency import split_currency_columns
 from central.billing.report._paging import first_rows
 
 STATUS_ORDER = ["Outstanding", "Paid", "Overdue", "Waived", "Cancelled"]
+NOTHING_TO_COLLECT = "Nothing to Collect"
 
 
 def execute(filters: dict | None = None):
@@ -121,14 +122,17 @@ def get_data(filters: dict) -> list[dict]:
 
 
 def get_summary(rows: list[dict]) -> list[dict]:
-	counts = {s: 0 for s in STATUS_ORDER}
+	counts = {s: 0 for s in [*STATUS_ORDER, NOTHING_TO_COLLECT]}
 	# Money is grouped by currency — invoices span INR and USD, and a summed total
 	# across the two would be meaningless.
 	by_currency: dict[str, dict] = {}
 	for r in rows:
-		counts[r.status] = counts.get(r.status, 0) + 1
+		status = _summary_status(r)
+		counts[status] = counts.get(status, 0) + 1
 		g = by_currency.setdefault(r.currency or "INR", {"invoiced": 0.0, "outstanding": 0.0})
-		g["invoiced"] += flt(r.total)
+		# A cancelled invoice stays listed, but it bills nothing.
+		if r.status != CANCELLED:
+			g["invoiced"] += flt(r.total)
 		# Owed only: an invoice not yet issued is not a receivable.
 		if is_owed(r):
 			g["outstanding"] += flt(r.expected_collection)
@@ -136,6 +140,12 @@ def get_summary(rows: list[dict]) -> list[dict]:
 	summary = [
 		{"label": _("Invoices"), "value": len(rows), "datatype": "Int"},
 		{"label": _("Paid"), "value": counts.get("Paid", 0), "datatype": "Int", "indicator": "green"},
+		{
+			"label": _("Nothing to Collect"),
+			"value": counts[NOTHING_TO_COLLECT],
+			"datatype": "Int",
+			"indicator": "blue",
+		},
 		{
 			"label": _("Outstanding + Overdue"),
 			"value": counts.get("Outstanding", 0) + counts.get("Overdue", 0),
@@ -161,6 +171,13 @@ def get_summary(rows: list[dict]) -> list[dict]:
 			}
 		)
 	return summary
+
+
+def _summary_status(row) -> str:
+	"""The status the summary counts the invoice under. A paid invoice of 0 is not counted as Paid (`is_paid_at_zero`)."""
+	if is_paid_at_zero(row):
+		return NOTHING_TO_COLLECT
+	return row.status
 
 
 def get_chart(rows: list[dict]) -> dict | None:

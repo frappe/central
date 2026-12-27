@@ -39,7 +39,7 @@ SNAPSHOT_FIELDS = (
 )
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @public_api
 @require_capability(
 	"server:view",
@@ -79,7 +79,7 @@ def list_snapshots(team: str | None = None, resource_id: str | None = None) -> S
 	return result
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @require_capability(
 	"server:view", _lt("You can't view this team's snapshots. Ask a team admin to review your access.")
 )
@@ -89,7 +89,7 @@ def snapshot_pricing(team: str | None = None, region: str | None = None) -> Snap
 	return {"rate_per_gib": rate, "currency": currency, **_allowance()}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 @require_capability(
 	"server:snapshot",
@@ -119,7 +119,7 @@ def take_snapshot(
 	return {"name": snapshot.name}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 @require_capability(
 	"server:snapshot", _lt("You can't manage this team's snapshots. Ask a team admin to review your access.")
@@ -133,7 +133,7 @@ def keep_snapshot(team: str | None = None, name: str | None = None) -> SnapshotN
 	return {"name": name}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 @require_capability(
 	"server:snapshot", _lt("You can't manage this team's snapshots. Ask a team admin to review your access.")
@@ -159,7 +159,7 @@ def delete_snapshots(
 	return {"deleted": deleted, "failed": failed}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @public_api
 @require_capability(
 	"server:snapshot",

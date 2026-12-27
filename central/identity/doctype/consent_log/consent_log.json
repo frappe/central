@@ -1,0 +1,135 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-12-15 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "user",
+  "email",
+  "column_break_when",
+  "consented_at",
+  "source",
+  "section_break_policies",
+  "terms_version",
+  "column_break_policies",
+  "privacy_version",
+  "section_break_request",
+  "ip_address",
+  "column_break_request",
+  "user_agent"
+ ],
+ "fields": [
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "User",
+   "options": "User",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "email",
+   "fieldtype": "Data",
+   "label": "Email",
+   "options": "Email",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_when",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "consented_at",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Consented At",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "description": "Where the user saw the notice and continued.",
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Source",
+   "options": "Email Code\nInvitation\nFrappe Cloud v1\nSign In",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_break_policies",
+   "fieldtype": "Section Break",
+   "label": "Policies"
+  },
+  {
+   "description": "Content hash of the Terms of Service page on docs.frappe.io. Empty when Central Settings had no version.",
+   "fieldname": "terms_version",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Terms Version",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_policies",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Content hash of the Privacy Policy page on docs.frappe.io. Empty when Central Settings had no version.",
+   "fieldname": "privacy_version",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Privacy Version",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_break_request",
+   "fieldtype": "Section Break",
+   "label": "Request"
+  },
+  {
+   "description": "Empty for a Frappe Cloud v1 handover, because that request comes from the v1 server.",
+   "fieldname": "ip_address",
+   "fieldtype": "Data",
+   "label": "IP Address",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_request",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "user_agent",
+   "fieldtype": "Small Text",
+   "label": "User Agent",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-15 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Identity",
+ "name": "Consent Log",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "search_fields": "email",
+ "show_title_field_in_link": 1,
+ "sort_field": "consented_at",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "email"
+}

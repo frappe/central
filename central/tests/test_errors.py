@@ -12,6 +12,7 @@ from central.errors import (
 	ENVELOPE_KEY,
 	ERROR_CATALOG,
 	AtlasConnectionError,
+	BillingActionRequired,
 	ResourceActionError,
 	build_envelope,
 	handle_resource_operation,
@@ -62,6 +63,15 @@ class TestThrowActionError(IntegrationTestCase):
 			throw_action_error("SERVER_BUSY_RESIZING", action="start")
 		self.assertEqual(caught.exception.envelope["code"], "SERVER_BUSY_RESIZING")
 		self.assertEqual(frappe.message_log[-1][ENVELOPE_KEY]["code"], "SERVER_BUSY_RESIZING")
+
+	def test_a_billing_failure_has_its_own_type(self):
+		# The console offers a link to Billing by this type, as frappe-ui drops the envelope.
+		for code in ("PAYMENT_METHOD_REQUIRED", "PAYMENT_OVERDUE"):
+			with self.assertRaises(BillingActionRequired):
+				throw_action_error(code)
+		with self.assertRaises(ResourceActionError) as caught:
+			throw_action_error("SERVER_BUSY_RESIZING", action="start")
+		self.assertNotIsInstance(caught.exception, BillingActionRequired)
 
 	def test_exc_override_keeps_the_status_type(self):
 		with self.assertRaises(frappe.PermissionError):

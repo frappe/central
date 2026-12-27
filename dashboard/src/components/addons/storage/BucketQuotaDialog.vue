@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Alert, Button, Dialog, TextInput } from 'frappe-ui'
 import { ref, watch } from 'vue'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { bucketLabel, useObjectStorage } from '@/composables/useObjectStorage'
-import { getErrorMessage } from '@/lib/feedback'
 import { __ } from '@/lib/translate'
 import type { BucketUsage, StorageBucket } from '@/types/storage'
 
@@ -19,30 +19,27 @@ const GIB = 1024 ** 3
 const sizeGib = ref(0)
 const maxObjects = ref(0)
 const saving = ref(false)
-const error = ref('')
 
 watch(bucket, (target) => {
 	if (!target) return
 	sizeGib.value = Math.round((props.usage?.quota_bytes ?? 0) / GIB)
 	maxObjects.value = props.usage?.quota_objects ?? 0
 })
+const { message: error, run } = useLatestFailure(
+	"The quota couldn't be saved.",
+	[bucket, sizeGib, maxObjects],
+)
 
 const save = async (): Promise<void> => {
 	if (!bucket.value || saving.value) return
 
+	const name = bucket.value.name
 	saving.value = true
-	try {
-		await setQuota(
-			bucket.value.name,
-			Number(sizeGib.value),
-			Number(maxObjects.value),
-		)
-		bucket.value = null
-	} catch (e) {
-		error.value = getErrorMessage(e, "The quota couldn't be saved.")
-	} finally {
-		saving.value = false
-	}
+	const saved = await run(() =>
+		setQuota(name, Number(sizeGib.value), Number(maxObjects.value)),
+	)
+	saving.value = false
+	if (saved) bucket.value = null
 }
 
 const updateQuotaErrorTitle = __("Couldn't update the quota")
@@ -54,7 +51,6 @@ const updateQuotaErrorTitle = __("Couldn't update the quota")
 		:title="bucket ? __('Quota for {0}', [bucketLabel(bucket)]) : ''"
 		size="md"
 		@update:model-value="(open: boolean) => !open && (bucket = null)"
-		@after-leave="error = ''"
 	>
 		<Alert
 			v-if="error"

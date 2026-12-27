@@ -45,19 +45,23 @@ def get_server_plans(
 	server: str | None = None,
 	include_trial_plans: bool = False,
 	offering: str | None = None,
+	include_console_only_plans: bool = True,
 ) -> dict:
 	"""Return priced server plans and custom profiles authorized for this Team.
 
 	Exclude the named subscription from existing spend when comparing resize options.
 	`server` names a trial server that has no subscription yet, so its plan floor applies.
 	Plans marked Available on Trial are left out unless `include_trial_plans` asks for a
-	free trial site's plans. `offering` names the image offering a new server boots from. Its
+	free trial site's plans. Plans marked Console Only are left out of the menus that Pilot and
+	a free trial site show. `offering` names the image offering a new server boots from. Its
 	plan category and minimum memory narrow the menu. A menu for an existing server uses that
 	server's offering. Atlas performs placement at creation; this catalog does not promise
 	regional capacity.
 	"""
 	if not server and exclude_subscription:
-		server = frappe.db.get_value("Subscription", exclude_subscription, "server_id")
+		server = frappe.db.get_value(
+			"Subscription", {"name": exclude_subscription, "team": team}, "server_id"
+		)
 	image_offering = _get_image_offering(offering, server)
 	minimum_memory_gib = image_offering.minimum_memory_mib / MIB_PER_GIB if image_offering else 0
 
@@ -80,6 +84,8 @@ def get_server_plans(
 	resizing = bool(frappe.utils.cint(for_resize))
 	is_trial_menu = is_staging_trial and not resizing
 	allowed_plans, hidden_plans = _scope_trial_plans(allowed_plans, is_trial_menu, include_trial_plans)
+	if not include_console_only_plans:
+		hidden_plans = hidden_plans | set(frappe.get_all("Plan", filters={"console_only": 1}, pluck="name"))
 
 	header = {
 		"team": team,

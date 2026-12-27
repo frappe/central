@@ -11,20 +11,21 @@ Atlas regional requests use a separate Ed25519 key. The shared `central.api.jwks
 **Bench (console) login**: `central.api.sso.get_bench_link`
 
 1. The caller supplies a server. Central checks access to that server and resolves its `gateway_url` and the `audience_id` of its Active `Pilot Credential`. A local server uses the same path with its local gateway URL.
-2. Central mints `mint_bench_login(audience)`: `scope=bench`, single-use `jti`. Its lifetime is **Session Length** in Central SSO Settings, 60 minutes by default.
+2. Central mints `mint_bench_login(audience, user)`: `scope=bench`, `sub=admin`, single-use `jti`. The `user` claim holds the `email` and `full_name` of the person, for the audit log of Pilot. It grants nothing. A person outside the team opens the server [for support](IAM.md#support-opens-a-server). Its lifetime is **Session Length** in Central SSO Settings, 60 minutes by default.
 3. The browser opens `{gateway}/?sid=<jwt>`. The bench SPA exchanges it for a local session cookie. Pilot ends that session when the token expires, so Session Length is also the session length.
+4. `VirtualMachine.get_bench_login_url` adds an [Activity Event](../central/central/doctype/activity_event/SPEC.md) with the person and the IP address.
 
 **Bench login from a site**: `central.api.sso.open_bench?pilot=<audience>`
 
-The "Open server" link in a site's cloud settings is a browser GET to this route. Central finds the server by the `audience_id` of its Active `Pilot Credential` and redirects straight to the bench login URL above, with the same access checks. A guest, an unknown audience, or a refused login goes to `/dashboard/servers?pilot=<audience>&action=open-bench`. That page signs the member in or shows why the server does not open.
+The "Open server" link in a site's cloud settings is a browser GET to this route. Central finds the server by the `audience_id` of its Active `Pilot Credential` and redirects straight to the bench login URL above, with the same access checks. A guest, an unknown audience, or a refused login goes to the dashboard link. Support goes to the same link with `view_as=<team>`, because the dashboard asks for the reason. The dashboard link is `/dashboard/servers?pilot=<audience>&action=open-bench`. That page signs the member in or shows why the server does not open.
 
 **Site login**: `central.api.sites.login_site`
 
-1. `login_site` checks `server:view` and calls `Site.get_login_url`.
+1. `login_site` checks `server:console` and calls `Site.get_login_url`.
 2. `Site.get_pilot_access` reads `Virtual Machine.gateway_url` and the `audience_id` of the Active `Pilot Credential` for the site's `{server, team}`.
 3. `central.integrations.pilot.fetch_site_login_url` mints `mint_site_login(audience, site)` (`scope=site`, `site` claim, 5 minutes) and POSTs it to `{gateway}/api/v1/sites/<site>/login` as the `Bearer`.
 4. The bench verifies the assertion (JWKS, `aud`, `site` match), logs into the Frappe site locally, and returns `{url: .../desk?sid=<session id>}`.
-5. `on_host` moves that URL onto the site's public host. Central redirects the member there.
+5. `on_host` moves that URL onto the site's public host. Central redirects the member there. An Administrator session adds an Activity Event with the person and the IP address.
 
 If the Pilot has not enrolled, the server has no Active Pilot Credential and there is no login URL.
 
@@ -37,12 +38,12 @@ The console (bench) login is carried by the browser. Only the site login is a re
 | What | Stored | Notes |
 |------|--------|-------|
 | Pilot signing key | `Central SSO Settings`: `pilot_private_key` (Password, encrypted), `pilot_public_key`, `pilot_key_id` | Signs bench login, site login, and bootstrap tokens. An operator initializes it. |
-| Bench durable credential | `Pilot Credential.token_hash` (SHA-256) | Plaintext bearer returned once at enroll, never stored |
+| Bench durable credential | `Pilot Credential.token_hash` (SHA-256) | Plaintext bearer returned once at enroll. Only a [replacement token](../central/infrastructure/doctype/pilot_credential/SPEC.md) is stored, encrypted, until the server uses it |
 | Site to bench binding | `Site.server` to `Pilot Credential` (`server`, `audience_id`) | A reference, not a token |
 | Bench and site login assertions | Nowhere | Stateless JWTs, minted on demand and handed off |
 | Bootstrap single-use guard | Redis SETNX on the `jti` | Ephemeral |
 
-On the bench (Pilot), the durable bearer is `bench.toml [central].auth_token`. Central holds only its hash. `[admin].jwks_url` and `jwks_audience` are public verification configuration shared by the host. The bench does not store login assertions. It tracks the single-use `jti` in memory (`used_logins`) and then drops it. The real site session id lives in the Frappe site's own session store.
+On the bench (Pilot), the durable bearer is in the `pilot-central` key of the instance metadata, which Pilot reads on every call. Central holds only its hash. `[admin].jwks_url` and `jwks_audience` are public verification configuration shared by the host. The bench does not store login assertions. It tracks the single-use `jti` in memory (`used_logins`) and then drops it. The real site session id lives in the Frappe site's own session store.
 
 ## Contract
 
@@ -62,7 +63,7 @@ Central separates token purposes by the required `scope` claim and by the audien
 | `bench` | `mint_bench_api_token` | bench's `audience_id` | 5 min | Pilot (Ed25519) | the bench (`Bearer` on each Central call to Pilot) |
 | `site` | `mint_site_login` | bench's `audience_id` | 5 min | Pilot (Ed25519) | the bench (site login) |
 | `enroll` | `mint_bootstrap_token` | `pilot_credential_id` | 30 min | Pilot (Ed25519) | Central (`verify_bootstrap_token`, asserts `scope == enroll`) |
-| `datum` | `mint_datum_token` | `atlas-datum:<region id>` | 7 days | Atlas (Ed25519) | Datum, for metrics and logs |
+| `datum` | `mint_datum_token` | `atlas-datum:<region id>` | 2 days | Atlas (Ed25519) | Datum, for metrics and logs |
 | regional | `mint_atlas_token` / `mint_proxy_token` / `mint_cargo_token` / `mint_wireguard_token` | `atlas-admin:<region id>` / `atlas-proxy:<region id>` / `atlas-cargo:<region id>` / `atlas-wg-gateway:<region id>` | 5 min | Atlas (Ed25519) | Atlas, the regional proxy, Cargo, the WireGuard gateway |
 
 One `datum` token serves both write paths. A Pilot calls `central.api.pilot.datum_token` with its Pilot credential, and gets a token for `resource_id` = the name of its Atlas Virtual Machine (`atlas_vm_id`). That is the ID that Atlas lists to Beacon. The route refuses a Pilot whose Virtual Machine Atlas has not bound yet. Central does not issue a token for Cargo: the region's Cargo signs the Datum tokens of the Cargo site and of its machines with its own key. Datum tells metrics from logs by the route the Pilot posts to, not by the credential. A second token would carry the same `resource_id` and the same authority. It is signed with the Atlas key, not the Pilot key, because Datum verifies against the merged key set that Atlas publishes. `iss` is the literal `central`, and the key id has the `central:` namespace. Datum uses these two values to bind one to the other. The audience names one region, so every other region refuses the token.

@@ -360,7 +360,13 @@ class TestScopedNotifications(ResourceScopingTestCase):
 		self.assertNotIn(self.scoped, recipients[self.theirs])
 		self.assertIn(self.viewer, recipients[self.theirs])
 
-	def _report_pilot_event(self, server: str, event_type: str, reference_name: str | None) -> dict:
+	def _report_pilot_event(
+		self,
+		server: str | None,
+		event_type: str,
+		reference_name: str | None,
+		reference_doctype: str | None = None,
+	) -> dict:
 		from central.notification.api import report_pilot_event
 
 		frappe.db.delete("Notification Event Type", {"event_type": event_type})
@@ -384,7 +390,10 @@ class TestScopedNotifications(ResourceScopingTestCase):
 			patch("frappe.get_request_header", return_value="fake-token"),
 		):
 			return report_pilot_event(
-				event_type=event_type, message="cpu at 95%", reference_name=reference_name
+				event_type=event_type,
+				message="cpu at 95%",
+				reference_doctype=reference_doctype,
+				reference_name=reference_name,
 			)
 
 	def _dispatch_title_event(self, reference_name: str, server: str | None = None) -> dict:
@@ -433,6 +442,13 @@ class TestScopedNotifications(ResourceScopingTestCase):
 
 		self.assertEqual(frappe.db.get_value("Team Notification", out["notification"], "server"), self.mine)
 		self.assertIn(out["notification"], self._feed(self.scoped))
+
+	def test_a_pilot_without_a_server_reports_only_on_its_teams_servers(self):
+		out = self._report_pilot_event(None, "scope_pilot_event", self.mine, "Virtual Machine")
+		self.assertEqual(frappe.db.get_value("Team Notification", out["notification"], "server"), self.mine)
+
+		with self.assertRaises(frappe.PermissionError):
+			self._report_pilot_event(None, "scope_pilot_event", self.elsewhere, "Virtual Machine")
 
 	def test_a_pilot_reference_is_kept_and_deduplicated_per_server(self):
 		mine = self._report_pilot_event(self.mine, "scope_pilot_event", "main")
@@ -520,6 +536,18 @@ class TestScopedResizePricing(ResourceScopingTestCase):
 				get_eligible_plans(team=self.team)
 
 		self.assertEqual(plans.call_args.args, (self.team,))
+
+	def test_a_plan_menu_never_reads_another_teams_server(self):
+		mine = self._subscription(self.mine)
+		elsewhere = self._insert(
+			{"doctype": "Subscription", "team": self.other_team, "server_id": self.elsewhere, "enabled": 1}
+		)
+
+		with patch("central.billing.catalog.server_plans._get_image_offering", return_value=None) as offering:
+			get_eligible_plans(team=self.team, exclude_subscription=mine)
+			get_eligible_plans(team=self.team, exclude_subscription=elsewhere)
+
+		self.assertEqual([call.args[1] for call in offering.call_args_list], [self.mine, None])
 
 	def test_a_team_wide_developer_without_billing_view_can_price_a_resize(self):
 		developer = ensure_user("scope.teamdeveloper@example.test")

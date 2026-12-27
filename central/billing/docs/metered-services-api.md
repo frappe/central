@@ -185,7 +185,7 @@ and idempotency key.
 | `quantity` | body | number | **required** | Authoritative: the period running total. Incremental: the delta since last report. |
 | `cluster` | body | string | optional | Regional services only; omit for global. |
 | `sequence` | body | int | optional | Incremental exactly-once: a monotonic counter, bumped each flush. Default `0`. |
-| `period` | body | string | optional | `"YYYY-MM"` to backfill a past month; defaults to the current one. |
+| `period` | body | string | optional | `"YYYY-MM"`. Defaults to the current month. The month that just closed is accepted until its billing run starts. Any other month is refused. |
 
 ```bash
 # incremental micro-service
@@ -293,7 +293,7 @@ Failures return a non-200 with a Frappe exception payload. The common ones:
 | HTTP | Exception | When |
 | --- | --- | --- |
 | 401 | `AuthenticationError` | Missing / invalid / expired `X-Pilot-Token`. |
-| 403 | `PermissionError` | Session lacks `billing:manage`, or a non-operator hits an admin path. |
+| 403 | `PermissionError` | Session lacks `billing:manage`, or a non-operator hits an admin path. `subscribe_service` and `get_credit_balance` also refuse when **In-App Cloud Billing** is off for the credential's server, or when the credential has no linked server. |
 | 417 | `ValidationError` | Team not subscribed to the service; billing profile incomplete; a server plan subscribed as a service. |
 
 > `report_usage` returning `{ "recorded": false }` is **not** an error — it means the subject has no

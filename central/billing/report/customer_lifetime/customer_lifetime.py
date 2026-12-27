@@ -75,13 +75,16 @@ def _add_payment_methods(rows: list) -> None:
 
 
 def _add_days_late(rows: list) -> None:
-	"""The average days between the due date and the payment, over the team's paid invoices."""
+	"""The average days between the due date and the payment, over the team's paid invoices.
+
+	An invoice of 0, such as one an incident waiver covers in full, opens paid, so it is left out."""
 	late: dict = {}
 	for invoice in frappe.get_all(
 		"Invoice",
 		filters={
 			"invoice_type": "Billable",
 			"status": "Paid",
+			"total": [">", 0],
 			"paid_at": ["is", "set"],
 			"team": ["in", [row["team"] for row in rows]],
 		},

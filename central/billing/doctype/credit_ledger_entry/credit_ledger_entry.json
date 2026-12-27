@@ -124,7 +124,7 @@
    "label": "Instrument Fingerprint",
    "read_only": 1,
    "unique": 1,
-   "description": "The card, UPI ID or PayPal account a welcome credit was granted for; unique, so one instrument earns one welcome credit.",
+   "description": "The card or UPI ID a welcome credit was granted for; unique, so one instrument earns one welcome credit.",
    "permlevel": 1
   },
   {
@@ -160,7 +160,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-25 15:00:00.000000",
+ "modified": "2026-12-21 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Credit Ledger Entry",

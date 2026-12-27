@@ -51,6 +51,13 @@ class TestCreationNetworkPayload(TestCase):
 		self.assertNotIn("public_ipv6", payload)
 		self.assertFalse(payload["firewall"]["enabled"])
 
+	def test_every_new_server_reaches_the_ipv4_internet(self, _idle) -> None:
+		for options in ({}, {"has_public_ipv4": True}):
+			with self.subTest(**options):
+				payload = _create_payload(creation_request(**options))
+
+				self.assertIs(payload["ipv4_internet_access"], True)
+
 	def test_public_addresses_ask_atlas_for_automatic_addresses(self, _idle) -> None:
 		payload = _create_payload(creation_request(has_public_ipv4=True, has_public_ipv6=True))
 
@@ -70,6 +77,7 @@ class TestCreationNetworkPayload(TestCase):
 		self.assertEqual(
 			firewall["outbound"], [{"protocol": "any", "ports": "", "cidrs": ["0.0.0.0/0", "::/0"]}]
 		)
+		self.assertEqual(firewall["blocked_ports"], ["25", "2525"])
 		self.assertTrue(_create_payload(creation_request(is_firewall_enabled=True))["firewall"]["enabled"])
 
 	def test_user_data_reaches_atlas(self, _idle) -> None:

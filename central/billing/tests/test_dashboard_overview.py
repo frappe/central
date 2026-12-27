@@ -694,12 +694,14 @@ class TestMandateRevokeOnRemoval(OverviewBase):
 		from central.billing.payments import payments
 
 		method = self._mandate()
-		with patch("central.billing.payments.mandates.cancel_mandate") as revoke:
-			out = payments.delete_payment_method(method.name)
+		with patch("central.billing.payments.mandates._adapter") as adapter:
+			out = payments.remove_payment_method(method.name)
 
-		revoke.assert_called_once_with(method.name)
+		adapter.return_value.cancel_mandate.assert_called_once_with(
+			"token_e2e_mandate", customer_reference="cust_e2e"
+		)
 		self.assertTrue(out["mandate_revoked"])
-		self.assertFalse(frappe.db.exists("Payment Method", method.name))
+		self.assertEqual(frappe.db.get_value("Payment Method", method.name, "status"), "Removed")
 
 	def test_a_card_is_removed_without_a_mandate_call(self):
 		from unittest.mock import patch
@@ -720,7 +722,7 @@ class TestMandateRevokeOnRemoval(OverviewBase):
 		).insert(ignore_permissions=True)
 
 		with patch("central.billing.payments.mandates.cancel_mandate") as revoke:
-			out = payments.delete_payment_method(card.name)
+			out = payments.remove_payment_method(card.name)
 
 		revoke.assert_not_called()
 		self.assertFalse(out["mandate_revoked"])

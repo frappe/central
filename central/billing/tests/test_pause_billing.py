@@ -20,6 +20,7 @@ from central.patches.v0_0 import repair_resumed_billing_rates
 TEAM = "team-pause-billing"
 CLUSTER = "ap-south-1"
 PLAN = "bundle-pause-billing"
+ENQUEUE_ACTION = "central.infrastructure.doctype.resource_action.resource_action.ResourceAction.enqueue"
 
 
 class PauseBillingTestBase(IntegrationTestCase):
@@ -133,15 +134,60 @@ class TestPauseAndResume(PauseBillingTestBase):
 
 		self.assertEqual(self._changes(self.subscription)[-1].change_type, "Cancelled")
 
-	def test_a_running_report_leaves_a_paused_server_unbilled(self):
+	def test_a_running_report_stops_a_paused_server_and_leaves_it_unbilled(self):
 		subscriptions.pause_billing(self.subscription)
-		server = frappe.get_doc("Virtual Machine", self.server)
-		server.status = "Running"
 
-		server.sync_subscription_on_status_change()
+		self._report_status("Stopped", "Running")
 
 		self.assertFalse(frappe.db.get_value("Subscription", self.subscription, "enabled"))
 		self.assertTrue(subscriptions.is_billing_paused(self.subscription))
+		self.assertEqual(self._stops(), ["Queued"])
+
+	def test_a_repeated_running_report_does_not_repeat_a_refused_stop(self):
+		subscriptions.pause_billing(self.subscription)
+		self._report_status("Stopped", "Running")
+		frappe.db.set_value("Resource Action", {"server": self.server, "action": "stop"}, "status", "Failed")
+
+		self._report_status("Running")
+
+		self.assertEqual(self._stops(), ["Failed"])
+
+	def test_a_running_report_during_a_pending_action_queues_no_stop(self):
+		subscriptions.pause_billing(self.subscription)
+		self._queue("stop")
+
+		self._report_status("Stopped", "Running")
+
+		self.assertEqual(self._stops(), ["Queued"])
+
+	def test_a_running_report_after_a_resume_queues_no_stop(self):
+		subscriptions.pause_billing(self.subscription)
+		self._start_server()
+
+		self._report_status("Running")
+
+		self.assertEqual(self._stops(), [])
+		self.assertTrue(frappe.db.get_value("Subscription", self.subscription, "enabled"))
+
+	def test_a_running_report_of_a_free_trial_queues_no_stop(self):
+		subscriptions.pause_billing(self.subscription)
+
+		with patch("central.signups.trial.is_billing_deferred", return_value=True):
+			self._report_status("Stopped", "Running")
+
+		self.assertEqual(self._stops(), [])
+
+	def test_resuming_while_the_stop_is_pending_is_refused(self):
+		subscriptions.pause_billing(self.subscription)
+		self._report_status("Stopped", "Running")
+
+		with self.assertRaises(frappe.ValidationError):
+			subscriptions.resume_billing(self.subscription)
+		self.assertTrue(subscriptions.is_billing_paused(self.subscription))
+
+		frappe.db.set_value("Resource Action", {"server": self.server}, "status", "Succeeded")
+		subscriptions.resume_billing(self.subscription)
+		self.assertFalse(subscriptions.is_billing_paused(self.subscription))
 
 	def test_starting_a_paused_server_resumes_its_billing(self):
 		subscriptions.pause_billing(self.subscription)
@@ -165,8 +211,23 @@ class TestPauseAndResume(PauseBillingTestBase):
 		from central.resource_actions import submit_command
 
 		frappe.db.set_value("Virtual Machine", self.server, {"status": "Stopped", "atlas_vm_id": "vm-paused"})
-		with patch("central.infrastructure.doctype.resource_action.resource_action.ResourceAction.enqueue"):
+		with patch(ENQUEUE_ACTION):
 			submit_command("start", TEAM, self.server)
+
+	def _queue(self, action: str) -> None:
+		with patch(ENQUEUE_ACTION):
+			frappe.get_doc("Virtual Machine", self.server).queue_action(action)
+
+	def _report_status(self, *statuses: str) -> None:
+		"""Apply the region's state reports to the server, in order."""
+		frappe.db.set_value("Virtual Machine", self.server, "atlas_vm_id", "vm-paused")
+		server = frappe.get_doc("Virtual Machine", self.server)
+		with patch(ENQUEUE_ACTION):
+			for status in statuses:
+				server.record_observed_state({"status": status}, frappe.utils.now_datetime())
+
+	def _stops(self) -> list[str]:
+		return frappe.get_all("Resource Action", {"server": self.server, "action": "stop"}, pluck="status")
 
 
 class TestRepairResumedBillingRates(PauseBillingTestBase):

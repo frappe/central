@@ -346,13 +346,25 @@ class BillingSimulator {
 
 	trajectory_card(data) {
 		const money = (v) => format_currency(v, data.currency);
+		// The drafts open before the month's invoice and draw the wallet first.
+		const unissued_row = (u) => {
+			if (!u) return "";
+			const short = u.shortfall > 0;
+			return `<tr>
+				<td class="bs-muted">${__("Unissued invoices")}</td>
+				<td class="bs-right">${money(u.owed)}</td>
+				<td class="bs-right">${money(u.from_credits)}</td>
+				<td class="bs-right ${short ? "bs-short" : ""}">${short ? money(u.shortfall) : "—"}</td>
+				<td class="bs-right">—</td>
+			</tr>`;
+		};
 		const rows = data.months
 			.map((m) => {
 				if (m.suspended) {
 					return `<tr class="bs-stopped">
 						<td>${m.period_start}</td>
 						<td colspan="4">${__("Suspended — nothing accrues")}</td>
-					</tr>`;
+					</tr>${unissued_row(m.unissued)}`;
 				}
 				const s = m.settlement || {};
 				const short = s.shortfall > 0;
@@ -364,7 +376,7 @@ class BillingSimulator {
 						short ? money(s.shortfall) : "—"
 					}</td>
 					<td class="bs-right">${m.balance_after != null ? money(m.balance_after) : "—"}</td>
-				</tr>`;
+				</tr>${unissued_row(m.unissued)}`;
 			})
 			.join("");
 

@@ -22,5 +22,5 @@ def get_context(context):
 		context.console_url = "/dashboard/servers?status=terminated"
 	else:
 		context.title = _("This free trial has ended")
-		context.message = _("The admin can keep this site or download its data from Frappe Cloud.")
-		context.console_url = "/dashboard/servers"
+		context.message = _("Your admin can upgrade from the trial or download its data in Frappe Cloud.")
+		context.console_url = "/dashboard/trial-ended"

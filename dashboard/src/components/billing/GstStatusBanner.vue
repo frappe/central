@@ -18,10 +18,13 @@ const p = computed(() => profile.data)
 const show = computed(() => !!p.value?.gst_lapsed)
 const status = computed(() => (p.value?.gst_status || '').toLowerCase())
 
-const recheck = useCall<
-	{ queued: boolean; gst_status: string | null; gst_lapsed: boolean },
-	{ team: string }
->({
+interface RecheckResult {
+	queued: boolean
+	gst_status: string | null
+	gst_lapsed: boolean
+}
+
+const recheck = useCall<RecheckResult, { team: string }>({
 	url: method(API.recheckGstStatus),
 	method: 'POST',
 	immediate: false,
@@ -32,10 +35,11 @@ const RELOAD_AFTER_SECONDS = [5, 15, 40]
 const checking = ref(false)
 
 async function checkAgain(): Promise<void> {
-	const result = await recheck.submit({ team: activeTeam.value! })
-	// submit() resolves on a server error too, so the error is checked here.
-	if (recheck.error) {
-		reportError(recheck.error, { title: 'Could not check your GSTIN' })
+	let result: RecheckResult | null
+	try {
+		result = await recheck.submit({ team: activeTeam.value! })
+	} catch (error) {
+		reportError(error, { title: 'Could not check your GSTIN' })
 		return
 	}
 	if (!result?.queued) {

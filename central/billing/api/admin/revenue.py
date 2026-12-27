@@ -15,7 +15,7 @@ from central.billing.api.admin._shared import (
 	_to_inr,
 )
 from central.billing.authz import require_operator
-from central.billing.doctype.invoice.invoice import is_owed, owed_filters
+from central.billing.doctype.invoice.invoice import is_owed, live_filters, owed_filters
 from central.billing.report.money_update import money_update
 from central.billing.revenue.usage_evidence import DayEvidence
 
@@ -26,15 +26,13 @@ def get_summary(from_date: str | None = None, to_date: str | None = None) -> dic
 	require_operator()
 	invoices = frappe.get_all(
 		"Invoice",
-		filters=[["invoice_type", "=", "Billable"], *_period_filter("period_start", from_date, to_date)],
-		fields=["status", "total", "amount_paid", "currency", "due_date"],
+		filters=[*live_filters(), *_period_filter("period_start", from_date, to_date)],
+		fields=["status", "total", "amount_paid", "expected_collection", "currency", "due_date"],
 	)
 	billed = sum(_to_inr(i.total, i.currency) for i in invoices)
 	collected = sum(_to_inr(i.amount_paid, i.currency) for i in invoices)
 	# Owed only: an invoice not yet issued is not a receivable.
-	outstanding = sum(
-		_to_inr(i.total, i.currency) - _to_inr(i.amount_paid, i.currency) for i in invoices if is_owed(i)
-	)
+	outstanding = sum(_to_inr(i.expected_collection, i.currency) for i in invoices if is_owed(i))
 	by_status = {}
 	for i in invoices:
 		by_status[i.status] = by_status.get(i.status, 0) + 1
@@ -54,12 +52,14 @@ def get_revenue_trend(months: int = 12) -> list[dict]:
 
 	Invoices carry mixed currencies, so each is converted to INR at a flat demo FX
 	rate before bucketing by billing month, giving one comparable revenue axis.
+	Closed months only: this month is still billing, so a cut has billed only part of it.
 	"""
 	require_operator()
 	buckets = {}
+	this_month = frappe.utils.get_first_day(frappe.utils.nowdate())
 	for inv in frappe.get_all(
 		"Invoice",
-		filters={"invoice_type": "Billable"},
+		filters=[*live_filters(), ["period_start", "<", this_month]],
 		fields=["period_start", "total", "amount_paid", "currency"],
 	):
 		if not inv.period_start:
@@ -89,7 +89,7 @@ def get_cluster_breakdown(from_date: str | None = None, to_date: str | None = No
 	require_operator()
 	invoices = frappe.get_all(
 		"Invoice",
-		filters=[["invoice_type", "=", "Billable"], *_period_filter("period_start", from_date, to_date)],
+		filters=[*live_filters(), *_period_filter("period_start", from_date, to_date)],
 		pluck="name",
 	)
 	if not invoices:
@@ -109,7 +109,7 @@ def get_team_breakdown(from_date: str | None = None, to_date: str | None = None)
 	totals = {}
 	for i in frappe.get_all(
 		"Invoice",
-		filters=[["invoice_type", "=", "Billable"], *_period_filter("period_start", from_date, to_date)],
+		filters=[*live_filters(), *_period_filter("period_start", from_date, to_date)],
 		fields=["team", "total"],
 	):
 		totals[i.team] = totals.get(i.team, 0) + frappe.utils.flt(i.total)
@@ -151,12 +151,12 @@ def get_overdue_aging(now: str | None = None) -> dict:
 	for inv in frappe.get_all(
 		"Invoice",
 		filters=[*owed_filters(), ["invoice_type", "=", "Billable"]],
-		fields=["total", "amount_paid", "due_date"],
+		fields=["expected_collection", "due_date"],
 	):
 		days = (today - frappe.utils.getdate(inv.due_date)).days
 		if days < 0:
 			continue
-		due = frappe.utils.flt(inv.total) - frappe.utils.flt(inv.amount_paid)
+		due = frappe.utils.flt(inv.expected_collection)
 		for label, lo, hi in AGING_BUCKETS:
 			if lo <= days <= hi:
 				buckets[label]["count"] += 1
@@ -221,6 +221,7 @@ def list_all_invoices(status: str | None = None, team: str | None = None, limit:
 			"status",
 			"total",
 			"amount_paid",
+			"expected_collection",
 			"currency",
 			"period_start",
 			"period_end",
@@ -230,7 +231,8 @@ def list_all_invoices(status: str | None = None, team: str | None = None, limit:
 		limit=limit,
 	)
 	for r in rows:
-		r["outstanding"] = frappe.utils.flt(frappe.utils.flt(r.total) - frappe.utils.flt(r.amount_paid), 2)
+		# Owed only, as in get_summary: a settled or held invoice shows nothing outstanding.
+		r["outstanding"] = frappe.utils.flt(r.expected_collection, 2) if is_owed(r) else 0.0
 	return rows
 
 

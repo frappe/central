@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from functools import cache
 from typing import TYPE_CHECKING
+from urllib.parse import parse_qs, urlsplit
 
 import frappe
 import requests
@@ -13,6 +14,7 @@ from botocore.session import get_session
 from frappe import _
 
 from central.integrations.cargo import TOKEN_HEADER
+from central.integrations.limited_request import send_limited_request
 from central.sso import mint_cargo_token
 
 if TYPE_CHECKING:
@@ -100,7 +102,7 @@ class ObjectStorageClient:
 		elif method in {"get_allowed_origins", "set_allowed_origins"}:
 			valid = valid and isinstance(receipt.get("allowed_origins"), list)
 		elif method == "get_signed_url":
-			valid = valid and isinstance(receipt.get("url"), str) and receipt["url"].startswith("http")
+			valid = valid and isinstance(receipt.get("url"), str)
 
 		if not valid:
 			raise ObjectStorageRequestUncertain()
@@ -173,10 +175,24 @@ class ObjectStorageClient:
 
 	def get_signed_url(self, name: str, endpoint_url: str, operation: str, params: dict | None = None) -> str:
 		"""A short-lived S3 URL for one list, download, upload or batch delete, signed by Cargo
-		with a key it holds. Cargo Settings decide which operations it signs and for how long."""
-		return self._call(
+		with a key it holds. Cargo Settings decide which operations it signs and for how long.
+		Central and the browser call the URL, so it must be at the bucket's own endpoint."""
+		url = self._call(
 			"get_signed_url", name, endpoint_url=endpoint_url, operation=operation, params=params or {}
 		)["url"]
+		if not url.startswith(f"{endpoint_url.rstrip('/')}/"):
+			raise ObjectStorageRequestUncertain()
+
+		return url
+
+	def get_access_key(self, name: str, endpoint_url: str) -> str:
+		"""The ID of the bucket's key now. Cargo has no call for it, but a URL it signs names the key."""
+		url = self.get_signed_url(name, endpoint_url, "list_objects_v2")
+		credential = parse_qs(urlsplit(url).query).get("X-Amz-Credential")
+		if not credential:
+			raise ObjectStorageRequestUncertain()
+
+		return credential[0].split("/")[0]
 
 	def set_allowed_origins(self, name: str, origins: list[str]) -> dict:
 		"""Replace the websites that may call a bucket from a browser. Cargo always allows the
@@ -186,8 +202,8 @@ class ObjectStorageClient:
 
 class BucketInteractions:
 	"""Browse, download, upload and delete one bucket's objects through URLs Cargo signs, so
-	Central holds no bucket key. Central makes list and delete requests itself; only download
-	and upload URLs reach a browser."""
+	Central holds no bucket key. Central makes list and delete requests itself. Download and upload
+	URLs reach a browser, except for a file that Central must read or check first."""
 
 	MAXIMUM_PAGE_SIZE = 1000
 	MAXIMUM_DELETE_COUNT = 1000
@@ -234,6 +250,28 @@ class BucketInteractions:
 			raise ObjectStorageNotFound(_("The bucket or object does not exist."))
 
 		return self.get_signed_url("get_object", Key=key)
+
+	def open_object(
+		self, key: str, headers: dict[str, str] | None = None, maximum_bytes: int | None = None
+	) -> requests.Response:
+		"""An object's content for Central to send on. Without `maximum_bytes` it is an open stream that
+		the caller closes. With it, the object is read here, and a larger one is refused."""
+		validate_object_key(key)
+		url = self.get_download_url(key)
+		try:
+			response = send_limited_request(
+				"GET", url, headers=headers, timeout=(5, 20), total_seconds=60, maximum_bytes=maximum_bytes
+			)
+		except requests.RequestException as error:
+			raise ObjectStorageConnectionError(_("Object storage could not be reached.")) from error
+
+		try:
+			self._check_status(response)
+		except ObjectStorageRejected:
+			response.close()
+			raise
+
+		return response
 
 	def get_upload_url(self, key: str, content_type: str) -> str:
 		"""An upload link for the browser. It must send the same Content-Type, because it is signed."""
@@ -296,11 +334,7 @@ class BucketInteractions:
 		except requests.RequestException as error:
 			raise ObjectStorageConnectionError(_("Object storage could not be reached.")) from error
 
-		if response.status_code == 404:
-			raise ObjectStorageNotFound(_("The bucket or object does not exist."))
-		if not 200 <= response.status_code < 300:
-			raise ObjectStorageRejected(_("Object storage refused the request."))
-
+		BucketInteractions._check_status(response)
 		try:
 			return create_parser("rest-xml").parse(
 				{
@@ -312,6 +346,13 @@ class BucketInteractions:
 			)
 		except ResponseParserError as error:
 			raise ObjectStorageRejected(_("Object storage sent an answer Central cannot read.")) from error
+
+	@staticmethod
+	def _check_status(response: requests.Response) -> None:
+		if response.status_code == 404:
+			raise ObjectStorageNotFound(_("The bucket or object does not exist."))
+		if not 200 <= response.status_code < 300:
+			raise ObjectStorageRejected(_("Object storage refused the request."))
 
 
 @cache

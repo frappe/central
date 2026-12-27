@@ -24,7 +24,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{ upgrade: [server: string] }>()
 
 const { profile } = useBillingSetup()
-const { canSnapshotServer } = useCapabilities()
+const { canDownloadTrialData } = useCapabilities()
 const backupSite = ref<string | null>(null)
 
 // A payment method converts an Active trial at once. An Ended one converts once a plan
@@ -58,11 +58,11 @@ const title = computed(() =>
 const endedText = computed(() =>
 	trial.value?.deletes_on
 		? __(
-				'{0} is closed and is deleted on {1}. To keep it, choose a plan and add a payment method, and it opens again. You can also download its data.',
+				'{0} is closed and is deleted on {1}. Upgrade from the trial to open it again, or download its data.',
 				[siteName.value, formatDate(trial.value.deletes_on)],
 			)
 		: __(
-				'{0} is closed and will be deleted. To keep it, choose a plan and add a payment method, and it opens again. You can also download its data.',
+				'{0} is closed and will be deleted. Upgrade from the trial to open it again, or download its data.',
 				[siteName.value],
 			),
 )
@@ -76,7 +76,7 @@ const description = computed(() =>
 // Frappe UI shows a second action only next to a first one.
 const downloadAction = computed(() => {
 	const site = trial.value?.site
-	if (!action.value || !isEnded.value || !site || !canSnapshotServer.value)
+	if (!action.value || !isEnded.value || !site || !canDownloadTrialData.value)
 		return undefined
 
 	return {
@@ -90,7 +90,7 @@ const action = computed(() => {
 	if (!props.linkToUpgrade || !server) return undefined
 
 	return {
-		label: isEnded.value ? 'Keep this site' : 'Upgrade site',
+		label: isEnded.value ? 'Upgrade from trial' : 'Upgrade site',
 		onClick: () => emit('upgrade', server),
 	}
 })

@@ -1,10 +1,11 @@
 import { useCall } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { API, method } from '@/api/methods'
+import { useLatestFailure } from '@/composables/useLatestFailure'
 import { useTeamRoles } from '@/composables/useTeamRoles'
 import { teamParams } from '@/composables/useTeamScope'
 import { emailError } from '@/lib/auth'
-import { getErrorMessage, successToast } from '@/lib/feedback'
+import { successToast } from '@/lib/feedback'
 import { submitOrThrow } from '@/lib/frappeCall'
 import type { ResourceType } from '@/types/api'
 
@@ -52,8 +53,6 @@ export function useBulkInvite() {
 
 	const rows = ref<InviteRow[]>([])
 	const saving = ref(false)
-	// A refusal of the whole request, such as a missing permission. Row refusals sit on their row.
-	const requestError = ref('')
 
 	// Owner is granted by transfer, never by invitation.
 	const roleOptions = computed(() =>
@@ -78,6 +77,15 @@ export function useBulkInvite() {
 	const filledRows = computed(() =>
 		rows.value.filter((row) => row.email.trim()),
 	)
+	// A refusal of the whole request, such as a missing permission. Row refusals sit on their row.
+	// The key leaves out row.error and row order: a failed submit sets them, then keeps the same rows.
+	const requestFailure = useLatestFailure("The invitations couldn't be sent.", [
+		() =>
+			filledRows.value
+				.map((row) => [row.email, row.role, row.resource].join('|'))
+				.sort()
+				.join('\n'),
+	])
 	const canSubmit = computed(
 		() =>
 			filledRows.value.length > 0 && filledRows.value.every((row) => row.role),
@@ -99,13 +107,12 @@ export function useBulkInvite() {
 
 	function reset(): void {
 		rows.value = [newRow()]
-		requestError.value = ''
+		requestFailure.clear()
 	}
 
 	// The server invites each row on its own, so one refusal does not stop the others.
 	// The rows that were sent leave the list, so a second try sends only the failed ones.
 	async function submit(): Promise<{ sent: number; failed: number }> {
-		requestError.value = ''
 		for (const row of filledRows.value) row.error = emailError(row.email)
 		const valid = filledRows.value.filter((row) => !row.error)
 		const invalid = filledRows.value.filter((row) => row.error)
@@ -126,18 +133,13 @@ export function useBulkInvite() {
 
 	// Resolves to the rows the server refused, each with its error message.
 	async function sendInvitations(batch: InviteRow[]): Promise<InviteRow[]> {
-		try {
-			await submitOrThrow(inviteCall, {
+		const sent = await requestFailure.run(() =>
+			submitOrThrow(inviteCall, {
 				...teamParams(),
 				invitations: batch.map(toInvitationRequest),
-			})
-		} catch (exception) {
-			requestError.value = getErrorMessage(
-				exception,
-				"The invitations couldn't be sent.",
-			)
-			return batch
-		}
+			}),
+		)
+		if (!sent) return batch
 
 		const results = inviteCall.data ?? []
 		return batch.filter((row, index) => {
@@ -157,7 +159,7 @@ export function useBulkInvite() {
 		canSubmit,
 		submitLabel,
 		saving,
-		requestError,
+		requestError: requestFailure.message,
 		reset,
 		submit,
 	}

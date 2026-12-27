@@ -11,6 +11,7 @@ from frappe.model.document import Document
 from central.billing.catalog.subscriptions import end_subscription, provision_service_subscription
 from central.central.doctype.activity_event.activity_event import ActivityEvent
 from central.central.doctype.activity_event.tracked import AI
+from central.iam import refuse_credential_for_oauth_request
 from central.integrations.object_storage import BucketInteractions, ObjectStorageClient, ObjectStorageNotFound
 from central.services.doctype.deleted_bucket.deleted_bucket import record_deleted_bucket
 from central.services.doctype.service.service import AI_SERVICE, STORAGE_SERVICE
@@ -61,6 +62,7 @@ class TeamService(Document):
 		if not self.is_bucket:
 			return
 
+		refuse_credential_for_oauth_request()
 		if not self.bucket_name:
 			frappe.throw(_("A bucket needs a name."))
 		self.validate_bucket_region()

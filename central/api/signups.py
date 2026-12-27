@@ -25,7 +25,7 @@ def get_product(product: str) -> dict | None:
 
 
 # nosemgrep: guest-whitelisted-method -- the shared press token authenticates the caller.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @press_token_auth
 def create_press_signup(
 	email: str,

@@ -4,7 +4,7 @@
 import frappe
 from frappe.utils import add_days, add_months, flt, get_datetime, getdate, today
 
-from central.billing.doctype.invoice.invoice import UNSETTLED, owed_filters
+from central.billing.doctype.invoice.invoice import UNSETTLED, live_in_month, owed_filters
 from central.billing.report._economics import BilledMonth
 from central.billing.report._inventory import FUNDING_CLASSES, PAID, Inventory
 from central.billing.report._mrr import PURCHASED_CREDIT, mrr_now
@@ -25,6 +25,7 @@ INVOICE_FIELDS = (
 	"advance_applied",
 	"expected_collection",
 	"hold_reason",
+	"plan_price_waived",
 )
 
 
@@ -52,11 +53,22 @@ def month_figures(month=None) -> dict:
 
 
 def headline(billed: BilledMonth, invoices: list, internal: set) -> dict:
-	"""Billed revenue, and how the month's invoices were paid, held or waived."""
+	"""Billed revenue, and how the month's invoices were paid, held or waived.
+
+	`incident_waived` is the plan price that incident waivers took off the revenue invoices. The usage of a
+	waived day has no amount, so it is not in it."""
 	figures = {"billed": sum((flt(line.revenue_inr) for line in billed.lines), 0.0)}
 	figures.update(
 		dict.fromkeys(
-			("cash_collected", "advance_applied", "paid_by_free_credit", "held", "waived", "waived_internal"),
+			(
+				"cash_collected",
+				"advance_applied",
+				"paid_by_free_credit",
+				"held",
+				"waived",
+				"waived_internal",
+				"incident_waived",
+			),
 			0.0,
 		)
 	)
@@ -79,6 +91,7 @@ def _add_invoice(figures: dict, invoice, internal: set, month) -> None:
 	figures["cash_collected"] += _inr(flt(invoice.amount_paid) + advance, invoice.currency, month)
 	figures["advance_applied"] += _inr(advance, invoice.currency, month)
 	figures["paid_by_free_credit"] += _inr(flt(invoice.credit_applied) - advance, invoice.currency, month)
+	figures["incident_waived"] += _inr(invoice.plan_price_waived, invoice.currency, month)
 	if invoice.hold_reason:
 		figures["held"] += _inr(invoice.expected_collection, invoice.currency, month)
 		figures["held_invoices"] += 1
@@ -256,11 +269,13 @@ def _add_line(group: dict, line) -> None:
 	group["revenue"] += flt(line.revenue_inr)
 	group["cost"] += flt(line.cost_inr)
 	group["teams"].add(line.team)
-	group["free_lines"] += 0 if flt(line.amount) else 1
+	group["free_lines"] += 0 if flt(line.amount) or line.is_incident_waiver else 1
 
 
 def _finish_group(group: dict) -> dict:
-	"""`free_lines` counts lines billed at 0: included in a plan, or a rate of 0."""
+	"""`free_lines` counts lines billed at 0: included in a plan, or a rate of 0.
+
+	A day an incident waiver took off is not billed, so it does not count."""
 	customers = len(group.pop("teams"))
 	return _rounded({**group, "customers": customers, "margin": group["revenue"] - group["cost"]})
 
@@ -269,7 +284,7 @@ def margins(inventory: Inventory) -> dict:
 	"""The live servers' monthly margin at list price against the cash margin, with the gap per funding class.
 
 	List value prices every server at its rate. Revenue is what paying customers pay in money:
-	list rate times the money share of their latest invoice. Both carry the whole metal bill:
+	list rate times the money share of their latest invoices. Both carry the whole metal bill:
 	the servers' vCPU share and the idle capacity."""
 	by_funding = {funding: {"servers": 0, "cost": 0.0, "list_value": 0.0} for funding in FUNDING_CLASSES}
 	for server in inventory.servers:
@@ -300,11 +315,10 @@ def _count_paying_teams(inventory: Inventory) -> int:
 
 
 def month_invoices(month) -> list:
-	return frappe.get_all(
-		"Invoice",
-		filters={"invoice_type": "Billable", "status": ["!=", "Cancelled"], "period_start": month},
-		fields=list(INVOICE_FIELDS),
-	)
+	"""The live invoices of the month that starts on `month` (`live_in_month`)."""
+	invoice = frappe.qb.DocType("Invoice")
+	query = frappe.qb.from_(invoice).select(*(invoice[field] for field in INVOICE_FIELDS))
+	return query.where(live_in_month(invoice, month)).run(as_dict=True)
 
 
 def _paid_before(teams: set, month) -> set:

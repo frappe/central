@@ -906,6 +906,12 @@
      "region": {
       "type": "string"
      },
+     "resize_step": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "resource_id": {
       "type": "string"
      },
@@ -957,6 +963,7 @@
      "public_ipv4",
      "public_ipv6",
      "region",
+     "resize_step",
      "resource_id",
      "sleep_state",
      "state_observed_at",
@@ -1035,6 +1042,36 @@
     },
     "required": [
      "title"
+    ],
+    "type": "object"
+   },
+   "ResizeProgress": {
+    "description": "A resize in flight, or one that failed in the last day.",
+    "properties": {
+     "error": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "started_at": {
+      "type": "string"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/ResizeStep"
+      },
+      "type": "array"
+     },
+     "target": {
+      "$ref": "#/components/schemas/ResizeShape"
+     }
+    },
+    "required": [
+     "error",
+     "started_at",
+     "steps",
+     "target"
     ],
     "type": "object"
    },
@@ -1122,6 +1159,55 @@
     ],
     "type": "object"
    },
+   "ResizeShape": {
+    "properties": {
+     "disk_gigabytes": {
+      "type": "integer"
+     },
+     "memory_megabytes": {
+      "type": "integer"
+     },
+     "vcpus": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "disk_gigabytes",
+     "memory_megabytes",
+     "vcpus"
+    ],
+    "type": "object"
+   },
+   "ResizeStep": {
+    "properties": {
+     "key": {
+      "enum": [
+       "sent",
+       "stopped",
+       "applied",
+       "started"
+      ],
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "done",
+       "current",
+       "pending"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "label",
+     "state"
+    ],
+    "type": "object"
+   },
    "RestartServerRequest": {
     "properties": {
      "resource_id": {
@@ -1201,6 +1287,9 @@
    "ServerDetails": {
     "description": "One server as its page shows it. `operator_links` is set only for staff.",
     "properties": {
+     "allow_in_app_billing": {
+      "type": "boolean"
+     },
      "application": {
       "type": [
        "string",
@@ -1334,6 +1423,12 @@
        "null"
       ]
      },
+     "public_domain": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "public_ipv4": {
       "type": [
        "string",
@@ -1351,6 +1446,16 @@
      },
      "region_details": {
       "$ref": "#/components/schemas/RegionDetails"
+     },
+     "resize_progress": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ResizeProgress"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "resource_id": {
       "type": "string"
@@ -1381,6 +1486,7 @@
      }
     },
     "required": [
+     "allow_in_app_billing",
      "application",
      "atlas_vm_id",
      "created_by",
@@ -1407,10 +1513,12 @@
      "plan_currency",
      "plan_rate",
      "plan_title",
+     "public_domain",
      "public_ipv4",
      "public_ipv6",
      "region",
      "region_details",
+     "resize_progress",
      "resource_id",
      "ssh_command",
      "ssh_keys",
@@ -3297,7 +3405,7 @@
   "/api/method/central.api.servers.set_server_public_ip": {
    "post": {
     "deprecated": false,
-    "description": "Attach or detach the public IPv4 or IPv6 address. Gated on `server:network`. Returns\n`is_pending` when Atlas is still applying the change. A public IPv4 is billed, so attaching\none is refused while the team is behind on payment.\n\nChanges data.",
+    "description": "Attach or detach the public IPv4 or IPv6 address. Gated on `server:network`. Returns\n`is_pending` when Atlas is still applying the change. A public IPv4 is billed, so attaching\none is refused on a free trial server and while the team is behind on payment.\n\nChanges data.",
     "operationId": "servers.set_server_public_ip",
     "requestBody": {
      "content": {

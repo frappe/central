@@ -1,0 +1,60 @@
+{
+ "actions": [],
+ "creation": "2026-12-21 18:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "network",
+  "reason",
+  "paused_on",
+  "paused_by"
+ ],
+ "fields": [
+  {
+   "fieldname": "network",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Network",
+   "options": "All cards\nVisa\nMastercard\nRuPay\nUPI",
+   "reqd": 1,
+   "description": "New auto-pay setups of this network go to another gateway that carries it, or are not offered. Amex and Diners never auto-pay, so they are not listed."
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Reason",
+   "description": "Why the network is paused. Operators only; customers never see it."
+  },
+  {
+   "default": "Today",
+   "fieldname": "paused_on",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Paused On",
+   "read_only": 1
+  },
+  {
+   "default": "__user",
+   "fieldname": "paused_by",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Paused By",
+   "options": "User",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-21 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Billing",
+ "name": "Payment Gateway Pause",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "ASC",
+ "states": []
+}

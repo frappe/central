@@ -5,6 +5,7 @@ import {
 	Button,
 	Dialog,
 	type DropdownOptions,
+	dayjs,
 	LoadingText,
 	Select,
 	Spinner,
@@ -18,8 +19,13 @@ import RowActionsMenu from '@/components/common/RowActionsMenu.vue'
 import TranslatedText from '@/components/common/TranslatedText.vue'
 import Quickstart from '@/components/services/llm/Quickstart.vue'
 import { useAI } from '@/composables/useAI'
-import { formatDateTime, timeAgo } from '@/lib/datetime'
-import { getErrorMessage, reportError } from '@/lib/feedback'
+import { useLatestFailure } from '@/composables/useLatestFailure'
+import { formatCalendarDate, formatDateTime } from '@/lib/datetime'
+import {
+	GENERIC_ERROR_MESSAGE,
+	getErrorMessage,
+	reportError,
+} from '@/lib/feedback'
 import { limitChips } from '@/lib/limits'
 import { __ } from '@/lib/translate'
 import type { AIApiKey } from '@/types/ai'
@@ -117,6 +123,9 @@ const capBarClass = (key: AIApiKey): string =>
 		: capPercent(key) >= 80
 			? 'bg-surface-amber-7'
 			: 'bg-surface-gray-10'
+// Grove counts use by UTC day: shown as that calendar date in every time zone.
+const lastUsed = (key: AIApiKey): string =>
+	formatCalendarDate(dayjs(key.last_used).valueOf())
 const geographies = computed(() => ai.value?.geographies ?? [])
 const mintable = computed(() => geographies.value.filter((g) => g.endpoint))
 const geographyLabel = (name: string): string =>
@@ -151,8 +160,12 @@ const createOpen = ref(false)
 const newLabel = ref('')
 const newGeography = ref('')
 const newCap = ref('')
+const newExpiry = ref('Never')
 const creating = ref(false)
-const createError = ref('')
+const { message: createError, run: runCreate } = useLatestFailure(
+	GENERIC_ERROR_MESSAGE,
+	[createOpen, newLabel, newGeography, newCap, newExpiry],
+)
 
 const openCreate = (): void => {
 	newLabel.value = ''
@@ -161,13 +174,22 @@ const openCreate = (): void => {
 		mintable.value[0]?.name ??
 		''
 	newCap.value = ''
-	createError.value = ''
+	newExpiry.value = 'Never'
 	createOpen.value = true
 }
 
 const geographyOptions = computed(() =>
 	mintable.value.map((g) => ({ label: g.label, value: g.name })),
 )
+
+// Grove's expiry rules, by name. Never is sent as no rule.
+const expiryOptions = [
+	{ label: __('Never'), value: 'Never' },
+	{ label: __('1 day'), value: '1 Day' },
+	{ label: __('7 days'), value: '7 Days' },
+	{ label: __('14 days'), value: '14 Days' },
+	{ label: __('30 days'), value: '30 Days' },
+]
 
 const canCreate = computed(
 	() =>
@@ -178,19 +200,16 @@ const create = async (): Promise<void> => {
 	if (!canCreate.value) return
 
 	creating.value = true
-	createError.value = ''
-	try {
-		await createApiKey({
+	const created = await runCreate(() =>
+		createApiKey({
 			label: newLabel.value.trim(),
 			geography: newGeography.value,
 			cap: Number(newCap.value),
-		})
-		createOpen.value = false
-	} catch (e) {
-		createError.value = getErrorMessage(e)
-	} finally {
-		creating.value = false
-	}
+			expiry: newExpiry.value === 'Never' ? undefined : newExpiry.value,
+		}),
+	)
+	creating.value = false
+	if (created) createOpen.value = false
 }
 
 const capsOpen = ref(false)
@@ -210,7 +229,10 @@ const {
 	rows: capRows,
 } = usePagedSearch(() => capKeys.value)
 const capValues = ref<Record<string, string>>({})
-const capsError = ref('')
+const { message: capsError, run: runCaps } = useLatestFailure(
+	GENERIC_ERROR_MESSAGE,
+	[capsOpen, () => JSON.stringify(capValues.value)],
+)
 const committedTotal = computed(() =>
 	apiKeys.value.reduce(
 		(sum, key) =>
@@ -237,25 +259,21 @@ const openCaps = (only = ''): void => {
 	capValues.value = Object.fromEntries(
 		activeKeys.value.map((key) => [key.name, String(key.cap)]),
 	)
-	capsError.value = ''
 	capsQuery.value = ''
 	capsPage.value = 1
 	capsOpen.value = true
 }
 
 const saveCaps = async (): Promise<void> => {
-	capsError.value = ''
 	const changed = Object.fromEntries(
 		capKeys.value
 			.filter((key) => Number(capValues.value[key.name]) !== key.cap)
 			.map((key) => [key.name, Number(capValues.value[key.name])]),
 	)
-	try {
+	const saved = await runCaps(async () => {
 		if (Object.keys(changed).length) await setCaps(changed)
-		capsOpen.value = false
-	} catch (e) {
-		capsError.value = getErrorMessage(e)
-	}
+	})
+	if (saved) capsOpen.value = false
 }
 
 const helpOpen = ref(false)
@@ -372,11 +390,17 @@ const revokeText = __(
 			<thead>
 				<tr class="text-sm text-ink-gray-5">
 					<th scope="col" class="pb-2 font-normal">{{ __('Name') }}</th>
-					<th scope="col" class="hidden w-1/5 pb-2 font-normal sm:table-cell">
+					<th scope="col" class="hidden w-32 pb-2 font-normal sm:table-cell">
 						{{ __('Geography') }}
 					</th>
-					<th scope="col" class="hidden w-1/5 pb-2 font-normal md:table-cell">
+					<th scope="col" class="hidden w-32 pb-2 font-normal md:table-cell">
 						{{ __('Created') }}
+					</th>
+					<th scope="col" class="hidden w-32 pb-2 font-normal xl:table-cell">
+						{{ __('Last used') }}
+					</th>
+					<th scope="col" class="hidden w-32 pb-2 font-normal lg:table-cell">
+						{{ __('Expires') }}
 					</th>
 					<th v-if="prepaid" scope="col" class="w-36 pb-2 font-normal">
 						{{ __('This month') }}
@@ -404,9 +428,17 @@ const revokeText = __(
 							<Badge v-if="key.status === 'revoked'" :label="__('Revoked')" />
 						</span>
 						<span
-							class="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-ink-gray-5"
+							class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-ink-gray-5"
 						>
-							{{ key.masked }}
+							<span class="whitespace-nowrap font-mono">{{ key.masked }}</span>
+							<Tooltip
+								v-if="key.status === 'active' && key.expires_at"
+								:text="formatDateTime(key.expires_at)"
+							>
+								<span class="whitespace-nowrap lg:hidden">
+									{{ __('Expires {0}', [formatCalendarDate(key.expires_at)]) }}
+								</span>
+							</Tooltip>
 						</span>
 					</td>
 
@@ -424,8 +456,35 @@ const revokeText = __(
 						:class="key.status === 'active' && 'text-ink-gray-6'"
 					>
 						<Tooltip :text="formatDateTime(key.creation)">
-							<span>{{ timeAgo(key.creation) }}</span>
+							<span>{{ formatCalendarDate(key.creation) }}</span>
 						</Tooltip>
+					</td>
+
+					<td
+						class="hidden border-t border-outline-gray-1 py-2.5 pr-3 text-sm xl:table-cell"
+						:class="key.status === 'active' && 'text-ink-gray-6'"
+					>
+						<Tooltip
+							v-if="key.last_used"
+							:text="__('The last day (UTC) this key was used, as of {0}.', [asOf])"
+						>
+							<span>{{ lastUsed(key) }}</span>
+						</Tooltip>
+						<template v-else>—</template>
+					</td>
+
+					<td
+						class="hidden border-t border-outline-gray-1 py-2.5 pr-3 text-sm lg:table-cell"
+						:class="key.status === 'active' && 'text-ink-gray-6'"
+					>
+						<template v-if="key.status === 'revoked'">—</template>
+						<Tooltip
+							v-else-if="key.expires_at"
+							:text="formatDateTime(key.expires_at)"
+						>
+							<span>{{ formatCalendarDate(key.expires_at) }}</span>
+						</Tooltip>
+						<template v-else>{{ __('Never') }}</template>
 					</td>
 
 					<td v-if="prepaid" class="border-t border-outline-gray-1 py-2.5 pr-3">
@@ -541,7 +600,7 @@ const revokeText = __(
 		</template>
 	</Dialog>
 
-	<Dialog v-model="createOpen" :title="__('Create API key')">
+	<Dialog v-model="createOpen" :title="__('Create API key')" size="xl">
 		<template #default>
 			<div class="space-y-4">
 				<TextInput
@@ -569,6 +628,12 @@ const revokeText = __(
 					:placeholder="__('e.g. 10')"
 					:description="__('What this key may spend each month.')"
 					@keyup.enter="create"
+				/>
+				<Select
+					v-model="newExpiry"
+					:label="__('Expires after')"
+					:options="expiryOptions"
+					:description="__('The key stops working this long after it is created. It cannot be changed later.')"
 				/>
 			</div>
 			<p v-if="createError" class="mt-2 text-p-sm text-ink-red-6">

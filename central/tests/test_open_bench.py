@@ -127,25 +127,100 @@ class TestOpenBench(IntegrationTestCase):
 		self.assertEqual(claims["sub"], "admin")
 		self.assertEqual(claims["scope"], "bench")
 
-	def test_an_operator_opens_the_bench_and_the_server_records_it(self):
-		url = frappe.get_doc("Virtual Machine", "vm-open-1").open_bench_as_administrator()
-
-		self.assertTrue(url.startswith(f"{GATEWAY}/?sid="))
-		self.assertTrue(
-			frappe.db.exists(
-				"Comment",
-				{
-					"reference_doctype": "Virtual Machine",
-					"reference_name": "vm-open-1",
-					"content": ("like", "%as Administrator%"),
-				},
-			)
+	def _has_record_of_support(self, reason):
+		"""Whether staff see the reason on the server, and whether the team sees the event."""
+		return (
+			bool(
+				frappe.db.exists(
+					"Comment",
+					{
+						"reference_doctype": "Virtual Machine",
+						"reference_name": "vm-open-1",
+						"content": ("like", f"%Reason: {reason}%"),
+					},
+				)
+			),
+			bool(
+				frappe.db.exists(
+					"Activity Event", {"team": self.team.name, "event": "server.support_opened_bench"}
+				)
+			),
 		)
+
+	def test_an_operator_opens_the_bench_from_desk_and_the_team_hears_of_it(self):
+		with patch("central.notification.engine.queue_event") as queue_event:
+			url = frappe.get_doc("Virtual Machine", "vm-open-1").open_bench_as_administrator("Slow site")
+
+		claims = jwt.decode(url.split("sid=", 1)[1], options={"verify_signature": False})
+		self.assertIn("user", claims)
+		self.assertEqual(self._has_record_of_support("Slow site"), (True, True))
+		self.assertEqual([event.event for event in self._sign_ins()], ["server.support_opened_bench"])
+		queue_event.assert_called_once_with(
+			self.team.name,
+			"support_opened_server",
+			reference_doctype="Virtual Machine",
+			reference_name="vm-open-1",
+		)
+
+	def test_an_operator_can_open_the_bench_without_telling_the_team(self):
+		with patch("central.notification.engine.queue_event") as queue_event:
+			link = get_bench_link("vm-open-1", reason="Abuse review", notify_team=0)
+
+		claims = jwt.decode(link["url"].split("sid=", 1)[1], options={"verify_signature": False})
+		self.assertNotIn("user", claims)
+		self.assertEqual(self._has_record_of_support("Abuse review"), (True, False))
+		self.assertEqual(self._sign_ins(), [])
+		queue_event.assert_not_called()
+
+	def test_support_cannot_open_the_bench_without_a_reason(self):
+		for reason in (None, "  "):
+			with self.subTest(reason=reason), self.assertRaisesRegex(frappe.ValidationError, "Enter why"):
+				get_bench_link("vm-open-1", reason=reason)
+
+	def _sign_ins(self):
+		return frappe.get_all(
+			"Activity Event",
+			filters={"team": self.team.name, "category": "access"},
+			fields=["event", "actor", "details"],
+		)
+
+	def test_a_member_opens_the_bench_without_a_reason_and_the_activity_names_them(self):
+		frappe.local.request_ip = "203.0.113.7"
+		self.addCleanup(setattr, frappe.local, "request_ip", None)
+		with patch("central.notification.engine.queue_event") as queue_event:
+			self._open(self.dev, server="vm-open-1")
+
+		queue_event.assert_not_called()
+		self.assertEqual(self._has_record_of_support(""), (False, False))
+		[event] = self._sign_ins()
+		self.assertEqual((event.event, event.actor), ("server.bench_opened", self.dev))
+		self.assertEqual(frappe.parse_json(event.details)[0]["to"], "203.0.113.7")
+
+	def test_a_refused_or_waiting_sign_in_records_nothing(self):
+		with self.assertRaises(frappe.PermissionError):
+			self._open(self.viewer, server="vm-open-1")
+		with (
+			patch("central.integrations.pilot.is_pilot_reachable", return_value=False),
+			self.assertRaises(PilotStarting),
+		):
+			self._open(self.dev, server="vm-open-1")
+
+		self.assertEqual(self._sign_ins(), [])
+
+	def test_the_link_from_a_site_keeps_its_record_although_it_is_a_get(self):
+		frappe.local.flags.commit = False
+		self.addCleanup(frappe.local.flags.pop, "commit", None)
+		self._redirect(self.viewer, self.pcid)
+		self.assertFalse(frappe.local.flags.commit)
+
+		self._redirect(self.dev, self.pcid)
+		self.assertTrue(frappe.local.flags.commit)
+		self.assertEqual([event.event for event in self._sign_ins()], ["server.bench_opened"])
 
 	def test_only_an_operator_opens_the_bench_from_desk(self):
 		frappe.set_user(self.owner)
 		with self.assertRaises(frappe.PermissionError):
-			frappe.get_doc("Virtual Machine", "vm-open-1").open_bench_as_administrator()
+			frappe.get_doc("Virtual Machine", "vm-open-1").open_bench_as_administrator("Slow site")
 
 	def test_unenrolled_vm_refused(self):
 		"""A Running VM whose pilot hasn't enrolled has no audience id yet — Open is refused
@@ -213,6 +288,18 @@ class TestOpenBench(IntegrationTestCase):
 
 	def test_open_bench_redirects_straight_to_the_bench(self):
 		self.assertTrue(self._redirect(self.dev, self.pcid).startswith(f"{GATEWAY}/?sid="))
+
+	def test_open_bench_sends_support_to_the_dashboard_to_give_a_reason(self):
+		self.assertEqual(
+			self._redirect("Administrator", self.pcid),
+			f"/dashboard/servers?pilot={self.pcid}&action=open-bench&view_as={self.team.name}",
+		)
+
+	def test_open_bench_does_not_name_the_team_to_an_outsider(self):
+		self.assertEqual(
+			self._redirect(ensure_user("open.outsider@example.test"), self.pcid),
+			f"/dashboard/servers?pilot={self.pcid}&action=open-bench",
+		)
 
 	def test_open_bench_sends_a_refusal_to_the_dashboard(self):
 		dashboard = f"/dashboard/servers?pilot={self.pcid}&action=open-bench"

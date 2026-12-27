@@ -11,7 +11,7 @@ CARGO = "cargo"
 
 
 # nosemgrep: guest-whitelisted-method -- each handler verifies the region's signature before it reads the body.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def receive() -> dict:
 	"""Take one signed state report from a region.
 	Guest by necessity: the shared secret is the only gate, and nothing reads the body before

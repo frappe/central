@@ -293,9 +293,7 @@ def _summarise_live(team: str, batch_doc) -> dict:
 		suspends_on = ends.get("suspended_on")
 		currency = projection["currency"]
 		credit_balance = ends.get("balance")
-		shortfall = sum(
-			frappe.utils.flt((m.get("settlement") or {}).get("shortfall")) for m in projection["months"]
-		)
+		shortfall = _rolled_shortfall(projection["months"])
 	else:
 		period_end = frappe.utils.get_last_day(batch_doc.period_start)
 		projection = engine.project(team, batch_doc.period_start, period_end, today=batch_doc.as_of)
@@ -327,6 +325,15 @@ def _summarise_live(team: str, batch_doc) -> dict:
 		"paid_on_time": _paid_on_time(team, batch_doc.as_of),
 		**_next_run_fields(team, batch_doc, projection),
 	}
+
+
+def _rolled_shortfall(months: list) -> float:
+	"""What credits leave unpaid over the roll: each month's invoice and the drafts it drew first."""
+	return sum(
+		frappe.utils.flt((month.get("settlement") or {}).get("shortfall"))
+		+ frappe.utils.flt((month.get("unissued") or {}).get("shortfall"))
+		for month in months
+	)
 
 
 def _next_run_fields(team: str, batch_doc, projection: dict) -> dict:

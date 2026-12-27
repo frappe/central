@@ -1,8 +1,12 @@
-# Invoices
+---
+title: Invoices
+description: An invoice lists what your team used in one billing cycle and what it owes.
+sidebar_position: 3
+---
 
 An invoice lists what your team used in one billing cycle and what it owes. Go to **Billing > Invoices** to see, download, and pay your invoices.
 
-::: info
+:::note
 You need the Owner, Admin, or Billing role to see invoices. Only roles that can manage billing can pay an invoice.
 :::
 
@@ -10,7 +14,10 @@ You need the Owner, Admin, or Billing role to see invoices. Only roles that can 
 
 The list shows each invoice with its period, invoice number, status, and amount. The newest invoice is first.
 
-<Screenshot name="billing/invoices" alt="The Invoices page with monthly invoices from January to October 2026, each marked Paid" />
+<picture>
+  <source srcset="../media/dark/billing/invoices.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/billing/invoices.webp" alt="The Invoices page with monthly invoices from March to December 2026, each marked Paid">
+</picture>
 
 - Type a period or an invoice number in the search box.
 - Use the **All status** menu to show only **Outstanding**, **Paid**, or **Overdue** invoices.
@@ -38,7 +45,10 @@ Click an invoice to open it. The panel shows:
 - How and when the invoice was paid.
 - **Activity**: each payment attempt and its result.
 
-<Screenshot name="billing/invoice" alt="An invoice panel for September 2026 with each server, its plan, and its amount" />
+<picture>
+  <source srcset="../media/dark/billing/invoice.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/billing/invoice.webp" alt="An invoice panel for November 2026 with each server, its plan, and its amount">
+</picture>
 
 ### How the tax is named
 
@@ -70,7 +80,7 @@ The charge uses your saved payment method. While the bank confirms the payment, 
 
 When an invoice is unpaid, **Billing > Overview** shows a banner with the amount and a **Pay now** button. The banner is amber for an outstanding invoice and red for an overdue invoice.
 
-Two states also show a banner at the top of every page, for every member of the team: a red banner when an invoice is overdue, and an amber banner when an invoice waits for your billing details. Members with billing access see the amount. Members who can manage billing also see **Pay now** or **Add billing details**.
+Two states also show a banner at the top of every page, for every member of the team. A red banner shows an overdue invoice. An amber banner shows an invoice that waits for your billing details. Members with billing access see the amount. Members who can manage billing also see **Pay now** or **Add billing details**.
 
 ## When a payment fails
 
@@ -88,23 +98,31 @@ An invoice is issued on the 1st and is due on the 8th, or on the payment date wh
 | 8th | 9th | 15th |
 | 10th | 11th | 15th |
 
-If the invoice is issued late, for example after you add missing billing details, and its due date is on or after the 15th, the servers stop 7 days after its due date.
+An invoice can be issued late, for example after you add missing billing details. If its due date is on or after the 15th, the servers stop 7 days after the due date.
 
 ### When a payment is still in progress near the suspension date
 
 You can add credit to your wallet to avoid suspension. When the wallet covers the full amount of an unpaid invoice, the credit pays the invoice at once, also while your bank has not confirmed a charge. If the bank confirms that charge later, Frappe Cloud refunds the full charge to the payment method and sends you a notification. The refund can take a few days to reach your account.
 
-::: warning
+:::caution
 Pay an overdue invoice as soon as you can. Stopped servers make your sites unavailable.
 :::
 
-While an invoice is overdue, or your team is past due or suspended, your team cannot add spend. You cannot create a server, move a server to a larger plan, attach a public IPv4 address, take a snapshot, keep a daily snapshot, turn on AI, create an AI key, raise an AI key cap, create a bucket, or raise a bucket quota. You can still move a server to a smaller plan, detach an address, lower an AI key cap, and lower a bucket quota. Pay the invoice to add spend again.
+While an invoice is overdue, or your team is past due or suspended, your team cannot add spend. These actions are blocked:
+
+- Create a server, or move a server to a larger plan.
+- Attach a public IPv4 address.
+- Take a snapshot, or keep a daily snapshot.
+- Turn on AI, create an AI key, or raise an AI key cap.
+- Create a bucket, or raise a bucket quota.
+
+You can still move a server to a smaller plan, detach an address, lower an AI key cap, and lower a bucket quota. Pay the invoice to add spend again.
 
 To fix a failed payment, [add another card](/billing/payment-methods#add-a-card) or move a working card up the order, then pay the invoice.
 
 ## See also
 
-- [How billing works](/billing/)
+- [How billing works](/billing/overview)
 - [Payment methods](/billing/payment-methods)
 - [Credits and spend limits](/billing/limits)
 - [Troubleshooting](/help/troubleshooting)

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 import time
+import unicodedata
 
 import frappe
 from frappe import _
@@ -24,6 +26,34 @@ SIGNUP_IMAGE_TAGS = {"has_site": "1", "frappe_version": "version-16-hotfix"}
 # its app. A plain trial starts on the bare site, and the region cannot filter on a missing
 # tag, so Central drops tagged images itself.
 SIGNUP_APP_TAG = "app"
+# Free mail providers, by the first label of the email domain, so yahoo.co.in matches too.
+# A signup from one of these gets a name from the first name, not from the mail provider.
+FREE_MAIL_PROVIDERS = frozenset(
+	{
+		"aol",
+		"gmail",
+		"gmx",
+		"googlemail",
+		"hotmail",
+		"icloud",
+		"live",
+		"mail",
+		"me",
+		"msn",
+		"outlook",
+		"proton",
+		"protonmail",
+		"rediffmail",
+		"yahoo",
+		"yandex",
+		"ymail",
+		"zohomail",
+	}
+)
+# Labels that sit between a company and a country code, as in acme.co.in or college.ac.in.
+SECOND_LEVEL_SUFFIXES = frozenset({"ac", "co", "com", "edu", "gov", "net", "org"})
+# The suggested name, then this many numbered variants of it, before the field is left empty.
+SUGGESTION_VARIANTS = 2
 
 
 def create_trial_site(team: str | None, subdomain: str, request_key: str, product: str) -> dict:
@@ -112,6 +142,8 @@ def subdomain_availability(subdomain: str) -> dict:
 
 	if not DNS_LABEL.fullmatch(subdomain):
 		reason = _("Use lowercase letters, numbers and hyphens, starting and ending with one.")
+	elif not any(character.isalpha() for character in subdomain):
+		reason = _("Include at least one letter.")
 	elif any(
 		BlockedDomain.is_blocked(f"{subdomain}.{frappe.get_cached_value('Region', region, 'proxy_domain')}")
 		for region in trial_regions()
@@ -138,6 +170,40 @@ def is_subdomain_taken(subdomain: str) -> bool:
 		return True
 
 	return bool(domains) and bool(frappe.db.exists("Site Domain", {"name": ["in", domains]}))
+
+
+def get_suggested_subdomain(user: str) -> str | None:
+	"""A free name to prefill for a new site: the company of a work email, else the first name.
+	It tries the name and then numbered variants, and returns None when none of them is free."""
+	base = get_subdomain_base(user)
+	if not base:
+		return None
+	variants = (f"{base}-{number}" for number in range(2, SUGGESTION_VARIANTS + 2))
+	return next(
+		(name for name in (base, *variants) if subdomain_availability(name)["available"]),
+		None,
+	)
+
+
+def get_subdomain_base(user: str) -> str:
+	"""The user's email domain without its suffix, or the first name for a free mail address."""
+	email, first_name = frappe.db.get_value("User", user, ["email", "first_name"]) or ("", "")
+	company = get_email_company((email or "").rpartition("@")[2])
+	return to_subdomain(first_name if company in FREE_MAIL_PROVIDERS else company)
+
+
+def get_email_company(domain: str) -> str:
+	"""The label before the domain suffix: acme for acme.com, acme.co.in and eng.acme.com."""
+	labels = domain.lower().split(".")[:-1]
+	if len(labels) > 1 and labels[-1] in SECOND_LEVEL_SUFFIXES:
+		labels.pop()
+	return labels[-1] if labels else ""
+
+
+def to_subdomain(text: str | None) -> str:
+	"""Lowercase letters, digits and single hyphens, short enough to take a numbered variant."""
+	ascii_text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode()
+	return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")[:56].strip("-")
 
 
 def trial_zone(team: str, product: Product | None = None) -> str:

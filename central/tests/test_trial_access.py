@@ -7,13 +7,13 @@ from central.api.servers import registry
 from central.api.snapshots import take_snapshot
 from central.infrastructure.doctype.github_connection.github_connection import GitHubConnectionAttempt
 from central.integrations.servers import get_console_url
-from central.services.api import ai, storage
+from central.services.api import ai, mail, storage
 from central.signups.access import require_service_access
 from central.tests.test_team_management import create_user
 from central.tests.test_trial_lifecycle import TrialOnAMachine
 
 LOCKED = "Server access is not part of the free trial"
-SERVICE_LOCKED = "LLM and object storage are not part of the free trial"
+SERVICE_LOCKED = "LLM, object storage and mail are not part of the free trial"
 
 
 class TestTrialServerAccess(TrialOnAMachine):
@@ -54,6 +54,27 @@ class TestTrialServerAccess(TrialOnAMachine):
 			self.machine().set_termination_protection(True)
 
 		protect.assert_not_called()
+
+	def test_a_public_ipv4_waits_until_the_trial_is_billed(self):
+		frappe.db.set_value("Virtual Machine", self.server.name, "status", "Running")
+		with (
+			patch("central.integrations.servers.set_public_ip", return_value=True) as change,
+			patch("central.billing.catalog.public_ips.require_public_ipv4_rate"),
+		):
+			for state in ("Active", "Ended"):
+				self.site().db_set("trial_state", state)
+				with self.assertRaisesRegex(frappe.ValidationError, "not part of the free trial"):
+					self.machine().set_public_ip(4, True)
+			change.assert_not_called()
+
+			self.machine().set_public_ip(4, False)
+			self.machine().set_public_ip(6, True)
+			self.site().db_set("trial_state", "Converted")
+			self.machine().set_public_ip(4, True)
+
+		self.assertEqual(
+			[call.args[1:] for call in change.call_args_list], [(4, False), (6, True), (4, True)]
+		)
 
 	def test_the_daily_snapshot_skips_an_open_trial(self):
 		from central.infrastructure.doctype.vm_snapshot import vm_snapshot
@@ -117,12 +138,13 @@ class TestTrialServerAccess(TrialOnAMachine):
 			self.site().db_set("trial_state", "Converted")
 			self.assertFalse(pilot.get_server_access()["is_locked"])
 
-	def test_an_open_trial_refuses_llm_and_buckets(self):
+	def test_an_open_trial_refuses_llm_buckets_and_mail(self):
 		team = self.team.name
 		with self.set_user(self.member):
 			for create in (
 				lambda: ai.enable_ai(team=team),
 				lambda: storage.create_bucket(team=team, bucket_name="files", region=self.region.name),
+				lambda: mail.enable_mail(team=team, mail_region="bom"),
 			):
 				with self.assertRaisesRegex(frappe.PermissionError, SERVICE_LOCKED):
 					create()

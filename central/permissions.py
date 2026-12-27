@@ -514,6 +514,20 @@ def team_service_has_permission(doc, user: str | None = None, ptype: str | None 
 	return user_has_operator_bypass(user or frappe.session.user)
 
 
+def team_mail_tenant_query_conditions(user: str | None = None) -> str:
+	"""1. A System Manager sees every Mail Tenant.
+	2. Customers use the mail API, which leaves the tenant secret out and applies mail capabilities.
+	"""
+	return _operator_only_query_conditions(user)
+
+
+def team_mail_tenant_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
+	"""1. A System Manager has every permission.
+	2. Customers have no direct permission because the record holds the tenant secret.
+	"""
+	return user_has_operator_bypass(user or frappe.session.user)
+
+
 def billing_record_query_conditions(user: str | None = None) -> str:
 	"""1. A System Manager sees every billing record.
 	2. A Staff Viewer or a Support Operator sees every record of a DocType it may read.
@@ -531,7 +545,7 @@ def billing_record_has_permission(doc, user: str | None = None, ptype: str | Non
 	return user_has_operator_bypass(user) or is_staff_read(user, ptype)
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep -- same surface as frappe.realtime.has_permission  # fmt: skip
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep -- same surface as frappe.realtime.has_permission  # fmt: skip
 def realtime_has_permission(doctype: str, name: str) -> bool:
 	"""1. A doctype room of a team-scoped DocType is for operators only: it carries every team's changes.
 	2. Everything else follows Frappe's own check."""

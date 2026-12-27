@@ -45,7 +45,14 @@ def _add_upi(team=TEAM) -> None:
 
 def _forecast_of(total) -> dict:
 	"""A forecast of `total` that the wallet does not pay."""
-	return {"projected_total": total, "shortfall": total, "tax_note": None, "limit_tax_note": None}
+	return {
+		"projected_total": total,
+		"unissued_collection": 0.0,
+		"unissued_drafts": [],
+		"shortfall": total,
+		"tax_note": None,
+		"limit_tax_note": None,
+	}
 
 
 def _set_mode(mode, team=TEAM) -> None:
@@ -61,7 +68,11 @@ class TopUpTestCase(IntegrationTestCase):
 		frappe.db.set_value("Billing Profile", TEAM, {"payment_day": 1, "collection_mode": "Prepaid"})
 		self._purge()
 		_add_upi()
-		forecast = patch.object(top_up_reminders, "get_forecast_total", side_effect=lambda *a: self.forecast)
+		forecast = patch.object(
+			top_up_reminders,
+			"get_forecast_bill",
+			side_effect=lambda team, *a: top_up_reminders._projected_bill(team, self.forecast, []),
+		)
 		forecast.start()
 		self.addCleanup(forecast.stop)
 		# No test may reach a gateway.
@@ -387,12 +398,31 @@ class TestLastMonthNotIssuedYet(TopUpTestCase):
 		self.assertEqual(self._run("2026-12-01"), [{"team": TEAM, "reminded": True}])
 		self.assertIn("Add ₹ 30,000.00 of credit to your wallet by 6 December 2026.", _reminders()[0].message)
 
+	def test_a_held_draft_does_not_count_credit_that_expires_before_the_payment_date(self):
+		# The draft opens when its hold clears, which can be after the credit expires on 3 December.
+		_draft(TEAM, 30000, period_start="2026-11-01")
+		credits.grant_promotional_credits(TEAM, 10000, "INR", expires_on="2026-12-03")
+
+		self.assertEqual(top_up_reminders.get_top_up_due(TEAM, "2026-12-01")["amount"], 30000)
+
 	def test_with_no_draft_last_month_is_projected(self):
-		with patch.object(top_up_reminders, "get_forecast_total", return_value=20000) as forecast:
+		bill = top_up_reminders._projected_bill(TEAM, 20000, [])
+		with patch.object(top_up_reminders, "get_forecast_bill", return_value=bill) as forecast:
 			due = top_up_reminders.get_top_up_due(TEAM, "2026-12-04")
 
 		self.assertEqual((due["amount"], due["date"]), (20000, "2026-12-06"))
 		self.assertEqual(forecast.call_args.args[1], frappe.utils.getdate("2026-11-01"))
+
+	def test_each_draft_is_held_to_the_limit_on_its_own(self):
+		# A cut of 8,000 and the month-end draft of 9,000 each fit the 15,000 limit, and only their sum is more.
+		cut = _draft(TEAM, 8000, period_start="2026-11-01")
+		frappe.db.set_value("Invoice", cut, "period_end", "2026-11-15")
+		_draft(TEAM, 9000, period_start="2026-11-16")
+
+		self.assertIsNone(top_up_reminders.get_top_up_due(TEAM, "2026-12-01"))
+		# Once one charge is more than the limit, the ask pays both.
+		frappe.db.set_value("Invoice", cut, "expected_collection", 16000)
+		self.assertEqual(top_up_reminders.get_top_up_due(TEAM, "2026-12-01")["amount"], 25000)
 
 	def test_after_the_payment_date_it_is_this_month(self):
 		_draft(TEAM, 30000, period_start="2026-11-01")
@@ -401,15 +431,26 @@ class TestLastMonthNotIssuedYet(TopUpTestCase):
 
 
 class TestExpiringCredit(TopUpTestCase):
-	def test_promotional_credit_that_expires_before_the_payment_date_does_not_count(self):
+	def test_promotional_credit_that_expires_before_the_bill_opens_does_not_count(self):
 		credits.grant_promotional_credits(TEAM, 10000, "INR", expires_on="2026-11-28")
 
 		self.assertEqual(top_up_reminders.get_top_up_due(TEAM, REMINDER_DAYS[0])["amount"], 40000)
 
-	def test_credit_still_valid_on_the_payment_date_counts(self):
+	def test_credit_still_valid_when_the_bill_opens_counts(self):
 		credits.grant_promotional_credits(TEAM, 10000, "INR", expires_on="2026-12-05")
 
 		self.assertEqual(top_up_reminders.get_top_up_due(TEAM, REMINDER_DAYS[0])["amount"], 30000)
+
+	def test_credit_valid_on_the_day_the_bill_opens_pays_the_draft_before_it(self):
+		# The cut and the bill open on 1 December, when the credit is still valid, and are charged on the 5th.
+		frappe.db.set_value("Billing Profile", TEAM, "payment_day", 5)
+		credits.grant_promotional_credits(TEAM, 3000, "INR", expires_on="2026-12-03")
+		bill = top_up_reminders._projected_bill(TEAM, 20000, [{"collectable": 3000.0, "gst": 0.0}])
+
+		with patch.object(top_up_reminders, "get_forecast_bill", return_value=bill):
+			due = top_up_reminders.get_top_up_due(TEAM, "2026-11-30")
+
+		self.assertEqual((due["amount"], due["date"]), (20000, "2026-12-05"))
 
 
 class TestHeldTeam(TopUpTestCase):

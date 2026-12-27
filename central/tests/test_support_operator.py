@@ -7,6 +7,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
 from central.api.identity import my_teams
+from central.api.servers import get_server_owner
 from central.api.teams import end_support_session, impersonate_team_owner, list_team_members
 from central.billing.report.billing_lookup import billing_lookup
 from central.iam import can, clear_grants_cache, get_all_capabilities, get_support_session_teams
@@ -173,6 +174,23 @@ class TestSupportOperator(IntegrationTestCase):
 		with patch("frappe.handler.is_valid_http_method"), self.assertRaises(frappe.PermissionError):
 			run_doc_method(method="end", docs=frappe.as_json(session.as_dict() | {"operator": colleague}))
 		self.assertFalse(frappe.db.get_value("Support Session", session.name, "ended_at"))
+
+	def test_only_an_operator_finds_the_team_that_owns_a_server(self):
+		resource_id = self.server.resource_id
+		frappe.set_user(self.owner)
+		with self.assertRaises(frappe.PermissionError):
+			get_server_owner(resource_id)
+
+		frappe.set_user(self.support)
+		self.assertEqual(
+			get_server_owner(resource_id),
+			{"team": self.team.name, "label": self.team.team_name, "is_read_only": True},
+		)
+
+		frappe.set_user("Administrator")
+		self.assertFalse(get_server_owner(resource_id)["is_read_only"])
+		with self.assertRaises(frappe.DoesNotExistError):
+			get_server_owner("no-such-server")
 
 	def _open_session(self) -> None:
 		frappe.set_user(self.support)

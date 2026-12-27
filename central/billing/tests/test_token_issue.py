@@ -22,7 +22,7 @@ class TestIssueToken(IntegrationTestCase):
 		# Central holds the private key; the public key goes to the cluster.
 		self.private_key, self.public_key = generate_keypair()
 		frappe.conf.entitlement_private_key = self.private_key
-		recompute_trust_tier("team-token", paid_invoice_count=3, cumulative_paid=300)  # t1, $300
+		recompute_trust_tier("team-token", paid_months=3, cumulative_paid=300)  # t1, $300
 
 	def test_issued_token_is_signed_and_verifiable_offline(self):
 		result = issue_token("team-token", cluster_slices={"ap-south-1": {"max_spend": 300}})

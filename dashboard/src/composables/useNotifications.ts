@@ -4,6 +4,8 @@ import { API, method } from '@/api/methods'
 import { useFrappeEventListener } from '@/composables/useFrappeRealtime'
 import { useSession } from '@/composables/useSession'
 import { teamParams, whenTeamReady } from '@/composables/useTeamScope'
+import { reportError } from '@/lib/feedback'
+import { __ } from '@/lib/translate'
 import type { NotificationFeed, TeamNotification } from '@/types/billing'
 
 const PAGE_SIZE = 20
@@ -105,13 +107,29 @@ export const useNotifications = () => {
 			const row = loaded.value.find((item) => item.name === name)
 			if (!row || row.is_read) return
 			row.is_read = 1
-			const response = await markRead.submit({ ...teamParams(), name })
+			let response: { unread: number } | null
+			try {
+				response = await markRead.submit({ ...teamParams(), name })
+			} catch (error) {
+				row.is_read = 0
+				reportError(error, {
+					title: __("Couldn't mark the notification as read"),
+				})
+				return
+			}
 			unreadCount.value = response?.unread ?? Math.max(0, unreadCount.value - 1)
 			// An Unread feed fetched before this write still lists the row.
 			if (unreadOnly.value) refresh()
 		},
 		markAllAsRead: async (): Promise<void> => {
-			await markAll.submit(teamParams())
+			try {
+				await markAll.submit(teamParams())
+			} catch (error) {
+				reportError(error, {
+					title: __("Couldn't mark the notifications as read"),
+				})
+				return
+			}
 			for (const item of loaded.value) item.is_read = 1
 			unreadCount.value = 0
 			if (unreadOnly.value) refresh()

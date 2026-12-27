@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useSession } from '@/composables/useSession'
 import { useTeamSettings } from '@/composables/useTeamSettings'
 
@@ -11,6 +11,8 @@ export function useCreateTeam() {
 
 	const teamName = ref('')
 	const name = computed(() => teamName.value.trim())
+	// A failure is about the name that was sent.
+	watch(teamName, clearError)
 
 	// Duplicate names are legal, but a switcher of identical rows is unusable —
 	// so say so before the team exists rather than after.

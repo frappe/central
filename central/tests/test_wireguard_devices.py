@@ -6,7 +6,8 @@ import jwt
 from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
-from central.api.wireguard import delete_wireguard_device, list_wireguard_devices
+from central.api.activity import team_activity
+from central.api.wireguard import create_wireguard_device, delete_wireguard_device, list_wireguard_devices
 from central.central.doctype.central_sso_settings.central_sso_settings import CentralSSOSettings
 from central.infrastructure.doctype.wireguard_device.wireguard_device import (
 	remove_departed_devices,
@@ -18,7 +19,7 @@ from central.integrations.wireguard import WireGuardGatewayClient, WireGuardGate
 from central.permissions import wireguard_device_has_permission, wireguard_device_query_conditions
 from central.sso import mint_wireguard_token
 from central.tests.test_iam import ensure_user
-from central.tests.utils import ensure_atlas_instance, ensure_server
+from central.tests.utils import ensure_atlas_instance, ensure_server, oauth_request
 
 REGION = "wg-test"
 PUBLIC_KEY = "HIgo9xNzJMWLKASShiTqIybxZ0U3wGLiUeJ1PKf8ykw="
@@ -87,6 +88,18 @@ class TestWireGuardDevices(IntegrationTestCase):
 		self.assertEqual(second.address, "fdac:1:2:0:2a::2/128")
 		self.gateway.register_peer.assert_called_with(self.team.tenant_id, 2, OTHER_KEY)
 
+	def test_a_connected_app_cannot_add_a_device(self) -> None:
+		with (
+			oauth_request(self.owner),
+			self.assertRaisesRegex(frappe.PermissionError, "connected app"),
+		):
+			create_wireguard_device(self.team.name, REGION, "laptop", PUBLIC_KEY)
+		self.gateway.register_peer.assert_not_called()
+
+		frappe.set_user(self.owner)
+		device = create_wireguard_device(self.team.name, REGION, "laptop", PUBLIC_KEY)
+		self.assertEqual(device["status"], "Active")
+
 	def test_the_device_list_names_the_member_who_added_it(self) -> None:
 		self.add_device(self.member)
 
@@ -105,6 +118,22 @@ class TestWireGuardDevices(IntegrationTestCase):
 		listed = list_wireguard_devices(team=self.team.name)
 
 		self.assertEqual([server.title for server in listed["servers"]], ["bravo", "alpha", "charlie"])
+
+	def test_the_activity_shows_a_device_added_and_removed(self) -> None:
+		device = self.add_device(self.member)
+		frappe.set_user(self.member)
+		self.gateway.remove_peer.side_effect = WireGuardGatewayError("The gateway is down.")
+		device.remove()
+		events = team_activity(self.team.name, category="access")["events"]
+		self.assertEqual([event["event"] for event in events], ["wireguard_device.created"])
+
+		self.gateway.remove_peer.side_effect = None
+		device.remove()
+		events = team_activity(self.team.name, category="access")["events"]
+		self.assertEqual(
+			[(event["event"], event["resource"]["label"]) for event in events],
+			[("wireguard_device.deleted", "laptop"), ("wireguard_device.created", "laptop")],
+		)
 
 	def test_a_bad_public_key_is_refused(self) -> None:
 		with self.assertRaises(frappe.ValidationError):

@@ -3,11 +3,12 @@ from unittest.mock import Mock, patch
 
 import frappe
 import requests
+from dns.resolver import NXDOMAIN
 from frappe.tests import IntegrationTestCase
 
 from central.billing.tests.utils import make_plan
 from central.integrations.atlas import MAXIMUM_METADATA_BYTES
-from central.integrations.pilot import METADATA_VALUE_BYTES
+from central.integrations.pilot import METADATA_VALUE_BYTES, get_ipv4_addresses
 from central.integrations.resource_actions import _create_payload
 from central.tests.test_iam import ensure_user
 from central.tests.utils import ensure_region
@@ -73,6 +74,7 @@ class TestPilotBootstrapMetadata(IntegrationTestCase):
 		make_plan("storage-plan")
 		self.enterContext(patch(f"{PILOT}.PilotCredential.mint", return_value="token"))
 		self.enterContext(patch(f"{PILOT}.central_url", return_value="https://central.test"))
+		self.enterContext(patch(f"{PILOT}.dns.resolver.resolve", side_effect=NXDOMAIN))
 		self.enterContext(patch(f"{PILOT}.jwks_url", return_value="https://central.test/jwks"))
 		self.enterContext(patch(f"{PILOT}.jwks_document", return_value={"keys": [{"kid": "pilot-key"}]}))
 
@@ -161,6 +163,18 @@ class TestPilotBootstrapMetadata(IntegrationTestCase):
 		)
 		self.assertLessEqual(len(config.encode()), METADATA_VALUE_BYTES)
 		self.assertTrue(assign.call_args.args[0].is_free_trial)
+
+	def test_a_creation_carries_every_address_of_central_once_dns_answers(self):
+		get_ipv4_addresses.clear_cache()
+		self.addCleanup(get_ipv4_addresses.clear_cache)
+		records = [Mock(address="104.18.0.2"), Mock(address="104.18.0.1")]
+		with patch(f"{PILOT}.dns.resolver.resolve", side_effect=[NXDOMAIN, records]):
+			failed, found, cached = (_create_payload(pilot_request())["metadata"] for _ in range(3))
+
+		self.assertNotIn("pilot-central-address", failed)
+		expected = {"host": "central.test", "ipv4": ["104.18.0.1", "104.18.0.2"]}
+		self.assertEqual(json.loads(found["pilot-central-address"]), expected)
+		self.assertEqual(json.loads(cached["pilot-central-address"]), expected)
 
 	def test_a_paid_creation_gets_no_trial_key(self):
 		with patch(f"{PILOT}.get_telemetry_base_url", return_value=None):

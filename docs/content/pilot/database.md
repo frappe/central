@@ -1,9 +1,8 @@
 ---
 title: Database access
 description: Query a site's database in the SQL playground, inspect database health in the DB analyzer, and tune MariaDB.
+sidebar_position: 7
 ---
-
-# Database access
 
 Each site has its own MariaDB database on the server. Pilot gives you three tools to work with it.
 
@@ -20,7 +19,10 @@ Each site has its own MariaDB database on the server. Pilot gives you three tool
 3. Type the query. The editor completes table and column names.
 4. Click **Execute**.
 
-<Screenshot name="pilot/sql-playground" alt="The SQL playground for erp.bom.frappe.cloud in Read-only mode. A SELECT query on tabDocType returns 8 rows." />
+<picture>
+  <source srcset="../media/dark/pilot/sql-playground.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/sql-playground.webp" alt="The SQL playground for erp.bom.frappe.cloud in Read-only mode. A SELECT query on tabDocType returns 8 rows.">
+</picture>
 
 The results show below the editor. If you run more than one query, each result has its own tab, such as **Query 1**. Click **Download as CSV** to save the results.
 
@@ -35,7 +37,7 @@ The SQL playground has two modes. Select the mode below the editor.
 | **Read-only** | Queries that read data, such as `SELECT`. Use this mode by default. |
 | **Read/Write** | Queries that change data, such as `UPDATE` and `DELETE`. Pilot asks you to confirm each query. |
 
-::: warning
+:::caution
 In **Read/Write** mode, Pilot commits every change to the database. You cannot undo a change. [Back up the site](/pilot/backups) before you change data.
 :::
 
@@ -54,7 +56,10 @@ Go to **DB analyzer**. Select a site to see only its database, or keep **All dat
 
 **Database Locks** updates itself while **Auto Refresh** is on.
 
-<Screenshot name="pilot/db-analyzer" alt="The DB analyzer with the database size breakup and the Database Processes panel open." />
+<picture>
+  <source srcset="../media/dark/pilot/db-analyzer.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/db-analyzer.webp" alt="The DB analyzer with the database size breakup and the Database Processes panel open.">
+</picture>
 
 ## Tune and restart MariaDB
 

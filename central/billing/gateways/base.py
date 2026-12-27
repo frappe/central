@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import ClassVar
+from typing import ClassVar, NamedTuple
 
 import frappe
 from frappe import _
@@ -28,6 +28,16 @@ class MandateState(StrEnum):
 	PAUSED = "paused"  # the customer or the bank paused it
 	REFUSED = "refused"  # the bank refused to register it
 	REVOKED = "revoked"  # the customer or the bank ended it
+
+
+class TokenState(NamedTuple):
+	"""A recurring token or mandate as the gateway reads it. `reason` is the gateway's reason
+	for a refusal. `max_amount` is the most one debit can take, in major units, when the
+	gateway says it; the bank can set it below the amount Central asked for."""
+
+	state: MandateState
+	reason: str | None = None
+	max_amount: float | None = None
 
 
 def event_time(value) -> datetime | None:
@@ -254,25 +264,27 @@ class GatewayAdapter(ABC):
 
 	# --- payment method lifecycle (universal) -------------------------------
 
-	@abstractmethod
+	# A gateway that saves a payment method sets supports_off_session_charge and
+	# implements the three methods below; for any other they raise GatewayUnsupported.
+
 	def setup_payment_method(self, team, setup_data: dict) -> dict:
 		"""Begin adding a payment method (Stripe SetupIntent / Razorpay mandate order).
 
 		Returns the client-side handles (client_secret / order_id + key) the UI
 		needs to complete authorisation. No money is moved here.
 		"""
-		...
+		raise GatewayUnsupported(f"{type(self).__name__} does not support setup_payment_method")
 
-	@abstractmethod
 	def validate_payment_method(self, payment_method) -> PaymentResult:
 		"""Prove the method is live (Stripe micro-charge + auto-refund). A failed check
 		carries the gateway's failure_code, decline_code and failure_reason."""
-		...
+		raise GatewayUnsupported(f"{type(self).__name__} does not support validate_payment_method")
 
-	# --- charge / refund / webhooks (universal) -----------------------------
+	def charge(self, invoice, payment_method, idempotency_key: str) -> PaymentResult:
+		"""Charge a saved payment method without the customer."""
+		raise GatewayUnsupported(f"{type(self).__name__} does not support charge")
 
-	@abstractmethod
-	def charge(self, invoice, payment_method, idempotency_key: str) -> PaymentResult: ...
+	# --- refund / webhooks (universal) ---------------------------------------
 
 	@abstractmethod
 	def refund(
@@ -386,7 +398,9 @@ class GatewayAdapter(ABC):
 	def read_finished_setup(self, setup_reference: str) -> dict:
 		"""What a finished setup saved, read without changing anything, or `{}` while it is
 		not finished. Keys: payment_method (None when the gateway makes it only on
-		confirm), customer, and `payment` when the setup took an authorisation payment."""
+		confirm), customer, and `payment` when the setup took an authorisation payment. An
+		unfinished setup can give `unfinished_payment`, a payment the gateway has not finished,
+		or `failure`, its latest failed try."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support read_finished_setup")
 
 	def remove_saved_method(self, method_id: str, customer_reference: str | None = None) -> None:
@@ -428,16 +442,13 @@ class GatewayAdapter(ABC):
 	def get_mandate_status(self, mandate_reference: str) -> str:
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_mandate_status")
 
-	def get_token_state(
-		self, customer_reference: str, token_reference: str
-	) -> tuple[MandateState, str | None]:
-		"""The status of a saved recurring token, as a MandateState, and the gateway's
-		reason for a refusal."""
+	def get_token_state(self, customer_reference: str, token_reference: str) -> TokenState:
+		"""A saved recurring token, read at the gateway."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_token_state")
 
 	@staticmethod
-	def mandate_from_event(payload: dict) -> tuple[str | None, MandateState]:
-		"""The mandate or token id a verified webhook body names, and its MandateState."""
+	def mandate_from_event(payload: dict) -> tuple[str | None, TokenState]:
+		"""The mandate or token id a verified webhook body names, and its TokenState."""
 		raise GatewayUnsupported("This gateway sends no mandate events")
 
 	def read_instrument_fingerprint(self, payment: dict) -> str | None:

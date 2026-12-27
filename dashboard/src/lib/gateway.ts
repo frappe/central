@@ -142,6 +142,12 @@ function loadScript(src: string): Promise<void> {
 	})
 }
 
+// The customer closed the Checkout sheet. The message is the failure the sheet
+// showed, or 'cancelled' for a plain close.
+export class CheckoutClosedError extends Error {
+	name = 'CheckoutClosedError'
+}
+
 // Razorpay Checkout — resolves with the payment handles to verify server-side.
 // `onlyMethod` limits the sheet to one method: the recharge tile the customer
 // tapped, or PayPal for a Via-Razorpay PayPal top-up (ADR 0005).
@@ -173,7 +179,7 @@ export async function openRazorpayCheckout(
 			modal: {
 				ondismiss: () => {
 					releaseRazorpayCheckout()
-					reject(new Error(failure || 'cancelled'))
+					reject(new CheckoutClosedError(failure || 'cancelled'))
 				},
 			},
 		}

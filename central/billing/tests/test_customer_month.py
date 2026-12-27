@@ -23,6 +23,7 @@ GROWER = "team-growth-grower"
 LEAVER = "team-growth-leaver"
 PAUSER = "team-growth-pauser"
 OCTOBER = "2026-10-01"
+MARCH = "2026-03-01"
 
 
 class TestCustomerMonth(BillingTestCase):
@@ -133,6 +134,16 @@ class TestCustomerMonth(BillingTestCase):
 			(grower.first_paid_month, grower.month_closed_on), (getdate(OCTOBER), getdate("2026-11-10"))
 		)
 		self.assertFalse(frappe.db.exists("Customer Month", {"team": LEAVER, "month": OCTOBER}))
+
+	def test_a_cut_and_the_month_end_invoice_both_count_in_their_month(self):
+		invoice(GROWER, 300, credit_applied=300, period_start=MARCH, period_end="2026-03-12")
+		invoice(GROWER, 700, amount_paid=700, period_start="2026-03-13", period_end="2026-03-31")
+
+		customer_month.record_closed_month(MARCH)
+
+		grower = self.row(GROWER, MARCH)
+		self.assertEqual((grower.billed, grower.cash_paid, grower.paid_by_free_credit), (1000, 700, 300))
+		self.assertEqual(grower.first_paid_month, getdate(MARCH))
 
 	def test_last_month_mrr_is_recorded_again_from_its_own_invoice_until_the_freeze(self):
 		self.subscription(GROWER, "running", ("Created", 2000, "2026-09-01"))

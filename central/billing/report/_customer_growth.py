@@ -46,7 +46,7 @@ def customer_size(run_rate: float, limits: tuple[float, float] | None) -> str | 
 class MonthMovement:
 	"""How each team's MRR moved from the start of one month to its end, or to now for the open month.
 
-	MRR is the run rate times the money share of the team's latest invoice at each end. The server
+	MRR is the run rate times the money share of the team's latest invoices at each end. The server
 	bridge stays on the run rate. Both ends turn into INR at the rate of the month."""
 
 	def __init__(self, month, at=None):
@@ -195,11 +195,12 @@ def _add_payment(row: dict, invoice, month) -> None:
 
 
 def first_paid_months(teams: set) -> dict:
-	"""The cohort of each team: the first month whose invoice it paid in cash."""
+	"""The cohort of each team: the 1st of the first month with an invoice it paid in cash.
+	A month-end invoice after a cut starts later in the month."""
 	if not teams:
 		return {}
 	invoice = frappe.qb.DocType("Invoice")
-	return dict(
+	first_starts = (
 		frappe.qb.from_(invoice)
 		.select(invoice.team, Min(invoice.period_start))
 		.where(invoice.team.isin(list(teams)))
@@ -209,3 +210,4 @@ def first_paid_months(teams: set) -> dict:
 		.groupby(invoice.team)
 		.run()
 	)
+	return {team: get_first_day(start) for team, start in first_starts}

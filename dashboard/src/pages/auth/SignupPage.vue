@@ -79,28 +79,28 @@ async function submit() {
 				:submitted="submitted"
 			/>
 			<AuthErrorMessage v-if="error" :message="error" page="Sign up" />
-			<Button
-				type="submit"
-				variant="solid"
-				size="md"
-				class="w-full"
-				:loading="loading"
-			>
-				Continue
-			</Button>
+			<div class="space-y-3">
+				<Button
+					type="submit"
+					variant="solid"
+					size="md"
+					class="w-full"
+					:loading="loading"
+				>
+					Continue
+				</Button>
+				<TermsNotice />
+			</div>
 		</form>
 
-		<div class="mt-6 space-y-2 text-center text-p-sm text-ink-gray-5">
-			<p>
-				Already have an account?
-				<RouterLink
-					class="text-p-sm-medium text-ink-gray-8 hover:underline"
-					:to="{ path: '/login', query: carriedQuery(route.query) }"
-				>
-					Sign in
-				</RouterLink>
-			</p>
-			<TermsNotice />
-		</div>
+		<p class="mt-6 text-center text-p-sm text-ink-gray-6">
+			Already have an account?
+			<RouterLink
+				class="text-p-sm-medium text-ink-gray-8 hover:underline"
+				:to="{ path: '/login', query: carriedQuery(route.query) }"
+			>
+				Sign in
+			</RouterLink>
+		</p>
 	</AuthShell>
 </template>

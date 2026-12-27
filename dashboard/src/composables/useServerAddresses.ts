@@ -76,20 +76,19 @@ export function useServerAddresses(resourceId: Ref<string>) {
 	): Promise<{ error: string | null; isPending: boolean }> {
 		if (!activeTeam.value) return { error: null, isPending: false }
 
-		await addressCall.submit({
-			team: activeTeam.value,
-			resource_id: resourceId.value,
-			version,
-			is_attached: isAttached,
-		})
-		if (addressCall.error)
+		try {
+			await addressCall.submit({
+				team: activeTeam.value,
+				resource_id: resourceId.value,
+				version,
+				is_attached: isAttached,
+			})
+		} catch (error) {
 			return {
-				error: getErrorMessage(
-					addressCall.error,
-					"The address wasn't changed.",
-				),
+				error: getErrorMessage(error, "The address wasn't changed."),
 				isPending: false,
 			}
+		}
 
 		return { error: null, isPending: !!addressCall.data?.is_pending }
 	}
@@ -98,17 +97,16 @@ export function useServerAddresses(resourceId: Ref<string>) {
 	async function setIpv4Internet(enabled: boolean): Promise<string | null> {
 		if (!activeTeam.value) return null
 
-		await internetCall.submit({
-			team: activeTeam.value,
-			resource_id: resourceId.value,
-			enabled,
-		})
-		return internetCall.error
-			? getErrorMessage(
-					internetCall.error,
-					"IPv4 internet access wasn't changed.",
-				)
-			: null
+		try {
+			await internetCall.submit({
+				team: activeTeam.value,
+				resource_id: resourceId.value,
+				enabled,
+			})
+		} catch (error) {
+			return getErrorMessage(error, "IPv4 internet access wasn't changed.")
+		}
+		return null
 	}
 
 	return {

@@ -123,11 +123,15 @@ def credit_funded_headroom(team: str, for_update: bool = False) -> float:
 	if for_update:
 		# Wallet first, then the subscriptions: one order everywhere, so a booking
 		# and a provision can never hold each other's next lock.
-		credits.lock_team_wallet(team)
+		balance = credits.lock_team_wallet(team)
 		running = locked_team_run_rate(team)
+		funded = credit_funded_spend(team) - credits.credit_spent_since_read(
+			team, credits.team_currency(team), balance
+		)
 	else:
 		running = team_run_rate(team)
-	return max(0.0, min(_tier_cap(team), credit_funded_spend(team)) - running)
+		funded = credit_funded_spend(team)
+	return max(0.0, min(_tier_cap(team), funded) - running)
 
 
 def credit_funded_spend(team: str) -> float:
@@ -137,13 +141,35 @@ def credit_funded_spend(team: str) -> float:
 	Other credit, such as promotional credit, pays the bill with its GST, so it covers less.
 	Promotional credit past its expiry date is not the team's to spend.
 	"""
+	return frappe.utils.flt(sum(_pre_tax_funds(team)), 2)
+
+
+def _pre_tax_funds(team: str) -> tuple[float, float]:
+	"""The pre-tax spend the team's paid credit pays for, and what its other credit pays for."""
 	currency = credits.team_currency(team)
 	lots = _spendable_lots(team, currency)
 	paid_in = sum(lot.remaining for lot in lots if lot.paid_in)
 	other = sum(lot.remaining for lot in lots if not lot.paid_in)
 	rate = credits.top_up_gst_rate(team)
 	gst = min(paid_in * rate, max(credits.advance_gst_balance(team, currency), 0.0))
-	return frappe.utils.flt((paid_in + gst + other) / (1 + rate), 2)
+	return (paid_in + gst) / (1 + rate), other / (1 + rate)
+
+
+def spare_paid_credit(team: str, paid_credit: float, for_update: bool = False) -> float:
+	"""The part of the team's paid credit that its running and pending servers do not need.
+
+	All of it when the team has another way to pay. Otherwise what is left must still fund the
+	servers, by the measure a server create uses. Top-up GST leaves with the credit it was paid
+	on, so every unit of paid credit funds the same pre-tax spend."""
+	from central.resource_actions import get_credit_backed_rate
+
+	needed = get_credit_backed_rate(team, for_update)
+	if paid_credit <= 0 or needed <= 0:
+		return paid_credit
+
+	paid_funds, other_funds = _pre_tax_funds(team)
+	spare_share = (paid_funds + other_funds - needed) / paid_funds
+	return frappe.utils.flt(paid_credit * min(max(spare_share, 0.0), 1.0), 2)
 
 
 def _spendable_lots(team: str, currency: str) -> list:

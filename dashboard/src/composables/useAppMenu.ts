@@ -14,11 +14,13 @@ const themeOptions: { label: string; icon: string; value: ColorScheme }[] = [
 export const useAppMenu = () => {
 	const { currentUser, logout } = useAuth()
 	const { colorScheme, setColorScheme } = useColorScheme()
-	const { getContactSupportOption, feedbackOption } = useSupport()
+	const { getContactSupportOption, docsOption, feedbackOption } = useSupport()
 	const { count: invitationCount } = useMyInvitations()
-	const helpMenuItems = [getContactSupportOption(), feedbackOption].filter(
-		(option) => option !== null,
-	)
+	const helpMenuItems = [
+		docsOption,
+		getContactSupportOption(),
+		feedbackOption,
+	].filter((option) => option !== null)
 
 	const logoutAndRedirect = async () => {
 		await logout()

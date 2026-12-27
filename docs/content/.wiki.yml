@@ -1,0 +1,48 @@
+# Sidebar of the Frappe Cloud docs. GitHub Sync reads this file. Each folder is a group. The group link opens its first page.
+# Pages in a group follow sidebar_position in their front matter.
+sidebar:
+  - index.md
+  - label: Get started
+    autogenerate:
+      directory: get-started
+    slug: get-started
+  - label: Migrate
+    autogenerate:
+      directory: migrate
+    slug: migrate
+  - label: Servers
+    autogenerate:
+      directory: servers
+    slug: servers
+  - label: Apps
+    autogenerate:
+      directory: apps
+    slug: apps
+  - label: Pilot
+    autogenerate:
+      directory: pilot
+    slug: pilot
+  - label: Services
+    autogenerate:
+      directory: services
+    slug: services
+  - label: Team and access
+    autogenerate:
+      directory: team
+    slug: team
+  - label: Billing
+    autogenerate:
+      directory: billing
+    slug: billing
+  - label: Account
+    autogenerate:
+      directory: account
+    slug: account
+  - label: Developers
+    autogenerate:
+      directory: developers
+    slug: developers
+  - label: Help
+    autogenerate:
+      directory: help
+    slug: help

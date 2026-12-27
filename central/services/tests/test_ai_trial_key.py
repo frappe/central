@@ -15,6 +15,7 @@ from central.services.doctype.ai_trial_key.ai_trial_key import (
 	TRIAL_TEAM,
 	AITrialKey,
 )
+from central.tests.test_staff_viewer import ensure_staff_viewer
 
 MODULE = "central.services.doctype.ai_trial_key.ai_trial_key"
 GATEWAY = "https://eu.llm.frappe.cloud"
@@ -215,6 +216,21 @@ class TestAITrialKey(IntegrationTestCase):
 				key.reload().raise_cap(9)
 		self.grove.update_caps.assert_called_once()
 
+	def test_a_reader_of_the_key_cannot_change_it(self):
+		reader = ensure_staff_viewer("trial-key.viewer@example.test")
+		key = self.available()
+		AITrialKey.assign(self.action())
+		frappe.set_user(reader)
+		self.assertTrue(key.reload().has_permission("read"))
+
+		for change in (key.revoke, key.rotate, lambda: key.raise_cap(5)):
+			with self.assertRaises(frappe.PermissionError):
+				change()
+
+		key.reload()
+		self.assertEqual((key.status, key.rotation or "", key.cap), ("Assigned", "", 2))
+		self.grove.update_caps.assert_not_called()
+
 	def test_a_paid_creation_gets_no_key(self):
 		self.available()
 
@@ -229,6 +245,26 @@ class TestAITrialKey(IntegrationTestCase):
 		self.assertEqual((key.status, key.product, key.resource_action), ("Assigned", "raven", "action-1"))
 		sent = self.grove.provision_key.call_args.kwargs
 		self.assertEqual((sent["title"], sent["timeout"]), (key.name, ASSIGNMENT_MINT_TIMEOUT_SECONDS))
+
+	def test_a_creation_leaves_a_ready_key_that_a_rotation_holds(self):
+		held = self.available()
+		self.rotating(held)
+
+		self.assertNotEqual(AITrialKey.assign(self.action()).name, held.name)
+		self.assertEqual(held.reload().status, "Available")
+
+	def test_a_creation_leaves_a_ready_key_rotated_after_its_first_read(self):
+		rotated = self.available()
+		read = frappe.db.get_value
+
+		def first_read(*args, **kwargs):
+			# What the transaction saw before the rotation; the locked read sees the row as it is.
+			is_unlocked = args[2:] == ("rotated_at",) and not kwargs.get("for_update")
+			return now_datetime() if is_unlocked else read(*args, **kwargs)
+
+		with patch.object(frappe.db, "get_value", side_effect=first_read):
+			self.assertNotEqual(AITrialKey.assign(self.action()).name, rotated.name)
+		self.assertEqual(rotated.reload().status, "Available")
 
 	def test_an_empty_pool_mints_nothing_while_the_pool_is_off_or_assignment_is_paused(self):
 		for products, enrolled, paused in (
@@ -444,6 +480,135 @@ class TestAITrialKey(IntegrationTestCase):
 		ai_trial_key.retry_stale()
 		self.grove.revoke_key.assert_not_called()
 		key.reload().delete()
+
+	def rotating(self, key: AITrialKey, secret: str = "gr_new") -> str:
+		"""The key's rotation queued, Grove ready to answer `secret`: the name its job was given."""
+		self.grove.rotate_key.return_value = {"name": key.grove_key, "api_key": secret}
+		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
+			self.assertEqual(AITrialKey.queue_rotate(name=key.name), 1)
+			# Under way: asking again queues nothing, and neither does a request that read it free.
+			self.assertEqual(AITrialKey.queue_rotate(name=key.name), 0)
+			self.assertFalse(ai_trial_key.has_claimed_rotation(key.name))
+		return enqueue.call_args.kwargs["name"]
+
+	def test_a_ready_key_keeps_its_new_secret_and_no_server_is_asked(self):
+		key = self.available()
+		name = self.rotating(key)
+
+		ai_trial_key.rotate_trial_key(name)
+
+		self.grove.rotate_key.assert_called_once_with(TRIAL_TEAM, key.grove_key)
+		self.assertEqual((key.reload().rotation or "", key.get_password("api_key")), ("", "gr_new"))
+		self.assertIsNotNone(key.rotated_at)
+
+	def test_an_assigned_keys_new_secret_waits_for_its_server_to_run(self):
+		key = self.held()
+		name = self.rotating(key)
+		push = self.enterContext(patch("central.integrations.pilot.update_common_site_configuration"))
+
+		# Asleep, stopped, or not created yet: Grove gives the secret once, Central keeps it, and no
+		# write wakes the server.
+		for server_status in ("Stopped", None):
+			with patch.object(AITrialKey, "get_server_status", return_value=server_status):
+				ai_trial_key.rotate_trial_key(name)
+		push.assert_not_called()
+		self.assertEqual(key.reload().rotation, "Pushing")
+		self.assertIn("not running", key.last_error)
+		self.grove.rotate_key.assert_called_once()
+
+		with patch.object(AITrialKey, "get_server_status", return_value="Running"):
+			ai_trial_key.rotate_trial_key(name)
+
+		push.assert_called_once_with(
+			"vm-credits", {"ai_keys": [{"gateway_url": GATEWAY, "api_key": "gr_new"}]}
+		)
+		self.assertEqual((key.reload().rotation or "", key.last_error), ("", None))
+		self.grove.rotate_key.assert_called_once()
+
+	def test_a_refused_rotation_is_queued_again_once_stale_and_a_revoke_ends_it(self):
+		key = self.available()
+		name = self.rotating(key)
+		self.grove.rotate_key.side_effect = Exception("Grove refused")
+		with patch(f"{MODULE}.frappe.log_error"):
+			ai_trial_key.rotate_trial_key(name)
+		self.assertEqual((key.reload().rotation, key.last_error), ("Rotating", "Grove refused"))
+		self.assertEqual(key.get_password("api_key"), f"gr_{key.grove_key}")
+
+		with patch(f"{MODULE}.frappe.enqueue") as enqueue:
+			ai_trial_key.retry_stale()
+			enqueue.assert_not_called()
+			self.age(key)
+			ai_trial_key.retry_stale()
+			self.assertEqual(enqueue.call_args.kwargs["name"], key.name)
+			AITrialKey.queue_revoke(name=key.name)
+
+		self.grove.rotate_key.reset_mock()
+		ai_trial_key.rotate_trial_key(name)
+		self.assertFalse(key.reload().rotation)
+		self.grove.rotate_key.assert_not_called()
+
+	def test_a_hand_over_keeps_the_secret_its_server_has_not_taken_until_the_push_lands(self):
+		key, name = self.converting()
+		key.db_set("rotation", "Rotating")
+		self.grove.rotate_key.return_value = {"name": key.grove_key, "api_key": "gr_new"}
+		self.grove.get_figures.return_value = {"keys": [{"name": key.grove_key, "status": "active"}]}
+		site, enable = self.handing_over()
+		with site, enable:
+			ai_trial_key.convert_trial_key(name)
+		self.assertEqual(key.reload().status, "Converted")
+		self.assertEqual(key.get_password("api_key"), f"gr_{key.grove_key}")
+
+		with (
+			patch.object(AITrialKey, "get_server_status", return_value="Running"),
+			patch("central.integrations.pilot.update_common_site_configuration") as push,
+		):
+			ai_trial_key.rotate_trial_key(name)
+
+		# The team holds the key now, so Grove is asked under it.
+		self.grove.rotate_key.assert_called_once_with("TEAM-00001", key.grove_key)
+		push.assert_called_once_with("server-1", {"ai_keys": [{"gateway_url": GATEWAY, "api_key": "gr_new"}]})
+		self.assertIsNone(key.reload().get_password("api_key", raise_exception=False))
+
+	def test_a_converted_key_rotates_unless_its_team_revoked_it_or_its_server_is_gone(self):
+		push = self.enterContext(patch("central.integrations.pilot.update_common_site_configuration"))
+		for grove_status, server_status, is_rotated, is_pushed in (
+			("active", "Running", True, True),
+			("active", "Terminated", True, False),
+			("revoked", "Running", False, False),
+		):
+			key = self.held("Converted")
+			key.forget_delivered_secret()
+			name = self.rotating(key)
+			self.grove.get_figures.return_value = {"keys": [{"name": key.grove_key, "status": grove_status}]}
+			self.grove.rotate_key.reset_mock()
+			push.reset_mock()
+
+			with patch.object(AITrialKey, "get_server_status", return_value=server_status):
+				ai_trial_key.rotate_trial_key(name)
+
+			self.assertEqual(
+				(self.grove.rotate_key.called, push.called, key.reload().rotation or ""),
+				(is_rotated, is_pushed, ""),
+			)
+			# Central keeps no customer secret once nothing waits for it.
+			self.assertIsNone(key.get_password("api_key", raise_exception=False))
+
+	def test_a_key_past_its_days_is_revoked_while_its_new_secret_waits_for_the_server(self):
+		key = self.held()
+		name = self.rotating(key)
+		with patch.object(AITrialKey, "get_server_status", return_value="Stopped"):
+			ai_trial_key.rotate_trial_key(name)
+		self.assertEqual(key.reload().rotation, "Pushing")
+		self.age_assignment(key)
+
+		with patch(f"{MODULE}.frappe.enqueue"):
+			ai_trial_key.revoke_expired_keys(frappe.get_cached_doc("AI Settings"))
+		self.assertEqual(key.reload().status, "Revoking")
+
+		with patch("central.integrations.pilot.update_common_site_configuration") as push:
+			ai_trial_key.rotate_trial_key(name)
+		self.assertFalse(key.reload().rotation)
+		push.assert_not_called()
 
 	def held(self, status: str = "Assigned", team: str = "TEAM-00001") -> AITrialKey:
 		key = self.available()

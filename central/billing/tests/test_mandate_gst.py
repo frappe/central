@@ -68,7 +68,7 @@ class TestUpiMandate(MandateGstTestBase):
 		return result["payment_method"]
 
 	def test_setup_registers_the_cap_with_gst(self):
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)  # t0 cap = 100
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)  # t0 cap = 100
 		with stub_adapter() as adapter:
 			result = mandates.setup_mandate(TEAM, GATEWAY, customer_id="cust_x")
 		self.assertEqual(adapter.setup_payment_method.call_args.args[1]["max_amount"], 118.0)
@@ -77,13 +77,13 @@ class TestUpiMandate(MandateGstTestBase):
 		)
 
 	def test_a_mandate_registered_without_gst_is_re_authorised(self):
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)
 		pm = self._active_mandate()
 		frappe.db.set_value("Payment Method", pm, "mandate_max_amount", 100)  # the pre-GST ceiling
 		self.assertEqual(mandates.reconcile_mandates_to_cap(TEAM), [pm])
 
 	def test_a_flagged_mandate_is_still_charged_up_to_its_maximum(self):
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)
 		pm = self._active_mandate()
 		frappe.db.set_value("Payment Method", pm, "mandate_max_amount", 100)
 		mandates.reconcile_mandates_to_cap(TEAM)
@@ -94,7 +94,7 @@ class TestUpiMandate(MandateGstTestBase):
 		self.assertFalse(collection_mode.is_within_method_limit(method, "INR", 101))
 
 	def test_the_patch_flags_a_short_mandate_and_asks_once(self):
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)
 		pm = self._active_mandate()
 		frappe.db.set_value("Payment Method", pm, "mandate_max_amount", 100)
 
@@ -106,7 +106,7 @@ class TestUpiMandate(MandateGstTestBase):
 		self.assertEqual(frappe.db.count("Billing Notification Log", asks), 1)
 
 	def test_a_run_that_read_the_mandate_before_another_flagged_it_asks_no_second_time(self):
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)
 		pm = self._active_mandate()
 		frappe.db.set_value("Payment Method", pm, "mandate_max_amount", 100)
 		fields = ["name", "gateway", "mandate_max_amount", "reauth_required"]
@@ -124,7 +124,7 @@ class TestUpiMandate(MandateGstTestBase):
 		self.assertEqual(frappe.db.count("Billing Notification Log", asks), 1)
 
 	def test_a_mandate_with_gst_needs_no_re_authorisation(self):
-		recompute_trust_tier(TEAM, paid_invoice_count=0, cumulative_paid=0)
+		recompute_trust_tier(TEAM, paid_months=0, cumulative_paid=0)
 		pm = self._active_mandate()
 		self.assertEqual(mandates.reconcile_mandates_to_cap(TEAM), [])
 		self.assertFalse(frappe.db.get_value("Payment Method", pm, "reauth_required"))

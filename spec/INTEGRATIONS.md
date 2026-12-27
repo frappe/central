@@ -84,6 +84,8 @@ Server creation has three network options. Central sends an option to Atlas only
 
 Each option has a flag in Central Settings > Feature Flags > Networking: Enable Public IPv4, Enable Public IPv6, and Enable Firewall. Each flag is off by default. When a flag is off, the New server page hides that option, and Central refuses a creation request that selects it.
 
+Every creation sends `ipv4_internet_access: true`, so a new server reaches sites that have only IPv4 addresses, such as GitHub, without a public IPv4. Atlas has the same default, but Central sends the value so that a change of the Atlas default does not change new servers. The customer can turn it off later on the Networking tab.
+
 Every creation also sends the disk IOPS, disk throughput, and private and public network throughput from Central Settings > Servers > Server Limits. A change applies to servers created after it.
 
 Every new server gets the default rules in [Firewall](#firewall): inbound all traffic from the private network, ICMP, and TCP ports 22, 80, and 443, and all outbound traffic. The option only sets `firewall.enabled`. A disabled firewall permits all traffic and keeps the rules for when the customer turns it on.
@@ -188,6 +190,36 @@ Zero turns a setting off. Atlas refuses deep sleep and coma on a VM with more th
 
 A resize keeps the sleep settings, because Atlas keeps every field that a resize leaves out. When the new size is past the offload limit, Central first turns deep sleep and coma off, because Atlas refuses that size while they are set. A resize off a trial plan turns all three sleep settings off.
 
+### Usage alerts
+
+Pilot owns the usage alert limits of a server and Central stores no copy. The **Settings** tab of the server reads them from `GET /api/v1/settings` and sends only the changed values to `PATCH /api/v1/settings`, in the `resource_limits` object. Each value is a whole percentage from 1 to 95, or 0 to turn that alert off. Central refuses a higher value, because an alert above 95 percent leaves no time to act. Pilot turns each alert on at 90 percent by default, also on older hosts. A value outside that range, a value that is not a whole number, or an unknown key is refused before Central calls Pilot.
+
+| Field | Pilot key | Alert |
+|---|---|---|
+| CPU % | `cpu_usage_limit` | CPU use stays above this percentage. |
+| Memory % | `memory_usage_limit` | Memory use stays above this percentage. |
+| Disk % | `disk_space_limit` | Disk use stays above this percentage. |
+
+`central.api.servers.get_usage_alert_limits` needs `server:view`. `central.api.servers.set_usage_alert_limits` needs `server:resize`. Both routes resolve the server from the team and the resource id.
+
+### Limits on a server's replies
+
+A customer controls the server that Pilot runs on, so Central reads each reply within a size limit and a total time limit. `send_limited_request` in `central/integrations/limited_request.py` owns this. Use it for every request to a host that a customer controls. The size counts after decompression. The total time covers the headers and the body. The function never follows a redirect, so a token reaches only the host that Central named.
+
+| Request | Largest reply | Total time | Reason |
+|---|---|---|---|
+| Pilot Admin API | 5 MiB | 60 seconds | A page of 5000 log lines or query rows is 1 to 2 MiB with normal lines. Other replies are below 200 KiB. |
+| Site login | 5 MiB | 120 seconds | A cold Frappe process can need most of this time. |
+| Pilot health check | Only the status | 3 seconds | The body has no use. |
+| Site ping | 4 KiB | 3 seconds | The answer is about 20 bytes. |
+| Pre-authorize check of a custom domain | 1 KiB | 10 seconds for all addresses | The answer is one hostname. |
+
+A larger reply raises `ReplyTooLarge` and a slower one raises `requests.ReadTimeout`. To read a long log, ask for fewer lines. The download of a trial's backup file is a stream with no size or total time limit, because Central passes it to the browser and does not keep it.
+
+### Events that a Pilot reports
+
+A Pilot reports alerts through `central.notification.api.report_pilot_event`. The Team and the server come from its credential. The same event for the same `reference_name` makes one notification in 60 minutes, unless another event about that reference came between. An event without a `reference_name` is about the server. Each credential can send 60 events in an hour, and Central refuses more with HTTP 429. So a burst always tells the Team about its first alerts. Pilot sends a refused site or resource alert again on its next check, unless its webhook or mail accepted it.
+
 ## Termination protection
 
 A member with `server:terminate` can turn termination protection on or off with the lock button in the server header, or in Desk with **Server > Turn On Termination Protection** on the Virtual Machine form. Central sends `PATCH /virtual-machines/{id}/termination-protection` and stores the `is_termination_protected` value that Atlas returns on the Virtual Machine. Atlas does not report this value in a VM read, so the stored value changes only through this request. Central refuses a terminate request for a protected server before it queues a Resource Action, and Atlas also refuses to delete a protected VM.
@@ -196,15 +228,17 @@ A member with `server:terminate` can turn termination protection on or off with 
 
 Central stores each authorized operation in Resource Action before dispatch. Atlas receives one create or power request. Central saves the accepted VM identity before local finalization. A lost mutation response remains uncertain and must not trigger another remote mutation.
 
-Scoped regional reads confirm VM state and repair interrupted local finalization. A failed read does not prove deletion. A scoped not-found response can confirm deletion and trigger local credential and billing cleanup.
+Scoped regional reads confirm VM state and repair interrupted local finalization. A failed read does not prove deletion. A scoped not-found response confirms deletion and triggers local credential and billing cleanup. It must carry Atlas's own error code `not_found`, because a proxy or a wrong address also answers 404.
 
 Central builds the automatic management address itself. The regional proxy decodes a VM's mesh address from its hostname label, so Central encodes the same label from the observed mesh address and the region's proxy domain. The tenant API does not publish the regional zone, so an operator sets `proxy_domain` on [Region](../central/infrastructure/doctype/region/SPEC.md). A management address alone does not prove Pilot readiness. Pilot creation also receives credential-bound `pilot-central` metadata and `pilot-common-config` metadata with the telemetry settings when the region has a telemetry host. When Central Settings has a **Common Site Config**, every server also gets it as `pilot-common-site-config`, which Pilot merges into `sites/common_site_config.json` at bootstrap, such as an app's relay URL. The customer can read it, so it holds nothing Central keeps from them (a trial's Grove key is the customer's own credential). Every Pilot server's `pilot-common-site-config` also holds `fc_team`, the server's Team, so Frappe's Pulse telemetry on each site files its events under that Team. When the region links an enabled **FrappeMail Service**, Central takes a ready mailbox from that service's pool, records it as a **User Mail Account** for the creation, and adds its SMTP settings to `pilot-common-site-config`: the SMTP server on port 587 with STARTTLS or port 465 with SSL/TLS, the mailbox as login and sender, and `always_use_account_email_id_as_sender`. Pilot and every site then send mail through it. The password belongs to that one server. An empty pool fails the creation. A job every 5 minutes fills the pool to the service's minimum with send-only mailboxes, named `notifications-<hash>@<domain>`. It adds at most 50 in one run. Central removes a server's mailbox when the server is terminated. Central creates and deletes mailboxes through Mailroom's tenant API. See [Mailroom mailboxes](#mailroom-mailboxes). Atlas refuses guest metadata with more than 16 entries or more than 48 KiB as compact JSON, and the region's host refuses a key longer than 128 bytes. `AtlasClient.create_vm` refuses the same metadata before it calls Atlas, because Atlas saves a draft machine before the host rejects a key.
 
-When the region has a **Max Storage Bundle Size** above 0, Central creates a Cargo bucket for each new Pilot server, named `<tenant>-<region>-<server>`, and caps it at that size in GiB through the Cargo quota API. Central sends the bucket key as the `[s3]` section of `pilot-config`, which Pilot merges into `bench.toml` and uses for backups. Cargo enforces the quota. A failure to create the bucket fails the creation. When a creation fails before it gets a server, Central deletes its bucket. A retry first deletes a bucket that an earlier attempt left. A team's own bucket takes the name the team gives it, and Central refuses a name in the `<tenant>-<region>-` shape, so a team bucket never takes a server's bucket name. The bucket outlives the server. Once the server is terminated, a member with `server:snapshot` browses, downloads and deletes its files through `central.api.server_backups`. Central keeps no bucket key, for a server's backup bucket or a team's own bucket. `BucketInteractions` asks Cargo's `get_signed_url` to sign each S3 request, Cargo Settings decide which operations it signs and for how long, and Central makes the list and delete requests itself. Only download and upload URLs reach the browser. A team sees its bucket's secret once, when the bucket is made or its key is rotated.
+When the region has a **Max Storage Bundle Size** above 0, Central creates a Cargo bucket for each new Pilot server, named `<tenant>-<region>-<server>`, and caps it at that size in GiB through the Cargo quota API. Central sends the bucket key as the `[s3]` section of `pilot-config`, which Pilot merges into `bench.toml` and uses for backups. Cargo enforces the quota. A failure to create the bucket fails the creation. When a creation fails before it gets a server, Central deletes its bucket. A retry first deletes a bucket that an earlier attempt left. A team's own bucket takes the name the team gives it, and Central refuses a name in the `<tenant>-<region>-` shape, so a team bucket never takes a server's bucket name. The bucket outlives the server, but its key does not. Central replaces the key when the server is terminated, when its billing is paused and when an operator suspends the Team, and the new key stays in Cargo. The Virtual Machine shows this in **Backup Key State**: `Replacing` until Cargo answers, then `Replaced`. A job makes the calls, so Cargo cannot hold up a termination, and a failure stays in **Backup Key Error**. Central keeps no key ID, so it reads the ID from a URL that Cargo signs. When the Team is Active, billing is not paused and the server runs, Central replaces the key once more and writes it with `PATCH /api/v1/settings` on the server's Pilot, if Pilot still uses that bucket. A job repeats each unfinished change every 10 minutes. A server that moves to a plan without storage keeps its bucket and key, and `bundled_buckets` bills all that the bucket holds. Once the server is terminated, a member with `server:snapshot` browses, downloads and deletes its files through `central.api.server_backups`. Central keeps no bucket key, for a server's backup bucket or a team's own bucket. `BucketInteractions` asks Cargo's `get_signed_url` to sign each S3 request, Cargo Settings decide which operations it signs and for how long, and Central makes the list and delete requests itself. Central refuses a signed URL that is not at the bucket's own endpoint. Only download and upload URLs reach the browser. A team sees its bucket's secret once, when the bucket is made or its key is rotated.
 
 Pilot creation includes the requesting user's email as `letsencrypt.email` in `pilot-common-config`. Pilot saves it in `common_config.toml` for certificate requests. Central reads the user from `Resource Action.requested_by`, not from the dispatch worker session. This setting is sent even when telemetry is unavailable. A request with no user email leaves the setting unset. This applies to new VMs; existing VMs keep their current setting.
 
 A free-trial creation also gets a Grove key when AI Settings keeps a pool of them for its product (a **Trial Products** row with a pool size above 0). Central mints each product's pool ahead, every 5 minutes, under the fixed Grove Team `Central Trial`, which an operator makes at Grove first, in the geography AI Settings names and, when the product's row names one, in that Model Group on top of the team's catalog; each key is capped for its life at **Trial Key Cap** and carries no expiry at Grove: Central revokes it **Revokes Automatically After** days after its assignment, or sooner when its server is terminated. Each key is an **AI Trial Key** record that holds the secret; the record's id is the key's title at Grove. The creation takes the oldest ready key of its product, records the creation on it, and adds it to `pilot-common-site-config` as `ai_keys`: the key's gateway URL and secret, the entry Pilot writes for a team's own keys. A paid creation gets no key. A creation that finds the pool empty mints its own key, with a 10 second timeout, unless **Pause Key Assignment** is on; **Pause Pool Refill** does not stop it. A mint Grove refuses does not fail the creation: the trial starts without AI, and the Error Log names the creation's Resource Action. Central revokes the key at Grove when the creation fails, when the server is terminated and when AI Settings' **Revokes Automatically After** days have passed since the key was assigned, and tries a refused revoke again every hour. When the trial converts, Central hands the key to the team at Grove in the background: the same secret, now the team's, titled by the site, out of the product's group and without the trial's expiry, so the server's config keeps working and the team finds the key in its dashboard (AI is turned on for the team first; every conversion path has a payment method). The record goes Converting, then Converted. While it is Converting the team creates no key (`create_api_key` refuses and the dashboard says why), so none takes the key count, the spend-limit room or the title the hand-over needs. A hand-over Grove refuses or cannot hear is tried again every hour and given up after three attempts as Conversion Failed, said on the record and the Site with Grove's last answer (the record's **Last Error**, kept from any failed hand-over or revoke until one lands); the key is then revoked like any trial key's (the record's **Revoked** box ticks once Grove has it; its status keeps the failure) and the team creates its own key, told once by the `ai_key_handover_failed` notification that the old one will stop working. A trial's end stops its server and leaves its key, so an operator's **Extend Trial** of an ended trial starts it with the key it still holds. The gateway closes the key's books at the push that moves it, so what the trial spent stays Central Trial's and what follows is the team's.
+
+An operator can give a trial key a new secret, also after its trial converted. Central asks Grove for it (`grove.api.keys.rotate_key`) under the team that holds the key, keeps it on the AI Trial Key record, and then writes `ai_keys` again with `PATCH /api/v1/settings/common-site-config` on the server's Pilot, because Pilot reads `pilot-common-site-config` only at bootstrap. Grove sends the secret once, so Central saves it before the write to Pilot. Central writes only to a running server. It does not wake a sleeping server and does not start a stopped server: the job that runs every 5 minutes writes the secret after the server runs again. A terminated server gets no write. A key in the pool has no server, so its rotation ends at Grove. Central gives no trial a pool key while its rotation is under way, and tries the rotation again every hour until Grove answers. The secret of a converted key stays on the record only until the server has it, and Central then removes it. Before Central rotates a converted key, it reads the keys of the team (`grove.api.usage.figures`), because the team can revoke the key at Grove: Central does not rotate a key that is not active there. A revoke comes first: a key that Central revokes drops its rotation.
 
 See [Resource Action](../central/infrastructure/doctype/resource_action/SPEC.md) for states, authorization, recovery, accepted quotes, and customer responses.
 
@@ -234,6 +268,44 @@ Central and other clients of the tenant use the same secret. **Rotate Secret** i
 
 A service without credentials creates and removes no mailboxes, and each failure writes an Error Log. Servers can still take its ready mailboxes.
 
+## Mailroom mail service
+
+Central offers mail to a Team through the same Mailroom. A Team turns mail on in a mail region, and Central creates one Mail Tenant for that Team and mail region. Mail regions belong to Mailroom and are not Central Regions. See [Team Mail Tenant](../central/services/doctype/team_mail_tenant/SPEC.md) for the record, its states, and the Desk actions.
+
+Central uses two credentials, with two clients in `central/integrations/mailroom.py`:
+
+| Client | Authorization | Reaches |
+|---|---|---|
+| `MailroomControlClient` | `token <key>:<secret>` of a Mailroom user that has only the **Mailroom Client** role. **Mail Settings** holds the URL and this key. | The client API: the mail regions, and the Mail Tenants that this user created. It cannot read what a tenant holds. |
+| `MailroomTenantClient` | `Tenant <id>:<secret>`. Each Team Mail Tenant holds its own secret. | The tenant API: the domains, accounts, and credentials of that one tenant. |
+
+| Call | When Central makes it |
+|---|---|
+| `client.list_mail_regions` | When a Team opens the Mail page or turns mail on. The answer is the list of mail regions that the console offers: each mail region with an enabled, active cluster. Central keeps the answer for 10 minutes. |
+| `client.tenants.create_tenant` | When a Team turns mail on in a mail region, and on each retry of a setup that did not finish. The `reference` is the name of the Team Mail Tenant, so a repeat returns the same tenant with a new secret. Central sends no `limits`, so Mailroom gives the tenant the limits of a new tenant and raises them as the tenant ages. Central sends the `client_type` `Frappe Cloud`, which Mailroom's operators see on the tenant. |
+| `client.tenants.suspend_tenant`, `resume_tenant` | When an operator suspends or resumes the Team, or uses the Desk action on one tenant. |
+| `client.tenants.archive_tenant` | When a Team turns mail off, with `delete_data`. Mailroom then deletes the data of the tenant. |
+| `client.tenants.get_tenant` | Before Central closes a Pending record, with the record name as the `reference`. A setup call that got no answer can leave a tenant at Mailroom, and Central archives that tenant too. |
+| `client.tenants.rotate_secret` | On **Rotate Secret** in Desk. |
+| `tenant.ping` | To read the limits and the usage of a tenant, and before a Team turns mail off. |
+| `tenant.update_tenant_profile` | When a member sets the daily send limit or the storage limit that a new account starts with. |
+| `tenant.get_mail_activity` | To show the mail that the tenant sent and received on each day. |
+| `mail.domains.*`, `mail.accounts.*` | When a member reads or changes a domain, an account, an alias, an app password, or an API key on the Mail page. |
+
+Central does not store domains, accounts, or credentials. Each route in `central/services/api/mail.py` checks `mail:view` or `mail:manage`, finds the Team's tenant, and calls Mailroom as that tenant. A tenant of another Team is not found.
+
+An account has no password. Central sends none when it creates the account, so no person can sign in with one. A person signs in to a mail client with an app password, and an app uses an API key. Central returns the secret of a new credential one time and does not store it.
+
+A daily send limit is the largest number of recipients that an account can send to in one UTC day. The Team pays for the mail that it sends, so a member with `mail:manage` selects the limit of each account and the default for new accounts. Mailroom lists the values that a limit can take as `limits.send_limits` in the tenant profile, and its mail server enforces the limit. Central stores no limit of an account. Mailroom holds a ceiling for each tenant, its **Max Daily Send Limit**: `send_limits` are the values up to the ceiling, and Mailroom refuses a higher limit. The ceiling of a new tenant is low, and Mailroom raises it as the tenant ages.
+
+A storage limit is the disk quota of an account in GB. A tenant can have a total disk quota, `limits.max_disk_gb` in the tenant profile, that its accounts share. Then each account must have a storage limit, and the limits together cannot be more than the total. Mailroom enforces this and reports the sum as `usage.allocated_disk_gb`. Only the Mailroom client or a Mailroom operator can set the total. Central does not set it: Mailroom gives a new tenant a total and raises it as the tenant ages, and an operator changes the limits of one tenant on its Mail Tenant in Mailroom. A member with `mail:manage` sets the storage limit that a new account starts with, `limits.default_disk_quota_gb`.
+
+Mailroom puts a tenant of a region that it does not serve on its default cluster and does not report this. Central refuses to turn mail on in a mail region that `list_mail_regions` does not return.
+
+A refusal that Mailroom writes for the person who made the request, such as a domain that is not verified or an address that is taken, reaches the customer with the text from Mailroom. For every other failure, Central writes an Error Log and tells the customer that mail is not available.
+
+A suspended tenant keeps its data. Mailroom refuses its API calls at once. A Mailroom job then stops its mail on the mail server: its accounts cannot sign in or send, and mail that is sent to them bounces. Mailroom repeats a job that fails. Central does not see the result of the job, so **Suspended** in Central does not prove that the mail has stopped. To confirm it, an operator reads **Status on Cluster** on the Mail Tenant in Mailroom. A resume works in the same way. If Mailroom does not accept the call, the call fails and the tenant keeps its status in Central. The operator sees the error and repeats the action.
+
 ## How does a site prove its team to an outside service?
 
 An app on a site, such as Raven, asks Central for a token through Pilot's Central proxy: `central.api.pilot.get_team_identity_token(audience)`. Pilot's credential names the team, so a site cannot get a token for another team.
@@ -255,13 +327,15 @@ The service gets Central's public keys from `central.api.jwks.get_jwks` and veri
 
 A site's Cloud Settings shows a Billing panel. It calls `central.billing.api.billing_api` through Pilot's Central proxy, and the Pilot credential fixes the team and the server. Frappe shows Cloud Settings only to site users with the System Manager role, so every System Manager on the server's sites can change the plan, the payment methods and the billing profile. Give System Manager on a site only to people who may manage its billing.
 
-The **In-App Cloud Billing** checkbox on a Virtual Machine controls this. It is on by default. Turn it off when someone else, such as a partner, pays for the server. Then `get_billing_summary` returns only `managed_by`, the paying team's name, and the panel shows who manages billing. Every other in-app billing call refuses. The metered-service calls, such as `report_usage` and `check_service_allowance`, do not depend on this checkbox.
+Two **In-App Cloud Billing** checkboxes control this: one on the Team, for every server, and one on each Virtual Machine. Both are on by default, and both must be on. Turn off the one on the Virtual Machine when someone else, such as a partner, pays for that server. Then `get_billing_summary` returns only `managed_by`, the paying team's name, and the panel shows who manages billing. Every other in-app billing call refuses. This includes `subscribe_service` and `get_credit_balance`. A credential with no linked server is refused too. The other metered-service calls, `list_service_plans`, `get_service_subscription`, `check_service_allowance` and `report_usage`, do not depend on this checkbox, so a service that the team already uses keeps working.
 
-An operator changes it with the **Enable In-App Cloud Billing** or **Disable In-App Cloud Billing** action on the Virtual Machine form. The action calls `central.api.servers.set_in_app_billing`, which needs `billing:manage` on the team.
+A team member with `billing:manage` changes it with the **In-app cloud billing** switch on the server's **Settings** tab in the dashboard. The switch shows only for a server with an active Pilot credential, and `server_overview` returns its value as `allow_in_app_billing`. An operator changes it with the **Enable In-App Cloud Billing** or **Disable In-App Cloud Billing** action on the Virtual Machine form. Both call `central.api.servers.set_in_app_billing`, which needs `billing:manage` on the team. The team's switch is on the **Team** tab of the dashboard settings. It calls `central.api.teams.set_in_app_billing`, which needs a team-wide `billing:manage` grant, and `my_teams` returns its value. While it is off, the server's switch shows off and cannot change. An operator changes it with the **Enable In-App Cloud Billing** or **Disable In-App Cloud Billing** action on an Active Team.
 
 ## How does a Pilot read private GitHub repositories?
 
 Central owns one GitHub App, set on the GitHub tab of Central Settings. Pilot grants and push-to-deploy use the same App. The App private key and secrets stay in Central. A Pilot gets only a token for one repository, with `contents: read`, that expires in about an hour. Only a deploy asks GitHub for `statuses: write`, to show its status on a commit, and for `deployments: write`, to record a live deploy in the `production` environment. GitHub then shows the app's domain in the repository's Deployments section.
+
+**Enable Push to Deploy** in Central Settings controls push-to-deploy. It is off by default. While it is off, no one can connect a repository to deploy, and a push queues no deploy. Deployed apps keep running. Pilot grants do not depend on it. Do not clear the App ID to stop deploys: that disables every Pilot grant too.
 
 A `GitHub Installation` is the only record of a team's access to one installation of the App. It holds the installation ID and its status. A `GitHub Connection` (a Pilot's grant) and a `Deploy App` link to it and read the installation ID from it.
 
@@ -273,9 +347,23 @@ Pilot ── start_connection ──> Central ── authorize, install ──> 
 
 1. Pilot calls `central.api.integrations.github.start_connection(return_url)` with its credential and gets a link to `/dashboard/github/connect/<attempt>`. The attempt lives in Redis for 1 hour after the last activity. The `return_url` lives 24 hours, so an expired link still leads back to the server.
 2. The first user who opens the link must hold `server:console` on the Pilot's server. The attempt binds to that user. The OAuth `state` and a PKCE verifier bind the GitHub callback to the attempt and the user's session.
-3. The user authorizes or installs the App, then selects repositories in one or more accounts. The user must be a GitHub admin of each one. `complete_connection` links the team's `GitHub Installation` and saves one `GitHub Connection` per Pilot credential and installation. An account sent with no repositories loses its grant.
-4. Pilot calls `status`, `repositories` and `repository_token(repository)` with its credential. Each grant change increases the connection `version`. Central refuses a token when the grant changed while GitHub minted it.
+3. The user authorizes or installs the App, then selects repositories in one or more accounts. The user must be a GitHub admin of each one. `complete_connection` links the team's `GitHub Installation` and saves one `GitHub Connection` per Pilot credential and installation, with the numeric GitHub ID of the user. An account sent with no repositories loses its grant.
+4. Pilot calls `status`, `repositories` and `repository_token(repository)` with its credential. Each grant change increases the connection `version`. Central refuses a token when the grant changed while GitHub minted it. `status` also returns `reconnect`: for each account that someone must connect again, the `account`, the `reason`, and `reconnect_before`, the last day of a grant that still works, or null.
 5. The signed GitHub webhook `central.api.integrations.github.webhook` keeps the `GitHub Installation` in step with GitHub. A removed installation becomes Disabled: its Pilot grants and its deploy apps are disabled, and each must connect again. A suspended installation becomes Suspended: its Pilot grants are disabled, and its deploy apps pause. When GitHub unsuspends it, it becomes Active and its deploy apps resume, but each Pilot must connect again. A suspended installation cannot be linked again. The webhook also removes repositories the installation lost from the grants, updates the name of a renamed repository, and sends a `push` to push-to-deploy. The App must subscribe to the `repository` and `push` events. `disconnect` disables the Pilot's grants. Issued tokens stay valid until they expire.
+
+A grant holds only while the person who made it can write to the repository on GitHub. Before Central asks for a repository token, it reads the login of the recorded GitHub ID (`GET /user/{account_id}`) and the permission of that login (`GET /repos/{owner}/{repo}/collaborators/{username}/permission`), with an installation token that has only `metadata: read`. A daily job asks the same for every grant.
+
+| GitHub's answer | Effect |
+| --- | --- |
+| `admin` or `write`. GitHub reports maintain as `write`, and a custom role as its base permission. | The Pilot gets the token. |
+| `read` or `none`, or the GitHub account does not exist. | Central removes that repository from the grant and notifies the team. The other repositories stay. |
+| No answer, a rate limit, an error, or an unclear answer. | Central refuses this token. The grant does not change. |
+
+The check adds 3 GitHub calls to a token request. Each one waits at most 2 seconds to connect and 3 seconds for an answer, because a Pilot waits 10 seconds for Central. A Pilot process keeps a token until 10 minutes before it expires, so it does not ask on each update.
+
+The daily job, `github_connection/daily_checks.py`, runs one background job per installation, also when several teams use the installation. A job checks at most 400 repositories, those checked longest ago first, so it makes at most 801 calls. GitHub allows 900 a minute and at least 5,000 an hour for each installation. The job stops when GitHub limits its calls or is down.
+
+A grant with no recorded GitHub ID works for 14 days, until **Reconnect Before**. The daily job emails the team at the start and again 3 days before the end, then disables the grant. A new connection records the ID and clears the date.
 
 The App needs one callback URL, `central.api.integrations.github.oauth_callback` on Central's issuer URL (`central_url()`). The callback sends the state of a deploy attempt to push-to-deploy, and every other state to the Pilot connection. "Create GitHub App" in Central Settings creates the App from a manifest and fills the GitHub tab. A new App ID disables every `GitHub Installation`, so each Pilot and each deploy must connect GitHub again.
 
@@ -291,7 +379,9 @@ The App needs one callback URL, `central.api.integrations.github.oauth_callback`
 8. Record the site already present in the prepared image.
 9. Return the site login through the dashboard.
 
-Metadata contains `central_endpoint`, `central_auth_token`, `jwks_url`, `jwks_audience_id`, and `initial_jwks_cache`. Do not put customer credentials into the shared image.
+Metadata contains `central_endpoint`, `central_auth_token`, `jwks_url`, `jwks_audience_id`, and `initial_jwks_cache`. Do not put customer credentials into the shared image. An operator can replace `central_auth_token` on an existing server, see [Pilot credentials](../central/infrastructure/doctype/pilot_credential/SPEC.md).
+
+`pilot-central-address` holds the host name of Central and its public IPv4 addresses, such as `{"host": "central.example.com", "ipv4": ["203.0.113.10"]}`. A new server can start before its DNS works. The domain provider in the image asks DNS first and uses these addresses only when DNS gives no answer, so a change of the address needs no update of old servers. Central finds the addresses in DNS and caches them for 1 hour. It leaves the value out when DNS gives no answer.
 
 A VM running event can finish VM provisioning. It cannot prove that the site is ready for login. Keep VM state and site readiness separate.
 
@@ -387,9 +477,11 @@ A callback can arrive before Central stores the create response. Central drops i
 
 Central verifies `X-Frappe-Webhook-Signature` with base64 HMAC-SHA256 over the exact raw request body. Each region has its own secret for each sender. A region identifier selects a candidate secret. It becomes trusted only after signature verification.
 
+**Enroll Atlas** gives the region a new secret each time. Central accepts the new secret before it sends it to Atlas, and accepts the old one for 15 minutes after Atlas confirms the change. See [Region](../central/infrastructure/doctype/region/SPEC.md#operation).
+
 Central validates the source, fields, status, and resource mapping. It rejects unknown senders and bad signatures uniformly.
 
-Central orders Atlas reports by the region's `observed_at`, stored as `Virtual Machine.last_reported_at`. It ignores a report that is not newer. A signature authenticates the body but does not prevent replay. Monotonic ordering prevents state regression.
+Central orders Atlas reports by the region's `observed_at`, stored as `Virtual Machine.last_reported_at`. It ignores a report that is not newer, or that is more than 5 minutes ahead of Central's clock. A signature authenticates the body but does not prevent replay. Monotonic ordering prevents state regression.
 
 Central does not persist a receipt and does not deduplicate by payload digest. A queued job holds the accepted report.
 
@@ -405,7 +497,7 @@ Webhooks give the normal prompt state update. A paginated scan of known Region a
 
 Use bounded detail checks for active operations and deletion. Do not poll every guest or replace the webhook with a high-frequency fleet loop.
 
-Atlas deletes the Virtual Machine State row through `frappe.db.delete`. That path does not produce a document deletion webhook. Central confirms VM deletion through the correctly scoped Atlas API.
+Atlas sends `vm.state.deleted` when it deletes the Virtual Machine State row. This report never ends a server. Central reads the server through the correctly scoped Atlas API and ends it only when Atlas answers `not_found`.
 
 A scoped `404` is also Atlas's response for another tenant's resource. Check the stored Region and tenant before you mark a known resource absent.
 
@@ -425,7 +517,7 @@ Routine synchronization must not call the guest. Signup readiness and user-reque
 
 Central registers each region's Cargo after a health check. `cargo_connection.register_cargo` calls `CargoClient.configure_webhooks`, which sends Central's receiver URL, a fresh secret and the storage Service's `report_secret` when it is set. Central stores the secret in `Region.cargo_webhook_secret` and sets `cargo_status` to `Registered`. **Enroll Cargo** on the Region form runs this on demand. `register_pending_cargo` retries Draft regions every 10 minutes.
 
-Cargo reports `service`, `status`, and `service_endpoint`. Central records availability in Service Detail. Do not label a service healthy from a provisioning event.
+Cargo reports `service`, `status`, and `service_endpoint`. Central accepts only the [addresses where Cargo serves each service](WEBHOOKS.md#cargo-reports) in that region. Central records availability in Service Detail. Do not label a service healthy from a provisioning event.
 
 ## How do Central errors reach Beacon?
 
@@ -508,6 +600,22 @@ The Central Investigator is a Flow agent for operators. It is defined in `centra
 | Insights | `run_region_dashboard_queries` | None | Runs the SQL of an Atlas workbook query on `Region.telemetry_data_source`. Only workbook queries, no free SQL. |
 | Atlas | `start_region_investigation`, `get_region_investigation_status`, `get_region_investigation` | None | `POST /investigations` and `GET /investigations/<id>` with the operator client of the region. |
 
+A session works on one server. `central/investigator/scope.py` owns this rule. The first Pilot call that the user approves sets the server, and the session keeps it.
+
+| Call | Approval |
+| --- | --- |
+| The first Pilot call of the session | The user approves it. |
+| A Pilot read of the server of the session | None. |
+| A Pilot call to another server | The user approves each call. |
+| `run_database_query`, or a `send_pilot_read_request` with a parameter that is not a fixed word or a small number | The user approves each call, on any server. |
+| `read_records` before the first Pilot call | None, because the agent must find the server. |
+| `read_records` after the first Pilot call | None with a filter that names the server or its team, or for `Region`. The user approves any other read. |
+| `run_report` after the first Pilot call | The user approves each call, because a report can ignore a filter. |
+
+A person answers these cards also in Auto mode, where a model approves other calls. In an Auto-approve session nobody answers a card, so the session reads only its first server and its own records, and Central refuses every call that needs approval. A session that started before a tool asked for approval cannot ask, so its Pilot calls are refused. Start a new session.
+
+A confirmation prompt names the server title, its ID, and its team. The customer controls the server, so each Pilot result comes back as `{"notice", "server", "data"}`, and the notice tells the model that the data is untrusted. An error status comes back in the same form, as `{"error"}` in `data`.
+
 A session starts read-only. A change needs these, in order:
 
 1. The agent asks the user to switch the session to read-write, and the user approves the `switch_to_read_write` call. The switch lasts one hour.
@@ -529,7 +637,7 @@ Central calls a Frappe Helpdesk site through `central/integrations/helpdesk.py`.
 
 A request to Helpdesk carries `Authorization: token <key>:<secret>`. Frappe reads the key, finds the service user and runs the request as that user. No customer session and no Central token reaches Helpdesk. The service user is the actor that Helpdesk records as `owner` and `modified_by`.
 
-Central sends stock `HD Ticket` fields only. It does not change the Helpdesk schema or its forms. For site access, Central also reads the existing custom fields `custom_allow_database_access` and `custom_site_name`. A console ticket about a site sets `custom_site_name`.
+Central sends stock `HD Ticket` fields only. It does not change the Helpdesk schema or its forms. For support access, Central also reads the existing custom fields `custom_allow_database_access`, `custom_server_name`, and `custom_site_name`. A console ticket sets `custom_server_name`, and `custom_site_name` when the customer picked a site.
 
 | Field | Value |
 | --- | --- |
@@ -557,13 +665,13 @@ Central waits up to 3 seconds to connect and 5 seconds for a search or list answ
 
 Central logs each failed Helpdesk call once in the Error Log, with the status and the body. When Helpdesk cannot be reached, or answers 502, 503, or 504, the customer reads that support is unavailable. Any other refusal, or a reply that is not Frappe JSON, shows a generic message. An operator also sees the status and the start of the body.
 
-A ticket row opens `<Helpdesk URL>/help/my-tickets/<ticket name>`. This is the Helpdesk customer portal, so the customer needs a Helpdesk account there. The portal opens a ticket only for the person who raised it, so a teammate's ticket shows who raised it and has no link. The portal opens a teammate's ticket for a Customer Manager once Helpdesk links their Contact to their Helpdesk user. An operator keeps every link.
+A ticket row opens `<Helpdesk URL>/help/my-tickets/<ticket name>`. This is the Helpdesk customer portal, so the customer needs a Helpdesk account there. The portal opens a ticket for the person who raised it and for a Customer Manager of the team. A member with `support:manage` is a Customer Manager, so every ticket they list links to the portal. Helpdesk links the Contact to the Helpdesk user by email, so the link works from their first sign-in.
 
 A member needs `support:view` in an Active team to open or list tickets. Owner, Admin, Billing, Developer and Viewer have it, and Viewer does not have `support:manage`. A member of a suspended team can create and list their own tickets without it, because a suspended team holds no grants and that member needs support to learn why the team was suspended. See [Capabilities](../CAPABILITIES.md). When Helpdesk is not configured, the console keeps the external Support Ticket URL and shows no in-app form.
 
 ### Helpdesk portal ticket form
 
-A customer can also open a ticket in the Helpdesk portal. The portal's Server Name and Site Name fields ask Central for their options. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints `get_portal_resources` and `request_site_access`. Only that user can call `record_site_access_consent`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
+A customer can also open a ticket in the Helpdesk portal. The portal's Server and Site fields ask Central for their options. The Site field is optional. Helpdesk calls `GET /api/method/central.api.support.get_portal_resources?email=<customer email>` with the API key of one Central user. An operator names that user in Central Settings under General > Helpdesk > **Helpdesk Caller**. Frappe refuses a Website User on these endpoints, so Central Settings accepts only a user with a role that has desk access or with a custom User Type. Only that user, a `System Manager` or a `Support Operator` can call the Helpdesk endpoints `get_portal_resources` and `request_site_access`. Only that user can call `record_site_access_consent`. Any other caller gets a permission error, a `Staff Viewer` too. When **Helpdesk Caller** is empty, Helpdesk cannot call Central and the portal fields show no options. `CentralSettings.require_helpdesk_caller` holds this check.
 
 Central finds the enabled user with that email and reads the lists as that user, so the same grants as the console apply. Only teams where the user holds `support:view` are in the lists, because the console refuses a ticket in any other team. A member scoped to one server gets only that server and its sites. A terminated server, a site on it, and a deleted trial site are not in the lists.
 
@@ -571,7 +679,7 @@ Central finds the enabled user with that email and reads the lists as that user,
 {
   "has_account": true,
   "servers": [
-    {"label": "web-1 (Acme Retail)", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB"}
+    {"label": "web-1 (Acme Retail)", "value": "server-2ap71e7ep6", "team": "TEAM-00042", "team_title": "Acme Retail", "plan": "Standard 4 GB", "can_allow_access": true}
   ],
   "sites": [
     {
@@ -596,11 +704,11 @@ Central finds the enabled user with that email and reads the lists as that user,
 | `server` | The site's server. |
 | `plan` | The title of the server's plan, which the console shows for the server and its sites. |
 | `console_url` | The console page that shows the site. The console has no page for one site, so this is the page of its server, opened on its team. |
-| `can_allow_access` | Whether the user may allow support to sign in to the site as Administrator. It uses the approver rule of [IAM: Support Access](IAM.md#support-access), through `iam.can_allow_site_access`. |
+| `can_allow_access` | Whether the user may allow support to access the server. On a site row, this is the site's server. It uses the approver rule of [IAM: Support Access](IAM.md#support-access), through `iam.is_support_access_approver`. A site that Central does not manage has no Administrator login, but its server access still uses this rule. |
 
 `has_account` is `false` when no enabled user has the email, and both lists are then empty.
 
-## How does support get access to a customer site?
+## How does support get access to a customer server?
 
 Helpdesk server scripts call Central with the same **Helpdesk Caller** key that the portal ticket form uses. To check a consent, Central reads the ticket's `Version` rows in Helpdesk, so the Helpdesk user of Central's own API key must read `Version`, for example as a `System Manager` on Helpdesk. When Central cannot read them, it gives no access. The key cannot give access, because Central checks the ticket, and it cannot sign in to a site, because only a `Support Operator` or a `System Manager` can. Central then reads the ticket from Helpdesk with its own key. The rules and states are in [IAM: Support Access](IAM.md#support-access).
 
@@ -609,7 +717,7 @@ Helpdesk server scripts call Central with the same **Helpdesk Caller** key that 
 | A customer creates a ticket in the portal with **Allow Site Access: Yes** | `POST /api/method/central.api.support.record_site_access_consent` | `{"ticket": "<HD Ticket name>"}` |
 | An agent asks for access on a ticket | `POST /api/method/central.api.support.request_site_access` | `{"ticket": "<name>", "reason": "<text>", "agent": "<agent email>"}` |
 
-Both return `{"name", "status", "site", "access_allowed_till"}`. Central reads `owner`, `raised_by`, `custom_allow_database_access` and `custom_site_name` from the ticket. `custom_site_name` holds the Central site name, which the portal form stores from `get_portal_resources`. After the customer answers, Central adds an internal comment for the agents through `HD Ticket.new_comment`. Helpdesk accepts it only from an agent, so the Central service user on Helpdesk must be an active agent.
+Both return `{"name", "status", "site", "access_allowed_till"}`. Central reads `owner`, `raised_by`, `customer`, `custom_allow_database_access`, `custom_server_name`, and `custom_site_name` from the ticket. `custom_server_name` holds the server name. `custom_site_name` holds the Central site name when the customer picked one. An older ticket without `custom_server_name` uses `custom_site_name` to find the server. After the customer answers, Central adds an internal comment for the agents through `HD Ticket.new_comment`. Helpdesk accepts it only from an agent, so the Central service user on Helpdesk must be an active agent.
 
 ## Validation
 

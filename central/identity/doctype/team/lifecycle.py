@@ -52,10 +52,12 @@ class TeamLifecycle:
 	# Internal; the HTTP surface is central.api.teams.suspend_team.
 	def suspend(self, reason: str) -> None:
 		"""Operator action: close the team for now, for example for abuse. Running servers stop,
-		AI keys pause, bucket keys are replaced and members lose access. The reason stays on the
-		team for staff."""
+		AI keys pause, bucket keys are replaced, Mail Tenants are suspended and members lose
+		access. The reason stays on the team for staff."""
+		from central.infrastructure.doctype.virtual_machine.backup_key import BackupKey
 		from central.notification.engine import dispatch
 		from central.resource_actions import submit_command
+		from central.services import mail
 		from central.services.ai import set_team_suspended
 		from central.services.doctype.team_service.team_service import STORAGE_SERVICE
 
@@ -82,6 +84,8 @@ class TeamLifecycle:
 		)
 		for bucket in buckets:
 			frappe.get_doc("Team Service", bucket).rotate_credentials()
+		BackupKey.queue_replacement(team=self.name, status=("!=", "Terminated"))
+		mail.set_team_suspended(self.name, True)
 
 		self.status = "Suspended"
 		self.save()
@@ -92,8 +96,10 @@ class TeamLifecycle:
 
 	# Internal; the HTTP surface is central.api.teams.unsuspend_team.
 	def unsuspend(self) -> None:
-		"""Operator action: give members access again. Servers stay stopped until the owner starts them."""
+		"""Operator action: give members access again. Servers stay stopped until the owner starts them,
+		and each gets a new backup key once it runs."""
 		from central.notification.engine import dispatch
+		from central.services import mail
 		from central.services.ai import set_team_suspended
 
 		frappe.only_for("System Manager")
@@ -101,6 +107,7 @@ class TeamLifecycle:
 			frappe.throw(_("Only a suspended team can be unsuspended."))
 
 		set_team_suspended(self.name, False)
+		mail.set_team_suspended(self.name, False)
 		self.status = "Active"
 		self.save()
 		self.add_comment("Info", _("{0} unsuspended this team.").format(get_user_display_id()))

@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
 
+import json
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
@@ -8,10 +9,29 @@ import frappe
 import razorpay
 import requests
 
+from central.billing.gateways.base import GatewayError
 from central.billing.gateways.razorpay_adapter import RazorpayAdapter
-from central.billing.tests.gateway_contract import GatewayAdapterContract
+from central.billing.gateways.razorpay_setup import customer_name
+from central.billing.tests.gateway_contract import SavedMethodContract
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import complete_billing_profile, ensure_team
+
+
+class _Answer(requests.adapters.BaseAdapter):
+	"""Answers every request with one HTTP response, below the session, so its hooks run."""
+
+	def __init__(self, status: int, body: dict):
+		super().__init__()
+		self.status, self.body = status, body
+
+	def send(self, request, **kwargs):
+		response = requests.Response()
+		response.status_code, response.request, response.url = self.status, request, request.url
+		response._content = json.dumps(self.body).encode()
+		return response
+
+	def close(self):
+		pass
 
 
 def make_razorpay_gateway(currencies=(("INR", 1),)):
@@ -29,7 +49,7 @@ def make_razorpay_gateway(currencies=(("INR", 1),)):
 	)
 
 
-class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
+class TestRazorpayAdapter(SavedMethodContract, IntegrationTestCase):
 	def make_adapter(self):
 		return RazorpayAdapter(make_razorpay_gateway())
 
@@ -232,6 +252,24 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 		self.assertEqual(result.gateway_refund_id, "rfnd_sdk")
 		self.assertNotIn("X-Refund-Idempotency", post.call_args.kwargs.get("headers") or {})
 
+	def test_a_refused_refund_carries_the_answer_razorpay_sent(self):
+		"""Drives the real SDK client, so the answer comes through its own error handling."""
+		adapter = self.make_adapter()
+		payment_attempt, amount, reason = self.make_refund_inputs()
+		client = adapter._client()
+		answer = {
+			"error": {"code": "BAD_REQUEST_ERROR", "description": "Access is forbidden", "source": "NA"}
+		}
+		client.session.mount("https://", _Answer(400, answer))
+		with (
+			patch.object(RazorpayAdapter, "_client", return_value=client),
+			self.assertRaises(razorpay.errors.BadRequestError) as raised,
+		):
+			adapter.refund(payment_attempt, amount, reason, "REF-0003")
+
+		self.assertIn("Access is forbidden | Razorpay answer:", str(raised.exception))
+		self.assertIn('"source": "NA"', str(raised.exception))
+
 	def make_refund_inputs(self):
 		payment_attempt = frappe._dict(gateway_transaction_id="pay_charged")
 		return payment_attempt, 40.0, "duplicate charge"
@@ -349,6 +387,47 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 		# erroring (int 0 is treated as the default 1 = fail).
 		self.assertEqual(payload["fail_existing"], "0")
 
+	def test_customer_name_follows_the_razorpay_rule(self):
+		cases = {
+			"Anushtha Mishra": "Anushtha Mishra",
+			"José Müller": "José Müller",
+			"Acme, Pune": "Acme Pune",
+			"-Acme Pvt. Ltd.": "Acme Pvt. Ltd.",
+			"Acme (India)": "Acme (India)",
+			"RL": "TEAM-1",
+			"राम": "TEAM-1",
+			"": "TEAM-1",
+			None: "TEAM-1",
+			"Ab " + "c" * 60: "Ab " + "c" * 47,
+		}
+		for name, expected in cases.items():
+			with self.subTest(name=name):
+				self.assertEqual(customer_name(name, "TEAM-1"), expected)
+
+	def test_create_and_update_customer_send_the_team_for_a_refused_name(self):
+		adapter = self.make_adapter()
+		with self._client() as c:
+			c.customer.create.return_value = {"id": "cust_new"}
+			adapter.create_customer(frappe._dict(name="RL", team="TEAM-1", owner_user="a@b.com"))
+			adapter.update_customer("cust_new", {"name": "RL", "team": "TEAM-1"})
+		self.assertEqual(c.customer.create.call_args.args[0]["name"], "TEAM-1")
+		self.assertEqual(c.customer.edit.call_args.args[1]["name"], "TEAM-1")
+
+	def test_a_refused_customer_is_a_gateway_error_with_the_answer_razorpay_sent(self):
+		"""Drives the real SDK client. Callers read Razorpay's text in the message."""
+		adapter = self.make_adapter()
+		client = adapter._client()
+		answer = {"error": {"code": "BAD_REQUEST_ERROR", "description": "The name format is invalid."}}
+		client.session.mount("https://", _Answer(400, answer))
+		with (
+			patch.object(RazorpayAdapter, "_client", return_value=client),
+			self.assertRaises(GatewayError) as raised,
+		):
+			adapter.create_customer(frappe._dict(name="Team-1", owner_user="a@b.com"))
+
+		self.assertIs(type(raised.exception), GatewayError)
+		self.assertIn("The name format is invalid. | Razorpay answer:", str(raised.exception))
+
 	def test_update_customer_edits_contact(self):
 		adapter = self.make_adapter()
 		with self._client() as c:
@@ -432,6 +511,31 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 			saved = adapter.read_finished_setup("order_1")
 		self.assertEqual(saved, {"payment_method": "token_3", "customer": "cust_3", "payment": payment})
 
+	def test_a_setup_order_without_a_token_gives_its_newest_failed_try(self):
+		adapter = self.make_adapter()
+		older = {"id": "pay_old", "status": "failed", "created_at": 100, "error_reason": "payment_cancelled"}
+		newer = {
+			"id": "pay_new",
+			"status": "failed",
+			"created_at": 200,
+			"error_code": "BAD_REQUEST_ERROR",
+			"error_reason": "payment_failed",
+			"error_description": "Payment failed",
+		}
+		with self._client() as c:
+			c.order.payments.return_value = {"items": [newer, older]}
+			failure = adapter.read_finished_setup("order_1")["failure"]
+		self.assertEqual(failure["decline_code"], "payment_failed")
+		self.assertEqual(failure["raw"]["id"], "pay_new")
+
+	def test_a_payment_razorpay_has_not_finished_holds_the_setup_open(self):
+		adapter = self.make_adapter()
+		failed = {"id": "pay_failed", "status": "failed", "error_reason": "payment_cancelled"}
+		with self._client() as c:
+			c.order.payments.return_value = {"items": [failed, {"id": "pay_open", "status": "created"}]}
+			saved = adapter.read_finished_setup("order_1")
+		self.assertEqual(saved, {"unfinished_payment": "pay_open"})
+
 	def test_a_failed_setup_read_is_a_gateway_error(self):
 		from central.billing.gateways.base import GatewayError, GatewayTimeout
 
@@ -477,12 +581,18 @@ class TestRazorpayAdapter(GatewayAdapterContract, IntegrationTestCase):
 		with self._client() as c:
 			for status, state in expected.items():
 				with self.subTest(status=status):
-					token = {"id": "token_2", "recurring_details": {"status": status, "failure_reason": "No"}}
+					token = {
+						"id": "token_2",
+						"max_amount": 1500000,
+						"recurring_details": {"status": status, "failure_reason": "No"},
+					}
 					c.token.fetch.return_value = token
-					self.assertEqual(adapter.get_token_state("cust_2", "token_2"), (state, "No"))
+					# The token's limit is in paise; Central reads it in rupees.
+					expected_token = base.TokenState(state, "No", 15000.0)
+					self.assertEqual(adapter.get_token_state("cust_2", "token_2"), expected_token)
 					# A token webhook carries the same entity.
 					payload = {"payload": {"token": {"entity": token}}}
-					self.assertEqual(RazorpayAdapter.mandate_from_event(payload), ("token_2", state))
+					self.assertEqual(RazorpayAdapter.mandate_from_event(payload), ("token_2", expected_token))
 			c.token.fetch.assert_called_with("cust_2", "token_2")
 
 			c.token.fetch.side_effect = razorpay.errors.BadRequestError("The id provided does not exist")

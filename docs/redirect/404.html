@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Frappe Cloud docs moved</title>
+<meta name="robots" content="noindex">
+<script>
+	// GitHub Pages serves this page for every old URL, so one page redirects them all.
+	const TARGET = 'https://docs.frappe.io/cloud/new'
+	const FOLDERS = ['apps', 'billing', 'pilot', 'servers']
+	let path = location.pathname.replace(/^\/central/, '').replace(/\.html$/, '').replace(/\/index$/, '/').replace(/\/$/, '')
+	if (FOLDERS.includes(path.slice(1))) path += '/overview'
+	location.replace(TARGET + path + location.hash)
+</script>
+</head>
+<body>
+<p>The Frappe Cloud docs moved to <a href="https://docs.frappe.io/cloud/new">docs.frappe.io/cloud/new</a>.</p>
+</body>
+</html>

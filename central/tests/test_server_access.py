@@ -3,20 +3,25 @@ from unittest.mock import patch
 import frappe
 from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
+from frappe.utils.user import is_website_user
 
 from central.api.activity import server_activity
+from central.api.identity import my_teams
 from central.api.models.servers import KernelState, TeamSshKey
 from central.api.servers import (
 	change_kernel,
 	get_idle_sleep,
 	get_kernel_state,
 	get_rescue_state,
+	get_usage_alert_limits,
 	rename_server,
 	resize_server,
+	server_overview,
 	set_idle_sleep,
 	set_in_app_billing,
 	set_rescue_mode,
 	set_termination_protection,
+	set_usage_alert_limits,
 )
 from central.api.ssh_keys import (
 	delete_team_ssh_key,
@@ -24,6 +29,7 @@ from central.api.ssh_keys import (
 	rotate_team_ssh_key,
 	set_server_ssh_keys,
 )
+from central.api.teams import set_in_app_billing as set_team_in_app_billing
 from central.billing.api import billing_api
 from central.errors import AtlasConnectionError, AtlasRejected
 from central.infrastructure.doctype.team_ssh_key.team_ssh_key import TeamSSHKey
@@ -32,6 +38,9 @@ from central.resource_actions import submit_command
 from central.tests.test_iam import ensure_user
 from central.tests.test_server_overview import make_public_key
 from central.tests.utils import assert_matches_model, ensure_atlas_instance
+
+PILOT = "central.integrations.pilot"
+USAGE_ALERT_LIMITS = {"cpu_usage_limit": 90, "memory_usage_limit": 90, "disk_space_limit": 95}
 
 
 class TestServerAccess(IntegrationTestCase):
@@ -184,6 +193,53 @@ class TestServerAccess(IntegrationTestCase):
 		set_in_app_billing(self.team, self.server.name, enabled=0)
 
 		self.assertFalse(frappe.db.get_value("Virtual Machine", self.server.name, "allow_in_app_billing"))
+
+	def test_a_website_user_can_reach_the_in_app_billing_switch(self):
+		frappe.set_user(self.billing)
+		self.assertTrue(is_website_user())
+
+		frappe.is_whitelisted(set_in_app_billing)
+
+	def test_the_server_page_shows_whether_sites_may_change_billing(self):
+		for is_allowed in (True, False):
+			self.server.set_in_app_billing(is_allowed)
+			with self.subTest(is_allowed=is_allowed):
+				server = server_overview(self.team, self.server.resource_id)["server"]
+				self.assertIs(server["allow_in_app_billing"], is_allowed)
+
+	def test_the_team_switch_stops_billing_from_the_sites_of_every_server(self):
+		frappe.local.pilot_credential = frappe._dict(team=self.team, server=self.server.name)
+		self.addCleanup(setattr, frappe.local, "pilot_credential", None)
+		frappe.set_user(self.billing)
+
+		for team, server, is_allowed in ((1, 1, True), (0, 1, False), (1, 0, False), (0, 0, False)):
+			with self.subTest(team=team, server=server):
+				set_team_in_app_billing(self.team, enabled=team)
+				set_in_app_billing(self.team, self.server.name, enabled=server)
+				self.assertIs(billing_api.is_in_app_billing_allowed(), is_allowed)
+
+	def test_members_see_the_team_switch(self):
+		frappe.set_user(self.developer)
+		[team] = [team for team in my_teams() if team["name"] == self.team]
+		self.assertIs(team["allow_in_app_billing"], True)
+
+	def test_only_a_team_wide_billing_grant_changes_the_team_switch(self):
+		frappe.set_user(self.developer)
+		with self.assertRaises(frappe.PermissionError):
+			set_team_in_app_billing(self.team, enabled=0)
+
+		# The endpoint's gate passes for a grant on one server, so the Team refuses it itself.
+		with (
+			patch("central.utils.guards.can_on_any_server", return_value=True),
+			self.assertRaises(frappe.PermissionError),
+		):
+			set_team_in_app_billing(self.team, enabled=0)
+		self.assertTrue(frappe.db.get_value("Team", self.team, "allow_in_app_billing"))
+
+	def test_a_member_of_another_team_cannot_change_the_team_switch(self):
+		frappe.set_user(self.billing)
+		with self.assertRaises(frappe.PermissionError):
+			set_team_in_app_billing(self.other_team, enabled=0)
 
 	def test_a_member_without_billing_access_cannot_change_billing_from_sites(self):
 		frappe.set_user(self.developer)
@@ -541,3 +597,65 @@ class TestServerAccess(IntegrationTestCase):
 		):
 			set_idle_sleep(seconds=0, team=self.team, resource_id=self.server.name)
 		self.server_client.set_compute_settings.assert_not_called()
+
+	def test_a_viewer_reads_usage_alert_limits_but_cannot_change_them(self):
+		"""Reading a server includes its alerts; changing them needs `server:resize`."""
+		frappe.set_user(self.viewer)
+		with patch(f"{PILOT}.read_pilot", return_value={"resource_limits": USAGE_ALERT_LIMITS}) as read:
+			self.assertEqual(
+				get_usage_alert_limits(team=self.team, resource_id=self.server.name), USAGE_ALERT_LIMITS
+			)
+		read.assert_called_once_with(self.server.name, "/api/v1/settings")
+
+		with patch(f"{PILOT}.write_pilot") as write, self.assertRaises(frappe.PermissionError):
+			set_usage_alert_limits(
+				limits={"disk_space_limit": 80}, team=self.team, resource_id=self.server.name
+			)
+		write.assert_not_called()
+
+	def test_a_member_with_server_resize_sets_only_the_changed_usage_alert(self):
+		"""A save sends the changed percentages and leaves the others with Pilot."""
+		frappe.set_user(self.developer)
+		with patch(f"{PILOT}.write_pilot") as write:
+			set_usage_alert_limits(
+				limits='{"disk_space_limit": 95}', team=self.team, resource_id=self.server.name
+			)
+		write.assert_called_once_with(
+			self.server.name,
+			"PATCH",
+			"/api/v1/settings",
+			{"resource_limits": {"disk_space_limit": 95}},
+		)
+
+	def test_usage_alert_limits_refuse_another_team(self):
+		"""A server's alerts belong to the team that owns it."""
+		frappe.set_user(self.developer)
+		with patch(f"{PILOT}.read_pilot") as read, patch(f"{PILOT}.write_pilot") as write:
+			with self.assertRaises(frappe.PermissionError):
+				get_usage_alert_limits(team=self.other_team, resource_id=self.server.name)
+			with self.assertRaises(frappe.PermissionError):
+				set_usage_alert_limits(
+					limits={"disk_space_limit": 80}, team=self.other_team, resource_id=self.server.name
+				)
+		read.assert_not_called()
+		write.assert_not_called()
+
+	def test_usage_alert_limits_refuse_a_value_outside_the_rule(self):
+		"""Each alert is a whole percentage from 0 to 100 and a known alert name."""
+		frappe.set_user(self.developer)
+		for limits in (
+			{"disk_space_limit": 120},
+			{"disk_space_limit": 100},
+			{"disk_space_limit": 96},
+			{"cpu_usage_limit": -1},
+			{"cpu_usage_limit": True},
+			{"site_uptime": 80},
+			{},
+		):
+			with (
+				patch(f"{PILOT}.write_pilot") as write,
+				self.subTest(limits=limits),
+				self.assertRaises(frappe.ValidationError),
+			):
+				set_usage_alert_limits(limits=limits, team=self.team, resource_id=self.server.name)
+			write.assert_not_called()

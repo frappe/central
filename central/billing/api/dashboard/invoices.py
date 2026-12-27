@@ -24,8 +24,7 @@ from central.billing.api.dashboard._shared import (
 	_settling_gateway,
 	_team_currency,
 )
-from central.billing.doctype.billing_profile.billing_profile import get_payment_date
-from central.billing.doctype.invoice.invoice import is_issued
+from central.billing.doctype.invoice.invoice import is_issued, live_filters
 from central.billing.doctype.top_up_order.top_up_order import TopupOrder
 from central.billing.gateways.base import VerifiedPayment
 from central.billing.payments import setup_lockout
@@ -33,7 +32,7 @@ from central.billing.revenue import credits, tax
 from central.billing.revenue.invoicing import wallet_draw
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_forecast(team: str | None = None) -> dict:
 	"""Current-month forecast: projected month-end bill vs credit balance.
 
@@ -64,15 +63,24 @@ def get_forecast(team: str | None = None) -> dict:
 	currency = projection["currency"] or _team_currency(team)
 	tax_amount = frappe.utils.flt(invoice.get("output_tax_amount"))
 	collectable = frappe.utils.flt(invoice.get("expected_collection"))
-	# This month's bill is charged on next month's payment date.
-	pay_on = get_payment_date(team, frappe.utils.add_days(month_end, 1))
-	shortfall = wallet_draw.get_wallet_shortfall(team, currency, collectable, tax_amount, pay_on)
+	unissued = projection["unissued"]
+	# The collector draws the wallet when it opens an invoice. The drafts and this month's bill open
+	# on the 1st, the drafts first, and only the card charge of what is left waits for the payment date.
+	opens_on = frappe.utils.add_days(month_end, 1)
+	shortfall = wallet_draw.get_charge_shares(
+		team, currency, unissued["drafts"], opens_on, collectable, tax_amount
+	).total
 
 	return {
-		"period_start": str(month_start),
+		# After a cut, the forecast covers only the days the month-end invoice bills.
+		"period_start": projection["period_start"],
 		"period_end": str(month_end),
+		"is_month_billed": projection["is_billed"],
 		"projected_total": projected_total,
 		"subtotal": subtotal,
+		# What this month's invoices, such as a cut, already billed before tax: a budget alert
+		# compares the whole month.
+		"invoiced_subtotal": _month_sum(team, month_start, "subtotal"),
 		# Never quote the projection as a bare number: the engine already knows which
 		# part of it is owed and which is inferred, and the customer is owed the split
 		# (projection/basis.py).
@@ -87,15 +95,21 @@ def get_forecast(team: str | None = None) -> dict:
 		"tax_type": invoice.get("output_tax_type"),
 		**_tax_names(team, projection["invoice"]),
 		"credit_balance": credit_balance,
-		# What is collected after TDS, the amount the shortfall is measured against.
+		# What is collected after TDS. The shortfall is measured against it and the drafts.
 		"expected_collection": collectable,
+		# What the drafts that open before this month's invoice collect, in all and one by one.
+		"unissued_collection": unissued["collectable"],
+		"unissued_drafts": unissued["drafts"],
 		"shortfall": shortfall,
 		"days_remaining": (month_end - today).days,
 		"currency": currency,
 		# Warn when the projected bill outruns the wallet (a top-up may be due).
 		"credit_alert": shortfall > 0,
 		# Spell out each service/plan + metered overage driving the projection.
-		"line_items": [_describe_line(team, frappe._dict(li), (month_start, month_end)) for li in line_items],
+		"line_items": [
+			_describe_line(team, frappe._dict(li), (projection["period_start"], month_end))
+			for li in line_items
+		],
 	}
 
 
@@ -111,33 +125,36 @@ def _tax_names(team: str, invoice: dict | None) -> dict:
 
 
 def _previous_month(team: str, month_start) -> dict:
-	"""What the month before this one actually came to, and what to call it.
+	"""What the month before this one actually came to, inclusive of tax, and what to call it.
 
-	Compared like for like: a full projected month against a full billed one, both
-	inclusive of tax. Cancelled invoices are not a bill anyone paid, and a period
-	the team was not billed for is simply absent — a comparison against zero would
-	read as though spend had exploded.
+	A month the team was not billed for has no total: a comparison against zero would read as though spend had
+	exploded.
 	"""
 	previous_start = frappe.utils.add_months(month_start, -1)
-	total = frappe.db.get_value(
-		"Invoice",
-		{
-			"team": team,
-			"invoice_type": "Billable",
-			"status": ["!=", "Cancelled"],
-			"period_start": previous_start,
-		},
-		"total",
-	)
+	total = _month_sum(team, previous_start, "total")
 	if not total:
 		return {"previous_total": None, "previous_label": None}
 	return {
-		"previous_total": frappe.utils.flt(total),
+		"previous_total": total,
 		"previous_label": frappe.utils.getdate(previous_start).strftime("%B"),
 	}
 
 
-@frappe.whitelist()
+def _month_sum(team: str, month_start, field: str) -> float:
+	"""The sum of `field` over the team's live invoices of one month: a cut and the month-end invoice alike."""
+	amounts = frappe.get_all(
+		"Invoice",
+		filters=[
+			*live_filters(),
+			["team", "=", team],
+			["period_start", "between", [month_start, frappe.utils.get_last_day(month_start)]],
+		],
+		pluck=field,
+	)
+	return sum(frappe.utils.flt(amount) for amount in amounts)
+
+
+@frappe.whitelist(allow_website_user=True)
 def list_subscriptions(team: str | None = None) -> list[dict]:
 	"""Active per-server subscriptions, enriched for display: the server's friendly
 	name, its plan title, a human region label, and the resolved monthly price — the
@@ -276,7 +293,7 @@ def _composed_label(sub_category: str | None, includes: list) -> str:
 	return summary or "Custom config"
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def pause_subscription(subscription: str, team: str | None = None) -> dict:
 	"""Pause billing for a subscription (records intent + disables it, ADR 0006)."""
 	owner = frappe.db.get_value("Subscription", subscription, "team")
@@ -287,7 +304,7 @@ def pause_subscription(subscription: str, team: str | None = None) -> dict:
 	return {"name": doc.name, "enabled": doc.enabled}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def resume_subscription(subscription: str, team: str | None = None) -> dict:
 	"""Resume billing for a paused subscription."""
 	owner = frappe.db.get_value("Subscription", subscription, "team")
@@ -298,7 +315,7 @@ def resume_subscription(subscription: str, team: str | None = None) -> dict:
 	return {"name": doc.name, "enabled": doc.enabled}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_subscription_project(subscription: str, project: str | None = None) -> dict:
 	"""Tag a subscription into a Project, or clear it (`project=None`) back to
 	untagged. `Subscription.validate_project` is the authority on same-team /
@@ -311,7 +328,7 @@ def set_subscription_project(subscription: str, project: str | None = None) -> d
 	return {"name": doc.name, "project": doc.project}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def list_invoices(team: str | None = None) -> list[dict]:
 	"""Invoice history — summary only (no internal/admin fields)."""
 	team = _resolve_team(team)
@@ -326,12 +343,14 @@ def list_invoices(team: str | None = None) -> list[dict]:
 			"invoice_type",
 			"total",
 			"amount_paid",
+			"expected_collection",
 			"currency",
 			"due_date",
 			"erpnext_invoice",
 			*tax.LABEL_FIELDS,
 		],
-		order_by="period_start desc",
+		# A cancelled invoice and the one that replaced it share a period start, so the newer one comes first.
+		order_by="period_start desc, creation desc",
 	)
 	names = tax.TaxNames(team)
 	for row in rows:
@@ -340,7 +359,7 @@ def list_invoices(team: str | None = None) -> list[dict]:
 	return rows
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def download_invoice_pdf(name: str) -> None:
 	"""The customer's copy of the statutory invoice, as ERPNext renders it the first time."""
@@ -359,7 +378,7 @@ def download_invoice_pdf(name: str) -> None:
 	frappe.local.response.type = "download"
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_invoice(name: str) -> dict:
 	"""One invoice with line items + tax block, scoped to the caller's team."""
 	team = frappe.db.get_value("Invoice", name, "team")
@@ -419,6 +438,17 @@ def get_invoice(name: str) -> dict:
 		"payment_in_progress": payment_in_progress,
 		"paid_with": paid_with,
 		"items": [_describe_line(doc.team, li, (doc.period_start, doc.period_end)) for li in doc.items],
+		# The days an incident waiver took off. Their plan price and usage are not in the items.
+		"waivers": [
+			{
+				"service": w.service,
+				"from_date": str(w.from_date),
+				"to_date": str(w.to_date),
+				"plan_price_waived": frappe.utils.flt(w.plan_price_waived),
+				"reason": w.reason,
+			}
+			for w in doc.waivers
+		],
 		"activity": _invoice_activity(doc),
 	}
 
@@ -536,7 +566,7 @@ def _fmt_when(dt) -> str | None:
 		return str(dt)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def list_payment_attempts(team: str | None = None, limit: int = 100) -> list[dict]:
 	"""Payment attempt history — every charge against the team's card/mandate,
 	including the failed dunning retries that lead to suspension. This is the
@@ -580,7 +610,7 @@ def list_payment_attempts(team: str | None = None, limit: int = 100) -> list[dic
 	return rows
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_credit_balance(team: str | None = None) -> dict:
 	"""The wallet balance, and how much of it is promotional credit on a clock.
 
@@ -596,7 +626,7 @@ def get_credit_balance(team: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def credit_ledger(team: str | None = None, limit: int = 50) -> list[dict]:
 	team = _resolve_team(team)
 	rows = frappe.get_all(
@@ -631,7 +661,7 @@ def credit_ledger(team: str | None = None, limit: int = 50) -> list[dict]:
 	return rows
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def download_topup_receipt(name: str) -> None:
 	"""The receipt voucher for a wallet top-up, as the accounting system renders it the first time."""
@@ -653,7 +683,7 @@ def download_topup_receipt(name: str) -> None:
 	frappe.local.response.type = "download"
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def pay_invoice(invoice: str | None = None) -> dict:
 	"""Postpaid one-off settlement of an outstanding invoice (team-scoped)."""
@@ -700,7 +730,7 @@ def get_fallback_offer(invoice: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def pay_invoice_checkout(invoice: str | None = None) -> dict:
 	"""Open an on-session gateway checkout to pay an invoice yourself
@@ -713,7 +743,7 @@ def pay_invoice_checkout(invoice: str | None = None) -> dict:
 	return charges.create_invoice_payment_order(invoice)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def confirm_invoice_checkout(
 	attempt: str | None = None,
@@ -734,7 +764,7 @@ def confirm_invoice_checkout(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_topup_options(team: str | None = None) -> dict:
 	"""The instruments a wallet recharge can be paid with (ADR 0023).
 
@@ -757,7 +787,7 @@ def get_topup_options(team: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def create_topup_order(
 	team: str | None = None,
@@ -865,7 +895,7 @@ def _top_up_gateway(
 	return gw, False
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=30, seconds=60 * 60, user_based=True)
 def confirm_topup(
 	team: str | None = None,

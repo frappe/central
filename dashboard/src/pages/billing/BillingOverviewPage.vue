@@ -15,7 +15,6 @@ import PayingForCard from '@/components/billing/PayingForCard.vue'
 import PayingForPanel from '@/components/billing/PayingForPanel.vue'
 import PaymentSchedulePanel from '@/components/billing/PaymentSchedulePanel.vue'
 import ProjectsPanel from '@/components/billing/ProjectsPanel.vue'
-import ReplaceCardBanner from '@/components/billing/ReplaceCardBanner.vue'
 import SpendCard from '@/components/billing/SpendCard.vue'
 import TiersPanel from '@/components/billing/TiersPanel.vue'
 import TrialBillingBanner from '@/components/billing/TrialBillingBanner.vue'
@@ -138,7 +137,6 @@ watch(
 				/>
 				<CollectionActionBanner @add-credit="onAddCredits" />
 				<TrialBillingBanner @upgrade="upgradeServerName = $event" />
-				<ReplaceCardBanner />
 				<GstStatusBanner @edit="setupDialogOpen = true" />
 				<GstStateBanner @edit="setupDialogOpen = true" />
 

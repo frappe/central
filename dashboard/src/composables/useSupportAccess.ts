@@ -6,7 +6,7 @@ import { getErrorMessage } from '@/lib/feedback'
 
 export interface SupportAccess {
 	name: string
-	site: string
+	site: string | null
 	server: string
 	ticket: string
 	status: 'Pending' | 'Accepted'

@@ -3,6 +3,7 @@ import { Button, ErrorMessage, LoadingText } from 'frappe-ui'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import AuthShell from '@/components/auth/AuthShell.vue'
+import TermsNotice from '@/components/auth/TermsNotice.vue'
 import ValidatedFormControl from '@/components/common/formComponents/ValidatedFormControl.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useJoinTeam } from '@/composables/useJoinTeam'
@@ -155,14 +156,17 @@ function submitSignUp() {
 						:submitted="submitted"
 					/>
 					<ErrorMessage v-if="error" :message="error" />
-					<Button
-						type="submit"
-						class="w-full"
-						size="md"
-						variant="solid"
-						:label="`Join ${invitation.team_name}`"
-						:loading="busy"
-					/>
+					<div class="space-y-3">
+						<Button
+							type="submit"
+							class="w-full"
+							size="md"
+							variant="solid"
+							:label="`Join ${invitation.team_name}`"
+							:loading="busy"
+						/>
+						<TermsNotice />
+					</div>
 				</form>
 			</div>
 		</template>

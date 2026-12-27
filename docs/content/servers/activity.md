@@ -1,15 +1,17 @@
 ---
 title: Server activity
 description: See who changed a server, its sites, its access, and its snapshots, and when.
+sidebar_position: 10
 ---
-
-# Server activity
 
 The **Activity** tab of a server lists each change to the server, its sites, and its snapshots, with the person who made it.
 
 Go to **Servers**, click a server, then click **Activity**.
 
-<Screenshot name="servers/activity" alt="The Activity tab of erp-production. Events of November 2026 show who opened the SSH console, changed settings, resized the server, restarted it, and changed its SSH keys." />
+<picture>
+  <source srcset="../media/dark/servers/activity.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/activity.webp" alt="The Activity tab of erp-production. Events of November 2026 show who opened the SSH console, changed settings, resized the server, restarted it, and changed its SSH keys.">
+</picture>
 
 ## Read an event
 
@@ -32,7 +34,7 @@ Each event is one sentence that names the person and the resource, such as "Zara
 | **Actions** | Create, start, stop, restart, resize, and terminate. |
 | **Configuration** | A new name, plan, firewall or firewall rules, public addresses, termination protection, or automatic snapshots. |
 | **Sites** | A site created, opened for the first time, or deleted. A domain added or removed. |
-| **Access** | A change to the SSH keys of the server. The SSH console or the serial console opened. |
+| **Access** | A change to the SSH keys of the server. The SSH console or the serial console opened. Someone opened Pilot, or signed in to a site as Administrator. |
 | **Snapshots** | A snapshot started, ready, failed, or deleted. |
 
 ## Filter the events
@@ -52,7 +54,7 @@ To see the events of all servers and of your team, go to **Team**, then click **
 
 ## See also
 
-- [Servers](/servers/)
+- [Servers](/servers/overview)
 - [Resize, stop, and terminate](/servers/lifecycle)
 - [Roles and permissions](/team/roles)
 - [Logs and tasks](/pilot/logs)

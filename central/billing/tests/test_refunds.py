@@ -2,14 +2,16 @@
 # For license information, please see license.txt
 """Refunds — full->source, partial->wallet (issue #15)."""
 
+import threading
 from contextlib import contextmanager
+from itertools import chain, repeat
 from unittest.mock import MagicMock, patch
 
 import frappe
 
 from central.billing.catalog import subscriptions
 from central.billing.gateways.base import RefundResult
-from central.billing.payments import refunds
+from central.billing.payments import corrections, refunds
 from central.billing.revenue import credits, invoicing
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
@@ -34,6 +36,35 @@ def stub_refund(success=True, refund_id="rfnd_1"):
 	)
 	with patch("central.billing.gateways.registry.get_adapter", return_value=adapter):
 		yield adapter
+
+
+def record_payment(site, invoice, held, release):
+	"""Insert a payment attempt in a transaction of its own and keep it open until `release` is set, as a charge does."""
+	frappe.init(site=site)
+	frappe.connect()
+	frappe.set_user("Administrator")
+	try:
+		attempt = frappe.get_doc(
+			{
+				"doctype": "Payment Attempt",
+				"invoice": invoice,
+				"team": TEAM,
+				"gateway": GATEWAY,
+				"amount": 1000,
+				"currency": "INR",
+				"status": "Initiated",
+				# The test's own attempt holds the uncommitted key of retry 0; that key would make this insert wait.
+				"retry_number": 1,
+			}
+		)
+		# The invoice is not committed, so this transaction cannot see it.
+		attempt.flags.ignore_links = True
+		attempt.insert(ignore_permissions=True)
+		held.set()
+		release.wait(10)
+	finally:
+		frappe.db.rollback()
+		frappe.destroy()
 
 
 class RefundTestBase(IntegrationTestCase):
@@ -146,6 +177,34 @@ class TestPartialOvercharge(RefundTestBase):
 		self.assertEqual(entry[0]["amount"], 150)
 		self.assertEqual(frappe.db.get_value("Invoice", inv, "status"), "Paid")
 
+	def test_a_deadlock_fails_the_partial_wallet_refund_step_without_a_retry_alone(self):
+		inv, _ = self._paid_invoice_with_attempt(1000)
+		with patch.object(corrections, "enqueue_steps"):
+			corrections.refund_part(inv, 150, "goodwill")
+
+		with patch.object(credits, "_book_entry_once", side_effect=frappe.QueryDeadlockError) as book:
+			with self.assertRaises(frappe.QueryDeadlockError):
+				corrections.run_cancellation(inv)
+		book.assert_called_once()
+
+	def test_a_deadlock_on_the_promotional_part_fails_the_whole_refund_step(self):
+		# 1,000 + 180 GST: 1,000 promotional credit, 180 by card. A refund of 500 is 180 money, 320 promotional.
+		inv, _ = self._paid_invoice_with_attempt(1180)
+		frappe.db.set_value(
+			"Invoice",
+			inv,
+			{"subtotal": 1000, "output_tax_amount": 180, "credit_applied": 1000, "amount_paid": 180},
+		)
+		with patch.object(corrections, "enqueue_steps"):
+			corrections.refund_part(inv, 500, "goodwill")
+
+		# The money part is booked; every booking after it deadlocks.
+		bookings = chain([(MagicMock(), 0)], repeat(frappe.QueryDeadlockError))
+		with patch.object(credits, "_book_entry_once", side_effect=bookings) as book:
+			with self.assertRaises(frappe.QueryDeadlockError):
+				corrections.run_cancellation(inv)
+		self.assertEqual(book.call_count, 2)
+
 	def test_churning_customer_partial_to_source(self):
 		_inv, attempt = self._paid_invoice_with_attempt(1000)
 		with stub_refund(success=True, refund_id="rfnd_part") as adapter:
@@ -184,3 +243,33 @@ class TestPrePaymentCorrection(RefundTestBase):
 		inv, _ = self._paid_invoice_with_attempt(1000)
 		with self.assertRaises(frappe.ValidationError):
 			invoicing.cancel_invoice(inv)
+
+	def test_a_deadlock_fails_the_cancel_without_a_retry_alone(self):
+		inv, attempt = self._paid_invoice_with_attempt(1000)
+		frappe.db.set_value("Invoice", inv, {"status": "Outstanding", "credit_applied": 100})
+		frappe.db.set_value("Payment Attempt", attempt, "status", "Failed")
+
+		with patch.object(credits, "_book_entry_once", side_effect=frappe.QueryDeadlockError) as book:
+			with self.assertRaises(frappe.QueryDeadlockError):
+				invoicing.cancel_invoice(inv)
+		book.assert_called_once()
+
+	def test_a_cancel_refuses_at_once_while_a_payment_is_recorded(self):
+		inv, attempt = self._paid_invoice_with_attempt(1000)
+		frappe.db.set_value("Invoice", inv, "status", "Outstanding")
+		frappe.db.set_value("Payment Attempt", attempt, "status", "Failed")
+		held, release = threading.Event(), threading.Event()
+		worker = threading.Thread(target=record_payment, args=(frappe.local.site, inv, held, release))
+		worker.start()
+		self.addCleanup(worker.join)
+		self.addCleanup(release.set)
+		self.assertTrue(held.wait(10))
+
+		with self.assertRaisesRegex(frappe.ValidationError, "being recorded"):
+			invoicing.cancel_invoice(inv)
+		release.set()
+		worker.join()
+
+		# The charge rolled back, so the cancel goes through.
+		invoicing.cancel_invoice(inv)
+		self.assertEqual(frappe.db.get_value("Invoice", inv, "status"), "Cancelled")

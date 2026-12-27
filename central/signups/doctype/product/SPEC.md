@@ -109,7 +109,8 @@ Central sends the signup code and the [trial lifecycle emails](../../SPEC.md#ope
 | Email | Action destination |
 |---|---|
 | `site_ready`, `trial_unopened`, `trial_tips`, `trial_check_in` | The created site's public URL and the product's Landing Route. A plain signup opens the site's root URL. |
-| `trial_expiring`, `trial_ended`, `trial_deletion_soon` | The server's Upgrade dialog (`/servers/<server>?action=resize`). |
+| `trial_expiring` | The server's Upgrade dialog (`/servers/<server>?action=resize`). |
+| `trial_ended`, `trial_deletion_soon` | The trial ended page (`/trial-ended`). |
 | `trial_converted` | Frappe Cloud's billing page. |
 | `trial_deleted` | No action link. |
 

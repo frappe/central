@@ -89,6 +89,20 @@ async function openResize(page: Page): Promise<void> {
 	).toBeVisible()
 }
 
+async function refuseResize(
+	page: Page,
+	type: string,
+	message: string,
+): Promise<void> {
+	// The frappe v2 error body. frappe-ui reads the exception type from `type`.
+	await page.route('**/central.api.servers.resize_server', (route) =>
+		route.fulfill({
+			status: 417,
+			json: { errors: [{ type, message, title: 'Error', indicator: 'red' }] },
+		}),
+	)
+}
+
 async function removeSSH(page: Page): Promise<void> {
 	await page
 		.getByRole('button', { name: 'Remove SSH rule', exact: true })
@@ -168,6 +182,193 @@ test('custom disk cannot shrink and the designer submits the displayed disk', as
 			{ resource_type: 'Disk', quantity: 40, unit: 'GB' },
 		]),
 	})
+})
+
+test('a billing refusal stays in the resize dialog and opens Billing', async ({
+	page,
+}) => {
+	const pageErrors: Error[] = []
+	page.on('pageerror', (error) => pageErrors.push(error))
+	await openControls(page)
+	await refuseResize(page, 'BillingActionRequired', 'Your invoice is overdue.')
+	await openResize(page)
+	// The custom designer remounts after the submit, and the alert must survive it.
+	await page.getByRole('button', { name: /Custom/ }).click()
+	await page.getByRole('radio', { name: 'Increase storage' }).click()
+	await page.getByRole('button', { name: '25 GB', exact: true }).click()
+	await page.getByRole('menuitem', { name: '40 GB', exact: true }).click()
+	await page.getByRole('button', { name: 'Resize', exact: true }).click()
+	const reason = page.getByText('Your invoice is overdue.', { exact: true })
+	await expect(reason).toBeVisible()
+	await expect(page.getByText('After resizing').locator('..')).toContainText(
+		'40 GB',
+	)
+	await page.getByRole('button', { name: /^Standard/ }).click()
+	await expect(reason).toHaveCount(0)
+	await page.getByRole('button', { name: 'Resize', exact: true }).click()
+	await page.getByRole('button', { name: 'Open Billing', exact: true }).click()
+	await expect(page.getByRole('dialog')).toHaveCount(0)
+	await expect(page).toHaveURL(/\/billing$/)
+	expect(pageErrors).toEqual([])
+})
+
+test('another refusal has no Billing link and clears when the dialog reopens', async ({
+	page,
+}) => {
+	await openControls(page)
+	await refuseResize(page, 'ResourceActionError', 'The server is busy.')
+	await openResize(page)
+	await page.getByRole('button', { name: /^Hobby/ }).click()
+	await page.getByRole('button', { name: 'Resize', exact: true }).click()
+	const reason = page.getByText('The server is busy.', { exact: true })
+	await expect(reason).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: 'Open Billing', exact: true }),
+	).toHaveCount(0)
+	await page.keyboard.press('Escape')
+	await openResize(page)
+	await expect(reason).toHaveCount(0)
+})
+
+test('a failed rename clears when the dialog reopens or the name changes', async ({
+	page,
+}) => {
+	await openControls(page)
+	const refusal = {
+		status: 417,
+		json: {
+			errors: [
+				{
+					type: 'ValidationError',
+					message: 'The name is taken.',
+					title: 'Error',
+					indicator: 'red',
+				},
+			],
+		},
+	}
+	await page.route('**/central.api.servers.rename_server', (route) =>
+		route.fulfill(refusal),
+	)
+	const rename = async (): Promise<void> => {
+		await page.getByRole('textbox').fill('New name')
+		await page.getByRole('button', { name: 'Save', exact: true }).click()
+	}
+	const reason = page.getByText('The name is taken.', { exact: true })
+	await page.getByRole('button', { name: 'Rename server', exact: true }).click()
+	await rename()
+	await expect(reason).toBeVisible()
+	await page.keyboard.press('Escape')
+	await page.getByRole('button', { name: 'Rename server', exact: true }).click()
+	await expect(page.getByRole('textbox')).toHaveValue('Test server')
+	await expect(reason).toHaveCount(0)
+	await rename()
+	await expect(reason).toBeVisible()
+	await page.getByRole('textbox').fill('Another name')
+	await expect(reason).toHaveCount(0)
+
+	// A refusal of a save that started before an edit is about the old name, so it is dropped.
+	let release = (): void => {}
+	const held = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	await page.unroute('**/central.api.servers.rename_server')
+	await page.route('**/central.api.servers.rename_server', async (route) => {
+		await held
+		await route.fulfill(refusal)
+	})
+	const save = page.getByRole('button', { name: 'Save', exact: true })
+	await save.click()
+	await page.getByRole('textbox').fill('Third name')
+	const replied = page.waitForResponse('**/central.api.servers.rename_server')
+	release()
+	await replied
+	await expect(save).toBeEnabled()
+	await expect(reason).toHaveCount(0)
+})
+
+test('a backup reply that arrives after the dialog closes is dropped', async ({
+	page,
+}) => {
+	await openControls(page)
+	let reply = (): void => {}
+	const replied = new Promise<void>((resolve) => {
+		reply = resolve
+	})
+	await page.route(
+		'**/api/method/central.api.sites.backup_trial_site',
+		async (route) => {
+			await replied
+			await route.fulfill({
+				status: 417,
+				json: { exc_type: 'ValidationError', exception: 'The server is busy.' },
+			})
+		},
+	)
+	const openBackup = () =>
+		page.getByRole('button', { name: 'Back up trial', exact: true }).click()
+	await openBackup()
+	const request = page.waitForRequest('**/central.api.sites.backup_trial_site')
+	await page.getByRole('button', { name: 'Take backup', exact: true }).click()
+	await request
+	await page.keyboard.press('Escape')
+	await openBackup()
+	const response = page.waitForResponse(
+		'**/central.api.sites.backup_trial_site',
+	)
+	reply()
+	await (await response).finished()
+	// Let the rejected request reach the composable and the dialog render.
+	await page.evaluate(
+		() =>
+			new Promise((resolve) =>
+				requestAnimationFrame(() => setTimeout(resolve, 100)),
+			),
+	)
+	await expect(page.getByText("Couldn't take the backup")).toHaveCount(0)
+	await expect(
+		page.getByRole('button', { name: 'Take backup', exact: true }),
+	).toBeVisible()
+})
+
+test('a usage alert refusal clears when the customer edits a value', async ({
+	page,
+}) => {
+	await page.route(
+		'**/api/method/central.api.servers.get_usage_alert_limits**',
+		(route) =>
+			route.fulfill({
+				json: {
+					message: {
+						cpu_usage_limit: 80,
+						memory_usage_limit: 80,
+						disk_space_limit: 80,
+					},
+				},
+			}),
+	)
+	await page.route(
+		'**/api/method/central.api.servers.set_usage_alert_limits',
+		(route) =>
+			route.fulfill({
+				status: 417,
+				json: {
+					exc_type: 'ValidationError',
+					_error_message: 'Alerts are paused.',
+				},
+			}),
+	)
+	await openControls(page)
+	await page.goto('/tests/server-controls.html?usageAlerts')
+	await page.getByRole('button', { name: 'Edit', exact: true }).click()
+	const dialog = page.getByRole('dialog')
+	await dialog.getByLabel('CPU').fill('70')
+	await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+	const reason = dialog.getByText('Alerts are paused.')
+	await expect(reason).toBeVisible()
+	// The page owns the save error, so only the dialog's edit event clears it.
+	await dialog.getByLabel('CPU').fill('60')
+	await expect(reason).toHaveCount(0)
 })
 
 test('retained storage cannot bypass the spending limit or a missing rate', async ({

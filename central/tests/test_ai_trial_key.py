@@ -7,7 +7,9 @@ from frappe.utils import add_to_date, now_datetime
 from central.services.doctype.ai_trial_key.ai_trial_key import (
 	AITrialKey,
 	refill_trial_keys,
+	retry_stale,
 	revoke_available_keys,
+	rotate_keys,
 )
 
 TRIAL_KEYS = "central.services.doctype.ai_trial_key.ai_trial_key"
@@ -86,6 +88,42 @@ class TestAITrialKey(IntegrationTestCase):
 			["Revoking", "Assigned", "Revoked"],
 		)
 		self.assertEqual(enqueue.call_args.kwargs["name"], ready.name)
+
+	def test_rotate_keys_takes_the_converted_keys_the_remaining_ones_or_both(self):
+		frappe.db.delete("AI Trial Key")
+		ready, held, handed = self.key("Available"), self.key("Assigned"), self.key("Converted")
+		gone, moving = self.key("Revoked"), self.key("Converting")
+
+		with patch(f"{TRIAL_KEYS}.frappe.enqueue") as enqueue:
+			self.assertEqual(rotate_keys(converted=False, remaining=False), 0)
+			self.assertEqual(rotate_keys(converted=True, remaining=False), 1)
+			self.assertEqual(enqueue.call_args.kwargs["name"], handed.name)
+			self.assertEqual(rotate_keys(converted=True, remaining=True), 2)
+
+		self.assertEqual(
+			[
+				frappe.db.get_value("AI Trial Key", k.name, "rotation") or ""
+				for k in (ready, held, handed, gone, moving)
+			],
+			["Rotating", "Rotating", "Rotating", "", ""],
+		)
+
+	def test_a_waiting_secret_is_pushed_as_soon_as_its_server_runs(self):
+		frappe.db.delete("AI Trial Key")
+		awake = self.key("Assigned", rotation="Pushing", server=self.server("Running"))
+		self.key("Assigned", rotation="Pushing", server=self.server("Stopped", sleep_state="Sleeping"))
+		self.key("Assigned", rotation="Rotating", server=self.server("Running"))
+
+		with patch(f"{TRIAL_KEYS}.frappe.enqueue") as enqueue:
+			retry_stale()
+
+		self.assertEqual([call.kwargs["name"] for call in enqueue.call_args_list], [awake.name])
+
+	def server(self, status: str, sleep_state: str = "") -> str:
+		server = frappe.new_doc("Virtual Machine", status=status, sleep_state=sleep_state)
+		server.name = frappe.generate_hash(length=10)
+		server.db_insert()
+		return server.name
 
 	def key(self, status: str, **values) -> AITrialKey:
 		key = frappe.get_doc(

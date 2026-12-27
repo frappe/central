@@ -27,23 +27,6 @@ class GatewayAdapterContract:
 	def webhook_headers(self) -> dict:
 		raise NotImplementedError
 
-	def make_charge_inputs(self):
-		"""Return (invoice, payment_method, idempotency_key) for a charge."""
-		raise NotImplementedError
-
-	def charge_succeeds(self, txn_id="txn_ok"):
-		raise NotImplementedError
-
-	def charge_declines(self, code="card_declined"):
-		raise NotImplementedError
-
-	def charge_times_out(self):
-		raise NotImplementedError
-
-	def captured_idempotency_key(self):
-		"""The idempotency key the SDK was last called with."""
-		raise NotImplementedError
-
 	def make_refund_inputs(self):
 		"""Return (payment_attempt, amount, reason) for a refund."""
 		raise NotImplementedError
@@ -53,21 +36,6 @@ class GatewayAdapterContract:
 
 	def parse_event_inputs(self):
 		"""Return (payload_dict, headers, expected_event_id, expected_event_type)."""
-		raise NotImplementedError
-
-	def setup_inputs(self):
-		"""Return (team, setup_data) for setup_payment_method."""
-		raise NotImplementedError
-
-	def stub_setup(self):
-		"""Context manager stubbing the SDK so setup returns a reference."""
-		raise NotImplementedError
-
-	def validation_inputs(self):
-		"""Return a payment_method object for validate_payment_method."""
-		raise NotImplementedError
-
-	def stub_validation_success(self):
 		raise NotImplementedError
 
 	def stub_credentials_valid(self):
@@ -101,6 +69,72 @@ class GatewayAdapterContract:
 		with self.stub_credentials_invalid():
 			with self.assertRaises(GatewayAuthError):
 				adapter.validate_credentials()
+
+	def test_refund_returns_completed_result(self):
+		adapter = self.make_adapter()
+		payment_attempt, amount, reason = self.make_refund_inputs()
+		with self.refund_succeeds(refund_id="rfnd_ok"):
+			result = adapter.refund(payment_attempt, amount, reason)
+		self.assertTrue(result.success)
+		self.assertEqual(result.status, "Completed")
+		self.assertEqual(result.gateway_refund_id, "rfnd_ok")
+
+	def test_parse_webhook_event_normalises_id_and_type(self):
+		adapter = self.make_adapter()
+		payload, headers, expected_id, expected_type = self.parse_event_inputs()
+		event = adapter.parse_webhook_event(payload, headers)
+		self.assertEqual(event.gateway_event_id, expected_id)
+		self.assertEqual(event.event_type, expected_type)
+
+	def test_valid_signature_is_accepted(self):
+		adapter = self.make_adapter()
+		with self.signature_valid():
+			self.assertTrue(adapter.verify_webhook_signature(b'{"id":"evt_1"}', self.webhook_headers()))
+
+	def test_invalid_signature_is_rejected(self):
+		adapter = self.make_adapter()
+		with self.signature_invalid():
+			self.assertFalse(adapter.verify_webhook_signature(b'{"id":"evt_1"}', self.webhook_headers()))
+
+
+class SavedMethodContract(GatewayAdapterContract):
+	"""The contract of an adapter that saves a payment method and charges it without the customer."""
+
+	# --- hooks the concrete adapter test must provide -----------------------
+
+	def make_charge_inputs(self):
+		"""Return (invoice, payment_method, idempotency_key) for a charge."""
+		raise NotImplementedError
+
+	def charge_succeeds(self, txn_id="txn_ok"):
+		raise NotImplementedError
+
+	def charge_declines(self, code="card_declined"):
+		raise NotImplementedError
+
+	def charge_times_out(self):
+		raise NotImplementedError
+
+	def captured_idempotency_key(self):
+		"""The idempotency key the SDK was last called with."""
+		raise NotImplementedError
+
+	def setup_inputs(self):
+		"""Return (team, setup_data) for setup_payment_method."""
+		raise NotImplementedError
+
+	def stub_setup(self):
+		"""Context manager stubbing the SDK so setup returns a reference."""
+		raise NotImplementedError
+
+	def validation_inputs(self):
+		"""Return a payment_method object for validate_payment_method."""
+		raise NotImplementedError
+
+	def stub_validation_success(self):
+		raise NotImplementedError
+
+	# --- contract -----------------------------------------------------------
 
 	def test_setup_payment_method_returns_client_handles(self):
 		adapter = self.make_adapter()
@@ -143,29 +177,3 @@ class GatewayAdapterContract:
 				adapter.charge(invoice, method, key)
 		# Retry safety: the same key reached the gateway so a retry dedupes.
 		self.assertEqual(self.captured_idempotency_key(), key)
-
-	def test_refund_returns_completed_result(self):
-		adapter = self.make_adapter()
-		payment_attempt, amount, reason = self.make_refund_inputs()
-		with self.refund_succeeds(refund_id="rfnd_ok"):
-			result = adapter.refund(payment_attempt, amount, reason)
-		self.assertTrue(result.success)
-		self.assertEqual(result.status, "Completed")
-		self.assertEqual(result.gateway_refund_id, "rfnd_ok")
-
-	def test_parse_webhook_event_normalises_id_and_type(self):
-		adapter = self.make_adapter()
-		payload, headers, expected_id, expected_type = self.parse_event_inputs()
-		event = adapter.parse_webhook_event(payload, headers)
-		self.assertEqual(event.gateway_event_id, expected_id)
-		self.assertEqual(event.event_type, expected_type)
-
-	def test_valid_signature_is_accepted(self):
-		adapter = self.make_adapter()
-		with self.signature_valid():
-			self.assertTrue(adapter.verify_webhook_signature(b'{"id":"evt_1"}', self.webhook_headers()))
-
-	def test_invalid_signature_is_rejected(self):
-		adapter = self.make_adapter()
-		with self.signature_invalid():
-			self.assertFalse(adapter.verify_webhook_signature(b'{"id":"evt_1"}', self.webhook_headers()))

@@ -59,3 +59,20 @@ class TestCustomerReports(BillingTestCase):
 		self.assertEqual((row["billed"], row["cost"], row["profit"]), (2000, 1700, 300))
 		self.assertEqual((row["months_paying"], row["first_paid_month"]), (1, getdate(OCTOBER)))
 		self.assertEqual((row["mrr"], row["subscriptions"], row["average_days_late"]), (1000, 2, 4))
+
+	def test_days_late_leave_out_a_fully_waived_invoice(self):
+		customer_month(KEPT, billed=1000, cash_paid=1000)
+		invoice(KEPT, 1000, amount_paid=1000, due_date="2026-11-05", paid_at="2026-11-09 10:00:00")
+		# A waiver that covers the whole invoice leaves 0, paid on the day it opens.
+		invoice(
+			KEPT,
+			0,
+			period_start="2026-09-01",
+			period_end="2026-09-30",
+			due_date="2026-10-05",
+			paid_at="2026-10-05 10:00:00",
+		)
+
+		_columns, rows, _message, _chart, _summary = customer_lifetime.execute({"team": KEPT})
+
+		self.assertEqual(rows[0]["average_days_late"], 4)

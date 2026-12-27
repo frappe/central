@@ -27,12 +27,13 @@ INSTALLATION_ACTIONS = {
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def status() -> dict:
-	"""Whether this Central offers GitHub App access, and the Pilot's active connections."""
+	"""Whether this Central offers GitHub App access, the Pilot's active connections, and the accounts someone
+	must connect again. `reconnect_before` is the last day of a connection that still works, or None."""
 	if not GitHubApp.is_configured():
-		return {"available": False, "connections": []}
+		return {"available": False, "connections": [], "reconnect": []}
 
 	return {
 		"available": True,
@@ -43,11 +44,12 @@ def status() -> dict:
 			}
 			for connection in GitHubConnection.get_active(frappe.local.pilot_credential)
 		],
+		"reconnect": GitHubConnection.get_reconnect_notices(frappe.local.pilot_credential),
 	}
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def start_connection(return_url: str) -> dict:
 	"""A Central link where a user with console access to this server connects GitHub."""
@@ -60,7 +62,7 @@ def start_connection(return_url: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @pilot_credential_auth
 def repositories() -> list[dict]:
 	"""The repositories granted to this Pilot, with no credentials."""
@@ -74,12 +76,16 @@ def repositories() -> list[dict]:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def repository_token(repository: str) -> dict:
-	"""A read-only token for one granted repository (`owner/name`). It expires in about an hour."""
+	"""A read-only token for one granted repository (`owner/name`), while the person who connected can write to
+	it. It expires in about an hour."""
 	connection, repository_id = GitHubConnection.find_repository(frappe.local.pilot_credential, repository)
 	version = connection.version
+	# GitHub can take seconds to answer, so release the row that the credential check locked.
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit
+	connection.require_write_access(repository_id, repository)
 	token = GitHubApp().create_installation_token(connection.get_installation_id(), repository_id)
 
 	# The grant can change while GitHub mints the token.
@@ -91,15 +97,14 @@ def repository_token(repository: str) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 @pilot_credential_auth
 def disconnect() -> None:
 	"""Remove every GitHub grant of this Pilot. Tokens already issued stay valid until they expire."""
-	for connection in GitHubConnection.get_active(frappe.local.pilot_credential):
-		connection.disable()
+	GitHubConnection.disconnect(frappe.local.pilot_credential)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_connection_attempt(attempt: str) -> dict:
 	"""What the connect page shows: the server, and the user's installations once GitHub authorized."""
 	return_url = GitHubConnectionAttempt.find_return_url(attempt)
@@ -130,7 +135,7 @@ def get_connection_attempt(attempt: str) -> dict:
 	}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_installation_repositories(attempt: str, installation_id: str) -> list[dict]:
 	"""The repositories of one installation the user can see. Only an admin repository can be granted."""
 	connection_attempt = GitHubConnectionAttempt.load(attempt)
@@ -138,7 +143,7 @@ def get_installation_repositories(attempt: str, installation_id: str) -> list[di
 	return GitHubApp().get_user_repositories(connection_attempt.require_user_token(), installation_id)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def complete_connection(attempt: str, grants: dict[str, list[str]] | str) -> dict:
 	"""Grant the selected repositories of each installation. An installation sent empty loses its grant."""
 	grants = json.loads(grants) if isinstance(grants, str) else grants
@@ -173,7 +178,7 @@ def oauth_callback(state: str, code: str | None = None, installation_id: str | N
 
 
 # nosemgrep: guest-whitelisted-method -- the HMAC signature authenticates GitHub.
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
 def webhook() -> None:
 	"""Disable or narrow grants when an installation is removed or loses repositories, and deploy pushes."""
 	app = GitHubApp()

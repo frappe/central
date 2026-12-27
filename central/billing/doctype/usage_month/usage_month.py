@@ -12,10 +12,11 @@ class UsageMonth(Document):
 def on_doctype_update() -> None:
 	# One row per subject, meter, dimension, month and subscription: a resent line lands on the
 	# same row, and a reused bucket name bills each day on the subscription that held it.
+	# A month cut by an invoice rates its later days on a row of their own, from that day.
 	frappe.db.add_unique(
 		"Usage Month",
-		["service", "subject", "meter", "dimension", "month", "subscription"],
-		constraint_name="unique_usage_month",
+		["service", "subject", "meter", "dimension", "month", "subscription", "from_day"],
+		constraint_name="unique_usage_month_part",
 	)
 	# The recount reads a subscription's months; invoicing reads a team's.
 	frappe.db.add_index("Usage Month", ["subscription", "resource_type", "dimension", "month"])

@@ -1,4 +1,8 @@
-# Roles and permissions
+---
+title: Roles and permissions
+description: A role is a named set of permissions that you give to a team member.
+sidebar_position: 2
+---
 
 A role is a named set of permissions that you give to a team member. Every team has 5 system roles. You can also create custom roles for your team.
 
@@ -40,7 +44,10 @@ The system roles are the same in every team. You cannot change or delete them.
 
 To see the exact permissions of a role, go to **Team**, click **Roles**, and click the role.
 
-<Screenshot name="team/role-capabilities" alt="The Roles tab with the Developer role open, showing its permissions grouped under Services and Servers" />
+<picture>
+  <source srcset="../media/dark/team/role-capabilities.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/team/role-capabilities.webp" alt="The Roles tab with the Developer role open, showing its permissions grouped under Services and Servers">
+</picture>
 
 ## Roles on one server or site
 
@@ -58,7 +65,10 @@ Create a custom role when no system role fits, such as server operations without
 4. Select the permissions. Frappe Cloud adds the view permissions that a selected permission needs.
 5. Click **Create role**.
 
-<Screenshot name="team/new-role" alt="The New custom role dialog with a role name field and permission checkboxes grouped by Billing, Team, Services, and Servers" />
+<picture>
+  <source srcset="../media/dark/team/new-role.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/team/new-role.webp" alt="The New custom role dialog with a role name field and permission checkboxes grouped by Billing, Team, Services, and Servers">
+</picture>
 
 You can only give permissions that you hold yourself. You cannot edit a custom role after you create it. To change it, create a new role, move the members to it, and delete the old one.
 

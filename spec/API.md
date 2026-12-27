@@ -44,7 +44,7 @@ These endpoints have no `@public_api`:
 
 ## Customer docs
 
-The customer docs in `docs/content/developers/` explain how to use the API. `yarn api` in `docs/` copies `central/public/openapi.json` into the site, and `docs/content/public/api/index.html` renders it at `https://frappe.github.io/central/api/`.
+The customer docs in `docs/content/developers/` explain how to use the API. They link to the reference that Central renders from `central/public/openapi.json` at `/central/api`.
 
 ## Regenerate
 

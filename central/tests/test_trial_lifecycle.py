@@ -1,4 +1,4 @@
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import frappe
 import requests
@@ -63,7 +63,7 @@ class TrialOnAMachine(SiteOnAMachine):
 		return self.site()
 
 	def sent_events(self) -> list[str]:
-		return [call.args[1] for call in self.notices.call_args_list]
+		return [call.kwargs["event_type"] for call in self.notices.call_args_list]
 
 	def funnel_events(self) -> list[str]:
 		return [call.args[0] for call in self.funnel.call_args_list]
@@ -229,6 +229,42 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(self.sent_events(), ["trial_expiring", "trial_expiring"])
 		self.assertEqual(self.site().trial_last_notice, "last day")
 
+	def test_the_daily_job_sends_its_emails_in_batch_jobs(self):
+		self.site().db_set("trial_ends_on", add_days(nowdate(), 2))
+		with patch("frappe.enqueue") as enqueue:
+			trial.run_trials()
+
+		batches = [
+			call.kwargs["notices"] for call in enqueue.call_args_list if call.args == (trial.send_notices,)
+		]
+		self.assertEqual(
+			[[event["event_type"] for event in batch] for batch in batches], [["trial_expiring"]]
+		)
+		self.assertEqual(self.sent_events(), [])
+		self.assertEqual(self.site().trial_last_notice, "ending")
+
+	def test_a_full_job_queue_does_not_stop_a_batch_of_trial_emails(self):
+		event = {
+			"team": self.team.name,
+			"event_type": "trial_expiring",
+			"context": trial.Trial(self.site()).get_notice_context(),
+			"reference_doctype": "Site",
+			"reference_name": self.site().name,
+		}
+		with (
+			patch("frappe.enqueue", side_effect=frappe.QueueOverloaded),
+			patch("central.notification.engine.frappe.sendmail") as sendmail,
+		):
+			trial.send_notices([event])
+
+		self.assertTrue(
+			frappe.db.exists(
+				"Team Notification",
+				{"team": self.team.name, "event_type": "trial_expiring", "reference_name": self.site().name},
+			)
+		)
+		sendmail.assert_called_once()
+
 	def test_a_product_with_one_trial_ending_email_skips_the_last_day(self):
 		product = frappe.get_doc(
 			{
@@ -320,9 +356,8 @@ class TestTrialLifecycle(TrialOnAMachine):
 		):
 			trial.close_site(self.site().name)
 
-		update_site_configuration.assert_called_once_with(
-			self.server.name, self.site().get_pilot_site_names(), trial.CLOSED_SITE_CONFIGURATION
-		)
+		# The proxy alone closes the site, so the server does not wake.
+		update_site_configuration.assert_not_called()
 		apply_site_routes.assert_called_once_with(self.site().name)
 		self.assertTrue(self.site().trial_site_closed)
 		self.assertEqual(self.sent_events(), ["trial_ended"])
@@ -514,22 +549,9 @@ class TestTrialLifecycle(TrialOnAMachine):
 			frappe.db.exists("Resource Action", {"server": self.server.name, "action": "terminate"})
 		)
 
-	def test_a_failed_close_leaves_the_reason_on_the_site(self):
-		self.site().db_set("trial_state", "Ended")
-		with (
-			patch("central.integrations.pilot.update_site_configuration", side_effect=RuntimeError("down")),
-			patch.object(frappe.db, "rollback"),
-		):
-			trial.close_site(self.site().name)
-
-		self.assertIn("could not close", self.site().trial_error)
-		self.assertFalse(self.site().trial_site_closed)
-		self.assertEqual(self.sent_events(), [])
-
 	def test_a_refused_route_leaves_the_site_to_close_again_tomorrow(self):
 		self.site().db_set("trial_state", "Ended")
 		with (
-			patch("central.integrations.pilot.update_site_configuration"),
 			patch.object(SiteDomain, "apply_site_routes", side_effect=ProxyError("refused")),
 			patch.object(frappe.db, "rollback"),
 		):
@@ -540,10 +562,10 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 	def test_a_converted_trial_is_not_closed(self):
 		self.site().db_set("trial_state", "Converted")
-		with patch("central.integrations.pilot.update_site_configuration") as update_site_configuration:
+		with patch.object(SiteDomain, "apply_site_routes") as apply_site_routes:
 			trial.close_site(self.site().name)
 
-		update_site_configuration.assert_not_called()
+		apply_site_routes.assert_not_called()
 
 	def test_a_trial_server_has_no_subscription_until_it_converts(self):
 		self.assertTrue(trial.is_billing_deferred(self.server.name))
@@ -608,7 +630,9 @@ class TestTrialLifecycle(TrialOnAMachine):
 		site = self.site()
 		self.assertEqual(site.trial_state, "Converted")
 		self.assertAlmostEqual(site.trial_cost, 3, places=1)
-		self.funnel.assert_called_once_with("trial_converted", self.team.name, None, days_in_trial=3)
+		self.funnel.assert_called_once_with(
+			"trial_converted", self.team.name, None, site=site.name, days_in_trial=3
+		)
 		self.assertEqual(self.sent_events(), ["trial_converted"])
 		VirtualMachine.ensure_subscription_enabled.assert_called()
 		self.assert_conversion_queued()
@@ -654,6 +678,24 @@ class TestTrialLifecycle(TrialOnAMachine):
 		VirtualMachine.ensure_subscription_enabled.assert_called_once()
 		self.assertEqual(frappe.db.get_value("Virtual Machine", self.server.name, "plan"), large)
 		self.assertFalse(trial.is_billing_deferred(self.server.name))
+
+	def test_a_trial_never_converts_onto_a_console_only_plan(self):
+		from central.billing.tests.utils import make_plan
+
+		self.price_trial(15)
+		frappe.db.set_value("Plan", "trial-lifecycle-plan", "available_on_trial", 1)
+		console_only, paid = (
+			make_plan(name, rates=[{"cluster": "", "currency": "USD", "rate": rate}])
+			for name, rate in (("trial-lifecycle-console-only", 15), ("trial-lifecycle-paid", 25))
+		)
+		frappe.db.set_value("Plan", console_only, "console_only", 1)
+		caps = frappe._dict(
+			max_spend=1000, allowed_plans=[console_only, paid], allowed_clusters=None, tier="Entry"
+		)
+		self.enterContext(patch("central.billing.catalog.server_plans.get_team_caps", return_value=caps))
+		self.server.db_set("disk_gigabytes", 0)
+
+		self.assertEqual(trial.Trial(self.site()).get_conversion_plan(), paid)
 
 	def test_a_chosen_plan_that_is_no_longer_offered_holds_the_trial(self):
 		self.price_trial(15)
@@ -750,7 +792,9 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		self.assertEqual(self.site().trial_state, "Converted")
 		self.assert_conversion_queued()
-		self.funnel.assert_any_call("trial_plan_picked", self.team.name, None, plan="trial-lifecycle-plan")
+		self.funnel.assert_any_call(
+			"trial_plan_picked", self.team.name, None, site=self.site().name, plan="trial-lifecycle-plan"
+		)
 
 	def test_the_daily_job_keeps_an_ended_trial_that_waits_for_its_payment(self):
 		self.price_trial(30)
@@ -796,7 +840,8 @@ class TestTrialLifecycle(TrialOnAMachine):
 		frappe.enqueue.assert_any_call(
 			trial.finish_conversion,
 			site=self.site().name,
-			queue="long",
+			queue="short",
+			timeout=trial.CONVERSION_JOB_TIMEOUT_SECONDS,
 			enqueue_after_commit=True,
 			job_id=f"trial-convert:{self.site().name}",
 			deduplicate=True,
@@ -899,6 +944,18 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertFalse(config["resizable"])
 		self.assertEqual(config["trial"]["state"], "Active")
 
+	def test_resize_options_say_nothing_about_another_teams_trial(self):
+		from central.billing.api.dashboard.catalog import get_composed_config
+
+		other = frappe.get_doc(
+			{"doctype": "Team", "team_name": "Other", "owner_user": "Administrator"}
+		).insert()
+
+		self.assertEqual(
+			get_composed_config(self.server.name, other.name),
+			get_composed_config("no-such-server", other.name),
+		)
+
 	def test_a_pending_action_defers_the_conversion_to_the_daily_job(self):
 		"""Any pending action on the server, not only a resize, defers it with a reason to retry."""
 		self.site().db_set("trial_state", "Converted")
@@ -941,9 +998,10 @@ class TestTrialLifecycle(TrialOnAMachine):
 		def pay_during_close(*args):
 			self.site().db_set("trial_state", "Converted")
 
-		with patch(
-			"central.integrations.pilot.update_site_configuration", side_effect=pay_during_close
-		) as update_site_configuration:
+		with (
+			patch.object(SiteDomain, "apply_site_routes", side_effect=pay_during_close),
+			patch("central.integrations.pilot.update_site_configuration") as update_site_configuration,
+		):
 			trial.close_site(self.site().name)
 
 		# Its conversion job may have found the site open already, so the close opens it again itself.
@@ -972,6 +1030,25 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 		start_server.assert_called_once_with(self.server.name)
 		queue_site_backup.assert_called_once_with(self.server.name, self.site().get_pilot_site_names())
+
+	def test_a_trial_backup_repairs_the_bucket_key_first(self):
+		from central.infrastructure.doctype.virtual_machine.backup_key import BackupKey
+
+		self.site().db_set("trial_state", "Ended")
+		self.addCleanup(frappe.cache.delete_value, trial.Trial(self.site()).backup_task_key)
+		steps = []
+		with (
+			patch.object(BackupKey, "repair", side_effect=lambda: steps.append("repair")),
+			patch(
+				"central.integrations.pilot.queue_site_backup",
+				side_effect=lambda *args: steps.append("backup") or "task-1",
+			),
+		):
+			trial.take_backup(self.site().name)
+			self.site().db_set("trial_backup_taken_on", frappe.utils.now_datetime())
+			trial.take_backup(self.site().name)
+
+		self.assertEqual(steps, ["backup", "repair", "backup"])
 
 	def test_a_trial_backup_offers_the_newest_files_and_a_config_with_only_the_encryption_keys(self):
 		from central.api.sites import download_trial_site_backup
@@ -1016,7 +1093,12 @@ class TestTrialLifecycle(TrialOnAMachine):
 			response = download_trial_site_backup(self.site().name, "20261201_120000", config)
 
 		open_file.assert_called_once_with(
-			self.server.name, self.site().get_pilot_site_names(), "20261201_120000", config, None
+			self.server.name,
+			self.site().get_pilot_site_names(),
+			"20261201_120000",
+			config,
+			None,
+			stream=False,
 		)
 		self.assertEqual(frappe.parse_json(response.get_data(as_text=True)), {"encryption_key": "fernet-key"})
 		self.assertIn("site_config_backup.json", response.headers["Content-Disposition"])
@@ -1056,6 +1138,63 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(response.headers["ETag"], '"archive-1"')
 		self.assertEqual(response.headers["X-Accel-Buffering"], "no")
 
+	def test_a_backup_file_that_is_only_in_the_bucket_is_read_from_the_bucket(self):
+		from central.api.sites import download_trial_site_backup
+		from central.integrations.object_storage import ObjectStorageNotFound
+
+		archive, config = (
+			"20261201_120000-site-private-files.tar",
+			"20261201_120000-site-site_config_backup.json",
+		)
+		backup = {
+			"timestamp": "20261201_120000",
+			"created_at": "2026-12-01T12:00:00+00:00",
+			"files": [
+				{"filename": archive, "kind": "private-file", "size_bytes": 2048, "path": ""},
+				{"filename": config, "kind": "site_config", "size_bytes": 1, "path": ""},
+			],
+		}
+		self.site().db_set("trial_state", "Ended")
+		self.enterContext(patch("central.integrations.pilot.get_latest_site_backup", return_value=backup))
+		self.enterContext(patch.object(Site, "get_pilot_site_names", return_value=["new.name", "old.name"]))
+		open_on_server = self.enterContext(patch("central.integrations.pilot.open_site_backup_file"))
+		bucket = Mock()
+		self.enterContext(patch.object(trial.TrialBackup, "get_bucket", return_value=bucket))
+		folder = "backups/20261201/120000"
+		resume = {"Range": "bytes=1024-", "If-Range": '"archive-1"'}
+
+		part = Mock(status_code=206, headers={"Content-Range": "bytes 1024-2047/2048"})
+		part.iter_content.return_value = iter([b"x"])
+		bucket.open_object.side_effect = [ObjectStorageNotFound(), part]
+		with patch("frappe.get_request_header", side_effect=resume.get):
+			response = download_trial_site_backup(self.site().name, "20261201_120000", archive)
+
+		self.assertEqual(
+			[call.args for call in bucket.open_object.call_args_list],
+			[
+				(f"sites/new.name/{folder}/{archive}", resume, None),
+				(f"sites/old.name/{folder}/{archive}", resume, None),
+			],
+		)
+		self.assertEqual(response.headers["Content-Range"], "bytes 1024-2047/2048")
+
+		# The config still leaves Central with only its keys, and is never streamed.
+		content = MagicMock()
+		content.json.return_value = {"db_password": "server-secret", "encryption_key": "fernet-key"}
+		bucket.open_object.side_effect = [content]
+		with patch("frappe.get_request_header", side_effect=resume.get):
+			response = download_trial_site_backup(self.site().name, "20261201_120000", config)
+
+		self.assertEqual(
+			bucket.open_object.call_args.args, (f"sites/new.name/{folder}/{config}", None, 1024 * 1024)
+		)
+		self.assertEqual(frappe.parse_json(response.get_data(as_text=True)), {"encryption_key": "fernet-key"})
+
+		bucket.open_object.side_effect = ObjectStorageNotFound
+		with self.assertRaisesRegex(frappe.DoesNotExistError, "Take a new backup"):
+			trial.Trial(self.site()).open_backup_file("20261201_120000", archive)
+		open_on_server.assert_not_called()
+
 	def test_the_console_hears_that_a_trial_backup_failed(self):
 		self.site().db_set("trial_state", "Ended")
 		self.addCleanup(frappe.cache.delete_value, trial.Trial(self.site()).backup_task_key)
@@ -1091,13 +1230,26 @@ class TestTrialLifecycle(TrialOnAMachine):
 		):
 			trial.Trial(self.site()).get_backup_status()
 
-	def test_only_a_member_who_takes_snapshots_downloads_a_trial_backup(self):
+	def test_only_an_owner_or_admin_downloads_a_trial_backup(self):
 		from central.api.sites import backup_trial_site, get_trial_site_backup
+		from central.tests.test_iam import ensure_user
 
+		developer = ensure_user("trial.developer@example.test")
+		admin = ensure_user("trial.admin@example.test")
+		self.team.append("members", {"user": developer, "role": "Developer", "status": "Active"})
+		self.team.append("members", {"user": admin, "role": "Admin", "status": "Active"})
+		self.team.save()
 		self.site().db_set("trial_state", "Ended")
-		for route in (backup_trial_site, get_trial_site_backup):
-			with self.set_user("Guest"), self.assertRaises(frappe.PermissionError):
-				route(self.site().name)
+
+		for user in ("Guest", developer):
+			for route in (backup_trial_site, get_trial_site_backup):
+				with self.subTest(user=user, route=route.__name__), self.set_user(user):
+					with self.assertRaises(frappe.PermissionError):
+						route(self.site().name)
+
+		status = {"failed": False, "backup": None}
+		with self.set_user(admin), patch.object(trial.Trial, "get_backup_status", return_value=status):
+			self.assertEqual(get_trial_site_backup(self.site().name), status)
 
 	def test_an_ended_trial_cannot_be_started(self):
 		self.site().db_set("trial_state", "Ended")
@@ -1106,7 +1258,7 @@ class TestTrialLifecycle(TrialOnAMachine):
 			submit_command("start", self.team.name, self.server.name)
 		with (
 			patch("central.resource_actions.has_active_payment_method", return_value=True),
-			self.assertRaisesRegex(frappe.ValidationError, "Keep this site"),
+			self.assertRaisesRegex(frappe.ValidationError, "Upgrade from trial"),
 		):
 			submit_command("start", self.team.name, self.server.name)
 
@@ -1165,11 +1317,15 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(site.trial_state, "Active")
 		self.assertEqual(getdate(site.trial_ends_on), getdate(add_days(nowdate(), 7)))
 		self.assertIsNone(site.trial_deletes_on)
-		with patch("central.integrations.pilot.update_site_configuration") as update_site_configuration:
+		with (
+			patch("central.integrations.pilot.update_site_configuration") as update_site_configuration,
+			patch.object(SiteDomain, "apply_site_routes") as apply_site_routes,
+		):
 			trial.open_extended_site(site.name)
 		update_site_configuration.assert_called_once_with(
 			self.server.name, site.get_pilot_site_names(), trial.OPEN_SITE_CONFIGURATION
 		)
+		apply_site_routes.assert_called_once_with(site.name)
 		self.assertFalse(self.site().trial_site_closed)
 
 	def test_an_extended_trial_whose_server_an_earlier_flow_stopped_starts_it(self):

@@ -2,6 +2,8 @@ import type { DropdownOption } from 'frappe-ui'
 import { ref } from 'vue'
 import { __ } from '@/lib/translate'
 
+const DOCS_URL = 'https://docs.frappe.io/cloud/new'
+
 /** The server a ticket was opened from, so the dialog fills it in at once. */
 export interface SupportServer {
 	name?: string | null
@@ -192,6 +194,12 @@ export function useSupport() {
 		}
 	}
 
+	const docsOption: DropdownOption = {
+		label: __('Docs'),
+		icon: 'lucide-book-open',
+		onClick: () => openInNewTab(DOCS_URL),
+	}
+
 	const feedbackOption: DropdownOption | null = feedbackUrl
 		? {
 				label: __('Share feedback'),
@@ -203,6 +211,7 @@ export function useSupport() {
 	return {
 		getTicketUrl,
 		getContactSupportOption,
+		docsOption,
 		feedbackOption,
 		hasSupport,
 		canUseInAppTickets,

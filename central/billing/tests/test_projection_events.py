@@ -6,6 +6,7 @@ import frappe
 
 from central.billing.projection import engine, events, scenario
 from central.billing.projection.basis import ASSUMED, MEASURED
+from central.billing.revenue import credits
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import (
 	add_segment,
@@ -245,6 +246,23 @@ class TestTopUps(EventTestBase):
 		first = out["months"][0]
 		self.assertEqual(first["settlement"]["from_credits"], 3000.0)
 		self.assertEqual(first["settlement"]["shortfall"], 0.0)
+
+	def test_a_month_the_top_up_settles_has_no_credits_finding(self):
+		# Credit only, and too little for the month until the top-up lands.
+		credits.grant_promotional_credits(TEAM, 1000, "INR")
+		top_up = {
+			"event_type": events.TOP_UP,
+			"on_date": "2026-09-10 00:00:00",
+			"amount": 5000,
+			"currency": "INR",
+		}
+
+		# The read-only guard refuses the uncommitted grant, so this calls the roll without it.
+		rolled = engine._project_months(TEAM, "2026-09-01", months=1, today=TODAY, events=[top_up])
+		first = rolled["months"][0]
+
+		self.assertEqual(first["settlement"]["shortfall"], 0.0)
+		self.assertNotIn("credits_shortfall", [finding.finding for finding in first["outcome"]["findings"]])
 
 	def test_without_the_top_up_the_month_is_short(self):
 		out = engine.project_months(TEAM, "2026-09-01", months=2, today=TODAY)

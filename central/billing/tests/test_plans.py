@@ -64,6 +64,8 @@ class TestPublicPriceList(IntegrationTestCase):
 		make_plan("bundle-test-trial", title="Trial Test Plan")
 		frappe.db.set_value("Plan", "bundle-test-trial", "available_on_trial", 1)
 		make_plan("bundle-test-retired", title="Retired Test Plan", is_active=0)
+		make_plan("bundle-test-unlisted", title="Unlisted Test Plan")
+		frappe.db.set_value("Plan", "bundle-test-unlisted", "show_on_pricing_page", 0)
 
 		plans = {plan["title"]: plan for plan in get_public_price_list()["plans"]}
 
@@ -81,6 +83,7 @@ class TestPublicPriceList(IntegrationTestCase):
 		)
 		self.assertNotIn("Trial Test Plan", plans)
 		self.assertNotIn("Retired Test Plan", plans)
+		self.assertNotIn("Unlisted Test Plan", plans)
 
 	def test_a_rate_change_clears_the_cached_list(self):
 		make_plan("bundle-test-cached", title="Cached Test Plan")

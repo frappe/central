@@ -28,18 +28,20 @@ export function useServerFirewall() {
 	): Promise<FirewallResults> {
 		if (!activeTeam.value) return {}
 
-		await networkCall.submit({
-			team: activeTeam.value,
-			resource_ids: resourceIds,
-			firewall,
-		})
-		if (!networkCall.error) return networkCall.data ?? {}
-
-		const message = getErrorMessage(
-			networkCall.error,
-			"The firewall couldn't be changed.",
-		)
-		return Object.fromEntries(resourceIds.map((id) => [id, message]))
+		try {
+			await networkCall.submit({
+				team: activeTeam.value,
+				resource_ids: resourceIds,
+				firewall,
+			})
+		} catch (error) {
+			const message = getErrorMessage(
+				error,
+				"The firewall couldn't be changed.",
+			)
+			return Object.fromEntries(resourceIds.map((id) => [id, message]))
+		}
+		return networkCall.data ?? {}
 	}
 
 	return { updateFirewall, isSaving: computed(() => networkCall.loading) }

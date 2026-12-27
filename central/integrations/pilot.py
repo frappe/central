@@ -3,17 +3,22 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from urllib.parse import quote, urlparse
 
+import dns.resolver
 import frappe
 import requests
+from dns.exception import DNSException
 from frappe import _
+from frappe.utils.caching import redis_cache
 
 from central.api.jwks import jwks_document
 from central.api.pilot import get_telemetry_base_url
 from central.billing.catalog.trials import is_trial_plan
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.user_mail_account.user_mail_account import UserMailAccount
+from central.integrations.limited_request import send_limited_request
 from central.integrations.object_storage import ObjectStorageClient, ObjectStorageNotFound
 from central.services.doctype.ai_trial_key.ai_trial_key import AITrialKey
 from central.services.doctype.team_service.team_service import (
@@ -23,6 +28,11 @@ from central.services.doctype.team_service.team_service import (
 from central.sso import central_url, jwks_url, mint_bench_api_token, mint_site_login
 
 PILOT_TASK_TIMEOUT_SECONDS = 35
+# Pilot can take most of the task timeout to start its reply. The rest is for the reply itself.
+PILOT_TOTAL_SECONDS = 60
+# The largest replies are a page of 5000 log lines and 5000 query rows, 1 to 2 MiB with normal
+# lines. Settings, tasks, apps and backups stay below 200 KiB.
+PILOT_REPLY_BYTES = 5 * 1024 * 1024
 # Metal caps each guest metadata value at 1 KiB. Not checked before a creation: unconfirmed
 # against Metal, and a value this size would already have failed the mail settings. The test on
 # the trial metadata holds pilot-common-site-config under it.
@@ -33,8 +43,16 @@ SITE_LOGIN_TIMEOUT_SECONDS = 120
 # A ping to a booting machine hangs until it times out, and the signup poll waits on it. A short
 # timeout lets the next poll retry instead.
 SITE_PING_TIMEOUT_SECONDS = (0.5, 1.5)
+SITE_PING_TOTAL_SECONDS = 3
+# A ping answers in about 20 bytes. A larger page is not a ping.
+SITE_PING_REPLY_BYTES = 4 * 1024
 # A server that a resize just started needs some minutes before its pilot answers.
 PILOT_WAKE_DELAYS_SECONDS = (5, 10, 20, 40, 60, 60, 60)
+# The regional proxy answers 502 or 503 for a server until its Pilot starts.
+PILOT_STARTING_STATUS_CODES = (502, 503)
+USAGE_ALERT_LIMIT_FIELDS = ("cpu_usage_limit", "memory_usage_limit", "disk_space_limit")
+# An alert above this fires with no room left to act.
+USAGE_ALERT_LIMIT_MAXIMUM = 95
 
 
 def get_bootstrap_metadata(action) -> dict[str, str]:
@@ -60,6 +78,10 @@ def get_bootstrap_metadata(action) -> dict[str, str]:
 	# Each value stays under METADATA_VALUE_BYTES. Pilot merges pilot-common-config into
 	# common_config.toml and pilot-common-site-config into common_site_config.json at bootstrap.
 	metadata = {"pilot-central": json.dumps(bootstrap)}
+	# The server uses these addresses while its own DNS does not work yet.
+	with suppress(DNSException):
+		host = urlparse(central_url()).hostname
+		metadata["pilot-central-address"] = json.dumps({"host": host, "ipv4": get_ipv4_addresses(host)})
 	# Frappe's Pulse telemetry files a site's events under `fc_team`, so the events of a
 	# product on this server join the team's signup funnel in Central.
 	common_site_config = frappe.get_cached_doc("Central Settings").get_common_site_config() | {
@@ -88,6 +110,12 @@ def get_bootstrap_metadata(action) -> dict[str, str]:
 		metadata["pilot-config"] = json.dumps({"s3": bucket})
 
 	return metadata
+
+
+@redis_cache(ttl=60 * 60)
+def get_ipv4_addresses(host: str) -> list[str]:
+	"""Every IPv4 address of the host in DNS. A failed lookup raises, so the cache never holds one."""
+	return sorted(record.address for record in dns.resolver.resolve(host, "A", lifetime=2))
 
 
 def get_bundled_bucket(action) -> dict | None:
@@ -172,6 +200,18 @@ def delete_bundled_bucket(action: str) -> None:
 			pass
 
 
+def get_usage_alert_limits(server: str) -> dict[str, int]:
+	"""Read the usage alert percentages that a server's Pilot holds."""
+	settings = read_pilot(server, "/api/v1/settings")
+
+	return {key: settings["resource_limits"][key] for key in USAGE_ALERT_LIMIT_FIELDS}
+
+
+def set_usage_alert_limits(server: str, limits: dict[str, int]) -> None:
+	"""Set the usage alert percentages that a server's Pilot holds."""
+	write_pilot(server, "PATCH", "/api/v1/settings", {"resource_limits": limits})
+
+
 def get_telemetry_configuration(action) -> dict:
 	"""The region's Datum. The token names the Atlas VM, which does not exist yet, so Pilot
 	fetches it from `datum_token` once Atlas binds the VM."""
@@ -200,11 +240,13 @@ def fetch_site_login_url(
 	bench or Central is diagnosable."""
 	try:
 		token = mint_site_login(audience_id, site, user, full_name)
-		response = requests.post(
+		response = send_limited_request(
+			"POST",
 			f"{_gateway_url(gateway_url)}/api/v1/sites/{site}/login",
 			headers={"Authorization": f"Bearer {token}"},
 			timeout=SITE_LOGIN_TIMEOUT_SECONDS,
-			allow_redirects=False,
+			total_seconds=SITE_LOGIN_TIMEOUT_SECONDS,
+			maximum_bytes=PILOT_REPLY_BYTES,
 		)
 		# A small machine can time out the login it mints while it is busy. Minting again only
 		# starts another session, so these are safe to retry.
@@ -227,7 +269,8 @@ def fetch_site_login_url(
 		return None
 	if not isinstance(url, str) or not url:
 		frappe.log_error(
-			title=f"Site login relay returned no URL: {site}", message=f"{gateway_url}: {response.text}"
+			title=f"Site login relay returned no URL: {site}",
+			message=f"{gateway_url}: {response.text[:2000]}",
 		)
 		return None
 
@@ -240,8 +283,12 @@ def is_site_reachable(url: str) -> bool:
 	The image ships the site already built, so nothing is being provisioned: the question
 	is only whether the machine is awake and its route is live."""
 	try:
-		response = requests.get(
-			f"{url}/api/method/ping", timeout=SITE_PING_TIMEOUT_SECONDS, allow_redirects=False
+		response = send_limited_request(
+			"GET",
+			f"{url}/api/method/ping",
+			timeout=SITE_PING_TIMEOUT_SECONDS,
+			total_seconds=SITE_PING_TOTAL_SECONDS,
+			maximum_bytes=SITE_PING_REPLY_BYTES,
 		)
 	except requests.RequestException:
 		return False
@@ -253,13 +300,23 @@ def is_pilot_reachable(gateway_url: str) -> bool:
 	"""Whether a server's Pilot answers its health check. A server reports Running when it boots,
 	some time before Pilot starts, and the proxy returns 502 until then."""
 	try:
-		response = requests.get(
-			f"{gateway_url}/api/v1/health", timeout=SITE_PING_TIMEOUT_SECONDS, allow_redirects=False
+		response = send_limited_request(
+			"GET",
+			f"{gateway_url}/api/v1/health",
+			timeout=SITE_PING_TIMEOUT_SECONDS,
+			total_seconds=SITE_PING_TOTAL_SECONDS,
+			maximum_bytes=0,
 		)
 	except requests.RequestException:
 		return False
 
 	return response.ok
+
+
+def is_pilot_starting_error(exception: Exception) -> bool:
+	"""Whether the regional proxy refused a request because the server's Pilot has not started yet."""
+	response = exception.response if isinstance(exception, requests.HTTPError) else None
+	return response is not None and response.status_code in PILOT_STARTING_STATUS_CODES
 
 
 def rename_admin_domain(server: str, base_url: str | None = None, tls: bool = True) -> dict:
@@ -289,6 +346,15 @@ def rename_site(
 	return _request_pilot(
 		"POST", server, base_url, f"/api/v1/sites/{quote(site, safe='')}/actions/rename", payload
 	)
+
+
+def find_rename_task(server: str, new_name: str) -> dict | None:
+	"""The latest Pilot task that renames a site to `new_name`, or None when there is none or it failed."""
+	for task in read_pilot(server, "/api/v1/tasks"):
+		if task["command"] == "rename-site" and task["args"].get("new_name") == new_name:
+			return None if task["status"] in ("failed", "killed") else task
+
+	return None
 
 
 def get_site_apps(server: str, site_names: list[str]) -> tuple[str, list[str]]:
@@ -324,6 +390,12 @@ def update_site_configuration(server: str, site_names: list[str], values: dict) 
 	)
 
 
+def update_common_site_configuration(server: str, values: dict) -> None:
+	"""Merge `values` into the common site config of the server's bench, which every site on it
+	reads. A None value removes the key. Waits out a pilot that is still starting."""
+	write_pilot_when_awake(server, "PATCH", "/api/v1/settings/common-site-config", values)
+
+
 def queue_site_backup(server: str, site_names: list[str]) -> str:
 	"""Queue a backup of the site with its files, as the bench, which a free trial's lock does not
 	refuse. Returns the Pilot task. A sleeping server wakes."""
@@ -342,10 +414,16 @@ def get_latest_site_backup(server: str, site_names: list[str]) -> dict | None:
 
 
 def open_site_backup_file(
-	server: str, site_names: list[str], timestamp: str, file_id: str, resume: dict[str, str] | None = None
+	server: str,
+	site_names: list[str],
+	timestamp: str,
+	file_id: str,
+	resume: dict[str, str] | None = None,
+	stream: bool = True,
 ) -> requests.Response:
-	"""Stream one backup file of the site from the bench. `resume` holds the Range and If-Range
-	headers of a resumed download, which Pilot answers with 206. The caller closes the response."""
+	"""One backup file of the site from the bench, as a stream of any size that the caller closes.
+	`resume` holds the Range and If-Range headers of a resumed download, which Pilot answers with
+	206. Without `stream`, the file is read here, within the limits of a normal reply."""
 	base_url = _expected_gateway_url(frappe.get_doc("Virtual Machine", server))
 	backup = f"{quote(timestamp, safe='')}/files/{quote(file_id, safe='')}"
 	_site, response = call_pilot_site(
@@ -355,7 +433,7 @@ def open_site_backup_file(
 			server,
 			base_url,
 			f"/api/v1/sites/{site}/backups/{backup}/content",
-			stream=True,
+			stream=stream,
 			headers=resume,
 		),
 	)
@@ -416,9 +494,14 @@ def write_pilot_when_awake(
 ) -> dict | list | str:
 	"""Run `write_pilot`, and wait out a pilot that is still starting. Use it only for a write that
 	is safe to repeat."""
+	return call_when_awake(lambda: write_pilot(server, method, path, payload))
+
+
+def call_when_awake(call: Callable):
+	"""Run `call`, which asks a server's pilot, and repeat it while that pilot is still starting."""
 	for delay in PILOT_WAKE_DELAYS_SECONDS:
 		try:
-			return write_pilot(server, method, path, payload)
+			return call()
 		except (requests.ConnectionError, requests.Timeout):
 			pass
 		except requests.HTTPError as error:
@@ -426,7 +509,7 @@ def write_pilot_when_awake(
 				raise
 		time.sleep(delay)
 
-	return write_pilot(server, method, path, payload)
+	return call()
 
 
 def is_pilot_starting(response: requests.Response | None) -> bool:
@@ -460,22 +543,23 @@ def _send_pilot_request(
 	stream: bool = False,
 	headers: dict[str, str] | None = None,
 ) -> requests.Response:
-	"""Send one request to a server's pilot as the bench. Raises on an error status."""
+	"""Send one request to a server's pilot as the bench. Raises on an error status, and on a reply
+	that is too large or too slow. Only the body of a `stream` has no limit."""
 	audience_id = frappe.db.get_value(
 		"Pilot Credential", {"server": server, "status": "Active"}, "audience_id"
 	)
 	if not audience_id:
 		frappe.throw(frappe._("Server {0} has no enrolled pilot.").format(server))
 
-	response = requests.request(
+	response = send_limited_request(
 		method,
 		f"{_gateway_url(base_url)}{path}",
 		headers={**(headers or {}), "Authorization": f"Bearer {mint_bench_api_token(audience_id)}"},
 		json=payload,
 		params=params,
 		timeout=PILOT_TASK_TIMEOUT_SECONDS,
-		allow_redirects=False,
-		stream=stream,
+		total_seconds=PILOT_TOTAL_SECONDS,
+		maximum_bytes=None if stream else PILOT_REPLY_BYTES,
 	)
 	response.raise_for_status()
 	return response

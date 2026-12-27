@@ -30,6 +30,11 @@ from central.billing.api.dashboard.account import (
 from central.billing.api.dashboard.catalog import (
 	get_eligible_plans,
 )
+from central.billing.api.dashboard.credit_transfers import (
+	list_credit_transfers,
+	object_to_credit_transfer,
+	request_credit_transfer,
+)
 from central.billing.api.dashboard.invoices import (
 	confirm_invoice_checkout,
 	confirm_topup,
@@ -123,12 +128,14 @@ __all__ = [
 	"get_topup_options",
 	"get_trust_tier",
 	"initiate_card_setup",
+	"list_credit_transfers",
 	"list_invoices",
 	"list_payment_attempts",
 	"list_payment_methods",
 	"list_projects",
 	"list_refunds",
 	"list_subscriptions",
+	"object_to_credit_transfer",
 	"pause_subscription",
 	"pay_invoice",
 	"pay_invoice_checkout",
@@ -136,6 +143,7 @@ __all__ = [
 	"remove_payment_method",
 	"rename_project",
 	"reorder_payment_methods",
+	"request_credit_transfer",
 	"resume_subscription",
 	"save_billing_profile",
 	"save_billing_settings",

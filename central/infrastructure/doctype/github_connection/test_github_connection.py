@@ -21,6 +21,7 @@ from central.tests.test_iam import ensure_user
 INSTALLATION = {"installation_id": "101", "account": "octo", "account_type": "User"}
 PRIVATE = {"repository_id": "11", "full_name": "octo/private-app"}
 OTHER = {"repository_id": "12", "full_name": "octo/other-app"}
+GITHUB_USER_ID = "501"
 
 
 def make_team(name: str, owner: str) -> str:
@@ -48,8 +49,8 @@ class IntegrationTestGitHubConnection(IntegrationTestCase):
 		frappe.db.delete("GitHub Connection")
 
 	def test_a_new_grant_replaces_the_old_one_and_bumps_the_version(self):
-		first = GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE])
-		second = GitHubConnection.grant(self.credential, INSTALLATION, [OTHER])
+		first = GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE], GITHUB_USER_ID)
+		second = GitHubConnection.grant(self.credential, INSTALLATION, [OTHER], GITHUB_USER_ID)
 
 		self.assertEqual(first.name, second.name)
 		self.assertEqual(second.version, 2)
@@ -58,7 +59,7 @@ class IntegrationTestGitHubConnection(IntegrationTestCase):
 			GitHubConnection.find_repository(self.credential, PRIVATE["full_name"])
 
 	def test_a_new_github_app_disables_the_old_grants(self):
-		connection = GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE])
+		connection = GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE], GITHUB_USER_ID)
 		settings = frappe.get_doc("Central Settings")
 		self.addCleanup(
 			frappe.db.set_single_value, "Central Settings", "github_app_id", settings.github_app_id
@@ -72,7 +73,7 @@ class IntegrationTestGitHubConnection(IntegrationTestCase):
 		self.assertEqual(GitHubConnection.get_active(self.credential), [])
 
 	def test_a_repository_removed_on_github_is_no_longer_granted(self):
-		GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE, OTHER])
+		GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE, OTHER], GITHUB_USER_ID)
 
 		GitHubConnection.remove_repositories(INSTALLATION["installation_id"], {PRIVATE["repository_id"]})
 
@@ -82,7 +83,7 @@ class IntegrationTestGitHubConnection(IntegrationTestCase):
 		self.assertEqual(repository_id, OTHER["repository_id"])
 
 	def test_a_repository_renamed_on_github_keeps_its_grant(self):
-		GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE])
+		GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE], GITHUB_USER_ID)
 
 		GitHubConnection.rename_repository(
 			INSTALLATION["installation_id"], PRIVATE["repository_id"], "octo/renamed-app"
@@ -93,9 +94,12 @@ class IntegrationTestGitHubConnection(IntegrationTestCase):
 
 	def test_revoking_one_account_keeps_the_other_accounts(self):
 		organization = {"installation_id": "202", "account": "octo-org", "account_type": "Organization"}
-		GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE])
+		GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE], GITHUB_USER_ID)
 		GitHubConnection.grant(
-			self.credential, organization, [{"repository_id": "21", "full_name": "octo-org/app"}]
+			self.credential,
+			organization,
+			[{"repository_id": "21", "full_name": "octo-org/app"}],
+			GITHUB_USER_ID,
 		)
 
 		GitHubConnection.revoke(self.credential, INSTALLATION["installation_id"])
@@ -132,13 +136,15 @@ class IntegrationTestGitHubConnection(IntegrationTestCase):
 		)
 
 	def test_a_pilot_gets_a_token_only_for_a_granted_and_unchanged_repository(self):
-		GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE])
+		GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE], GITHUB_USER_ID)
 		minted = {"token": "ghs_repository", "expires_at": "2099-01-01T00:00:00Z"}
 
 		with (
 			patch("frappe.get_request_header", return_value="pilot-token"),
 			patch("central.api.pilot.PilotCredential.verify", return_value=self.credential),
 			patch("central.api.integrations.github.GitHubApp") as app,
+			patch.object(GitHubConnection, "require_write_access"),
+			patch("frappe.db.commit"),
 		):
 			app.return_value.create_installation_token.return_value = minted
 			self.assertEqual(repository_token(PRIVATE["full_name"]), minted)
@@ -150,7 +156,7 @@ class IntegrationTestGitHubConnection(IntegrationTestCase):
 				repository_token(OTHER["full_name"])
 
 			def regrant_while_minting(*args):
-				GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE])
+				GitHubConnection.grant(self.credential, INSTALLATION, [PRIVATE], GITHUB_USER_ID)
 				return minted
 
 			app.return_value.create_installation_token.side_effect = regrant_while_minting

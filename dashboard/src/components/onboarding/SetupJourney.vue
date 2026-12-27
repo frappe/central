@@ -16,28 +16,29 @@ interface SetupJourneyProps {
 
 const props = defineProps<SetupJourneyProps>()
 
-// Each milestone sits in the middle of its quarter, so every label has the same room.
 // The plane starts each phase at the milestone before it.
 const PHASE_START: Record<SetupStage, number> = {
 	booking: 0,
-	server: 0.125,
-	app: 0.375,
-	signing: 0.625,
+	server: 0,
+	app: 1 / 3,
+	signing: 2 / 3,
 	arrived: 1,
-	failed: 0.125,
+	failed: 0,
 }
 const MAP_SPAN = { width: 150, height: 64 }
 
 const MILESTONES = [
-	{ at: 0.125, label: 'Queued' },
-	{ at: 0.375, label: 'Provisioning' },
-	{ at: 0.625, label: 'Starting' },
-	{ at: 0.875, label: 'Arrived' },
+	{ at: 0, label: 'Queued' },
+	{ at: 1 / 3, label: 'Provisioning' },
+	{ at: 2 / 3, label: 'Starting' },
+	{ at: 1, label: 'Arrived' },
 ]
 
 // The plane flies towards the first milestone past its phase. After arrival there is none.
 const current = computed(() =>
-	MILESTONES.find((milestone) => milestone.at > PHASE_START[props.stage]),
+	props.stage === 'booking'
+		? MILESTONES[0]
+		: MILESTONES.find((milestone) => milestone.at > PHASE_START[props.stage]),
 )
 
 const statusLine = computed(() => {
@@ -85,6 +86,8 @@ const mapViewBox = computed(() => {
 
 // The plane snaps to the milestone a phase starts at, then creeps towards the next one
 // with time. It never reaches the next milestone until Central reports that phase.
+// It rests just past a milestone, so it never covers the dot.
+const CLEAR_OF_DOT = 0.06
 const position = ref(PHASE_START[props.stage])
 const glide = ref('700ms')
 let creep: ReturnType<typeof setTimeout> | undefined
@@ -94,11 +97,12 @@ watch(
 	(stage) => {
 		clearTimeout(creep)
 		glide.value = '700ms'
-		position.value = PHASE_START[stage]
-		if (['arrived', 'failed'].includes(stage)) return
+		position.value =
+			PHASE_START[stage] + (stage === 'arrived' ? 0 : CLEAR_OF_DOT)
+		if (['booking', 'arrived', 'failed'].includes(stage)) return
 		creep = setTimeout(() => {
 			glide.value = '20s'
-			position.value = PHASE_START[stage] + 0.2
+			position.value = PHASE_START[stage] + 0.27
 		}, 750)
 	},
 	{ immediate: true },
@@ -147,17 +151,14 @@ function percent(value: number): string {
 				<span class="truncate text-ink-gray-5">.{{ journey.domain }}</span>
 			</p>
 
-			<div class="relative mt-5 h-4" aria-hidden="true">
+			<!-- The inset leaves room to center the outer labels under their dots. -->
+			<div class="relative mx-6 mt-5 h-4" aria-hidden="true">
 				<span
 					class="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-surface-gray-3"
 				/>
 				<span
 					class="absolute left-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-current transition-[width] ease-out motion-reduce:transition-none"
 					:style="{ width: percent(position), transitionDuration: glide }"
-				/>
-				<span
-					class="absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current"
-					style="left: 0"
 				/>
 				<span
 					v-for="milestone in MILESTONES"
@@ -182,7 +183,7 @@ function percent(value: number): string {
 					/>
 				</svg>
 			</div>
-			<ol class="relative mt-2 h-4 text-xs text-ink-gray-4">
+			<ol class="relative mx-6 mt-2 h-4 text-xs text-ink-gray-4">
 				<li
 					v-for="milestone in MILESTONES"
 					:key="milestone.at"

@@ -8,6 +8,7 @@ import frappe
 from frappe.model.document import Document
 from frappe.query_builder import Order
 from frappe.utils import add_days, cint, now_datetime
+from frappe.utils.translations import N_
 
 from central.central.doctype.activity_event.tracked import (
 	ACTION_EVENTS,
@@ -70,6 +71,15 @@ class ActivityEvent(Document):
 	def record(resource: Document, event: str, kind: EventKind, **values) -> None:
 		"""Append one event about `resource`, such as support opening a team."""
 		ActivityEvent.insert_events([get_event(resource, event, kind, **values)])
+
+	@staticmethod
+	def record_sign_in(resource: Document, event: str, kind: EventKind, **values) -> None:
+		"""Append one event for a sign-in link Central hands out, with the address that asked for it."""
+		ip_address = getattr(frappe.local, "request_ip", None)
+		details = [get_detail(N_("IP address"), new=ip_address)] if ip_address else None
+		ActivityEvent.record(resource, event, kind, details=details, **values)
+		# Frappe rolls back a GET request, such as "Open server" in a site, unless this flag is set.
+		frappe.local.flags.commit = True
 
 	@staticmethod
 	def record_action(action: Document) -> None:

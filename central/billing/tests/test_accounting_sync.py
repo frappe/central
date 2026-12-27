@@ -2,12 +2,13 @@
 # For license information, please see license.txt
 """The sync modes, and an operator sending one record to the accounting system by hand."""
 
-from unittest.mock import patch
+import json
+from unittest.mock import Mock, patch
 
 import frappe
 
 from central.billing.api.admin import accounting
-from central.billing.ingester import advance, customer, erpnext_sync, push
+from central.billing.ingester import advance, connection, customer, erpnext_sync, push
 from central.billing.revenue import credits, gst_status
 from central.billing.tests.accounting_fake import (
 	FakeAccountingSystem,
@@ -38,8 +39,8 @@ class AccountingPushTestCase(IntegrationTestCase):
 			"Billing Profile", TEAM, {"profile_id": None, "address_id": None, "contact_id": None}
 		)
 
-	def _top_up(self) -> str:
-		return credits.purchase(TEAM, 11800, "INR", gateway_payment_id="pi_push_1", gateway="Stripe")[
+	def _top_up(self, payment_id="pi_push_1") -> str:
+		return credits.purchase(TEAM, 11800, "INR", gateway_payment_id=payment_id, gateway="Stripe")[
 			"ledger_entry"
 		]
 
@@ -122,6 +123,84 @@ class TestPush(AccountingPushTestCase):
 		self.assertNotIn("Sales Invoice", [doctype for doctype, _name, _payload in self.remote.posted])
 		self.assertTrue(frappe.db.get_value("Billing Profile", TEAM, "contact_id"))
 
+	def test_a_team_send_sends_every_pending_record_in_order_within_its_step_cap(self):
+		self._without_customer()
+		entries = [self._top_up("pi_push_1"), self._top_up("pi_push_2")]
+		invoices = [self._invoice(month=8), self._invoice(month=9)]
+		pending = push.get_pending(TEAM)
+		self.assertFalse(pending["customer"]["is_sent"])
+		self.assertEqual([row.name for row in pending["top_ups"]], entries)
+		self.assertEqual([row.name for row in pending["invoices"]], invoices)
+		self.enterContext(patch.object(push, "PENDING_STEPS", 5))
+
+		def posted():
+			return [doctype for doctype, _name, _payload in self.remote.posted]
+
+		first = push.push("Billing Profile", TEAM, push.PENDING)
+
+		self.assertEqual(len(first["sent"]), 5)  # four customer steps and the first advance
+		self.assertEqual(posted(), ["Customer", "Address", "Contact", "Payment Entry"])
+
+		second = push.push("Billing Profile", TEAM, push.PENDING)
+
+		self.assertIsNone(second["failed"])
+		self.assertEqual(
+			posted(),
+			[
+				"Customer",
+				"Address",
+				"Contact",
+				"Payment Entry",
+				"Payment Entry",
+				"Sales Invoice",
+				"Sales Invoice",
+			],
+		)
+		pending = push.get_pending(TEAM)
+		self.assertTrue(pending["customer"]["is_sent"])
+		self.assertEqual((pending["top_ups"], pending["invoices"]), ([], []))
+
+	def _refunded(self, invoice: str, sales_invoice: str) -> None:
+		"""Cancel a sent invoice with a completed wallet refund, so it owes a credit note."""
+		frappe.db.set_value("Invoice", invoice, {"status": "Cancelled", "erpnext_invoice": sales_invoice})
+		self.remote.records[("Sales Invoice", sales_invoice)] = {}
+		frappe.get_doc(
+			{
+				"doctype": "Refund",
+				"invoice": invoice,
+				"team": TEAM,
+				"destination": "Wallet",
+				"status": "Completed",
+			}
+		).insert(ignore_permissions=True)
+
+	def test_a_refund_without_its_credit_note_is_pending(self):
+		invoice = self._invoice()
+		self._refunded(invoice, "SINV-1")
+
+		self.assertEqual(push.get_pending(TEAM)["refunds"], [invoice])
+
+	def test_a_failed_refund_step_stops_a_team_send_with_its_error(self):
+		invoices = [self._invoice(month=8), self._invoice(month=9)]
+		for number, invoice in enumerate(invoices, 1):
+			self._refunded(invoice, f"SINV-{number}")
+		self.remote.fail_on.add("Sales Invoice")
+		# The failed step's rollback is to a savepoint, so its lock stays held, as in a real push.
+		held = set()
+
+		def hold(key):
+			is_free = key not in held
+			held.add(key)
+			return is_free
+
+		self.enterContext(patch("central.billing.ingester.locks.hold_until_transaction_ends", hold))
+
+		outcome = push.push("Billing Profile", TEAM, push.PENDING)
+
+		self.assertEqual(outcome["failed"], f"Refund step 1 for {invoices[0]}")
+		self.assertEqual(outcome["error"], "Sales Invoice refused")
+		self.assertEqual(self.remote.posted, [])
+
 	def test_a_preview_sends_and_records_nothing(self):
 		self._without_customer()
 		invoice = self._invoice()
@@ -139,7 +218,28 @@ class TestPush(AccountingPushTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 		with self.assertRaises(frappe.PermissionError):
 			accounting.send_to_accounting("Invoice", self._invoice())
+		with self.assertRaises(frappe.PermissionError):
+			accounting.get_accounting_status(TEAM)
 		self.assertEqual(self.remote.posted, [])
+
+
+class TestRefusal(IntegrationTestCase):
+	def test_a_refusal_shows_only_what_the_accounting_system_said(self):
+		said = {
+			"message": "Could not find Company: <strong>Test Co</strong>",
+			"indicator": "red",
+			"__frappe_exc_id": "abc",
+		}
+		refused = Mock(
+			response=Mock(json=Mock(return_value={"_server_messages": json.dumps([json.dumps(said)])}))
+		)
+
+		self.assertEqual(connection.error_text(refused), "Could not find Company: Test Co")
+
+	def test_a_refusal_body_that_is_not_an_object_is_shown_as_it_is(self):
+		refused = Mock(response=Mock(json=Mock(return_value=["Not permitted"])))
+
+		self.assertEqual(connection.error_text(refused), "['Not permitted']")
 
 
 class TestNeverSent(AccountingPushTestCase):

@@ -12,6 +12,8 @@ from central.billing.tests.test_month_figures import OURS, PAYER, invoice
 from central.billing.tests.utils import BillingTestCase, complete_billing_profile, ensure_team
 
 OPEN_MONTH = "2026-10-01"
+# No local data has a snapshot or an invoice for this month.
+MARCH = "2026-03-01"
 LATE = "team-snapshot-late"
 
 
@@ -23,10 +25,10 @@ class TestBillingMonthSnapshot(BillingTestCase):
 			ensure_team(team)
 			complete_billing_profile(team)
 
-	def record(self, today):
+	def record(self, today, month=OPEN_MONTH):
 		with patch.object(snapshots, "getdate", side_effect=lambda value=None: getdate(value or today)):
-			snapshots.record_month_figures(OPEN_MONTH)
-		return frappe.get_doc("Billing Month Snapshot", OPEN_MONTH)
+			snapshots.record_month_figures(month)
+		return frappe.get_doc("Billing Month Snapshot", month)
 
 	def test_month_figures_update_until_the_freeze_day_then_stay(self):
 		invoice(PAYER, 1000, amount_paid=700, credit_applied=300)
@@ -45,3 +47,10 @@ class TestBillingMonthSnapshot(BillingTestCase):
 
 		invoice(LATE, 200, amount_paid=200)
 		self.assertEqual(self.record("2026-11-12").billed, 1500)
+
+	def test_the_plan_price_incident_waivers_took_off_customers_invoices_is_recorded(self):
+		march = {"period_start": MARCH, "period_end": "2026-03-31"}
+		invoice(PAYER, 2000, plan_price_waived=1000, **march)
+		invoice(OURS, 500, status="Waived", plan_price_waived=500, **march)
+
+		self.assertEqual(self.record("2026-04-05", MARCH).incident_waived, 1000)

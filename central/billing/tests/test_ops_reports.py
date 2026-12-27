@@ -4,12 +4,14 @@
 
 import frappe
 
+from central.billing.doctype.billing_run_team.billing_run_team import FAILED, NOTHING_TO_BILL, record_outcome
+from central.billing.doctype.invoice.invoice import period_key_for
 from central.billing.report.dunning_recovery import dunning_recovery
 from central.billing.report.gateway_payment_success_ratio import gateway_payment_success_ratio
 from central.billing.report.involuntary_churn import involuntary_churn
 from central.billing.report.webhook_lag import webhook_lag
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
-from central.billing.tests.utils import BillingTestCase, ensure_team
+from central.billing.tests.utils import BillingTestCase, ensure_team, insert_bare_row
 
 MONTH = "2026-06"
 
@@ -134,15 +136,38 @@ class TestWebhookLag(BillingTestCase):
 
 
 class TestDunningRecovery(BillingTestCase):
-	def test_an_invoice_that_went_overdue_then_paid_counts_as_recovered(self):
-		_event("Invoice", "INV-A", "Outstanding", "Overdue")
-		_event("Invoice", "INV-A", "Overdue", "Paid", day="2026-06-20")
-		_event("Invoice", "INV-B", "Outstanding", "Overdue")
+	TEAM = "team-dunning-recovery"
 
+	def setUp(self):
+		ensure_team(self.TEAM)
+
+	def _invoice(self, status, total, period=("2026-05-01", "2026-05-31")):
+		# A cancelled invoice steps out of its period's slot, so only a live one takes the period key.
+		key = {} if status == "Cancelled" else {"period_key": period_key_for(self.TEAM, *period)}
+		return insert_bare_row(
+			"Invoice",
+			team=self.TEAM,
+			invoice_type="Billable",
+			status=status,
+			total=total,
+			period_start=period[0],
+			period_end=period[1],
+			**key,
+		)
+
+	def _june_row(self):
 		_columns, rows, _msg, _chart, _summary = dunning_recovery.execute(
 			{"from_date": "2026-06-01", "to_date": "2026-06-30"}
 		)
-		row = _row(rows)
+		return _row(rows)
+
+	def test_an_invoice_that_went_overdue_then_paid_counts_as_recovered(self):
+		_event("Invoice", self._invoice("Paid", 500), "Outstanding", "Overdue")
+		_event(
+			"Invoice", self._invoice("Overdue", 500, ("2026-04-01", "2026-04-30")), "Outstanding", "Overdue"
+		)
+
+		row = self._june_row()
 		self.assertEqual(row["went_overdue"], 2)
 		self.assertEqual(row["recovered"], 1)
 		self.assertEqual(row["still_owed"], 1)
@@ -156,14 +181,86 @@ class TestDunningRecovery(BillingTestCase):
 		self.assertEqual(rows, [])
 
 	def test_a_recovery_after_the_window_still_counts(self):
-		_event("Invoice", "INV-D", "Outstanding", "Overdue", day="2026-06-28")
-		_event("Invoice", "INV-D", "Overdue", "Paid", day="2026-07-03")
+		invoice = self._invoice("Paid", 500)
+		_event("Invoice", invoice, "Outstanding", "Overdue", day="2026-06-28")
+		_event("Invoice", invoice, "Overdue", "Paid", day="2026-07-03")
 		_columns, rows, _msg, _chart, _summary = dunning_recovery.execute(
 			{"from_date": "2026-06-01", "to_date": "2026-06-30"}
 		)
 		# The window selects who entered dunning; being paid in July is still a recovery.
 		self.assertEqual({r["month"] for r in rows}, {MONTH})
 		self.assertEqual(_row(rows)["recovered"], 1)
+
+	def test_an_overdue_invoice_reissued_at_zero_is_waived_and_left_out_of_the_rate(self):
+		_event("Invoice", self._invoice("Cancelled", 500), "Outstanding", "Overdue")
+		self._invoice("Paid", 0)  # an incident waiver reissued it in full
+		_event("Invoice", self._invoice("Paid", 500, ("2026-04-01", "2026-04-30")), "Outstanding", "Overdue")
+
+		row = self._june_row()
+		self.assertEqual((row["still_owed"], row["recovery_rate"]), (0, 100.0))
+		self.assertEqual((row["went_overdue"], row["recovered"], row["waived"]), (2, 1, 1))
+
+	def test_an_overdue_invoice_reissued_lower_and_paid_counts_as_recovered(self):
+		_event("Invoice", self._invoice("Cancelled", 500), "Outstanding", "Overdue")
+		self._invoice("Paid", 200)
+
+		row = self._june_row()
+		self.assertEqual((row["recovered"], row["still_owed"]), (1, 0))
+
+	def test_a_cancelled_overdue_invoice_with_no_invoice_in_its_place_is_waived(self):
+		_event("Invoice", self._invoice("Cancelled", 500), "Outstanding", "Overdue")
+		_event(
+			"Invoice", self._invoice("Overdue", 500, ("2026-04-01", "2026-04-30")), "Outstanding", "Overdue"
+		)
+
+		row = self._june_row()
+		self.assertEqual((row["waived"], row["still_owed"], row["recovery_rate"]), (1, 1, 0.0))
+
+	def test_an_overdue_cut_that_gave_its_days_back_follows_the_month_end_invoice(self):
+		_event(
+			"Invoice", self._invoice("Cancelled", 300, ("2026-05-01", "2026-05-10")), "Outstanding", "Overdue"
+		)
+		month_end = self._invoice("Outstanding", 800)  # bills the cut's days again, from the 1st
+
+		row = self._june_row()
+		self.assertEqual((row["still_owed"], row["waived"]), (1, 0))
+
+		frappe.db.set_value("Invoice", month_end, "status", "Paid")
+		self.assertEqual(self._june_row()["recovered"], 1)
+
+	def test_an_overdue_invoice_waived_for_an_internal_team_is_waived(self):
+		_event("Invoice", self._invoice("Waived", 500), "Outstanding", "Overdue")
+
+		row = self._june_row()
+		self.assertEqual((row["waived"], row["still_owed"]), (1, 0))
+
+	def test_an_overdue_cut_that_gave_its_days_back_is_owed_until_the_run_drafts_its_month(self):
+		cut = self._invoice("Cancelled", 300, ("2026-06-01", "2026-06-10"))
+		_event("Invoice", cut, "Outstanding", "Overdue", day="2026-06-15")
+
+		# June has ended, but the run has not drafted the month-end invoice that bills the days again.
+		row = self._june_row()
+		self.assertEqual((row["still_owed"], row["waived"]), (1, 0))
+		record_outcome(self.TEAM, "2026-06-30", FAILED, reason="No rate for Storage")
+		row = self._june_row()
+		self.assertEqual((row["still_owed"], row["waived"]), (1, 0))
+
+		# The run drafted June with no invoice that bills the days, so the team owes nothing on it.
+		record_outcome(self.TEAM, "2026-06-30", NOTHING_TO_BILL, reason="Nothing billable in this month.")
+		row = self._june_row()
+		self.assertEqual((row["still_owed"], row["waived"]), (0, 1))
+
+	def test_a_month_with_every_overdue_invoice_waived_has_no_recovery_rate(self):
+		_event("Invoice", self._invoice("Cancelled", 500), "Outstanding", "Overdue")
+		self._invoice("Paid", 0)
+
+		_columns, rows, _msg, chart, summary = dunning_recovery.execute(
+			{"from_date": "2026-06-01", "to_date": "2026-06-30"}
+		)
+
+		self.assertEqual((_row(rows)["waived"], _row(rows)["recovery_rate"]), (1, None))
+		self.assertIsNone(chart)
+		self.assertIsNone(summary[-1]["value"])
 
 
 class TestGatewayAuthRateOverTime(BillingTestCase):

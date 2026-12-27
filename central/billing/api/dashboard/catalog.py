@@ -5,7 +5,6 @@
 import frappe
 from frappe import _
 
-from central.billing import authz
 from central.billing.api.dashboard._shared import _resolve_resize_team, _resolve_team, _team_currency
 from central.billing.catalog.composition import (
 	COMPUTE,
@@ -16,12 +15,13 @@ from central.billing.catalog.composition import (
 from central.billing.catalog.entitlements import get_team_caps
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_eligible_plans(
 	cluster: str | None = None,
 	team: str | None = None,
 	exclude_subscription: str | None = None,
 	for_resize: int | str | None = None,
+	include_console_only_plans: bool = True,
 ) -> dict:
 	"""Return the server catalog available to the authorized Team."""
 	from central.billing.catalog.server_plans import get_server_plans
@@ -38,23 +38,8 @@ def get_eligible_plans(
 		cluster=cluster,
 		exclude_subscription=exclude_subscription,
 		for_resize=for_resize,
+		include_console_only_plans=include_console_only_plans,
 	)
-
-
-@frappe.whitelist(methods=["POST"])
-def provision_composed_config(
-	includes: list | str, sub_category: str, cluster: str, team: str | None = None
-) -> dict:
-	"""Provision a design-your-own config from the slider (#84). The server is the
-	gate: it re-validates composition, ratio, steps, bounds (#81) and that the config
-	fits current headroom (#83) before anything is created — a request that slips past
-	the client is still refused here."""
-	team = _resolve_team(team, require=authz.MANAGE)
-	if isinstance(includes, str):
-		includes = frappe.parse_json(includes)
-	from central.billing.catalog.subscriptions import provision_composed_subscription
-
-	return provision_composed_subscription(team, cluster, includes, sub_category)
 
 
 def _lock_disclosure(team: str, subscription: str, currency: str) -> dict | None:
@@ -92,7 +77,7 @@ def _lock_disclosure(team: str, subscription: str, currency: str) -> dict | None
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_composed_config(server: str, team: str | None = None) -> dict:
 	"""The config running on `server`, pre-filling the resize slider (#84): its
 	subscription, current shape, and the resize headroom — the cap minus the team's
@@ -104,7 +89,8 @@ def get_composed_config(server: str, team: str | None = None) -> dict:
 	to the region's first profile. `{resizable: False}` when there's no live
 	subscription to resize, with the open free trial that explains why and the paid plans it
 	may move to, if any. `starting` is
-	true while a converted trial's server starts and has no subscription yet."""
+	true while a converted trial's server starts and has no subscription yet. A server of
+	another team gets the same answer as an unknown one."""
 	from central.signups.trial import Trial, get_trial_status, is_conversion_starting
 
 	team = _resolve_resize_team(team, server)
@@ -115,6 +101,15 @@ def get_composed_config(server: str, team: str | None = None) -> dict:
 		as_dict=True,
 	)
 	if not sub:
+		if frappe.db.get_value("Virtual Machine", server, "team") != team:
+			return {
+				"resizable": False,
+				"composed": False,
+				"trial": None,
+				"trial_plans": [],
+				"starting": False,
+			}
+
 		trial = Trial.find_open(server)
 		return {
 			"resizable": False,

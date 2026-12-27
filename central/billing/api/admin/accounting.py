@@ -34,13 +34,24 @@ def preview_accounting_sync(doctype: str, name: str) -> dict:
 	return push.preview(doctype, name)
 
 
-@frappe.whitelist(methods=["POST"])
-def send_to_accounting(doctype: str, name: str) -> dict:
-	"""Send this record, and what it needs first, to the accounting system now."""
+@frappe.whitelist(methods=["GET"])
+def get_accounting_status(team: str) -> dict:
+	"""The team's customer, top-ups, invoices and refunds not sent to the accounting system yet."""
 	from central.billing.ingester import push
 
 	authz.require_operator()
-	return push.push(doctype, name)
+	return push.get_pending(team)
+
+
+@frappe.whitelist(methods=["POST"])
+def send_to_accounting(doctype: str, name: str, scope: str = "record") -> dict:
+	"""Send this record, and what it needs first, to the accounting system now.
+
+	With scope `pending` on a Billing Profile, send everything of the team not sent yet."""
+	from central.billing.ingester import push
+
+	authz.require_operator()
+	return push.push(doctype, name, scope)
 
 
 @frappe.whitelist(methods=["POST"])

@@ -61,6 +61,7 @@
   "filled",
   "billed",
   "written_off",
+  "waived",
   "column_break_state",
   "estimated",
   "open_days",
@@ -73,8 +74,10 @@
   "slots",
   "tab_rating",
   "resource_id",
+  "from_day",
   "quantity",
   "locked_allowance",
+  "month_allowance",
   "billed_quantity",
   "column_break_rating",
   "currency",
@@ -428,6 +431,14 @@
    "read_only": 1
   },
   {
+   "default": "0",
+   "description": "Days an incident waiver took off the bill. The invoice that applied the waiver marks them. They are not billed and not open, so a later value of such a day is not billed either.",
+   "fieldname": "waived",
+   "fieldtype": "Int",
+   "label": "Waived Days",
+   "read_only": 1
+  },
+  {
    "fieldname": "column_break_state",
    "fieldtype": "Column Break"
   },
@@ -438,7 +449,7 @@
    "read_only": 1
   },
   {
-   "description": "Filled days that are not billed and not written off.",
+   "description": "Filled days that are not billed, not written off and not waived.",
    "fieldname": "open_days",
    "fieldtype": "Int",
    "label": "Open Days",
@@ -506,6 +517,14 @@
    "read_only": 1
   },
   {
+   "default": "1",
+   "description": "The first day of the month this rating bills. It is 1, unless an invoice was cut before the month ended: then the days after the cut are rated on a row of their own.",
+   "fieldname": "from_day",
+   "fieldtype": "Int",
+   "label": "From Day",
+   "read_only": 1
+  },
+  {
    "description": "The month's counted quantity, with the late days of closed months.",
    "fieldname": "quantity",
    "fieldtype": "Float",
@@ -517,6 +536,13 @@
    "fieldname": "locked_allowance",
    "fieldtype": "Float",
    "label": "Allowance",
+   "read_only": 1
+  },
+  {
+   "description": "The allowance the month was first rated with: the plan's monthly allowance, or the counted bundle on a row with a daily bundle. Every part of the month and every reissue uses it. An operator's allowance correction changes it on every part of the month.",
+   "fieldname": "month_allowance",
+   "fieldtype": "Float",
+   "label": "Monthly Allowance",
    "read_only": 1
   },
   {
@@ -590,7 +616,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-27 13:00:00.000000",
+ "modified": "2026-12-19 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Usage Month",

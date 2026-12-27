@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AuthErrorMessage from '@/components/auth/AuthErrorMessage.vue'
 import AuthShell from '@/components/auth/AuthShell.vue'
 import ProductLogo from '@/components/auth/ProductLogo.vue'
+import TermsNotice from '@/components/auth/TermsNotice.vue'
 import ValidatedFormControl from '@/components/common/formComponents/ValidatedFormControl.vue'
 import { useEmailSignIn } from '@/composables/useEmailSignIn'
 import { useProduct } from '@/composables/useProduct'
@@ -63,18 +64,21 @@ async function submit() {
 				:submitted="submitted"
 			/>
 			<AuthErrorMessage v-if="error" :message="error" page="Sign in" />
-			<Button
-				type="submit"
-				variant="solid"
-				size="md"
-				class="w-full"
-				:loading="loading"
-			>
-				Continue
-			</Button>
+			<div class="space-y-3">
+				<Button
+					type="submit"
+					variant="solid"
+					size="md"
+					class="w-full"
+					:loading="loading"
+				>
+					Continue
+				</Button>
+				<TermsNotice />
+			</div>
 		</form>
 
-		<p class="mt-6 text-center text-p-sm text-ink-gray-5">
+		<p class="mt-6 text-center text-p-sm text-ink-gray-6">
 			New to Frappe Cloud?
 			<RouterLink
 				class="text-p-sm-medium text-ink-gray-8 hover:underline"

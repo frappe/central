@@ -9,8 +9,8 @@
   "status",
   "team",
   "team_name",
-  "site",
   "server",
+  "site",
   "column_break_ticket",
   "ticket",
   "source",
@@ -52,23 +52,25 @@
    "read_only": 1
   },
   {
+   "description": "Support gets server:console on this server while the access is accepted and not expired.",
+   "fieldname": "server",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Server",
+   "options": "Virtual Machine",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "description": "Set only when the customer picked a Central site, for the one-click Administrator login.",
    "fieldname": "site",
    "fieldtype": "Link",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Site",
    "options": "Site",
-   "read_only": 1,
-   "reqd": 1
-  },
-  {
-   "description": "Support gets server:console on this server while the access is accepted and not expired.",
-   "fieldname": "server",
-   "fieldtype": "Link",
-   "label": "Server",
-   "options": "Virtual Machine",
-   "read_only": 1,
-   "reqd": 1
+   "read_only": 1
   },
   {
    "fieldname": "column_break_ticket",
@@ -140,7 +142,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-10 14:30:00.000000",
+ "modified": "2026-12-11 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "Identity",
  "name": "Support Access",
@@ -163,10 +165,10 @@
    "role": "Central User"
   }
  ],
- "search_fields": "team_name,site,ticket",
+ "search_fields": "team_name,server,site,ticket",
  "show_title_field_in_link": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
- "title_field": "site",
+ "title_field": "server",
  "track_changes": 1
 }

@@ -180,6 +180,13 @@ class TestCheck(AccountingSetupTestCase):
 		self.assertEqual(states["Service item"][0], "Missing")
 		self.assertEqual(states["Payment Entry naming series"], ("Missing", "Not offered: RV/.TFY./.######"))
 
+	def test_the_item_of_each_service_is_checked(self):
+		before = frappe.db.get_value("Plan Category", "VM Plans", "accounting_item")
+		frappe.db.set_value("Plan Category", "VM Plans", "accounting_item", "Cloud Server")
+		self.addCleanup(frappe.db.set_value, "Plan Category", "VM Plans", "accounting_item", before)
+
+		self.assertEqual(self._states()["Item for Plan Category VM Plans"][0], "Missing")
+
 	def test_wrong_setup_is_explained(self):
 		self.remote.records[("Company", COMPANY)]["book_advance_payments_in_separate_party_account"] = 0
 		self.remote.records[("Account", "Stripe Clearing - TC")]["account_currency"] = "USD"

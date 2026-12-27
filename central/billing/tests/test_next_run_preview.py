@@ -25,12 +25,27 @@ PLAN = "bundle-next-run"
 MINIMUM = "central.billing.revenue.invoicing.generate.settings.minimum_invoice_amount"
 
 
-def projection(total=1000.0, currency="INR", invoice_type="Billable"):
-	invoice = {"total": total, "tds_amount": 0, "output_tax_amount": 0, "invoice_type": invoice_type}
+def projection(total=1000.0, currency="INR", invoice_type="Billable", has_waivers=False, drafts=()):
+	"""A projected bill of `total`, after unissued `drafts` of the amounts given."""
+	invoice = {
+		"total": total,
+		"tds_amount": 0,
+		"output_tax_amount": 0,
+		"invoice_type": invoice_type,
+		"has_waivers": has_waivers,
+	}
 	return {
 		"invoice": invoice if total else None,
+		"unissued": {
+			"collectable": sum(drafts),
+			"gst": 0.0,
+			"drafts": [{"collectable": amount, "gst": 0.0} for amount in drafts],
+		},
 		"currency": currency,
-		"calendar": {"due_on": frappe.utils.add_days(frappe.utils.nowdate(), 30)},
+		"calendar": {
+			"opens_on": frappe.utils.add_days(frappe.utils.nowdate(), 1),
+			"due_on": frappe.utils.add_days(frappe.utils.nowdate(), 30),
+		},
 		"as_of": frappe.utils.nowdate(),
 	}
 
@@ -53,6 +68,13 @@ class TestNextRunPreview(BillingTestCase):
 			("no bill", READY, projection(total=0), next_run.NOTHING_TO_BILL, None),
 			("no currency", READY, projection(currency=None), next_run.WILL_FAIL, None),
 			("below minimum", READY, projection(total=5), next_run.BELOW_MINIMUM, None),
+			(
+				"waived period below minimum",
+				READY,
+				projection(total=5, has_waivers=True),
+				next_run.WILL_CHARGE,
+				None,
+			),
 			("free trial", READY, projection(invoice_type="Cost Report"), next_run.NOTHING_TO_BILL, None),
 			("no billing details", UNREADY, projection(), next_run.HELD, "Billing Details"),
 			("card on file", READY, projection(), next_run.WILL_CHARGE, None),
@@ -74,6 +96,41 @@ class TestNextRunPreview(BillingTestCase):
 
 		credits.grant_promotional_credits(READY, 600, "INR")
 		self.assertEqual(next_run.outcome(READY, projection())["next_run"], next_run.CREDIT_COVERS_IT)
+
+	def test_a_team_with_only_a_draft_is_charged_for_it(self):
+		outcome = next_run.outcome(READY, projection(total=0, drafts=[500]))
+
+		self.assertEqual((outcome["next_run"], outcome["to_charge"]), (next_run.WILL_CHARGE, 500))
+		self.assertEqual(outcome["next_run_reason"], "Includes ₹ 500.00 for invoices not issued yet.")
+
+	def test_to_charge_adds_what_credit_leaves_of_the_draft_and_the_bill(self):
+		credits.grant_promotional_credits(READY, 300, "INR")
+
+		# The draft takes the 300 of credit first, and the card pays the 200 it leaves and the bill.
+		self.assertEqual(next_run.outcome(READY, projection(drafts=[500]))["to_charge"], 1200)
+
+	def test_a_draft_over_the_limit_fails_while_the_bill_fits(self):
+		frappe.db.set_value("Payment Method", {"team": READY}, "mandate_max_amount", 2000)
+
+		outcome = next_run.outcome(READY, projection(drafts=[3000]))
+
+		self.assertEqual(outcome["next_run"], next_run.WILL_FAIL)
+		self.assertEqual(outcome["next_run_reason"], "Over the silent-debit threshold")
+
+	def test_a_rolled_batch_adds_what_credit_leaves_of_the_drafts(self):
+		months = [
+			{"invoice": None, "settlement": {"shortfall": 100.0}, "unissued": {"shortfall": 40.0}},
+			{"invoice": None, "settlement": {"shortfall": 10.0}, "unissued": None},
+		]
+		rolled = {"months": months, "ends": {"balance": 0.0}, "currency": "INR"}
+		batch_doc = frappe._dict(
+			name="rolled", months=2, period_start="2026-09-01", as_of="2026-08-06", is_next_run=0
+		)
+
+		with patch.object(engine, "project_months", return_value=rolled):
+			row = batch._summarise_live(READY, batch_doc)
+
+		self.assertEqual(row["shortfall"], 150.0)
 
 	def test_the_report_lists_last_nights_dry_run_worst_first(self):
 		real_project = engine.project

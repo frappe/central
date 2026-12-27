@@ -10,9 +10,9 @@ import frappe
 from central.billing.api.dashboard.catalog import (
 	get_composed_config,
 	get_eligible_plans,
-	provision_composed_config,
 )
 from central.billing.catalog.pricing import set_catalog_rate
+from central.billing.catalog.subscriptions import provision_composed_subscription
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import (
 	complete_billing_profile,
@@ -101,11 +101,11 @@ class TestEligibilityComposed(IntegrationTestCase):
 	def test_provision_just_over_headroom_refused(self):
 		set_team_tier(TEAM, max_spend=3000)  # below the 3400 config
 		with self.assertRaises(frappe.ValidationError):
-			provision_composed_config(GENERAL, "General", CLUSTER, team=TEAM)
+			provision_composed_subscription(TEAM, CLUSTER, GENERAL, "General")
 
 	def test_provision_just_under_headroom_succeeds(self):
 		set_team_tier(TEAM, max_spend=3400)  # exactly covers the config
-		out = provision_composed_config(GENERAL, "General", CLUSTER, team=TEAM)
+		out = provision_composed_subscription(TEAM, CLUSTER, GENERAL, "General")
 		self.assertEqual(out["locked_rate"], 3400)
 
 	def test_locked_headroom_check_locks_the_billing_profile_first(self):
@@ -140,8 +140,8 @@ class TestEligibilityComposed(IntegrationTestCase):
 			subscriptions.enforce_headroom(TEAM, 3400)
 		self.assertEqual(
 			str(refused.exception),
-			"This server adds ₹ 3,400.00 a month before tax. Your spending limit is ₹ 5,000.00 and "
-			"your servers already run at ₹ 3,400.00. Taxes are added on top.",
+			"This adds ₹ 3,400.00 a month before tax. Your spending limit is ₹ 5,000.00 and "
+			"you already run or have requested ₹ 3,400.00. Taxes are added on top.",
 		)
 		subscriptions.enforce_headroom(TEAM, 1600)  # exactly what is left passes
 
@@ -158,8 +158,8 @@ class TestEligibilityComposed(IntegrationTestCase):
 			subscriptions.enforce_headroom(TEAM, 5000, exclude=provisioned["subscription"])
 		self.assertEqual(
 			str(refused.exception),
-			"This server adds ₹ 5,000.00 a month before tax. Your spending limit is ₹ 8,000.00 and "
-			"your servers already run at ₹ 3,400.00. Taxes are added on top.",
+			"This adds ₹ 5,000.00 a month before tax. Your spending limit is ₹ 8,000.00 and "
+			"you already run or have requested ₹ 3,400.00. Taxes are added on top.",
 		)
 		subscriptions.enforce_headroom(TEAM, 4600, exclude=provisioned["subscription"])
 
@@ -170,7 +170,7 @@ class TestEligibilityComposed(IntegrationTestCase):
 			{"resource_type": "Disk", "quantity": 40, "unit": "GB"},
 		]
 		with self.assertRaises(frappe.ValidationError):
-			provision_composed_config(bad, "General", CLUSTER, team=TEAM)
+			provision_composed_subscription(TEAM, CLUSTER, bad, "General")
 
 	def test_get_composed_config_returns_shape_and_resize_headroom(self):
 		from central.billing.catalog import subscriptions

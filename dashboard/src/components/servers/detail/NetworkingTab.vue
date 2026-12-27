@@ -3,6 +3,7 @@ import { Badge, Button, Skeleton } from 'frappe-ui'
 import { computed } from 'vue'
 import SettingsSection from '@/components/common/SettingsSection.vue'
 import AddressesSection from '@/components/servers/detail/AddressesSection.vue'
+import PublicDomainSection from '@/components/servers/detail/PublicDomainSection.vue'
 import FirewallSection from '@/components/servers/firewall/FirewallSection.vue'
 import { useServerHostnames } from '@/composables/useServerHostnames'
 import type { VirtualMachineRow } from '@/composables/useServers'
@@ -13,6 +14,8 @@ interface Props {
 	overview: ServerOverview
 	/** The viewer holds server:network on this server. */
 	canManageNetwork: boolean
+	/** The server runs an open free trial. */
+	isTrial: boolean
 }
 
 const props = defineProps<Props>()
@@ -28,7 +31,13 @@ const { hostnames, loading, error } = useServerHostnames(
 		<AddressesSection
 			:server="overview.server"
 			:can-edit="canManageNetwork"
+			:is-trial="isTrial"
 			@changed="emit('changed')"
+		/>
+
+		<PublicDomainSection
+			v-if="overview.server.public_domain"
+			:domain="overview.server.public_domain"
 		/>
 
 		<FirewallSection

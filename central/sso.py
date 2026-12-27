@@ -15,7 +15,8 @@ from central.central.doctype.central_sso_settings.central_sso_settings import (
 BENCH_API_TTL = 5 * 60  # Central mints a fresh bearer for every call to a pilot
 SITE_LOGIN_TTL = 5 * 60  # a single-use assertion that a site exchanges for its own session
 BOOTSTRAP_TTL = 30 * 60  # the first-boot enrollment window
-DATUM_TTL = 7 * 24 * 60 * 60  # short: no revocation list, and the pilot re-fetches on 401 / near expiry
+# Short, because it cannot be revoked. A Pilot renews it in its last day, so each one calls Central daily.
+DATUM_TTL = 2 * 24 * 60 * 60
 ENROLL_SCOPE = "enroll"
 DATUM_SCOPE = "datum"
 DATUM_ACCESS = ["write"]  # datum serves no reads at all; every caller is a producer
@@ -103,12 +104,17 @@ def jwks_url() -> str:
 	return f"{central_url()}/api/method/central.api.jwks.get_jwks"
 
 
-def mint_bench_login(audience: str) -> str:
+def mint_bench_login(audience: str, user: str | None = None) -> str:
 	"""A single-use admin SID that opens a bench. The bench verifies it against the JWKS
 	and checks `aud` equals its own audience id. Pilot ends the session when it expires, so
-	its TTL is the session length set in Central SSO Settings."""
+	its TTL is the session length set in Central SSO Settings. The `user` claim names who
+	signed in for Pilot's audit log. It grants nothing."""
 	settings = frappe.get_cached_doc("Central SSO Settings")
-	return _mint(audience, "bench", settings.bench_session_seconds, {"sub": "admin"})
+	claims = {"sub": "admin"}
+	if user:
+		claims["user"] = frappe.db.get_value("User", user, ["email", "full_name"], as_dict=True)
+
+	return _mint(audience, "bench", settings.bench_session_seconds, claims)
 
 
 def mint_bench_api_token(audience: str) -> str:

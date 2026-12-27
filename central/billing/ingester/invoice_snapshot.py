@@ -12,11 +12,14 @@ import json
 
 import frappe
 
+from central.billing.ingester.line_items import Row
+
 FIELDS = ("frappe_cloud_invoice_id", "frappe_cloud_invoice")
 
 
-def invoice_fields(inv, promotional: float) -> dict:
-	"""For the Sales Invoice of `inv`. `promotional` is the credit the Sales Invoice leaves out."""
+def invoice_fields(inv, promotional: float, rows: list[Row]) -> dict:
+	"""For the Sales Invoice of `inv`. `promotional` is the credit the Sales Invoice leaves out,
+	and `rows` are the rows `LineItems.get_rows` makes of its lines."""
 	snapshot = {
 		**_header(inv, "Subscription"),
 		"status": inv.status,
@@ -24,9 +27,9 @@ def invoice_fields(inv, promotional: float) -> dict:
 		"total": frappe.utils.flt(inv.total),
 		"amount_paid": frappe.utils.flt(inv.amount_paid),
 		"tds_amount": frappe.utils.flt(inv.tds_amount),
-		# Lines less this is the Sales Invoice's total, as the print format shows it.
+		# Rows less this is the Sales Invoice's total, as the print format shows it.
 		"applied_credits": frappe.utils.flt(promotional, 2),
-		"items": [_line(line) for line in inv.items],
+		"items": [_line(row) for row in rows],
 	}
 	return _fields(inv.name, snapshot)
 
@@ -62,14 +65,15 @@ def _header(inv, kind: str) -> dict:
 	}
 
 
-def _line(line) -> dict:
+def _line(row: Row) -> dict:
+	# One row bills one amount, so its quantity is 1 and its rate is that amount.
 	return {
-		"document_name": line.subscription_resource or line.project_title or line.resource_type or "",
-		"plan": line.plan or "",
-		"description": line.description or line.plan or "",
-		"rate": frappe.utils.flt(line.rate),
-		"quantity": frappe.utils.flt(line.quantity) or 1,
-		"amount": frappe.utils.flt(line.amount),
+		"document_name": row.document_name,
+		"plan": row.plan,
+		"description": row.pdf_description,
+		"rate": row.amount,
+		"quantity": 1,
+		"amount": row.amount,
 	}
 
 

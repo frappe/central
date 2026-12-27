@@ -3,6 +3,7 @@ from typing import Literal, NotRequired, TypedDict
 
 class SiteDomain(TypedDict):
 	domain: str
+	suggested_subdomain: str | None
 
 
 class OpenTrial(TypedDict):

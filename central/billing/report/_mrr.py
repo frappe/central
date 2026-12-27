@@ -12,7 +12,7 @@ from central.billing.catalog.subscriptions import (
 	active_segments,
 	latest_segment_by_subscription,
 )
-from central.billing.doctype.invoice.invoice import is_owed
+from central.billing.doctype.invoice.invoice import is_owed, live_criterion
 from central.billing.revenue.exchange_rates import to_inr
 
 PAYING = "Paying"
@@ -28,52 +28,66 @@ SETTLING_STATUSES = ("Outstanding", "Overdue", "Paid")
 
 
 class Payer(NamedTuple):
-	"""How a team pays: its state, and the share of its latest invoice that money paid."""
+	"""How a team pays: its state, and the share of its latest invoices that money paid."""
 
 	state: str
 	money_share: float
 
 
 def payer_states(teams: set, at=None) -> dict[str, Payer]:
-	"""The payer state of each team at `at`, or now, from its latest invoice for a period that began before `at`.
+	"""The payer state of each team at `at`, or now, from its latest invoices: those of its latest month
+	for a period that began before `at`.
 
-	A team is Paying when money paid part of that invoice, Owing when it is issued and unpaid,
-	Not Charged Yet when it has a payment method or bought credit, else Free Credit Only.
+	1. Owing when one of them is issued and unpaid and money paid none of it.
+	2. Paying when money paid part of them.
+	3. Not Charged Yet when the team has a payment method or bought credit.
+	4. Free Credit Only.
 	Money is a payment method, bought credit, the tax paid from bought credit and TDS."""
 	if not teams:
 		return {}
 	latest = _latest_invoices(list(teams), at)
 	can_pay = _teams_that_can_pay(list(teams))
-	return {team: _payer(latest.get(team), team in can_pay) for team in teams}
+	return {team: _payer(latest.get(team, []), team in can_pay) for team in teams}
 
 
-def _payer(invoice, can_pay: bool) -> Payer:
-	share = money_share(invoice) if invoice else 0.0
+def _payer(invoices: list, can_pay: bool) -> Payer:
+	# A paid month-end invoice does not hide an unpaid cut of the same month.
+	if any(is_owed(invoice) and not _money_paid(invoice) for invoice in invoices):
+		return Payer(OWING, 0.0)
+	share = money_share(invoices)
 	if share:
 		return Payer(PAYING, share)
-	if invoice and is_owed(invoice):
-		return Payer(OWING, 0.0)
 	return Payer(NOT_CHARGED_YET if can_pay else FREE_CREDIT_ONLY, 0.0)
 
 
-def money_share(invoice) -> float:
-	"""The part of the invoice that money paid, from 0 to 1. Free credit and the unpaid rest count as 0."""
+def money_share(invoices: list) -> float:
+	"""The part of the invoices' total that money paid, from 0 to 1. Free credit and the unpaid rest count as 0."""
+	total = sum(flt(invoice.total) for invoice in invoices)
+	return sum(_money_paid(invoice) for invoice in invoices) / total if total > 0 else 0.0
+
+
+def _money_paid(invoice) -> float:
+	"""What money paid of the invoice, up to its total."""
 	money = (
 		flt(invoice.amount_paid)
 		+ flt(invoice.advance_applied)
 		+ flt(invoice.advance_tax_applied)
 		+ flt(invoice.tds_amount)
 	)
-	return min(money / flt(invoice.total), 1.0) if flt(invoice.total) > 0 else 0.0
+	return min(money, flt(invoice.total))
 
 
-def _latest_invoices(teams: list, at) -> dict:
-	"""Each team's latest Billable invoice with a total above 0, for a period that began before `at`."""
+def _latest_invoices(teams: list, at) -> dict[str, list]:
+	"""Each team's Billable invoices that are Outstanding, Overdue or Paid, with a total above 0, of its latest month,
+	for a period that began before `at`.
+
+	A cut and the month-end invoice after it both start in the month, so both count."""
 	invoice = frappe.qb.DocType("Invoice")
 	query = (
 		frappe.qb.from_(invoice)
 		.select(
 			invoice.team,
+			invoice.period_start,
 			invoice.status,
 			invoice.due_date,
 			invoice.total,
@@ -83,17 +97,19 @@ def _latest_invoices(teams: list, at) -> dict:
 			invoice.tds_amount,
 		)
 		.where(invoice.team.isin(teams))
-		.where(invoice.invoice_type == "Billable")
+		.where(live_criterion(invoice))
 		.where(invoice.status.isin(SETTLING_STATUSES))
 		.where(invoice.total > 0)
 		.orderby(invoice.period_start, order=Order.desc)
-		.orderby(invoice.creation, order=Order.desc)
 	)
 	if at:
 		query = query.where(invoice.period_start < getdate(at))
-	latest = {}
+	latest: dict[str, list] = {}
 	for row in query.run(as_dict=True):
-		latest.setdefault(row.team, row)
+		row.month = get_first_day(row.period_start)
+		invoices = latest.setdefault(row.team, [])
+		if not invoices or invoices[0].month == row.month:
+			invoices.append(row)
 	return latest
 
 
@@ -136,7 +152,7 @@ def _never_live() -> set:
 def mrr_now(internal: set) -> dict:
 	"""MRR and run rate of external teams now, in INR, with the run rate and team count of each payer state.
 
-	MRR is each team's run rate times the money share of its latest invoice, so free credit counts as a discount."""
+	MRR is each team's run rate times the money share of its latest invoices, so free credit counts as a discount."""
 	rates = {team: sum(subscriptions.values()) for team, subscriptions in run_rates_at(_this_month()).items()}
 	rates = {team: rate for team, rate in rates.items() if team not in internal and rate}
 	payers = payer_states(set(rates))

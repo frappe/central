@@ -1,0 +1,834 @@
+{
+ "type": "excalidraw",
+ "version": 2,
+ "source": "https://excalidraw.com",
+ "elements": [
+  {
+   "id": "team_shape",
+   "type": "ellipse",
+   "x": 40,
+   "y": 40,
+   "width": 230,
+   "height": 100,
+   "strokeColor": "#111111",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "seed": 100001
+  },
+  {
+   "id": "team_text",
+   "type": "text",
+   "x": 40,
+   "y": 74,
+   "width": 230,
+   "height": 33,
+   "text": "Your team",
+   "originalText": "Your team",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 100002
+  },
+  {
+   "id": "team_arrow",
+   "type": "arrow",
+   "x": 274,
+   "y": 90,
+   "width": 122,
+   "height": 0,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     122,
+     0
+    ]
+   ],
+   "strokeColor": "#2563eb",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "endArrowhead": "arrow",
+   "seed": 100003
+  },
+  {
+   "id": "team_arrow_label",
+   "type": "text",
+   "x": 282,
+   "y": 52,
+   "width": 110,
+   "height": 32,
+   "text": "signs in",
+   "originalText": "signs in",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#2563eb",
+   "roughness": 1,
+   "seed": 100004
+  },
+  {
+   "id": "central_shape",
+   "type": "rectangle",
+   "x": 400,
+   "y": 30,
+   "width": 330,
+   "height": 120,
+   "strokeColor": "#2563eb",
+   "backgroundColor": "#e7f0ff",
+   "fillStyle": "solid",
+   "strokeWidth": 3,
+   "roughness": 1,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 100005
+  },
+  {
+   "id": "central_text",
+   "type": "text",
+   "x": 400,
+   "y": 52,
+   "width": 330,
+   "height": 45,
+   "text": "Central",
+   "originalText": "Central",
+   "fontSize": 36,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 100006
+  },
+  {
+   "id": "central_subtitle",
+   "type": "text",
+   "x": 400,
+   "y": 100,
+   "width": 330,
+   "height": 32,
+   "text": "teams, roles, billing",
+   "originalText": "teams, roles, billing",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#2563eb",
+   "roughness": 1,
+   "seed": 100007
+  },
+  {
+   "id": "region_shape",
+   "type": "rectangle",
+   "x": 20,
+   "y": 210,
+   "width": 1180,
+   "height": 770,
+   "strokeColor": "#2563eb",
+   "backgroundColor": "transparent",
+   "strokeWidth": 2,
+   "strokeStyle": "dashed",
+   "roughness": 1,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 200001
+  },
+  {
+   "id": "region_title",
+   "type": "text",
+   "x": 430,
+   "y": 230,
+   "width": 320,
+   "height": 35,
+   "text": "Region: Mumbai (bom)",
+   "originalText": "Region: Mumbai (bom)",
+   "fontSize": 28,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#2563eb",
+   "roughness": 1,
+   "seed": 200002
+  },
+  {
+   "id": "central_to_atlas",
+   "type": "arrow",
+   "x": 470,
+   "y": 154,
+   "width": 220,
+   "height": 154,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     -220,
+     154
+    ]
+   ],
+   "strokeColor": "#2563eb",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "endArrowhead": "arrow",
+   "seed": 200004
+  },
+  {
+   "id": "central_to_atlas_label",
+   "type": "text",
+   "x": 56,
+   "y": 232,
+   "width": 220,
+   "height": 32,
+   "text": "create a VM",
+   "originalText": "create a VM",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#2563eb",
+   "roughness": 1,
+   "lineHeight": 1.25,
+   "seed": 200005
+  },
+  {
+   "id": "central_to_cargo",
+   "type": "arrow",
+   "x": 680,
+   "y": 154,
+   "width": 290,
+   "height": 154,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     290,
+     154
+    ]
+   ],
+   "strokeColor": "#2563eb",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "endArrowhead": "arrow",
+   "seed": 200006
+  },
+  {
+   "id": "central_to_cargo_label",
+   "type": "text",
+   "x": 880,
+   "y": 180,
+   "width": 260,
+   "height": 32,
+   "text": "buckets",
+   "originalText": "buckets",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#2563eb",
+   "roughness": 1,
+   "seed": 200007
+  },
+  {
+   "id": "atlas_shape",
+   "type": "rectangle",
+   "x": 60,
+   "y": 310,
+   "width": 300,
+   "height": 100,
+   "strokeColor": "#111111",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 200008
+  },
+  {
+   "id": "atlas_text",
+   "type": "text",
+   "x": 60,
+   "y": 340,
+   "width": 300,
+   "height": 40,
+   "text": "Atlas",
+   "originalText": "Atlas",
+   "fontSize": 32,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 200009
+  },
+  {
+   "id": "atlas_notes",
+   "type": "text",
+   "x": 40,
+   "y": 424,
+   "width": 340,
+   "height": 36,
+   "text": "VMs, network, HTTPS proxy",
+   "originalText": "VMs, network, HTTPS proxy",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "lineHeight": 1.4,
+   "seed": 200010
+  },
+  {
+   "id": "cargo_shape",
+   "type": "rectangle",
+   "x": 860,
+   "y": 310,
+   "width": 300,
+   "height": 100,
+   "strokeColor": "#111111",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 200011
+  },
+  {
+   "id": "cargo_text",
+   "type": "text",
+   "x": 860,
+   "y": 340,
+   "width": 300,
+   "height": 40,
+   "text": "Cargo",
+   "originalText": "Cargo",
+   "fontSize": 32,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 200012
+  },
+  {
+   "id": "cargo_notes",
+   "type": "text",
+   "x": 840,
+   "y": 424,
+   "width": 340,
+   "height": 36,
+   "text": "images, storage, backups",
+   "originalText": "images, storage, backups",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "lineHeight": 1.4,
+   "seed": 200013
+  },
+  {
+   "id": "vm_shape",
+   "type": "rectangle",
+   "x": 60,
+   "y": 520,
+   "width": 680,
+   "height": 430,
+   "strokeColor": "#2563eb",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 3,
+   "roughness": 1,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 300001
+  },
+  {
+   "id": "vm_title",
+   "type": "text",
+   "x": 90,
+   "y": 538,
+   "width": 620,
+   "height": 38,
+   "text": "Your VM",
+   "originalText": "Your VM",
+   "fontSize": 30,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 300002
+  },
+  {
+   "id": "pilot_shape",
+   "type": "rectangle",
+   "x": 100,
+   "y": 594,
+   "width": 200,
+   "height": 80,
+   "strokeColor": "#2563eb",
+   "backgroundColor": "#e7f0ff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 300004
+  },
+  {
+   "id": "pilot_text",
+   "type": "text",
+   "x": 100,
+   "y": 616,
+   "width": 200,
+   "height": 35,
+   "text": "Pilot",
+   "originalText": "Pilot",
+   "fontSize": 28,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 300005
+  },
+  {
+   "id": "tree_pilot_trunk",
+   "type": "line",
+   "x": 200,
+   "y": 674,
+   "width": 0,
+   "height": 86,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     86
+    ]
+   ],
+   "strokeColor": "#111111",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "seed": 300007
+  },
+  {
+   "id": "tree_bench_branch",
+   "type": "line",
+   "x": 200,
+   "y": 760,
+   "width": 40,
+   "height": 0,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     40,
+     0
+    ]
+   ],
+   "strokeColor": "#111111",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "seed": 300008
+  },
+  {
+   "id": "bench_text",
+   "type": "text",
+   "x": 250,
+   "y": 746,
+   "width": 420,
+   "height": 32,
+   "text": "bench  default-bench",
+   "originalText": "bench  default-bench",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 300009
+  },
+  {
+   "id": "tree_bench_trunk",
+   "type": "line",
+   "x": 270,
+   "y": 780,
+   "width": 0,
+   "height": 140,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     140
+    ]
+   ],
+   "strokeColor": "#111111",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "seed": 300010
+  },
+  {
+   "id": "tree_site_one",
+   "type": "line",
+   "x": 270,
+   "y": 830,
+   "width": 40,
+   "height": 0,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     40,
+     0
+    ]
+   ],
+   "strokeColor": "#111111",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "seed": 300011
+  },
+  {
+   "id": "site_one_text",
+   "type": "text",
+   "x": 320,
+   "y": 816,
+   "width": 380,
+   "height": 32,
+   "text": "site  erp.bom.frappe.cloud",
+   "originalText": "site  erp.bom.frappe.cloud",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 300012
+  },
+  {
+   "id": "tree_site_two",
+   "type": "line",
+   "x": 270,
+   "y": 920,
+   "width": 40,
+   "height": 0,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     40,
+     0
+    ]
+   ],
+   "strokeColor": "#111111",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "seed": 300014
+  },
+  {
+   "id": "site_two_text",
+   "type": "text",
+   "x": 320,
+   "y": 906,
+   "width": 380,
+   "height": 32,
+   "text": "site  hr.bom.frappe.cloud",
+   "originalText": "site  hr.bom.frappe.cloud",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 300015
+  },
+  {
+   "id": "app_vm_shape",
+   "type": "rectangle",
+   "x": 820,
+   "y": 520,
+   "width": 340,
+   "height": 100,
+   "strokeColor": "#111111",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 400001
+  },
+  {
+   "id": "app_vm_text",
+   "type": "text",
+   "x": 840,
+   "y": 532,
+   "width": 300,
+   "height": 75,
+   "text": "App VM\nRedis",
+   "originalText": "App VM\nRedis",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "lineHeight": 1.45,
+   "seed": 400002
+  },
+  {
+   "id": "ubuntu_vm_shape",
+   "type": "rectangle",
+   "x": 820,
+   "y": 644,
+   "width": 340,
+   "height": 100,
+   "strokeColor": "#111111",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 400003
+  },
+  {
+   "id": "ubuntu_vm_text",
+   "type": "text",
+   "x": 840,
+   "y": 656,
+   "width": 300,
+   "height": 75,
+   "text": "Ubuntu VM\nplain Ubuntu",
+   "originalText": "Ubuntu VM\nplain Ubuntu",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "lineHeight": 1.45,
+   "seed": 400004
+  },
+  {
+   "id": "visitor_url",
+   "type": "text",
+   "x": 810,
+   "y": 830,
+   "width": 380,
+   "height": 30,
+   "text": "https://erp.bom.frappe.cloud",
+   "originalText": "https://erp.bom.frappe.cloud",
+   "fontSize": 24,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#2563eb",
+   "roughness": 1,
+   "seed": 400005
+  },
+  {
+   "id": "visitor_shape",
+   "type": "ellipse",
+   "x": 880,
+   "y": 872,
+   "width": 240,
+   "height": 84,
+   "strokeColor": "#111111",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "seed": 400006
+  },
+  {
+   "id": "visitor_text",
+   "type": "text",
+   "x": 880,
+   "y": 900,
+   "width": 240,
+   "height": 35,
+   "text": "Visitors",
+   "originalText": "Visitors",
+   "fontSize": 28,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 400007
+  },
+  {
+   "id": "visitor_arrow",
+   "type": "arrow",
+   "x": 876,
+   "y": 910,
+   "width": 190,
+   "height": 85,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     -190,
+     -80
+    ]
+   ],
+   "strokeColor": "#2563eb",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "endArrowhead": "arrow",
+   "seed": 400008
+  },
+  {
+   "id": "atlas_to_vm",
+   "type": "arrow",
+   "x": 364,
+   "y": 380,
+   "width": 156,
+   "height": 136,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     156,
+     0
+    ],
+    [
+     156,
+     136
+    ]
+   ],
+   "strokeColor": "#111111",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "endArrowhead": "arrow",
+   "seed": 500001
+  },
+  {
+   "id": "atlas_to_vm_label",
+   "type": "text",
+   "x": 532,
+   "y": 430,
+   "width": 220,
+   "height": 32,
+   "text": "runs",
+   "originalText": "runs",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "lineHeight": 1.25,
+   "seed": 500002
+  },
+  {
+   "id": "vm_to_cargo",
+   "type": "arrow",
+   "x": 744,
+   "y": 610,
+   "width": 112,
+   "height": 230,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     44,
+     0
+    ],
+    [
+     44,
+     -230
+    ],
+    [
+     112,
+     -230
+    ]
+   ],
+   "strokeColor": "#2563eb",
+   "strokeWidth": 2,
+   "strokeStyle": "dashed",
+   "roughness": 1,
+   "endArrowhead": "arrow",
+   "seed": 500005
+  },
+  {
+   "id": "vm_to_cargo_label",
+   "type": "text",
+   "x": 796,
+   "y": 470,
+   "width": 120,
+   "height": 32,
+   "text": "backups",
+   "originalText": "backups",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "strokeColor": "#2563eb",
+   "roughness": 1,
+   "seed": 500006
+  },
+  {
+   "id": "cargo_to_atlas",
+   "type": "arrow",
+   "x": 856,
+   "y": 330,
+   "width": 492,
+   "height": 0,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     -492,
+     0
+    ]
+   ],
+   "strokeColor": "#111111",
+   "strokeWidth": 2,
+   "roughness": 1,
+   "endArrowhead": "arrow",
+   "seed": 500007
+  },
+  {
+   "id": "cargo_to_atlas_label",
+   "type": "text",
+   "x": 540,
+   "y": 292,
+   "width": 180,
+   "height": 33,
+   "text": "images",
+   "originalText": "images",
+   "fontSize": 26,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "strokeColor": "#111111",
+   "roughness": 1,
+   "seed": 500008
+  }
+ ],
+ "appState": {
+  "viewBackgroundColor": "transparent",
+  "gridSize": 20
+ },
+ "files": {}
+}

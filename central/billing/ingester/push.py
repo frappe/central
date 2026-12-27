@@ -4,12 +4,14 @@
 
 In Manual mode nothing reaches the accounting system any other way. An operator checks a
 record with `preview`, then sends it with `push`. A push also sends what the record needs
-first: the team's customer, then its advances. Each step commits on its own, so a later
-failure keeps what was made and a retry does not make it twice. The push stops at the
-first step that fails and says why.
+first: the team's customer, then its advances. From a Billing Profile an operator can
+also see and send everything of the team not sent yet. Each step commits on its own, so a
+later failure keeps what was made and a retry does not make it twice. The push stops at
+the first step that fails and says why.
 """
 
 from collections.abc import Callable, Iterator
+from itertools import islice
 
 import frappe
 from frappe import _
@@ -24,14 +26,44 @@ NEW_CUSTOMER = "(new customer)"
 CUSTOMER_STEPS = 4
 # Refund steps one push takes at most: each refund needs a credit note, a payment and a reversal.
 REFUND_STEPS = 20
+# Steps one send of a team's pending records takes at most, so it ends inside a web request.
+# Each step commits, so the next send carries on from where this one stopped.
+PENDING_STEPS = 20
+
+RECORD, PENDING = "record", "pending"
 
 Step = tuple[str, Callable[[], object]]
 
 
-def push(doctype: str, name: str) -> dict:
-	"""Send the record and what it needs first. Returns the steps sent, and the one that failed."""
+def push(doctype: str, name: str, scope: str = RECORD) -> dict:
+	"""Send the record and what it needs first. Returns the steps sent, and the one that failed.
+
+	With scope `pending` on a Billing Profile, send what of the team is not sent yet."""
 	_require_enabled()
-	return _send(doctype, name, _steps_for(doctype, name))
+	if scope not in (RECORD, PENDING):
+		frappe.throw(_("Send scope must be {0} or {1}.").format(RECORD, PENDING))
+	steps = _pending_steps(doctype, name) if scope == PENDING else _steps_for(doctype, name)
+	return _send(doctype, name, steps)
+
+
+def get_pending(team: str) -> dict:
+	"""What of the team is not in the accounting system yet. Reads only."""
+	from central.billing.payments.corrections import get_invoices_with_accounting_steps
+
+	_require_enabled()
+	profile = frappe.get_doc("Billing Profile", team)
+	return {
+		"customer": {
+			"customer": profile.profile_id,
+			"is_sent": bool(profile.contact_id),
+			"is_sync_allowed": customer.is_sync_allowed(profile),
+		},
+		"top_ups": _unsent_top_ups(team, ["name", "amount", "currency", "created_at"]),
+		"invoices": _unsent_invoices(
+			team, ["name", "period_start", "period_end", "currency", "total", "erpnext_sync_error"]
+		),
+		"refunds": get_invoices_with_accounting_steps(team),
+	}
 
 
 def preview(doctype: str, name: str) -> dict:
@@ -64,6 +96,13 @@ def _steps_for(doctype: str, name: str) -> Iterator[Step]:
 	frappe.throw(_("A {0} is not sent to the accounting system.").format(doctype))
 
 
+def _pending_steps(doctype: str, team: str) -> Iterator[Step]:
+	if doctype != "Billing Profile":
+		frappe.throw(_("Only a Billing Profile sends all pending records of its team."))
+	_require_sync_allowed(team)
+	return islice(_team_pending_steps(team), PENDING_STEPS)
+
+
 def _send(doctype: str, name: str, steps: Iterator[Step]) -> dict:
 	"""Run each step in its own transaction, and stop at the first that fails."""
 	outcome = {"sent": [], "failed": None, "error": None}
@@ -73,7 +112,7 @@ def _send(doctype: str, name: str, steps: Iterator[Step]) -> dict:
 		try:
 			result = send()
 		except Exception as error:
-			outcome.update(failed=label, error=str(error))
+			outcome.update(failed=label, error=connection.error_text(error))
 			raise  # each_isolated undoes the step and keeps an Error Log of it
 		if isinstance(result, dict) and result.get("error"):
 			outcome.update(failed=label, error=result["error"])  # recorded, so not undone
@@ -82,13 +121,31 @@ def _send(doctype: str, name: str, steps: Iterator[Step]) -> dict:
 		return result
 
 	def until_failure():
+		# The next step is not even built after a failure: building a refund step takes its lock.
 		for step in steps:
+			yield step
 			if outcome["failed"]:
 				return
-			yield step
 
 	each_isolated("Accounting push", doctype, until_failure(), take, reference=name)
 	return outcome
+
+
+def _team_pending_steps(team: str) -> Iterator[Step]:
+	"""The customer while it is missing, then each top-up, Sales Invoice and refund step not sent yet.
+
+	Each list is read when the send reaches it, so a refund step finds the Sales Invoice sent before it."""
+	from central.billing.payments.corrections import get_invoices_with_accounting_steps
+
+	yield from _missing_customer_steps(team)
+	yield from _top_up_steps(team)
+	for invoice in _unsent_invoices(team, ["name"]):
+		yield (
+			_("Sales Invoice for {0}").format(invoice.name),
+			lambda invoice=invoice.name: _sync_invoice(invoice),
+		)
+	for invoice in get_invoices_with_accounting_steps(team):
+		yield from _refund_steps(invoice)
 
 
 def _customer_steps(team: str) -> Iterator[Step]:
@@ -114,20 +171,28 @@ def _advance_steps(credit) -> Iterator[Step]:
 
 
 def _invoice_steps(inv) -> Iterator[Step]:
-	from central.billing.payments.corrections import next_accounting_step
-
 	if inv.invoice_type != "Billable" or inv.status not in ("Paid", "Cancelled"):
 		frappe.throw(_("Only a paid billable invoice, or one cancelled after it was paid, is sent."))
 	yield from _missing_customer_steps(inv.team)
-	for entry in _top_ups_without_advance(inv.team):
-		yield _("Advance for {0}").format(entry), lambda entry=entry: advance.sync_advance(entry)
+	yield from _top_up_steps(inv.team)
 	if inv.status == "Paid":
 		yield _("Sales Invoice for {0}").format(inv.name), lambda: _sync_invoice(inv.name)
+	yield from _refund_steps(inv.name)
+
+
+def _top_up_steps(team: str) -> Iterator[Step]:
+	for entry in _unsent_top_ups(team, ["name"]):
+		yield _("Advance for {0}").format(entry.name), lambda entry=entry.name: advance.sync_advance(entry)
+
+
+def _refund_steps(invoice: str) -> Iterator[Step]:
+	from central.billing.payments.corrections import next_accounting_step
+
 	for number in range(1, REFUND_STEPS + 1):
-		step = next_accounting_step(inv.name)
+		step = next_accounting_step(invoice)
 		if not step:
 			return
-		yield _("Refund step {0}").format(number), step
+		yield _("Refund step {0} for {1}").format(number, invoice), step
 
 
 def _missing_customer_steps(team: str) -> Iterator[Step]:
@@ -153,12 +218,28 @@ def _sync_invoice(invoice: str) -> dict:
 	return result
 
 
-def _top_ups_without_advance(team: str) -> list[str]:
+def _unsent_top_ups(team: str, fields: list[str]) -> list:
+	"""Paid top-ups that have no advance yet, oldest first."""
 	return frappe.get_all(
 		"Credit Ledger Entry",
 		filters=[["team", "=", team], ["gateway_payment_id", "is", "set"], ["advance_id", "is", "not set"]],
-		pluck="name",
+		fields=fields,
 		order_by="creation asc",
+	)
+
+
+def _unsent_invoices(team: str, fields: list[str]) -> list:
+	"""Paid billable invoices that have no Sales Invoice yet, or whose last try failed, oldest first."""
+	return frappe.get_all(
+		"Invoice",
+		filters={
+			"team": team,
+			"invoice_type": "Billable",
+			"status": "Paid",
+			"erpnext_sync_status": ["in", ("Pending", "Failed")],
+		},
+		fields=fields,
+		order_by="period_start asc",
 	)
 
 

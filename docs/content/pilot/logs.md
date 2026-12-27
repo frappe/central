@@ -1,9 +1,8 @@
 ---
 title: Logs and tasks
 description: Follow each long operation as a task, read the log files of the bench, and see who did what on the Activity page.
+sidebar_position: 9
 ---
-
-# Logs and tasks
 
 Pilot records the work on your bench in three places. Use them to follow an operation and to find the cause of a failure.
 
@@ -19,7 +18,10 @@ A task is one long operation. When you start an operation, such as **Create Site
 
 Go to **Tasks** to see all tasks. Filter the list by site, by type, or by status.
 
-<Screenshot name="pilot/tasks" alt="The Tasks page with two completed Backup Site tasks, one for each site." />
+<picture>
+  <source srcset="../media/dark/pilot/tasks.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/tasks.webp" alt="The Tasks page with two completed Backup Site tasks, one for each site.">
+</picture>
 
 | Status | Meaning |
 | --- | --- |
@@ -40,7 +42,10 @@ Click a task. The task page shows each step, its output, and how long it took.
 - To stop a running task, click **Cancel**. Some steps cannot stop safely, so Pilot shows **Cancel** only when the task can stop.
 - If a task failed and an AI assistant is connected, click **Debug with AI** for an explanation of the failure. Connect an assistant in **Settings > General > AI assistant settings**.
 
-<Screenshot name="pilot/task-detail" alt="A Backup Site task for erp.bom.frappe.cloud with its two steps, both complete." />
+<picture>
+  <source srcset="../media/dark/pilot/task-detail.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/task-detail.webp" alt="A Backup Site task for erp.bom.frappe.cloud with its two steps, both complete.">
+</picture>
 
 A failed app update or migration also shows on the **Updates** page, with the recovery actions. Read [Updates and migrations](/pilot/updates).
 
@@ -52,7 +57,10 @@ Go to **Logs**. The page lists the log files of the bench, with the most recentl
 2. Read the newest lines. Select how many lines to show, from **100 lines** to **1000 lines**.
 3. Type in **Search this log** to find text. Use **Next match** and **Previous match** to move between matches.
 
-<Screenshot name="pilot/logs" alt="The Logs page with monitor.json.log open and its latest lines." />
+<picture>
+  <source srcset="../media/dark/pilot/logs.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/pilot/logs.webp" alt="The Logs page with monitor.json.log open and its latest lines.">
+</picture>
 
 | Control | What it does |
 | --- | --- |

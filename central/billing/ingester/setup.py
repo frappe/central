@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import frappe
 
 from central.billing.ingester import connection, invoice_snapshot
+from central.billing.ingester.line_items import mapped_items
 from central.billing.ingester.settings import accounting_settings
 
 OK = "OK"
@@ -48,6 +49,10 @@ def steps(s) -> list[Step]:
 		_account("Promotional credit account", s.promotional_credit_account, s.company),
 		*[step for row in s.gateways for step in _gateway(row, s.company)],
 		Step("Service item", "Item", s.service_item, lambda: _service_item(s.service_item)),
+		*[
+			Step(f"Item for {service}", "Item", item, lambda i=item: _service_item(i))
+			for service, item in mapped_items()
+		],
 		_exists("In-state tax template", "Sales Taxes and Charges Template", s.in_state_template),
 		_exists("Out-of-state tax template", "Sales Taxes and Charges Template", s.out_state_template),
 		Step("Overseas and SEZ supplies", "GST Settings", "GST Settings", _overseas_supplies),

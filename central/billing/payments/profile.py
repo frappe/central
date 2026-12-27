@@ -10,6 +10,8 @@ orphans it) lives in central.billing.payments.payments.ensure_gateway_customer â
 the single place both the top-up and payment-method flows provision through.
 """
 
+import html
+
 import frappe
 from frappe import _
 
@@ -34,6 +36,16 @@ def create_or_update_billing_profile(team: str, **values):
 def get_billing_profile(team: str):
 	"""Returns the billing profile for the team."""
 	return frappe.get_doc("Billing Profile", team)
+
+
+def suggested_legal_name(team: str) -> str | None:
+	"""The legal name a blank profile starts from: the team owner's full name, else the first name.
+	A name saved by an older signup is HTML-escaped, and a legal name is printed on invoices, so it is decoded."""
+	owner = frappe.db.get_value("Team", team, "owner_user")
+	names = frappe.db.get_value("User", owner, ["full_name", "first_name"], as_dict=True) if owner else None
+	if not names:
+		return None
+	return html.unescape(names.full_name or names.first_name or "").strip() or None
 
 
 def is_state_missing(team: str) -> bool:

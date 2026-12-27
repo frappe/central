@@ -18,6 +18,7 @@ from central.billing.tests.utils import (
 	add_segment,
 	billing_settings,
 	ensure_team,
+	insert_bare_row,
 	make_billing_subscription,
 	make_plan,
 )
@@ -43,8 +44,8 @@ def _outcome():
 class TestBillingRunOutcomes(IntegrationTestCase):
 	def setUp(self):
 		make_plan(PLAN)
-		subscription = make_billing_subscription(TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
-		add_segment(subscription, "Created", 1000, "2026-06-01 00:00:00")
+		self.subscription = make_billing_subscription(TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
+		add_segment(self.subscription, "Created", 1000, "2026-06-01 00:00:00")
 
 	def _events(self, event_type):
 		return frappe.db.count("Billing Event", {"team": TEAM, "event_type": event_type})
@@ -80,6 +81,37 @@ class TestBillingRunOutcomes(IntegrationTestCase):
 		frappe.db.set_value("Billing Profile", TEAM, "currency", currency)
 		run.retry_failed_invoices()
 		self.assertEqual(_outcome().outcome, "Invoiced")
+
+	def test_a_rate_locked_in_another_currency_fails_that_team_only(self):
+		add_segment(self.subscription, "Plan Changed", 50, "2026-06-11 00:00:00", currency="USD")
+		other = make_billing_subscription(OTHER_TEAM, CLUSTER, PLAN, billing_cycle="Monthly")
+		add_segment(other, "Created", 1000, "2026-06-01 00:00:00")
+
+		with patch.object(run, "team_pages", return_value=[[TEAM, OTHER_TEAM]]):
+			created = run.generate_draft_invoices(*PERIOD)
+
+		self.assertEqual([frappe.db.get_value("Invoice", name, "team") for name in created], [OTHER_TEAM])
+		self.assertEqual(_outcome().outcome, "Failed")
+		self.assertIn("(USD)", _outcome().reason)
+		self.assertFalse(frappe.db.exists("Invoice", {"team": TEAM, "period_end": PERIOD[1]}))
+
+	def test_a_small_charge_in_another_currency_is_not_written_off(self):
+		add_segment(self.subscription, "Cancelled", None, "2026-06-01 00:00:00")
+		add_segment(self.subscription, "Created", 0.5, "2026-06-02 00:00:00", currency="USD")
+
+		run.draft_team_invoice(TEAM, *PERIOD)
+
+		self.assertEqual(_outcome().outcome, "Failed")
+
+	def test_a_free_period_in_another_currency_does_not_stop_the_invoice(self):
+		add_segment(self.subscription, "Plan Changed", 0, "2026-06-11 00:00:00", currency="USD")
+
+		self.assertTrue(run.draft_team_invoice(TEAM, *PERIOD))
+
+	def test_a_currency_change_after_the_period_does_not_stop_the_invoice(self):
+		add_segment(self.subscription, "Plan Changed", 50, "2026-07-01 00:00:00", currency="USD")
+
+		self.assertTrue(run.draft_team_invoice(TEAM, *PERIOD))
 
 	def test_the_hourly_retry_takes_the_longest_waiting_failure_first(self):
 		with patch(RATE, side_effect=frappe.ValidationError("No rate for Storage")):
@@ -133,6 +165,54 @@ class TestBillingRunCoverage(IntegrationTestCase):
 	def _row(self, team):
 		rows = billing_run_coverage.classify_teams(PERIOD[1])
 		return next(row for row in rows if row["team"] == team)
+
+	def _invoice(self, period_start, period_end, total, status="Paid"):
+		ensure_team(TEAM)
+		return insert_bare_row(
+			"Invoice",
+			team=TEAM,
+			invoice_type="Billable",
+			status=status,
+			period_start=period_start,
+			period_end=period_end,
+			due_date=period_end,
+			total=total,
+			currency="INR",
+		)
+
+	def test_a_cut_with_nothing_billable_after_it_is_invoiced(self):
+		cut = self._invoice("2026-06-01", "2026-06-20", 300)
+		record_outcome(TEAM, PERIOD[1], "Nothing to Bill", reason="Nothing billable in this month.")
+
+		row = self._row(TEAM)
+
+		self.assertEqual((row["stage"], row["invoice"], row["amount"]), ("Invoiced", cut, 300))
+		self.assertIn(cut, row["reason"])
+
+	def test_a_cut_and_the_month_end_invoice_add_up(self):
+		self._invoice("2026-06-01", "2026-06-20", 300)
+		month_end = self._invoice("2026-06-21", "2026-06-30", 200, status="Outstanding")
+
+		row = self._row(TEAM)
+
+		self.assertEqual((row["stage"], row["invoice"], row["amount"]), ("Invoiced", month_end, 500))
+
+	def test_a_fully_waived_invoice_has_nothing_to_collect(self):
+		self._invoice(*PERIOD, 0)
+
+		row = self._row(TEAM)
+
+		self.assertEqual((row["stage"], row["reason"]), ("Invoiced", "Nothing to collect."))
+
+	def test_a_failed_month_end_draft_after_a_cut_needs_action(self):
+		cut = self._invoice("2026-06-01", "2026-06-20", 300)
+		record_outcome(TEAM, PERIOD[1], "Failed", reason="No rate for Storage")
+
+		row = self._row(TEAM)
+
+		self.assertEqual(row["stage"], billing_run_coverage.NEEDS_ACTION)
+		self.assertIn("No rate for Storage", row["reason"])
+		self.assertIn(cut, row["reason"])
 
 	def test_every_team_gets_a_reason(self):
 		make_plan(PLAN)

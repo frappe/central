@@ -29,6 +29,7 @@ HEADLINE_FIELDS = {
 		"held_invoices",
 		"waived",
 		"waived_internal",
+		"incident_waived",
 		"unpriced_usd",
 	)
 }

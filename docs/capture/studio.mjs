@@ -111,7 +111,7 @@ export class Studio {
 		await this.wait(900)
 	}
 
-	/** Renders the recording to `<output>.mp4` and a framed poster `<output>.webp`. */
+	/** Renders the recording to `<output>.mp4` and a framed poster `<output>.webp` of its last frame. */
 	async render(output, theme) {
 		const directory = `${output}.frames`
 		await rm(directory, { recursive: true, force: true })
@@ -128,7 +128,8 @@ export class Studio {
 		}
 
 		await run(ffmpeg, ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(directory, '%05d.png'), '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-movflags', '+faststart', `${output}.mp4`])
-		await sharp(path.join(directory, '00000.png')).webp({ quality: 88 }).toFile(`${output}.webp`)
+		// The wiki shows only the poster, so it shows the finished task.
+		await sharp(path.join(directory, `${String(count - 1).padStart(5, '0')}.png`)).webp({ quality: 88 }).toFile(`${output}.webp`)
 		await rm(directory, { recursive: true, force: true })
 	}
 

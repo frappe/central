@@ -6,7 +6,7 @@ from central.signups.affiliate_performance import get_performance
 from central.signups.doctype.affiliate.affiliate import Affiliate
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_affiliate() -> dict:
 	"""The signed-in user's affiliate, or None if they are not in the affiliate program. Also returns
 	cookie_days, and every product with whether Make a link offers it."""
@@ -21,7 +21,7 @@ def get_affiliate() -> dict:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_affiliate_program(joined: bool) -> dict:
 	"""Join or leave the affiliate program as the signed-in user."""
 	frappe.get_cached_doc("Central Settings").require_affiliates()
@@ -30,7 +30,7 @@ def set_affiliate_program(joined: bool) -> dict:
 	return get_affiliate()
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_affiliate_performance(period: str = "90d", product: str | None = None) -> dict:
 	"""Counts for the teams the signed-in user's affiliate referred. Never names a team."""
 	frappe.get_cached_doc("Central Settings").require_affiliates()

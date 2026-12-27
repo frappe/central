@@ -6,7 +6,9 @@ import frappe
 
 from central.billing import settings
 from central.billing.api import dashboard
+from central.billing.catalog import entitlements
 from central.billing.gateways.base import VerifiedPayment
+from central.billing.payments import mandates
 from central.billing.revenue import credits
 from central.billing.tests.utils import BillingTestCase as IntegrationTestCase
 from central.billing.tests.utils import (
@@ -14,6 +16,7 @@ from central.billing.tests.utils import (
 	complete_billing_profile,
 	ensure_atlas_instance,
 	ensure_team,
+	ensure_trust_tier_level,
 	make_billing_subscription,
 	make_billing_team,
 	make_custom_role_team,
@@ -295,9 +298,16 @@ class TestCustomerReads(CustomerDataBase):
 		self.assertEqual(progress["cumulative_paid"], 3180)
 
 	def test_get_trust_tier_progress_is_blank_with_no_paid_invoices(self):
+		# An invoice of 0, such as one an incident waiver covers in full, is not a payment.
+		invoice = self._invoice()
+		frappe.db.set_value(
+			"Invoice", invoice, {"total": 0, "amount_paid": 0, "paid_at": frappe.utils.now_datetime()}
+		)
+
 		progress = dashboard.get_trust_tier(TEAM)["progress"]
 		self.assertIsNone(progress["first_paid_at"])
 		self.assertEqual(progress["last_paid_invoice_amount"], 0)
+		self.assertEqual(progress["paid_months"], 0)
 
 	def test_get_trust_tier_ignores_legacy_invoices_without_paid_at(self):
 		# An invoice paid before paid_at existed has no reliable settlement time — it
@@ -457,6 +467,15 @@ class TestCustomerActions(CustomerDataBase):
 			dashboard.save_billing_profile(
 				TEAM, legal_name="Acme", country="India", state="Karnataka", gstin="27AAPFU0939F1ZV"
 			)
+
+	def test_an_incomplete_profile_gets_the_entry_tier(self):
+		ensure_trust_tier_level()
+		dashboard.save_billing_profile(TEAM, country="India")
+
+		self.assertFalse(dashboard.get_billing_profile(TEAM)["complete"])
+		self.assertEqual(
+			frappe.db.get_value("Billing Profile", TEAM, "trust_tier_level"), entitlements.entry_level().name
+		)
 
 	def test_money_movement_blocked_until_profile_complete(self):
 		from unittest.mock import MagicMock, patch
@@ -961,7 +980,7 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		complete_billing_profile(self.TEAM)
 		frappe.db.set_value("Billing Profile", self.TEAM, "currency", "INR")
 		clear_team_tier(self.TEAM)
-		recompute_trust_tier(self.TEAM, paid_invoice_count=0, cumulative_paid=0)
+		recompute_trust_tier(self.TEAM, paid_months=0, cumulative_paid=0)
 
 	def test_india_saves_card_and_upi_on_razorpay(self):
 		from central.billing.api.dashboard import methods
@@ -976,6 +995,9 @@ class TestPaymentMethodOptions(IntegrationTestCase):
 		# No Stripe card field for INR, although Stripe keeps an INR row for old cards.
 		self.assertIsNone(out["publishable_key"])
 		self.assertIn("allow_upi", out)
+		# The most a mandate can have for this team, not the UPI recurring limit.
+		self.assertEqual(out["upi_limit"], mandates.upi_mandate_ceiling(self.TEAM, "Razorpay"))
+		self.assertIs(out["can_choose_upi_limit"], mandates.is_upi_limit_choice_allowed(self.TEAM))
 
 	def test_an_india_card_is_saved_on_razorpay_not_in_the_stripe_field(self):
 		from central.billing.api.dashboard import methods

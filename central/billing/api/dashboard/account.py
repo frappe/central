@@ -45,7 +45,7 @@ def whoami() -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_billing_profile(team: str | None = None) -> dict:
 	"""The team's billing profile, plus the derived setup state the dashboard
 	gates on:
@@ -60,13 +60,14 @@ def get_billing_profile(team: str | None = None) -> dict:
 	- `gst_state_missing` — an Indian profile with no state; its GST is IGST until one is set.
 	- `igst_rate` — the GST rate charged as IGST while the state is missing; None when
 	  the state is set or no GST is charged.
+	- `suggested_legal_name` — what a blank legal name in the edit form starts from.
 	- `payment_method_required`, `welcome_credit`, `open_trial` — see `signups.credit.get_purchase_state`.
 
 	The stored fields (currency, legal name, address, GSTIN, …) come straight off
 	the doc for the edit forms; the derived fields drive routing and locking.
 	"""
 	from central.billing.gateways.registry import supported_currencies
-	from central.billing.payments.profile import igst_rate, is_state_missing
+	from central.billing.payments.profile import igst_rate, is_state_missing, suggested_legal_name
 	from central.signups.credit import get_purchase_state
 
 	team = _resolve_team(team)
@@ -86,13 +87,14 @@ def get_billing_profile(team: str | None = None) -> dict:
 			"gst_lapsed": gst_status.standing(team).lapsed,
 			"gst_state_missing": is_state_missing(team),
 			"igst_rate": igst_rate(team),
+			"suggested_legal_name": suggested_legal_name(team),
 			**get_purchase_state(team),
 		}
 	)
 	return profile
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=5, seconds=60 * 60, methods="POST")
 def recheck_gst_status(team: str | None = None) -> dict:
 	"""Ask the GST portal about the team's GSTIN again, e.g. after reactivating it.
@@ -110,7 +112,7 @@ def recheck_gst_status(team: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_billing_geo() -> dict:
 	"""Dropdown feeds for the billing-address form: the full country list, and
 	India's GST states (the single source of truth the Billing Profile validates
@@ -147,7 +149,7 @@ def _validate_currency(team: str, currency: str | None):
 		)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def save_billing_profile(team: str | None = None, **fields) -> dict:
 	"""Create/update the team's billing identity: currency, legal name, address,
 	GSTIN (validated in the controller). Currency is constrained to gateway-
@@ -175,16 +177,15 @@ def save_billing_profile(team: str | None = None, **fields) -> dict:
 	_validate_currency(team, values.get("currency"))
 
 	from central.billing.payments import profile
+	from central.billing.payments.provisioning import assign_entry_tier, provision_billing_profile
 
 	profile = profile.create_or_update_billing_profile(team, **values)
 
-	# Once the profile is complete the team is a real customer: assign its entry
-	# trust tier, a tax profile, and welcome credits (idempotent — a no-op once
-	# each has happened).
+	# The entry tier comes with any profile, so a later team sees the plans it can buy. The
+	# tax profile waits for a complete profile, when the team is a real customer.
+	assign_entry_tier(team)
 	setup_complete = _profile_complete(team)
 	if setup_complete:
-		from central.billing.payments.provisioning import provision_billing_profile
-
 		provision_billing_profile(team)
 
 	return {
@@ -198,7 +199,7 @@ def save_billing_profile(team: str | None = None, **fields) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_billing_settings(team: str | None = None) -> dict:
 	"""Alert thresholds, the payment day, and the ladder days the payment day form explains."""
 	team = _resolve_team(team)
@@ -228,7 +229,7 @@ def get_billing_settings(team: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def save_billing_settings(
 	team: str | None = None,
 	min_balance: float | None = None,
@@ -252,7 +253,7 @@ def save_billing_settings(
 	return {"saved": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_collection_status(team: str | None = None) -> dict:
 	"""Collection mode + the "Action Required" banner feed (ADR 0005, #50).
 
@@ -277,7 +278,7 @@ def get_collection_status(team: str | None = None) -> dict:
 	wallet = frappe.utils.flt(credits.get_balance(team)["balance"])
 	return {
 		**st,
-		"top_up_due": None if st["action_required"] else _top_up_due(team, projected),
+		"top_up_due": None if st["action_required"] else _top_up_due(team, forecast),
 		"projected_total": projected,
 		"tax_note": forecast["tax_note"],
 		# The tax the amounts the limit caps include, as the Action Required notice names it.
@@ -289,11 +290,11 @@ def get_collection_status(team: str | None = None) -> dict:
 	}
 
 
-def _top_up_due(team: str, projected: float) -> dict | None:
+def _top_up_due(team: str, forecast: dict) -> dict | None:
 	"""The top-up the banner asks for before the next payment date (#191)."""
 	from central.billing.payments import top_up_reminders
 
-	due = top_up_reminders.get_top_up_due(team, forecast=projected)
+	due = top_up_reminders.get_top_up_due(team, forecast=forecast)
 	if not due:
 		return None
 	# `labels` are formatted as the reminder email shows them, so both read the same.
@@ -314,7 +315,7 @@ def _top_up_due(team: str, projected: float) -> dict | None:
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def set_collection_mode(team: str | None = None, mode: str | None = None) -> dict:
 	"""Customer picks how they are collected — Manual Checkout, Prepaid, or back to
 	Auto Charge once there is a method that can be charged."""
@@ -324,7 +325,7 @@ def set_collection_mode(team: str | None = None, mode: str | None = None) -> dic
 	return collection_mode.choose(team, mode)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_team_overview(team: str | None = None) -> dict:
 	"""Team header: trust tier, account standing, payment mode, resource count."""
 	from central.billing.catalog import entitlements
@@ -347,12 +348,12 @@ def get_team_overview(team: str | None = None) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_trust_tier(team: str | None = None) -> dict:
 	"""What the team's trust tier offers, and how to reach the next level.
 
 	Returns the current tier's limits (spend cap in billing currency, resource
-	cap), the team's progress (resources used, paid invoices, cumulative paid,
+	cap), the team's progress (resources used, months with a paid invoice, cumulative paid,
 	when it first paid, its last paid invoice amount), and the NEXT tier's
 	promotion criteria — so a customer can see what unlocks more headroom.
 	"""
@@ -374,10 +375,10 @@ def get_trust_tier(team: str | None = None) -> dict:
 	# Progress signals toward the next level. A team bills in one currency, so its
 	# paid invoices are already in that currency — sum them directly.
 	resources_used = _team_resource_count(team)
-	paid_invoices = frappe.db.count("Invoice", {"team": team, "status": "Paid", "invoice_type": "Billable"})
+	paid_months = len(entitlements.get_paid_months(team))
 	paid_rows = frappe.get_all(
 		"Invoice",
-		{"team": team, "status": "Paid", "invoice_type": "Billable"},
+		entitlements.paid_invoice_filters(team),
 		["amount_paid", "credit_applied", "paid_at"],
 	)
 	# "Paid to date" is what actually settled each invoice — the card-collected
@@ -425,7 +426,7 @@ def get_trust_tier(team: str | None = None) -> dict:
 		"running_monthly": team_run_rate(team),
 		"progress": {
 			"resources_used": resources_used,
-			"paid_invoices": paid_invoices,
+			"paid_months": paid_months,
 			"cumulative_paid": frappe.utils.flt(cumulative_paid),
 			"first_paid_at": first_paid_at,
 			"last_paid_invoice_amount": frappe.utils.flt(last_paid_invoice_amount),
@@ -438,7 +439,7 @@ def get_trust_tier(team: str | None = None) -> dict:
 # central.notification.api — billing hosts only the email writer now.
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_billing_standing(team: str | None = None) -> dict:
 	"""What the app-wide billing banner shows: the team's overdue invoices, and its invoices
 	held until it adds billing details. Each is None when there are none.

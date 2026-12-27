@@ -5,7 +5,7 @@ import json
 
 import frappe
 
-from central.billing.gateways.base import MandateState
+from central.billing.gateways.base import MandateState, TokenState
 from central.billing.payments import mandate_refunds, mandate_status, setup_expiry, webhooks
 from central.billing.payments.decline import TOKEN_REFUSED, method_failure_message
 from central.billing.tests.test_setup_expiry import (
@@ -66,7 +66,7 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 	def wait_for_the_bank(self, started) -> str:
 		"""A setup whose ₹1 was captured and then refunded by the hourly job, while its token
 		still waits for the bank."""
-		self.adapter.get_token_state.return_value = (MandateState.WAITING, None)
+		self.adapter.get_token_state.return_value = TokenState(MandateState.WAITING)
 		setup = self.make_mandate_setup(started=started)
 		self.deliver("payment.captured", "payment", setup_payment())
 
@@ -84,7 +84,7 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 	def test_a_setup_waits_for_the_bank_and_activates_on_its_confirmation(self):
 		setup = self.wait_for_the_bank(started=hours_before_now(1))
 
-		self.adapter.get_token_state.return_value = (MandateState.CHARGEABLE, None)
+		self.adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
 		out = self.deliver_token("confirmed")
 
 		self.assertEqual(out["result"], "mandate_confirmed")
@@ -93,7 +93,9 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 	def test_the_daily_check_activates_a_setup_whose_confirmation_was_missed(self):
 		setup = self.wait_for_the_bank(started=hours_before_now(1))
 		self.adapter.get_token_state.side_effect = lambda customer, token: (
-			(MandateState.CHARGEABLE, None) if token == "token_setup" else (MandateState.WAITING, None)
+			TokenState(MandateState.CHARGEABLE)
+			if token == "token_setup"
+			else TokenState(MandateState.WAITING)
 		)
 
 		mandate_status.recheck_mandate_tokens()
@@ -102,7 +104,7 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 
 	def test_the_setup_expiry_job_activates_a_waiting_setup_from_its_token(self):
 		setup = self.wait_for_the_bank(started=hours_before_now(25))
-		self.adapter.get_token_state.return_value = (MandateState.CHARGEABLE, None)
+		self.adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
 
 		setup_expiry.expire_unfinished_setups(now=NOW)
 
@@ -110,7 +112,7 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		self.adapter.read_finished_setup.assert_not_called()
 
 	def test_a_token_the_bank_rejects_fails_the_setup(self):
-		self.adapter.get_token_state.return_value = (MandateState.REFUSED, "Rejected by bank")
+		self.adapter.get_token_state.return_value = TokenState(MandateState.REFUSED, "Rejected by bank")
 		setup = self.make_mandate_setup(started=hours_before_now(1))
 
 		self.deliver("payment.captured", "payment", setup_payment())
@@ -176,7 +178,7 @@ class TestRazorpayTokenStatus(RazorpaySetupBase):
 		active = self.make_active_mandate()
 		# Every other token on the site answers with no status, so the job changes nothing else.
 		self.adapter.get_token_state.side_effect = lambda customer, token: (
-			(MandateState.REVOKED, None) if token == "token_setup" else (MandateState.WAITING, None)
+			TokenState(MandateState.REVOKED) if token == "token_setup" else TokenState(MandateState.WAITING)
 		)
 
 		mandate_status.recheck_mandate_tokens()

@@ -41,6 +41,7 @@
   "section_break_settings",
   "min_balance",
   "collection_mode",
+  "upi_limit_choice",
   "column_break_settings",
   "spend_alert_threshold",
   "collection_action_reason",
@@ -214,6 +215,14 @@
    "options": "Auto Charge\nManual Checkout\nPrepaid\nAction Required"
   },
   {
+   "default": "Default",
+   "description": "Default follows Billing Settings. Allowed lets the customer set a lower limit. Fixed registers every mandate at the maximum.",
+   "fieldname": "upi_limit_choice",
+   "fieldtype": "Select",
+   "label": "UPI Autopay Limit",
+   "options": "Default\nAllowed\nFixed"
+  },
+  {
    "fieldname": "column_break_settings",
    "fieldtype": "Column Break"
   },
@@ -379,7 +388,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-13 12:00:00.000000",
+ "modified": "2026-12-17 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Billing",
  "name": "Billing Profile",

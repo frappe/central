@@ -3,7 +3,8 @@
 """The backup bucket that comes with a server whose plan includes storage.
 
 Pilot creates it in Cargo with no cap and no Team Service. It is billed on the server's own
-subscription; the Storage its plan or composed shape includes is its bundle.
+subscription; the Storage its plan or composed shape includes is its bundle. A server that moves to
+a plan without storage keeps its bucket and its key, so the bucket still bills, with no bundle.
 """
 
 import datetime
@@ -23,7 +24,7 @@ from central.services.doctype.team_service.team_service import billed_subjects, 
 
 
 def bundled_buckets(names: list[str] | None = None, day=None) -> dict[str, frappe._dict]:
-	"""The backup bucket of every server billing now, or on `day`, whose plan includes storage."""
+	"""The backup bucket of every server billing now, or on `day`, whose plan includes storage or did before."""
 	if names is None:
 		return _bundled_buckets_on(day)
 	# Only the servers these names can belong to, so a few names never scan every server.
@@ -67,10 +68,27 @@ def _all_bundled_buckets(during=None, servers: list[str] | None = None) -> dict[
 
 
 def _segments_with_storage(during, servers: list[str] | None) -> tuple[list, dict[str, float]]:
-	"""The server segments open now, or at some moment of `during`, with a storage bundle; and the bundles."""
+	"""The server segments open now, or at some moment of `during`, that have a backup bucket; and the bundles."""
 	segments = server_segments(servers, during)
 	included = _bundles_now(segments) if during is None else _bundles_during(segments, during)
-	return [segment for segment in segments if included.get(segment.subscription)], included
+	bare = [segment.server_id for segment in segments if not included.get(segment.subscription)]
+	kept = _servers_with_a_past_bundle(bare, before=during[1] if during else None)
+	return [s for s in segments if included.get(s.subscription) or s.server_id in kept], included
+
+
+def _servers_with_a_past_bundle(servers: list[str], before=None) -> set[str]:
+	"""Those of `servers` that an earlier plan gave a bucket, on any of their subscriptions."""
+	if not servers:
+		return set()
+	subscriptions = frappe.get_all(
+		"Subscription", filters={"server_id": ["in", servers]}, fields=["name", "server_id"]
+	)
+	server_of = {row.name: row.server_id for row in subscriptions}
+	changes = _changes_before(before, list(server_of))
+	plans = _plan_names({row.new_value for row in changes if row.new_value})
+	segments = [_segment(row, plans) for row in changes if row.change_type in RATED_CHANGE_TYPES]
+	bundles = Bundles("Storage", segments)
+	return {server_of[segment.subscription] for segment in segments if bundles.of(segment)}
 
 
 def _servers_named_in(names: list[str]) -> list[str]:
@@ -123,10 +141,11 @@ def _segment(row, plans: set) -> frappe._dict:
 
 
 def _changes_before(end, names: list[str]) -> list:
+	"""The segment changes of these subscriptions, newest first; before `end` when one is given."""
 	if not names:
 		return []
 	change = frappe.qb.DocType("Subscription Change")
-	return (
+	query = (
 		frappe.qb.from_(change)
 		.select(
 			change.subscription,
@@ -137,10 +156,12 @@ def _changes_before(end, names: list[str]) -> list:
 		)
 		.where(change.subscription.isin(names))
 		.where(change.change_type.isin(list(SEGMENT_CHANGE_TYPES)))
-		.where(change.effective_at < end)
 		.orderby(change.effective_at, order=Order.desc)
 		.orderby(change.creation, order=Order.desc)
-	).run(as_dict=True)
+	)
+	if end is not None:
+		query = query.where(change.effective_at < end)
+	return query.run(as_dict=True)
 
 
 def _plan_names(labels: set) -> set:
@@ -160,7 +181,7 @@ def _bucket(segment, servers: dict, tenants: dict, included: dict) -> frappe._di
 		subscription=segment.subscription,
 		region=server.region,
 		creation=server.creation,
-		included=included[segment.subscription],
+		included=included.get(segment.subscription, 0),
 	)
 
 

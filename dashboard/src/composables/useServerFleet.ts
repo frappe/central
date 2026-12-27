@@ -6,17 +6,18 @@ import {
 	fleetViewChoice,
 } from '@/composables/useFleetViewChoice'
 import { useRegions } from '@/composables/useRegions'
+import { useServerListRoute } from '@/composables/useServerListRoute'
 import { useServerMapData } from '@/composables/useServerMapData'
 import { useSession } from '@/composables/useSession'
 import {
 	flagEmoji,
 	hasCrowdedRegion,
 	hasMapCoords,
+	isInStatusFilter,
 	type MapPin,
 	type RegionSpot,
 	type ResourceRow,
 	regionLabel,
-	type ServerVisual,
 	STATUS_FILTERS,
 } from '@/lib/serverMap'
 import type { Region } from '@/types/Region'
@@ -34,9 +35,12 @@ export function useServerFleet() {
 
 	const settledIds = useSettledIds(rows)
 
-	const query = ref('')
-	const statusFilter = ref<ServerVisual['key'] | ''>('')
-	const regionFilter = ref({ provider: '', region: '' })
+	// The list view reads the same URL, so a filter follows the user between the map and the list.
+	const {
+		search: query,
+		status: statusFilter,
+		region: regionSelection,
+	} = useServerListRoute()
 	const locationFilter = ref<{ ids: string[]; label: string } | null>(null)
 
 	const statusOptions = computed(() => [
@@ -67,46 +71,16 @@ export function useServerFleet() {
 		{ label: 'All regions', value: '' },
 		...placeableRegions.value.map((region) => ({
 			label: `${flagEmoji(region.country_code)} ${regionLabel(region)}`.trim(),
-			value: `r:${region.provider || ''}|${region.region}`,
+			value: regionLabel(region),
 		})),
 	])
 
-	const regionSelection = computed({
-		get(): string {
-			const { provider, region } = regionFilter.value
-			if (!provider && !region) return ''
-			return region ? `r:${provider}|${region}` : `p:${provider}`
-		},
-		set(value: string) {
-			if (!value) {
-				regionFilter.value = { provider: '', region: '' }
-				return
-			}
-			if (value.startsWith('p:')) {
-				regionFilter.value = { provider: value.slice(2), region: '' }
-				return
-			}
-			const [provider = '', region = ''] = value.slice(2).split('|')
-			regionFilter.value = { provider, region }
-		},
-	})
-
 	const filteredRows = computed(() =>
-		rows.value.filter((row) => {
-			if (
-				regionFilter.value.provider &&
-				(row.provider || 'Other') !== regionFilter.value.provider
-			)
-				return false
-			if (
-				regionFilter.value.region &&
-				row.cluster !== regionFilter.value.region
-			)
-				return false
-			if (statusFilter.value && row.visual.key !== statusFilter.value)
-				return false
-			return true
-		}),
+		rows.value.filter(
+			(row) =>
+				(!regionSelection.value || row.regionLabel === regionSelection.value) &&
+				isInStatusFilter(row, statusFilter.value),
+		),
 	)
 
 	const panelRows = computed(() => {
@@ -124,10 +98,7 @@ export function useServerFleet() {
 	})
 
 	const listTitle = computed(() => {
-		const filtered =
-			statusFilter.value ||
-			regionFilter.value.provider ||
-			regionFilter.value.region
+		const filtered = statusFilter.value || regionSelection.value
 		return filtered ? 'Servers' : 'All servers'
 	})
 
@@ -173,13 +144,8 @@ export function useServerFleet() {
 			.filter((region) => !occupied.has(region.region) && hasMapCoords(region))
 			.filter(
 				(region) =>
-					!regionFilter.value.provider ||
-					(region.provider || 'Other') === regionFilter.value.provider,
-			)
-			.filter(
-				(region) =>
-					!regionFilter.value.region ||
-					region.region === regionFilter.value.region,
+					!regionSelection.value ||
+					regionLabel(region) === regionSelection.value,
 			)
 			.map((region) => ({
 				id: region.region,

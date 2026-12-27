@@ -15,13 +15,15 @@ interface Props {
 
 const props = defineProps<Props>()
 const open = defineModel<boolean>('open', { default: false })
-const emit = defineEmits<{ save: [percent: number] }>()
+const emit = defineEmits<{ save: [percent: number]; edit: [] }>()
 
 const value = ref('')
 
 watch(open, (isOpen) => {
 	if (isOpen) value.value = String(props.percent)
 })
+// The page holds the save error, so it clears it when the value changes.
+watch(value, () => emit('edit'))
 
 const invalidMessage = __(
 	'Set a percentage from 1 to {0}, or 0 to turn it off.',

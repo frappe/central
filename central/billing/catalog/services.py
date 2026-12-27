@@ -67,6 +67,13 @@ def list_service_plans(currency: str, cluster: str | None = None) -> list[dict]:
 	return out
 
 
+def require_known_region(cluster: str | None) -> None:
+	"""Refuse a service in a region Central does not have. Each region gets a subscription and
+	an included allowance of its own, so the name must be a real one."""
+	if cluster and not frappe.db.exists("Region", cluster):
+		frappe.throw(frappe._("Region {0} was not found. Choose a region from the list.").format(cluster))
+
+
 def team_service_subscriptions(team: str) -> list[dict]:
 	"""A team's active team-level service subscriptions (ADR 0013): one per synthesized
 	subject, with its plan, cluster, locked rate, family modes, included allowance, and

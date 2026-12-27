@@ -77,17 +77,21 @@ const workingMethod = computed(() =>
 // What the card or UPI is left with after the wallet, drawn as the bill draws it, so
 // GST already paid with top-ups counts.
 const shortfall = computed(() => Number(forecast.data?.shortfall ?? 0))
+// Invoices not issued yet open before this cycle's invoice and use the wallet first.
+const unissued = computed(() => Number(forecast.data?.unissued_collection ?? 0))
 // The shortfall is measured against what is collected, which is less than the total under TDS.
-const collectable = computed(() =>
-	Number(forecast.data?.expected_collection ?? 0),
+const collectable = computed(
+	() => Number(forecast.data?.expected_collection ?? 0) + unissued.value,
 )
 
-const short = computed(() => projected.value > 0 && shortfall.value > 0)
+const hasBill = computed(() => projected.value > 0 || unissued.value > 0)
+
+const short = computed(() => hasBill.value && shortfall.value > 0)
 
 const atRisk = computed(() => short.value && !workingMethod.value)
 
 const coverage = computed(() => {
-	if (!projected.value) return ''
+	if (!hasBill.value) return ''
 	if (!short.value) return __('Covers this cycle in full')
 
 	const percent = walletCoverPercent(collectable.value, shortfall.value)
@@ -107,8 +111,16 @@ const expiry = computed(() => {
 	return `${amount} expires ${formatDate(grant.expires_on)}`
 })
 
+const unissuedNote = computed(() =>
+	coverage.value && unissued.value > 0
+		? __('Includes {0} from invoices not issued yet', [
+				money(unissued.value, currency.value),
+			])
+		: '',
+)
+
 const walletHint = computed(() =>
-	[coverage.value, expiry.value].filter(Boolean).join('. '),
+	[coverage.value, unissuedNote.value, expiry.value].filter(Boolean).join('. '),
 )
 
 const primaryMethod = computed(() => workingMethod.value ?? methods.data?.[0])

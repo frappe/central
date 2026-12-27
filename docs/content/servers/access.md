@@ -1,9 +1,8 @@
 ---
 title: Connect with SSH
 description: Add team SSH keys, choose the keys for a server, and sign in as root.
+sidebar_position: 6
 ---
-
-# Connect with SSH
 
 You sign in to a server with SSH as the `root` user. The server accepts only the team SSH keys that you select for it. Passwords do not work over SSH.
 
@@ -17,7 +16,10 @@ Team SSH keys belong to the team, not to one person. Each key can sign in to the
 4. Paste your **SSH public key**, such as the content of `~/.ssh/id_ed25519.pub`.
 5. Click **Add key**.
 
-<Screenshot name="servers/ssh-keys" alt="Settings, SSH keys. Three team keys with their fingerprints and the number of servers that use each key." />
+<picture>
+  <source srcset="../media/dark/servers/ssh-keys.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/ssh-keys.webp" alt="Settings, SSH keys. Three team keys with their fingerprints and the number of servers that use each key.">
+</picture>
 
 The **Servers** column shows how many servers use each key. Open the row menu of a key to change it:
 
@@ -49,7 +51,10 @@ In a region with a WireGuard VPN gateway, the **WireGuard VPN** switch lets the 
 
 The **Access** tab shows the command for the server. Click the copy button next to it.
 
-<Screenshot name="servers/access" alt="The Access tab of erp-production. The SSH section shows the command ssh root@ followed by an IPv6 address. The SSH keys section lists Zara's MacBook." />
+<picture>
+  <source srcset="../media/dark/servers/access.webp" media="(prefers-color-scheme: dark)">
+  <img src="../media/light/servers/access.webp" alt="The Access tab of erp-production. The SSH section shows the command ssh root@ followed by an IPv6 address. The SSH keys section lists Zara's MacBook.">
+</picture>
 
 ```bash
 ssh root@2001:db8:4a:6::10
@@ -68,7 +73,7 @@ Use the web console when the server has no key, or when SSH does not work:
 
 **Serial console (TTY)** shows the boot output and a login prompt. It needs the password of a user on the server.
 
-::: info
+:::note
 SSH keys and the web console need the **Owner**, **Admin**, or **Developer** role. A free trial server has no SSH, web console, or snapshots until you upgrade.
 :::
 

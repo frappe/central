@@ -55,7 +55,14 @@ frappe.ui.form.on("Team", {
 		if (is_operator) {
 			frm.add_custom_button(__("Grant Credit"), () => grant_credit(frm), actions);
 			frm.add_custom_button(__("Adjust Credit"), () => adjust_credit(frm), actions);
+			frm.add_custom_button(__("Cut Invoice Now"), () => cut_invoice(frm), actions);
+			frm.add_custom_button(
+				__("Waive Charges"),
+				() => frappe.new_doc("Billing Waiver", { team: frm.doc.name }),
+				actions,
+			);
 			if (frm.doc.status === "Active") {
+				add_in_app_billing_action(frm, actions);
 				frm.add_custom_button(__("Suspend Team"), () => suspend_team(frm), actions);
 				frm.add_custom_button(__("Archive Team"), () => archive_team(frm), actions);
 			}
@@ -68,6 +75,41 @@ frappe.ui.form.on("Team", {
 		}
 	},
 });
+
+function add_in_app_billing_action(frm, actions) {
+	const team = frappe.utils.escape_html(frm.doc.team_name);
+	const is_on = Boolean(frm.doc.allow_in_app_billing);
+	const label = is_on ? __("Disable In-App Cloud Billing") : __("Enable In-App Cloud Billing");
+	const question = is_on
+		? __(
+				"Stop all sites of {0} from changing its billing?",
+				[team],
+			)
+		: __(
+				"Let System Managers on the sites of {0} change its billing?",
+				[team],
+			);
+
+	frm.add_custom_button(
+		label,
+		() =>
+			frappe.confirm(question, async () => {
+				await frappe.call({
+					method: "central.api.teams.set_in_app_billing",
+					args: { team: frm.doc.name, enabled: is_on ? 0 : 1 },
+					freeze: true,
+				});
+				await frm.reload_doc();
+				frappe.show_alert({
+					message: is_on
+						? __("In-app cloud billing is off for the team")
+						: __("In-app cloud billing is on for the team"),
+					indicator: "green",
+				});
+			}),
+		actions,
+	);
+}
 
 function sync_helpdesk_customer(frm) {
 	frm.call("sync_helpdesk_customer", {}, () => {
@@ -105,6 +147,8 @@ function impersonate_team_owner(frm, is_operator) {
 				args: { team: frm.doc.name, reason, notify_owner },
 				freeze: true,
 			});
+			// The console suggests this reason when the operator opens a server.
+			sessionStorage.setItem("central.console.supportReason", reason);
 			window.location.assign(response.message.url);
 		},
 		__("Impersonate Team Owner"),
@@ -187,6 +231,46 @@ function archive_team(frm) {
 			frappe.show_alert({ message: __("Team archived"), indicator: "orange" }, 5);
 			frm.reload_doc();
 		},
+	);
+}
+
+function cut_invoice(frm) {
+	frappe.prompt(
+		[
+			{
+				fieldtype: "HTML",
+				options: `<p class="text-muted">${__(
+					"Bills this team now for the days of this month that no invoice bills or forgives yet, up to today. Credits pay first, then the saved payment method is charged today. The month-end invoice bills the rest of the month.",
+				)}</p>`,
+			},
+			{
+				fieldname: "reason",
+				fieldtype: "Small Text",
+				label: __("Reason"),
+				reqd: 1,
+				description: __("Recorded on the invoice for staff, for example the ticket number."),
+			},
+		],
+		async ({ reason }) => {
+			const { message } = await frappe.call({
+				method: "central.billing.api.admin.corrections.cut_invoice",
+				args: { team: frm.doc.name, reason },
+				freeze: true,
+				freeze_message: __("Cutting the invoice…"),
+			});
+			if (!message.invoice) {
+				frappe.msgprint(
+					__(
+						"This team has nothing to bill for the days of this month that no invoice bills or forgives yet, up to today.",
+					),
+				);
+				return;
+			}
+			frappe.show_alert({ message: __("Invoice {0} cut", [message.invoice]), indicator: "green" }, 5);
+			frappe.set_route("Form", "Invoice", message.invoice);
+		},
+		__("Cut Invoice Now"),
+		__("Cut Invoice"),
 	);
 }
 

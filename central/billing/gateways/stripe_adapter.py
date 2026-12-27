@@ -12,6 +12,7 @@ from typing import ClassVar
 
 import frappe
 import stripe
+from frappe import _
 
 from central.billing.gateways import capabilities
 from central.billing.gateways.base import (
@@ -23,11 +24,13 @@ from central.billing.gateways.base import (
 	NormalisedEvent,
 	PaymentResult,
 	RefundResult,
+	TokenState,
 	VerifiedPayment,
 	WebhookNotFound,
 	event_time,
 	header_value,
 )
+from central.billing.payments.decline import REQUEST_REFUSED
 
 # The Stripe API version every request is made with. It matches the stripe-python major
 # pinned in pyproject.toml; move both together, and check webhook payloads when you do.
@@ -71,32 +74,75 @@ def _country_code(value) -> str | None:
 	return code.upper() if code else None
 
 
-def _export_shipping(team: str | None) -> dict | None:
+class ExportDetailsMissing(GatewayError):
+	"""An export charge lacks the billing address or country code Stripe India must send with it."""
+
+
+def _export_shipping(team: str | None, currency: str | None) -> dict | None:
 	"""India-exports compliance: a Stripe account based in India must send the
 	customer's name + address on every export (international) charge. We source it
-	from the team's Billing Profile — which is required complete before any money
-	moves — and pass it as a PaymentIntent `shipping` block."""
+	from the team's Billing Profile and pass it as a PaymentIntent `shipping` block.
+
+	Our account is in India, so a charge in any currency other than INR is an export.
+	One without a street address or an ISO country code raises ExportDetailsMissing
+	before Stripe is called. A domestic INR charge sends what the profile has."""
+	profile = _billing_address(team)
+	country = _country_code(profile.country) if profile else None
+	if (currency or "").upper() != "INR":
+		_require_export_details(profile, country, currency)
+	if not profile or not profile.address_line1:
+		return None
+	return {"name": profile.legal_name or team, "address": _address(profile, country)}
+
+
+def _customer_address(team: str | None) -> dict | None:
+	"""The Billing Profile address for a Stripe customer, or None without a street or a country code.
+	Stripe India reads an export charge's billing address from the customer."""
+	profile = _billing_address(team)
+	country = _country_code(profile.country) if profile else None
+	if not profile or not profile.address_line1 or not country:
+		return None
+	return _address(profile, country)
+
+
+def _address(profile: frappe._dict, country: str | None) -> dict:
+	return {
+		"line1": profile.address_line1,
+		"line2": profile.address_line2 or None,
+		"city": profile.city,
+		"state": profile.state,
+		"postal_code": profile.pincode,
+		"country": country,
+	}
+
+
+def _billing_address(team: str | None) -> frappe._dict | None:
+	"""The name and address fields of the team's Billing Profile."""
 	if not team:
 		return None
-	bp = frappe.db.get_value(
+	return frappe.db.get_value(
 		"Billing Profile",
 		team,
 		["legal_name", "address_line1", "address_line2", "city", "state", "country", "pincode"],
 		as_dict=True,
 	)
-	if not bp or not bp.address_line1:
-		return None
-	return {
-		"name": bp.legal_name or team,
-		"address": {
-			"line1": bp.address_line1,
-			"line2": bp.address_line2 or None,
-			"city": bp.city,
-			"state": bp.state,
-			"postal_code": bp.pincode,
-			"country": _country_code(bp.country),
-		},
-	}
+
+
+def _require_export_details(profile: frappe._dict | None, country: str | None, currency: str | None) -> None:
+	"""Refuse an export charge that would reach Stripe without a billing address or country code."""
+	currency = (currency or "").upper()
+	if not profile or not profile.address_line1:
+		raise ExportDetailsMissing(
+			_(
+				"The billing profile has no street address. A payment in {0} needs the billing address."
+			).format(currency)
+		)
+	if not country:
+		raise ExportDetailsMissing(
+			_("The billing country {0} has no ISO country code. A payment in {1} needs one.").format(
+				profile.country or "", currency
+			)
+		)
 
 
 def _predebit_hold(intent: dict) -> str | None:
@@ -261,7 +307,11 @@ class StripeAdapter(GatewayAdapter):
 			}
 		with _stripe_errors():
 			intent = _to_dict(stripe.SetupIntent.create(**params, **self._options()))
-		return {"client_secret": intent.get("client_secret"), "setup_intent_id": intent.get("id")}
+		return {
+			"client_secret": intent.get("client_secret"),
+			"setup_intent_id": intent.get("id"),
+			"publishable_key": self.get_credential("api_key"),
+		}
 
 	def _india_mandate_options(self, currency: str, max_amount) -> dict:
 		"""India recurring-mandate terms for a SetupIntent.
@@ -333,7 +383,10 @@ class StripeAdapter(GatewayAdapter):
 			# Keyed on the method, so a repeated confirm charges and refunds the card once.
 			idempotency_key=f"{frappe.local.site}:card-check:{payment_method.get('name')}",
 		)
-		shipping = _export_shipping(payment_method.get("team"))
+		try:
+			shipping = _export_shipping(payment_method.get("team"), params["currency"])
+		except ExportDetailsMissing as error:
+			return _refused(error)
 		if shipping:
 			params["shipping"] = shipping
 		try:
@@ -357,7 +410,10 @@ class StripeAdapter(GatewayAdapter):
 		SAME idempotency key (Stripe dedupes), never double-charging.
 		"""
 		self._configure()
-		params = _charge_params(invoice, payment_method, idempotency_key)
+		try:
+			params = _charge_params(invoice, payment_method, idempotency_key)
+		except ExportDetailsMissing as error:
+			return _refused(error)
 		try:
 			intent = _to_dict(stripe.PaymentIntent.create(**params, **self._options()))
 		except (*_UNKNOWN_OUTCOME, stripe.error.IdempotencyError) as e:
@@ -485,7 +541,7 @@ class StripeAdapter(GatewayAdapter):
 		# in-app (on-session) top-up clears the same India-export requirement that
 		# off-session charge()/validate_payment_method() satisfy — the customer
 		# never re-enters an address the profile already holds.
-		shipping = _export_shipping((notes or {}).get("team"))
+		shipping = _export_shipping((notes or {}).get("team"), params["currency"])
 		if shipping:
 			params["shipping"] = shipping
 		with _stripe_errors():
@@ -528,10 +584,10 @@ class StripeAdapter(GatewayAdapter):
 		return _verified(obj) if obj.get("object") == "payment_intent" else None
 
 	@staticmethod
-	def mandate_from_event(payload: dict) -> tuple[str | None, MandateState]:
+	def mandate_from_event(payload: dict) -> tuple[str | None, TokenState]:
 		"""A `mandate.updated` event. Stripe sends the mandate as `data.object`."""
 		mandate = (payload.get("data") or {}).get("object") or {}
-		return mandate.get("id"), _mandate_status(mandate.get("status"))
+		return mandate.get("id"), TokenState(_mandate_status(mandate.get("status")))
 
 	def get_payment_intent(self, payment_intent_id: str) -> dict:
 		"""Retrieve a PaymentIntent so a top-up can be confirmed from what Stripe
@@ -680,15 +736,21 @@ class StripeAdapter(GatewayAdapter):
 	def create_customer(self, team) -> str:
 		self._configure()
 		# `owner_user` here is the owner's email, from `gateway_customer_info`.
+		params = {"name": team.get("name"), "email": team.get("owner_user")}
+		if address := _customer_address(team.get("team")):
+			params["address"] = address
 		with _stripe_errors():
-			customer = _to_dict(
-				stripe.Customer.create(
-					name=getattr(team, "name", None),
-					email=team.get("owner_user") if hasattr(team, "get") else None,
-					**self._options(),
-				)
-			)
+			customer = _to_dict(stripe.Customer.create(**params, **self._options()))
 		return customer.get("id")
+
+	def update_customer(self, customer_id: str, info: dict) -> None:
+		"""Set the customer's name and address as the Billing Profile has them now."""
+		self._configure()
+		# The SDK drops a None value, which keeps the old one at Stripe; an empty string clears it.
+		address = _customer_address(info.get("team"))
+		address = {key: value or "" for key, value in address.items()} if address else ""
+		with _stripe_errors():
+			stripe.Customer.modify(customer_id, name=info.get("name"), address=address, **self._options())
 
 	def get_mandate_status(self, mandate_reference: str) -> str:
 		self._configure()
@@ -717,6 +779,14 @@ def _declined(error: stripe.error.StripeError) -> PaymentResult:
 		decline_code=(body.get("error") or {}).get("decline_code"),
 		failure_reason=getattr(error, "user_message", None) or str(error),
 		raw=body,
+	)
+
+
+def _refused(error: ExportDetailsMissing) -> PaymentResult:
+	"""A charge we did not send to Stripe because its request was incomplete. Nothing was taken,
+	and an invoice charge with this code shows in the refused-charge operator alert."""
+	return PaymentResult(
+		success=False, status="Failed", failure_code=REQUEST_REFUSED, failure_reason=str(error)
 	)
 
 
@@ -829,7 +899,7 @@ def _charge_params(invoice, payment_method, idempotency_key: str) -> dict:
 		description=f"Invoice {invoice.get('name') or ''}".strip(),
 	)
 	# Required for India-account export charges (see validate_payment_method).
-	shipping = _export_shipping(invoice.get("team") or payment_method.get("team"))
+	shipping = _export_shipping(invoice.get("team") or payment_method.get("team"), params["currency"])
 	if shipping:
 		params["shipping"] = shipping
 	# An Indian mandate debit has to quote the mandate the bank issued at setup;

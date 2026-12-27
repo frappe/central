@@ -89,6 +89,15 @@ class TestPaymentMethodMixCredits(IntegrationTestCase):
 		self.assertEqual(welcome["total"], 2)
 		self.assertEqual(purchased["total"], 1)
 
+	def test_credit_a_cancel_gives_back_is_not_applied(self):
+		_book(TEAM_A, "Credit", 100, "Promotion")
+		_book(TEAM_A, "Debit", 80, "Invoice")
+		_book(TEAM_A, "Credit", 80, "Invoice")
+		_book(TEAM_A, "Debit", 30, "Invoice")
+
+		rows = self._credit_rows({"team": TEAM_A})
+		self.assertEqual(rows[("Welcome Credits", "INR")]["credits_applied"], 30.0)
+
 	def test_untracked_funding_never_lands_in_welcome(self):
 		# Applied credit whose only funding is a refund (not welcome/purchased) must
 		# fall to Purchased, so the free-credit figure is never overstated.
