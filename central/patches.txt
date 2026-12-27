@@ -202,3 +202,5 @@ central.patches.v0_0.move_grove_token_hash_to_password
 central.patches.v0_0.replace_withheld_backup_keys
 # A server with paused billing loses its backup key until it runs again. The scheduler does it in batches.
 central.patches.v0_0.replace_paused_backup_keys
+# The secret of an authenticator setup that nobody finished must not be shown again.
+central.patches.v0_0.clear_unfinished_authenticator_secrets

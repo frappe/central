@@ -313,7 +313,7 @@ class VirtualMachine(SystemRecord):
 	def open_bench_for_support(self, reason: str | None, notify_team: bool) -> str:
 		"""A bench login URL for support, with the reason on the server for staff. The team gets an
 		email. Only a System Manager can skip it, for example during an abuse review. The team reads
-		the audit log of Pilot, so that login does not name the person."""
+		its activity and the audit log of Pilot, so only the comment names the person of that login."""
 		notify_team = notify_team or not user_has_operator_bypass()
 		url = self.get_bench_login_url(frappe.session.user, is_named=notify_team)
 		reason = (reason or "").strip()
@@ -324,17 +324,15 @@ class VirtualMachine(SystemRecord):
 			self.tell_team_support_opened_bench()
 			comment = _("{0} opened the bench as Administrator and emailed the team. Reason: {1}")
 		else:
-			comment = _("{0} opened the bench as Administrator. Reason: {1}")
-		self.add_comment("Info", comment.format(get_user_display_id(), reason))
+			comment = _("{0} opened the bench as Administrator from {2}. Reason: {1}")
+		ip_address = getattr(frappe.local, "request_ip", None)
+		self.add_comment("Info", comment.format(get_user_display_id(), reason, ip_address))
 
 		return url
 
 	def tell_team_support_opened_bench(self) -> None:
-		from central.central.doctype.activity_event.activity_event import ActivityEvent
-		from central.central.doctype.activity_event.tracked import CONSOLE
 		from central.notification.engine import queue_event
 
-		ActivityEvent.record(self, "server.support_opened_bench", CONSOLE)
 		queue_event(
 			self.team,
 			"support_opened_server",
@@ -736,7 +734,7 @@ class VirtualMachine(SystemRecord):
 		"""A login URL for a Running or sleeping server in an active region, gated on `server:console`.
 
 		The SID is single-use and its audience is this bench's own, so it opens no other bench.
-		It names `user` for the audit log of Pilot, unless `is_named` is false.
+		It names `user` in the team's activity and in the audit log of Pilot, unless `is_named` is false.
 		The Pilot health check below is traffic, so it wakes a sleeping server."""
 		if not can(user, self.team, "server:console", server=self.name):
 			frappe.throw(_("You can't open servers for this team."), frappe.PermissionError)
@@ -780,7 +778,18 @@ class VirtualMachine(SystemRecord):
 				PilotStarting,
 			)
 
-		return f"{gateway}/?sid={mint_bench_login(audience, user if is_named else None)}"
+		url = f"{gateway}/?sid={mint_bench_login(audience, user if is_named else None)}"
+		if is_named:
+			self.record_bench_sign_in(user)
+
+		return url
+
+	def record_bench_sign_in(self, user: str) -> None:
+		from central.central.doctype.activity_event.activity_event import ActivityEvent
+		from central.central.doctype.activity_event.tracked import CONSOLE
+
+		event = "bench_opened" if is_active_team_member(user, self.team) else "support_opened_bench"
+		ActivityEvent.record_sign_in(self, f"server.{event}", CONSOLE, actor=user)
 
 	@requires_server_access
 	@requires_live
