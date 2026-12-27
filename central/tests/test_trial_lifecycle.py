@@ -1031,6 +1031,25 @@ class TestTrialLifecycle(TrialOnAMachine):
 		start_server.assert_called_once_with(self.server.name)
 		queue_site_backup.assert_called_once_with(self.server.name, self.site().get_pilot_site_names())
 
+	def test_a_trial_backup_repairs_the_bucket_key_first(self):
+		from central.infrastructure.doctype.virtual_machine.backup_key import BackupKey
+
+		self.site().db_set("trial_state", "Ended")
+		self.addCleanup(frappe.cache.delete_value, trial.Trial(self.site()).backup_task_key)
+		steps = []
+		with (
+			patch.object(BackupKey, "repair", side_effect=lambda: steps.append("repair")),
+			patch(
+				"central.integrations.pilot.queue_site_backup",
+				side_effect=lambda *args: steps.append("backup") or "task-1",
+			),
+		):
+			trial.take_backup(self.site().name)
+			self.site().db_set("trial_backup_taken_on", frappe.utils.now_datetime())
+			trial.take_backup(self.site().name)
+
+		self.assertEqual(steps, ["backup", "repair", "backup"])
+
 	def test_a_trial_backup_offers_the_newest_files_and_a_config_with_only_the_encryption_keys(self):
 		from central.api.sites import download_trial_site_backup
 

@@ -196,6 +196,27 @@ class TestBackupKey(IntegrationTestCase):
 		self.write_pilot.assert_not_called()
 		self.assertEqual(self.state(), "")
 
+	def repair(self, bucket: str, access_key: str) -> None:
+		self.read_pilot.return_value = {"s3": {"bucket": bucket, "access_key": access_key}}
+		backup_key.BackupKey(frappe.get_doc("Virtual Machine", self.server)).repair()
+
+	def test_a_repair_replaces_only_an_old_key_of_the_servers_own_bucket(self):
+		self.repair(self.bucket, "GK-old")
+		self.repair("customer-bucket", "GK-dead")
+		self.cargo.rotate_credentials.assert_not_called()
+
+		self.repair(self.bucket, "GK-dead")
+		self.cargo.rotate_credentials.assert_called_once_with(self.bucket, "GK-old")
+		keys = {"access_key": "GK-new", "secret_key": "new-secret"}
+		self.write_pilot.assert_called_once_with(self.server, "PATCH", "/api/v1/settings", {"s3": keys})
+
+	def test_a_repair_gives_no_key_to_a_suspended_team(self):
+		frappe.db.set_value("Team", self.team.name, "status", "Suspended")
+		self.repair(self.bucket, "GK-dead")
+
+		self.cargo.rotate_credentials.assert_not_called()
+		self.write_pilot.assert_not_called()
+
 	def test_a_write_that_pilot_refuses_is_tried_again(self):
 		self.replace_for_suspension()
 		self.write_pilot.side_effect = RuntimeError("Pilot is starting")
