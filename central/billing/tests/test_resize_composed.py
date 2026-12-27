@@ -217,6 +217,18 @@ class TestResizeComposed(IntegrationTestCase):
 		self.assertIsNone(result)
 		self.assertEqual(len(self._segments(sub)), 1)
 
+	def test_a_server_between_states_keeps_its_price(self):
+		"""The region still runs the old size, so a new price alone would bill the wrong server."""
+		sub = self._provision()
+		server = self._ready(sub)
+		for status in ("Failed", "Provisioning"):
+			with self.subTest(status=status):
+				frappe.db.set_value("Virtual Machine", server, "status", status)
+				with self.assertRaisesRegex(frappe.ValidationError, "running, paused or stopped"):
+					subscriptions.begin_resize(sub, includes=BIG, sub_category="General")
+				self.assertEqual(len(self._segments(sub)), 1)
+				self.assertFalse(frappe.db.exists("Resource Action", {"team": TEAM}))
+
 	def test_composed_resize_relocks_running_subscription(self):
 		sub = self._provision()
 		server = frappe.db.get_value("Subscription", sub, "server_id")
