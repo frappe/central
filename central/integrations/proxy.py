@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+import time
 
 import frappe
 import httpx
+import requests
 from atlas_proxy_client import AuthenticatedClient
 from atlas_proxy_client.api.domains import delete_domain, patch_domain
 from atlas_proxy_client.api.sites import delete_site, patch_site
@@ -13,10 +15,13 @@ from atlas_proxy_client.types import Response
 from frappe import _
 
 from central.infrastructure.doctype.virtual_machine.firewall import PRIVATE_NETWORK
+from central.integrations.limited_request import send_limited_request
 
 PROXY_TIMEOUT = 30
 PRE_AUTHORIZE_PATH = "/.well-known/frappe-pre-authorize/"
 PRE_AUTHORIZE_TIMEOUT = 10
+# The answer is one hostname, which is at most 253 characters.
+PRE_AUTHORIZE_REPLY_BYTES = 1024
 NAT64 = ipaddress.ip_network("64:ff9b::/96")
 # The regional proxy also answers on the Frappe Cloud network, which Central uses on purpose.
 FRAPPE_CLOUD_NETWORK = ipaddress.ip_network(PRIVATE_NETWORK)
@@ -31,17 +36,25 @@ def get_pre_authorized_zone(domain: str) -> str:
 
 	The request goes to an address that Central resolved and checked, so a second DNS answer
 	cannot send it to another host."""
+	# One limit for all addresses, so many slow ones cannot hold the worker.
+	deadline = time.monotonic() + PRE_AUTHORIZE_TIMEOUT
 	for address in _get_allowed_addresses(domain):
 		host = f"[{address}]" if address.version == 6 else str(address)
 		try:
-			response = httpx.get(
-				f"http://{host}{PRE_AUTHORIZE_PATH}", headers={"Host": domain}, timeout=PRE_AUTHORIZE_TIMEOUT
+			response = send_limited_request(
+				"GET",
+				f"http://{host}{PRE_AUTHORIZE_PATH}",
+				headers={"Host": domain},
+				timeout=PRE_AUTHORIZE_TIMEOUT,
+				total_seconds=deadline - time.monotonic(),
+				maximum_bytes=PRE_AUTHORIZE_REPLY_BYTES,
 			)
-		# A refused or unreachable address fails at once, so the next one is tried. A timeout
-		# ends the check, so many slow addresses cannot hold the worker.
-		except httpx.ConnectError:
+		except requests.Timeout:
+			return ""
+		# A refused or unreachable address fails at once, so the next one is tried.
+		except requests.ConnectionError:
 			continue
-		except httpx.HTTPError:
+		except requests.RequestException:
 			return ""
 
 		if response.status_code != 200:

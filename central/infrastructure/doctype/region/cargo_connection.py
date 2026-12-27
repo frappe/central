@@ -11,6 +11,13 @@ from central.iam import user_has_operator_bypass
 # callers. Without a scheme allowlist `validate_url` passes `javascript:` and `data:`.
 VALID_SCHEMES = ("http", "https")
 
+# Where Cargo serves each service, below the region's zone. Servers send telemetry over the
+# WireGuard mesh, which is plain HTTP. Central is not on the mesh and uses the public name.
+SERVICE_ADDRESSES = {
+	"storage": ("https://s3-svc",),
+	"telemetry": ("http://internal-telemetry-svc", "https://telemetry-svc"),
+}
+
 
 class CargoConnectionMixin:
 	"""The Cargo half of Region: its endpoint, registration state, and the secret it
@@ -27,6 +34,15 @@ class CargoConnectionMixin:
 	def get_cargo_url(self) -> str:
 		"""The operator's Cargo address, or the one Atlas gives every Cargo it builds."""
 		return self.cargo_base_url or self.get_service_url("cargo", self.name)
+
+	def is_service_address(self, service: str, address: str) -> bool:
+		"""Whether `address` is where this region's Cargo serves `service`. A name of a customer's
+		site in the same zone is not."""
+		zones = [self.proxy_domain]
+		if frappe.db.get_single_value("Central Settings", "wildcard_domain"):
+			zones.append(self.get_zone(self.name).lower())
+
+		return address in [f"{name}.{zone}" for name in SERVICE_ADDRESSES[service] for zone in zones if zone]
 
 	@frappe.whitelist(methods=["POST"])
 	def enroll_cargo(self) -> None:

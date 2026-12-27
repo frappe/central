@@ -1039,6 +1039,7 @@ class TestReportPilotEvent(EngineTestBase):
 		"""A valid pilot event dispatches through the engine and creates a notification."""
 
 		class FakeCredential:
+			name = "pilot-test"
 			team = TEAM
 			server = None
 
@@ -1068,6 +1069,46 @@ class TestReportPilotEvent(EngineTestBase):
 		self.assertEqual(rows[0].reference_name, "my-site")
 		self.assertEqual(rows[0].required_cap, "server:view")
 
+	def _report_with_limit(self, credential: str, reference_name: str | None = None) -> dict:
+		"""Send one event in a request, because the limit counts only requests."""
+		from central.notification.api import report_pilot_event
+
+		verified = frappe._dict(name=credential, team=TEAM, server=None)
+		with (
+			patch("central.api.pilot.PilotCredential.verify", return_value=verified),
+			patch("frappe.get_request_header", return_value="fake-token"),
+			patch.object(frappe.local, "request", frappe._dict(method="POST", headers={}), create=True),
+			patch.object(
+				# A caller that names another credential in the body still counts against its own.
+				frappe.local,
+				"form_dict",
+				frappe._dict(pilot_credential=frappe.generate_hash()),
+			),
+		):
+			return report_pilot_event("backup_failure", message="disk full", reference_name=reference_name)
+
+	def test_a_pilot_event_without_a_reference_is_deduplicated(self):
+		credential = f"pilot-{frappe.generate_hash()}"
+
+		first = self._report_with_limit(credential)
+		repeat = self._report_with_limit(credential)
+
+		self.assertTrue(first["created"])
+		self.assertEqual((repeat["created"], repeat["reason"]), (False, "duplicate"))
+
+	def test_a_burst_from_one_credential_is_told_and_then_limited(self):
+		noisy, quiet = f"pilot-{frappe.generate_hash()}", f"pilot-{frappe.generate_hash()}"
+
+		self.assertTrue(self._report_with_limit(noisy, "site-1")["created"])
+		with patch("central.notification.engine.dispatch") as dispatch:
+			for number in range(2, 61):
+				self._report_with_limit(noisy, f"site-{number}")
+		self.assertEqual(dispatch.call_count, 59)
+		with self.assertRaises(frappe.RateLimitExceededError):
+			self._report_with_limit(noisy, "site-61")
+
+		self.assertTrue(self._report_with_limit(quiet, "quiet-site")["created"])
+
 	def test_pilot_event_refuses_non_server_category(self):
 		"""A pilot may only raise Server-domain events; a Billing event type is refused
 		so a bench can't fan out billing emails to the team."""
@@ -1081,6 +1122,7 @@ class TestReportPilotEvent(EngineTestBase):
 		)
 
 		class FakeCredential:
+			name = "pilot-test"
 			team = TEAM
 
 		with (
@@ -1096,6 +1138,7 @@ class TestReportPilotEvent(EngineTestBase):
 		self._ensure_event_type("event_not_from_pilot", reportable_by="None")
 
 		class FakeCredential:
+			name = "pilot-test"
 			team = TEAM
 
 		with (
@@ -1121,6 +1164,7 @@ class TestReportPilotEvent(EngineTestBase):
 		)
 
 		class FakeCredential:
+			name = "pilot-test"
 			team = TEAM
 			server = None
 
@@ -1152,6 +1196,7 @@ class TestReportPilotEvent(EngineTestBase):
 		fixtures = {record["name"]: record for record in frappe.parse_json(frappe.read_file(fixture_path))}
 
 		class FakeCredential:
+			name = "pilot-test"
 			team = TEAM
 			server = None
 

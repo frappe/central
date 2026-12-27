@@ -4,6 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import bulk_insert
+from frappe.rate_limiter import rate_limit
 
 from central.api.pilot import pilot_credential_auth
 from central.iam import (
@@ -186,8 +187,11 @@ def _catalog_entry(event: frappe._dict) -> dict:
 
 
 # nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
-@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @pilot_credential_auth
+# High enough for an outage that takes down each site of a large server. The first alerts always arrive,
+# and a Pilot sends a refused site or resource alert again later.
+@rate_limit(key="pilot_credential", limit=60, seconds=60 * 60, ip_based=False)
 def report_pilot_event(
 	event_type: str,
 	message: str | None = None,
@@ -197,7 +201,8 @@ def report_pilot_event(
 ) -> dict:
 	"""Raise a server or site event from a Pilot. The team and server come from the
 	Pilot's credential, never from the body. Billing and Team events are refused, so a
-	compromised bench cannot email a whole team."""
+	compromised bench cannot email a whole team. An event without a reference is about the
+	server, so the duplicate check covers it too."""
 	credential = frappe.local.pilot_credential
 	team = credential.team
 	event = frappe.db.get_value(
@@ -205,6 +210,10 @@ def report_pilot_event(
 	)
 	if not event or event.reportable_by != "Pilot" or event.category not in PILOT_REPORTABLE_CATEGORIES:
 		frappe.throw(_("This event type cannot be reported by a pilot."), frappe.PermissionError)
+	if not reference_name:
+		reference_doctype = "Virtual Machine" if credential.server else None
+		reference_name = credential.server or credential.name
+
 	from central.notification import get_reference_server
 	from central.notification.engine import dispatch
 
