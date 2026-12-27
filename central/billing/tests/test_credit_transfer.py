@@ -30,10 +30,29 @@ from central.billing.tests.utils import (
 	make_user,
 	set_team_tier,
 )
+from central.errors import BillingActionRequired
 
 SOURCE, DESTINATION, DOLLAR_TEAM = "team-transfer-from", "team-transfer-to", "team-transfer-usd"
 EURO_TEAM = "team-transfer-eur"
 REGION = "ap-south-1"
+
+
+def make_overdue_invoice(team):
+	return frappe.get_doc(
+		{
+			"doctype": "Invoice",
+			"team": team,
+			"status": "Overdue",
+			"invoice_type": "Billable",
+			"period_start": "2099-01-01",
+			"period_end": "2099-01-31",
+			"currency": "INR",
+			"subtotal": 600,
+			"total": 600,
+			"expected_collection": 600,
+			"due_date": "2099-02-06",
+		}
+	).insert(ignore_permissions=True)
 
 
 class CreditTransferTestCase(BillingTestCase):
@@ -124,6 +143,17 @@ class TestRequest(CreditTransferTestCase):
 		[received] = api.list_credit_transfers(DESTINATION)["transfers"]
 		self.assertEqual(sent.reason, "Settle the April invoice")
 		self.assertIsNone(received.reason)
+
+	def test_a_team_behind_on_payment_cannot_send(self):
+		make_overdue_invoice(SOURCE)
+		with self.assertRaises(BillingActionRequired) as refused:
+			self.request()
+		self.assertEqual(refused.exception.envelope["code"], "PAYMENT_OVERDUE")
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 1000)
+
+	def test_a_team_behind_on_payment_can_still_receive(self):
+		make_overdue_invoice(DESTINATION)
+		self.assertEqual(self.close_window(self.request()).status, "Completed")
 
 	def test_an_archived_team_cannot_receive(self):
 		frappe.db.set_value("Team", DESTINATION, "status", "Archived")
