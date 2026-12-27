@@ -512,6 +512,9 @@ def _is_live_for_resize(server) -> bool:
 	is_live = bool(server and server.status in ("Running", "Paused", "Stopped"))
 	if is_live and not server.atlas_vm_id:
 		frappe.throw(frappe._("This server has no verified regional identity."))
+	if server and server.atlas_vm_id and not is_live:
+		# The VM still runs its old size, so a new price alone would bill the wrong one.
+		frappe.throw(frappe._("Resize this server when it is running, paused or stopped."))
 	return is_live
 
 
