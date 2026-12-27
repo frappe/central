@@ -116,6 +116,7 @@
   "column_break_github_secrets",
   "github_private_key",
   "deploy_section",
+  "enable_push_to_deploy",
   "deploy_default_size"
  ],
  "fields": [
@@ -791,6 +792,13 @@
    "label": "Push to Deploy"
   },
   {
+   "default": "0",
+   "description": "When off, no one can connect a repository to deploy and a push deploys nothing. Apps that are already deployed keep running. Pilot's GitHub connections do not depend on this.",
+   "fieldname": "enable_push_to_deploy",
+   "fieldtype": "Check",
+   "label": "Enable Push to Deploy"
+  },
+  {
    "default": "Growth",
    "description": "The server plan title a deploy VM gets when the commit's frappe_cloud_deploy.toml names no [machine] size.",
    "fieldname": "deploy_default_size",
@@ -803,7 +811,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-25 18:00:00.000000",
+ "modified": "2026-12-26 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",

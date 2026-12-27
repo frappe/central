@@ -14,6 +14,7 @@ from central.tests.test_iam import ensure_user
 
 INSTALLATION = {"installation_id": "101", "account": "octo", "account_type": "Organization"}
 REPOSITORY = {"repository_id": "11", "full_name": "octo/app"}
+GITHUB_USER_ID = "501"
 
 
 def make_installation(team: str, installation_id: str = "101") -> Document:
@@ -46,7 +47,7 @@ class IntegrationTestGitHubInstallation(IntegrationTestCase):
 
 	def test_a_server_grant_and_a_deploy_app_share_the_team_installation(self):
 		credential = self.make_credential()
-		connection = GitHubConnection.grant(credential, INSTALLATION, [REPOSITORY])
+		connection = GitHubConnection.grant(credential, INSTALLATION, [REPOSITORY], GITHUB_USER_ID)
 		app = self.make_app(GitHubInstallation.link(self.team, INSTALLATION).name)
 
 		self.assertEqual(connection.installation, app.installation)
@@ -55,7 +56,7 @@ class IntegrationTestGitHubInstallation(IntegrationTestCase):
 
 	def test_an_installation_removed_on_github_stops_its_grants_and_deploys(self):
 		credential = self.make_credential()
-		connection = GitHubConnection.grant(credential, INSTALLATION, [REPOSITORY])
+		connection = GitHubConnection.grant(credential, INSTALLATION, [REPOSITORY], GITHUB_USER_ID)
 		app = self.make_app(connection.installation)
 
 		GitHubInstallation.disable_installation("101")
@@ -66,7 +67,7 @@ class IntegrationTestGitHubInstallation(IntegrationTestCase):
 
 	def test_a_suspension_pauses_deploys_until_github_unsuspends_but_grants_must_connect_again(self):
 		credential = self.make_credential()
-		connection = GitHubConnection.grant(credential, INSTALLATION, [REPOSITORY])
+		connection = GitHubConnection.grant(credential, INSTALLATION, [REPOSITORY], GITHUB_USER_ID)
 		app = self.make_app(connection.installation)
 
 		GitHubInstallation.suspend_installation("101")
@@ -82,14 +83,17 @@ class IntegrationTestGitHubInstallation(IntegrationTestCase):
 			GitHubInstallation.link(self.team, {**INSTALLATION, "is_suspended": True})
 
 	def test_reconnecting_one_server_after_a_suspension_does_not_restore_another_servers_grant(self):
-		first = GitHubConnection.grant(self.make_credential(), INSTALLATION, [REPOSITORY])
+		first = GitHubConnection.grant(self.make_credential(), INSTALLATION, [REPOSITORY], GITHUB_USER_ID)
 		PilotCredential.mint(team=self.team, pilot_credential_id="pilot-github-installation-other")
 		other_credential = frappe.get_doc("Pilot Credential", "pilot-github-installation-other")
-		other = GitHubConnection.grant(other_credential, INSTALLATION, [REPOSITORY])
+		other = GitHubConnection.grant(other_credential, INSTALLATION, [REPOSITORY], GITHUB_USER_ID)
 
 		GitHubInstallation.suspend_installation("101")
 		GitHubConnection.grant(
-			frappe.get_doc("Pilot Credential", first.pilot_credential), INSTALLATION, [REPOSITORY]
+			frappe.get_doc("Pilot Credential", first.pilot_credential),
+			INSTALLATION,
+			[REPOSITORY],
+			GITHUB_USER_ID,
 		)
 
 		self.assertEqual(GitHubConnection.get_active(other_credential), [])
