@@ -147,7 +147,7 @@ CREDIT_TRANSFER = StateMachine(
 	{
 		"Pending": {"On Hold", "Awaiting Approval", "Completed", "Rejected"},
 		"On Hold": {"Completed", "Rejected"},
-		"Awaiting Approval": {"Completed", "Rejected"},
+		"Awaiting Approval": {"On Hold", "Completed", "Rejected"},
 		"Completed": set(),  # terminal
 		"Rejected": set(),  # terminal
 	},
