@@ -1,4 +1,4 @@
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import frappe
 import requests
@@ -1031,6 +1031,25 @@ class TestTrialLifecycle(TrialOnAMachine):
 		start_server.assert_called_once_with(self.server.name)
 		queue_site_backup.assert_called_once_with(self.server.name, self.site().get_pilot_site_names())
 
+	def test_a_trial_backup_repairs_the_bucket_key_first(self):
+		from central.infrastructure.doctype.virtual_machine.backup_key import BackupKey
+
+		self.site().db_set("trial_state", "Ended")
+		self.addCleanup(frappe.cache.delete_value, trial.Trial(self.site()).backup_task_key)
+		steps = []
+		with (
+			patch.object(BackupKey, "repair", side_effect=lambda: steps.append("repair")),
+			patch(
+				"central.integrations.pilot.queue_site_backup",
+				side_effect=lambda *args: steps.append("backup") or "task-1",
+			),
+		):
+			trial.take_backup(self.site().name)
+			self.site().db_set("trial_backup_taken_on", frappe.utils.now_datetime())
+			trial.take_backup(self.site().name)
+
+		self.assertEqual(steps, ["backup", "repair", "backup"])
+
 	def test_a_trial_backup_offers_the_newest_files_and_a_config_with_only_the_encryption_keys(self):
 		from central.api.sites import download_trial_site_backup
 
@@ -1118,6 +1137,63 @@ class TestTrialLifecycle(TrialOnAMachine):
 		self.assertEqual(response.headers["Content-Range"], "bytes 1024-2047/2048")
 		self.assertEqual(response.headers["ETag"], '"archive-1"')
 		self.assertEqual(response.headers["X-Accel-Buffering"], "no")
+
+	def test_a_backup_file_that_is_only_in_the_bucket_is_read_from_the_bucket(self):
+		from central.api.sites import download_trial_site_backup
+		from central.integrations.object_storage import ObjectStorageNotFound
+
+		archive, config = (
+			"20261201_120000-site-private-files.tar",
+			"20261201_120000-site-site_config_backup.json",
+		)
+		backup = {
+			"timestamp": "20261201_120000",
+			"created_at": "2026-12-01T12:00:00+00:00",
+			"files": [
+				{"filename": archive, "kind": "private-file", "size_bytes": 2048, "path": ""},
+				{"filename": config, "kind": "site_config", "size_bytes": 1, "path": ""},
+			],
+		}
+		self.site().db_set("trial_state", "Ended")
+		self.enterContext(patch("central.integrations.pilot.get_latest_site_backup", return_value=backup))
+		self.enterContext(patch.object(Site, "get_pilot_site_names", return_value=["new.name", "old.name"]))
+		open_on_server = self.enterContext(patch("central.integrations.pilot.open_site_backup_file"))
+		bucket = Mock()
+		self.enterContext(patch.object(trial.TrialBackup, "get_bucket", return_value=bucket))
+		folder = "backups/20261201/120000"
+		resume = {"Range": "bytes=1024-", "If-Range": '"archive-1"'}
+
+		part = Mock(status_code=206, headers={"Content-Range": "bytes 1024-2047/2048"})
+		part.iter_content.return_value = iter([b"x"])
+		bucket.open_object.side_effect = [ObjectStorageNotFound(), part]
+		with patch("frappe.get_request_header", side_effect=resume.get):
+			response = download_trial_site_backup(self.site().name, "20261201_120000", archive)
+
+		self.assertEqual(
+			[call.args for call in bucket.open_object.call_args_list],
+			[
+				(f"sites/new.name/{folder}/{archive}", resume, None),
+				(f"sites/old.name/{folder}/{archive}", resume, None),
+			],
+		)
+		self.assertEqual(response.headers["Content-Range"], "bytes 1024-2047/2048")
+
+		# The config still leaves Central with only its keys, and is never streamed.
+		content = MagicMock()
+		content.json.return_value = {"db_password": "server-secret", "encryption_key": "fernet-key"}
+		bucket.open_object.side_effect = [content]
+		with patch("frappe.get_request_header", side_effect=resume.get):
+			response = download_trial_site_backup(self.site().name, "20261201_120000", config)
+
+		self.assertEqual(
+			bucket.open_object.call_args.args, (f"sites/new.name/{folder}/{config}", None, 1024 * 1024)
+		)
+		self.assertEqual(frappe.parse_json(response.get_data(as_text=True)), {"encryption_key": "fernet-key"})
+
+		bucket.open_object.side_effect = ObjectStorageNotFound
+		with self.assertRaisesRegex(frappe.DoesNotExistError, "Take a new backup"):
+			trial.Trial(self.site()).open_backup_file("20261201_120000", archive)
+		open_on_server.assert_not_called()
 
 	def test_the_console_hears_that_a_trial_backup_failed(self):
 		self.site().db_set("trial_state", "Ended")

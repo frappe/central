@@ -83,21 +83,38 @@ class BackupKey:
 
 	def restore(self) -> None:
 		"""Give the running server a new key through Pilot's settings, now that its team is Active."""
-		from central.integrations.pilot import write_pilot
-
 		access_key = self.get_access_key()
 		if access_key and self.is_bucket_in_pilot():
-			credentials = self.rotate(access_key)
-			keys = {
-				"access_key": credentials["access_key"],
-				"secret_key": credentials["secret_access_key"],
-			}
-			write_pilot(self.server.name, "PATCH", "/api/v1/settings", {"s3": keys})
+			self.replace_in_pilot(access_key)
 
 		# The team or the server can end during the calls. Its own mark then asks for another key.
 		self.server.reload_for_update()
 		if not self.is_withheld(for_update=True):
 			self.server.db_set({"backup_key_state": "", "backup_key_error": None})
+
+	def repair(self) -> None:
+		"""Replace the key when Pilot holds one that is not the bucket's key now, so Pilot can use the
+		bucket again. A sleeping server wakes. A key that waits for `settle` is left to it."""
+		from central.integrations.pilot import call_when_awake, read_pilot
+
+		if self.server.backup_key_state or self.is_withheld():
+			return
+
+		access_key = self.get_access_key()
+		if not access_key:
+			return
+
+		storage = call_when_awake(lambda: read_pilot(self.server.name, "/api/v1/settings"))["s3"]
+		if storage["bucket"] == self.bucket_name and storage["access_key"] != access_key:
+			self.replace_in_pilot(access_key)
+
+	def replace_in_pilot(self, access_key: str) -> None:
+		"""Replace `access_key` at Cargo and give the new key to Pilot."""
+		from central.integrations.pilot import write_pilot
+
+		credentials = self.rotate(access_key)
+		keys = {"access_key": credentials["access_key"], "secret_key": credentials["secret_access_key"]}
+		write_pilot(self.server.name, "PATCH", "/api/v1/settings", {"s3": keys})
 
 	def is_bucket_in_pilot(self) -> bool:
 		"""Whether Pilot still uploads to this bucket. A customer can set another one in Pilot."""

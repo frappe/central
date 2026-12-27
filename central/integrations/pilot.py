@@ -494,9 +494,14 @@ def write_pilot_when_awake(
 ) -> dict | list | str:
 	"""Run `write_pilot`, and wait out a pilot that is still starting. Use it only for a write that
 	is safe to repeat."""
+	return call_when_awake(lambda: write_pilot(server, method, path, payload))
+
+
+def call_when_awake(call: Callable):
+	"""Run `call`, which asks a server's pilot, and repeat it while that pilot is still starting."""
 	for delay in PILOT_WAKE_DELAYS_SECONDS:
 		try:
-			return write_pilot(server, method, path, payload)
+			return call()
 		except (requests.ConnectionError, requests.Timeout):
 			pass
 		except requests.HTTPError as error:
@@ -504,7 +509,7 @@ def write_pilot_when_awake(
 				raise
 		time.sleep(delay)
 
-	return write_pilot(server, method, path, payload)
+	return call()
 
 
 def is_pilot_starting(response: requests.Response | None) -> bool:

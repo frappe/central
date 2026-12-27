@@ -6,7 +6,9 @@ import frappe
 import requests
 
 from central.integrations.object_storage import (
+	BucketInteractions,
 	ObjectStorageClient,
+	ObjectStorageConnectionError,
 	ObjectStorageNotFound,
 	ObjectStorageRejected,
 	ObjectStorageRequestUncertain,
@@ -325,3 +327,45 @@ class TestObjectStorageClient(TestCase):
 	@staticmethod
 	def credentials() -> dict:
 		return {"access_key": "access", "secret_access_key": "secret"}
+
+
+class TestOpenObject(TestCase):
+	KEY = "sites/site/backups/20261201/120000/files.tar"
+
+	def setUp(self):
+		with patch.object(ObjectStorageClient, "from_region"):
+			self.bucket = BucketInteractions("par-2", "bucket", "https://s3.example.test")
+		self.enterContext(
+			patch.object(
+				BucketInteractions, "get_download_url", return_value="https://s3.example.test/signed"
+			)
+		)
+		self.send = self.enterContext(patch("central.integrations.object_storage.send_limited_request"))
+
+	def test_a_file_opens_as_a_stream_or_is_read_within_a_limit(self):
+		self.send.return_value = Mock(status_code=206)
+		resume = {"Range": "bytes=10-"}
+
+		self.assertIs(self.bucket.open_object(self.KEY, resume), self.send.return_value)
+		self.assertEqual(self.send.call_args.args, ("GET", "https://s3.example.test/signed"))
+		self.assertEqual(self.send.call_args.kwargs["headers"], resume)
+		self.assertIsNone(self.send.call_args.kwargs["maximum_bytes"])
+
+		self.bucket.open_object(self.KEY, maximum_bytes=5)
+		self.assertEqual(self.send.call_args.kwargs["maximum_bytes"], 5)
+
+	def test_a_refused_file_closes_its_connection(self):
+		for status, error in ((404, ObjectStorageNotFound), (403, ObjectStorageRejected)):
+			self.send.return_value = Mock(status_code=status)
+			with self.assertRaises(error):
+				self.bucket.open_object(self.KEY)
+			self.send.return_value.close.assert_called_once()
+
+		self.send.side_effect = requests.ConnectionError
+		with self.assertRaises(ObjectStorageConnectionError):
+			self.bucket.open_object(self.KEY)
+
+	def test_a_name_that_leaves_its_folder_is_refused_before_a_request(self):
+		with self.assertRaises(frappe.ValidationError):
+			self.bucket.open_object("sites/site/backups/../../other")
+		self.send.assert_not_called()

@@ -262,6 +262,7 @@ export type TrialBackupFileKind =
 /** One file of a trial site's backup, such as the database or the public files. */
 export interface TrialBackupFile {
 	file_id: string
+	is_offsite: boolean
 	kind: TrialBackupFileKind
 	/** Null for the config, which Central cuts down to the encryption keys. */
 	size_bytes: number | null
