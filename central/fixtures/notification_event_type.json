@@ -1098,5 +1098,41 @@
   "severity": "Warning",
   "is_critical": 1,
   "reportable_by": "None"
+ },
+ {
+  "action_label": "View server",
+  "action_route": "/servers/{{ server }}",
+  "category": "Server",
+  "create_in_app": 1,
+  "direct_recipients": "None",
+  "docstatus": 0,
+  "doctype": "Notification Event Type",
+  "event_type": "github_access_lost",
+  "in_app_title": "Connect GitHub again{% if server_title %} on {{ server_title }}{% endif %}",
+  "in_app_body": "{{ context.github_user or 'The person who connected GitHub' }} no longer has write access to {{ context.repositories | join(', ') }} on GitHub, so Frappe Cloud stopped reading it. Private apps from there cannot be installed or updated.\n\nSomeone with admin access on GitHub must connect again: in Pilot, open Settings > General > Git settings.",
+  "modified": "2026-12-25 12:00:00",
+  "name": "github_access_lost",
+  "required_cap": "server:console",
+  "severity": "Error",
+  "is_critical": 1,
+  "reportable_by": "None"
+ },
+ {
+  "action_label": "View server",
+  "action_route": "/servers/{{ server }}",
+  "category": "Server",
+  "create_in_app": 1,
+  "direct_recipients": "None",
+  "docstatus": 0,
+  "doctype": "Notification Event Type",
+  "event_type": "github_reconnect_needed",
+  "in_app_title": "Reconnect GitHub before {{ context.reconnect_before }}",
+  "in_app_body": "Frappe Cloud now checks that the person who connected GitHub still has access to the repositories. The connection to {{ context.account }}{% if server_title %} on {{ server_title }}{% endif %} has no record of that person, so it stops after {{ context.reconnect_before }}. Private apps from there cannot be installed or updated after that.\n\nSomeone with admin access on GitHub must connect again: in Pilot, open Settings > General > Git settings.",
+  "modified": "2026-12-25 12:00:00",
+  "name": "github_reconnect_needed",
+  "required_cap": "server:console",
+  "severity": "Warning",
+  "is_critical": 1,
+  "reportable_by": "None"
  }
 ]

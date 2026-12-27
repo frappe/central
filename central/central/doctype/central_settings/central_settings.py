@@ -47,6 +47,7 @@ class CentralSettings(Document):
 		enable_pdf_print_service: DF.Check
 		enable_public_ipv4: DF.Check
 		enable_public_ipv6: DF.Check
+		enable_push_to_deploy: DF.Check
 		feedback_url: DF.Data | None
 		github_app_id: DF.Data | None
 		github_app_slug: DF.Data | None

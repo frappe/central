@@ -37,6 +37,7 @@ class IntegrationTestGitHubDeploy(IntegrationTestCase):
 		)
 		self.settings.start()
 		self.addCleanup(self.settings.stop)
+		frappe.db.set_single_value("Central Settings", "enable_push_to_deploy", 1)
 
 	def deliver(self, delivery: str, secret: bytes = b"app-secret", payload: dict = PUSH) -> MagicMock:
 		body = json.dumps(payload).encode()
@@ -116,6 +117,16 @@ class IntegrationTestGitHubDeploy(IntegrationTestCase):
 		delivery = frappe.generate_hash()
 		self.deliver(delivery).assert_called()
 		self.deliver(delivery).assert_not_called()
+
+	def test_a_push_queues_nothing_while_push_to_deploy_is_off(self):
+		self.make_app()
+		frappe.db.set_single_value("Central Settings", "enable_push_to_deploy", 0)
+		delivery = frappe.generate_hash()
+		self.deliver(delivery).assert_not_called()
+
+		# The skipped delivery was not used up, so GitHub can send it again.
+		frappe.db.set_single_value("Central Settings", "enable_push_to_deploy", 1)
+		self.deliver(delivery).assert_called_once()
 
 	def test_a_push_signed_with_another_secret_is_refused(self):
 		with self.assertRaises(frappe.AuthenticationError):

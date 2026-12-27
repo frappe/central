@@ -8,7 +8,7 @@ from frappe.query_builder.functions import Count
 CATEGORIES = ("Billing", "Server", "Services", "Team", "Trial")
 SEVERITIES = ("Info", "Success", "Warning", "Error")
 # Records that point at one server through their `server` field.
-SERVER_LINKED_DOCTYPES = ("Resource Action", "VM Snapshot", "Site", "Site Domain")
+SERVER_LINKED_DOCTYPES = ("Resource Action", "VM Snapshot", "Site", "Site Domain", "GitHub Connection")
 
 
 def create_notification(
