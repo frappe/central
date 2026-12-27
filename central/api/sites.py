@@ -353,8 +353,8 @@ def get_trial_site_backup(name: str) -> dict:
 @frappe.whitelist(methods=["GET"], allow_website_user=True)
 def download_trial_site_backup(name: str, timestamp: str, file_id: str) -> Response:
 	"""Send one backup file of an ended trial's site to the browser. Central streams it from the
-	server, because the trial has no bucket to sign a link for. For the site config file, it sends
-	the config that a restore needs: only the encryption keys. Gated on `trial:download`."""
+	server or its backup bucket. For the site config file, it sends the config that a restore needs:
+	only the encryption keys. Gated on `trial:download`."""
 	from central.signups.trial import Trial, get_encryption_keys
 
 	resume = {
