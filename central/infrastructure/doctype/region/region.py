@@ -28,6 +28,8 @@ class Region(AtlasConnectionMixin, CargoConnectionMixin, Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		alternate_webhook_secret: DF.Password | None
+		alternate_webhook_secret_expires_at: DF.Datetime | None
 		atlas_region_id: DF.Data | None
 		automatic_snapshots: DF.Check
 		base_url: DF.Data | None

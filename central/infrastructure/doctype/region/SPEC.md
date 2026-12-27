@@ -43,13 +43,22 @@ during the check so another edit cannot receive a stale result.
 **Enroll Atlas** is a separate operator action, shown only on the Atlas tab.
 `Region.enroll_atlas` calls `PUT /api/atlas/webhooks`, the Atlas configuration endpoint for
 deliveries. It points the virtual-machine-state deliveries of Atlas at the Central receiver
-`central.api.state_delivery.receive`. It mints `webhook_secret` the first time it runs and
-reuses it after. The payload's
+`central.api.state_delivery.receive`. It gives Atlas a new `webhook_secret` each time. The payload's
 `central_id` comes from `Central Settings.central_id` (default 1) and is only worth
 raising where more than one Central environment shares an Atlas. Atlas itself refuses
 anything but 1 outside developer mode. Run it after Test Connection succeeds; it does not
 itself prove Atlas is reachable. A failure raises and shows in the Desk like any other
-action; nothing about it is recorded on the record itself. After Atlas is enrolled, it registers the region's Cargo when Cargo already answers. See [Registration](#registration).
+action. After Atlas is enrolled, it registers the region's Cargo when Cargo already answers. See [Registration](#registration).
+
+Central accepts two secrets while Atlas changes from one to the other, so no report is lost:
+
+| Step | `webhook_secret` | `alternate_webhook_secret` | Expires At |
+|---|---|---|---|
+| Before the call to Atlas, committed | Current | New | Empty |
+| Atlas confirms | New | Old | 15 minutes later |
+| The call fails or gets no answer | Current | New | Empty |
+
+Atlas sends a failed delivery again after 5 to 10 minutes with the signature it already has, so the old secret stays accepted for 15 minutes. A later retry is lost, and the scheduled reconcile corrects the server. After a failed call, Atlas can hold either secret, so Central accepts both without an end time. Select **Enroll Atlas** again: it sends the same new secret and finishes the change.
 
 Changing the endpoint or numeric region ID clears the connection result. Image offerings
 read the regional catalog on demand.

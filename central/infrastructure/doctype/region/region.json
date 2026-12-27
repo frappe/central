@@ -34,6 +34,8 @@
   "automatic_snapshots",
   "delivery_section",
   "webhook_secret",
+  "alternate_webhook_secret",
+  "alternate_webhook_secret_expires_at",
   "cargo_tab",
   "cargo_status",
   "cargo_base_url",
@@ -199,10 +201,24 @@
    "label": "State delivery"
   },
   {
-   "description": "Shared secret reserved for signed regional state delivery.",
+   "description": "Signs this region's Atlas state reports. Enroll Atlas replaces it.",
    "fieldname": "webhook_secret",
    "fieldtype": "Password",
    "label": "Webhook Secret",
+   "read_only": 1
+  },
+  {
+   "description": "Also accepted while Atlas changes its secret: the next secret until an enrollment finishes, then the old one until it expires.",
+   "fieldname": "alternate_webhook_secret",
+   "fieldtype": "Password",
+   "label": "Alternate Webhook Secret",
+   "read_only": 1
+  },
+  {
+   "description": "Empty while an enrollment is not finished. Select Enroll Atlas again to finish it.",
+   "fieldname": "alternate_webhook_secret_expires_at",
+   "fieldtype": "Datetime",
+   "label": "Alternate Webhook Secret Expires At",
    "read_only": 1
   },
   {
@@ -304,7 +320,7 @@
    "link_fieldname": "region"
   }
  ],
- "modified": "2026-11-14 08:18:25.000000",
+ "modified": "2026-12-25 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Region",

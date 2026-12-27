@@ -10,8 +10,10 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils.password import remove_encrypted_password
 
 from central.api.state_delivery import REGION_HEADER, SOURCE_HEADER, receive
+from central.errors import AtlasConnectionError, AtlasResourceGone
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
+from central.integrations.atlas import AtlasClient
 from central.integrations.state_delivery import (
 	accept_atlas_report,
 	accept_cargo_report,
@@ -81,6 +83,13 @@ class TestStateDelivery(IntegrationTestCase):
 	def apply(self, report: dict) -> None:
 		apply_atlas_report(self.cluster.name, report)
 
+	def apply_deletion(self, **answer) -> None:
+		"""Apply a deletion report while Atlas gives `answer` to the read of the server. The job
+		runs as Guest, because a region signs its report and has no session."""
+		answer = answer or {"side_effect": AtlasResourceGone("gone")}
+		with self.set_user("Guest"), patch.object(AtlasClient, "get_vm", **answer):
+			self.apply(self.state_report(event="vm.state.deleted"))
+
 	# — Authentication
 
 	def test_a_wrong_signature_is_refused(self):
@@ -107,6 +116,24 @@ class TestStateDelivery(IntegrationTestCase):
 		self.cluster.save()
 		with self.assertRaises(frappe.PermissionError):
 			self.deliver(self.state_report())
+
+	def test_both_secrets_sign_until_the_alternate_one_expires(self):
+		self.cluster.alternate_webhook_secret = "alternate-secret"
+		for expires_in_minutes, is_accepted in ((None, True), (1, True), (-1, False)):
+			with self.subTest(expires_in_minutes=expires_in_minutes):
+				self.cluster.alternate_webhook_secret_expires_at = (
+					frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=expires_in_minutes)
+					if expires_in_minutes
+					else None
+				)
+				self.cluster.save()
+
+				self.assertTrue(self.deliver(self.state_report())["queued"])
+				if is_accepted:
+					self.assertTrue(self.deliver(self.state_report(), secret="alternate-secret")["queued"])
+				else:
+					with self.assertRaises(frappe.PermissionError):
+						self.deliver(self.state_report(), secret="alternate-secret")
 
 	def test_a_refusal_never_says_which_check_failed(self):
 		with self.assertRaises(frappe.PermissionError) as wrong_secret:
@@ -184,6 +211,19 @@ class TestStateDelivery(IntegrationTestCase):
 			{"queued": False, "ignored": "invalid observed_at"},
 		)
 		self.queued.assert_not_called()
+
+	def test_a_report_from_the_future_is_refused_beyond_a_small_clock_difference(self):
+		def ahead(minutes: int) -> str:
+			return str(frappe.utils.add_to_date(frappe.utils.now_datetime(), minutes=minutes))
+
+		self.assertEqual(
+			self.deliver(self.state_report(observed_at=ahead(10))),
+			{"queued": False, "ignored": "invalid observed_at"},
+		)
+		self.apply(self.state_report(observed_at=ahead(10)))
+		self.assertEqual(self.server.reload().status, "Stopped")
+
+		self.assertTrue(self.deliver(self.state_report(observed_at=ahead(2)))["queued"])
 
 	def test_a_report_older_than_the_last_is_dropped(self):
 		"""An older observed_at is a reorder or replay and must not overwrite a newer state."""
@@ -297,8 +337,28 @@ class TestStateDelivery(IntegrationTestCase):
 
 		report = self.state_report(event="vm.state.deleted", status="running", observed_at=observed_at)
 		self.assertEqual(self.deliver(report), {"queued": True, "resource_id": self.server.name})
-		self.apply(report)
+		with patch.object(AtlasClient, "get_vm", side_effect=AtlasResourceGone("gone")):
+			self.apply(report)
 		self.assertEqual(self.server.reload().status, "Terminated")
+
+	def test_a_deletion_of_a_server_that_atlas_still_has_records_its_real_state(self):
+		remote = {
+			"id": self.server.atlas_vm_id,
+			"tenant_id": self.team.tenant_id,
+			"current_state": "running",
+			"compute": {"cpu_millicores": 1000, "memory_mib": 2048},
+			"disk": {"size_mib": 10240},
+			"network": {},
+		}
+
+		self.apply_deletion(return_value=remote)
+		self.assertEqual(self.server.reload().status, "Running")
+
+	def test_a_deletion_changes_nothing_while_atlas_cannot_answer(self):
+		with self.assertRaises(AtlasConnectionError):
+			self.apply_deletion(side_effect=AtlasConnectionError("timeout"))
+
+		self.assertEqual(self.server.reload().status, "Stopped")
 
 	def test_a_deletion_of_a_terminated_server_is_ignored(self):
 		self.server.db_set("status", "Terminated")
@@ -313,13 +373,13 @@ class TestStateDelivery(IntegrationTestCase):
 			self.team.name, credential, server=self.server.name, audience_id=credential
 		)
 
-		self.apply(self.state_report(event="vm.state.deleted"))
+		self.apply_deletion()
 		self.assertIsNone(PilotCredential.verify(token))
 
 	def test_a_deletion_completes_a_waiting_terminate(self):
 		action = self._action("terminate")
 
-		self.apply(self.state_report(event="vm.state.deleted"))
+		self.apply_deletion()
 		self.assertEqual(frappe.db.get_value("Resource Action", action, "status"), "Succeeded")
 
 	# — The action waiting on the report
@@ -414,6 +474,7 @@ class TestCargoServiceDelivery(IntegrationTestCase):
 				"region": "service-" + frappe.generate_hash(length=8),
 				"cargo_base_url": "https://cargo.example.test",
 				"cargo_status": "Registered",
+				"proxy_domain": "par-9.example.test",
 			}
 		)
 		self.region.cargo_webhook_secret = SECRET
@@ -435,7 +496,7 @@ class TestCargoServiceDelivery(IntegrationTestCase):
 			"region": self.region.name,
 			"service": "storage",
 			"status": "Available",
-			"service_endpoint": "https://s3-svc.example.test",
+			"service_endpoint": "https://s3-svc.par-9.example.test",
 		}
 		report.update(overrides)
 		return report
@@ -483,14 +544,15 @@ class TestCargoServiceDelivery(IntegrationTestCase):
 		self.assertEqual(detail.region, self.region.name)
 		self.assertEqual(detail.service, "storage")
 		self.assertEqual(detail.status, "Available")
-		self.assertEqual(detail.service_endpoint, "https://s3-svc.example.test")
+		self.assertEqual(detail.service_endpoint, "https://s3-svc.par-9.example.test")
 
 	def test_each_service_of_a_region_gets_its_own_row(self):
+		mesh_address = "http://internal-telemetry-svc.par-9.example.test"
 		self.deliver(self.service_report())
-		self.deliver(self.service_report(service="telemetry"))
+		self.deliver(self.service_report(service="telemetry", service_endpoint=mesh_address))
 
 		self.assertEqual(self.detail("storage").service, "storage")
-		self.assertEqual(self.detail("telemetry").service, "telemetry")
+		self.assertEqual(self.detail("telemetry").service_endpoint, mesh_address)
 
 	def test_reporting_again_rewrites_the_same_row(self):
 		self.deliver(self.service_report())
@@ -519,6 +581,32 @@ class TestCargoServiceDelivery(IntegrationTestCase):
 		self.assertEqual(self.detail().status, "Available")
 
 	# — What Central refuses to record
+
+	def test_an_address_that_is_not_the_regions_own_is_ignored(self):
+		self.deliver(self.service_report())
+
+		for address in (
+			"https://s3-svc.elsewhere.test",
+			"https://customer.par-9.example.test",
+			"http://s3-svc.par-9.example.test",
+			"https://s3-svc.par-9.example.test@elsewhere.test",
+			"http://internal-telemetry-svc.par-9.example.test",
+			"http://10.0.0.5",
+			["https://s3-svc.par-9.example.test"],
+		):
+			with self.subTest(address=address):
+				reply = self.deliver(self.service_report(service_endpoint=address))
+				self.assertIn("not an address of this region", reply["ignored"])
+
+		self.assertEqual(self.detail().service_endpoint, "https://s3-svc.par-9.example.test")
+
+	def test_an_address_below_the_wildcard_domain_is_recorded(self):
+		self.region.db_set("proxy_domain", None)
+		frappe.db.set_single_value("Central Settings", "wildcard_domain", "example.test")
+		address = f"https://s3-svc.{self.region.name}.example.test"
+
+		self.deliver(self.service_report(service_endpoint=address))
+		self.assertEqual(self.detail().service_endpoint, address)
 
 	def test_an_unknown_service_is_ignored(self):
 		reply = self.deliver(self.service_report(service="database"))
