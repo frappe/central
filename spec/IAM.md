@@ -103,6 +103,7 @@ Desk is for Frappe staff. Customers use the console. Desk access uses Frappe rol
 - A role profile replaces all other roles of its users. Do not give a role profile to a user that needs roles that code adds, such as the Atlas roles from Warpgate access.
 - `Support Operator` has the same reads on Team, Site, and Virtual Machine as `Staff Viewer`, through the same `iam.is_staff_read` rule. It also reads Team permission level 2, so it sees the members of every team, because a permission level applies to all records of a DocType. It does not read Virtual Machine permission level 2.
 - `Support Operator` has no access to Product, Email OAuth Provider, or billing records. It passes the same row rules, but it has no read permission on these DocTypes.
+- `Central User` has no export permission on a DocType that `Staff Viewer` reads for every team, because Frappe adds the rights of both roles together. The console does not use Desk export.
 - To add a DocType for staff, add a `Staff Viewer` read permission to the DocType and add the `Staff Viewer` rule to its permission functions.
 
 ## Support Sessions
@@ -127,7 +128,7 @@ A support session lets a `Support Operator` see one customer team in the console
 
 ## Support opens a server
 
-A person outside the server's team who opens its Pilot does it for support. `VirtualMachine.open_bench` owns these steps, for the console and for **Open Bench as Administrator** in Desk. A member opens the server directly, and Central records nothing.
+A person outside the server's team who opens its Pilot does it for support. `VirtualMachine.open_bench` owns these steps, for the console and for **Open Bench as Administrator** in Desk. A member opens the server directly, and Central adds the `server.bench_opened` Activity Event.
 
 | | System Manager | Support Operator |
 |---|---|---|
@@ -135,9 +136,9 @@ A person outside the server's team who opens its Pilot does it for support. `Vir
 | Reason | Required | Required |
 | Email to the team | Sent, unless **Email the team** is clear | Always sent |
 
-- Central adds a comment on the server with the person, the reason, and whether the team got an email. Only staff see it.
+- Central adds a comment on the server with the person, the reason, and whether the team got an email. Without the email, the comment also holds the IP address. Only staff see it.
 - The `support_opened_server` email goes to members who hold `server:console` on the server. It does not name the person or give the reason. Members cannot turn it off. Central sends at most one email for each server in 60 minutes.
-- With the email, Central also adds the `server.support_opened_bench` Activity Event, which names the person. Without the email, it adds no event, and the login token does not name the person. The audit log in Pilot then shows the sign-in and its IP address, without a name.
+- With the email, Central also adds the `server.support_opened_bench` Activity Event, which names the person and the IP address. Without the email, it adds no event, and the login token does not name the person. The audit log in Pilot then shows the sign-in and its IP address, without a name.
 - The console suggests the reason from **Impersonate Team Owner** or from the `ticket` in the link. If there is none, it suggests the ticket of the Support Access.
 
 ## Support Access
@@ -157,7 +158,7 @@ A `Support Access` is a customer's permission for support to access one server: 
 
 - An approver is an Active member of the server's team who holds `server:console` on that server, because support opens every site, Pilot and the terminal. `iam.is_support_access_approver` holds this rule. The Helpdesk portal reads it for each server through `get_portal_resources`.
 - Any `Support Operator` can sign in while the access is active. The access is not bound to one agent, because the ticket can move between agents.
-- Each allow and revoke adds an Activity Event on the server: `server.support_access_allowed` and `server.support_access_revoked`. A sign in adds `site.support_signed_in` on the site. Members who hold `server:view` on the server see the server events, and members who hold it on the site see the sign in. Each sign in also adds a comment on the access.
+- Each allow and revoke adds an Activity Event on the server: `server.support_access_allowed` and `server.support_access_revoked`. A sign in adds `site.support_signed_in` on the site, with the IP address. So does every Administrator login by a person outside the team, such as **Open as Administrator** on the Site form. Members who hold `server:view` on the server see the server events, and members who hold it on the site see the sign in. Each sign in also adds a comment on the access.
 - After an answer, a background job adds a comment for the agents on the ticket. This also tells the agents about access allowed on the console form. Central never writes the ticket's **Allow Site Access** field, so that field always holds the customer's own answer. A failed comment leaves a comment on the access.
 - Helpdesk lets an agent edit **Allow Site Access**, **Server Name** and **Site Name**. Helpdesk records each edit in a `Version` row, so Central accepts only a ticket where all three fields still hold the values the customer gave. For an edited ticket, support uses the request instead.
 - An older ticket that has no **Server Name** field uses **Site Name** to find the server. A site that Central does not manage gives no server. A site in the ticket that Central does not manage is ignored, so the access still covers the server but has no Administrator login.
@@ -170,35 +171,48 @@ Sign-in and signup use the same emailed 6-digit code. There is no password. Staf
 
 | Step | Endpoint | Behavior |
 |---|---|---|
-| Send | `central.api.auth.send_code(email, full_name=None)` | Sends a code to every email. An existing account gets a sign-in code. A new email gets a code to create an account. A disabled account gets the same response and no code. Its owner gets an email that says the account is disabled. |
-| Verify | `central.api.auth.verify_code(email, code, full_name=None)` | Signs in an existing account. Creates a new account with the name from the send or the verify step. A new email without a name returns `needs_name` and keeps the code valid. A user with a two-factor role gets `two_factor` and no session. |
+| Send | `central.api.auth.send_code(email, full_name=None)` | Sends a code to every email. An existing account gets a sign-in code. A new email gets a code to create an account. A disabled account gets the same response and no code. Its owner gets an email that says the account is disabled. `Administrator` and `Guest` are answered as disabled accounts, so a mailbox alone never opens them. |
+| Verify | `central.api.auth.verify_code(email, code, full_name=None)` | Signs in an existing account. Creates a new account with the name from the send or the verify step. A new email without a name returns `needs_name` and keeps the code valid. A user who needs two-factor gets `two_factor` and no session. |
 | Verify two-factor | `central.api.auth.verify_two_factor(token, code)` | Signs in the user of the `two_factor` token with a code from the authenticator app. |
 
 - The signup page sends the name with the email. The sign-in page sends only the email, so a new email gives its name after the code.
 - `central.identity.email_code.EmailCode` owns the code. It holds one cache entry per email, checks and spends a code under a lock, and expires it ten minutes after the last send or incorrect attempt.
 - An email permits five incorrect codes in total, including after a new code is sent. After that, send and verify refuse until the entry expires.
+- Each incorrect emailed code and each incorrect authenticator code adds a `Failed` login to the Activity Log, with the user or the email and the IP address. The record never holds the code.
+- The `Success` record of a sign-in through Central ends with its method: `emailed code`, `emailed code and authenticator code`, `invitation link`, or `Frappe Cloud v1 link`. A record without a method comes from a Frappe sign-in page.
 - Central limits code sends to five per email and 20 per IP in ten minutes, and verifies to ten per email and 20 per IP. New accounts also follow System Settings, Max Signups Allowed Per Hour.
 - Central refuses a new signup from a disposable email domain or its subdomain before it sends a code. The list comes from the `disposable-email-domains` package and from Central Settings, **Blocked Email Domains**. Central also refuses a domain whose MX hosts are on, or under, a host in **Blocked Mail Servers**. This catches a new temporary domain that the package does not list yet. A failed MX lookup does not stop the signup. Central Settings, Block Disposable Emails, turns all of this off. An existing account on such a domain still signs in.
 - Website Settings, Disable Signup, does not apply. It turns off Frappe's own signup page, not Central's.
 
 ### Two-Factor Authentication
 
-A user needs an authenticator code when System Settings, **Enable Two Factor Auth**, is on and one of the user's roles has **Two Factor Authentication** on.
+`central.identity.two_factor.needs_two_factor` decides this for the emailed code and for the signup link from Frappe Cloud v1. A user needs an authenticator code when System Settings, **Enable Two Factor Auth**, is on and one of these is true:
+
+1. The account is a staff account: a user who is not a Website User, or who has a role besides `Central User`, `All` and `Guest`.
+2. One of the user's roles has **Two Factor Authentication** on.
+
+Frappe's `/login` page reads only the roles, so turn on two-factor for each new staff role. System Settings, **Bypass Two Factor Auth for users who login from restricted IP Address**, applies only to that page for a staff account.
 
 | Role | Two-factor | Set by |
 |---|---|---|
 | `Staff Viewer`, `Support Operator`, `Product Operator`, `Atlas Host Access`, `Atlas Warpgate Admin`, `Frappe Staff` | On | `central/fixtures/role.json`, on each migrate |
-| `System Manager` | Set on the Role in Desk | An operator |
+| `System Manager` | On | `users.ensure_system_manager_two_factor`, after each migrate |
+| Any other role | Set on the Role in Desk | An operator |
 | `Central User`, `All` | Off. Customers sign in with the emailed code only. | An operator must keep `All` off, because every customer has it. |
 
 - `Frappe Staff` grants no permission. Give it to a colleague who has no other staff role but is a member of a Frappe team, so that the account needs two-factor.
 - When an operator turns on **Enable Two Factor Auth**, Frappe also turns it on for the role `All`. Turn that role off again at once.
-- `central.identity.two_factor.TwoFactorChallenge` owns the step. A challenge starts after the emailed code, lasts ten minutes, and signs in once. The user has no session until the authenticator code is correct.
-- The first sign-in shows a QR code. Each new setup makes a new secret, so a setup that someone opened and left stops working. The setup finishes with the first correct code.
+- `central.identity.two_factor.TwoFactorChallenge` owns the step. A challenge starts after the emailed code, signs in once, and expires ten minutes after the start or the last incorrect code. The user has no session until the authenticator code is correct.
+- A person can correct a wrong code on the same screen. The number of incorrect codes in Central Settings, **Code Attempts** (default 5), ends the challenge, and the person starts again with a new emailed code.
+- The first sign-in shows a QR code. Each new setup makes a new secret and keeps it in the cache for ten minutes. The first correct code finishes the setup and saves the secret, so a setup that someone opened and left never works later.
+- When a setup finishes on either page, Central emails the person the time and the IP address.
 - The secret is the one that Frappe's `/login` page uses, so one setup covers both pages.
 - Incorrect codes count as failed logins of the user. System Settings, **Allow Consecutive Login Attempts** and **Allow Login After Fail**, set the lock.
 - To reset a lost device, a System Manager opens the User in Desk and selects **Password > Reset OTP Secret**. The next sign-in shows a new QR code.
+- When a staff account gets a new password or its authenticator is reset, `central.identity.staff_credentials` revokes its OAuth tokens and turns off its API keys. A staff account is one that `api_access.is_staff_account` names. An operator can turn a key on again. A customer keeps their tokens and keys.
+- Frappe has no hook for `frappe.twofactor.reset_otp_secret`, so Central overrides that method and calls it. A password set with `bench set-password` runs no hook, so revoke the credentials by hand.
 - A signup link from Frappe Cloud v1 does not sign in a user who needs two-factor. It opens the sign-in page.
+- When a save makes a user staff, or gives a user a role with two-factor on, `api_access.end_sessions_on_staff_access` ends the user's other sessions. To turn on two-factor for a role ends no session of the users who already have the role.
 
 ```mermaid
 flowchart TD
@@ -312,7 +326,7 @@ A user creates an API key in Settings > API Keys so that a script or an agent ca
 | `scopes` | One level per category, from `SCOPES` in `central/identity/doctype/api_key/api_key.py`. Write includes Read. |
 | `expires_at` | 1, 7, 30, 90 or 365 days after creation. An expired key is refused. |
 | `api_key`, `api_secret` | The token halves. The secret is a Password field and is shown once, at creation. |
-| `enabled` | An operator clears it to stop a key at once. The user's Revoke deletes the key. |
+| `enabled` | An operator clears it to stop a key at once. A password or authenticator reset clears it for [staff](#two-factor-authentication). The user's Revoke deletes the key. |
 
 ### Operation
 
@@ -368,7 +382,7 @@ Customers and guests call only Central's own API methods. Team access is decided
 3. A Website User or a Guest cannot open the Frappe print pages `/printview` and `/printpreview`. These pages show any document that the user can read, and the console does not use them.
 4. A request whose path is not under `/api/` passes. Pages, assets and files are not under `/api/`.
 5. A Website User or a Guest can call a method under `central.` through `/api/method/<name>`, `/api/v1/method/<name>` or `/api/v2/method/<name>`.
-6. A Website User or a Guest can call a Frappe method in `CUSTOMER_FRAPPE_METHODS`, or a method under `frappe.integrations.oauth2.`.
+6. A Website User or a Guest can call a Frappe method in `CUSTOMER_FRAPPE_METHODS`.
 7. Central refuses the print pages and every other `/api/` request with `PermissionError` (HTTP 403). It writes a warning with the HTTP method, path, user and user type to the `central.api_access` log, in `logs/central.api_access.log`.
 
 The Frappe methods that customers and guests can call:
@@ -383,7 +397,12 @@ The Frappe methods that customers and guests can call:
 | `frappe.core.doctype.user.user.reset_password`, `update_password`, `test_password_strength` | Password reset. |
 | `frappe.email.queue.unsubscribe` | The unsubscribe link in Central's emails. |
 | `frappe.website.doctype.personal_data_deletion_request.personal_data_deletion_request.confirm_deletion` | The link in the account deletion email. |
-| `frappe.integrations.oauth2.*` | OAuth clients, for example Warpgate and command-line tools. |
+| `frappe.integrations.oauth2.authorize`, `approve`, `get_token`, `revoke_token`, `openid_profile` | Tools that sign in through Central, such as Warpgate, Beacon and `frappectl`. |
+| `frappe.integrations.oauth2.register_client` | `frappectl`, which registers itself. See [Apps that register themselves](#apps-that-register-themselves). |
+
+### Apps that register themselves
+
+An app can register itself as an OAuth Client only when each of its redirect URIs is on the person's own computer: `127.0.0.1`, `::1` or `localhost`. `central.oidc.validate_registered_client` refuses any other address when the client is created. For example, `frappectl` registers `http://127.0.0.1:9876/callback`. An operator creates every other OAuth Client in Desk, with any address. Frappe also has a switch for this, OAuth Settings, **Enable Dynamic Client Registration**.
 
 ### Adding a method
 

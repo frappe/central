@@ -24,11 +24,12 @@ Person ── ssh -p 2223 <email>:<host>@warpgate.<proxy domain> ── Warpgate
 1. Create a Warpgate Access. For host access, choose the region, then the host.
 2. Submit. Host access asks Atlas to grant the host role until `expires_at`. Admin access adds the admin role.
 3. Cancel to revoke. Host access calls the Atlas revoke route. Admin access removes the admin role and closes the person's sessions in every region.
-4. Job `expire_access` runs every minute and revokes each active access whose `expires_at` passed. A failed revoke runs again on the next run.
+4. Job `revoke_ended_access` runs every minute and revokes each active access whose `expires_at` passed. A failed revoke adds an Error Log that names the access, and runs again on the next run.
 5. A revoke closes every live Warpgate session of the person, HTTP and SSH.
+6. When a user is disabled, or loses the role that an access needs, `end_lost_access` sets the access to Cancelled and adds a comment with the reason. The job then revokes it. The save of the user does not call Atlas. Enabling the user or adding the role again does not restore the access.
 
-One active access gives each permission to a person. Status is Active, Expired, or Revoked.
+One active access gives each permission to a person. Status is Active, Expired, or Cancelled. **Revoked** is set when Warpgate confirmed the revoke.
 
 ## Validation
 
-`central.tests.test_warpgate_access` covers the role check, durations, grant and revoke for each type, overlap, the lock on the person, Never, and the expiry job.
+`central.tests.test_warpgate_access` covers the role check, durations, grant and revoke for each type, overlap, the lock on the person, Never, a disabled user, a lost role, and the expiry job.

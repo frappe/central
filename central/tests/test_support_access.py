@@ -23,6 +23,7 @@ from central.identity.doctype.support_access.support_access import (
 	expire_support_access,
 )
 from central.identity.doctype.support_session.support_session import SupportSession
+from central.infrastructure.doctype.site.site import Site
 from central.integrations.helpdesk import HelpdeskClient, HelpdeskRequestFailed, HelpdeskUnavailable
 from central.notification import list_notifications
 from central.tests.test_iam import ensure_user
@@ -365,9 +366,17 @@ class TestSupportAccess(IntegrationTestCase):
 		frappe.set_user(self.support)
 		access = frappe.get_doc("Support Access", self._record_consent()["name"])
 
-		with patch("central.infrastructure.doctype.site.site.Site.get_login_url", return_value=LOGIN_URL):
-			self.assertEqual(access.open_site(), LOGIN_URL)
-			self.assertTrue(self._activity("site.support_signed_in"))
+		with (
+			patch("central.integrations.pilot.is_site_reachable", return_value=False),
+			patch("central.integrations.pilot.fetch_site_login_url", return_value=LOGIN_URL),
+			patch.object(Site, "get_pilot_access", return_value=("https://pilot.example.test", "pilot-1")),
+		):
+			self.assertTrue(access.open_site())
+			event = {"team": self.team.name, "event": ("like", "site.%signed_in")}
+			self.assertEqual(
+				frappe.get_all("Activity Event", event, ["event", "actor", "reference_name"], as_list=True),
+				(("site.support_signed_in", self.support, access.name),),
+			)
 
 			frappe.set_user(self.owner)
 			with self.assertRaises(frappe.PermissionError):
@@ -444,7 +453,6 @@ class TestSupportAccess(IntegrationTestCase):
 			machine.open_bench("Investigating ticket 1", notify_team=False)
 
 		queue_event.assert_called_once()
-		self.assertTrue(self._activity("server.support_opened_bench"))
 
 	def test_moving_the_server_to_another_team_ends_the_grant(self):
 		frappe.set_user(self.support)

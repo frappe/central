@@ -12,7 +12,7 @@ Frappe writes a Version for each save of a DocType that tracks changes. `record_
 save() ─► Frappe writes Version ─► record_version ─► Activity Event rows
 insert / delete of a tracked DocType ─► record_created / record_deleted
 Resource Action reaches a final state ─► ActivityEvent.record_action
-Central returns a console URL ─► ActivityEvent.record
+Central returns a console, Pilot or site sign-in URL ─► ActivityEvent.record_sign_in
 Grove accepts an AI change ─► ActivityEvent.record
 ```
 
@@ -20,19 +20,21 @@ Grove accepts an AI change ─► ActivityEvent.record
 
 | DocType | Events |
 |---|---|
-| Virtual Machine | Renamed, configuration changed, SSH keys changed, SSH console opened, serial console (TTY) opened |
+| Virtual Machine | Renamed, configuration changed, SSH keys changed, SSH console opened, serial console (TTY) opened, Pilot opened by a member or by support |
 | Resource Action | Server created, started, stopped, restarted, resized, terminated |
 | VM Snapshot | Requested, available, failed, deleted |
-| Site and Site Domain | Created, claimed, deleted |
+| Site and Site Domain | Created, claimed, deleted, site signed in to as Administrator by a member or by support |
 | Team | Created, settings changed, members changed, ownership transferred, suspended, archived, reactivated, opened by support |
 | Team Role | Created, changed, deleted |
 | Team Invitation | Sent, resent, accepted, declined, revoked, expired |
 | Team SSH Key | Added, renamed, rotated, deleted |
+| API Key | Created, deleted. Needs `team:manage_members` |
+| WireGuard Device | Added, removed. Needs `server:wireguard` |
 | Team Service (AI) | LLM turned on, API key created, API key revoked, key cap changed, prompt logging changed, allowed IPs changed, key usage alert changed |
 
 One save can produce more than one event. Each event keeps only its own details, so a detail never shows under a weaker capability. For example, a server rename needs `server:view`, and a server SSH key change needs `server:ssh-key`.
 
-A console event needs `server:console`. Central writes one event for each console URL it returns. A refused request or an Atlas failure returns no URL and writes no event. During support access the session user is the operator, so the event stores the operator as the actor. Customers see the operator as Frappe Cloud.
+A console event needs `server:console`. Central writes one event for each console URL it returns. A refused request or an Atlas failure returns no URL and writes no event. A Pilot or site sign-in follows the same rule: `VirtualMachine.get_bench_login_url` and `Site.get_login_url` write the event when they mint the link, so every caller is recorded. A status check, a page load or a server that still wakes mints no link. Each of these events holds the person and the IP address. A Pilot event needs `server:console` and a site event needs `server:view`. A member who signs in to a trial site as themselves is not an Administrator, so Central writes no event. During support access the session user is the operator, so the event stores the operator as the actor. Customers see the operator as Frappe Cloud.
 
 An AI event needs `service:view` and has the `ai` category. Grove sees every change as the Central control client, so Central records the person. Grove holds the keys, the caps, the prompt logging switch and the allowed IPs, so `central/services/ai.py` records each change after Grove accepts it. A Grove refusal writes no event. A job, such as a trial key handover or an archived team, writes none. LLM requests are not events: Grove holds the usage of each key. The **Activity** tab of the LLM page shows the `ai` category.
 

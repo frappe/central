@@ -27,7 +27,7 @@ frappe.ui.form.on('Site', {
 			__('Open as Administrator'),
 			() =>
 				frappe.confirm(
-					__('Open this site as Administrator? The login is recorded on the site and its server.'),
+					__('Open this site as Administrator? The login is recorded on the site and its server, and the team sees it in its activity.'),
 					async () => {
 						const response = await form.call({ method: 'open_as_administrator', freeze: true })
 						if (response.message) window.open(response.message, '_blank')
