@@ -9,6 +9,7 @@ from frappe.model.document import Document
 
 from central.billing import authz
 from central.billing.catalog.entitlements import team_currency
+from central.billing.payments.settlement import is_behind_on_payment, require_good_standing
 from central.billing.platform import notifications
 from central.billing.platform.records import save_billing_record
 from central.billing.revenue import credits
@@ -34,6 +35,7 @@ class CreditTransfer(Document):
 			frappe.throw(_("Credit in {0} can't be transferred.").format(self.currency))
 		if self.to_currency not in APPROVAL_LIMITS:
 			refuse_receiving_team(self.to_team)
+		require_good_standing(self.team)
 		self.exchange_rate = self.get_exchange_rate()
 
 	def get_exchange_rate(self) -> float:
@@ -143,6 +145,8 @@ class CreditTransfer(Document):
 		for team in (self.team, self.to_team):
 			if not is_team_active(team):
 				return _("Team {0} is not active.").format(team)
+		if is_behind_on_payment(self.team):
+			return _("Team {0} is behind on payment.").format(self.team)
 		return None
 
 	def run(self) -> None:

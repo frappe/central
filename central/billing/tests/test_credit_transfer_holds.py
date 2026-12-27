@@ -9,7 +9,12 @@ import frappe
 from central.billing.api.dashboard import credit_transfers as api
 from central.billing.payments import settlement
 from central.billing.revenue import credits
-from central.billing.tests.test_credit_transfer import DESTINATION, SOURCE, CreditTransferTestCase
+from central.billing.tests.test_credit_transfer import (
+	DESTINATION,
+	SOURCE,
+	CreditTransferTestCase,
+	make_overdue_invoice,
+)
 from central.billing.tests.utils import complete_billing_profile, ensure_team, make_user
 from central.errors import BillingActionRequired
 
@@ -45,6 +50,20 @@ class TestChangedDuringTheWindow(CreditTransferTestCase):
 		)
 		transfer.reject()
 		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 1000)
+
+	def test_a_debt_holds_the_transfer_until_it_is_paid(self):
+		transfer = self.assert_held(lambda: make_overdue_invoice(SOURCE), "is behind on payment")
+		with self.assertRaisesRegex(frappe.ValidationError, "is behind on payment"):
+			transfer.approve()
+
+		frappe.set_user(self.other_owner)
+		[received] = api.list_credit_transfers(DESTINATION)["transfers"]
+		self.assertNotIn("behind on payment", frappe.as_json(received))
+
+		frappe.set_user("Administrator")
+		frappe.db.set_value("Invoice", {"team": SOURCE}, "status", "Paid")
+		transfer.approve()
+		self.assertEqual((transfer.status, transfer.error), ("Completed", None))
 
 	def test_a_team_suspended_while_support_reviews_is_not_paid_out(self):
 		with patch.dict(
