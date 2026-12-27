@@ -27,6 +27,8 @@ class CreditTransfer(Document):
 			frappe.throw(_("Choose a different team to receive the credit."))
 		self.amount = frappe.utils.flt(self.amount, 2)
 		self.currency = team_currency(self.team)
+		if not is_team_active(self.to_team):
+			refuse_receiving_team(self.to_team)
 		self.to_currency = team_currency(self.to_team)
 		if self.currency not in APPROVAL_LIMITS:
 			frappe.throw(_("Credit in {0} can't be transferred.").format(self.currency))
@@ -101,8 +103,18 @@ class CreditTransfer(Document):
 		save_billing_record(self)
 		self.notify("Credit Transfer Held")
 
+	def hold(self, reason: str) -> None:
+		"""Leave the transfer to Support, with the reason on the record for staff."""
+		transition(self, "On Hold", reason=reason, actor="credit-transfer")
+		self.error = reason
+		save_billing_record(self)
+		self.notify("Credit Transfer Held")
+
 	def process(self) -> None:
-		"""After the objection window: run a small transfer, or send a large one for approval."""
+		"""After the objection window: run a small transfer, and leave a large or blocked one to Support."""
+		if blocker := self.get_payout_blocker():
+			self.hold(blocker)
+			return
 		if self.needs_approval:
 			transition(self, "Awaiting Approval", actor="credit-transfer")
 			save_billing_record(self)
@@ -126,11 +138,21 @@ class CreditTransfer(Document):
 		save_billing_record(self)
 		self.notify("Credit Transfer Stopped")
 
+	def get_payout_blocker(self) -> str | None:
+		"""Why the payout must stop. For staff only: it tells one team's standing to the other."""
+		for team in (self.team, self.to_team):
+			if not is_team_active(team):
+				return _("Team {0} is not active.").format(team)
+		return None
+
 	def run(self) -> None:
 		"""Book the credit reserved at request on the receiving team."""
+		if blocker := self.get_payout_blocker():
+			frappe.throw(blocker)
 		self.received_amount, received_tax = self.get_received()
 		credits.settle_transfer(self.to_team, self.received_amount, self.to_currency, self.name, received_tax)
 		transition(self, "Completed", amount=self.amount)
+		self.error = None
 		save_billing_record(self)
 		self.notify("Credit Transfer Completed")
 
@@ -170,8 +192,12 @@ class CreditTransfer(Document):
 			)
 
 
+def is_team_active(team: str) -> bool:
+	return frappe.db.get_value("Team", team, "status") == "Active"
+
+
 def refuse_receiving_team(team: str) -> None:
-	"""One message for a missing team and one that bills in another currency."""
+	"""One message for a missing team, a closed one and one that bills in another currency."""
 	frappe.throw(_("Team {0} can't receive this transfer. Check the ID.").format(team))
 
 
