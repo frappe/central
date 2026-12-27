@@ -745,7 +745,8 @@ export interface CreditTransferRow {
 	amount: number
 	currency: Currency
 	status: 'Pending' | 'On Hold' | 'Awaiting Approval' | 'Completed' | 'Rejected'
-	reason: string
+	/** Null for the team that receives the credit. */
+	reason: string | null
 	/** Either team can object until this time. */
 	objection_deadline: string
 	objection: string | null

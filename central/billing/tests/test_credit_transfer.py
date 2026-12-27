@@ -117,6 +117,20 @@ class TestRequest(CreditTransferTestCase):
 		self.assertNotIn("request_reason", context[DESTINATION])
 		self.assertEqual(context[SOURCE]["to_team"], DESTINATION)
 
+	def test_only_the_sender_reads_the_reason_in_the_list(self):
+		self.request()
+		[sent] = api.list_credit_transfers(SOURCE)["transfers"]
+		frappe.set_user(self.other_owner)
+		[received] = api.list_credit_transfers(DESTINATION)["transfers"]
+		self.assertEqual(sent.reason, "Settle the April invoice")
+		self.assertIsNone(received.reason)
+
+	def test_an_archived_team_cannot_receive(self):
+		frappe.db.set_value("Team", DESTINATION, "status", "Archived")
+		with self.assertRaisesRegex(frappe.ValidationError, "can't receive this transfer"):
+			self.request()
+		self.assertEqual(credits.transferable_credit(SOURCE, "INR"), 1000)
+
 	def test_a_member_without_billing_manage_cannot_request(self):
 		frappe.set_user(self.other_owner)
 		with self.assertRaises(frappe.PermissionError):

@@ -70,6 +70,7 @@ def list_credit_transfers(team: str | None = None) -> dict:
 		row["team_title"] = titles.get(row.team)
 		# The receiver sees what it gets in its own currency; the sender never sees that currency.
 		if not row.is_outgoing:
+			row["reason"] = None
 			row["amount"] = credits.convert_transfer(
 				row.amount, taxes.get(row.name), row.exchange_rate, gst_rate
 			)[0]
