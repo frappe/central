@@ -515,6 +515,8 @@ class Trial:
 					"kind": file["kind"],
 					# Central sends only the keys of the site config, so its size is not the file's.
 					"size_bytes": None if file["kind"] == "site_config" else file["size_bytes"],
+					# Pilot gives a path only for a file on the server's disk.
+					"is_offsite": not file["path"],
 				}
 				for file in backup["files"]
 				if file["kind"] in DOWNLOADABLE_BACKUP_KINDS
@@ -535,20 +537,26 @@ class Trial:
 	def open_backup_file(
 		self, timestamp: str, file_id: str, resume: dict[str, str] | None = None
 	) -> tuple[dict, requests.Response]:
-		"""One file of the newest backup of the ended trial's site, and its content as a stream. With
-		the `resume` headers of a resumed download, only the part the browser still needs. The
-		caller closes the response. For the site config file, it sends only `get_encryption_keys`
-		of it, so the whole file is read here, not streamed."""
+		"""One file of the newest backup of the ended trial's site, and its content as a stream, from
+		the server's disk or its backup bucket. With the `resume` headers of a resumed download, only
+		the part the browser still needs. The caller closes the response. For the site config file,
+		it sends only `get_encryption_keys` of it, so the whole file is read here, not streamed."""
 		from central.integrations.pilot import open_site_backup_file
 
 		file = self.get_backup_file(timestamp, file_id)
 		is_config = file["kind"] == "site_config"
+		if is_config:
+			resume = None
+		if file["is_offsite"]:
+			maximum_bytes = 1024 * 1024 if is_config else None
+			return file, TrialBackup(self).open_file(timestamp, file_id, resume, maximum_bytes)
+
 		return file, open_site_backup_file(
 			self.site.server,
 			self.site.get_pilot_site_names(),
 			timestamp,
 			file_id,
-			None if is_config else resume,
+			resume,
 			stream=not is_config,
 		)
 

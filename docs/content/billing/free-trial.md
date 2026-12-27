@@ -75,7 +75,7 @@ After the trial ends, you can download a backup of the site. You need the **Owne
 
 Keep the **Config** file. It holds the encryption keys that a restore needs to read the saved passwords of the site. To restore the site on another server, see [Restore a site from another source](/pilot/backups#restore-a-site-from-another-source).
 
-This backup stays on the server. It is deleted with the server on the deletion date.
+Download your files before the deletion date. After that date, you can still download the backup that Frappe Cloud keeps, as described in the next section.
 
 ## After deletion
 

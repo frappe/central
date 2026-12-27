@@ -1,4 +1,5 @@
 import frappe
+import requests
 from frappe import _
 from frappe.utils import add_days, getdate, now_datetime, nowdate
 
@@ -54,6 +55,26 @@ class TrialBackup:
 			return bool(self.get_bucket().fetch_objects("sites/", limit=1)["folders"])
 		except ObjectStorageNotFound:
 			return False
+
+	def open_file(
+		self,
+		timestamp: str,
+		file_id: str,
+		resume: dict[str, str] | None = None,
+		maximum_bytes: int | None = None,
+	) -> requests.Response:
+		"""One file of a backup in the bucket. `resume` and `maximum_bytes` work as in
+		`BucketInteractions.open_object`."""
+		bucket = self.get_bucket()
+		# Pilot files a backup under the name its site has, which a rename changes.
+		for site_name in self.site.get_pilot_site_names():
+			key = f"sites/{site_name}/backups/{timestamp.replace('_', '/')}/{file_id}"
+			try:
+				return bucket.open_object(key, resume, maximum_bytes)
+			except ObjectStorageNotFound:
+				continue
+
+		frappe.throw(_("This backup is not available. Take a new backup."), frappe.DoesNotExistError)
 
 	def get_bucket(self) -> BucketInteractions:
 		"""The server's backup bucket."""
