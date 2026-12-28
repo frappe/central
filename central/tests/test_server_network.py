@@ -15,7 +15,7 @@ from central.server_models import MAXIMUM_USER_DATA_BYTES, CreateServerInput
 from central.tests.test_iam import ensure_user
 from central.tests.utils import ensure_atlas_instance, set_request_ip
 
-CONSOLE_URL = "https://atlas.example.test/vm_console#token=one-time"
+CONSOLE_URL = "https://atlas-console.example.test/#one-time"
 
 
 def creation_request(purpose: str = "base", **options) -> SimpleNamespace:
