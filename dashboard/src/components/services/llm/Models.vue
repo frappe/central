@@ -131,29 +131,29 @@ watch(modelsGeography, () => {
 		>
 			<thead>
 				<tr class="text-sm text-ink-gray-5">
-					<th scope="col" class="hidden pb-2 font-normal md:table-cell">
+					<th scope="col" class="hidden w-24 pb-2 font-normal md:table-cell">
 						{{ __('Provider') }}
 					</th>
-					<th scope="col" class="hidden pb-2 font-normal md:table-cell">
+					<th scope="col" class="hidden w-48 pb-2 font-normal md:table-cell">
 						{{ __('Model') }}
 					</th>
 					<th scope="col" class="pb-2 font-normal">{{ __('Model key') }}</th>
-					<th scope="col" class="hidden w-20 pb-2 font-normal md:table-cell">
+					<th scope="col" class="hidden w-16 pb-2 font-normal md:table-cell">
 						{{ __('Input') }}
 					</th>
-					<th scope="col" class="hidden w-20 pb-2 font-normal md:table-cell">
+					<th scope="col" class="hidden w-16 pb-2 font-normal md:table-cell">
 						{{ __('Output') }}
 					</th>
 					<th
 						v-if="showLimits"
 						scope="col"
-						class="hidden pb-2 pr-6 font-normal lg:table-cell"
+						class="hidden w-44 pb-2 pr-6 font-normal lg:table-cell"
 					>
 						{{ __('Rate limits') }}
 					</th>
 					<th
 						scope="col"
-						class="hidden pb-2 text-right font-normal md:table-cell"
+						class="hidden w-28 pb-2 text-right font-normal md:table-cell"
 					>
 						{{ __('API') }}
 					</th>
@@ -161,7 +161,7 @@ watch(modelsGeography, () => {
 			</thead>
 
 			<tbody>
-				<tr v-for="model in pagedModels" :key="model.name">
+				<tr v-for="model in pagedModels" :key="model.name" class="h-14">
 					<td
 						class="hidden border-t border-outline-gray-1 py-2.5 pr-3 text-sm text-ink-gray-7 md:table-cell"
 					>
@@ -181,13 +181,13 @@ watch(modelsGeography, () => {
 					</td>
 
 					<td
-						class="hidden border-t border-outline-gray-1 py-2.5 pr-3 text-sm text-ink-gray-7 md:table-cell"
+						class="hidden border-t border-outline-gray-1 py-2.5 pr-5 text-sm text-ink-gray-7 md:table-cell"
 					>
 						{{ model.display_name }}
 					</td>
 
 					<td
-						class="border-t border-outline-gray-1 py-2.5 pr-3 md:whitespace-nowrap"
+						class="border-t border-outline-gray-1 py-2.5 pr-3 md:whitespace-nowrap md:pr-5"
 					>
 						<CopyableValue :value="model.name" :label="__('Model key')" />
 					</td>
