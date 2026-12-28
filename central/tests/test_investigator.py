@@ -1,3 +1,4 @@
+import time
 from unittest.mock import Mock, patch
 
 import frappe
@@ -5,12 +6,13 @@ import requests
 from frappe.auth import set_agent
 from frappe.flow import ToolContext
 from frappe.flow.daemon.callback import _requires_confirmation
-from frappe.tests import IntegrationTestCase
+from frappe.tests import IntegrationTestCase, UnitTestCase
 
 from central.investigator.access import read_write_key
 from central.investigator.actions import call_central_api, run_desk_action, switch_to_read_write
 from central.investigator.records import read_records, run_report
 from central.investigator.scope import _asks_key, _server_key, get_session_server
+from central.investigator.scrub import scrub
 from central.investigator.tools import (
 	get_performance_snapshot,
 	get_region_investigation,
@@ -25,6 +27,15 @@ from central.tests.test_iam import ensure_user
 from central.tests.utils import ensure_server
 
 OPERATOR = ToolContext(session_id="test", agent="Central Investigator", user="Administrator")
+
+
+class TestScrub(UnitTestCase):
+	def test_long_text_without_spaces_is_scrubbed_quickly(self):
+		started = time.monotonic()
+		result = scrub("x" * 20000 + " --password=hunter22")
+
+		self.assertLess(time.monotonic() - started, 2)
+		self.assertNotIn("hunter22", result)
 
 
 class InvestigatorTestCase(IntegrationTestCase):
