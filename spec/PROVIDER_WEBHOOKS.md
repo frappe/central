@@ -31,7 +31,7 @@ Only a System Manager reads routes and events.
 
 1. The site starts the sign-in through its Pilot, and the user signs in at the provider. See `central/api/oauth.py`.
 2. The provider names the account on the callback. For QuickBooks, this is `realmId`. Central keeps it with the code, because the site could change it.
-3. The site calls `relay_token` through its Pilot. Central refuses an account that goes to another site before it uses the code.
+3. The site calls `relay_token` through its Pilot. Central swaps the code only for the site that started the sign-in: the same team, server and site key. It refuses an account that goes to another site before it uses the code.
 4. Central swaps the code, and reads the account at the provider with the new token. This proves that the user may use the account. The `realmId` goes through the browser, so on its own it proves nothing.
 5. Central saves the route. The answer is the provider's token, with `account_id` and `webhook_secret`. The site stores both.
 
@@ -52,7 +52,7 @@ The site calls `relay_token` with `grant_type` `refresh_token`, `refresh_token`,
 - The calling site owns the route: the same team, server and site key (see [Which site calls](#which-site-calls)).
 - `webhook_secret` is the secret of that route. For 24 hours after a new sign-in, Central also accepts the previous secret.
 
-A copy of a site has the secret but another site key, so Central refuses it, also on the same server. A renamed site keeps its key, so it can refresh, and Central saves its new name on the route.
+A copy of a site has the secret but another site key, so Central refuses it, also on the same server. A renamed site keeps its key, so it can refresh. When the route has no Site record, Central saves the new name on the route. A route with a Site record sends to the address of that record, so a rename onto a record or away from one needs a new sign-in.
 
 After `account_not_connected`, the user must sign in again.
 
@@ -78,7 +78,7 @@ Limits:
 
 ## Disconnect an account
 
-The site calls `central.api.oauth.disconnect` through its Pilot with `provider` and `account_id`. Central deletes the route and the stored events of the account. Only the site that owns the route can do this. A call with no site key, as from an older Pilot, is refused.
+The site calls `central.api.oauth.disconnect` through its Pilot with `provider` and `account_id`. Central deletes the route and the stored events of the account. Only the site that owns the route can do this. Any other caller, also a call with no site key as from an older Pilot, gets `account_not_connected`. The site must not send that disconnect again.
 
 This check prevents errors between sites. It does not stop a person who controls the server, because all sites of a bench share its files.
 
