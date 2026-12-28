@@ -6,8 +6,9 @@ from frappe.integrations.doctype.webhook.webhook import get_next_retry, log_requ
 from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import get_decrypted_password
 
-from central.integrations.oauth.meta import ROUTE, delete_routes
 from central.integrations.oauth.oauth import PROVIDER
+from central.integrations.oauth.routes import ROUTE, delete_routes, get_route_name
+from central.integrations.oauth.sites import is_host_on_server
 
 WEBHOOK = "Meta to site"
 SITE_HANDLER_PATH = "/api/method/whatsapp.whatsapp.webhook.handler"
@@ -45,7 +46,9 @@ def relay(body: dict) -> None:
 	if not entries_by_waba:
 		return
 
-	for waba_id in frappe.get_all(ROUTE, {"name": ["in", list(entries_by_waba)]}, pluck="name"):
+	for waba_id in frappe.get_all(
+		ROUTE, {"provider": "meta", "account_id": ["in", list(entries_by_waba)]}, pluck="account_id"
+	):
 		frappe.enqueue(
 			deliver,
 			queue=QUEUE,
@@ -58,14 +61,20 @@ def relay(body: dict) -> None:
 def deliver(waba_id: str, body: dict) -> None:
 	"""First try to the WABA's site. A failed try is a Failed row on the "Meta to site" Webhook,
 	and Frappe's retry job sends its URL, headers and body again."""
-	site, modified = frappe.db.get_value(ROUTE, waba_id, ["site", "modified"]) or (None, None)
-	if not site:  # disconnected after Meta's call
+	route = get_route_name("meta", waba_id)
+	fields = ["site", "host", "server", "modified"]
+	target = frappe.db.get_value(ROUTE, route, fields, as_dict=True)
+	# disconnected after Meta's call, or the domain left the server
+	if not target or not is_host_on_server(target):
 		return
-	secret = get_decrypted_password(ROUTE, waba_id, "webhook_secret")
+	modified = target.modified
+	# a second site of a server has no Site record, so its tries are logged on the server
+	reference = ("Site", target.site) if target.site else ("Virtual Machine", target.server)
+	secret = get_decrypted_password(ROUTE, route, "webhook_secret")
 	# send_webhook_request sends frappe.as_json(body); a retry sends the same text, so this signature holds
 	digest = hmac.new(secret.encode(), frappe.as_json(body).encode(), hashlib.sha256).hexdigest()
 	headers = {"Content-Type": "application/json", CENTRAL_SIGNATURE_HEADER: f"sha256={digest}"}
-	url = f"https://{site}{SITE_HANDLER_PATH}"
+	url = f"https://{target.host}{SITE_HANDLER_PATH}"
 
 	response = None
 	try:
@@ -77,13 +86,13 @@ def deliver(waba_id: str, body: dict) -> None:
 			response.status_code == 410 and settled
 		):  # the site no longer uses this WABA: stop sending it there
 			# only the route read above: the site may have saved it again during the POST
-			delete_routes(name=waba_id, site=site, modified=modified)
+			delete_routes(name=route, host=target.host, modified=modified)
 		else:
 			response.raise_for_status()
-		log_request(WEBHOOK, "Site", site, url, headers, body, response, status="Delivered")
+		log_request(WEBHOOK, *reference, url, headers, body, response, status="Delivered")
 	except Exception:
 		log_request(
-			WEBHOOK, "Site", site, url, headers, body, response, status="Failed", next_retry=get_next_retry(1)
+			WEBHOOK, *reference, url, headers, body, response, status="Failed", next_retry=get_next_retry(1)
 		)
 
 

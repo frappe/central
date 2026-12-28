@@ -8,6 +8,7 @@ from frappe import _
 from frappe.model.document import Document
 
 TOKEN_LENGTH = 48  # hex chars of the opaque bearer token (~192 bits of entropy)
+USE_STAMP_HOURS = 1  # how old last_used_at gets before a call writes it again
 
 
 class PilotCredential(Document):
@@ -101,7 +102,7 @@ class PilotCredential(Document):
 
 	@classmethod
 	def verify(cls, token: str) -> "PilotCredential | None":
-		"""Resolve a bearer token to its usable credential, stamping last_used_at. The
+		"""Resolve a bearer token to its usable credential, recording its use. The
 		auth surface turns a None here into a 401."""
 		if not token:
 			return None
@@ -120,9 +121,25 @@ class PilotCredential(Document):
 		if doc.token_hash != token_hash or not doc.is_usable():
 			return None
 
-		doc.db_set("last_used_at", frappe.utils.now_datetime(), update_modified=False)
+		doc.stamp_use()
 
 		return doc
+
+	def stamp_use(self) -> None:
+		"""Write last_used_at in a job, at most once an hour. All calls of a server share this row, so a write
+		in the call would lock the row until the call ends, and the other calls would wait or fail."""
+		stale_before = frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=-USE_STAMP_HOURS)
+		if self.last_used_at and frappe.utils.get_datetime(self.last_used_at) > stale_before:
+			return
+
+		# nosemgrep: frappe-enqueue-without-after-commit -- the job needs no change of this call, and a GET call never commits.
+		frappe.enqueue(
+			save_last_used,
+			queue="short",
+			credential=self.name,
+			job_id=f"pilot-credential-use:{self.name}",
+			deduplicate=True,
+		)
 
 	def is_usable(self) -> bool:
 		if self.status != "Active":
@@ -182,6 +199,12 @@ class PilotCredential(Document):
 		self.save(ignore_permissions=True)
 
 		return token
+
+
+def save_last_used(credential: str) -> None:
+	frappe.db.set_value(
+		"Pilot Credential", credential, "last_used_at", frappe.utils.now_datetime(), update_modified=False
+	)
 
 
 def on_doctype_update() -> None:

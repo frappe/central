@@ -275,6 +275,8 @@ scheduler_events = {
 			"central.infrastructure.doctype.warpgate_access.warpgate_access.revoke_ended_access",
 			"central.integrations.datum.publish_error_logs",
 			"central.integrations.metrics.publish_metrics",
+			# Send provider webhooks whose next attempt is due.
+			"central.integrations.oauth.webhook_gateway.deliver_due_events",
 		],
 		"*/10 * * * *": [
 			# Repair observed state through scoped regional reads.
@@ -307,6 +309,7 @@ scheduler_events = {
 		"central.billing.ingester.gst_state_backfill.record_missing_gst_states",
 	],
 	"daily": [
+		"central.integrations.oauth.webhook_gateway.purge_events",
 		"central.identity.doctype.team_invitation.team_invitation.expire_pending_invitations",
 		"central.signups.trial.run_trials",
 		"central.billing.revenue.dunning.run_dunning",
@@ -485,7 +488,8 @@ permission_query_conditions = {
 	"Firewall Ruleset": "central.permissions.firewall_ruleset_query_conditions",
 	"Virtual Machine": "central.permissions.server_query_conditions",
 	"Pilot Credential": "central.permissions.pilot_credential_query_conditions",
-	"Meta Webhook Route": "central.permissions.meta_webhook_route_query_conditions",
+	"OAuth Account Route": "central.permissions.oauth_account_route_query_conditions",
+	"Provider Webhook Event": "central.permissions.provider_webhook_event_query_conditions",
 	"Resource Action": "central.permissions.resource_action_query_conditions",
 	"Site": "central.permissions.site_query_conditions",
 	"Site Domain": "central.permissions.site_domain_query_conditions",
@@ -507,7 +511,8 @@ has_permission = {
 	"Firewall Ruleset": "central.permissions.firewall_ruleset_has_permission",
 	"Virtual Machine": "central.permissions.server_has_permission",
 	"Pilot Credential": "central.permissions.pilot_credential_has_permission",
-	"Meta Webhook Route": "central.permissions.meta_webhook_route_has_permission",
+	"OAuth Account Route": "central.permissions.oauth_account_route_has_permission",
+	"Provider Webhook Event": "central.permissions.provider_webhook_event_has_permission",
 	"Resource Action": "central.permissions.resource_action_has_permission",
 	"Site": "central.permissions.site_has_permission",
 	"Site Domain": "central.permissions.site_domain_has_permission",

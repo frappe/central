@@ -142,7 +142,7 @@ class Site(Document):
 		BlockedDomain.validate_assignment(new_name)
 
 	def on_trash(self) -> None:
-		from central.integrations.oauth.meta import delete_routes
+		from central.integrations.oauth.routes import delete_routes
 
 		delete_routes(site=self.name)
 

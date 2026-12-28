@@ -6,12 +6,15 @@ from frappe import _
 
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.site_domain.site_domain import SiteDomain
+from central.integrations.oauth.sites import CallingSite
 from central.services.doctype.service_detail.service_detail import ServiceDetail
 
 TELEMETRY = "telemetry"
 
 
 TOKEN_HEADER = "X-Pilot-Token"
+SITE_HEADER = "X-Pilot-Site"
+SITE_KEY_HEADER = "X-Pilot-Site-Key"
 
 
 def pilot_credential_auth(func: Callable) -> Callable:
@@ -32,6 +35,23 @@ def pilot_credential_auth(func: Callable) -> Callable:
 		return func(*args, **kwargs)
 
 	return wrapper
+
+
+def get_pilot_site() -> str | None:
+	"""The site that made this call through its Pilot, by its name on the server. Pilot checks the site's
+	own token before it sends the name. An older Pilot sends none."""
+	return (frappe.get_request_header(SITE_HEADER) or "").strip().lower() or None
+
+
+def get_pilot_site_key() -> str | None:
+	"""The key of the calling site: a hash of its database name, which a rename keeps and a copy of the site
+	does not. Only Pilot sets it, from the site's own config. An older Pilot sends none."""
+	return (frappe.get_request_header(SITE_KEY_HEADER) or "").strip() or None
+
+
+def get_pilot_caller(credential: PilotCredential) -> CallingSite:
+	"""The site that made this call, for a call with no return URL, such as a refresh or a disconnect."""
+	return CallingSite.from_pilot(credential.team, credential.server, get_pilot_site(), get_pilot_site_key())
 
 
 def get_pilot_region(credential: PilotCredential) -> str | None:

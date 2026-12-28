@@ -2,12 +2,12 @@ import secrets
 
 import frappe
 import requests
-from frappe import _
 
-from central.integrations.oauth.oauth import get_meta_refusal, get_provider
+from central.integrations.oauth.oauth import get_meta_refusal, get_provider, refuse_with
+from central.integrations.oauth.routes import check_route, save_route
+from central.integrations.oauth.sites import CallingSite
 
 GRAPH_URL = "https://graph.facebook.com/v23.0"
-ROUTE = "Meta Webhook Route"
 PIN_MISMATCH = 133005  # Graph error code: the number has another two-step PIN
 
 # Refusal codes: Pilot passes on only the error text, and the site shows its own message for each
@@ -29,12 +29,12 @@ GRAPH_REFUSALS = {
 }
 
 
-def connect_whatsapp(access_token: str, team: str, server: str | None, site: str) -> dict:
+def connect_whatsapp(access_token: str, site: CallingSite) -> dict:
 	"""After Meta's code exchange: ready the signed-in WhatsApp Business Account (WABA) to send and
 	receive, route its webhooks to `site`, and return what the site needs to use it."""
 	config = get_provider("meta")
 	waba_id = get_waba_id(access_token, config.client_id, config.get_password("client_secret"))
-	check_route(waba_id, site)
+	check_route("meta", waba_id, site, WABA_IN_USE)
 
 	number = get_new_number(waba_id, access_token)
 	phone_id = number["id"]
@@ -43,7 +43,7 @@ def connect_whatsapp(access_token: str, team: str, server: str | None, site: str
 	register(phone_id, access_token, pin)
 
 	webhook_secret = secrets.token_urlsafe(32)
-	save_route(waba_id, team, server, site, webhook_secret)
+	save_route("meta", waba_id, site, webhook_secret, WABA_IN_USE)
 	return {
 		"access_token": access_token,
 		"app_id": config.client_id,
@@ -104,52 +104,6 @@ def register(phone_id: str, access_token: str, pin: str) -> None:
 		refuse_with(PIN_CHANGED)
 
 
-def check_route(waba_id: str, site: str) -> None:
-	"""One site per WABA: another site's account is refused before Meta is changed for it."""
-	refuse_other_site(frappe.db.get_value(ROUTE, waba_id, "site"), site)
-
-
-def refuse_other_site(routed_site: str | None, site: str) -> None:
-	if routed_site and routed_site != site:
-		refuse_with(WABA_IN_USE)
-
-
-def save_route(waba_id: str, team: str, server: str | None, site: str, webhook_secret: str) -> None:
-	values = {"team": team, "server": server, "site": site, "webhook_secret": webhook_secret}
-	# a Pilot call: no signed-in user, the credential and the site were checked by the caller
-	if not frappe.db.exists(ROUTE, waba_id):
-		try:
-			frappe.new_doc(ROUTE, waba_id=waba_id, **values).insert(ignore_permissions=True)
-			return
-		except frappe.DuplicateEntryError:
-			pass  # another sign-in made the route meanwhile: check it below
-	# another sign-in may have routed the WABA since check_route: check the site again on the locked row
-	route = frappe.get_doc(ROUTE, waba_id, for_update=True)
-	refuse_other_site(route.site, site)
-	route.update(values)
-	route.save(ignore_permissions=True)
-
-
-def disconnect_whatsapp(waba_id: str, team: str, server: str | None) -> None:
-	"""Stop routing the WABA's webhooks. Only the server they go to can stop them."""
-	route = frappe.db.get_value(ROUTE, waba_id, ["team", "server"], as_dict=True)
-	if not route:
-		return
-	if (route.team, route.server) != (team, server):
-		frappe.throw(
-			_("This WhatsApp Business Account is not connected to this server"), frappe.PermissionError
-		)
-	# a Pilot call: no signed-in user, the team and server were checked above
-	frappe.delete_doc(ROUTE, waba_id, ignore_permissions=True)
-
-
-def delete_routes(**filters) -> None:
-	"""Stop routing the WABAs whose site or server is gone. A later sign-in can route them again."""
-	for waba_id in frappe.get_all(ROUTE, filters, pluck="name"):
-		# a system cleanup: a server's termination, a site's deletion or the site's own 410
-		frappe.delete_doc(ROUTE, waba_id, ignore_permissions=True)
-
-
 def call_graph(method: str, path: str, access_token: str, check: bool = True, **kwargs) -> dict:
 	"""Call the Graph API. With `check` off, a refusal comes back as the body with its "error"."""
 	response = requests.request(
@@ -167,13 +121,6 @@ def call_graph(method: str, path: str, access_token: str, check: bool = True, **
 	if check:
 		refuse(body)
 	return body
-
-
-def refuse_with(code: str) -> None:
-	# the site matches the whole message, so an earlier step's message (an insert's "already exists") must not go with it
-	frappe.clear_messages()
-	# nosemgrep: frappe-missing-translate-function-python, central-untranslated-message -- a code the site matches on, never shown
-	frappe.throw(code)
 
 
 def refuse(body: dict) -> None:

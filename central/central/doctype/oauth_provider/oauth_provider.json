@@ -15,6 +15,12 @@
   "endpoints_section",
   "authorize_url",
   "token_url",
+  "webhooks_section",
+  "webhook_url",
+  "webhook_secret",
+  "column_break_webhooks",
+  "webhook_secret_rotated_at",
+  "previous_webhook_secret",
   "sign_in_section",
   "scopes",
   "query_parameters"
@@ -73,6 +79,43 @@
    "reqd": 1
   },
   {
+   "collapsible": 1,
+   "depends_on": "eval:doc.webhook_url",
+   "fieldname": "webhooks_section",
+   "fieldtype": "Section Break",
+   "label": "Webhooks"
+  },
+  {
+   "description": "Enter this URL in the provider's app",
+   "fieldname": "webhook_url",
+   "fieldtype": "Data",
+   "is_virtual": 1,
+   "label": "Webhook URL",
+   "read_only": 1
+  },
+  {
+   "description": "The key the provider signs its webhooks with, such as Intuit's verifier token. When you replace it, Central accepts the old one for 7 more days.",
+   "fieldname": "webhook_secret",
+   "fieldtype": "Password",
+   "label": "Webhook Secret"
+  },
+  {
+   "fieldname": "column_break_webhooks",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "webhook_secret_rotated_at",
+   "fieldtype": "Datetime",
+   "label": "Webhook Secret Replaced At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "previous_webhook_secret",
+   "fieldtype": "Password",
+   "label": "Previous Webhook Secret",
+   "read_only": 1
+  },
+  {
    "fieldname": "sign_in_section",
    "fieldtype": "Section Break",
    "label": "Sign-in"
@@ -92,8 +135,17 @@
   }
  ],
  "grid_page_length": 50,
- "links": [],
- "modified": "2026-11-04 14:00:00.000000",
+ "links": [
+  {
+   "link_doctype": "OAuth Account Route",
+   "link_fieldname": "provider"
+  },
+  {
+   "link_doctype": "Provider Webhook Event",
+   "link_fieldname": "provider"
+  }
+ ],
+ "modified": "2026-12-23 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "OAuth Provider",

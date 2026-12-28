@@ -35,6 +35,7 @@ Each module specification below describes current behavior. Update it in the sam
 - [Capabilities](../CAPABILITIES.md): the capability vocabulary and fixtures contract.
 - [SSO](SSO.md): login flows, token types, and consumer contracts.
 - [Inbound webhooks](WEBHOOKS.md): the contract a region signs and sends its reports with. Share it with Atlas and Cargo.
+- [Provider webhooks](PROVIDER_WEBHOOKS.md): how a provider such as Intuit reaches the site its account is connected to. Share it with app developers.
 - [Frappe Connect](CONNECT.md): the planned contract for partner teams and partner links. Share it with the Connect developers.
 
 ## Billing
