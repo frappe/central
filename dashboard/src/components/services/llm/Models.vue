@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Button, LoadingText, Select, Tooltip } from 'frappe-ui'
-import { type Component, computed, watch } from 'vue'
+import { type Component, computed, ref, watch } from 'vue'
 import CopyableValue from '@/components/common/CopyableValue.vue'
+import ListViewPagination from '@/components/common/list-view/ListViewPagination.vue'
 import { useAI } from '@/composables/useAI'
 import { getErrorMessage } from '@/lib/feedback'
 import { capitalise } from '@/lib/format'
@@ -73,6 +74,19 @@ watch(
 	},
 	{ immediate: true },
 )
+
+const PAGE_SIZE = 10
+const page = ref(1)
+const pageCount = computed(() => Math.ceil(models.value.length / PAGE_SIZE))
+const pagedModels = computed(() =>
+	models.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
+)
+watch(pageCount, (count) => {
+	page.value = Math.min(page.value, Math.max(count, 1))
+})
+watch(modelsGeography, () => {
+	page.value = 1
+})
 </script>
 
 <template>
@@ -80,10 +94,15 @@ watch(
 		<Teleport v-if="active" defer to="#ai-tab-controls">
 			<Select
 				v-model="geography"
+				class="w-fit shrink-0"
 				:options="geographyOptions"
 				align="end"
 				:aria-label="__('Geography')"
-			/>
+			>
+				<template #prefix>
+					<span class="text-ink-gray-5">{{ __('Geography') }}</span>
+				</template>
+			</Select>
 		</Teleport>
 
 		<LoadingText v-if="modelsLoading && !models.length" :lines="4" />
@@ -142,7 +161,7 @@ watch(
 			</thead>
 
 			<tbody>
-				<tr v-for="model in models" :key="model.name">
+				<tr v-for="model in pagedModels" :key="model.name">
 					<td
 						class="hidden border-t border-outline-gray-1 py-2.5 pr-3 text-sm text-ink-gray-7 md:table-cell"
 					>
@@ -222,5 +241,21 @@ watch(
 				</tr>
 			</tbody>
 		</table>
+
+		<ListViewPagination
+			v-if="pageCount > 1"
+			class="mt-3"
+			:page="page"
+			:page-count="pageCount"
+			:page-size="PAGE_SIZE"
+			:can-previous="page > 1"
+			:can-next="page < pageCount"
+			:show-page-size="false"
+			:count-text="`${models.length} models`"
+			@first="page = 1"
+			@previous="page--"
+			@next="page++"
+			@last="page = pageCount"
+		/>
 	</section>
 </template>
