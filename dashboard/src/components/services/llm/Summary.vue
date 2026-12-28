@@ -28,13 +28,15 @@ const billed = (cost: number | null | undefined): string => {
 	return rate ? money((cost ?? 0) * rate.rate, rate.currency) : usd(cost)
 }
 
+const rateShort = computed(() => {
+	const rate = billingRate.value
+	return rate ? __('{0} per USD', [money(rate.rate, rate.currency)]) : ''
+})
+
 const rateLabel = computed(() => {
 	const rate = billingRate.value
 	if (!rate) return ''
-	const label = __('Rate for {0}: {1} per US$1', [
-		dayjs(rate.month).format('MMMM'),
-		money(rate.rate, rate.currency),
-	])
+	const label = __('Rate for {0}', [dayjs(rate.month).format('MMMM')])
 	// The accounting system had no rate on the 1st, so the latest earlier one is used.
 	return dayjs(rate.rate_date).isBefore(rate.month)
 		? __('{0}, the rate of {1}', [
@@ -164,16 +166,17 @@ const refresh = async (): Promise<void> => {
 						/>
 						{{ monthLabel }}
 					</h2>
-					<p
-						v-if="rateLabel"
-						class="hidden items-center gap-1.5 text-sm text-ink-gray-5 sm:flex"
-					>
-						<span
-							class="lucide-tag size-3.5 shrink-0 text-ink-gray-4"
-							aria-hidden="true"
-						/>
-						{{ rateLabel }}
-					</p>
+					<Tooltip v-if="rateLabel" :text="rateLabel">
+						<p
+							class="hidden items-center gap-1.5 text-sm text-ink-gray-5 sm:flex"
+						>
+							<span
+								class="lucide-tag size-3.5 shrink-0 text-ink-gray-4"
+								aria-hidden="true"
+							/>
+							{{ rateShort }}
+						</p>
+					</Tooltip>
 					<Popover v-if="rateLabel" align="start" arrow>
 						<template #trigger>
 							<Button
@@ -185,7 +188,8 @@ const refresh = async (): Promise<void> => {
 							/>
 						</template>
 						<p class="max-w-64 px-3 py-2 text-sm text-ink-gray-7">
-							{{ rateLabel }}
+							{{ rateShort }}
+							<span class="block text-ink-gray-5">{{ rateLabel }}</span>
 						</p>
 					</Popover>
 				</div>
