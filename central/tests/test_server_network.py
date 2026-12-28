@@ -13,7 +13,7 @@ from central.integrations.resource_actions import _create_payload
 from central.resource_actions import validate_guest_input
 from central.server_models import MAXIMUM_USER_DATA_BYTES, CreateServerInput
 from central.tests.test_iam import ensure_user
-from central.tests.utils import ensure_atlas_instance
+from central.tests.utils import ensure_atlas_instance, set_request_ip
 
 CONSOLE_URL = "https://atlas.example.test/vm_console#token=one-time"
 
@@ -178,6 +178,7 @@ class TestServerConsole(IntegrationTestCase):
 		atlas = self.enterContext(patch("central.integrations.servers.AtlasClient"))
 		self.get_console_url = atlas.return_value.get_console_url
 		self.get_console_url.return_value = CONSOLE_URL
+		set_request_ip(self)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
