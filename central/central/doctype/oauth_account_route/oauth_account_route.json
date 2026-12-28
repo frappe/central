@@ -12,6 +12,7 @@
   "host",
   "site",
   "site_name",
+  "site_key",
   "team",
   "server",
   "signature_section",
@@ -79,6 +80,13 @@
    "fieldtype": "Data",
    "label": "Name on Server",
    "read_only": 1
+  },
+  {
+   "fieldname": "site_key",
+   "fieldtype": "Data",
+   "label": "Site Key",
+   "read_only": 1,
+   "description": "From Pilot. A rename of the site keeps it, a copy gets a new one."
   },
   {
    "fieldname": "team",

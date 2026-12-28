@@ -36,6 +36,7 @@ from central.permissions import (
 	provider_webhook_event_query_conditions,
 )
 from central.tests import test_email_oauth, test_meta_signin
+from central.tests.test_email_oauth import site_key_of
 
 VERIFIER = "intuit-verifier-token"
 SITE_KEY = b"the 32-byte key of a test site.."
@@ -73,7 +74,12 @@ class TestWebhookGateway(IntegrationTestCase):
 		self.set_verifier(VERIFIER)
 		self.realm_id = str(int(frappe.generate_hash(length=10), 16))
 		self.route = get_route_name("quickbooks", self.realm_id)
-		save_route("quickbooks", self.realm_id, CallingSite(self.team, self.server, self.site), SITE_SECRET)
+		save_route(
+			"quickbooks",
+			self.realm_id,
+			CallingSite(self.team, self.server, self.site, site_key=self.site_key),
+			SITE_SECRET,
+		)
 
 	def set_verifier(self, secret: str) -> None:
 		provider = frappe.get_doc(PROVIDER, "quickbooks")
@@ -219,7 +225,10 @@ class TestWebhookGateway(IntegrationTestCase):
 
 	def test_after_a_new_sign_in_the_event_is_signed_with_both_secrets_for_a_day(self):
 		save_route(
-			"quickbooks", self.realm_id, CallingSite(self.team, self.server, self.site), make_webhook_secret()
+			"quickbooks",
+			self.realm_id,
+			CallingSite(self.team, self.server, self.site, site_key=self.site_key),
+			make_webhook_secret(),
 		)
 		self.store_event()
 		signatures = self.deliver(200).call_args.kwargs["headers"]["webhook-signature"]
@@ -244,7 +253,12 @@ class TestWebhookGateway(IntegrationTestCase):
 
 	def test_a_route_that_fails_does_not_hold_the_other_companies_of_its_site(self):
 		other = f"9{self.realm_id}"
-		save_route("quickbooks", other, CallingSite(self.team, self.server, self.site), make_webhook_secret())
+		save_route(
+			"quickbooks",
+			other,
+			CallingSite(self.team, self.server, self.site, site_key=self.site_key),
+			make_webhook_secret(),
+		)
 		for reply in (401, 403, 404, requests.ReadTimeout()):
 			with self.subTest(reply=reply):
 				frappe.db.delete(EVENT, {"site": self.site})
@@ -260,7 +274,9 @@ class TestWebhookGateway(IntegrationTestCase):
 
 	def test_a_second_site_gets_its_events_at_its_own_address(self):
 		host, account_id = self.add_domain(self.site), f"8{self.realm_id}"
-		second = CallingSite(self.team, self.server, site_name="second.local", host=host)
+		second = CallingSite(
+			self.team, self.server, site_name="second.local", host=host, site_key=site_key_of("second.local")
+		)
 		save_route("quickbooks", account_id, second, make_webhook_secret())
 		self.store_event()
 		self.post([cloud_event(account_id)])
@@ -275,7 +291,9 @@ class TestWebhookGateway(IntegrationTestCase):
 
 	def test_a_domain_that_left_the_server_gets_no_event(self):
 		host, account_id = self.add_domain(self.site), f"8{self.realm_id}"
-		second = CallingSite(self.team, self.server, site_name="second.local", host=host)
+		second = CallingSite(
+			self.team, self.server, site_name="second.local", host=host, site_key=site_key_of("second.local")
+		)
 		save_route("quickbooks", account_id, second, make_webhook_secret())
 		self.post([cloud_event(account_id)])
 		frappe.db.delete("Site Domain", {"name": host})
@@ -336,7 +354,10 @@ class TestWebhookGateway(IntegrationTestCase):
 		for status in (200, 503):
 			with self.subTest(status=status):
 				save_route(
-					"quickbooks", self.realm_id, CallingSite(self.team, self.server, self.site), SITE_SECRET
+					"quickbooks",
+					self.realm_id,
+					CallingSite(self.team, self.server, self.site, site_key=self.site_key),
+					SITE_SECRET,
 				)
 				self.store_event()
 

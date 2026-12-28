@@ -11,7 +11,7 @@ from frappe.utils import add_to_date, now_datetime, set_request
 from central.api.oauth import disconnect, relay_token, start
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.integrations.oauth.accounts import ACCOUNT_CHECK_FAILED, ACCOUNT_MISSING, ACCOUNT_NOT_PROVED
-from central.integrations.oauth.oauth import PROVIDER
+from central.integrations.oauth.oauth import PILOT_UPDATE_REQUIRED, PROVIDER
 from central.integrations.oauth.routes import (
 	ACCOUNT_IN_USE,
 	ACCOUNT_NOT_CONNECTED,
@@ -22,6 +22,7 @@ from central.integrations.oauth.routes import (
 from central.integrations.oauth.setup import ensure_email_oauth_providers
 from central.integrations.oauth.sites import CallingSite
 from central.tests import test_email_oauth, test_meta_signin
+from central.tests.test_email_oauth import pilot_headers, site_key_of
 
 CALLBACK = "/api/method/quickbooks_integration.api.oauth.callback"
 
@@ -44,9 +45,16 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		self.route = get_route_name("quickbooks", self.realm_id)
 
 	def sign_in(
-		self, provider: str = "quickbooks", host: str | None = None, pilot_site: str | None = None, **callback
+		self,
+		provider: str = "quickbooks",
+		host: str | None = None,
+		pilot_site: str | None = None,
+		site_key: str | None = None,
+		**callback,
 	) -> None:
-		headers = {"X-Pilot-Token": self.token, **({"X-Pilot-Site": pilot_site} if pilot_site else {})}
+		"""Sign in as the site that Pilot names: this site, or `pilot_site` with its own key or `site_key`."""
+		pilot_site = pilot_site or self.site
+		headers = pilot_headers(self.token, pilot_site, site_key or site_key_of(pilot_site))
 		set_request(method="POST", path="/api/method/central.api.oauth.start", headers=headers)
 		start(
 			provider=provider,
@@ -109,7 +117,7 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("Activity Event", activity))
 
 		# neither another new site nor the first site can take the company
-		for other_host, pilot_site in ((host, "third.local"), (self.site, "site.local"), (self.site, None)):
+		for other_host, pilot_site in ((host, "third.local"), (self.site, "site.local")):
 			with self.subTest(pilot_site=pilot_site):
 				self.sign_in(host=other_host, pilot_site=pilot_site, realmId=self.realm_id)
 				with self.assertRaisesRegex(frappe.ValidationError, f"^{ACCOUNT_IN_USE}$"):
@@ -120,7 +128,7 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		domain = self.add_domain(self.site)
 		for host, pilot_site in ((self.site, "site.local"), (domain, "SITE.local"), (domain, self.site)):
 			with self.subTest(host=host, pilot_site=pilot_site):
-				self.sign_in(host=host, pilot_site=pilot_site, realmId=self.realm_id)
+				self.sign_in(host=host, pilot_site=pilot_site, site_key=self.site_key, realmId=self.realm_id)
 				self.relay()
 				route = self.get_route()
 				self.assertEqual((route.site, route.site_name, route.host), (self.site, None, self.site))
@@ -128,7 +136,7 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 	def test_a_site_of_a_server_with_no_site_record_connects(self):
 		host = self.add_domain(None)
 		frappe.delete_doc("Site", self.site, force=True)
-		self.sign_in(host=host, pilot_site="site.local", realmId=self.realm_id)
+		self.sign_in(host=host, pilot_site="site.local", site_key=self.site_key, realmId=self.realm_id)
 		self.relay()
 		self.assertEqual((self.get_route().site_name, self.get_route().host), ("site.local", host))
 
@@ -144,7 +152,9 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 
 	def test_only_the_second_site_can_disconnect_its_company(self):
 		host = self.add_domain(self.site)
-		second = CallingSite(self.team, self.server, site_name="second.local", host=host)
+		second = CallingSite(
+			self.team, self.server, site_name="second.local", host=host, site_key=site_key_of("second.local")
+		)
 		for pilot_site, ends in (
 			(None, False),
 			("site.local", False),
@@ -154,11 +164,6 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		):
 			with self.subTest(pilot_site=pilot_site):
 				self.assertEqual(self.disconnect_as(pilot_site, second), ends)
-
-		# now the server has two sites, so a call with no name does not show which one it is
-		save_route("quickbooks", f"9{self.realm_id}", second, "secret")
-		self.assertFalse(self.disconnect_as(None))
-		self.assertTrue(self.disconnect_as("site.local"))
 
 	def test_a_company_the_token_cannot_read_is_not_routed(self):
 		for reply, code in (
@@ -180,9 +185,7 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		self.company_call.assert_not_called()
 
 	def test_a_sign_in_is_refused_before_the_code_is_used(self):
-		save_route(
-			"quickbooks", self.realm_id, CallingSite(self.team, self.server, self.other_site()), "secret"
-		)
+		save_route("quickbooks", self.realm_id, self.site_of(self.other_site()), "secret")
 		for callback, code in (({}, ACCOUNT_MISSING), ({"realmId": self.realm_id}, ACCOUNT_IN_USE)):
 			with self.subTest(code=code):
 				self.sign_in(**callback)
@@ -190,9 +193,14 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 					self.relay()
 				self.token_call.assert_not_called()
 
-	def refresh(self, token: str | None = None, **values) -> tuple[str | None, int]:
-		"""Refresh as the connected site. Returns the new token or the refusal, and how often Intuit was called."""
-		self.as_pilot("/api/method/central.api.oauth.relay_token", token)
+	def refresh(
+		self, token: str | None = None, pilot_site: str | None = None, site_key: str | None = None, **values
+	) -> tuple[str | None, int]:
+		"""Refresh as a site, by default the connected one. Returns the new token or the refusal, and how often
+		Intuit was called."""
+		pilot_site = pilot_site or self.site
+		headers = pilot_headers(token or self.token, pilot_site, site_key or site_key_of(pilot_site))
+		set_request(method="POST", path="/api/method/central.api.oauth.relay_token", headers=headers)
 		with patch("central.integrations.oauth.oauth.requests.post") as post:
 			post.return_value = Mock(ok=True, json=Mock(return_value={"access_token": "new-token"}))
 			body = {"account_id": self.realm_id, "webhook_secret": "secret", **values}
@@ -210,7 +218,12 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		refused = (ACCOUNT_NOT_CONNECTED, 0)
 		self.assertEqual(self.refresh(), refused)  # no route
 
-		save_route("quickbooks", self.realm_id, CallingSite(self.team, self.server, self.site), "secret")
+		save_route(
+			"quickbooks",
+			self.realm_id,
+			CallingSite(self.team, self.server, self.site, site_key=self.site_key),
+			"secret",
+		)
 		self.assertEqual(self.refresh(), ("new-token", 1))
 		for name, values in (
 			("no account", {"account_id": None}),
@@ -224,7 +237,7 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 				self.assertEqual(self.refresh(**values), refused)
 
 	def test_a_refresh_accepts_the_previous_secret_for_a_day(self):
-		site = CallingSite(self.team, self.server, self.site)
+		site = CallingSite(self.team, self.server, self.site, site_key=self.site_key)
 		save_route("quickbooks", self.realm_id, site, "secret")
 		save_route("quickbooks", self.realm_id, site, "new secret")
 		self.assertEqual(self.refresh()[0], "new-token")
@@ -245,6 +258,9 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		):
 			relay_token(provider="quickbooks", grant_type="authorization_code", code="intuit-code")
 
+	def site_of(self, site: str) -> CallingSite:
+		return CallingSite(self.team, self.server, site, site_key=site_key_of(site))
+
 	def other_server_token(self) -> str:
 		"""The Pilot credential of another server of the same team."""
 		other_server = frappe.get_doc(
@@ -262,7 +278,12 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		)
 
 	def test_only_the_server_of_the_route_can_disconnect_the_company(self):
-		save_route("quickbooks", self.realm_id, CallingSite(self.team, self.server, self.site), "secret")
+		save_route(
+			"quickbooks",
+			self.realm_id,
+			CallingSite(self.team, self.server, self.site, site_key=self.site_key),
+			"secret",
+		)
 		self.as_pilot("/api/method/central.api.oauth.disconnect", self.other_server_token())
 		with self.assertRaises(frappe.PermissionError):
 			disconnect(provider="quickbooks", account_id=self.realm_id)
@@ -272,13 +293,14 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		disconnect(provider="quickbooks", account_id=self.realm_id)
 		self.assertFalse(frappe.db.exists(ROUTE, self.route))
 
-	def disconnect_as(self, pilot_site: str | None, site: CallingSite | None = None) -> bool:
-		"""Disconnect as the site that Pilot names; returns whether the route ended."""
-		site = site or CallingSite(self.team, self.server, self.site)
+	def disconnect_as(
+		self, pilot_site: str | None, site: CallingSite | None = None, site_key: str | None = None
+	) -> bool:
+		"""Disconnect as the site that Pilot names, with its own key or `site_key`; returns whether the route
+		ended. With no name, an older Pilot."""
+		site = site or CallingSite(self.team, self.server, self.site, site_key=self.site_key)
 		save_route("quickbooks", self.realm_id, site, "secret")
-		headers = {"X-Pilot-Token": self.token}
-		if pilot_site:
-			headers["X-Pilot-Site"] = pilot_site
+		headers = pilot_headers(self.token, pilot_site, site_key or site_key_of(pilot_site))
 		set_request(method="POST", path="/api/method/central.api.oauth.disconnect", headers=headers)
 		try:
 			disconnect(provider="quickbooks", account_id=self.realm_id)
@@ -287,30 +309,49 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		return not frappe.db.exists(ROUTE, self.route)
 
 	def test_a_site_cannot_disconnect_the_company_of_another_site_on_its_server(self):
-		# with one site, an older Pilot that sends no name and the name of the image are both clear
-		for pilot_site in (None, "site.local", self.site):
-			with self.subTest(pilot_site=pilot_site):
-				self.assertTrue(self.disconnect_as(pilot_site))
-		self.assertFalse(self.disconnect_as("not-in-central.example.com"))
-
 		other_site = self.other_site()
-		for pilot_site, ends in (
-			(None, False),
-			("site.local", False),
-			(other_site, False),
-			(self.site, True),
+		for pilot_site, site_key, ends in (
+			(None, None, False),  # an older Pilot
+			(other_site, None, False),
+			("site.local", None, False),  # another site that the server calls by the image's name
+			("site.local", self.site_key, True),  # this site under the image's name
+			(self.site, None, True),
 		):
-			with self.subTest(pilot_site=pilot_site, sites=2):
-				self.assertEqual(self.disconnect_as(pilot_site), ends)
+			with self.subTest(pilot_site=pilot_site, site_key=site_key):
+				self.assertEqual(self.disconnect_as(pilot_site, site_key=site_key), ends)
 
 	def test_a_renamed_site_can_disconnect_with_its_new_name(self):
-		self.other_site()
-		# Central links each domain of a server to its Site record, so a domain does not prove the site
-		self.assertFalse(self.disconnect_as(self.add_domain(self.site)))
+		self.assertTrue(self.disconnect_as("renamed.local", site_key=self.site_key))
 
-		frappe.db.set_value("Site", self.site, "subdomain", "acme-books")
-		zone = self.site.split(".", 1)[1]
-		self.assertTrue(self.disconnect_as(f"acme-books.{zone}"))
+	def test_a_refresh_follows_a_renamed_site(self):
+		second = CallingSite(
+			self.team,
+			self.server,
+			site_name="second.local",
+			host=self.add_domain(self.site),
+			site_key=site_key_of("second.local"),
+		)
+		save_route("quickbooks", self.realm_id, second, "secret")
+		self.assertEqual(self.refresh(pilot_site="renamed.local", site_key=second.site_key)[0], "new-token")
+		self.assertEqual(self.get_route().site_name, "renamed.local")
+
+	def test_a_copy_of_the_site_cannot_refresh_with_the_copied_secret(self):
+		save_route("quickbooks", self.realm_id, self.site_of(self.site), "secret")
+		self.assertEqual(self.refresh(pilot_site="copy.local"), (ACCOUNT_NOT_CONNECTED, 0))
+		self.assertEqual(self.refresh(pilot_site=self.site, site_key="key:copy"), (ACCOUNT_NOT_CONNECTED, 0))
+		self.assertEqual(self.refresh()[0], "new-token")
+
+	def test_an_older_pilot_is_refused_before_intuit(self):
+		set_request(
+			method="POST", path="/api/method/central.api.oauth.start", headers=pilot_headers(self.token)
+		)
+		with self.assertRaisesRegex(frappe.ValidationError, f"^{PILOT_UPDATE_REQUIRED}$"):
+			start(
+				provider="quickbooks",
+				state="state-1",
+				code_challenge="",
+				return_url=f"https://{self.site}{CALLBACK}",
+			)
 
 
 def company_info(status: int, body: dict | None = None) -> requests.Response:

@@ -24,6 +24,22 @@ QUICKBOOKS_CALLBACK = "/api/method/quickbooks_integration.api.oauth.callback"
 WHATSAPP_CALLBACK = "/api/method/whatsapp.whatsapp.oauth.callback"
 
 
+def site_key_of(pilot_site: str | None) -> str | None:
+	"""The key that Pilot sends for a site. Each test site name gets its own key, so two names are two sites;
+	a test of a rename sends one key with two names."""
+	return pilot_site and f"key:{pilot_site.lower()}"
+
+
+def pilot_headers(token: str, pilot_site: str | None = None, site_key: str | None = None) -> dict:
+	"""The headers of a call that Pilot forwards for a site. With no name and key, an older Pilot."""
+	headers = {"X-Pilot-Token": token}
+	if pilot_site:
+		headers["X-Pilot-Site"] = pilot_site
+	if site_key:
+		headers["X-Pilot-Site-Key"] = site_key
+	return headers
+
+
 class TestEmailOAuth(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -80,12 +96,13 @@ class TestEmailOAuth(IntegrationTestCase):
 			.insert()
 			.name
 		)
+		self.site_key = site_key_of(self.site)
 		self.token = PilotCredential.mint(
 			team=self.team, pilot_credential_id=f"oauth-{suffix}", server=self.server
 		)
 
 	def as_pilot(self, path: str):
-		set_request(method="POST", path=path, headers={"X-Pilot-Token": self.token})
+		set_request(method="POST", path=path, headers=pilot_headers(self.token, self.site, self.site_key))
 
 	def call_start(self, return_url: str, state: str = "state-1", **kwargs) -> dict:
 		self.as_pilot("/api/method/central.api.email_oauth.start")

@@ -3,7 +3,7 @@ import json
 import frappe
 from werkzeug.wrappers import Response
 
-from central.api.pilot import get_pilot_site, pilot_credential_auth
+from central.api.pilot import get_pilot_caller, pilot_credential_auth
 from central.integrations.oauth.meta_webhook import is_signed_by_meta, is_verify_token, relay
 from central.integrations.oauth.routes import disconnect_account
 
@@ -34,4 +34,5 @@ def handler() -> Response:
 def disconnect(waba_id: str) -> None:
 	"""Called by a site through its Pilot when it deletes a WhatsApp account: stop sending it that account's Meta webhooks."""
 	credential = frappe.local.pilot_credential
-	disconnect_account("meta", waba_id, credential.team, credential.server, get_pilot_site())
+	caller = get_pilot_caller(credential)
+	disconnect_account("meta", waba_id, caller)

@@ -31,6 +31,7 @@ class OAuthAccountRoute(Document):
 		provider: DF.Link
 		server: DF.Link | None
 		site: DF.Link | None
+		site_key: DF.Data | None
 		site_name: DF.Data | None
 		team: DF.Link
 		webhook_secret: DF.Password | None

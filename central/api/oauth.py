@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 import frappe
 from frappe import _
 
-from central.api.pilot import get_pilot_site, pilot_credential_auth
+from central.api.pilot import get_pilot_caller, get_pilot_site, get_pilot_site_key, pilot_credential_auth
 from central.iam import can
 from central.integrations.oauth.accounts import check_account, connect_account
 from central.integrations.oauth.adapters import get_adapter
@@ -49,6 +49,7 @@ def start(
 		credential.server,
 		login_hint,
 		get_pilot_site(),
+		get_pilot_site_key(),
 	)
 
 
@@ -149,7 +150,8 @@ def relay_token(
 		if is_sign_in:
 			check_account(provider, owner)
 		else:
-			check_connected_site(provider, account_id, credential.team, credential.server, webhook_secret)
+			caller = get_pilot_caller(credential)
+			check_connected_site(provider, account_id, caller, webhook_secret)
 	token = exchange_token(
 		provider,
 		grant_type,
@@ -179,4 +181,5 @@ def relay_revoke(provider: str, token: str) -> None:
 def disconnect(provider: str, account_id: str) -> None:
 	"""Called by a site through its Pilot when it disconnects an account: stop sending it that account's webhooks."""
 	credential = frappe.local.pilot_credential
-	disconnect_account(provider, account_id, credential.team, credential.server, get_pilot_site())
+	caller = get_pilot_caller(credential)
+	disconnect_account(provider, account_id, caller)

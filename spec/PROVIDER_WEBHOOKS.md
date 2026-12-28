@@ -43,21 +43,24 @@ A refusal is one of these texts, which the site matches:
 | `account_in_use` | The account goes to another site. Disconnect it there first. |
 | `account_not_proved` | The new token cannot read the account. |
 | `account_check_failed` | The provider did not answer the check. Sign in again. |
+| `pilot_update_required` | The site's Pilot sends no site name and key. Update Pilot, then sign in again. This comes from `start`, before the provider's page. |
 
 ## Refresh a token
 
 The site calls `relay_token` with `grant_type` `refresh_token`, `refresh_token`, `account_id` and `webhook_secret`. Central refuses with `account_not_connected`, before it calls the provider, unless both of these are true:
 
-- The account has a route to the team and the server of the call.
+- The calling site owns the route: the same team, server and site key (see [Which site calls](#which-site-calls)).
 - `webhook_secret` is the secret of that route. For 24 hours after a new sign-in, Central also accepts the previous secret.
 
-The secret proves the site, so the check does not use the site's name. A site with a new name can still refresh. A copy of a site on another server cannot refresh, and so it cannot use up the refresh token of the first site. A copy on the same server has the same secret, so Central cannot refuse it.
+A copy of a site has the secret but another site key, so Central refuses it, also on the same server. A renamed site keeps its key, so it can refresh, and Central saves its new name on the route.
 
-A refresh does not change the route. After `account_not_connected`, the user must sign in again.
+After `account_not_connected`, the user must sign in again.
 
 ## Which site calls
 
-All sites on one server use the same Pilot credential, so Pilot names the calling site in the header `X-Pilot-Site`. Pilot checks the site's own token first.
+All sites on one server use the same Pilot credential, so Pilot names the calling site in the header `X-Pilot-Site`, and sends its site key in `X-Pilot-Site-Key`. Pilot checks the site's own token first, and only Pilot sets these headers.
+
+The site key is a SHA-256 hash of the site's database name. A rename keeps the database, so it keeps the key. A copy of a site, a new site and a restore into a new site each get a new database, so they get a new key. Central stores only the hash. The key, not the name, decides which site owns a route: sign-in, refresh and disconnect all use one check, `CallingSite.owns`.
 
 Central makes a Site record only for the first site of a server. It knows the sites like this:
 
@@ -70,14 +73,12 @@ Before each event to a site with no record, Central checks that the address stil
 
 Limits:
 
-- An older Pilot sends no name. Central then treats each sign-in as one of the first site. Update Pilot before a second site connects.
-- When a site with a connected account gets a new name on its server, Central sees a different site. It refuses a disconnect or a new sign-in for that account, except when the new name is the one that the customer chose for the first site. The route ends when the site answers 410.
+- An older Pilot sends no name and key. Central refuses its sign-in for a provider with webhooks with `pilot_update_required`, and the site asks the user to update Pilot. Mail providers do not need the key.
+- After a rename, Central keeps the route's host. Pilot keeps the old hostname by default. When the owner removes it, events stop until the site signs in again.
 
 ## Disconnect an account
 
-The site calls `central.api.oauth.disconnect` through its Pilot with `provider` and `account_id`. Central deletes the route and the stored events of the account. Only the site of the route can do this.
-
-With an older Pilot that sends no name, Central accepts the call only when it knows one site on the server.
+The site calls `central.api.oauth.disconnect` through its Pilot with `provider` and `account_id`. Central deletes the route and the stored events of the account. Only the site that owns the route can do this. A call with no site key, as from an older Pilot, is refused.
 
 This check prevents errors between sites. It does not stop a person who controls the server, because all sites of a bench share its files.
 

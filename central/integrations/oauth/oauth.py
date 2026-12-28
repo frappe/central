@@ -1,7 +1,7 @@
 """Frappe Cloud's OAuth app at each provider, and the note that carries one sign-in."""
 
 import hashlib
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -13,7 +13,7 @@ from oauthlib.oauth2 import WebApplicationClient
 
 from central.infrastructure.doctype.site.site import get_server_hostnames
 from central.integrations.oauth.adapters import get_adapter
-from central.integrations.oauth.sites import get_calling_site
+from central.integrations.oauth.sites import CallingSite, get_calling_site
 
 if TYPE_CHECKING:
 	from central.central.doctype.oauth_provider.oauth_provider import OAuthProvider
@@ -23,6 +23,8 @@ CALLBACK_PATH = "/api/method/central.api.oauth.callback"
 NOTE_TTL = 10 * 60
 # Pilot keeps only an error's text; the site matches this to fall back to its normal mailbox form
 PROVIDER_UNAVAILABLE = "provider_unavailable"
+# a Pilot that sends no site name and key cannot tell Central which site of its server signs in
+PILOT_UPDATE_REQUIRED = "pilot_update_required"
 
 
 def start_sign_in(
@@ -34,13 +36,17 @@ def start_sign_in(
 	server: str | None,
 	login_hint: str | None = None,
 	pilot_site: str | None = None,
+	site_key: str | None = None,
 ) -> dict:
 	"""Remember where to send the browser back, and return the provider's sign-in link.
 	With `login_hint`, the provider goes to that account instead of asking which one."""
 	config = get_provider(provider)
 	check_return_url(provider, return_url, team, server)
-	site = get_calling_site(urlsplit(return_url).hostname, team, server, pilot_site)
-	if get_adapter(provider).needs_site and not site.is_known:
+	needs_site = get_adapter(provider).needs_site
+	if needs_site and not (pilot_site and site_key):
+		refuse_with(PILOT_UPDATE_REQUIRED)
+	site = get_calling_site(urlsplit(return_url).hostname, team, server, pilot_site, site_key)
+	if needs_site and not site.is_known:
 		# refuse before the sign-in changes anything at the provider: the route needs a site
 		frappe.throw(_("Return URL must be on a site of this server"), frappe.PermissionError)
 
@@ -106,14 +112,7 @@ def note_key(state: str) -> str:
 def remember_code_owner(code: str, note: dict, account_id: str | None = None) -> None:
 	"""Remember which server's and site's sign-in got `code`, so only that server can swap it, and
 	the account the provider named with it."""
-	owner = {
-		"team": note["team"],
-		"server": note["server"],
-		"site": note.get("site"),
-		"site_name": note.get("site_name"),
-		"host": note.get("host"),
-		"account_id": account_id,
-	}
+	owner = {field.name: note.get(field.name) for field in fields(CallingSite)} | {"account_id": account_id}
 	frappe.cache.set_value(code_key(code), owner, expires_in_sec=NOTE_TTL)
 
 

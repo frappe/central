@@ -20,11 +20,12 @@ from central.integrations.oauth.meta import (
 	PIN_CHANGED,
 	WABA_IN_USE,
 )
-from central.integrations.oauth.oauth import PROVIDER
+from central.integrations.oauth.oauth import PILOT_UPDATE_REQUIRED, PROVIDER
 from central.integrations.oauth.routes import ROUTE, get_route_name
 from central.integrations.oauth.setup import ensure_email_oauth_providers
 from central.permissions import oauth_account_route_has_permission, oauth_account_route_query_conditions
 from central.tests import test_email_oauth
+from central.tests.test_email_oauth import pilot_headers, site_key_of
 
 WHATSAPP_CALLBACK = "/api/method/whatsapp.whatsapp.oauth.callback"
 
@@ -35,9 +36,10 @@ class TestMetaSignIn(IntegrationTestCase):
 	enable_meta = test_email_oauth.TestEmailOAuth.enable_meta
 	call_callback = test_email_oauth.TestEmailOAuth.call_callback
 
-	def as_pilot(self, path: str, token: str | None = None):
-		# no X-Pilot-Site header, as from an older Pilot
-		set_request(method="POST", path=path, headers={"X-Pilot-Token": token or self.token})
+	def as_pilot(self, path: str, token: str | None = None, pilot_site: str | None = None):
+		pilot_site = pilot_site or self.site
+		headers = pilot_headers(token or self.token, pilot_site, site_key_of(pilot_site))
+		set_request(method="POST", path=path, headers=headers)
 
 	def sign_in(self, host: str | None = None) -> str:
 		"""A team member signs in to Meta from `host` (this site by default); returns the WABA ID Meta will report."""
@@ -82,6 +84,7 @@ class TestMetaSignIn(IntegrationTestCase):
 				"team": self.team,
 				"server": self.server,
 				"site": site,
+				"site_key": site_key_of(site),
 			}
 		).insert()
 
@@ -352,33 +355,19 @@ class TestMetaSignIn(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.get_value(ROUTE, get_route_name("meta", waba_id), "site"), self.site)
 
-	def test_meta_sign_in_from_a_domain_with_no_site_is_refused_before_meta(self):
-		with self.assertRaises(frappe.PermissionError):
-			self.sign_in(host=self.add_domain(None))
-
-	def test_meta_sign_in_from_a_domain_routed_to_another_servers_site_is_refused(self):
-		other_server = frappe.get_doc(
-			{
-				"doctype": "Virtual Machine",
-				"resource_id": f"vm-{frappe.generate_hash(length=6)}",
-				"team": self.team,
-				"region": frappe.db.get_value("Virtual Machine", self.server, "region"),
-			}
-		).insert()
-		far_site = (
-			frappe.get_doc(
-				{
-					"doctype": "Site",
-					"site_name": f"far-{frappe.generate_hash(length=6)}.oauth.example.test",
-					"team": self.team,
-					"server": other_server.name,
-				}
-			)
-			.insert()
-			.name
+	def test_an_older_pilot_is_refused_before_meta(self):
+		"""A Pilot that sends no site name and key cannot say which site of its server signs in."""
+		self.enable_meta()
+		set_request(
+			method="POST", path="/api/method/central.api.oauth.start", headers=pilot_headers(self.token)
 		)
-		with self.assertRaises(frappe.PermissionError):
-			self.sign_in(host=self.add_domain(far_site))
+		with self.assertRaisesRegex(frappe.ValidationError, f"^{PILOT_UPDATE_REQUIRED}$"):
+			start(
+				provider="meta",
+				state="state-1",
+				code_challenge="challenge-1",
+				return_url=f"https://{self.site}{WHATSAPP_CALLBACK}",
+			)
 
 	def test_meta_passes_on_an_expired_code_as_invalid_grant(self):
 		waba_id = self.sign_in()
@@ -429,7 +418,8 @@ class TestMetaSignIn(IntegrationTestCase):
 		waba_id = f"waba-{frappe.generate_hash(length=8)}"
 		self.route_to(waba_id, self.site)
 		path = "/api/method/central.api.meta_webhook.disconnect"
-		headers = {"X-Pilot-Token": self.token, "X-Pilot-Site": self.other_site()}
+		other_site = self.other_site()
+		headers = pilot_headers(self.token, other_site, site_key_of(other_site))
 		set_request(method="POST", path=path, headers=headers)
 
 		with self.assertRaises(frappe.PermissionError):

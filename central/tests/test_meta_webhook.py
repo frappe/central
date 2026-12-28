@@ -22,6 +22,7 @@ from central.integrations.oauth.meta_webhook import (
 from central.integrations.oauth.routes import ROUTE, check_route, get_route_name, save_route
 from central.integrations.oauth.sites import CallingSite
 from central.tests import test_email_oauth, test_meta_signin
+from central.tests.test_email_oauth import site_key_of
 
 APP_SECRET = "meta-secret"  # set by enable_meta
 VERIFY_TOKEN = "meta-verify-token"
@@ -206,7 +207,12 @@ class TestMetaWebhook(IntegrationTestCase):
 		frappe.db.set_value(ROUTE, self.route, "modified", old, update_modified=False)
 
 		def site_reconnects_then_answers_410(*args, **kwargs):
-			save_route("meta", self.waba_id, CallingSite(self.team, self.server, self.site), "new-secret")
+			save_route(
+				"meta",
+				self.waba_id,
+				CallingSite(self.team, self.server, self.site, site_key=self.site_key),
+				"new-secret",
+			)
 			return site_reply(410)
 
 		with patch(
@@ -253,9 +259,16 @@ class TestMetaWebhook(IntegrationTestCase):
 				"server": other_server.name,
 			}
 		).insert()
-		check_route("meta", self.waba_id, CallingSite(self.team, other_server.name, other_site.name))
+		check_route(
+			"meta",
+			self.waba_id,
+			CallingSite(self.team, other_server.name, other_site.name, site_key=site_key_of(other_site.name)),
+		)
 		save_route(
-			"meta", self.waba_id, CallingSite(self.team, other_server.name, other_site.name), WABA_SECRET
+			"meta",
+			self.waba_id,
+			CallingSite(self.team, other_server.name, other_site.name, site_key=site_key_of(other_site.name)),
+			WABA_SECRET,
 		)
 		self.assertEqual(frappe.db.get_value(ROUTE, self.route, "site"), other_site.name)
 

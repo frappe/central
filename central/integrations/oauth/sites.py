@@ -1,7 +1,9 @@
 """Find which site of a server makes a call. All sites of a server share one Pilot credential, and Central
-has a Site record only for the first one, so any other site is known by its server and its name there."""
+has a Site record only for the first one, so any other site is known by its server and its name there.
+The site key, not the name, says which site owns an account route: a rename keeps the key, a copy of the
+site gets a new one."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import frappe
 
@@ -17,26 +19,42 @@ class CallingSite:
 	site: str | None = None
 	site_name: str | None = None
 	host: str | None = None
+	site_key: str | None = None
 
 	@classmethod
 	def from_sign_in(cls, owner: dict) -> "CallingSite":
-		return cls(
-			owner["team"], owner["server"], owner.get("site"), owner.get("site_name"), owner.get("host")
-		)
+		fields = ("site", "site_name", "host", "site_key")
+		return cls(owner["team"], owner["server"], **{field: owner.get(field) for field in fields})
+
+	@classmethod
+	def from_pilot(
+		cls, team: str, server: str | None, pilot_site: str | None, site_key: str | None
+	) -> "CallingSite":
+		"""The site of a call with no return URL, such as a refresh or a disconnect, by what its Pilot sends."""
+		site = pilot_site and find_site_record(pilot_site, team, server)
+		return cls(team, server, site=site or None, site_name=None if site else pilot_site, site_key=site_key)
 
 	@property
 	def is_known(self) -> bool:
 		return bool(self.site or self.site_name)
 
-	def has_route(self, route: dict) -> bool:
-		if self.site or route.site:
-			return self.site == route.site
-		return (self.server, self.site_name) == (route.server, route.site_name)
+	def owns(self, route: dict) -> bool:
+		return bool(self.site_key) and (self.team, self.server, self.site_key) == (
+			route.team,
+			route.server,
+			route.site_key,
+		)
 
 
-def get_calling_site(hostname: str, team: str, server: str | None, pilot_site: str | None) -> CallingSite:
+def get_calling_site(
+	hostname: str, team: str, server: str | None, pilot_site: str | None, site_key: str | None
+) -> CallingSite:
 	"""The site that signs in. `hostname` is of its return URL, which the caller has checked to be on
-	`server`. `pilot_site` is its name as Pilot sends it, or None from an older Pilot."""
+	`server`. `pilot_site` and `site_key` are what Pilot sends, or None from an older Pilot."""
+	return replace(find_calling_site(hostname, team, server, pilot_site), site_key=site_key)
+
+
+def find_calling_site(hostname: str, team: str, server: str | None, pilot_site: str | None) -> CallingSite:
 	linked_site = get_host_site(hostname, team, server)
 	if not pilot_site:
 		return CallingSite(team, server, site=linked_site, host=linked_site)
