@@ -299,8 +299,8 @@ async function openBench(
 }
 
 /** Open the server's Atlas web console in a popup. Atlas spends a token on first
- *  use, so every request mints a new one. One window per server: a second request
- *  replaces the session in that window. */
+ *  use, so every request mints a new one. The console page isolates itself from this
+ *  page, so a second request opens another window. */
 async function openConsole(
 	server: VirtualMachineRow,
 	mode: ConsoleMode,

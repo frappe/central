@@ -161,6 +161,20 @@ class TestAtlasErrors(IntegrationTestCase):
 		)
 		self.assertEqual(request.call_args.kwargs["json"], {"metadata": metadata})
 
+	def test_console_opens_only_the_link_that_atlas_returns(self):
+		"""The console has its own public address, so Central cannot build the link from the Atlas URL."""
+		link = "https://atlas-console.example.test/#one-time"
+		with patch.object(self.client, "_request", return_value={"token": "one-time", "console_url": link}):
+			self.assertEqual(self.client.get_console_url("vm-1", mode="ssh"), link)
+
+		for reply in ({"token": "one-time"}, {"console_url": "javascript:alert(1)"}):
+			with (
+				self.subTest(reply=reply),
+				patch.object(self.client, "_request", return_value=reply),
+				self.assertRaises(AtlasConnectionError),
+			):
+				self.client.get_console_url("vm-1", mode="ssh")
+
 	def test_unknown_error_does_not_claim_nothing_changed(self):
 		with patch("central.errors.frappe.log_error"):
 			error = to_error_response(RuntimeError("private internal detail"))

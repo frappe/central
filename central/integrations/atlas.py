@@ -257,21 +257,19 @@ class AtlasClient:
 		)
 
 	def get_console_url(self, name: str, mode: ConsoleMode) -> str:
-		"""Return the Atlas console page for a single-use token. The token expires in 30 seconds.
+		"""Return the region's console page with a single-use token. The token expires in 30 seconds.
 
-		The token goes in the URL fragment, so the browser never sends it to a server."""
+		Atlas puts the token in the URL fragment, so the browser never sends it to a server."""
 		response = self._request(
 			"POST",
 			f"virtual-machines/{quote(name, safe='')}/actions/console-token",
 			payload={"mode": mode},
 		)
-		token = response.get("token")
-		if not isinstance(token, str) or not token:
-			frappe.throw(_("Atlas returned an invalid console token."), AtlasConnectionError)
+		console_url = response.get("console_url")
+		if not isinstance(console_url, str) or not console_url.startswith("https://"):
+			frappe.throw(_("Atlas returned an invalid console link."), AtlasConnectionError)
 
-		base_url, _region_id = self._configuration()
-
-		return f"{base_url}/vm_console#token={quote(token, safe='')}"
+		return console_url
 
 	def create_investigation(self, problem: str, context: dict | None, requested_by: str | None) -> dict:
 		"""Hand a problem to the region's read-only investigator. Atlas works on it in the background."""
