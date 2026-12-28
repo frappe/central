@@ -20,7 +20,7 @@ from central.integrations.oauth.routes import (
 	save_route,
 )
 from central.integrations.oauth.setup import ensure_email_oauth_providers
-from central.integrations.oauth.sites import CallingSite
+from central.integrations.oauth.sites import CallingSite, is_host_on_server
 from central.tests import test_email_oauth, test_meta_signin
 from central.tests.test_email_oauth import pilot_headers, site_key_of
 
@@ -55,6 +55,7 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		"""Sign in as the site that Pilot names: this site, or `pilot_site` with its own key or `site_key`."""
 		pilot_site = pilot_site or self.site
 		headers = pilot_headers(self.token, pilot_site, site_key or site_key_of(pilot_site))
+		self.signed_in_as = headers  # the site that starts a sign-in also swaps its code
 		set_request(method="POST", path="/api/method/central.api.oauth.start", headers=headers)
 		start(
 			provider=provider,
@@ -73,7 +74,8 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		)
 		self.company_call = self.enterContext(patch("central.integrations.oauth.adapters.requests.get"))
 		self.company_call.side_effect = [company_info(200) if company_reply is None else company_reply]
-		self.as_pilot("/api/method/central.api.oauth.relay_token")
+		path = "/api/method/central.api.oauth.relay_token"
+		set_request(method="POST", path=path, headers=self.signed_in_as)
 		return relay_token(provider=provider, grant_type="authorization_code", code="intuit-code")
 
 	def test_a_sign_in_proves_the_company_and_routes_its_webhooks_to_the_site(self):
@@ -285,7 +287,7 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 			"secret",
 		)
 		self.as_pilot("/api/method/central.api.oauth.disconnect", self.other_server_token())
-		with self.assertRaises(frappe.PermissionError):
+		with self.assertRaisesRegex(frappe.ValidationError, f"^{ACCOUNT_NOT_CONNECTED}$"):
 			disconnect(provider="quickbooks", account_id=self.realm_id)
 		self.assertTrue(frappe.db.exists(ROUTE, self.route))
 
@@ -304,8 +306,8 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		set_request(method="POST", path="/api/method/central.api.oauth.disconnect", headers=headers)
 		try:
 			disconnect(provider="quickbooks", account_id=self.realm_id)
-		except frappe.PermissionError:
-			pass
+		except frappe.ValidationError as e:
+			self.assertEqual(str(e), ACCOUNT_NOT_CONNECTED, "a code, so the site does not retry")
 		return not frappe.db.exists(ROUTE, self.route)
 
 	def test_a_site_cannot_disconnect_the_company_of_another_site_on_its_server(self):
@@ -334,6 +336,43 @@ class TestQuickBooksSignIn(IntegrationTestCase):
 		save_route("quickbooks", self.realm_id, second, "secret")
 		self.assertEqual(self.refresh(pilot_site="renamed.local", site_key=second.site_key)[0], "new-token")
 		self.assertEqual(self.get_route().site_name, "renamed.local")
+
+	def test_a_rename_never_moves_a_route_onto_or_off_a_site_record(self):
+		# delivery trusts the host of a route with a Site record, so a rename must not pair one with a domain
+		domain = self.add_domain(self.site)
+		second = CallingSite(
+			self.team,
+			self.server,
+			site_name="second.local",
+			host=domain,
+			site_key=site_key_of("second.local"),
+		)
+		record = CallingSite(self.team, self.server, self.site, host=self.site, site_key=self.site_key)
+		for owner, pilot_site in ((second, self.site), (second, "site.local"), (record, "renamed.local")):
+			with self.subTest(owner=owner.site or owner.site_name, pilot_site=pilot_site):
+				frappe.db.delete(ROUTE, self.route)
+				save_route("quickbooks", self.realm_id, owner, "secret")
+				self.assertEqual(self.refresh(pilot_site=pilot_site, site_key=owner.site_key)[0], "new-token")
+				route = self.get_route()
+				self.assertEqual(
+					(route.site, route.site_name, route.host), (owner.site, owner.site_name, owner.host)
+				)
+
+	def test_a_route_with_a_site_record_goes_only_to_its_address(self):
+		route = frappe._dict(site=self.site, host=self.add_domain(self.site), server=self.server)
+		self.assertFalse(is_host_on_server(route))
+		self.assertTrue(is_host_on_server(route.update(host=self.site)))
+
+	def test_another_site_of_the_server_cannot_swap_the_code(self):
+		self.sign_in(realmId=self.realm_id)
+		other_site = self.other_site()
+		headers = pilot_headers(self.token, other_site, site_key_of(other_site))
+		set_request(method="POST", path="/api/method/central.api.oauth.relay_token", headers=headers)
+		with patch("central.integrations.oauth.oauth.requests.post") as post:
+			with self.assertRaisesRegex(frappe.PermissionError, "not given to this site"):
+				relay_token(provider="quickbooks", grant_type="authorization_code", code="intuit-code")
+			post.assert_not_called()
+		self.assertFalse(frappe.db.exists(ROUTE, self.route))
 
 	def test_a_copy_of_the_site_cannot_refresh_with_the_copied_secret(self):
 		save_route("quickbooks", self.realm_id, self.site_of(self.site), "secret")

@@ -6,7 +6,6 @@ import secrets
 from dataclasses import asdict
 
 import frappe
-from frappe import _
 from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import get_decrypted_password
 
@@ -99,10 +98,12 @@ def check_connected_site(
 
 
 def follow_rename(route: dict, caller: CallingSite) -> None:
-	"""Save the name that the owner has now. The host stays: a renamed site keeps its old hostname unless
-	its owner removes it, and a new sign-in saves the new one."""
-	if caller.is_known and (caller.site, caller.site_name) != (route.site, route.site_name):
-		frappe.db.set_value(ROUTE, route.name, {"site": caller.site, "site_name": caller.site_name})
+	"""Save the new name of a renamed site. Only a site with no Site record follows a rename: its host is
+	a domain, which delivery checks against the server. A route with a record sends to the record's
+	address, so a rename must not move a route onto a record or off one. A new sign-in does that."""
+	if route.site or caller.site or not caller.site_name or caller.site_name == route.site_name:
+		return
+	frappe.db.set_value(ROUTE, route.name, "site_name", caller.site_name)
 
 
 def disconnect_account(provider: str, account_id: str, caller: CallingSite) -> None:
@@ -112,7 +113,8 @@ def disconnect_account(provider: str, account_id: str, caller: CallingSite) -> N
 	if not route:
 		return
 	if not caller.owns(route):
-		frappe.throw(_("This account is not connected to this site"), frappe.PermissionError)
+		# a code, so the site knows that a retry cannot help: a copy of the site never owns the route
+		refuse_with(ACCOUNT_NOT_CONNECTED)
 	# a Pilot call: no signed-in user, the owner was checked above
 	frappe.delete_doc(ROUTE, name, ignore_permissions=True)
 

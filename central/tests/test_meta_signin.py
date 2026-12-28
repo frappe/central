@@ -21,7 +21,7 @@ from central.integrations.oauth.meta import (
 	WABA_IN_USE,
 )
 from central.integrations.oauth.oauth import PILOT_UPDATE_REQUIRED, PROVIDER
-from central.integrations.oauth.routes import ROUTE, get_route_name
+from central.integrations.oauth.routes import ACCOUNT_NOT_CONNECTED, ROUTE, get_route_name
 from central.integrations.oauth.setup import ensure_email_oauth_providers
 from central.permissions import oauth_account_route_has_permission, oauth_account_route_query_conditions
 from central.tests import test_email_oauth
@@ -405,7 +405,10 @@ class TestMetaSignIn(IntegrationTestCase):
 				team=team, pilot_credential_id=f"oauth-{frappe.generate_hash(length=6)}", server=server
 			)
 			self.as_pilot("/api/method/central.api.meta_webhook.disconnect", token)
-			with self.subTest(team=team, server=server), self.assertRaises(frappe.PermissionError):
+			with (
+				self.subTest(team=team, server=server),
+				self.assertRaisesRegex(frappe.ValidationError, f"^{ACCOUNT_NOT_CONNECTED}$"),
+			):
 				disconnect(waba_id=waba_id)
 			self.assertTrue(frappe.db.exists(ROUTE, get_route_name("meta", waba_id)))
 
@@ -422,7 +425,7 @@ class TestMetaSignIn(IntegrationTestCase):
 		headers = pilot_headers(self.token, other_site, site_key_of(other_site))
 		set_request(method="POST", path=path, headers=headers)
 
-		with self.assertRaises(frappe.PermissionError):
+		with self.assertRaisesRegex(frappe.ValidationError, f"^{ACCOUNT_NOT_CONNECTED}$"):
 			disconnect(waba_id=waba_id)
 
 		self.assertTrue(frappe.db.exists(ROUTE, get_route_name("meta", waba_id)))

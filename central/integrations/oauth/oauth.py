@@ -116,13 +116,17 @@ def remember_code_owner(code: str, note: dict, account_id: str | None = None) ->
 	frappe.cache.set_value(code_key(code), owner, expires_in_sec=NOTE_TTL)
 
 
-def claim_code(code: str | None, team: str, server: str | None) -> dict:
-	"""Single use: a code swaps only for the server whose sign-in got it. Returns its owner."""
+def claim_code(code: str | None, team: str, server: str | None, site_key: str | None) -> dict:
+	"""Single use: a code swaps only for the server and the site whose sign-in got it. Returns its owner.
+	All sites of a server share one credential, so the site key tells them apart. A sign-in that an
+	older Pilot started has no key, and its server is the only check."""
 	key = code_key(code or "")
 	owner = frappe.cache.get_value(key)
 	frappe.cache.delete_value(key)
 	if not owner or (owner["team"], owner["server"]) != (team, server):
 		frappe.throw(_("This sign-in code was not given to this server"), frappe.PermissionError)
+	if owner.get("site_key") and owner["site_key"] != site_key:
+		frappe.throw(_("This sign-in code was not given to this site"), frappe.PermissionError)
 	return owner
 
 

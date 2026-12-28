@@ -97,5 +97,6 @@ def is_host_on_server(route: dict) -> bool:
 	"""Whether the route's host still belongs to its server. A removed domain can go to another customer,
 	who must not get the events."""
 	if route.site:
-		return True
+		# Central owns the address of a Site record, and a sign-in saves that address as the host
+		return route.host == route.site
 	return bool(frappe.db.exists("Site Domain", {"name": route.host, "server": route.server}))

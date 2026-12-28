@@ -141,7 +141,7 @@ def relay_token(
 	is_sign_in = grant_type == "authorization_code"
 	owner = {"team": credential.team, "server": credential.server}
 	if is_sign_in:  # initial exchange of the authorization code for a token
-		owner = claim_code(code, credential.team, credential.server)
+		owner = claim_code(code, credential.team, credential.server, get_pilot_site_key())
 	# the site whose return URL the sign-in checked; a refresh or a domain with no site has none
 	site = CallingSite.from_sign_in(owner)
 	if adapter.needs_site and not site.is_known and (is_sign_in or provider == "meta"):
