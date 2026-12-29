@@ -786,6 +786,16 @@ class TestAI(IntegrationTestCase):
 		self.assertEqual(
 			(webhook.get_password("webhook_secret"), webhook.webhook_headers[1].value), ("s2", "k2")
 		)
+		# A Grove that hands out a webhook secret: that signs, and a rotation without one drops it.
+		minted = {"api_key": "k2", "api_secret": "s3", "webhook_secret": "w3"}
+		with patch.object(GroveClient, "rotate_control_key", return_value=minted):
+			ai_settings.rotate_credential()
+		self.assertEqual(webhook.reload().get_password("webhook_secret"), "w3")
+		with patch.object(
+			GroveClient, "rotate_control_key", return_value={"api_key": "k2", "api_secret": "s4"}
+		):
+			ai_settings.rotate_credential()
+		self.assertEqual(webhook.reload().get_password("webhook_secret"), "s4")
 		# Not enrolled: kept, disabled, nothing signed.
 		settings = frappe.get_single("AI Settings")
 		settings.update({"control_api_key": None, "control_api_secret": None})

@@ -10,6 +10,7 @@
   "control_api_key",
   "column_break_tipc",
   "control_api_secret",
+  "control_webhook_secret",
   "grove_token_hash",
   "trials_tab",
   "trial_key_geography",
@@ -45,6 +46,13 @@
    "fieldname": "control_api_secret",
    "fieldtype": "Password",
    "label": "Control API Secret",
+   "read_only": 1
+  },
+  {
+   "description": "Signs the Grove Team Tier Webhook. Blank until Grove hands one out: the Control API Secret signs it then.",
+   "fieldname": "control_webhook_secret",
+   "fieldtype": "Password",
+   "label": "Control Webhook Secret",
    "read_only": 1
   },
   {
@@ -116,7 +124,7 @@
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-25 15:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Services",
  "name": "AI Settings",
