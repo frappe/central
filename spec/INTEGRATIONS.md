@@ -532,10 +532,10 @@ The same job, `central.integrations.datum.publish_logs`, sends the records that 
 | `activity_log` | Sign-ins, refused sign-ins, sign-outs, and a user who signs in as another user | `Login`, `Logout`, `Impersonate` |
 | `activity_event` | Consoles, sign-in links, support sessions, members, and server actions | The event, such as `server.ssh_console_opened` |
 | `access_log` | Exports, 20 minutes late, because Frappe writes these logs every 15 minutes | `Access Log` |
-| `version` | Who changed which fields of a record in `WATCHED_DOCTYPES` | `Version` |
+| `version` | Who changed which fields of a record in `WATCHED_DOCTYPES`, and the roles that a user got | `Version` |
 | `deleted_document` | Who deleted a record in `WATCHED_DOCTYPES` | `Deleted Document` |
 | `server_script` | New Server Scripts | `Server Script` |
-| `has_role` | Roles that a user gets, except Central User | `Has Role` |
+| `user` | New accounts, and who made them. A `System User` was created with Desk access | `User` |
 
 People show as their email, because the name of a User is a random ID. A refused sign-in shows `unknown` when the user does not exist, because people type passwords in that field. The values of a change stay in Central. Long tokens, such as session IDs, are masked in every attribute.
 

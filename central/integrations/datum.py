@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
@@ -21,7 +22,7 @@ DATUM_WRITE_HOST = "telemetry-svc"
 MAXIMUM_LINES = 1_000
 TRACEBACK_TAIL_CHARACTERS = 1_024
 REQUEST_TIMEOUT_SECONDS = 30
-MAXIMUM_VALUE_CHARACTERS = 200
+MAXIMUM_VALUE_CHARACTERS = 1_000
 # A session ID, key or token. With a session ID, a reader of the logs could act as that user.
 TOKEN = re.compile(r"(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{32,}")
 EXCEPTION_LINE = re.compile(r"^([A-Za-z_][\w.]*)(?::|$)")
@@ -50,7 +51,7 @@ WATCHED_DOCTYPES = (
 	"Warpgate Access",
 )
 # These fields can hold the ID of a user, which is not the email.
-USER_FIELDS = ("user", "actor", "owner", "parent", "docname", "deleted_name")
+USER_FIELDS = ("user", "actor", "owner", "docname", "deleted_name")
 
 
 class LogSource(NamedTuple):
@@ -146,7 +147,11 @@ def publish_logs() -> None:
 
 	try:
 		with filelock("central:telemetry:logs", timeout=0):
+			# When Datum hangs, each push waits for the timeout. The next run sends what is left.
+			stop_at = time.monotonic() + REQUEST_TIMEOUT_SECONDS
 			for source in LOG_SOURCES:
+				if time.monotonic() >= stop_at:
+					return
 				LogPublisher(region, source).publish()
 	except LockTimeoutError:
 		return
@@ -164,7 +169,7 @@ def get_security_lines(source: LogSource, rows: list[frappe._dict]) -> list[dict
 	return [to_security_line(source, row, emails) for row in rows]
 
 
-def to_security_line(source: LogSource, row: frappe._dict, emails: dict[str, str]) -> dict:
+def get_attributes(source: LogSource, row: frappe._dict, emails: dict[str, str]) -> dict:
 	attributes = {field: row[field] for field in source.fields if field != source.event_field}
 	attributes["record"] = row.name
 	attributes |= {field: emails.get(row[field], row[field]) for field in USER_FIELDS if row.get(field)}
@@ -172,8 +177,13 @@ def to_security_line(source: LogSource, row: frappe._dict, emails: dict[str, str
 		# A refused sign-in holds what the person typed, which can be a password.
 		attributes["user"] = "unknown"
 	if source.doctype == "Version":
-		attributes["data"] = get_changed_fields(row.data)
+		version = frappe.parse_json(row.data or "{}")
+		attributes["data"] = get_changed_fields(version)
+		attributes["new_roles"] = get_new_roles(version)
+	return attributes
 
+
+def to_security_line(source: LogSource, row: frappe._dict, emails: dict[str, str]) -> dict:
 	return {
 		"ts": to_utc(row.creation).isoformat(),
 		"product": "central",
@@ -183,21 +193,30 @@ def to_security_line(source: LogSource, row: frappe._dict, emails: dict[str, str
 		"message": row[source.event_field] if source.event_field else source.doctype,
 		"attributes": {
 			name: TOKEN.sub("***", str(value))[:MAXIMUM_VALUE_CHARACTERS]
-			for name, value in attributes.items()
+			for name, value in get_attributes(source, row, emails).items()
 			if value not in (None, "")
 		},
 	}
 
 
-def get_changed_fields(data: str) -> str:
+def get_changed_fields(version: dict) -> str:
 	"""The names of the fields that a Version changed. The old and new values can be secrets."""
-	version = frappe.parse_json(data or "{}")
 	changes = (
 		change
 		for kind in ("changed", "added", "removed", "row_changed")
 		for change in version.get(kind) or []
 	)
 	return ", ".join(sorted({change[0] for change in changes}))
+
+
+def get_new_roles(version: dict) -> str:
+	"""The roles that a change gives to a user, in a new row or in a row that had another role. A role name is not
+	a secret. Has Role cannot show this, because its rows take the creation time of the user."""
+	roles = {row["role"] for table, row in version.get("added") or [] if table == "roles"}
+	for table, _index, _name, changes in version.get("row_changed") or []:
+		if table == "roles":
+			roles |= {new for field, _old, new in changes if field == "role"}
+	return ", ".join(sorted(roles))
 
 
 def to_utc(moment: datetime) -> datetime:
@@ -276,12 +295,8 @@ LOG_SOURCES = (
 		get_security_lines,
 		(["deleted_doctype", "in", WATCHED_DOCTYPES],),
 	),
-	# A Version does not record a new record, so new scripts and roles come from their own tables.
+	# A Version does not record a new record, so new scripts and accounts come from their own tables.
 	LogSource("Server Script", ["owner", "script_type", "disabled"], get_security_lines),
-	LogSource(
-		"Has Role",
-		["owner", "parent", "role"],
-		get_security_lines,
-		(["parenttype", "=", "User"], ["role", "!=", "Central User"]),
-	),
+	# A System User is an account that got a role with Desk access when it was created.
+	LogSource("User", ["owner", "email", "user_type"], get_security_lines),
 )
