@@ -1,15 +1,17 @@
 import json
 from datetime import timedelta
+from itertools import chain, repeat
 from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
-from central.integrations.datum import LOG_SOURCES, LogPublisher
+from central.integrations.datum import LOG_SOURCES, LogPublisher, publish_logs
 
 SOURCES = {source.doctype: source for source in LOG_SOURCES}
 EMAIL = "datum-security@example.com"
+OPERATOR_EMAIL = "datum-operator@example.com"
 
 
 def get_lines(doctype: str, since: timedelta = timedelta(minutes=1)) -> list[dict]:
@@ -23,9 +25,7 @@ def get_lines(doctype: str, since: timedelta = timedelta(minutes=1)) -> list[dic
 
 class TestSecurityLogs(IntegrationTestCase):
 	def setUp(self) -> None:
-		user = frappe.get_doc(doctype="User", email=EMAIL, first_name="Datum", send_welcome_email=0)
-		user.flags.random_id = True
-		self.user = user.insert(ignore_permissions=True)
+		self.user = self.create_user(EMAIL)
 		self.assertNotEqual(self.user.name, EMAIL)
 
 	def sign_in(self, user: str, status: str) -> None:
@@ -44,10 +44,39 @@ class TestSecurityLogs(IntegrationTestCase):
 		self.assertNotIn("MyPassword123", json.dumps(lines))
 		self.assertEqual({line["message"] for line in lines}, {"Login"})
 
-	def test_a_new_role_shows_who_got_it(self) -> None:
-		self.user.add_roles("System Manager")
-		attributes = [line["attributes"] for line in get_lines("Has Role")]
-		self.assertIn((EMAIL, "System Manager"), [(row["parent"], row["role"]) for row in attributes])
+	def create_user(self, email: str, *roles: str):
+		user = frappe.get_doc(doctype="User", email=email, first_name="Datum", send_welcome_email=0)
+		for role in roles:
+			user.append("roles", {"role": role})
+		user.flags.random_id = True
+		return user.insert(ignore_permissions=True)
+
+	def test_an_old_account_that_gets_a_role_shows_the_role_and_who_gave_it(self) -> None:
+		operator = self.create_user(OPERATOR_EMAIL, "System Manager")
+		self.user.db_set("creation", "2026-01-01 00:00:00", update_modified=False)
+
+		def save_as_operator(change) -> list[tuple]:
+			with self.set_user(operator.name):
+				user = frappe.get_doc("User", self.user.name)
+				change(user)
+				user.save(ignore_permissions=True, ignore_version=False)
+			lines = [line["attributes"] for line in get_lines("Version")]
+			return [(x["owner"], x["docname"], x["new_roles"]) for x in lines if "new_roles" in x]
+
+		def replace_role(user) -> None:
+			next(row for row in user.roles if row.role == "Script Manager").role = "System Manager"
+
+		given = save_as_operator(lambda user: user.append("roles", {"role": "Script Manager"}))
+		self.assertIn((OPERATOR_EMAIL, EMAIL, "Script Manager"), given)
+		self.assertIn((OPERATOR_EMAIL, EMAIL, "System Manager"), save_as_operator(replace_role))
+
+	def test_an_account_created_with_an_admin_role_shows_as_a_system_user(self) -> None:
+		self.create_user(OPERATOR_EMAIL, "System Manager")
+		accounts = {
+			line["attributes"]["email"]: line["attributes"]["user_type"] for line in get_lines("User")
+		}
+		self.assertEqual(accounts[OPERATOR_EMAIL], "System User")
+		self.assertEqual(accounts[EMAIL], "Website User")
 
 	def test_a_change_shows_the_field_names_and_not_the_values(self) -> None:
 		user = frappe.get_doc("User", self.user.name)
@@ -88,6 +117,18 @@ class TestSecurityLogs(IntegrationTestCase):
 		later = now_datetime() + timedelta(minutes=6)
 		with patch("central.integrations.datum.now_datetime", return_value=later):
 			self.assertIn(log.name, [row.name for row in publisher.get_new_rows()])
+
+	def test_a_datum_that_hangs_stops_the_run_and_a_refusal_does_not(self) -> None:
+		for seconds, pushes in ((30, 1), (0, len(LOG_SOURCES))):
+			# The first two readings are before the first push.
+			clock = chain((0, 0), repeat(seconds))
+			with (
+				patch("central.integrations.datum.get_central_telemetry_region", return_value="any"),
+				patch("central.integrations.datum.time.monotonic", side_effect=clock),
+				patch.object(LogPublisher, "publish", return_value=None) as publish,
+			):
+				publish_logs()
+			self.assertEqual(publish.call_count, pushes)
 
 	def test_a_session_id_is_masked_in_every_source(self) -> None:
 		sid = frappe.generate_hash()
