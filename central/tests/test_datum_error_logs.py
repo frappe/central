@@ -7,18 +7,20 @@ import requests
 from frappe.tests import IntegrationTestCase
 
 from central.integrations.datum import (
-	CURSOR_KEY,
-	ErrorLogPublisher,
+	LOG_SOURCES,
+	LogPublisher,
 	get_central_datum_url,
 	get_central_telemetry_region,
 	to_log_line,
 )
 from central.tests.utils import ensure_region
 
+ERROR_LOG = LOG_SOURCES[0]
+CURSOR_KEY = ERROR_LOG.cursor_key
 TRACEBACK = 'Traceback (most recent call last):\n  File "app.py", line 1\nValueError: bad plan\n'
 
 
-class TestErrorLogPublisher(IntegrationTestCase):
+class TestLogPublisher(IntegrationTestCase):
 	def test_a_log_line_keeps_the_form_data_out(self) -> None:
 		row = frappe._dict(
 			name="error-1",
@@ -50,7 +52,7 @@ class TestErrorLogPublisher(IntegrationTestCase):
 		frappe.cache.delete_value(CURSOR_KEY)
 		name = frappe.log_error("Central telemetry cursor test").name
 
-		self.assertIn(name, [row.name for row in ErrorLogPublisher("any").get_new_error_logs()])
+		self.assertIn(name, [row.name for row in LogPublisher("any", ERROR_LOG).get_new_rows()])
 
 	def test_nothing_is_sent_while_the_region_has_no_telemetry_host(self) -> None:
 		frappe.log_error("Central telemetry test")
@@ -58,7 +60,7 @@ class TestErrorLogPublisher(IntegrationTestCase):
 			patch("central.integrations.datum.get_telemetry_base_url", return_value=None),
 			patch("central.integrations.datum.requests.post") as post,
 		):
-			ErrorLogPublisher("any").publish()
+			LogPublisher("any", ERROR_LOG).publish()
 
 		post.assert_not_called()
 
@@ -75,9 +77,9 @@ class TestErrorLogPublisher(IntegrationTestCase):
 			patch("central.integrations.datum.mint_datum_token", return_value="token"),
 			patch("central.integrations.datum.requests.post", side_effect=requests.ConnectionError("down")),
 		):
-			ErrorLogPublisher("any").publish()
+			LogPublisher("any", ERROR_LOG).publish()
 			first_cursor = frappe.cache.get_value(CURSOR_KEY)
-			ErrorLogPublisher("any").publish()
+			LogPublisher("any", ERROR_LOG).publish()
 
 		self.assertTrue(first_cursor)
 		self.assertEqual(frappe.cache.get_value(CURSOR_KEY), first_cursor)
