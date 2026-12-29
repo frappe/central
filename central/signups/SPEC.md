@@ -313,7 +313,7 @@ The response is `{"message": {"user": ..., "login_url": ...}}`.
 
 ## CRM lead sync
 
-Central tells the sales team's Frappe CRM about new customers: product trial sites, direct sites that a customer buys with no product, and servers with no site. Each becomes a CRM Lead. When it starts to pay, Central marks the lead's CRM Deal Won, or the CRM Lead Converted when it has no deal. `central.signups.crm_leads.sync_crm_leads` does this every 5 minutes, and `central.integrations.crm.CRMClient` makes the calls.
+Central tells the sales team's Frappe CRM about new customers: product trial sites, direct sites that a customer buys with no product, and servers with no site. Each becomes a CRM Lead. When it starts to pay, Central marks the lead's CRM Deal Won, or the CRM Lead Converted when it has no deal. `central.signups.crm_leads.sync_crm_leads` does this every 5 minutes, and `central.integrations.crm.CRMClient` sends signed calls to the Bridge app on the CRM site. Central has no API key for CRM, and CRM cannot call Central.
 
 ### Configuration
 
@@ -322,22 +322,21 @@ Central tells the sales team's Frappe CRM about new customers: product trial sit
 | Create CRM Leads | Turns the sync on. When it is off, the job does nothing. |
 | Products | All Products to send every new site and every new server with no site, or ERPNext Only to send only `erpnext` sites as leads. A record already sent still gets its paid update. |
 | CRM URL | The CRM site, such as `https://crm.frappe.io`. |
-| CRM API Key, CRM API Secret | The CRM user that creates leads and updates deals. |
 
-When Create CRM Leads is on and the URL, key or secret is empty, the job fails before it reads a site, and the Scheduled Job Log shows the failure.
+Central signs each call with the Bridge key in [Central SSO Settings](../central/doctype/central_sso_settings/SPEC.md). When Create CRM Leads is on and the URL is empty, the job fails before it reads a site, and the Scheduled Job Log shows the failure.
 
 ### Operation
 
 Each run handles up to 100 records for each step, oldest first: sites, then servers with no site. The outcome goes on the Site or the Virtual Machine, and a record with an outcome is not sent again. A server with a site is sent through its Site.
 
-1. Lead. A Site with no CRM Lead, created in the last 14 days and after 2026-12-10, goes to the CRM method `create_lead_from_fc`. CRM Lead keeps the CRM Lead name. It keeps Skipped for a team that already pays (Converted with no trial end date), a staging team, or an owner email at `frappe.io`, `frappecloud.com` or `erpnext.com`. A direct site or a server also keeps Skipped when its team's first Subscription is older than the server: the team was already a customer. The Subscription of a server whose creation failed does not count.
-2. Paid. A Site that pays, with a CRM Lead and no CRM Paid Update gets the CRM Deal of its CRM Lead. CRM Paid Update keeps Won when Central set the deal Won, or Lead Converted when Central set the CRM Lead Converted. It keeps Comment Added when the CRM user of Central's API key did not create the CRM Lead. `create_lead_from_fc` answers with an existing lead of the same email, such as a Frappe Cloud v1 lead. Central changes no field of that lead or its deal, and only adds a comment with the account and the plan to the deal, or to the lead when it has no deal. A trial site pays when it is Converted. A direct site, or a server with no site, pays when its server has an enabled Subscription. The plan is the title of the server's enabled Subscription plan, or of the Site's Conversion Plan.
+1. Lead. A Site with no CRM Lead, created in the last 14 days and after 2026-12-10, goes to the Bridge action `leads.create_from_cloud`. The action answers with an existing lead of the same email, such as a Frappe Cloud v1 lead. CRM Lead keeps the CRM Lead name. It keeps Skipped for a team that already pays (Converted with no trial end date), a staging team, or an owner email at `frappe.io`, `frappecloud.com` or `erpnext.com`. A direct site or a server also keeps Skipped when its team's first Subscription is older than the server: the team was already a customer. The Subscription of a server whose creation failed does not count.
+2. Paid. A Site that pays, with a CRM Lead and no CRM Paid Update gets the CRM Deal of its CRM Lead. CRM Paid Update keeps Won when Central set the deal Won, or Lead Converted when Central set the CRM Lead Converted. The Bridge action `deals.mark_paid` does this. It also wins the open deal of a Frappe Cloud v1 lead. A trial site pays when it is Converted. A direct site, or a server with no site, pays when its server has an enabled Subscription. The plan is the title of the server's enabled Subscription plan, or of the Site's Conversion Plan.
 
-The lead's `app` is the v1 product name, such as `Frappe HR` for `hrms`, so CRM views and emails match v1. A product with no v1 name, a direct site, and a server go in as `Frappe Cloud`. A server's `fc_account`, and its CRM Deal's site URL, is the server's title, or its name when it has no title.
+The lead's `app` is the v1 product name, such as `Frappe HR` for `hrms`, so CRM views and emails match v1. A product with no v1 name, a direct site, and a server go in as `Frappe Cloud`. Central sends the name of the Site or the Virtual Machine as the `site`, because CRM finds a repeated signup by it and a server title is not unique. The paid call also sends the team, its owner's email, and the monthly amount: the price of the team's enabled Subscriptions, in USD at the **USD to INR Rate for Reports** of Billing Settings.
 
 ### Failure
 
-When a call fails, the Site's CRM Lead or CRM Paid Update keeps Error, and an Error Log with the title "CRM Lead Creation from Central Error" or "CRM Paid Update from Central Error" refers to the Site or the Virtual Machine. The record's CRM Diagnostic keeps that title and the traceback, so the reason stays on the record after Frappe clears the Error Log. Only a System Manager reads it. An answer of `Error` from `create_lead_from_fc` is a failed call too. `central.signups.crm_leads.retry_failed_crm_calls` runs daily and clears each Error with its CRM Diagnostic, so the next sync sends the record again. A lead older than the 14 days keeps its Error. A repeated lead is safe, because CRM matches it by email.
+When a call fails, the Site's CRM Lead or CRM Paid Update keeps Error, and an Error Log with the title "CRM Lead Creation from Central Error" or "CRM Paid Update from Central Error" refers to the Site or the Virtual Machine. The record's CRM Diagnostic keeps that title and the traceback, so the reason stays on the record after Frappe clears the Error Log. Only a System Manager reads it. When CRM is down or busy, the record keeps no outcome, so the next sync sends it again. Three such calls in a row end the run, and the Scheduled Job Log shows the failure. `central.signups.crm_leads.retry_failed_crm_calls` runs daily and clears each Error with its CRM Diagnostic, so the next sync sends the record again. A lead older than the 14 days keeps its Error. A repeated lead is safe, because CRM knows its site.
 
 ## Affiliates
 

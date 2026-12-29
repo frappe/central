@@ -30,8 +30,6 @@
   "crm_lead_sync_products",
   "column_break_crm",
   "crm_url",
-  "crm_api_key",
-  "crm_api_secret",
   "press_signup_section",
   "press_signup_token",
   "signup_consent_section",
@@ -267,18 +265,6 @@
    "fieldtype": "Data",
    "label": "CRM URL",
    "options": "URL"
-  },
-  {
-   "description": "API key of the CRM user that creates leads and updates deals.",
-   "fieldname": "crm_api_key",
-   "fieldtype": "Data",
-   "label": "CRM API Key"
-  },
-  {
-   "description": "Secret for that API key. Central stores it encrypted.",
-   "fieldname": "crm_api_secret",
-   "fieldtype": "Password",
-   "label": "CRM API Secret"
   },
   {
    "collapsible": 1,
@@ -811,7 +797,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-26 18:00:00.000000",
+ "modified": "2026-12-29 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central Settings",
