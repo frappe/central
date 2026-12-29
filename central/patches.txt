@@ -206,3 +206,5 @@ central.patches.v0_0.replace_withheld_backup_keys
 central.patches.v0_0.replace_paused_backup_keys
 # The secret of an authenticator setup that nobody finished must not be shown again.
 central.patches.v0_0.clear_unfinished_authenticator_secrets
+# Central signs its calls to CRM, so the saved CRM API key and secret are deleted.
+central.patches.v0_0.remove_crm_api_key

@@ -4,19 +4,23 @@ from collections.abc import Callable
 from datetime import datetime
 
 import frappe
+from frappe import _
 from frappe.query_builder import DocType
-from frappe.query_builder.functions import IfNull, Min
-from frappe.utils import add_days, escape_html, now_datetime
+from frappe.query_builder.functions import Min
+from frappe.utils import add_days, flt, now_datetime
 from pypika.queries import QueryBuilder
 from pypika.terms import Criterion, Field
 
+from central.billing.catalog.subscriptions import active_segments
+from central.billing.revenue.exchange_rates import report_usd_to_inr, to_inr
 from central.infrastructure.doctype.resource_action.resource_action import FAILED_STATES
-from central.integrations.crm import CRMClient
+from central.integrations.crm import CRMClient, CRMUnavailable
 
 LOOKBACK_DAYS = 14
 # Sites before this were never sent; the backfill starts here.
 SYNC_START = "2026-12-10 00:00:00"
 BATCH_SIZE = 100
+FAILURES_BEFORE_STOP = 3
 INTERNAL_DOMAINS = ("@frappe.io", "@frappecloud.com", "@erpnext.com")
 NO_LEAD = ("Error", "Skipped")
 LEAD_ERROR = "CRM Lead Creation from Central Error"
@@ -38,6 +42,9 @@ APPS = {
 	"raven": "Raven",
 }
 
+# What a v1 signup tells CRM, and Central does not ask.
+UNKNOWN_ANSWERS = ("state", "organization", "job_title", "industry", "employees")
+
 SITE = DocType("Site")
 TEAM = DocType("Team")
 OWNER = DocType("User")
@@ -45,8 +52,6 @@ BILLING_PROFILE = DocType("Billing Profile")
 SERVER = DocType("Virtual Machine")
 SUBSCRIPTION = DocType("Subscription")
 RESOURCE_ACTION = DocType("Resource Action")
-# A discovered server can have no title; its name keeps the CRM account set.
-SERVER_ACCOUNT = IfNull(SERVER.title, SERVER.name).as_("fc_account")
 
 
 def sync_crm_leads() -> None:
@@ -61,7 +66,7 @@ def sync_crm_leads() -> None:
 
 def retry_failed_crm_calls() -> None:
 	"""Scheduled job: clear each Error, so the next sync sends that record to CRM again. A repeated lead
-	is safe, because CRM matches it by email. A lead older than the lookback keeps its Error."""
+	is safe, because CRM knows its site. A lead older than the lookback keeps its Error."""
 	if not frappe.get_cached_doc("Central Settings").crm_lead_sync_enabled:
 		return
 
@@ -100,7 +105,6 @@ class CRMLeadSync:
 				SITE.product,
 				SITE.trial_state,
 				SITE.trial_ends_on,
-				SITE.name.as_("fc_account"),
 				SERVER.creation.as_("server_created_on"),
 			)
 		)
@@ -113,7 +117,7 @@ class CRMLeadSync:
 		a site is sent through its Site."""
 		query = (
 			select_new_records(SERVER)
-			.select(SERVER_ACCOUNT, SERVER.creation.as_("server_created_on"))
+			.select(SERVER.creation.as_("server_created_on"))
 			.where(SERVER.has_site == 0)
 		)
 		return add_first_payments(query.run(as_dict=True))
@@ -129,7 +133,7 @@ class CRMLeadSync:
 		if not record.product and record.first_paid_on and record.first_paid_on < record.server_created_on:
 			return "Skipped"
 
-		return self.client.create_lead(get_lead_data(record))
+		return self.client.create_lead(get_signup(record))
 
 	def get_paid_sites(self) -> list[frappe._dict]:
 		"""The oldest paid sites with a CRM lead and no paid update yet, with their plan. A trial site pays
@@ -137,45 +141,32 @@ class CRMLeadSync:
 		is_paid = (SITE.trial_state == "Converted") | (
 			~is_set(SITE.product) & SITE.server.isin(select_subscribed_servers())
 		)
-		query = (
-			select_records_to_mark_paid(SITE)
-			.select(SITE.server, SITE.conversion_plan, SITE.name.as_("fc_account"))
-			.where(is_paid)
-		)
-		return add_plans(query.run(as_dict=True))
+		query = select_records_to_mark_paid(SITE).select(SITE.server, SITE.conversion_plan).where(is_paid)
+		return add_monthly_amounts(add_plans(query.run(as_dict=True)))
 
 	def get_paid_servers(self) -> list[frappe._dict]:
 		"""The oldest servers with no site, a CRM lead, no paid update yet, and an enabled Subscription,
 		with their plan."""
 		query = (
 			select_records_to_mark_paid(SERVER)
-			.select(SERVER.name.as_("server"), SERVER_ACCOUNT)
+			.select(SERVER.name.as_("server"))
 			.where((SERVER.has_site == 0) & SERVER.name.isin(select_subscribed_servers()))
 		)
-		return add_plans(query.run(as_dict=True))
+		return add_monthly_amounts(add_plans(query.run(as_dict=True)))
 
 	def update_paid(self, record: frappe._dict) -> str:
-		"""Mark the record's CRM deal Won, or its lead Converted when it has no deal. A lead that Central
-		did not create only gets a comment. → the outcome."""
-		deal = self.client.find_deal(record.crm_lead)
-		# CRM answers a new lead with an existing lead of the same email, such as a Frappe Cloud v1 lead.
-		if self.client.get_lead_owner(record.crm_lead) != self.client.get_user():
-			target = ("CRM Deal", deal) if deal else ("CRM Lead", record.crm_lead)
-			self.client.add_comment(*target, get_paid_comment(record))
-			return "Comment Added"
-
-		if deal:
-			values = {
-				"status": "Won",
-				"custom_plan": record.plan,
-				"custom_site_url": record.fc_account,
-				"custom_account_email_id": record.email,
+		"""Mark the record's CRM deal Won, or its lead Converted when it has no deal. → the outcome."""
+		deal = self.client.mark_paid(
+			{
+				"lead": record.crm_lead,
+				"site": record.name,
+				"team": record.team,
+				"team_owner": record.email,
+				"plan": record.plan or "",
+				"monthly_amount": record.monthly_amount,
 			}
-			self.client.update("CRM Deal", deal, values)
-			return "Won"
-
-		self.client.update("CRM Lead", record.crm_lead, {"status": "Converted", "custom_plan": record.plan})
-		return "Lead Converted"
+		)
+		return "Won" if deal else "Lead Converted"
 
 
 def record_outcomes(
@@ -186,14 +177,23 @@ def record_outcomes(
 	title: str,
 ) -> None:
 	"""Save `action`'s outcome on each record. A failed record keeps Error, its CRM Diagnostic and an
-	Error Log, and does not stop the rest."""
+	Error Log, and does not stop the rest. When CRM is down, a record keeps no outcome, so the next run
+	sends it again, and three such failures in a row end the run."""
+	failures_in_a_row = 0
 	for record in records:
 		try:
 			values = {fieldname: action(record)}
+		except CRMUnavailable:
+			failures_in_a_row += 1
+			if failures_in_a_row == FAILURES_BEFORE_STOP:
+				raise
+			frappe.log_error(title=title, reference_doctype=doctype, reference_name=record.name)
+			continue
 		except Exception:
 			frappe.log_error(title=title, reference_doctype=doctype, reference_name=record.name)
 			values = {fieldname: "Error", "crm_diagnostic": f"{title}\n\n{frappe.get_traceback()}"}
 
+		failures_in_a_row = 0
 		frappe.db.set_value(doctype, record.name, values, update_modified=False)
 		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- keep each outcome if a later record fails
 
@@ -267,6 +267,37 @@ def add_plans(records: list[frappe._dict]) -> list[frappe._dict]:
 	return records
 
 
+def add_monthly_amounts(records: list[frappe._dict]) -> list[frappe._dict]:
+	"""Set on each record what its team's enabled subscriptions cost a month in USD, as v1 sends it."""
+	amounts = get_monthly_amounts({record.team for record in records})
+	for record in records:
+		record.monthly_amount = amounts.get(record.team, 0.0)
+	return records
+
+
+def get_monthly_amounts(teams: set[str]) -> dict[str, float]:
+	"""The price per month of each team's enabled subscriptions, in USD at the rate of the reports."""
+	if not teams:
+		return {}
+
+	amounts: dict[str, float] = {}
+	for segment in active_segments({"team": ["in", list(teams)], "enabled": 1}):
+		amounts[segment.team] = amounts.get(segment.team, 0.0) + get_usd(
+			segment.locked_rate, segment.currency
+		)
+	return {team: flt(amount, 2) for team, amount in amounts.items()}
+
+
+def get_usd(amount: float, currency: str) -> float:
+	if currency == "USD" or not amount:
+		return flt(amount)
+
+	in_inr, usd_to_inr = to_inr(amount, currency), report_usd_to_inr()
+	if in_inr is None or not usd_to_inr:
+		frappe.throw(_("There is no rate to convert {0} to USD.").format(currency))
+	return in_inr / usd_to_inr
+
+
 def get_enabled_plans(servers: list[str]) -> dict[str, str]:
 	"""The plan of each server's enabled Subscription, read once for the whole batch."""
 	if not servers:
@@ -299,8 +330,8 @@ def get_first_payments(teams: set[str]) -> dict[str, datetime]:
 	return {row.team: row.first_paid_on for row in rows}
 
 
-def get_lead_data(record: frappe._dict) -> dict:
-	"""The lead fields CRM's `create_lead_from_fc` reads."""
+def get_signup(record: frappe._dict) -> dict:
+	"""The values that Bridge's `leads.create_from_cloud` takes. It refuses a missing or an extra one."""
 	first_name = (record.first_name or "").strip() or record.email.split("@")[0]
 	last_name = (record.last_name or "").strip()
 	# Central stores the full name in first_name.
@@ -309,25 +340,21 @@ def get_lead_data(record: frappe._dict) -> dict:
 
 	is_app = record.product in APPS
 	return {
+		# CRM finds a repeated signup by this value, so it must be unique. A server title is not.
+		"site": record.name,
+		"source": "SaaS" if is_app else "FC",
+		"app": APPS[record.product] if is_app else "Frappe Cloud",
 		"first_name": first_name,
 		"last_name": last_name,
 		"email": record.email,
-		"country": record.country,
-		"phone_number": record.phone or record.mobile_no,
-		"source": "SaaS" if is_app else "FC",
-		"app": APPS[record.product] if is_app else "Frappe Cloud",
-		"fc_account": record.fc_account,
-		"setup_wizard_complete": 0,
-		"agreed_to_partner_consent": record.agreed_to_partner_consent,
+		"phone": record.phone or record.mobile_no or "",
+		"country": record.country or "",
 		# ISO, because a formatted date follows this site's day-first format and CRM reads it month-first.
-		"trial_end_date": str(record.trial_ends_on) if record.trial_ends_on else None,
+		"trial_end_date": str(record.trial_ends_on) if record.trial_ends_on else "",
+		"agreed_to_partner_consent": bool(record.agreed_to_partner_consent),
+		"is_setup_complete": False,
+		**dict.fromkeys(UNKNOWN_ANSWERS, ""),
 	}
-
-
-def get_paid_comment(record: frappe._dict) -> str:
-	"""The comment CRM shows when a customer with an older lead starts to pay."""
-	account, plan = escape_html(record.fc_account), escape_html(record.plan or "not known")
-	return f"Started to pay on Frappe Cloud v2.<br>Account: {account}<br>Plan: {plan}"
 
 
 def clear_error(table: DocType, field: Field, condition: Criterion) -> None:
