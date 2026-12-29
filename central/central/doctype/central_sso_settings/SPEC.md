@@ -9,14 +9,17 @@ Central SSO Settings owns the private keys used by Central. It holds one key for
 | Atlas | `EdDSA` | Atlas admin, proxy, Cargo, and Datum tokens | `<central-url>/api/method/central.api.jwks.get_jwks` |
 | Pilot | `EdDSA` | Bench login, site login, and Pilot enrollment tokens | `<central-url>/api/method/central.api.jwks.get_jwks` |
 | OIDC | `RS256` | OpenID Connect ID tokens, such as Warpgate sign-in | `<central-url>/api/method/central.api.oidc.get_jwks` |
+| Bridge | `EdDSA` | Calls to the Bridge app of other Frappe sites, such as CRM | Not published. The Bridge registry holds it. |
 
 Central uses a separate signing key for each plane. The shared endpoint publishes the Atlas and Pilot public keys, so consumers must also enforce issuer, audience, and token purpose. The OIDC key has its own endpoint, because OpenID Connect clients accept only RS256 keys. Every key identifier is in the `central:` namespace.
 
 ## Configuration
 
-A System Manager opens Central SSO Settings and selects **Initialize Atlas Signing Key**, **Initialize Pilot Signing Key**, and **Initialize OIDC Signing Key**. Each button shows only while its key does not exist. Each action calls `initialize_signing_key(plane)` with `atlas`, `pilot`, or `oidc`. It creates one encrypted private key, one public key, and an identifier. Repeated or concurrent requests keep the same key. An incomplete saved configuration blocks initialization rather than replacing a key that a verifier may already trust.
+A System Manager opens Central SSO Settings and selects **Initialize Atlas Signing Key**, **Initialize Pilot Signing Key**, **Initialize OIDC Signing Key**, and **Initialize Bridge Signing Key**. Each button shows only while its key does not exist. Each action calls `initialize_signing_key(plane)` with `atlas`, `pilot`, `oidc`, or `bridge`. It creates one encrypted private key, one public key, and an identifier. Repeated or concurrent requests keep the same key. An incomplete saved configuration blocks initialization rather than replacing a key that a verifier may already trust.
 
 Configure Atlas `central_jwks_url` with the shared `central.api.jwks.get_jwks` endpoint. Initialize the Atlas key before Atlas fetches this URL. Atlas rejects an empty trust set.
+
+To let Central call another site through Bridge, add the Bridge public key to `registry.toml` in the `frappe/bridge` repository, under the site name `central`. The registry takes the middle line of the saved key without its first 16 characters, `MCowBQYDK2VwAyEA`.
 
 **Session Length** sets how long a server dashboard sign-in link from Central stays valid, from 1 to 1440 minutes. The default is 60. Pilot ends the session when the link expires, so this is also the session length. A new value applies to links opened after the save. It does not change the bearer that Central sends on its own calls to Pilot.
 
@@ -38,6 +41,8 @@ The endpoint returns a raw JWKS document. `get_jwks` publishes both initialized 
 
 `mint_bench_login`, `mint_bench_api_token`, `mint_site_login`, and `mint_bootstrap_token` use the Pilot key. Read [SSO](../../../../spec/SSO.md) for their claims.
 
+`central.sso.mint_bridge_token(receiver, body)` uses the Bridge key for one call to another Frappe site. The token is valid for 60 seconds, for one receiver and one body. Bridge owns its format, in `bridge/core/signed_request.py`.
+
 `central.integrations.atlas.AtlasClient` signs every regional request with the Atlas key. These functions are not a public API. A caller must authorize the requested operation through Central IAM and select the correct tenant before it sends a regional request.
 
 The initializer locks the DocType metadata row because a Single DocType has no parent document row. It then reloads the saved settings with a locking read. This prevents two initializers from publishing different keys. Initialization records an operator comment on the settings document.
@@ -46,6 +51,6 @@ Key rotation and automatic recovery of damaged signing material are not implemen
 
 ## Validation
 
-`central.tests.test_oidc` checks the OIDC key and the provider: ID token signature, issuer and key ID, the uninitialized key, client secret checks, and the discovery path. `central.tests.test_sso_keys` checks the Pilot key: initialization permissions, an unknown plane, repeated initialization, partial configuration, public-only discovery, combined public discovery, token verification, and a forged token. `central.tests.test_atlas_sso` checks the same rules for the Atlas key, plus token claims and invalid region IDs.
+`central.tests.test_oidc` checks the OIDC key and the provider: ID token signature, issuer and key ID, the uninitialized key, client secret checks, and the discovery path. `central.tests.test_sso_keys` checks the Pilot key: initialization permissions, an unknown plane, repeated initialization, partial configuration, public-only discovery, combined public discovery, token verification, and a forged token. `central.tests.test_atlas_sso` checks the same rules for the Atlas key, plus token claims and invalid region IDs. `central.tests.test_bridge_token` compares the Bridge token with one that the Bridge app made. The Bridge repository has a test with the same token.
 
 `central.tests.test_atlas_sso` can also run the actual local Atlas and Pilot verifier implementations. Atlas must be installed in the validation bench. Add the pinned Pilot checkout to `PYTHONPATH` to include its verifier. The tests reject a token for another region or Pilot audience. Missing consumer checkouts cause those tests to skip, so a passing suite alone does not prove consumer validation ran.

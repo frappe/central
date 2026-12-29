@@ -20,7 +20,11 @@
   "oidc_signing_section",
   "oidc_key_id",
   "oidc_public_key",
-  "oidc_private_key"
+  "oidc_private_key",
+  "bridge_signing_section",
+  "bridge_key_id",
+  "bridge_public_key",
+  "bridge_private_key"
  ],
  "fields": [
   {
@@ -140,13 +144,44 @@
    "label": "OIDC Private Key (RSA PEM)",
    "no_copy": 1,
    "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "description": "Ed25519 key for signed calls to other Frappe sites through the Bridge app, such as CRM. Initialize once, then add the public key to the Bridge registry.",
+   "fieldname": "bridge_signing_section",
+   "fieldtype": "Section Break",
+   "label": "Bridge Signing Key (Ed25519)"
+  },
+  {
+   "description": "Public key identifier in the central: namespace. Bridge does not use it.",
+   "fieldname": "bridge_key_id",
+   "fieldtype": "Data",
+   "label": "Bridge Key ID",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "Public Ed25519 verification key. The Bridge registry takes the middle line without its first 16 characters, MCowBQYDK2VwAyEA.",
+   "fieldname": "bridge_public_key",
+   "fieldtype": "Code",
+   "label": "Bridge Public Key (Ed25519 PEM)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "Encrypted signing key. Never sent to another site.",
+   "fieldname": "bridge_private_key",
+   "fieldtype": "Password",
+   "label": "Bridge Private Key (Ed25519 PEM)",
+   "no_copy": 1,
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-05 12:00:00.000000",
+ "modified": "2026-12-29 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Central",
  "name": "Central SSO Settings",

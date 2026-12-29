@@ -21,7 +21,7 @@ DEFAULT_BENCH_SESSION_MINUTES = 60
 # Pilot sets its session cookie for 24 hours, so a longer token would outlive the cookie.
 MAXIMUM_BENCH_SESSION_MINUTES = 24 * 60
 
-SigningPlane = Literal["atlas", "pilot", "oidc"]
+SigningPlane = Literal["atlas", "pilot", "oidc", "bridge"]
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,7 @@ SIGNING_KEYS: dict[str, SigningKeyFields] = {
 	"pilot": SigningKeyFields("Pilot", "pilot_key_id", "pilot_public_key", "pilot_private_key"),
 	# OpenID Connect clients such as Warpgate accept RS256 ID tokens, not EdDSA.
 	"oidc": SigningKeyFields("OIDC", "oidc_key_id", "oidc_public_key", "oidc_private_key", OIDC_ALGORITHM),
+	"bridge": SigningKeyFields("Bridge", "bridge_key_id", "bridge_public_key", "bridge_private_key"),
 }
 
 
@@ -56,6 +57,9 @@ class CentralSSOSettings(Document):
 		atlas_private_key: DF.Password | None
 		atlas_public_key: DF.Code | None
 		bench_session_minutes: DF.Int
+		bridge_key_id: DF.Data | None
+		bridge_private_key: DF.Password | None
+		bridge_public_key: DF.Code | None
 		issuer_url: DF.Data | None
 		oidc_key_id: DF.Data | None
 		oidc_private_key: DF.Password | None
