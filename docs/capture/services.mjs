@@ -109,7 +109,7 @@ function getAI(url) {
 		tokens: rows.reduce((total, row) => total + row.tokens, 0),
 		cost: Number(rows.reduce((total, row) => total + row.cost, 0).toFixed(2)),
 	}))
-	const spend = { month_spent: usage.totals.cost, capped: 75, committed: 75, spend_limit: 200, max_keys: 10, suspended: false, log_payloads: false }
+	const spend = { month_spent: usage.totals.cost, capped: 75, committed: 75, spend_limit: 200, max_keys: 10, suspended: false, log_payloads: false, secrets: 'Off' }
 	return { enabled: true, spend, usage: { ...usage.totals, from_date: usage.from_date, to_date: usage.to_date, as_of: usage.as_of, daily }, geographies: GATEWAYS }
 }
 

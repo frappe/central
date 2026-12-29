@@ -158,6 +158,15 @@ def set_prompt_logging(enabled: bool, team: str | None = None) -> dict:
 
 @frappe.whitelist(methods=["POST"], allow_website_user=True)
 @require_capability("service:manage", MANAGE_DENIED)
+def set_secret_redaction(enabled: bool, team: str | None = None) -> dict:
+	"""Whether the gateways replace an API key, token or private key in the team's prompts with a
+	placeholder before the request reaches a model. Grove holds the setting; Central keeps no copy."""
+	require_ai(team)
+	return {"redact_secrets": ai.set_secret_redaction(team, enabled)}
+
+
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
+@require_capability("service:manage", MANAGE_DENIED)
 def set_allowed_ips(allowed_ips: list[dict], team: str | None = None) -> dict:
 	"""Replace the addresses the team's keys may be used from, none for anywhere. Grove holds
 	the list; Central keeps no copy."""

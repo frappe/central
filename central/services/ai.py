@@ -84,6 +84,19 @@ def set_prompt_logging(team: str, enabled: bool) -> bool:
 	return updated
 
 
+def set_secret_redaction(team: str, enabled: bool) -> bool:
+	"""Whether Grove's gateways replace a secret in the team's prompts with a placeholder before
+	the request reaches a model. Grove holds the setting."""
+	secrets = "Redact" if enabled else "Off"
+	updated = GroveClient.from_settings().update_team(team, secrets=secrets)["secrets"] == "Redact"
+	record_event(
+		team,
+		"ai.secret_redaction_changed",
+		details=[get_detail(N_("Secret redaction"), new="on" if updated else "off")],
+	)
+	return updated
+
+
 def set_allowed_ips(team: str, allowed_ips: list[dict]) -> list[dict]:
 	"""Where the team's keys may be used from, none for anywhere. Grove checks and holds the list."""
 	updated = GroveClient.from_settings().set_allowed_ips(team, allowed_ips)["allowed_ips"]

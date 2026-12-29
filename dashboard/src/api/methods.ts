@@ -139,6 +139,7 @@ export const API = {
 	revokeAIApiKey: 'central.services.api.ai.revoke_api_key',
 	pullAIUsage: 'central.services.api.ai.pull_usage',
 	setAIPromptLogging: 'central.services.api.ai.set_prompt_logging',
+	setAISecretRedaction: 'central.services.api.ai.set_secret_redaction',
 	setAIAllowedIps: 'central.services.api.ai.set_allowed_ips',
 	setAIKeyCapAlert: 'central.services.api.ai.set_key_cap_alert',
 

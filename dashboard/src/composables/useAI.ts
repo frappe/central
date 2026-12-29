@@ -102,6 +102,15 @@ const promptLoggingCall = useCall<
 	immediate: false,
 })
 
+const secretRedactionCall = useCall<
+	{ redact_secrets: boolean },
+	{ team: string; enabled: boolean }
+>({
+	url: method(API.setAISecretRedaction),
+	method: 'POST',
+	immediate: false,
+})
+
 // Row-level busy: the key currently mutating, so its control alone spins.
 const busyKey = ref('')
 
@@ -159,6 +168,14 @@ export function useAI() {
 		// Grove holds the setting: the overview reads it back after the change.
 		async setPromptLogging(enabled: boolean): Promise<void> {
 			await submitOrThrow(promptLoggingCall, {
+				team: activeTeam.value!,
+				enabled,
+			})
+			await aiCall.reload()
+		},
+
+		async setSecretRedaction(enabled: boolean): Promise<void> {
+			await submitOrThrow(secretRedactionCall, {
 				team: activeTeam.value!,
 				enabled,
 			})
