@@ -523,6 +523,22 @@ Cargo reports `service`, `status`, and `service_endpoint`. Central accepts only 
 
 Each minute, Central sends its new Error Logs to the Datum of one region: the Region with **Central Telemetry Region** set. Only one Region can have it. Without it, Central sends nothing. Set it on the region where Central runs, so the telemetry does not cross regions. Central signs each request with a Datum token for resource `central` and keeps its place in the cache key `central:telemetry:error_log_cursor`. The telemetry host reports an `internal-` address on the WireGuard mesh, which Pilots use. Central is not on the mesh, so it sends to `https://telemetry-svc.<proxy_domain>` of that region, and only while the telemetry Service Detail is Available. Beacon reads the rule `beacon/rules/central-errors.sql` from this repository and alerts when one error repeats. Change the rule in the same pull request as the data that it reads.
 
+## Which security logs does Central send to Datum?
+
+The same job, `central.integrations.datum.publish_logs`, sends the records that Frappe and Central already write. `LOG_SOURCES` lists them. Each source keeps its own cursor. Each line has product `central`, service `security`, and the DocType as its source.
+
+| Source | What it shows | Message |
+|---|---|---|
+| `activity_log` | Sign-ins, refused sign-ins, sign-outs, and a user who signs in as another user | `Login`, `Logout`, `Impersonate` |
+| `activity_event` | Consoles, sign-in links, support sessions, members, and server actions | The event, such as `server.ssh_console_opened` |
+| `access_log` | Exports, 20 minutes late, because Frappe writes these logs every 15 minutes | `Access Log` |
+| `version` | Who changed which fields of a record in `WATCHED_DOCTYPES` | `Version` |
+| `deleted_document` | Who deleted a record in `WATCHED_DOCTYPES` | `Deleted Document` |
+| `server_script` | New Server Scripts | `Server Script` |
+| `has_role` | Roles that a user gets, except Central User | `Has Role` |
+
+People show as their email, because the name of a User is a random ID. A refused sign-in shows `unknown` when the user does not exist, because people type passwords in that field. The values of a change stay in Central. Long tokens, such as session IDs, are masked in every attribute.
+
 ## What does Central report to Datum?
 
 Each minute, `central.integrations.metrics.publish_metrics` sends gauges to the same Datum. Each gauge is a count or an age, never a label for each record. All gauges of one collection share one timestamp, and the rules read only the newest collection, so a gauge that Central stops sending clears its alert.
