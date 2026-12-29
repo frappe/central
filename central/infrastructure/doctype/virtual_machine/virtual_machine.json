@@ -181,7 +181,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Won: the CRM Deal is Won. Lead Converted: no Deal, the CRM Lead is Converted. Comment Added: Central did not create the CRM Lead, such as a Frappe Cloud v1 lead, so it got only a comment. Error: the call failed, and Central tries again daily.",
+   "description": "Won: the CRM Deal is Won. Lead Converted: no Deal, the CRM Lead is Converted. Error: the call failed, and Central tries again daily.",
    "fieldname": "crm_paid_update",
    "fieldtype": "Data",
    "in_standard_filter": 1,
@@ -534,7 +534,7 @@
    "link_fieldname": "server"
   }
  ],
- "modified": "2026-12-25 12:00:00.000000",
+ "modified": "2026-12-29 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "Virtual Machine",
