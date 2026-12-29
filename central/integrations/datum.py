@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import re
-from datetime import UTC, timedelta
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 import frappe
@@ -13,17 +15,17 @@ from frappe.utils.synchronization import filelock
 from central.api.pilot import get_telemetry_base_url, region_id_of
 from central.sso import mint_datum_token
 
-CURSOR_KEY = "central:telemetry:error_log_cursor"
 RESOURCE_ID = "central"
 DATUM_WRITE_HOST = "telemetry-svc"
-# Datum takes 1,000 lines a request. One request a minute stays under its rate limit.
+# Datum takes 12 requests a minute from Central. Each log source sends at most one.
 MAXIMUM_LINES = 1_000
 TRACEBACK_TAIL_CHARACTERS = 1_024
 REQUEST_TIMEOUT_SECONDS = 30
+MAXIMUM_VALUE_CHARACTERS = 200
+# A session ID, key or token. With a session ID, a reader of the logs could act as that user.
+TOKEN = re.compile(r"(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{32,}")
 EXCEPTION_LINE = re.compile(r"^([A-Za-z_][\w.]*)(?::|$)")
 ERROR_LOG_FIELDS = [
-	"name",
-	"creation",
 	"method",
 	"error",
 	"fingerprint",
@@ -32,32 +34,68 @@ ERROR_LOG_FIELDS = [
 	"reference_doctype",
 	"reference_name",
 ]
+# The records whose changes matter for security: access, payments, mail and code.
+WATCHED_DOCTYPES = (
+	"User",
+	"Server Script",
+	"System Settings",
+	"Central Settings",
+	"Central SSO Settings",
+	"Payment Gateway",
+	"Email Account",
+	"Email OAuth Provider",
+	"Social Login Key",
+	"OAuth Client",
+	"Webhook",
+	"Warpgate Access",
+)
+# These fields can hold the ID of a user, which is not the email.
+USER_FIELDS = ("user", "actor", "owner", "parent", "docname", "deleted_name")
 
 
-class ErrorLogPublisher:
-	"""Sends new Error Logs to the Datum of the Central telemetry region, so Beacon sees what fails in Central."""
+class LogSource(NamedTuple):
+	"""The records of one DocType that Central sends to Datum."""
 
-	def __init__(self, region: str):
+	doctype: str
+	fields: list[str]
+	get_lines: Callable[[LogSource, list[frappe._dict]], list[dict]]
+	filters: tuple[list, ...] = ()
+	# The field that names the event. Without it, the DocType does.
+	event_field: str | None = None
+	# Rows become visible this long after their creation. A slow transaction commits late.
+	delay: timedelta = timedelta(minutes=1)
+
+	@property
+	def cursor_key(self) -> str:
+		return f"central:telemetry:{frappe.scrub(self.doctype)}_cursor"
+
+
+class LogPublisher:
+	"""Sends the new records of one source to the Datum of the Central telemetry region."""
+
+	def __init__(self, region: str, source: LogSource):
 		self.region = region
+		self.source = source
 
 	def publish(self) -> None:
-		rows = self.get_new_error_logs()
+		rows = self.get_new_rows()
 		if rows and send_to_datum(
-			self.region, "/v1/logs/ingest", {"lines": [to_log_line(row) for row in rows]}
+			self.region, "/v1/logs/ingest", {"lines": self.source.get_lines(self.source, rows)}
 		):
-			frappe.cache.set_value(CURSOR_KEY, str(rows[-1].creation))
+			frappe.cache.set_value(self.source.cursor_key, str(rows[-1].creation))
 
-	def get_new_error_logs(self) -> list[frappe._dict]:
+	def get_new_rows(self) -> list[frappe._dict]:
 		"""Read after the cursor. The log store compares creation as text, so the cursor uses the same form.
 		The first lower bound is stored before the first push, so a failed push does not move it forward."""
-		cursor = frappe.cache.get_value(CURSOR_KEY)
+		until = now_datetime() - self.source.delay
+		cursor = frappe.cache.get_value(self.source.cursor_key)
 		if not cursor:
-			cursor = str(now_datetime() - timedelta(minutes=5))
-			frappe.cache.set_value(CURSOR_KEY, cursor)
+			cursor = str(until - timedelta(minutes=5))
+			frappe.cache.set_value(self.source.cursor_key, cursor)
 		return frappe.get_all(
-			"Error Log",
-			filters={"creation": [">", cursor]},
-			fields=ERROR_LOG_FIELDS,
+			self.source.doctype,
+			filters=[["creation", ">", cursor], ["creation", "<=", str(until)], *self.source.filters],
+			fields=["name", "creation", *self.source.fields],
 			order_by="creation asc",
 			limit=MAXIMUM_LINES,
 		)
@@ -100,17 +138,70 @@ def send_to_datum(region: str, path: str, payload: dict) -> bool:
 	return True
 
 
-def publish_error_logs() -> None:
+def publish_logs() -> None:
 	"""Scheduled every minute. Does nothing until a region has Central Telemetry Region set."""
 	region = get_central_telemetry_region()
 	if not region:
 		return
 
 	try:
-		with filelock("central:telemetry:error-logs", timeout=0):
-			ErrorLogPublisher(region).publish()
+		with filelock("central:telemetry:logs", timeout=0):
+			for source in LOG_SOURCES:
+				LogPublisher(region, source).publish()
 	except LockTimeoutError:
 		return
+
+
+def get_error_lines(source: LogSource, rows: list[frappe._dict]) -> list[dict]:
+	return [to_log_line(row) for row in rows]
+
+
+def get_security_lines(source: LogSource, rows: list[frappe._dict]) -> list[dict]:
+	"""One line for each record: who did what, and to which record. The values of a change stay in Central."""
+	ids = {row[field] for row in rows for field in USER_FIELDS if row.get(field)}
+	emails = dict(frappe.get_all("User", {"name": ["in", list(ids)]}, ["name", "email"], as_list=True))
+	emails |= {user: user for user in frappe.STANDARD_USERS}
+	return [to_security_line(source, row, emails) for row in rows]
+
+
+def to_security_line(source: LogSource, row: frappe._dict, emails: dict[str, str]) -> dict:
+	attributes = {field: row[field] for field in source.fields if field != source.event_field}
+	attributes["record"] = row.name
+	attributes |= {field: emails.get(row[field], row[field]) for field in USER_FIELDS if row.get(field)}
+	if source.doctype == "Activity Log" and row.user not in emails:
+		# A refused sign-in holds what the person typed, which can be a password.
+		attributes["user"] = "unknown"
+	if source.doctype == "Version":
+		attributes["data"] = get_changed_fields(row.data)
+
+	return {
+		"ts": to_utc(row.creation).isoformat(),
+		"product": "central",
+		"service": "security",
+		"level": "info",
+		"source": frappe.scrub(source.doctype),
+		"message": row[source.event_field] if source.event_field else source.doctype,
+		"attributes": {
+			name: TOKEN.sub("***", str(value))[:MAXIMUM_VALUE_CHARACTERS]
+			for name, value in attributes.items()
+			if value not in (None, "")
+		},
+	}
+
+
+def get_changed_fields(data: str) -> str:
+	"""The names of the fields that a Version changed. The old and new values can be secrets."""
+	version = frappe.parse_json(data or "{}")
+	changes = (
+		change
+		for kind in ("changed", "added", "removed", "row_changed")
+		for change in version.get(kind) or []
+	)
+	return ", ".join(sorted({change[0] for change in changes}))
+
+
+def to_utc(moment: datetime) -> datetime:
+	return moment.replace(tzinfo=ZoneInfo(get_system_timezone())).astimezone(UTC)
 
 
 def to_log_line(row: frappe._dict) -> dict:
@@ -120,7 +211,6 @@ def to_log_line(row: frappe._dict) -> dict:
 	last_line = traceback.splitlines()[-1] if traceback else ""
 	match = EXCEPTION_LINE.match(last_line)
 	title = (row.method or last_line).strip()
-	created = row.creation.replace(tzinfo=ZoneInfo(get_system_timezone())).astimezone(UTC)
 	attributes = {
 		"error_log": row.name,
 		"fingerprint": row.fingerprint or "",
@@ -129,12 +219,12 @@ def to_log_line(row: frappe._dict) -> dict:
 		"unhandled": "1" if is_unhandled(title, last_line, metadata) else "0",
 		"kind": metadata.get("type") or "",
 		"path": metadata.get("path") or metadata.get("job_name") or "",
-		"traceback": traceback[-TRACEBACK_TAIL_CHARACTERS:],
+		"traceback": TOKEN.sub("***", traceback)[-TRACEBACK_TAIL_CHARACTERS:],
 		"reference_doctype": row.reference_doctype or "",
 		"reference_name": row.reference_name or "",
 	}
 	return {
-		"ts": created.isoformat(),
+		"ts": to_utc(row.creation).isoformat(),
 		"product": "central",
 		"service": "central",
 		"level": "error",
@@ -149,3 +239,49 @@ def is_unhandled(title: str, last_line: str, metadata: dict) -> bool:
 	if metadata.get("type") == "background_job":
 		return title == metadata.get("job_name")
 	return metadata.get("type") == "http_request" and bool(last_line) and last_line.endswith(title)
+
+
+LOG_SOURCES = (
+	LogSource("Error Log", ERROR_LOG_FIELDS, get_error_lines, delay=timedelta()),
+	LogSource(
+		"Activity Log",
+		["user", "owner", "operation", "status", "ip_address"],
+		get_security_lines,
+		(["operation", "in", ["Login", "Logout", "Impersonate"]],),
+		event_field="operation",
+	),
+	LogSource(
+		"Activity Event",
+		["actor", "event", "category", "resource_type", "resource_label", "server", "team"],
+		get_security_lines,
+		(["category", "in", ["access", "action", "member", "team"]],),
+		event_field="event",
+	),
+	# Frappe writes these every 15 minutes, with the time of the export.
+	LogSource(
+		"Access Log",
+		["user", "export_from", "report_name", "file_type"],
+		get_security_lines,
+		delay=timedelta(minutes=20),
+	),
+	LogSource(
+		"Version",
+		["owner", "ref_doctype", "docname", "data"],
+		get_security_lines,
+		(["ref_doctype", "in", WATCHED_DOCTYPES],),
+	),
+	LogSource(
+		"Deleted Document",
+		["owner", "deleted_doctype", "deleted_name"],
+		get_security_lines,
+		(["deleted_doctype", "in", WATCHED_DOCTYPES],),
+	),
+	# A Version does not record a new record, so new scripts and roles come from their own tables.
+	LogSource("Server Script", ["owner", "script_type", "disabled"], get_security_lines),
+	LogSource(
+		"Has Role",
+		["owner", "parent", "role"],
+		get_security_lines,
+		(["parenttype", "=", "User"], ["role", "!=", "Central User"]),
+	),
+)
