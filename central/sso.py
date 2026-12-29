@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import time
 from urllib.parse import urlencode
+from uuid import uuid4
 
 import frappe
 import jwt
@@ -21,6 +23,7 @@ ENROLL_SCOPE = "enroll"
 DATUM_SCOPE = "datum"
 DATUM_ACCESS = ["write"]  # datum serves no reads at all; every caller is a producer
 ATLAS_TOKEN_TTL = 5 * 60
+BRIDGE_TOKEN_TTL = 60  # the longest life that Bridge accepts
 
 
 def mint_atlas_token(region_id: int) -> str:
@@ -82,6 +85,33 @@ def _mint_regional_token(
 	}
 
 	return jwt.encode(claims, private_key, algorithm=ALGORITHM, headers={"kid": key_id})
+
+
+def mint_bridge_token(receiver: str, body: bytes) -> str:
+	"""Mint the token of one call to the Bridge app of another Frappe site. It is valid only for this
+	receiver and this body. Bridge owns the format, in `bridge/core/signed_request.py`."""
+	settings = CentralSSOSettings.instance()
+	private_key = settings.get_signing_key("bridge")[0]
+	# Bridge names a key by its fingerprint, not by the Central key identifier.
+	fingerprint = hashlib.sha256(settings.get_public_key("bridge").public_bytes_raw()).hexdigest()[:16]
+	now = int(time.time())
+	claims = {
+		"iss": "central",
+		"aud": receiver,
+		"iat": now,
+		"exp": now + BRIDGE_TOKEN_TTL,
+		"jti": str(uuid4()),
+		"body_sha256": hashlib.sha256(body).hexdigest(),
+	}
+
+	# Bridge compares the header as text, so its keys must be in alphabetical order.
+	return jwt.encode(
+		claims,
+		private_key,
+		algorithm=ALGORITHM,
+		headers={"kid": fingerprint, "typ": "bridge+jwt"},
+		sort_headers=True,
+	)
 
 
 def central_url() -> str:
