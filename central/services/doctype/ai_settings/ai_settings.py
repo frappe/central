@@ -43,6 +43,7 @@ class AISettings(Document):
 		base_url: DF.Data | None
 		control_api_key: DF.Data | None
 		control_api_secret: DF.Password | None
+		control_webhook_secret: DF.Password | None
 		grove_token_hash: DF.Password | None
 		pause_key_assignment: DF.Check
 		pause_pool_refill: DF.Check
@@ -68,12 +69,14 @@ class AISettings(Document):
 	def set_credential(self, credential: dict) -> None:
 		self.control_api_key = credential["api_key"]
 		self.control_api_secret = credential["api_secret"]
+		self.control_webhook_secret = credential.get("webhook_secret")
 		self.save()
 
 	def sync_webhook(self) -> None:
 		"""The Webhook that sends a Billing Profile's level to Grove, kept in step with the URL
-		and the credential: enabled and signed with the control secret once enrolled, saved
-		disabled before that, and not made until there is a URL to point it at."""
+		and the credential: enabled and signed with the webhook secret once enrolled (the API
+		secret while Grove has handed out none), saved disabled before that, and not made until
+		there is a URL to point it at."""
 		if frappe.db.exists("Webhook", WEBHOOK_NAME):
 			webhook = frappe.get_doc("Webhook", WEBHOOK_NAME)
 		elif self.base_url:
@@ -82,12 +85,16 @@ class AISettings(Document):
 			return
 		if self.base_url:
 			webhook.request_url = f"{self.base_url}/api/method/{WEBHOOK_METHOD}"
+		secret = None
+		if self.is_enrolled:
+			secret = self.get_password("control_webhook_secret", raise_exception=False)
+			secret = secret or self.get_password("control_api_secret")
 		webhook.update(
 			{
 				**TEAM_TIER_WEBHOOK,
 				"enabled": int(self.is_enrolled),
 				"enable_security": int(self.is_enrolled),
-				"webhook_secret": self.get_password("control_api_secret") if self.is_enrolled else None,
+				"webhook_secret": secret,
 				"webhook_headers": [
 					{"key": "Content-Type", "value": "application/json"},
 					{"key": CONTROL_KEY_HEADER, "value": self.control_api_key},
