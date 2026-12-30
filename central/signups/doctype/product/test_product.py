@@ -251,6 +251,13 @@ class TestProductEmailSettings(IntegrationTestCase):
 		self.assertFalse(frappe.has_permission("Product", "delete", doc=product.name))
 		self.assertIn(product.name, frappe.get_list("Product", pluck="name"))
 
+	def test_a_product_operator_only_reads_affiliates(self):
+		frappe.set_user(self.operator())
+
+		self.assertTrue(frappe.has_permission("Affiliate", "read"))
+		for ptype in ("write", "create", "delete"):
+			self.assertFalse(frappe.has_permission("Affiliate", ptype), ptype)
+
 	def test_a_product_operator_cannot_change_where_a_connector_sign_in_returns(self):
 		product = self.product(
 			"raven-hosts", connector_route="/api/method/raven.return", connector_hosts="connect.example.com"

@@ -1,9 +1,6 @@
-from unittest.mock import Mock, patch
-
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from central.identity.api_access import _end_sessions
 from central.identity.staff_access import STAFF_ROLE_PROFILES, get_two_factor_roles
 from central.identity.two_factor import needs_two_factor
 from central.patches.v0_0.rename_frappe_employee_role_profile import execute as rename_role_profile
@@ -37,11 +34,18 @@ class TestStaffTeam(IntegrationTestCase):
 		joining = self.make_user("joining")
 		team = frappe.get_doc("Team", self.team)
 
-		# The person who accepts an invitation saves the team, and may not edit roles.
 		frappe.set_user(joining)
 		team.add_member_from_invitation(joining, "Developer")
 
 		self.assertTrue(needs_two_factor(joining))
+
+	def test_a_suspended_member_needs_two_factor_when_a_team_admin_brings_them_back(self) -> None:
+		self.mark_staff_team()
+		frappe.set_user(self.owner)
+
+		frappe.get_doc("Team", self.team).set_member_status(self.suspended, "Active")
+
+		self.assertTrue(needs_two_factor(self.suspended))
 
 	def test_a_member_keeps_two_factor_when_their_last_staff_role_goes(self) -> None:
 		self.mark_staff_team()
@@ -69,19 +73,6 @@ class TestStaffTeam(IntegrationTestCase):
 
 		self.assertFalse(frappe.db.get_value("Team", self.team, "is_staff_team"))
 		self.assertFalse(needs_two_factor(self.member))
-
-	def test_a_new_staff_member_is_signed_out_of_the_session_that_made_them_staff(self) -> None:
-		login_manager = Mock()
-		self.enterContext(patch.object(frappe.local, "login_manager", login_manager, create=True))
-		self.enterContext(patch.object(frappe.local, "request", Mock(), create=True))
-		self.enterContext(patch("central.identity.api_access.clear_sessions"))
-		frappe.set_user(self.member)
-
-		_end_sessions(self.member, end_current=False)
-		login_manager.logout.assert_not_called()
-
-		_end_sessions(self.member, end_current=True)
-		login_manager.logout.assert_called_once()
 
 	def mark_staff_team(self) -> None:
 		team = frappe.get_doc("Team", self.team)
@@ -139,6 +130,10 @@ class TestStaffRoleProfiles(IntegrationTestCase):
 		rename_role_profile()
 		rename_role_profile()
 
+		self.assertEqual(
+			frappe.db.get_value("Role Profile", "Frappe Employee - Desk", "role_profile"),
+			"Frappe Employee - Desk",
+		)
 		user = frappe.get_doc("User", user.name)
 		self.assertEqual([row.role_profile for row in user.role_profiles], ["Frappe Employee - Desk"])
 		user.save()

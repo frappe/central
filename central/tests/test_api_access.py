@@ -210,6 +210,20 @@ class TestStaffAccessEndsSessions(IntegrationTestCase):
 
 		self.assertEqual(self._count_sessions(), 0)
 
+	def test_a_request_signs_its_user_out_only_when_it_makes_them_staff(self):
+		login_manager = self.enterContext(patch("frappe.local.login_manager", create=True))
+		self.enterContext(patch("frappe.local.request", create=True))
+		self.addCleanup(frappe.set_user, "Administrator")
+		# The person who accepts an invitation to a staff team saves their own User.
+		frappe.set_user(self.user)
+
+		for role in ("Frappe Staff", "Atlas Host Access"):
+			user = frappe.get_doc("User", self.user)
+			user.append_roles(role)
+			user.save(ignore_permissions=True)
+			frappe.db.commit()
+			login_manager.logout.assert_called_once()
+
 	def test_a_marked_role_ends_the_sessions_of_staff(self):
 		self._save(lambda user: user.append_roles("Frappe Staff"))
 		self._start_session()
