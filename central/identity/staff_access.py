@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import frappe
 from frappe.core.doctype.user.user import User
 
@@ -9,6 +13,9 @@ from central.iam import (
 	SUPPORT_OPERATOR_ROLE,
 	is_staff_team_member,
 )
+
+if TYPE_CHECKING:
+	from central.identity.doctype.team.team import Team
 
 FRAPPE_STAFF_ROLE = "Frappe Staff"
 INSIGHTS_ROLE = "Insights User"
@@ -37,25 +44,23 @@ def ensure_staff_role_profiles() -> None:
 
 		# Insights is an optional app, and its role comes with it.
 		existing = [role for role in roles if frappe.db.exists("Role", role)]
-		# Migrate and test setup run this as the system, not as a user.
 		frappe.get_doc(
 			{
 				"doctype": "Role Profile",
 				"role_profile": name,
 				"roles": [{"role": role} for role in existing],
 			}
-		).insert(ignore_permissions=True)
+		).insert()
 
 
 def require_two_factor(user: User, method: str | None = None) -> None:
 	"""User.validate: a member of a staff team always keeps a role that needs two-factor."""
-	if has_two_factor_role({row.role for row in user.roles}) or not is_staff_team_member(user.name):
-		return
+	has_two_factor_role = not {row.role for row in user.roles}.isdisjoint(get_two_factor_roles())
+	if not has_two_factor_role and is_staff_team_member(user.name):
+		user.append_roles(FRAPPE_STAFF_ROLE)
 
-	user.append_roles(FRAPPE_STAFF_ROLE)
 
-
-def require_two_factor_of_members(team) -> None:
+def require_two_factor_of_members(team: Team) -> None:
 	"""Save each active member of a staff team without a two-factor role, so the User gets one."""
 	members = {member.user for member in team.members if member.status == "Active"}
 	covered = frappe.get_all(
@@ -68,12 +73,8 @@ def require_two_factor_of_members(team) -> None:
 		pluck="parent",
 	)
 	for user in sorted(members.difference(covered)):
-		# A member who accepts an invitation may not edit their own roles.
+		# A team admin may change the members, but may not edit the User of another person.
 		frappe.get_doc("User", user).save(ignore_permissions=True)
-
-
-def has_two_factor_role(roles: set[str]) -> bool:
-	return not roles.isdisjoint(get_two_factor_roles())
 
 
 def get_two_factor_roles() -> list[str]:

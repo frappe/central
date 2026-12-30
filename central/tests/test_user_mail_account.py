@@ -296,6 +296,8 @@ class TestServerMailbox(IntegrationTestCase):
 
 	def test_a_mail_operator_edits_the_pool_but_not_the_connection(self):
 		self.become_mail_operator()
+		for ptype in ("create", "delete"):
+			self.assertFalse(frappe.has_permission("FrappeMail Service", ptype), ptype)
 		service = frappe.get_doc("FrappeMail Service", self.service.name)
 		service.update(
 			{
