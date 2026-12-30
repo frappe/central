@@ -11,6 +11,7 @@ from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import set_encrypted_password
 
 from central.errors import throw_action_error
+from central.iam import MAIL_ROLES
 from central.integrations.mailroom import MailroomTenantClient
 
 if TYPE_CHECKING:
@@ -171,7 +172,7 @@ class UserMailAccount(Document):
 
 	@frappe.whitelist(methods=["POST"])
 	def revoke(self) -> None:
-		self.check_permission("write")
+		frappe.only_for(MAIL_ROLES)
 		if self.status not in ("Available", "Assigned"):
 			frappe.throw(_("Only an available or assigned mailbox can be removed."))
 

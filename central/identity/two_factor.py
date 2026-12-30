@@ -18,6 +18,7 @@ from frappe.twofactor import (
 from frappe.utils import escape_html, get_system_timezone, now_datetime
 from frappe.utils.password import encrypt
 
+from central.identity.api_access import is_staff_account
 from central.identity.email_code import EmailCode
 
 # Frappe's mark on a user who finished the authenticator setup.
@@ -35,9 +36,6 @@ def needs_two_factor(user: str) -> bool:
 	1. Nobody needs one while System Settings has two-factor off.
 	2. A staff account needs one, whatever its roles are marked.
 	3. Any other user needs one when a role of theirs is marked for two-factor."""
-	# api_access imports central.users, which imports this module.
-	from central.identity.api_access import is_staff_account
-
 	return bool(two_factor_is_enabled() and (is_staff_account(user) or two_factor_is_enabled(user)))
 
 

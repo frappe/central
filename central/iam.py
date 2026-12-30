@@ -8,10 +8,15 @@ from frappe import _
 from frappe.utils import now_datetime
 from frappe.utils.caching import request_cache
 
+CENTRAL_USER_ROLE = "Central User"
 OPERATOR_BYPASS_ROLE = "System Manager"
 STAFF_VIEWER_ROLE = "Staff Viewer"
 SUPPORT_OPERATOR_ROLE = "Support Operator"
+PRODUCT_OPERATOR_ROLE = "Product Operator"
+MAIL_OPERATOR_ROLE = "Mail Operator"
 STAFF_READ_ROLES = frozenset({STAFF_VIEWER_ROLE, SUPPORT_OPERATOR_ROLE})
+# The roles that may use the Desk actions on mail records.
+MAIL_ROLES = (OPERATOR_BYPASS_ROLE, MAIL_OPERATOR_ROLE)
 
 # The revision of the capability taxonomy. Bump it with every change (see CAPABILITIES.md).
 CAPABILITY_VERSION = 10
@@ -118,6 +123,10 @@ def is_staff_read(user: str, ptype: str | None) -> bool:
 	return ptype in ("read", "select") and not STAFF_READ_ROLES.isdisjoint(frappe.get_roles(user))
 
 
+def is_mail_operator(user: str) -> bool:
+	return MAIL_OPERATOR_ROLE in frappe.get_roles(user)
+
+
 @request_cache
 def get_support_session_teams(user: str) -> list[str]:
 	"""The Active teams where `user`, a Support Operator, has a support session that is not ended
@@ -181,6 +190,22 @@ def get_user_team_names(user: str, statuses: tuple[str, ...] = ("Active",)) -> l
 	key = get_request_api_key(user)
 
 	return [row.name for row in rows if not key or row.name == key.team]
+
+
+def is_staff_team_member(user: str) -> bool:
+	"""Whether `user` is an active member of a team that is marked as a staff team."""
+	team = frappe.qb.DocType("Team")
+	member = frappe.qb.DocType("Team Member")
+	rows = (
+		frappe.qb.from_(member)
+		.join(team)
+		.on(team.name == member.parent)
+		.select(team.name)
+		.where((member.user == user) & (member.status == "Active") & (team.is_staff_team == 1))
+		.limit(1)
+	).run()
+
+	return bool(rows)
 
 
 def is_active_team_member(user: str, team: str, statuses: tuple[str, ...] = ("Active",)) -> bool:

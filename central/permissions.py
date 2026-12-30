@@ -14,6 +14,7 @@ from central.iam import (
 	get_user_team_names_with_capability,
 	has_support_session,
 	is_active_team_member,
+	is_mail_operator,
 	is_staff_read,
 	user_has_operator_bypass,
 )
@@ -515,17 +516,20 @@ def team_service_has_permission(doc, user: str | None = None, ptype: str | None 
 
 
 def team_mail_tenant_query_conditions(user: str | None = None) -> str:
-	"""1. A System Manager sees every Mail Tenant.
+	"""1. A System Manager or a Mail Operator sees every Mail Tenant.
 	2. Customers use the mail API, which leaves the tenant secret out and applies mail capabilities.
 	"""
-	return _operator_only_query_conditions(user)
+	user = user or frappe.session.user
+	return "" if is_mail_operator(user) else _operator_only_query_conditions(user)
 
 
 def team_mail_tenant_has_permission(doc, user: str | None = None, ptype: str | None = None, **kwargs) -> bool:
 	"""1. A System Manager has every permission.
-	2. Customers have no direct permission because the record holds the tenant secret.
+	2. A Mail Operator may read every Mail Tenant.
+	3. Customers have no direct permission because the record holds the tenant secret.
 	"""
-	return user_has_operator_bypass(user or frappe.session.user)
+	user = user or frappe.session.user
+	return user_has_operator_bypass(user) or (ptype in ("read", "select") and is_mail_operator(user))
 
 
 def billing_record_query_conditions(user: str | None = None) -> str:

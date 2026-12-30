@@ -72,7 +72,7 @@
    "link_fieldname": "affiliate"
   }
  ],
- "modified": "2026-11-30 14:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Signups",
  "name": "Affiliate",
@@ -85,6 +85,11 @@
    "report": 1,
    "role": "System Manager",
    "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Product Operator"
   }
  ],
  "row_format": "Dynamic",

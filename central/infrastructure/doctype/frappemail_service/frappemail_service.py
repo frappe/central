@@ -59,8 +59,12 @@ class FrappeMailService(Document):
 	@frappe.whitelist(methods=["POST"])
 	def refresh_smtp_server(self) -> None:
 		self.check_permission("write")
+		# Desk builds the document from what the browser sent. The saved one keeps the tenant secret
+		# from going to another address.
+		self.load_from_db()
 		self.set_smtp_server()
-		self.save()
+		# A Mail Operator may take the server that Mailroom names, but may not enter one.
+		self.save(ignore_permissions=True)
 
 	def set_smtp_server(self) -> None:
 		"""Take the mail server of the tenant's cluster. Mailroom does not name an SMTP port."""

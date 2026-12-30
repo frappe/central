@@ -226,6 +226,36 @@ class TestMailTenantLifecycle(MailTestCase):
 		for method in ("client.tenants.suspend_tenant", "client.tenants.resume_tenant"):
 			self.assertEqual([call[2] for call in self.sent(method)], [{"tenant": TENANT_ID}])
 
+	def test_a_mail_operator_runs_the_actions_on_the_saved_tenant_only(self):
+		name = self.enable()
+		frappe.set_user("Administrator")
+		operator = ensure_user("mail.operator@example.test")
+		frappe.get_doc("User", operator).add_roles("Mail Operator")
+		frappe.set_user(operator)
+
+		self.assertIn(name, frappe.get_list("Team Mail Tenant", pluck="name"))
+		self.assertFalse(frappe.has_permission("Team Mail Tenant", "write", name))
+
+		# The browser sends the whole document with a button, so it can name another tenant or team.
+		tenant = self.tenant(name)
+		tenant.update({"tenant_id": "another-tenant", "team": self.other_team})
+		tenant.suspend()
+
+		[(_verb, _method, payload, _authorization)] = self.sent("client.tenants.suspend_tenant")
+		self.assertEqual(payload, {"tenant": TENANT_ID})
+		saved = self.tenant(name)
+		self.assertEqual((saved.status, saved.tenant_id, saved.team), ("Suspended", TENANT_ID, self.team))
+		for action in ("rotate_secret", "archive"):
+			with self.subTest(action=action), self.assertRaises(frappe.PermissionError):
+				getattr(self.tenant(name), action)()
+
+	def test_only_mail_staff_run_the_actions(self):
+		name = self.enable()
+
+		for action in ("provision", "suspend", "resume"):
+			with self.subTest(action=action), self.assertRaises(frappe.PermissionError):
+				getattr(self.tenant(name), action)()
+
 	def archive_check(self) -> int:
 		return next(check["count"] for check in get_archive_checks(self.team) if check["key"] == "mail")
 
