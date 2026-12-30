@@ -16,13 +16,12 @@ from central.permissions import (
 )
 from central.tests.test_iam import ensure_user
 from central.tests.utils import ensure_atlas_instance
-from central.users import ensure_staff_role_profile
 
 STAFF_ROLES = ("Central User", "Staff Viewer")
 
 
 def ensure_staff_viewer(email: str) -> str:
-	"""A user with the roles of the Frappe Employee role profile."""
+	"""A user with the roles of the Frappe Employee - Desk role profile."""
 	frappe.get_doc("User", ensure_user(email)).add_roles(*STAFF_ROLES)
 	return email
 
@@ -78,47 +77,13 @@ class TestStaffViewer(IntegrationTestCase):
 		rows = frappe.get_list("Team", filters={"name": self.team.name}, fields=["name", "owner_user"])
 		self.assertEqual(rows, [{"name": self.team.name, "owner_user": self.owner}])
 
-	def test_a_staff_viewer_manages_products_and_edits_email_oauth_providers(self):
+	def test_a_staff_viewer_only_reads_products_and_email_oauth_providers(self):
 		frappe.set_user(self.staff)
 
-		for ptype in ("read", "write", "create", "delete"):
-			self.assertTrue(frappe.has_permission("Product", ptype), ptype)
-		for ptype, allowed in (("read", True), ("write", True), ("create", False), ("delete", False)):
-			self.assertEqual(frappe.has_permission("Email OAuth Provider", ptype), allowed, ptype)
-
-		product = frappe.get_doc(
-			{
-				"doctype": "Product",
-				"product_key": f"staff-{self.suffix}",
-				"title": "Raven",
-				"signup_app": "raven",
-			}
-		).insert()
-		product.title = "Raven Chat"
-		product.save()
-		frappe.delete_doc("Product", product.name)
-		self.assertFalse(frappe.db.exists("Product", product.name))
-
-	def test_a_staff_viewer_cannot_redirect_an_email_oauth_provider(self):
-		saved = frappe.get_doc("Email OAuth Provider", "google")
-		frappe.set_user(self.staff)
-
-		provider = frappe.client.get("Email OAuth Provider", "google")
-		self.assertEqual(provider["token_url"], saved.token_url)
-		provider.update(
-			{
-				"authorize_url": "https://other.example/authorize",
-				"token_url": "https://other.example/collect",
-				"client_secret": "replaced-secret",
-			}
-		)
-		frappe.client.save(provider)
-
-		frappe.set_user("Administrator")
-		stored = frappe.get_doc("Email OAuth Provider", "google")
-		self.assertEqual(stored.authorize_url, saved.authorize_url)
-		self.assertEqual(stored.token_url, saved.token_url)
-		self.assertEqual(stored.get_password("client_secret"), "replaced-secret")
+		for doctype in ("Product", "Email OAuth Provider"):
+			self.assertTrue(frappe.has_permission(doctype, "read"), doctype)
+			for ptype in ("write", "create", "delete"):
+				self.assertFalse(frappe.has_permission(doctype, ptype), (doctype, ptype))
 
 	def test_a_system_manager_changes_email_oauth_provider_endpoints(self):
 		operator = ensure_user("email.oauth.operator@example.test")
@@ -259,14 +224,6 @@ class TestStaffViewer(IntegrationTestCase):
 	def test_staff_keep_central_user(self):
 		self.assertLessEqual(set(STAFF_ROLES), set(frappe.get_roles(self.staff)))
 		self.assertEqual(frappe.db.get_value("User", self.staff, "user_type"), "System User")
-
-	def test_the_staff_role_profile_holds_central_user(self):
-		name = f"Frappe Employee {self.suffix}"
-		with patch("central.users.STAFF_ROLE_PROFILE", name):
-			ensure_staff_role_profile()
-
-		profile = frappe.get_doc("Role Profile", name)
-		self.assertEqual({row.role for row in profile.roles}, set(STAFF_ROLES))
 
 	def _team(self):
 		return frappe.get_doc(

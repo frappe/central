@@ -8,7 +8,7 @@ The Signups module holds Product, so it can move into its own app later.
 
 ## Configuration
 
-System Managers, Staff Viewers, and Product Operators create and edit products in Desk. Only a System Manager or a Staff Viewer deletes one. See [Access](#access).
+System Managers and Product Operators create and edit products in Desk. Only a System Manager deletes one. See [Access](#access).
 
 | Field | Rule |
 |---|---|
@@ -46,7 +46,7 @@ A person who can edit a saved product has these Desk actions:
 | Action | Effect |
 |---|---|
 | **Open Signup Page** | Opens `/dashboard/signup?product=<product key>`. It shows only on an enabled product. |
-| **Preview Trial Images** | Lists the trial images of a region that have the signup app installed on the product's Frappe version, with the app version. Use it to check that Cargo built an image before you share the signup link. Only a System Manager sees it. |
+| **Preview Trial Images** | Lists the trial images of a region that have the signup app installed on the product's Frappe version, with the app version. Use it to check that Cargo built an image before you share the signup link. A System Manager sees it, and a Product Operator who is also a Staff Viewer. |
 | **Emails > Preview Email** | Shows the signup code email or a lifecycle email as a customer of this product sees it, with sample dates. It uses the unsaved changes on the form, so you can check a note before you save. |
 | **Emails > Send Test Email** | Sends the same email to your own address, with "[Test]" in the subject. |
 | **View > Sites**, **View > Trial Sites Report** | Open the product's sites and the trial report. Only a System Manager sees them. |
@@ -91,8 +91,8 @@ A System Manager gives a Frappe team member the **Product Operator** role. The r
 | Role | Product | Other DocTypes |
 |---|---|---|
 | System Manager | Create, read, edit, delete every product | Everything |
-| Product Operator | Create, read and edit every product, and use Open Signup Page, Preview Email and Send Test Email | Files, to upload the logo. The Signups workspace shows them Product only. |
-| Staff Viewer | Create, read, edit and delete every product, and use Open Signup Page, Preview Email, Send Test Email and Preview Trial Images | See [Staff Desk Access](../../../../spec/IAM.md#staff-desk-access). |
+| Product Operator | Create, read and edit every product, and use Open Signup Page, Preview Email and Send Test Email. Read, but not change, Connector Route and Connector Hosts | Files, to upload the logo. Affiliate, to read. The Signups workspace shows them Product only. |
+| Staff Viewer | Read every product. With Product Operator, also use Preview Trial Images | See [Staff Desk Access](../../../../spec/IAM.md#staff-desk-access). |
 
 A Product Operator does not get Region, Image Offering, Site, Team or billing records, the Trial Sites report, or Preview Trial Images. Each of them reaches across every team, and only a System Manager may do that. To check an image, a Product Operator asks a System Manager. Those records belong to customer teams, and only a System Manager reads them across teams.
 

@@ -83,6 +83,25 @@ class TestStaffCredentials(IntegrationTestCase):
 			frappe.db.get_value("API Key", key, "enabled"),
 		)
 
+	def test_a_frappe_api_key_stops_with_the_other_staff_credentials(self) -> None:
+		for user, expected in ((self.staff, None), (self.customer, "key-of-customer")):
+			with self.subTest(user=user):
+				frappe.db.set_value("User", user, "api_key", "key-of-customer")
+				doc = frappe.get_doc("User", user)
+				doc.new_password = frappe.generate_hash()
+				doc.save()
+				self.assertEqual(frappe.db.get_value("User", user, "api_key"), expected)
+
+	def test_becoming_staff_stops_the_credentials_from_before(self) -> None:
+		user = ensure_user("credentials.joining@example.test")
+		self.names[user] = self.make_credentials(user)
+		frappe.db.set_value("User", user, "api_key", "key-from-before")
+
+		frappe.get_doc("User", user).add_roles("Frappe Staff")
+
+		self.assertEqual(self.get_states(user), STOPPED)
+		self.assertIsNone(frappe.db.get_value("User", user, "api_key"))
+
 	def test_a_password_set_on_the_user_form_stops_only_staff_credentials(self) -> None:
 		for user, expected in ((self.staff, STOPPED), (self.customer, WORKING)):
 			with self.subTest(user=user):

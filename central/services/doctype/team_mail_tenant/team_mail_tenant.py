@@ -6,6 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from central.errors import MailroomError
+from central.iam import MAIL_ROLES
 from central.integrations.mailroom import MailroomControlClient
 
 # A tenant in one of these still exists at Mailroom, or is on its way there.
@@ -66,11 +67,23 @@ class TeamMailTenant(Document):
 		if self.status != "Archived":
 			frappe.throw(_("Archive this Mail Tenant first. Only an archived record can be deleted."))
 
+	def use_saved_record(self) -> None:
+		"""Let a Mail Operator run an action without write access to the record.
+
+		Desk builds the document from what the browser sent, so the action reads it again."""
+		if self.flags.ignore_permissions:
+			return
+
+		frappe.only_for(MAIL_ROLES)
+		self.load_from_db()
+		# The role is checked above, and nothing from the browser is left to save.
+		self.flags.ignore_permissions = True
+
 	@frappe.whitelist(methods=["POST"])
 	def provision(self) -> None:
 		"""Create the tenant at Mailroom and keep its id and secret. Safe to repeat while Pending:
 		Mailroom answers the same reference with the same tenant and a new secret."""
-		self.check_permission("write")
+		self.use_saved_record()
 		if self.status != "Pending":
 			return
 
@@ -112,7 +125,7 @@ class TeamMailTenant(Document):
 	def suspend(self) -> None:
 		"""Close the tenant for now. Until it is resumed, Mailroom refuses every call for it and
 		its domains take no mail."""
-		self.check_permission("write")
+		self.use_saved_record()
 		if self.status != "Active":
 			frappe.throw(_("Only an active Mail Tenant can be suspended."))
 
@@ -122,7 +135,7 @@ class TeamMailTenant(Document):
 
 	@frappe.whitelist(methods=["POST"])
 	def resume(self) -> None:
-		self.check_permission("write")
+		self.use_saved_record()
 		if self.status != "Suspended":
 			frappe.throw(_("Only a suspended Mail Tenant can be resumed."))
 

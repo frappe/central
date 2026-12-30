@@ -4,8 +4,8 @@ import frappe
 from frappe import _
 from frappe.sessions import clear_sessions
 
+from central.iam import CENTRAL_USER_ROLE
 from central.identity.doctype.api_key.api_key import METHOD_PATH
-from central.users import CENTRAL_USER_ROLE
 
 # The Frappe methods that the console, the sign-in pages and the links in Central's emails call.
 CUSTOMER_FRAPPE_METHODS = frozenset(
@@ -103,24 +103,40 @@ def is_staff_account(user: str) -> bool:
 	return bool(set(frappe.get_roles(user)) - CUSTOMER_ROLES)
 
 
+def has_become_staff(doc) -> bool:
+	"""Whether this save of a User gives a customer their first staff role."""
+	before = doc.get_doc_before_save()
+	if not before or {row.role for row in before.roles} - CUSTOMER_ROLES:
+		return False
+
+	return bool({row.role for row in doc.roles} - CUSTOMER_ROLES)
+
+
 def end_sessions_on_staff_access(doc, method: str | None = None) -> None:
-	"""End a user's other sessions when a save makes them staff or gives them a role marked for
-	two-factor, because those sessions may have started without an authenticator code."""
+	"""End a user's sessions when a save makes them staff or gives them a role marked for
+	two-factor, because those sessions may have started without an authenticator code.
+
+	The user's current session stays, unless this save makes them staff."""
 	before = doc.get_doc_before_save()
 	if not before:
 		return
 
-	previous_roles = {row.role for row in before.roles}
-	gained_roles = {row.role for row in doc.roles} - previous_roles
+	gained_roles = {row.role for row in doc.roles} - {row.role for row in before.roles}
 	if not gained_roles:
 		return
 
-	becomes_staff = bool(gained_roles - CUSTOMER_ROLES) and not previous_roles - CUSTOMER_ROLES
+	becomes_staff = has_become_staff(doc)
 	if becomes_staff or frappe.db.exists("Role", {"name": ["in", gained_roles], "two_factor_auth": 1}):
 		# Each deleted session commits, so wait until the save itself is committed.
-		frappe.db.after_commit.add(
-			lambda: clear_sessions(doc.name, keep_current=doc.name == frappe.session.user, force=True)
-		)
+		frappe.db.after_commit.add(lambda: _end_sessions(doc.name, end_current=becomes_staff))
+
+
+def _end_sessions(user: str, end_current: bool) -> None:
+	is_current_user = user == frappe.session.user
+	clear_sessions(user, keep_current=is_current_user, force=True)
+	# A sign out also stops Frappe from saving the session again at the end of the request.
+	if is_current_user and end_current and frappe.request:
+		frappe.local.login_manager.logout()
 
 
 def is_on_staff_network(networks: list[str]) -> bool:

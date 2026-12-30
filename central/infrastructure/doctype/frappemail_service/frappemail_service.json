@@ -41,6 +41,7 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Domain",
+   "permlevel": 1,
    "reqd": 1
   },
   {
@@ -51,7 +52,8 @@
    "description": "SMTP host, such as c3.frappemail.com. Filled from the Mailroom tenant.",
    "fieldname": "smtp_server",
    "fieldtype": "Data",
-   "label": "SMTP Server"
+   "label": "SMTP Server",
+   "permlevel": 1
   },
   {
    "default": "587",
@@ -79,6 +81,7 @@
    "fieldtype": "Data",
    "label": "Mailroom URL",
    "options": "URL",
+   "permlevel": 1,
    "reqd": 1
   },
   {
@@ -90,6 +93,7 @@
    "fieldname": "tenant_id",
    "fieldtype": "Data",
    "label": "Tenant ID",
+   "permlevel": 1,
    "reqd": 1
   },
   {
@@ -97,6 +101,7 @@
    "fieldname": "tenant_secret",
    "fieldtype": "Password",
    "label": "Tenant Secret",
+   "permlevel": 1,
    "reqd": 1
   }
  ],
@@ -111,7 +116,7 @@
    "link_fieldname": "frappemail_service"
   }
  ],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Infrastructure",
  "name": "FrappeMail Service",
@@ -129,6 +134,23 @@
    "role": "System Manager",
    "share": 1,
    "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Mail Operator",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Mail Operator"
   }
  ],
  "row_format": "Dynamic",

@@ -13,9 +13,9 @@ fixtures = [
 	{"dt": "Team Role", "filters": [["is_system", "=", 1]]},
 	# Warpgate signs in through the Central OpenID Connect provider and checks the Atlas roles.
 	# Product Operators create and edit products; only System Managers delete them.
-	# Staff Viewers read Team, Site, Virtual Machine and the records the product dashboards use,
-	# and manage Product and Email OAuth Provider. Support Operators read Team, Site and
-	# Virtual Machine, and open support sessions. Frappe Staff marks a colleague and grants nothing.
+	# Staff Viewers read Team, Site, Virtual Machine and the records the product dashboards use.
+	# Support Operators read Team, Site and Virtual Machine, and open support sessions. Mail
+	# Operators run the mail records. Frappe Staff marks a colleague and grants nothing.
 	# Every role except Central User needs two-factor authentication.
 	{
 		"dt": "Role",
@@ -30,6 +30,7 @@ fixtures = [
 					"Product Operator",
 					"Staff Viewer",
 					"Support Operator",
+					"Mail Operator",
 					"Frappe Staff",
 				],
 			]
@@ -213,7 +214,10 @@ doc_events = {
 		"after_insert": "central.notification.failed_email.email_admins_when_owner_email_fails",
 	},
 	"User": {
-		"validate": "central.users.validate_user_image",
+		"validate": [
+			"central.users.validate_user_image",
+			"central.identity.staff_access.require_two_factor",
+		],
 		"after_insert": "central.users.grant_central_user_role",
 		"before_validate": "central.identity.staff_credentials.revoke_on_new_password",
 		"validate_reset_password": "central.identity.staff_credentials.revoke_on_password_reset",
@@ -221,6 +225,7 @@ doc_events = {
 			"central.infrastructure.doctype.wireguard_device.wireguard_device.remove_disabled_user_devices",
 			"central.infrastructure.doctype.warpgate_access.warpgate_access.end_lost_access",
 			"central.identity.api_access.end_sessions_on_staff_access",
+			"central.identity.staff_credentials.revoke_on_staff_access",
 		],
 	},
 	"Activity Log": {
@@ -431,7 +436,7 @@ after_migrate = [
 	# The Webhook that carries a team's tier to Grove, so an edit to its spec rolls out.
 	"central.services.doctype.ai_settings.ai_settings.sync_webhook",
 	"central.investigator.knowledge.load_knowledge_bases_after_migrate",
-	"central.users.ensure_staff_role_profile",
+	"central.identity.staff_access.ensure_staff_role_profiles",
 	"central.users.ensure_system_manager_two_factor",
 ]
 
@@ -460,7 +465,7 @@ before_tests = [
 	"central.billing.gateways.setup.ensure_gateway_records",
 	"central.integrations.email_oauth.setup.ensure_email_oauth_providers",
 	"central.billing.navigation.ensure_workspace_sidebars",
-	"central.users.ensure_staff_role_profile",
+	"central.identity.staff_access.ensure_staff_role_profiles",
 ]
 
 # Extend DocType Class

@@ -84,26 +84,43 @@ Desk is for Frappe staff. Customers use the console. Desk access uses Frappe rol
 | Who | Setup | Desk access |
 |---|---|---|
 | Frappe Cloud staff | Role `System Manager` | Every DocType. Full operator bypass in Central IAM. |
-| Other Frappe employees | Role profile `Frappe Employee`, which holds `Central User` and `Staff Viewer` | Read only: Team, Site, Virtual Machine, and the billing and server records the product dashboards read, of every team. Full access: Product. Email OAuth Provider: edit the client ID and secret, and read the rest. Preview Trial Images on a Product. Console access to their own teams. |
-| Support staff | Role `Support Operator` | Read only: Team, Site, and Virtual Machine of every team, with Team members. Activity Event and Billing Lookup of a team with an open support session. Read-only console access to that team. See [Support Sessions](#support-sessions). |
+| Frappe employees who use only the console | Role profile `Frappe Employee - Console`: `Central User`, `Frappe Staff` | None. Console access to their own teams. |
+| Frappe employees who read data | Role profile `Frappe Employee - Desk`: `Central User`, `Staff Viewer`, `Insights User` | Read only: Team, Site, Virtual Machine, Product, Email OAuth Provider, and the billing and server records the product dashboards read, of every team. Console access to their own teams. |
+| Frappe employees who run products and mail | Role profile `Frappe Operator`: the roles of `Frappe Employee - Desk`, `Product Operator`, `Mail Operator` | The same reads. Create and edit Product, and Preview Trial Images. Read Affiliate. Run the mail records. See [Mail Operator](#mail-operator). |
+| Support staff | Role profile `Frappe Support`: `Central User`, `Support Operator` | Read only: Team, Site, and Virtual Machine of every team, with Team members. Activity Event and Billing Lookup of a team with an open support session. Read-only console access to that team. See [Support Sessions](#support-sessions). |
 | Product owners | Role `Product Operator` | Read, write, and create on Product. |
 | Customers | Role `Central User`, without desk access | None. They use the console. |
 
-- `Staff Viewer` has read permission at permission level 0 on Team, Site, and Virtual Machine. On Team it also reads permission level 1, which holds `affiliate`, `utm_content`, and `is_staging_trial`. It has no write, create, delete, report, export, print, or share permission on them.
+- `Staff Viewer` has read permission at permission level 0 on Team, Site, and Virtual Machine. On Team it also reads permission level 1, which holds `affiliate`, `utm_content`, `is_staging_trial`, and `is_staff_team`. It has no write, create, delete, report, export, print, or share permission on them.
 - `Staff Viewer` has read permission at permission level 0 on Billing Profile, Payment Method, Subscription, Subscription Change, Invoice, Customer Month, Credit Ledger Entry, Credit Wallet, AI Trial Key, Monthly Exchange Rate, Resource Action, Site Domain, and VM Snapshot. The Insights product dashboards read these DocTypes. Other billing DocTypes stay for `System Manager` only.
 - Customer identity fields of these DocTypes are at permission level 1, and only `System Manager` reads them: Billing Profile `legal_name`, `email`, `phone`, `address_line1`, `address_line2`, `city`, `pincode`, and `gstin`, Invoice `customer_gstin` and `pdf_url`, Payment Method `display_label`, `expiry_month`, `expiry_year`, and `instrument_fingerprint`, Credit Ledger Entry `instrument_fingerprint` and `receipt_url`, and Resource Action `request_payload`.
-- `Staff Viewer` has read, write, create, and delete permission on Product. This DocType holds no customer data.
-- `Staff Viewer` has read and write permission on Email OAuth Provider, but no create or delete permission. The client secret is a Password field, so a `Staff Viewer` can replace it but cannot read it. `authorize_url`, `token_url`, `scopes`, and `query_parameters` are at permission level 1. `Staff Viewer` reads them, and only `System Manager` changes them, because they decide where a mailbox sign-in sends its code.
-- `Staff Viewer` can use Preview Trial Images on a Product. It has select permission on Region, so it can pick a region in a Link field. It cannot open a Region record.
+- `Staff Viewer` has read permission on Product. `Product Operator` creates and edits a product, and only `System Manager` deletes one. `connector_route` and `connector_hosts` are at permission level 1. Only `System Manager` changes them, because they decide where a connector sign-in returns.
+- `Staff Viewer` has read permission on Email OAuth Provider. The client secret is a Password field, so a `Staff Viewer` cannot read it. Only `System Manager` changes a provider, because it decides where a mailbox sign-in sends its code.
+- `Staff Viewer` with `Product Operator` can use Preview Trial Images on a Product. It has select permission on Region, so it can pick a region in a Link field. It cannot open a Region record.
 - Customer data fields are at permission level 2: Team `owner_user`, `members`, `utm_source`, `utm_medium`, `utm_campaign`, and `referrer`, and Virtual Machine `firewall_rules` and `ssh_keys`. `System Manager` and `Central User` read them. `Staff Viewer` alone does not.
 - The `has_permission` and `permission_query_conditions` rules of Team, Site, Virtual Machine, Resource Action, Site Domain, VM Snapshot, and the billing records let a `Staff Viewer` read every record. All other permission types follow the normal rules, so a `Staff Viewer` cannot change these records.
 - `iam.can` and the API guards do not know `Staff Viewer`. A `Staff Viewer` that is not a team member gets no console access to other teams.
-- The `Frappe Employee` role profile holds `Central User`, so a staff member keeps console access to their own teams. `Central User` reads the customer data fields, so a staff member on the profile reads them on every team.
-- `users.ensure_staff_role_profile` creates the `Frappe Employee` role profile after migrate when it does not exist. It does not change an existing profile, so a change in Desk stays.
+- Each staff role profile holds `Central User`, so a staff member keeps console access to their own teams. `Central User` reads the customer data fields, so a staff member on the profile reads them on every team.
+- `staff_access.ensure_staff_role_profiles` creates each missing staff role profile after migrate. It does not change an existing profile, so a change in Desk stays. A role that the site does not have, such as `Insights User` without Insights, is left out.
+- A user can have more than one role profile. For example, a support person who also reads billing records has `Frappe Support` and `Frappe Employee - Desk`.
 - A role profile replaces all other roles of its users. Do not give a role profile to a user that needs roles that code adds, such as the Atlas roles from Warpgate access.
 - `Support Operator` has the same reads on Team, Site, and Virtual Machine as `Staff Viewer`, through the same `iam.is_staff_read` rule. It also reads Team permission level 2, so it sees the members of every team, because a permission level applies to all records of a DocType. It does not read Virtual Machine permission level 2.
 - `Support Operator` has no access to Product, Email OAuth Provider, or billing records. It passes the same row rules, but it has no read permission on these DocTypes.
 - `Central User` has no export permission on a DocType that `Staff Viewer` reads for every team, because Frappe adds the rights of both roles together. The console does not use Desk export.
+
+### Mail Operator
+
+| DocType | Permission |
+|---|---|
+| FrappeMail Service | Read and write. `mailroom_url`, `tenant_id`, `tenant_secret`, `domain`, and `smtp_server` are at permission level 1, and only `System Manager` changes them. They decide which host gets the tenant secret and the mail of the servers. |
+| Team Mail Tenant | Read, and the actions **Retry Setup**, **Suspend**, and **Resume**. Only `System Manager` uses **Rotate Secret** and **Archive**. |
+| User Mail Account | Read, and the action **Remove Mailbox**. |
+
+- Desk sends the whole document with an action. The mail actions therefore read the saved record again, so a changed value in the request has no effect.
+- `Mail Operator` has no permission on Mail Settings and Email Account.
+
+### Adding a DocType for staff
+
 - To add a DocType for staff, add a `Staff Viewer` read permission to the DocType and add the `Staff Viewer` rule to its permission functions.
 
 ## Support Sessions
@@ -195,12 +212,13 @@ Frappe's `/login` page reads only the roles, so turn on two-factor for each new 
 
 | Role | Two-factor | Set by |
 |---|---|---|
-| `Staff Viewer`, `Support Operator`, `Product Operator`, `Atlas Host Access`, `Atlas Warpgate Admin`, `Frappe Staff` | On | `central/fixtures/role.json`, on each migrate |
+| `Staff Viewer`, `Support Operator`, `Product Operator`, `Mail Operator`, `Atlas Host Access`, `Atlas Warpgate Admin`, `Frappe Staff` | On | `central/fixtures/role.json`, on each migrate |
 | `System Manager` | On | `users.ensure_system_manager_two_factor`, after each migrate |
 | Any other role | Set on the Role in Desk | An operator |
 | `Central User`, `All` | Off. Customers sign in with the emailed code only. | An operator must keep `All` off, because every customer has it. |
 
-- `Frappe Staff` grants no permission. Give it to a colleague who has no other staff role but is a member of a Frappe team, so that the account needs two-factor.
+- `Frappe Staff` grants no permission. It marks a colleague who has no other staff role, so that the account needs two-factor.
+- **Staff Team** on the Team makes two-factor mandatory for each Active member. Only a System Manager can change it. A member without a role that has two-factor on gets `Frappe Staff`: when the team is marked, when the member joins, and when a save of the User takes away the last such role. A person who leaves the team keeps the role until an operator removes it.
 - When an operator turns on **Enable Two Factor Auth**, Frappe also turns it on for the role `All`. Turn that role off again at once.
 - `central.identity.two_factor.TwoFactorChallenge` owns the step. A challenge starts after the emailed code, signs in once, and expires ten minutes after the start or the last incorrect code. The user has no session until the authenticator code is correct.
 - A person can correct a wrong code on the same screen. The number of incorrect codes in Central Settings, **Code Attempts** (default 5), ends the challenge, and the person starts again with a new emailed code.
@@ -209,10 +227,10 @@ Frappe's `/login` page reads only the roles, so turn on two-factor for each new 
 - The secret is the one that Frappe's `/login` page uses, so one setup covers both pages.
 - Incorrect codes count as failed logins of the user. System Settings, **Allow Consecutive Login Attempts** and **Allow Login After Fail**, set the lock.
 - To reset a lost device, a System Manager opens the User in Desk and selects **Password > Reset OTP Secret**. The next sign-in shows a new QR code.
-- When a staff account gets a new password or its authenticator is reset, `central.identity.staff_credentials` revokes its OAuth tokens and turns off its API keys. A staff account is one that `api_access.is_staff_account` names. An operator can turn a key on again. A customer keeps their tokens and keys.
+- When a staff account gets a new password or its authenticator is reset, `central.identity.staff_credentials` revokes its OAuth tokens, turns off its API keys, and removes the Frappe API key of the User. The same occurs when a customer account becomes staff, because its credentials never needed an authenticator code. A staff account is one that `api_access.is_staff_account` names. An operator can turn a Central API key on again. An integration that uses the Frappe API key needs a new one. A customer keeps their tokens and keys.
 - Frappe has no hook for `frappe.twofactor.reset_otp_secret`, so Central overrides that method and calls it. A password set with `bench set-password` runs no hook, so revoke the credentials by hand.
 - A signup link from Frappe Cloud v1 does not sign in a user who needs two-factor. It opens the sign-in page.
-- When a save makes a user staff, or gives a user a role with two-factor on, `api_access.end_sessions_on_staff_access` ends the user's other sessions. To turn on two-factor for a role ends no session of the users who already have the role.
+- When a save makes a user staff, or gives a user a role with two-factor on, `api_access.end_sessions_on_staff_access` ends the user's other sessions. A user who becomes staff also loses the current session, so the next sign-in asks for a code. To turn on two-factor for a role ends no session of the users who already have the role.
 
 ```mermaid
 flowchart TD
