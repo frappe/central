@@ -54,6 +54,8 @@ Suspend and resume: `Team.suspend` suspends each Active tenant of the Team at Ma
 
 Archive a team: a Team with a tenant that is not Archived fails the archive check **mail**. Turn mail off in each mail region first.
 
+A System Manager uses each Desk action. A Mail Operator uses **Retry Setup**, **Suspend**, and **Resume**. See [Mail Operator](../../../../spec/IAM.md#mail-operator).
+
 Desk actions on the record:
 
 | Action | When | Result |

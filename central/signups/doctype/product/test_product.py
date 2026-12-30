@@ -251,6 +251,21 @@ class TestProductEmailSettings(IntegrationTestCase):
 		self.assertFalse(frappe.has_permission("Product", "delete", doc=product.name))
 		self.assertIn(product.name, frappe.get_list("Product", pluck="name"))
 
+	def test_a_product_operator_cannot_change_where_a_connector_sign_in_returns(self):
+		product = self.product(
+			"raven-hosts", connector_route="/api/method/raven.return", connector_hosts="connect.example.com"
+		).insert()
+		frappe.set_user(self.operator())
+
+		product = frappe.get_doc("Product", product.name)
+		product.update({"title": "Raven Chat", "connector_hosts": "other.example.com"})
+		product.save()
+
+		self.assertEqual(
+			frappe.db.get_value("Product", product.name, ["title", "connector_hosts"]),
+			("Raven Chat", "connect.example.com"),
+		)
+
 	def test_only_a_system_manager_previews_regional_images(self):
 		product = self.product("raven-images").insert()
 		frappe.set_user(self.operator())

@@ -6,6 +6,7 @@ frappe.ui.form.on("Team Mail Tenant", {
 		if (frm.is_new()) return;
 
 		const status = frm.doc.status;
+		const is_operator = frappe.user.has_role("System Manager");
 		if (status === "Pending") {
 			add_action(frm, __("Retry Setup"), "provision");
 		}
@@ -20,7 +21,7 @@ frappe.ui.form.on("Team Mail Tenant", {
 		if (status === "Suspended") {
 			add_action(frm, __("Resume"), "resume");
 		}
-		if (frm.doc.tenant_id && status !== "Archived") {
+		if (is_operator && frm.doc.tenant_id && status !== "Archived") {
 			add_action(
 				frm,
 				__("Rotate Secret"),
@@ -28,7 +29,7 @@ frappe.ui.form.on("Team Mail Tenant", {
 				__("Issue a new tenant secret? The current one stops working at once."),
 			);
 		}
-		if (status !== "Archived") {
+		if (is_operator && status !== "Archived") {
 			add_action(
 				frm,
 				__("Archive"),

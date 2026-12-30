@@ -13,6 +13,7 @@ from central.infrastructure.doctype.user_mail_account.user_mail_account import (
 	remove_mailbox,
 )
 from central.patches.v0_0.remove_suite_site_credentials import execute as remove_suite_site_credentials
+from central.tests.test_iam import ensure_user
 
 MAILBOX = "central.infrastructure.doctype.user_mail_account.user_mail_account"
 FRAPPEMAIL_SERVICE = "central.infrastructure.doctype.frappemail_service.frappemail_service"
@@ -292,6 +293,57 @@ class TestServerMailbox(IntegrationTestCase):
 
 		enqueue.assert_called_once()
 		self.assertEqual(mailbox.reload().status, "Removing")
+
+	def test_a_mail_operator_edits_the_pool_but_not_the_connection(self):
+		self.become_mail_operator()
+		service = frappe.get_doc("FrappeMail Service", self.service.name)
+		service.update(
+			{
+				"minimum_available_mailboxes": 5,
+				"mailroom_url": "https://other.example.test",
+				"smtp_server": "other.example.test",
+			}
+		)
+
+		service.save()
+
+		saved = frappe.get_doc("FrappeMail Service", self.service.name)
+		self.assertEqual(saved.minimum_available_mailboxes, 5)
+		self.assertEqual((saved.mailroom_url, saved.smtp_server), (MAILROOM_URL, "smtp.example.test"))
+		self.assertEqual(saved.get_password("tenant_secret"), "secret")
+
+	def test_a_refresh_sends_the_tenant_secret_only_to_the_saved_address(self):
+		self.become_mail_operator()
+		self.request.reset_mock()
+		service = frappe.get_doc("FrappeMail Service", self.service.name)
+		service.mailroom_url = "https://other.example.test"
+
+		service.refresh_smtp_server()
+
+		self.request.assert_called_once()
+		self.assertTrue(self.request.call_args.args[1].startswith(MAILROOM_URL))
+		self.assertEqual(
+			frappe.db.get_value("FrappeMail Service", self.service.name, "smtp_server"), "c1.example.test"
+		)
+
+	def test_only_mail_staff_remove_a_mailbox(self):
+		mailbox = self.available_mailbox()
+		frappe.set_user(ensure_user("mailbox.customer@example.test"))
+		with self.assertRaises(frappe.PermissionError):
+			mailbox.revoke()
+
+		self.become_mail_operator()
+		self.assertFalse(frappe.has_permission("User Mail Account", "write", mailbox.name))
+		with patch(f"{MAILBOX}.frappe.enqueue") as enqueue:
+			mailbox.revoke()
+		enqueue.assert_called_once()
+
+	def become_mail_operator(self) -> None:
+		frappe.set_user("Administrator")
+		operator = ensure_user("mailbox.operator@example.test")
+		frappe.get_doc("User", operator).add_roles("Mail Operator")
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(operator)
 
 	def test_a_mailbox_is_deleted_only_after_its_removal(self):
 		mailbox = self.available_mailbox()

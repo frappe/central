@@ -44,6 +44,7 @@ class Team(TeamLifecycle, Document):
 		affiliate: DF.Link | None
 		agreed_to_partner_consent: DF.Check
 		allow_in_app_billing: DF.Check
+		is_staff_team: DF.Check
 		is_staging_trial: DF.Check
 		landing_product: DF.Link | None
 		members: DF.Table[TeamMember]
@@ -166,6 +167,7 @@ class Team(TeamLifecycle, Document):
 	def on_update(self) -> None:
 		from central.billing.payments.provisioning import on_team_update
 		from central.identity.doctype.api_key.api_key import remove_departed_api_keys
+		from central.identity.staff_access import require_two_factor_of_members
 		from central.infrastructure.doctype.wireguard_device.wireguard_device import remove_departed_devices
 		from central.support import enqueue_helpdesk_customer_sync
 
@@ -176,6 +178,8 @@ class Team(TeamLifecycle, Document):
 		on_team_update(self)
 		remove_departed_devices(self)
 		remove_departed_api_keys(self)
+		if self.is_staff_team and (self.has_member_change() or self.has_value_changed("is_staff_team")):
+			require_two_factor_of_members(self)
 		if (
 			self.has_member_change()
 			or self.has_value_changed("status")
