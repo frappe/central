@@ -208,3 +208,5 @@ central.patches.v0_0.replace_paused_backup_keys
 central.patches.v0_0.clear_unfinished_authenticator_secrets
 # Central signs its calls to CRM, so the saved CRM API key and secret are deleted.
 central.patches.v0_0.remove_crm_api_key
+# Frappe Employee becomes one of the four staff role profiles.
+central.patches.v0_0.rename_frappe_employee_role_profile

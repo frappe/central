@@ -14,6 +14,7 @@
   "tenant_id",
   "status",
   "is_staging_trial",
+  "is_staff_team",
   "allow_in_app_billing",
   "members",
   "onboarding_section",
@@ -81,6 +82,15 @@
    "fieldname": "is_staging_trial",
    "fieldtype": "Check",
    "label": "Staging Trial",
+   "permlevel": 1
+  },
+  {
+   "default": "0",
+   "description": "Every active member must sign in with an authenticator app. Turning this on signs out the members who did not need one before. Only a System Manager can change it.",
+   "fieldname": "is_staff_team",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "Staff Team",
    "permlevel": 1
   },
   {
@@ -342,7 +352,7 @@
    "link_fieldname": "team"
   }
  ],
- "modified": "2026-12-25 18:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Identity",
  "name": "Team",
