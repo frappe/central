@@ -8,7 +8,14 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
 
-from central.api.email_oauth import add_query_params, callback, get_active_providers, relay_token, start
+from central.api.email_oauth import (
+	add_query_params,
+	callback,
+	get_active_providers,
+	relay_revoke,
+	relay_token,
+	start,
+)
 from central.infrastructure.doctype.pilot_credential.pilot_credential import PilotCredential
 from central.infrastructure.doctype.virtual_machine.virtual_machine import VirtualMachine
 from central.integrations.email_oauth.email_oauth import PROVIDER, PROVIDER_UNAVAILABLE
@@ -19,6 +26,7 @@ from central.tests.utils import ensure_atlas_instance
 # Region.get_zone: the test region below the wildcard domain that setUp sets
 ZONE = "test-email-oauth.example.test"
 SITE_CALLBACK = "/api/method/frappe.integrations.frappe_providers.email_oauth.callback"
+QUICKBOOKS_CALLBACK = "/api/method/quickbooks_integration.api.oauth.callback"
 
 
 class TestEmailOAuth(IntegrationTestCase):
@@ -95,7 +103,8 @@ class TestEmailOAuth(IntegrationTestCase):
 	def call_callback(self, user: str, **params) -> frappe._dict:
 		frappe.set_user(user)
 		frappe.local.response = frappe._dict()
-		callback(**params)
+		frappe.local.form_dict = frappe._dict(params)
+		callback(**{k: v for k, v in params.items() if k != "realmId"})
 		return frappe.local.response
 
 	# start
@@ -235,6 +244,7 @@ class TestEmailOAuth(IntegrationTestCase):
 			"relay_token": lambda: relay_token(
 				provider="microsoft", grant_type="refresh_token", refresh_token="old"
 			),
+			"relay_revoke": lambda: relay_revoke(provider="quickbooks", token="rt"),
 		}
 		for name, call in calls.items():
 			set_request(method="POST", path=f"/api/method/central.api.email_oauth.{name}")
@@ -379,6 +389,76 @@ class TestEmailOAuth(IntegrationTestCase):
 				400, {"error": "invalid_grant"}, grant_type="refresh_token", refresh_token="old"
 			)
 		self.assertIn("invalid_grant", str(caught.exception))
+
+	# QuickBooks Online
+
+	def enable_quickbooks(self):
+		frappe.get_doc(PROVIDER, "quickbooks").update(
+			{"client_id": "qb-client-id", "client_secret": "qb-secret", "enabled": 1}
+		).save()
+
+	def test_quickbooks_sign_in_skips_pkce_and_returns_the_company(self):
+		self.enable_quickbooks()
+		self.as_pilot("/api/method/central.api.email_oauth.start")
+		link = start(
+			provider="quickbooks",
+			state="state-1",
+			code_challenge="challenge-1",
+			return_url=f"https://{self.site}{QUICKBOOKS_CALLBACK}",
+		)
+		self.assertNotIn("code_challenge", parse_qs(urlsplit(link["authorize_url"]).query))
+
+		# a logged-out browser keeps the company through the login
+		login = self.call_callback("Guest", state="state-1", code="the-code", realmId="9130").location
+		back = parse_qs(urlsplit(parse_qs(urlsplit(login).query)["redirect-to"][0]).query)
+		self.assertEqual(back["realmId"], ["9130"])
+		response = self.call_callback(self.owner, state="state-1", code="the-code", realmId="9130")
+
+		query = parse_qs(urlsplit(response.location).query)
+		self.assertEqual((query["code"], query["realmId"]), (["the-code"], ["9130"]))
+
+	def test_quickbooks_return_url_must_be_its_own_callback(self):
+		self.enable_quickbooks()
+		self.as_pilot("/api/method/central.api.email_oauth.start")
+		with self.assertRaises(frappe.PermissionError):
+			start(
+				provider="quickbooks",
+				state="state-1",
+				code_challenge="challenge-1",
+				return_url=f"https://{self.site}{SITE_CALLBACK}",
+			)
+
+	def test_quickbooks_token_request_sends_the_secret_as_basic_auth(self):
+		self.enable_quickbooks()
+		post = self.enterContext(patch("central.integrations.email_oauth.email_oauth.requests.post"))
+		post.return_value = Mock(ok=True, json=Mock(return_value={"access_token": "at"}))
+		self.as_pilot("/api/method/central.api.email_oauth.relay_token")
+
+		relay_token(provider="quickbooks", grant_type="refresh_token", refresh_token="old", code_verifier="v")
+
+		sent = post.call_args.kwargs
+		self.assertEqual(sent["auth"], ("qb-client-id", "qb-secret"))
+		self.assertEqual(sent["data"], {"refresh_token": "old", "grant_type": "refresh_token"})
+
+	def test_relay_revoke_revokes_at_intuit_with_the_app_secret(self):
+		self.enable_quickbooks()
+		post = self.enterContext(patch("central.integrations.email_oauth.email_oauth.requests.post"))
+		post.return_value = Mock(ok=True)
+		self.as_pilot("/api/method/central.api.email_oauth.relay_revoke")
+
+		relay_revoke(provider="quickbooks", token="rt")
+
+		self.assertEqual(post.call_args.args[0], "https://developer.api.intuit.com/v2/oauth2/tokens/revoke")
+		self.assertEqual(post.call_args.kwargs["json"], {"token": "rt"})
+		self.assertEqual(post.call_args.kwargs["auth"], ("qb-client-id", "qb-secret"))
+
+	def test_relay_revoke_refuses_a_provider_without_a_revoke_url(self):
+		post = self.enterContext(patch("central.integrations.email_oauth.email_oauth.requests.post"))
+		self.as_pilot("/api/method/central.api.email_oauth.relay_revoke")
+
+		with self.assertRaises(frappe.ValidationError):
+			relay_revoke(provider="microsoft", token="rt")
+		post.assert_not_called()
 
 
 class TestAddQueryParams(IntegrationTestCase):

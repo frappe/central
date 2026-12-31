@@ -1,6 +1,6 @@
-"""Connect a mailbox in one click on a V2 site, for any OAuth mail provider in PROVIDERS.
+"""Sign a V2 site in to an OAuth provider in one click: a mailbox, or QuickBooks Online.
 
-Central holds Frappe Cloud's app for each provider; a site reaches `get_active_providers`, `start` and `relay_token` through its Pilot.
+Central holds Frappe Cloud's app for each provider; a site reaches `get_active_providers`, `start`, `relay_token` and `relay_revoke` through its Pilot.
 """
 
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -11,6 +11,7 @@ from frappe.rate_limiter import rate_limit
 
 from central.api.pilot import pilot_credential_auth
 from central.iam import can
+from central.integrations.email_oauth.adapters import get_adapter
 from central.integrations.email_oauth.email_oauth import (
 	CALLBACK_PATH,
 	claim_code,
@@ -19,6 +20,7 @@ from central.integrations.email_oauth.email_oauth import (
 	get_sign_in,
 	mark_login_sent,
 	remember_code_owner,
+	revoke_token,
 	start_sign_in,
 )
 
@@ -72,7 +74,7 @@ def callback(
 	# a logged-out browser signs in to Central once, then comes back here with the same code (D3)
 	if code and not error and frappe.session.user == "Guest" and not note.get("login_sent"):
 		mark_login_sent(state, note)
-		back = add_query_params(CALLBACK_PATH, state=state, code=code)
+		back = add_query_params(CALLBACK_PATH, state=state, code=code, **get_provider_values(note))
 		redirect(add_query_params(LOGIN_PATH, **{"redirect-to": back}))
 		return
 	forget_sign_in(state)
@@ -87,8 +89,13 @@ def site_params(note: dict, code: str | None, error: str | None, error_descripti
 	# the code goes only to the site's team, so a stranger's site never gets it (consent phishing)
 	if can(frappe.session.user, note["team"], "server:view", server=note["server"]):
 		remember_code_owner(code, note["team"], note["server"])
-		return {"code": code}
+		return {"code": code, **get_provider_values(note)}
 	return {"error": "not_team_member"}
+
+
+def get_provider_values(note: dict) -> dict:
+	"""What the provider sends on the callback besides the code, such as QuickBooks' `realmId`."""
+	return {name: frappe.form_dict.get(name) for name in get_adapter(note.get("provider")).callback_params}
 
 
 def redirect(location: str) -> None:
@@ -127,3 +134,11 @@ def relay_token(
 		refresh_token=refresh_token,
 		scope=scope,
 	)
+
+
+# nosemgrep: guest-whitelisted-method -- pilot_credential_auth verifies the caller below.
+@frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)
+@pilot_credential_auth
+def relay_revoke(provider: str, token: str) -> None:
+	"""Called by a site through its Pilot when it disconnects: revoke the grant at the provider using Frappe Cloud's app secret."""
+	revoke_token(provider, token)
