@@ -117,6 +117,21 @@ def get_central_datum_url(region: str) -> str | None:
 	return f"https://{DATUM_WRITE_HOST}.{proxy_domain}" if proxy_domain else None
 
 
+def get_machine_credential(resource_id: str) -> dict[str, str]:
+	"""The Datum address and a token for the Datum agent on the machine that runs Central.
+	`datum_agent/refresh-token.sh` calls this. The machine has its own resource ID, because Datum limits
+	the requests of each one, and the app uses its limit for its own logs."""
+	if resource_id == RESOURCE_ID:
+		raise ValueError(f"{RESOURCE_ID} is the resource ID of the app. Give the machine its own.")
+
+	region = get_central_telemetry_region()
+	endpoint = get_central_datum_url(region) if region else None
+	if not endpoint:
+		raise ValueError("No region with Central Telemetry Region set has an Available Datum.")
+
+	return {"endpoint": endpoint, "token": mint_datum_token(region_id_of(region), resource_id)}
+
+
 def send_to_datum(region: str, path: str, payload: dict) -> bool:
 	"""Post one payload to the Datum of a region as Central. A failure is a warning, not an Error Log,
 	so an unreachable Datum does not make a Central error each minute. Returns whether Datum took it."""

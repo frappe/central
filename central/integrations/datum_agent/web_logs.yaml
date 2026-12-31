@@ -1,0 +1,172 @@
+# The web requests, API calls and jobs of Central, for the Datum agent on the machine that runs Central.
+# This role has its own sink. The shared one sends 1,000 lines a minute for each service, and an attack makes more.
+sources:
+  nginx_access:
+    type: file
+    include: ["${BENCH_LOGS}/nginx-access.log"]
+    read_from: end
+  frappe_monitor:
+    type: file
+    include: ["${BENCH_LOGS}/monitor.json.log"]
+    read_from: end
+
+transforms:
+  web_requests:
+    type: remap
+    inputs: [nginx_access]
+    drop_on_abort: true
+    drop_on_error: true
+    source: |
+      line = parse_regex!(string!(.message), r'^(?P<ip>\S+) \[(?P<time>[^\]]+)\] "(?P<method>\S*) (?P<path>.*)" (?P<status>\d{3}) "(?P<host>[^"]*)" (?P<seconds>[\d.]+)$')
+      if line.path == "/api/method/ping" && line.status == "200" {
+        abort
+      }
+      # A long value with a digit can be a token, such as in a sign-in link.
+      path = replace_with(line.path, r'[A-Za-z0-9_-]{32,}') -> |found| {
+        if match(found.string, r'\d') { "***" } else { found.string }
+      }
+      . = {
+        "ts": format_timestamp!(parse_timestamp!(line.time, "%d/%b/%Y:%H:%M:%S %z"), "%Y-%m-%dT%H:%M:%S%.3fZ"),
+        "product": "${PRODUCT}",
+        "service": "nginx",
+        "source": "file",
+        "level": "info",
+        "message": truncate(line.method + " " + path + " " + line.status, 8192),
+        "attributes": {
+          "ip": line.ip,
+          "method": line.method,
+          "path": truncate(path, 1000),
+          "status": line.status,
+          "host": line.host,
+          "seconds": line.seconds,
+        },
+      }
+
+  frappe_transactions:
+    type: remap
+    inputs: [frappe_monitor]
+    drop_on_abort: true
+    drop_on_error: true
+    source: |
+      record = object!(parse_json!(string!(.message)))
+      kind = string!(record.transaction_type)
+      request = object(record.request) ?? {}
+      job = object(record.job) ?? {}
+      if request.path == "/api/method/ping" && request.status_code == 200 {
+        abort
+      }
+      name = to_string(record.methodname || job.method || request.path) ?? ""
+      name = replace_with(name, r'[A-Za-z0-9_-]{32,}') -> |found| {
+        if match(found.string, r'\d') { "***" } else { found.string }
+      }
+      # An app can add any field to a record, so only these leave the machine. The client IP of nginx is the one to
+      # trust, because Frappe reads its own from a header that the client can set.
+      fields = compact({
+        "request_id": record.uuid,
+        "site": record.site,
+        "duration_microseconds": record.duration,
+        "status": request.status_code,
+        "http_method": request.method,
+        "job_id": record.job_id,
+        "wait_microseconds": job.wait,
+        "scheduled": job.scheduled,
+        "exception": record.exception,
+      })
+      . = {
+        "ts": format_timestamp!(parse_timestamp!(record.timestamp, "%Y-%m-%d %H:%M:%S%.f%:z"), "%Y-%m-%dT%H:%M:%S%.3fZ"),
+        "product": "${PRODUCT}",
+        "service": "frappe",
+        "source": "file",
+        "level": "info",
+        "message": truncate(kind + " " + name, 8192),
+        "attributes": map_values(fields) -> |value| { truncate(to_string(value) ?? encode_json(value), 1000) },
+      }
+
+sinks:
+  datum_web_logs:
+    type: http
+    inputs: [web_requests, frappe_transactions]
+    uri: "${DATUM_ENDPOINT}/v1/logs/ingest"
+    method: post
+    encoding:
+      codec: json
+    # Datum takes 10,000 lines in one request, and 12 requests a minute. The shared sink uses 10 of them.
+    batch:
+      max_events: 10000
+      timeout_secs: 30
+    request:
+      concurrency: 1
+      rate_limit_num: 2
+      rate_limit_duration_secs: 60
+      headers:
+        Authorization: "Bearer ${DATUM_TOKEN}"
+    healthcheck:
+      enabled: false
+    buffer:
+      type: disk
+      max_size: 268435488
+      when_full: drop_newest
+
+tests:
+  - name: a web request keeps its client and loses its token
+    inputs:
+      - insert_at: web_requests
+        type: log
+        log_fields:
+          message: '203.0.113.7 [30/Dec/2026:18:43:11 +0530] "GET /join/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4 x" 403 "dashboard.frappe.io" 0.012'
+    outputs:
+      - extract_from: web_requests
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.ts, "2026-12-30T13:13:11.000Z")
+              assert_eq!(.message, "GET /join/*** x 403")
+              assert_eq!(.attributes, {"ip": "203.0.113.7", "method": "GET", "path": "/join/*** x", "status": "403", "host": "dashboard.frappe.io", "seconds": "0.012"})
+  - name: a long method name without a digit is not a token
+    inputs:
+      - insert_at: web_requests
+        type: log
+        log_fields:
+          message: '203.0.113.7 [30/Dec/2026:18:43:11 +0530] "POST /api/method/central.api.billing.get_subscription_payment_history_list" 200 "dashboard.frappe.io" 0.100'
+    outputs:
+      - extract_from: web_requests
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.attributes.path, "/api/method/central.api.billing.get_subscription_payment_history_list")
+  - name: a health check is dropped
+    inputs:
+      - insert_at: web_requests
+        type: log
+        log_fields:
+          message: '203.0.113.7 [30/Dec/2026:18:43:11 +0530] "GET /api/method/ping" 200 "dashboard.frappe.io" 0.002'
+    no_outputs_from: [web_requests]
+  - name: an API call keeps its request ID and only the listed fields
+    inputs:
+      - insert_at: frappe_transactions
+        type: log
+        log_fields:
+          message: '{"duration":107419,"methodname":"central.api.servers.open_console","request":{"ip":"198.51.100.1","method":"POST","path":"/api/method/central.api.servers.open_console","response_length":20,"status_code":200},"secret":"x","site":"dashboard.frappe.io","timestamp":"2026-12-30 13:13:11.586587+00:00","transaction_type":"request","uuid":"e1b9bbe9-913b-4e44-8119-da5d0f37533a"}'
+    outputs:
+      - extract_from: frappe_transactions
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.ts, "2026-12-30T13:13:11.586Z")
+              assert_eq!(.message, "request central.api.servers.open_console")
+              assert_eq!(.attributes, {"request_id": "e1b9bbe9-913b-4e44-8119-da5d0f37533a", "site": "dashboard.frappe.io", "duration_microseconds": "107419", "status": "200", "http_method": "POST"})
+  - name: a job without microseconds in its time keeps its failure
+    inputs:
+      - insert_at: frappe_transactions
+        type: log
+        log_fields:
+          message: '{"duration":91002,"exception":"MandatoryError","job":{"method":"central.integrations.datum.publish_logs","scheduled":true,"wait":913},"job_id":"dashboard.frappe.io||logs","site":"dashboard.frappe.io","timestamp":"2026-12-30 13:13:11+00:00","transaction_type":"job","uuid":"31337ed8-4bd1-4565-8f66-cf838711d18e"}'
+    outputs:
+      - extract_from: frappe_transactions
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.ts, "2026-12-30T13:13:11.000Z")
+              assert_eq!(.message, "job central.integrations.datum.publish_logs")
+              assert_eq!(.attributes.exception, "MandatoryError")
+              assert_eq!(.attributes.scheduled, "true")

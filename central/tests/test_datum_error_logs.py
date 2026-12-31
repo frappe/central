@@ -11,6 +11,7 @@ from central.integrations.datum import (
 	LogPublisher,
 	get_central_datum_url,
 	get_central_telemetry_region,
+	get_machine_credential,
 	to_log_line,
 )
 from central.tests.utils import ensure_region
@@ -119,3 +120,28 @@ class TestCentralDatumUrl(IntegrationTestCase):
 		region.db_set("proxy_domain", "par-9.example.com")
 		with patch("central.integrations.datum.get_telemetry_base_url", return_value=None):
 			self.assertIsNone(get_central_datum_url(region.name))
+
+
+class TestMachineCredential(IntegrationTestCase):
+	def test_the_machine_gets_a_token_for_its_own_resource(self) -> None:
+		with (
+			patch("central.integrations.datum.get_central_telemetry_region", return_value="region-a"),
+			patch("central.integrations.datum.get_central_datum_url", return_value="https://datum.test"),
+			patch("central.integrations.datum.region_id_of", return_value=1),
+			patch("central.integrations.datum.mint_datum_token", return_value="token") as mint,
+		):
+			credential = get_machine_credential("central-machine")
+
+		self.assertEqual(credential, {"endpoint": "https://datum.test", "token": "token"})
+		mint.assert_called_once_with(1, "central-machine")
+
+	def test_the_machine_cannot_use_the_resource_of_the_app(self) -> None:
+		with self.assertRaises(ValueError):
+			get_machine_credential("central")
+
+	def test_no_available_datum_gives_no_token(self) -> None:
+		with (
+			patch("central.integrations.datum.get_central_telemetry_region", return_value=None),
+			self.assertRaises(ValueError),
+		):
+			get_machine_credential("central-machine")
