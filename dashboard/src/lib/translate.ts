@@ -22,7 +22,9 @@ async function loadTranslations(): Promise<Record<string, string>> {
 
 // Top-level await: the browser fetches the app's modules meanwhile, and a module that
 // imports __ runs only after the catalog is in, so a module-level __() is translated.
-if (typeof window !== 'undefined' && window.lang)
+if (typeof window !== 'undefined' && window.translations)
+	translations = window.translations
+else if (typeof window !== 'undefined' && window.lang)
 	translations = await loadTranslations()
 
 /** The translation of `text` in the reader's language, with `{0}`, `{1}` filled from
