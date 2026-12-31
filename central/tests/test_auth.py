@@ -289,9 +289,7 @@ class TestAuth(IntegrationTestCase):
 		with patch(SENDMAIL) as sendmail:
 			send_code(self.email, "Template Person")
 
-		html = frappe.render_template(
-			"templates/emails/verification_code.html", sendmail.call_args.kwargs["args"]
-		)
+		html = frappe.render_template("templates/emails/email_code.html", sendmail.call_args.kwargs["args"])
 		self.assertIn(self._code(), html)
 		self.assertIn(self._code(), sendmail.call_args.kwargs["subject"])
 		self.assertIn("Create your Frappe Cloud account", html)
@@ -315,9 +313,7 @@ class TestAuth(IntegrationTestCase):
 		with patch(SENDMAIL) as sendmail:
 			send_code(self.email, "Branded Person", product="raven-code")
 
-		html = frappe.render_template(
-			"templates/emails/verification_code.html", sendmail.call_args.kwargs["args"]
-		)
+		html = frappe.render_template("templates/emails/email_code.html", sendmail.call_args.kwargs["args"])
 		self.assertIn("is your Raven signup code", sendmail.call_args.kwargs["subject"])
 		self.assertIn("Create your Raven account", html)
 		self.assertIn("/files/raven.png", html)
