@@ -111,7 +111,7 @@ class EmailCode:
 			frappe.sendmail(
 				recipients=[self.email],
 				subject=subject,
-				template="verification_code",
+				template="email_code",
 				args={
 					"code": code,
 					"heading": heading,
