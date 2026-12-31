@@ -19,7 +19,7 @@ class TestConsentLog(IntegrationTestCase):
 		).insert()
 
 	def test_a_record_keeps_the_versions_and_the_request(self):
-		with patch.object(frappe.local, "request_ip", "203.0.113.5", create=True):
+		with patch.object(frappe.local, "request_ip", "203.0.113.5"):
 			log = ConsentLog.record(self.email, ConsentSource.EMAIL_CODE)
 
 		self.assertEqual(
