@@ -71,12 +71,14 @@ class GroveClient:
 		tier: str | None = None,
 		observed_at: str | None = None,
 		log_payloads: bool | None = None,
+		secrets: str | None = None,
 	) -> dict:
 		"""The name of the team's `tier` at Grove ("" for none: Grove's default tier), whose key
-		count, monthly spend limit and rate limits Grove holds, whether it is `suspended`, and
-		whether the gateways store its prompts and outputs (`log_payloads`), each kept at Grove
-		when None; `observed_at` is when Central read them, and Grove ignores a body not newer
-		than its last. → the team, its `log_payloads` and the limits in force for it."""
+		count, monthly spend limit and rate limits Grove holds, whether it is `suspended`,
+		whether the gateways store its prompts and outputs (`log_payloads`), and what they do with
+		a secret in a prompt (`secrets`: "Off" or "Redact"), each kept at Grove when None;
+		`observed_at` is when Central read them, and Grove ignores a body not newer than its last.
+		→ the team, its `log_payloads`, its `secrets` and the limits in force for it."""
 		return self.call(
 			"grove.api.teams.update_team",
 			team=team,
@@ -84,6 +86,7 @@ class GroveClient:
 			tier=tier,
 			observed_at=observed_at,
 			log_payloads=log_payloads,
+			secrets=secrets,
 		)
 
 	def set_allowed_ips(self, team: str, allowed_ips: list[dict]) -> dict:

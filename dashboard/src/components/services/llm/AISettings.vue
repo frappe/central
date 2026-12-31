@@ -16,7 +16,7 @@ interface AISettingsProps {
 
 const props = defineProps<AISettingsProps>()
 
-const { ai, setPromptLogging } = useAI()
+const { ai, setPromptLogging, setSecretRedaction } = useAI()
 
 // The switch shows the value asked for while Grove saves it, then what Grove read back.
 const requested = ref<boolean | null>(null)
@@ -41,6 +41,38 @@ const setLogging = async (enabled: boolean): Promise<void> => {
 		reportError(e, { title: 'Could not change prompt logging' })
 	} finally {
 		requested.value = null
+	}
+}
+
+const redactionRequested = ref<boolean | null>(null)
+const redaction = computed(
+	() => redactionRequested.value ?? ai.value?.spend?.secrets === 'Redact',
+)
+
+const redactionDescription = computed(
+	() =>
+		__(
+			'Replace API keys, tokens and private keys in a prompt with a placeholder before it reaches a model. The model sees the placeholder, not the key.',
+		) + (props.canManage ? '' : ` ${__('Ask a team admin to change this.')}`),
+)
+
+const setRedaction = async (enabled: boolean): Promise<void> => {
+	redactionRequested.value = enabled
+	try {
+		await setSecretRedaction(enabled)
+		successToast(
+			enabled
+				? __(
+						'Secret redaction turned on. The change can take a few minutes to apply.',
+					)
+				: __(
+						'Secret redaction turned off. The change can take a few minutes to apply.',
+					),
+		)
+	} catch (e) {
+		reportError(e, { title: __('Could not change secret redaction') })
+	} finally {
+		redactionRequested.value = null
 	}
 }
 
@@ -112,6 +144,20 @@ const saveAllowedIps = async (entries: AIAllowedIp[]): Promise<void> => {
 					!canManage || !!ai?.spend?.suspended || requested !== null
 				"
 				@update:model-value="setLogging"
+			/>
+		</SettingsRow>
+		<SettingsRow
+			:title="__('Redact secrets in prompts')"
+			:description="redactionDescription"
+		>
+			<Switch
+				:model-value="redaction"
+				:disabled="
+					!canManage ||
+					!!ai?.spend?.suspended ||
+					redactionRequested !== null
+				"
+				@update:model-value="setRedaction"
 			/>
 		</SettingsRow>
 		<SettingsRow :title="__('Usage alert')" :description="alertDescription">

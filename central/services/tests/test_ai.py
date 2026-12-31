@@ -188,6 +188,7 @@ class TestGroveClientCalls(IntegrationTestCase):
 						"tier": "Growth",
 						"observed_at": "2026-10-15 10:00:00",
 						"log_payloads": None,
+						"secrets": None,
 					},
 				),
 			),
@@ -622,6 +623,26 @@ class TestAI(IntegrationTestCase):
 				self.owner,
 				"ai",
 				[{"label": "Prompt logging", "from": None, "to": "off"}],
+			),
+		)
+
+	def test_secret_redaction_is_set_at_grove_by_a_service_manager_only(self):
+		self.enabled()
+		outsider = ensure_user("grove.outsider@example.test")
+		frappe.set_user(self.owner)
+		with patch.object(GroveClient, "update_team", return_value={"secrets": "Redact"}) as update_team:
+			self.assertEqual(api.set_secret_redaction(enabled=True, team=self.team), {"redact_secrets": True})
+			frappe.set_user(outsider)
+			with self.assertRaises(frappe.PermissionError):
+				api.set_secret_redaction(enabled=False, team=self.team)
+		update_team.assert_called_once_with(self.team, secrets="Redact")
+		self.assertEqual(
+			self.ai_events()[-1],
+			(
+				"ai.secret_redaction_changed",
+				self.owner,
+				"ai",
+				[{"label": "Secret redaction", "from": None, "to": "on"}],
 			),
 		)
 

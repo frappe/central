@@ -57,6 +57,9 @@ export interface AISpend {
 	suspended: boolean
 	// Whether the gateways keep the team's prompts and outputs for a short time, for support.
 	log_payloads: boolean
+	// What the gateways do with an API key or token in a prompt: forward it, or replace it with a
+	// placeholder before the request reaches a model.
+	secrets: 'Off' | 'Redact'
 	// None: the keys work from any address.
 	allowed_ips: AIAllowedIp[]
 }
