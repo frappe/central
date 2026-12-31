@@ -25,6 +25,7 @@ from frappe.query_builder.functions import Max
 
 from central.billing import settings
 from central.billing.catalog import commitments
+from central.billing.doctype.billing_adjustment import billing_adjustment
 from central.billing.doctype.billing_run_team.billing_run_team import (
 	BELOW_MINIMUM,
 	INVOICED,
@@ -350,8 +351,9 @@ def _generate_team_invoice(team: str, period_start, period_end, issue_below_mini
 
 	# Usage months are recomputed from the days first; the invoice then marks exactly what it billed.
 	counted = usage_recount.recount_team(team, period_end)
+	charges, adjustments = billing_adjustment.get_open_lines(team)
 	rated = rate_team_period(
-		team, period_start, period_end, adjustments=counted.corrections.lines, lock_waivers=True
+		team, period_start, period_end, adjustments=counted.corrections.lines + charges, lock_waivers=True
 	)
 	if not rated:
 		# A cut keeps this row to show the operator what it found. The hourly retry takes only Failed rows.
@@ -371,6 +373,7 @@ def _generate_team_invoice(team: str, period_start, period_end, issue_below_mini
 
 	name = _insert_invoice(rated.payload)
 	usage_recount.stamp_invoice(counted, name, team)
+	billing_adjustment.bill(adjustments, name)
 	commitments.mark_breached(rated.commitment)
 	record_outcome(team, period_end, INVOICED, invoice=name)
 	record_team_event(team, "Invoice Generated", "Invoice", reason=name, amount=rated.payload["total"])

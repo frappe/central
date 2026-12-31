@@ -1,0 +1,154 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-12-21 12:00:00.000000",
+ "description": "An operator adds a charge to a team's next invoice, for example AI usage that an earlier invoice billed too low. It cannot be changed after it is saved. A credit goes through Refund Part on the invoice instead.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "team",
+  "status",
+  "amount",
+  "currency",
+  "column_break_identity",
+  "resource_type",
+  "against_invoice",
+  "invoice",
+  "section_break_note",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "team",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Team",
+   "options": "Team",
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "default": "Open",
+   "description": "Open: the next invoice of the team bills it. Billed: an invoice billed it. A cancel of that invoice makes it Open again. Cancelled: no invoice bills it.",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "no_copy": 1,
+   "options": "Open\nBilled\nCancelled",
+   "read_only": 1
+  },
+  {
+   "description": "What the next invoice charges, before tax. More than zero.",
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Amount",
+   "options": "currency",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "The currency of the invoice it is against. Set when the adjustment is saved.",
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "read_only": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "column_break_identity",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "AI Usage",
+   "description": "The charge this adjustment corrects, as invoices name it.",
+   "fieldname": "resource_type",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Resource",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "The invoice of the team that billed too low.",
+   "fieldname": "against_invoice",
+   "fieldtype": "Link",
+   "label": "Against Invoice",
+   "options": "Invoice",
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "The invoice that bills this adjustment.",
+   "fieldname": "invoice",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Billed On",
+   "no_copy": 1,
+   "options": "Invoice",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "section_break_note",
+   "fieldtype": "Section Break"
+  },
+  {
+   "description": "Why the team is charged. The customer sees it on the invoice.",
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note",
+   "reqd": 1,
+   "set_only_once": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-21 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Billing",
+ "name": "Billing Adjustment",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "search_fields": "team,against_invoice,invoice",
+ "show_title_field_in_link": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [
+  {
+   "color": "Blue",
+   "title": "Open"
+  },
+  {
+   "color": "Green",
+   "title": "Billed"
+  },
+  {
+   "color": "Gray",
+   "title": "Cancelled"
+  }
+ ],
+ "title_field": "team",
+ "track_changes": 1
+}

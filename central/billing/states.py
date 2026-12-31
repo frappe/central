@@ -198,6 +198,17 @@ BILLING_WAIVER = StateMachine(
 	},
 )
 
+# An operator's charge on a team's next invoice. A cancel of the invoice that billed it makes it Open again.
+BILLING_ADJUSTMENT = StateMachine(
+	"Billing Adjustment",
+	"status",
+	{
+		"Open": {"Billed", "Cancelled"},
+		"Billed": {"Open"},
+		"Cancelled": set(),  # terminal: charge again with a new adjustment
+	},
+)
+
 # A later value for a day an invoice already billed (ADR 0028).
 USAGE_MONTH_CORRECTION = StateMachine(
 	"Usage Month Correction",
@@ -248,6 +259,7 @@ _MACHINES = {
 		RERATING_RUN,
 		COMMITMENT,
 		BILLING_WAIVER,
+		BILLING_ADJUSTMENT,
 		USAGE_MONTH_CORRECTION,
 	)
 }

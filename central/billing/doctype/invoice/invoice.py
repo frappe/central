@@ -243,6 +243,7 @@ class Invoice(Document):
 
 	def on_update(self):
 		self.restore_team_once_settled()
+		self.reopen_adjustments_once_cancelled()
 
 	def restore_team_once_settled(self):
 		"""When an unpaid invoice is paid or waived, a team with no other overdue invoice is
@@ -258,6 +259,16 @@ class Invoice(Document):
 
 		if not has_overdue_invoice(self.team):
 			restore_after_payment(self.team)
+
+	def reopen_adjustments_once_cancelled(self):
+		"""Every cancel makes the adjustments the invoice billed Open again, a cancel and refund too, so the
+		invoice that replaces it or the next one bills them. A cancel that forgives the days does not forgive them."""
+		before = self.get_doc_before_save()
+		if not before or before.status == CANCELLED or self.status != CANCELLED:
+			return
+		from central.billing.doctype.billing_adjustment.billing_adjustment import reopen
+
+		reopen(self.name)
 
 	def set_period_key(self):
 		"""One live invoice per (team, period); cancelled ones step aside.
