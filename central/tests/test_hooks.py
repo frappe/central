@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import frappe
 from frappe.tests import IntegrationTestCase
 
@@ -26,7 +28,6 @@ class TestDeskScripts(IntegrationTestCase):
 		"""`frm.call({ method })` without `doc` resolves `method` as a module function, so a
 		controller method fails with "Failed to get method for command"."""
 		import re
-		from pathlib import Path
 
 		root = Path(frappe.get_app_path("central"))
 		for script in root.glob("**/doctype/*/*.js"):
@@ -41,3 +42,15 @@ class TestDeskScripts(IntegrationTestCase):
 				method = re.search(r"method:\s*[\"']([^\"']+)", options)
 				with self.subTest(script=script.name, method=method and method.group(1)):
 					self.assertTrue("doc:" in options or (method and "." in method.group(1)))
+
+
+class TestEmailTemplates(IntegrationTestCase):
+	def test_no_template_replaces_one_of_frappe(self):
+		"""Frappe looks for a template in this app first, so a shared name puts our template in
+		Frappe's own email."""
+		ours, frappes = (
+			{template.name for template in Path(frappe.get_app_path(app, "templates", "emails")).iterdir()}
+			for app in ("central", "frappe")
+		)
+
+		self.assertEqual(ours & frappes, set())

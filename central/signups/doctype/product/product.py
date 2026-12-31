@@ -233,7 +233,7 @@ class Product(Document):
 		subject_for, heading, brand = get_code_email(self, is_new_user=True)
 		# nosemgrep: frappe-ssti -- a fixed template that ships with the app, filled only with values.
 		html = frappe.render_template(
-			"templates/emails/verification_code.html",
+			"templates/emails/email_code.html",
 			{"code": "123456", "heading": heading, "brand": brand, "expires_minutes": 10},
 		)
 		return subject_for("123456"), html
