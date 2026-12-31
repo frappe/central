@@ -9,7 +9,7 @@ import frappe
 import razorpay
 import requests
 
-from central.billing.gateways.base import GatewayError
+from central.billing.gateways.base import GatewayError, PaymentNotFound
 from central.billing.gateways.razorpay_adapter import RazorpayAdapter
 from central.billing.gateways.razorpay_setup import customer_name
 from central.billing.tests.gateway_contract import SavedMethodContract
@@ -366,6 +366,35 @@ class TestRazorpayAdapter(SavedMethodContract, IntegrationTestCase):
 			with self.assertRaises(WebhookNotFound):
 				adapter.get_webhook("wh_old")
 
+	def test_a_payment_in_another_account_is_not_found(self):
+		import razorpay
+
+		adapter = self.make_adapter()
+		with self._client() as c:
+			c.payment.fetch.side_effect = razorpay.errors.BadRequestError("The id provided does not exist")
+			with self.assertRaises(PaymentNotFound):
+				adapter.verify_payment("pay_forged")
+
+	def test_a_dispute_is_read_with_its_own_status(self):
+		import razorpay
+
+		adapter = self.make_adapter()
+		with self._client() as c:
+			c.dispute.fetch.return_value = {
+				"id": "disp_1",
+				"payment_id": "pay_1",
+				"amount": 3540,
+				"reason_code": "chargeback",
+				"status": "under_review",
+			}
+			self.assertEqual(adapter.get_dispute("disp_1")["status"], "open")
+			c.dispute.fetch.return_value = {**c.dispute.fetch.return_value, "status": "lost"}
+			found = adapter.get_dispute("disp_1")
+			self.assertEqual((found["status"], found["payment_id"], found["amount"]), ("lost", "pay_1", 35.4))
+
+			c.dispute.fetch.side_effect = razorpay.errors.BadRequestError("The id provided does not exist")
+			self.assertIsNone(adapter.get_dispute("disp_forged"))
+
 	def test_update_webhook_events_sends_the_url_and_event_map(self):
 		adapter = self.make_adapter()
 		with self._client() as c:
@@ -455,12 +484,6 @@ class TestRazorpayAdapter(SavedMethodContract, IntegrationTestCase):
 			c.token.cancel.return_value = {"deleted": True}
 			self.assertTrue(adapter.cancel_mandate("token_x", customer_reference="cust_x"))
 			c.token.cancel.assert_called_once_with("cust_x", "token_x")
-
-	def test_get_mandate_status(self):
-		adapter = self.make_adapter()
-		with self._client() as c:
-			c.invoice.fetch.return_value = {"status": "authenticated"}
-			self.assertEqual(adapter.get_mandate_status("order_x"), "authenticated")
 
 	def test_a_upi_mandate_is_fingerprinted_by_its_upi_id(self):
 		adapter = self.make_adapter()

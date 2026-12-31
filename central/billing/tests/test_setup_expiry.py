@@ -8,12 +8,20 @@ from unittest.mock import MagicMock, patch
 import frappe
 
 from central.billing.gateways.base import GatewayTimeout, GatewayUnsupported, MandateState, TokenState
+from central.billing.gateways.razorpay_adapter import RazorpayAdapter
+from central.billing.gateways.razorpay_setup import RazorpaySetup
 from central.billing.payments import mandates, payments, setup_expiry
 from central.billing.tests.test_payments import card_check, saved_card, stub_adapter
 from central.billing.tests.test_paypal_adapter import make_paypal_gateway
 from central.billing.tests.test_razorpay_adapter import make_razorpay_gateway
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
-from central.billing.tests.utils import BillingTestCase, ensure_team, run_enqueued_inline
+from central.billing.tests.utils import (
+	BillingTestCase,
+	answer_payment_reads_from_events,
+	ensure_team,
+	read_razorpay_entity,
+	run_enqueued_inline,
+)
 
 TEAM = "team-setup-expiry"
 OTHER_TEAM = "team-setup-expiry-2"
@@ -662,6 +670,9 @@ class RazorpaySetupBase(SetupExpiryTestBase):
 		self.adapter.read_instrument_fingerprint.return_value = None
 		self.adapter.get_payment.return_value = setup_payment()
 		self.adapter.get_token_state.return_value = TokenState(MandateState.CHARGEABLE)
+		self.adapter.get_mandate_state.side_effect = lambda method: RazorpaySetup.get_mandate_state(
+			self.adapter, method
+		)
 		self.enterContext(patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter))
 		self.enterContext(patch("frappe.enqueue", side_effect=self.enqueue))
 
@@ -802,6 +813,11 @@ class TestRazorpaySweep(RazorpaySetupBase):
 
 
 class TestRazorpaySetupWebhook(RazorpaySetupBase):
+	def setUp(self):
+		super().setUp()
+		answer_payment_reads_from_events(self.adapter, RazorpayAdapter)
+		self.adapter.get_payment.side_effect = read_razorpay_entity
+
 	def store_event(self, event_type="payment.captured", **fields) -> str:
 		import json
 
@@ -845,6 +861,19 @@ class TestRazorpaySetupWebhook(RazorpaySetupBase):
 		self.assertEqual(
 			frappe.db.get_value("Webhook Event", event, ["status", "payment_method"]), ("Processed", setup)
 		)
+
+	def test_the_mandate_is_activated_from_the_gateway_payment_not_the_event_body(self):
+		from central.billing.payments import webhooks
+
+		setup = self.make_mandate_setup(started=hours_before_now(1))
+		event = self.store_event()
+		self.adapter.get_payment.side_effect = None
+		self.adapter.get_payment.return_value = setup_payment(status="failed")
+
+		webhooks.handle_webhook_event(event)
+
+		self.assertEqual(self.status(setup), "Pending Validation")
+		self.assertEqual(self.refunds, [])
 
 	def test_a_payment_that_does_not_match_the_setup_activates_nothing(self):
 		from central.billing.payments import webhooks

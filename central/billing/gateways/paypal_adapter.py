@@ -17,6 +17,7 @@ from central.billing.gateways.base import (
 	GatewayError,
 	GatewayTimeout,
 	NormalisedEvent,
+	PaymentNotFound,
 	RefundResult,
 	VerifiedPayment,
 	event_time,
@@ -120,21 +121,25 @@ class PayPalAdapter(GatewayAdapter):
 
 	@staticmethod
 	def payment_from_event(payload: dict) -> VerifiedPayment | None:
-		"""A capture event. Only the order id binds it: the browser can create a PayPal order
-		and set its custom_id, so that is never read as our receipt."""
+		"""The capture of a capture event."""
 		resource = payload.get("resource") or {}
 		event_type = payload.get("event_type") or ""
 		if not event_type.startswith("PAYMENT.CAPTURE.") or event_type == "PAYMENT.CAPTURE.REFUNDED":
 			return None
 		if not resource.get("id"):
 			return None
-		return VerifiedPayment(
-			payment_id=resource["id"],
-			captured=resource.get("status") == "COMPLETED",
-			amount=frappe_flt(_dig(resource, "amount", "value")),
-			currency=str(_dig(resource, "amount", "currency_code") or "").upper(),
-			order_id=_dig(resource, "supplementary_data", "related_ids", "order_id"),
-		)
+		return _capture_payment(resource)
+
+	def verify_payment(self, payment_id: str) -> VerifiedPayment:
+		"""A capture, read back as what PayPal says was paid."""
+		try:
+			return _capture_payment(self._get_capture(payment_id))
+		except requests.exceptions.HTTPError as e:
+			if e.response is not None and e.response.status_code == 404:
+				raise PaymentNotFound(payment_id) from e
+			raise GatewayError(str(e)) from e
+		except _TRANSIENT as e:
+			raise GatewayTimeout(str(e)) from e
 
 	@staticmethod
 	def refund_from_event(payload: dict) -> dict | None:
@@ -148,16 +153,20 @@ class PayPalAdapter(GatewayAdapter):
 		if not (payload.get("event_type") or "").startswith("CUSTOMER.DISPUTE."):
 			return None
 		resource = payload.get("resource") or {}
-		transactions = resource.get("disputed_transactions") or [{}]
-		outcome = _dig(resource, "dispute_outcome", "outcome_code")
-		opened = payload.get("event_type") == "CUSTOMER.DISPUTE.CREATED"
-		return {
-			"id": resource.get("dispute_id"),
-			"payment_id": transactions[0].get("seller_transaction_id"),
-			"amount": frappe_flt(_dig(resource, "dispute_amount", "value")),
-			"reason": resource.get("reason") or "unknown",
-			"status": "open" if opened else _DISPUTE_OUTCOMES.get(outcome, resource.get("status")),
-		}
+		return _dispute(resource)
+
+	def get_dispute(self, dispute_id: str) -> dict | None:
+		try:
+			resp = requests.get(
+				f"{self._base()}/v1/customer/disputes/{dispute_id}", headers=self._headers(), timeout=30
+			)
+			if resp.status_code == 404:
+				return None
+			return _dispute(self._checked(resp))
+		except requests.exceptions.HTTPError as e:
+			raise GatewayError(str(e)) from e
+		except _TRANSIENT as e:
+			raise GatewayTimeout(str(e)) from e
 
 	# --- optional ------------------------------------------------------------
 
@@ -324,6 +333,37 @@ class PayPalAdapter(GatewayAdapter):
 
 # A pending refund can still fail, so it is not Completed.
 _REFUND_STATUS = {"COMPLETED": "Completed", "PENDING": "Pending", "FAILED": "Failed", "CANCELLED": "Failed"}
+
+
+def _dispute(resource: dict) -> dict:
+	transactions = resource.get("disputed_transactions") or [{}]
+	outcome = _dig(resource, "dispute_outcome", "outcome_code")
+	return {
+		"id": resource.get("dispute_id"),
+		"payment_id": transactions[0].get("seller_transaction_id"),
+		"amount": frappe_flt(_dig(resource, "dispute_amount", "value")),
+		"reason": resource.get("reason") or "unknown",
+		"status": _DISPUTE_OUTCOMES.get(outcome) or _unsettled_status(resource.get("status")),
+	}
+
+
+def _unsettled_status(status: str | None) -> str:
+	"""A dispute with no outcome yet is RESOLVED, or it still waits for an answer."""
+	return "closed" if status == "RESOLVED" else "open"
+
+
+def _capture_payment(capture: dict) -> VerifiedPayment:
+	"""A PayPal capture as a payment. Only the order id binds it: the browser can create a
+	PayPal order and set its custom_id, so that is never read as our receipt."""
+	return VerifiedPayment(
+		payment_id=capture["id"],
+		captured=capture.get("status") == "COMPLETED",
+		amount=frappe_flt(_dig(capture, "amount", "value")),
+		currency=str(_dig(capture, "amount", "currency_code") or "").upper(),
+		order_id=_dig(capture, "supplementary_data", "related_ids", "order_id"),
+		failed=capture.get("status") in ("DECLINED", "FAILED"),
+		refunded=capture.get("status") == "REFUNDED",
+	)
 
 
 def _dig(data: dict, *keys):

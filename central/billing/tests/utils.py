@@ -772,8 +772,123 @@ def stripe_intent(txn_id, event_type="payment_intent.succeeded", **fields):
 		"status": "succeeded" if succeeded else "requires_payment_method",
 		"amount_received": round(frappe.utils.flt(attempt.amount) * 100) if succeeded else 0,
 		"currency": (attempt.currency or "INR").lower(),
+		"latest_charge": f"ch_{txn_id}",  # a declined intent keeps the charge that failed
 		**fields,
 	}
+
+
+def gateway_agrees_with_events(case) -> None:
+	"""Each gateway reports a payment as the latest stored Webhook Event names it.
+
+	`apply_webhook` reads every payment back from the gateway. A test of what an event does
+	uses this, so the read agrees with the event body. A test of the read patches the adapter.
+	A test with a mocked adapter calls `answer_payment_reads_from_events`."""
+	from central.billing.gateways.paypal_adapter import PayPalAdapter
+	from central.billing.gateways.razorpay_adapter import RazorpayAdapter
+	from central.billing.gateways.stripe_adapter import StripeAdapter
+
+	for adapter_class in (StripeAdapter, RazorpayAdapter, PayPalAdapter):
+		case.enterContext(
+			patch.object(
+				adapter_class,
+				"verify_payment",
+				autospec=True,
+				side_effect=lambda adapter, payment_id: read_event_payment(type(adapter), payment_id),
+			)
+		)
+	case.enterContext(
+		patch.object(
+			RazorpayAdapter,
+			"get_payment",
+			autospec=True,
+			side_effect=lambda adapter, payment_id: read_razorpay_entity(payment_id),
+		)
+	)
+	reads = {
+		"get_refund_status": read_event_refund_status,
+		"get_dispute": read_event_dispute,
+		"get_mandate_state": read_event_mandate_state,
+	}
+	for adapter_class in (StripeAdapter, RazorpayAdapter, PayPalAdapter):
+		for name, read in reads.items():
+			case.enterContext(
+				patch.object(
+					adapter_class,
+					name,
+					autospec=True,
+					side_effect=lambda adapter, reference, read=read: read(type(adapter), reference),
+				)
+			)
+
+
+def read_event_refund_status(adapter_class, refund_id: str) -> str:
+	"""The refund status the latest stored Webhook Event gives."""
+	from central.billing.gateways.base import GatewayError
+
+	for payload in _stored_event_payloads(refund_id):
+		found = adapter_class.refund_from_event(payload)
+		if found and found["id"] == refund_id:
+			return found["status"]
+	raise GatewayError(f"no refund {refund_id}")
+
+
+def read_event_dispute(adapter_class, dispute_id: str) -> dict | None:
+	"""The dispute the latest stored Webhook Event gives, or None."""
+	for payload in _stored_event_payloads(dispute_id):
+		found = adapter_class.dispute_from_event(payload)
+		if found and found["id"] == dispute_id:
+			return found
+	return None
+
+
+def read_event_mandate_state(adapter_class, method):
+	"""The mandate state the latest stored Webhook Event gives for the method's mandate or token."""
+	from central.billing.gateways.base import GatewayError
+
+	references = [ref for ref in (method.gateway_mandate_id, method.gateway_method_id) if ref]
+	for reference in references:
+		for payload in _stored_event_payloads(reference):
+			mandate_id, token = adapter_class.mandate_from_event(payload)
+			if mandate_id == reference:
+				return token
+	raise GatewayError(f"no mandate for {method}")
+
+
+def answer_payment_reads_from_events(adapter, adapter_class) -> None:
+	"""A mocked adapter reads each payment as the latest stored Webhook Event names it."""
+	adapter.verify_payment.side_effect = lambda payment_id: read_event_payment(adapter_class, payment_id)
+
+
+def read_event_payment(adapter_class, payment_id: str):
+	"""The payment the latest stored Webhook Event names, as `adapter_class` reads its body."""
+	from central.billing.gateways.base import PaymentNotFound
+
+	for payload in _stored_event_payloads(payment_id):
+		payment = adapter_class.payment_from_event(payload)
+		if payment and payment.payment_id == payment_id:
+			return payment
+	raise PaymentNotFound(payment_id)
+
+
+def read_razorpay_entity(payment_id: str) -> dict:
+	"""The Razorpay payment entity the latest stored Webhook Event names."""
+	from central.billing.gateways.base import PaymentNotFound
+
+	for payload in _stored_event_payloads(payment_id):
+		entity = ((payload.get("payload") or {}).get("payment") or {}).get("entity") or {}
+		if entity.get("id") == payment_id:
+			return entity
+	raise PaymentNotFound(payment_id)
+
+
+def _stored_event_payloads(payment_id: str) -> list[dict]:
+	raw = frappe.get_all(
+		"Webhook Event",
+		filters={"raw_payload": ["like", f"%{payment_id}%"]},
+		order_by="creation desc",
+		pluck="raw_payload",
+	)
+	return [frappe.parse_json(body) for body in raw]
 
 
 WEBHOOK_PROCESS_JOB = "central.billing.payments.webhooks.handle_webhook_event"

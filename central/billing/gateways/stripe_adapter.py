@@ -22,6 +22,7 @@ from central.billing.gateways.base import (
 	GatewayTimeout,
 	MandateState,
 	NormalisedEvent,
+	PaymentNotFound,
 	PaymentResult,
 	RefundResult,
 	TokenState,
@@ -195,7 +196,17 @@ def _verified(intent: dict) -> VerifiedPayment:
 		currency=(intent.get("currency") or "").upper(),
 		order_id=intent.get("id"),
 		receipt=(intent.get("metadata") or {}).get("receipt"),
+		failed=_is_failed_intent(intent),
 	)
+
+
+def _is_failed_intent(intent: dict) -> bool:
+	"""Stripe cancels an intent, or puts a declined one back to `requires_payment_method` with the
+	failed charge as `latest_charge`. An intent the payer has not paid yet has no charge, and Stripe
+	clears `last_payment_error` when the intent changes. A refund does not change an intent's status."""
+	status = intent.get("status")
+	tried = intent.get("latest_charge") or intent.get("last_payment_error")
+	return status == "canceled" or (status == "requires_payment_method" and bool(tried))
 
 
 def _to_dict(obj) -> dict:
@@ -211,7 +222,7 @@ def _to_dict(obj) -> dict:
 
 
 class StripeAdapter(GatewayAdapter):
-	# common_site_config.json overrides for live keys (see GatewayAdapter.get_credential).
+	# Site config keys that set these credentials instead of the doc (see GatewayAdapter.get_credential).
 	conf_keys: ClassVar[dict[str, str]] = {
 		"api_secret": "stripe_secret_key",
 		"api_key": "stripe_publishable_key",
@@ -473,14 +484,18 @@ class StripeAdapter(GatewayAdapter):
 		obj = (payload.get("data") or {}).get("object") or {}
 		if obj.get("object") != "dispute":
 			return None
-		opened = payload.get("type") == "charge.dispute.created"
-		return {
-			"id": obj.get("id"),
-			"payment_id": obj.get("payment_intent"),
-			"amount": frappe.utils.flt(obj.get("amount")) / 100,
-			"reason": obj.get("reason") or "unknown",
-			"status": "open" if opened else obj.get("status"),
-		}
+		return _dispute(obj)
+
+	def get_dispute(self, dispute_id: str) -> dict | None:
+		self._configure()
+		with _stripe_errors():
+			try:
+				dispute = _to_dict(stripe.Dispute.retrieve(dispute_id, **self._options()))
+			except stripe.error.InvalidRequestError as e:
+				if not _is_missing_object(e):
+					raise
+				return None
+		return _dispute(dispute)
 
 	@staticmethod
 	def refund_from_event(payload: dict) -> dict | None:
@@ -556,7 +571,13 @@ class StripeAdapter(GatewayAdapter):
 		}
 
 	def verify_payment(self, payment_id: str) -> VerifiedPayment:
-		return _verified(self.get_payment_intent(payment_id))
+		with _stripe_errors():
+			try:
+				return _verified(self.get_payment_intent(payment_id))
+			except stripe.error.InvalidRequestError as e:
+				if _is_missing_object(e):
+					raise PaymentNotFound(payment_id) from e
+				raise
 
 	def find_order_payment(self, order_id: str) -> VerifiedPayment | None:
 		"""An in-app order is a PaymentIntent (`pi_`); a hosted one is a Checkout Session (`cs_`)."""
@@ -755,6 +776,28 @@ class StripeAdapter(GatewayAdapter):
 	def get_mandate_status(self, mandate_reference: str) -> str:
 		self._configure()
 		return _to_dict(stripe.Mandate.retrieve(mandate_reference, **self._options())).get("status")
+
+	def get_mandate_state(self, method) -> TokenState:
+		with _stripe_errors():
+			return TokenState(_mandate_status(self.get_mandate_status(method.gateway_mandate_id)))
+
+
+def _dispute(obj: dict) -> dict:
+	return {
+		"id": obj.get("id"),
+		"payment_id": obj.get("payment_intent"),
+		"amount": frappe.utils.flt(obj.get("amount")) / 100,
+		"reason": obj.get("reason") or "unknown",
+		"status": _dispute_state(obj.get("status")),
+	}
+
+
+def _dispute_state(status: str | None) -> str:
+	"""Stripe's dispute status as open, won, lost or closed. An inquiry (a `warning_*` status)
+	can close with no chargeback; every other status still waits for an answer."""
+	if status in ("won", "lost"):
+		return status
+	return "closed" if status == "warning_closed" else "open"
 
 
 def _mandate_status(status: str | None) -> MandateState:

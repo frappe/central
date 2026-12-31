@@ -119,6 +119,8 @@ class VerifiedPayment:
 	currency: str
 	order_id: str | None = None
 	receipt: str | None = None
+	failed: bool = False  # the gateway ended the payment unpaid: declined, failed or cancelled
+	refunded: bool = False  # the gateway captured the payment and then gave all of it back
 
 	def is_enough_for(self, amount, currency: str) -> bool:
 		"""Whether this payment is captured, in `currency`, for at least `amount`."""
@@ -194,6 +196,10 @@ class WebhookNotFound(GatewayError):
 	"""The stored webhook endpoint does not exist in the account these keys belong to."""
 
 
+class PaymentNotFound(GatewayError):
+	"""The gateway has no payment with this id in the account these keys belong to."""
+
+
 class GatewayAdapter(ABC):
 	"""One instance per Payment Gateway config row."""
 
@@ -238,6 +244,11 @@ class GatewayAdapter(ABC):
 		# key) may simply be unconfigured, and a checkout flow must not die on a
 		# ValidationError deep in the gateway.
 		return self.gateway.get_password(field, raise_exception=False)
+
+	def get_site_config_keys(self) -> dict[str, str]:
+		"""The credential fields that site config sets, each with its site config key. Site
+		config is `site_config.json` and `common_site_config.json` together."""
+		return {field: key for field, key in self.conf_keys.items() if frappe.conf.get(key)}
 
 	def default_currency(self) -> str | None:
 		"""The gateway's default settlement currency (ISO code), or None.
@@ -380,12 +391,14 @@ class GatewayAdapter(ABC):
 	@staticmethod
 	def dispute_from_event(payload: dict) -> dict | None:
 		"""`{id, payment_id, amount, reason, status}` of the dispute a verified webhook body
-		carries, or None. `status` is open, won, lost or the gateway's own closing reason."""
+		carries, or None. `status` is open, won, lost or closed.
+		A webhook trusts only `id` and `payment_id`, and reads the rest with `get_dispute`."""
 		return None
 
 	@staticmethod
 	def refund_from_event(payload: dict) -> dict | None:
-		"""`{id, status}` of the refund a verified webhook body carries, or None."""
+		"""`{id, status}` of the refund a verified webhook body carries, or None. A webhook
+		trusts only `id`, and reads the status with `get_refund_status`."""
 		return None
 
 	def read_saved_card(self, setup_reference: str) -> dict:
@@ -408,7 +421,8 @@ class GatewayAdapter(ABC):
 		raise GatewayUnsupported(f"{type(self).__name__} does not support remove_saved_method")
 
 	def verify_payment(self, payment_id: str) -> VerifiedPayment:
-		"""Read one payment back from the gateway (server-side)."""
+		"""Read one payment back from the gateway (server-side). Raises PaymentNotFound when the
+		gateway has no such payment, and GatewayTimeout when the gateway cannot be reached."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support verify_payment")
 
 	def find_order_payment(self, order_id: str) -> VerifiedPayment | None:
@@ -422,7 +436,9 @@ class GatewayAdapter(ABC):
 
 	@staticmethod
 	def payment_from_event(payload: dict) -> VerifiedPayment | None:
-		"""The payment a verified webhook body carries, or None if it carries none."""
+		"""The payment a verified webhook body names, or None if it names none. Only its
+		`payment_id` is trusted: anyone who holds the webhook secret can sign a body, so
+		what was paid is read with `verify_payment`."""
 		return None
 
 	def create_customer(self, team) -> str:
@@ -446,9 +462,19 @@ class GatewayAdapter(ABC):
 		"""A saved recurring token, read at the gateway."""
 		raise GatewayUnsupported(f"{type(self).__name__} does not support get_token_state")
 
+	def get_dispute(self, dispute_id: str) -> dict | None:
+		"""A dispute as the gateway reports it now, shaped as `dispute_from_event` gives it, or
+		None when the gateway has no such dispute."""
+		raise GatewayUnsupported(f"{type(self).__name__} does not support get_dispute")
+
+	def get_mandate_state(self, method) -> TokenState:
+		"""The mandate or token a Payment Method holds, read at the gateway."""
+		raise GatewayUnsupported(f"{type(self).__name__} does not support get_mandate_state")
+
 	@staticmethod
 	def mandate_from_event(payload: dict) -> tuple[str | None, TokenState]:
-		"""The mandate or token id a verified webhook body names, and its TokenState."""
+		"""The mandate or token id a verified webhook body names, and its TokenState. A webhook
+		trusts only the id, and reads the state with `get_mandate_state`."""
 		raise GatewayUnsupported("This gateway sends no mandate events")
 
 	def read_instrument_fingerprint(self, payment: dict) -> str | None:

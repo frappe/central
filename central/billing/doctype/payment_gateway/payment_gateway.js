@@ -8,9 +8,7 @@ frappe.ui.form.on("Payment Gateway", {
 		const via_razorpay = frm.doc.adapter_key === "Paypal" && frm.doc.paypal_settlement_mode === "Via Razorpay";
 		if (frm.is_new() || via_razorpay) return;
 
-		const label = frm.doc.webhook_endpoint_id ? __("Re-register Webhook") : __("Register Webhook");
-		frm.add_custom_button(label, () => reregister(frm));
-
+		show_site_config_keys(frm);
 		const group = __("Webhook Events");
 		frm.add_custom_button(__("Pull"), () => run(frm, "pull_webhook_events"), group);
 		frm.add_custom_button(__("Update"), () => run(frm, "update_webhook_events"), group);
@@ -54,6 +52,20 @@ function reregister(frm) {
 	);
 }
 
+// Site config sets the webhook secret, so the same check proves the keys and registers nothing.
+function validate_keys(frm) {
+	if (frm.is_dirty()) {
+		frappe.msgprint(__("Save the gateway first."));
+		return;
+	}
+	frappe.confirm(__("Check the keys with the gateway? Site config sets the webhook secret, so no webhook endpoint is registered."), () =>
+		frm.call({ method: "revalidate_and_register_webhook", doc: frm.doc, freeze: true }).then(() => {
+			frm.reload_doc();
+			frappe.show_alert({ message: __("Keys validated"), indicator: "green" });
+		})
+	);
+}
+
 function show_report(report) {
 	if (!report) return;
 	const problems = [];
@@ -70,6 +82,27 @@ function show_report(report) {
 		message: problems.length
 			? problems.map((line) => frappe.utils.escape_html(line)).join("<br>")
 			: __("The endpoint is active and sends every event Central needs."),
+	});
+}
+
+// A key that site config sets is read from there, so its field here cannot be used. Central
+// does not register a webhook while site config sets its secret.
+function show_site_config_keys(frm) {
+	frm.call({ method: "get_site_config_keys", doc: frm.doc }).then(({ message: keys }) => {
+		Object.entries(keys || {}).forEach(([field, config_key]) => {
+			frm.set_df_property(field, "read_only", 1);
+			frm.set_df_property(
+				field,
+				"description",
+				__("Read from site config key {0}. Change it there. When you remove it from site config, a key stored here earlier is read again.", [config_key])
+			);
+		});
+		if (keys?.webhook_secret) {
+			frm.add_custom_button(__("Validate Keys"), () => validate_keys(frm));
+			return;
+		}
+		const label = frm.doc.webhook_endpoint_id ? __("Re-register Webhook") : __("Register Webhook");
+		frm.add_custom_button(label, () => reregister(frm));
 	});
 }
 

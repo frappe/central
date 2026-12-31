@@ -6,11 +6,11 @@ const endpoint = (name) => `/api/method/central.tests.e2e_trials.${name}`
 // Adds `trials`: a signed-in team with a seeded server, in a trial state or bought directly.
 // Every seeded server is removed after the test, before the team itself.
 export const test = base.extend({
-	trials: async ({ request, users, teams }, use) => {
+	trials: async ({ backend, users, teams }, use) => {
 		const made = []
 
 		const call = async (name, form) => {
-			const res = await request.post(endpoint(name), { form })
+			const res = await backend.post(endpoint(name), { form })
 			expect(res.ok(), `${name} failed: ${res.status()} ${await res.text()}`).toBeTruthy()
 			return (await res.json()).message
 		}
