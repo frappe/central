@@ -54,6 +54,8 @@ class PaymentGateway(Document):
 
 	def validate(self):
 		self._enforce_regulatory_ceiling()
+		if self._validation_active():
+			self._refuse_keys_set_in_site_config()
 		if self._should_validate_credentials():
 			self._validate_credentials()
 		self._guard_enable()
@@ -165,12 +167,34 @@ class PaymentGateway(Document):
 		return self._validation_active() and self._credentials_entered()
 
 	def _credentials_entered(self) -> bool:
-		"""True when api_key/api_secret hold freshly-typed plaintext, not the
-		'*****' mask Frappe substitutes for an unchanged Password field."""
-		return any(
-			self.get(field) and not self.is_dummy_password(self.get(field))
-			for field in ("api_key", "api_secret")
-		)
+		return self._is_typed("api_key") or self._is_typed("api_secret")
+
+	def _is_typed(self, field: str) -> bool:
+		"""True when the field holds freshly-typed plaintext, not the '*****' mask Frappe
+		substitutes for an unchanged Password field."""
+		value = self.get(field)
+		return bool(value) and not self.is_dummy_password(value)
+
+	def _refuse_keys_set_in_site_config(self):
+		"""Central reads a key from site config when site config sets it, so a value typed
+		here for the same key would never be used, and a rotation here would not take effect."""
+		for field, config_key in self.get_adapter().get_site_config_keys().items():
+			if self._is_typed(field):
+				frappe.throw(
+					_(
+						"Site config sets {0}, so Central does not read the key typed here. "
+						"Change it in site config, or remove it from site config first."
+					).format(config_key),
+					title=_("Key Set in Site Config"),
+				)
+
+	@frappe.whitelist()
+	def get_site_config_keys(self) -> dict[str, str]:
+		"""The credentials Central reads from site config, with the site config key of each."""
+		from central.billing import authz
+
+		authz.require_operator()
+		return self.get_adapter().get_site_config_keys()
 
 	def _validate_credentials(self):
 		"""Prove the keys, then make sure their account sends us our webhook events.
@@ -224,9 +248,8 @@ class PaymentGateway(Document):
 	def _forget_previous_endpoint(self):
 		frappe.msgprint(
 			_(
-				"Webhook endpoint {0} is not in the account of the new keys, so a new endpoint is "
-				"registered. The old endpoint is not deleted. Remove it in the old account if no "
-				"other site uses it."
+				"Webhook endpoint {0} is not in the account of the new keys. The old endpoint is "
+				"not deleted. Remove it in the old account if no other site uses it."
 			).format(self.webhook_endpoint_id),
 			title=_("Gateway Account Changed"),
 			indicator="orange",
@@ -248,6 +271,19 @@ class PaymentGateway(Document):
 					"Webhook not auto-registered — {0} isn't publicly reachable. "
 					"Enter the webhook secret manually, or register it once the site is public."
 				).format(url),
+				title=_("Webhook Registration Skipped"),
+				indicator="orange",
+			)
+			return
+		# Central reads the webhook secret from site config, so it would not read the secret of a
+		# new endpoint. The keys are still proven, so a key rotation still saves.
+		if config_key := adapter.get_site_config_keys().get("webhook_secret"):
+			frappe.msgprint(
+				_(
+					"Site config sets the webhook secret as {0}, so Central does not register a "
+					"webhook endpoint. If no endpoint at the gateway uses that secret, register one "
+					"and put its signing secret in site config key {0}."
+				).format(config_key),
 				title=_("Webhook Registration Skipped"),
 				indicator="orange",
 			)
@@ -376,7 +412,8 @@ class PaymentGateway(Document):
 		"""Re-check the keys and register a new webhook endpoint with a new signing secret.
 
 		The old endpoint is not deleted at the gateway. When no new endpoint is registered
-		(a local site, or a gateway that cannot register one), the old one is kept.
+		(a local site, a gateway that cannot register one, or a webhook secret that site config
+		sets), the old one is kept.
 		"""
 		self.check_permission("write")
 		if self.is_paypal_via_razorpay():

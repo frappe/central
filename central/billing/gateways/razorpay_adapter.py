@@ -55,7 +55,7 @@ def _entity_ids(entity: dict) -> set[str]:
 
 
 class RazorpayAdapter(RazorpaySetup, GatewayAdapter):
-	# common_site_config.json overrides for live keys (see GatewayAdapter.get_credential).
+	# Site config keys that set these credentials instead of the doc (see GatewayAdapter.get_credential).
 	conf_keys: ClassVar[dict[str, str]] = {
 		"api_key": "razorpay_key_id",
 		"api_secret": "razorpay_key_secret",

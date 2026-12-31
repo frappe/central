@@ -537,11 +537,13 @@ When a Raven post fails, or Raven is not configured, the alert goes to the email
 
 **Webhook endpoint.** On the Payment Gateway form:
 
-- **Register Webhook** (or **Re-register Webhook** when an endpoint exists) checks the keys and creates a new endpoint and a new signing secret. The old endpoint is not deleted at the gateway. When no new endpoint is registered, for example on a local site, the current endpoint and secret are kept.
+- **Register Webhook** (or **Re-register Webhook** when an endpoint exists) checks the keys and creates a new endpoint and a new signing secret. The old endpoint is not deleted at the gateway. When no new endpoint is registered, for example on a local site, the current endpoint and secret are kept. When site config sets the webhook secret, the button is **Validate Keys**: it checks the keys and registers no endpoint.
 - **Webhook Events → Pull** reads the endpoint from the gateway and fills the Webhook Events table. Each event is OK, Missing (Central needs it, the gateway does not send it) or Not Used.
 - **Webhook Events → Update** sets the endpoint's events to the adapter's list. The signing secret does not change.
 
 When you save new keys, Central reads the stored endpoint with them. If the keys can see it (same account), Central adds any missing events. If they cannot (another account, or Stripe test keys changed to live keys), Central registers a new endpoint. Central never deletes an endpoint at the gateway, because another site can use the same account. A PayPal gateway that settles through Razorpay has no webhook of its own. PayPal calls go to the sandbox host unless site config `paypal_api_base` is `https://api-m.paypal.com`; no other host is accepted, because the client secret is sent there.
+
+**Where Central reads a key.** Central reads a Stripe or Razorpay key from site config (`site_config.json` or `common_site_config.json`) when site config sets it, and from the Payment Gateway doc otherwise. The site config keys are `stripe_secret_key`, `stripe_publishable_key`, `stripe_webhook_secret`, `razorpay_key_id`, `razorpay_key_secret` and `razorpay_webhook_secret`. PayPal keys come only from the doc. The form makes a key that site config sets read-only and names its site config key. A save that types a value for such a key is refused, because Central would not use it. While site config sets the webhook secret, Central registers no webhook endpoint, because it would not read the secret of a new endpoint, and the form hides Register Webhook. The keys are still proven on save. To rotate such a key, change it in site config. To move a key to the form, remove it from site config and then enter the new key on the form at once: until you save, Central reads any key that was stored on the form earlier.
 
 ### API entry points (`@frappe.whitelist`): see §5 per package.
 
