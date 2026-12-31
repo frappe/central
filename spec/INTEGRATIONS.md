@@ -539,6 +539,29 @@ The same job, `central.integrations.datum.publish_logs`, sends the records that 
 
 People show as their email, because the name of a User is a random ID. A refused sign-in shows `unknown` when the user does not exist, because people type passwords in that field. The values of a change stay in Central. Long tokens, such as session IDs, are masked in every attribute.
 
+## How do the web requests of Central reach Datum?
+
+The Datum agent on the machine that runs Central sends them. The agent is Vector, so it also sends while the workers of Central are stopped. Its lines have product `central` and source `file`, and stay in Datum for 30 days.
+
+| Service | Read from | What it shows |
+|---|---|---|
+| `nginx` | `logs/nginx-access.log` | Each request that nginx passes to Central: `ip`, `method`, `path`, `status`, `host` and `seconds`. nginx writes no query string. |
+| `frappe` | `logs/monitor.json.log` | Each API call and job: its method, `status`, duration, `exception` and `request_id`. An Error Log line of the same request has the same `request_id`. |
+| `ssh` | The journal | Each SSH login on the machine |
+
+Use the `ip` of the `nginx` lines. Frappe reads its own from a header that a client can set, so the agent does not send that one. The agent masks long values with a digit in a path, because they can be tokens, and leaves out successful health checks. It sends at most 20,000 web and API lines a minute, and keeps up to 256 MiB on disk when there are more or when Datum is down. `datum_agent_dropped_events_total` counts the lines that it loses.
+
+`central/integrations/datum_agent/` has the configuration. To install the agent or to update it, install the `acl` package and run the script as root on the machine:
+
+```bash
+BENCH=/home/frappe/pilot/benches/central SITE=dashboard.frappe.io RESOURCE_ID=central-machine \
+  bash /home/frappe/pilot/benches/central/apps/central/central/integrations/datum_agent/install.sh
+```
+
+`RESOURCE_ID` is the name of the machine in Datum. When the machine is an Atlas VM, use the name of its Virtual Machine in Atlas. It cannot be `central`, because Datum limits the requests of each resource and the app uses that one.
+
+A timer, `datum-refresh-token.timer`, gets a new token from `get_machine_credential` each 12 hours, because a token lasts 2 days. When no lines arrive, run `systemctl status vector datum-refresh-token` and `journalctl -u vector --since "15 minutes ago"`. A `401` means that the token expired: run `systemctl start datum-refresh-token`.
+
 ## What does Central report to Datum?
 
 Each minute, `central.integrations.metrics.publish_metrics` sends gauges to the same Datum. Each gauge is a count or an age, never a label for each record. All gauges of one collection share one timestamp, and the rules read only the newest collection, so a gauge that Central stops sending clears its alert.
