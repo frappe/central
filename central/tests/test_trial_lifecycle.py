@@ -62,6 +62,10 @@ class TrialOnAMachine(SiteOnAMachine):
 		trial.Trial(self.site()).advance(getdate(add_days(nowdate(), days_from_today)))
 		return self.site()
 
+	def send_on(self, days_from_today: int):
+		trial.Trial(self.site()).send_due_email(getdate(add_days(nowdate(), days_from_today)))
+		return self.site()
+
 	def sent_events(self) -> list[str]:
 		return [call.kwargs["event_type"] for call in self.notices.call_args_list]
 
@@ -224,15 +228,15 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 	def test_warnings_go_out_three_days_and_one_day_before_the_end_once_each(self):
 		for days in (11, 12, 13, 13):
-			self.run_on(days)
+			self.send_on(days)
 
 		self.assertEqual(self.sent_events(), ["trial_expiring", "trial_expiring"])
 		self.assertEqual(self.site().trial_last_notice, "last day")
 
-	def test_the_daily_job_sends_its_emails_in_batch_jobs(self):
+	def test_the_email_job_sends_its_emails_in_batch_jobs(self):
 		self.site().db_set("trial_ends_on", add_days(nowdate(), 2))
 		with patch("frappe.enqueue") as enqueue:
-			trial.run_trials()
+			trial.send_trial_emails()
 
 		batches = [
 			call.kwargs["notices"] for call in enqueue.call_args_list if call.args == (trial.send_notices,)
@@ -277,7 +281,7 @@ class TestTrialLifecycle(TrialOnAMachine):
 		).insert()
 		self.site().db_set("product", product.name)
 		for days in (11, 12, 13):
-			self.run_on(days)
+			self.send_on(days)
 
 		self.assertEqual(self.sent_events(), ["trial_expiring"])
 		self.assertEqual(self.site().trial_last_notice, "ending")
@@ -302,9 +306,9 @@ class TestTrialLifecycle(TrialOnAMachine):
 
 	def test_a_ready_site_that_nobody_opened_gets_one_reminder_the_next_day(self):
 		self.site().db_set("ready_at", now_datetime())
-		self.run_on(0)
-		self.run_on(1)
-		self.run_on(2)
+		self.send_on(0)
+		self.send_on(1)
+		self.send_on(2)
 
 		self.assertEqual(self.sent_events(), ["trial_unopened"])
 
@@ -325,15 +329,81 @@ class TestTrialLifecycle(TrialOnAMachine):
 			{"product": product.name, "ready_at": now_datetime(), "claimed_at": now_datetime()}
 		)
 		for days in range(11):
-			self.run_on(days)
+			self.send_on(days)
 
 		self.assertEqual(self.sent_events(), ["trial_tips", "trial_check_in"])
 
 	def test_an_opened_site_gets_no_reminder(self):
 		self.site().db_set({"ready_at": now_datetime(), "claimed_at": now_datetime()})
-		self.run_on(1)
+		self.send_on(1)
 
 		self.assertEqual(self.sent_events(), [])
+
+	def test_the_daily_job_sends_no_warning_or_early_email(self):
+		self.site().db_set("ready_at", now_datetime())
+		with patch.object(trial.Trial, "enqueue_job"):
+			for days in (1, 11, 13):
+				self.run_on(days)
+			self.site().db_set({"trial_state": "Ended", "trial_deletes_on": add_days(nowdate(), 2)})
+			self.run_on(0)
+
+		self.assertEqual(self.sent_events(), [])
+
+	def test_an_ended_trial_is_warned_once_before_its_deletion_after_it_hears_it_ended(self):
+		self.site().db_set(
+			{
+				"trial_state": "Ended",
+				"trial_deletes_on": add_days(nowdate(), 3),
+				"trial_last_notice": "last day",
+			}
+		)
+		self.send_on(0)
+		self.assertEqual(self.sent_events(), [])
+
+		self.site().db_set("trial_last_notice", "ended")
+		for days in (1, 2, 3):
+			self.send_on(days)
+
+		self.assertEqual(self.sent_events(), ["trial_deletion_soon"])
+
+	def test_a_trial_paid_before_the_email_job_gets_no_warning(self):
+		self.site().db_set("trial_state", "Converted")
+		self.send_on(11)
+
+		self.assertEqual(self.sent_events(), [])
+
+	def test_a_team_that_added_a_card_converts_before_the_email_job_warns_it(self):
+		self.price_trial(30)
+		self.server.db_set("status", "Running")
+		with patch("central.signups.trial.has_active_payment_method", return_value=True):
+			site = self.send_on(11)
+
+		self.assertEqual(site.trial_state, "Converted")
+		self.assertEqual(self.sent_events(), ["trial_converted"])
+
+	def test_a_failed_email_keeps_the_reason_the_midnight_step_left(self):
+		for existing, expected in (
+			("Termination protection is on.", "Termination protection is on."),
+			(None, "email job failed"),
+		):
+			self.site().db_set("trial_error", existing)
+			with (
+				self.subTest(existing=existing),
+				patch.object(trial.Trial, "send_due_email", side_effect=RuntimeError("mail down")),
+				patch.object(frappe.db, "rollback"),
+			):
+				trial.send_trial_emails()
+				self.assertIn(expected, self.site().trial_error)
+
+	def test_the_retry_button_sends_todays_email_only_after_the_email_job_ran(self):
+		self.site().db_set("trial_ends_on", add_days(nowdate(), 3))
+		for hour, sent in ((9, []), (15, ["trial_expiring"])):
+			with (
+				self.subTest(hour=hour),
+				patch("central.signups.trial.now_datetime", return_value=now_datetime().replace(hour=hour)),
+			):
+				self.site().retry_trial_step()
+				self.assertEqual(self.sent_events(), sent)
 
 	def test_the_end_date_closes_the_site_and_sets_the_deletion_date(self):
 		self.site().db_set("conversion_plan", "trial-lifecycle-plan")
