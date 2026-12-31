@@ -155,6 +155,25 @@ class TestEligiblePlans(IntegrationTestCase):
 		self.assertIn(MID, plans)
 		self.assertNotIn(PRICEY, plans)
 
+	def _locked(self):
+		out = get_eligible_plans(cluster=CLUSTER, team=TEAM)
+		return {row["plan"] for row in out["locked_plans"]} & {CHEAP, MID, PRICEY, REGIONAL}
+
+	def test_a_plan_over_what_the_limit_has_left_is_locked(self):
+		set_team_tier(TEAM, max_spend=2000)
+		self.assertEqual(self._locked(), {PRICEY})
+
+		self._provision(CHEAP, 1000)
+		self.assertEqual(self._locked(), {REGIONAL, MID, PRICEY})
+
+	def test_a_locked_plan_cannot_be_bought(self):
+		from central.resource_actions import validate_purchase
+
+		set_team_tier(TEAM, max_spend=2000)
+		self.assertIn(PRICEY, self._locked())
+		with self.assertRaisesRegex(frappe.ValidationError, "not available for this team"):
+			validate_purchase(TEAM, CLUSTER, PRICEY, None, None)
+
 	def test_usage_at_cap_leaves_no_paid_headroom(self):
 		set_team_tier(TEAM, max_spend=2000)
 		self._provision(MID, 2000)  # consumes the whole cap
@@ -207,10 +226,11 @@ class TestEligiblePlans(IntegrationTestCase):
 		self.assertEqual(row["rate"], 800)
 
 	def test_allowed_plans_allowlist_restricts_menu(self):
-		set_team_tier(TEAM, max_spend=6000)
+		set_team_tier(TEAM, max_spend=2000)
 		frappe.db.set_value("Trust Tier Level", "t1", "allowed_plans", frappe.as_json([CHEAP, MID]))
 		self.addCleanup(frappe.db.set_value, "Trust Tier Level", "t1", "allowed_plans", None)
 		plans, _ = self._titles()
+		self.assertEqual(self._locked(), set())
 		self.assertEqual(plans, {CHEAP, MID})
 
 	def test_allowed_clusters_forbidden_cluster_yields_empty(self):
@@ -280,6 +300,7 @@ class TestTrialPlanMenu(IntegrationTestCase):
 
 		self.assertTrue({CHEAP, MID, PRICEY}.issubset({p["plan"] for p in _flat(out)}))
 		self.assertFalse(out["spend_limit_enforced"])
+		self.assertEqual(out["locked_plans"], [])
 
 	def test_menu_limited_to_configured_trial_plans(self):
 		for name in (CHEAP, MID):

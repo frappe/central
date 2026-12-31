@@ -27,12 +27,20 @@ async function openControls(
 	available = 10000,
 	missingDiskRate = false,
 	spendLimitEnforced = true,
+	extra: {
+		lockedPlans?: unknown[]
+		capabilities?: string[]
+		spendingLimit?: number
+		currentSpend?: number
+		config?: Record<string, unknown>
+	} = {},
 ): Promise<void> {
 	await page.route('**/api/v2/method/**', async (route) => {
 		const method = new URL(route.request().url()).pathname.split('.').pop()
 		let data: unknown = null
 		if (method === 'my_teams')
 			data = [{ name: 'test-team', label: 'Test team' }]
+		if (method === 'my_capabilities') data = extra.capabilities ?? []
 		if (method === 'get_composed_config')
 			data = {
 				resizable: true,
@@ -43,13 +51,39 @@ async function openControls(
 				vcpus: 0.5,
 				memory_gb: 2,
 				disk_gb: 25,
+				...extra.config,
 			}
+		if (method === 'get_trust_tier') {
+			if (!extra.capabilities?.includes('billing:view'))
+				return route.fulfill({ status: 403, json: { errors: [] } })
+			data = {
+				team: 'test-team',
+				currency: 'INR',
+				current: { tier: 'Beginner', sequence: 0, max_spend: 5000 },
+				spending_limit: extra.spendingLimit ?? 5000,
+				progress: { paid_months: 3, cumulative_paid: 1500 },
+				all_levels: [
+					{ tier: 'Beginner', sequence: 0, max_spend: 5000 },
+					{
+						tier: 'Emerging',
+						sequence: 1,
+						max_spend: 25000,
+						min_paid_invoices: 3,
+						min_cumulative_paid: 5000,
+					},
+					{ tier: 'Intermediate', sequence: 2, max_spend: 60000 },
+				],
+			}
+		}
 		if (method === 'get_eligible_plans')
 			data = {
 				team: 'test-team',
 				cluster: 'test-region',
 				currency: 'INR',
 				available,
+				max_spend: 5000,
+				current_spend: extra.currentSpend ?? 3000,
+				locked_plans: extra.lockedPlans ?? [],
 				spend_limit_enforced: spendLimitEnforced,
 				plans: {
 					General: [
@@ -790,4 +824,202 @@ test('plan labels show custom sizes and retain named plans and prices', async ({
 		'Starter · $120/yr',
 		'Custom configuration',
 	])
+})
+
+const lockedPlans = [
+	plan('roomy', 'Growth', 2, 8, 100, 4000),
+	plan('big', 'Pro', 4, 16, 200, 20000),
+	plan('huge', 'Elite', 16, 64, 800, 80000),
+]
+const card = (page: Page, name: string) =>
+	page.getByRole('button', { name: new RegExp(`^${name}`) })
+const locked = (page: Page, name: string, reason: string) =>
+	page
+		.getByRole('group', { name: new RegExp(`^${name}\\. ${reason}\\.`) })
+		.getByRole('button')
+
+test('locked plans stay in the plan list, disabled, with one way to raise the limit', async ({
+	page,
+}) => {
+	await openControls(page, 2000, false, true, {
+		lockedPlans,
+		capabilities: ['server:resize', 'billing:view'],
+	})
+	await openResize(page)
+
+	await expect(page.getByRole('button', { name: /\/mo/ })).toHaveText([
+		/^Hobby/,
+		/^Starter/,
+		/^Standard/,
+		/^Growth/,
+		/^Pro/,
+		/^Elite/,
+	])
+	await expect(locked(page, 'Growth', 'Remove a server to fit')).toBeDisabled()
+	await expect(locked(page, 'Pro', 'Needs Emerging tier')).toBeDisabled()
+	await expect(locked(page, 'Elite', 'Over your spending limit')).toBeDisabled()
+	await expect(card(page, 'Standard')).toBeEnabled()
+	await expect(page.getByText('Raise your limit to ₹25,000/mo')).toBeVisible()
+	await expect(
+		page.getByText('Emerging tier · ₹1,500 of ₹5,000 paid'),
+	).toBeVisible()
+	await expect(page.getByRole('button', { name: 'See tiers' })).toHaveCount(1)
+	await page.getByRole('button', { name: 'See tiers' }).click()
+	const tiers = page.getByRole('dialog', { name: 'Limit tiers' })
+	await expect(tiers).toBeVisible()
+	await page.keyboard.press('Escape')
+	await expect(tiers).toHaveCount(0)
+	await expect(
+		page.getByRole('dialog', { name: 'Resize server' }),
+	).toBeVisible()
+})
+
+test('a kept disk raises the price and the tier a plan needs', async ({
+	page,
+}) => {
+	// Pro is 20000 + 300 GB extra at 10 each.
+	await openControls(page, 2000, false, true, {
+		lockedPlans,
+		capabilities: ['billing:view'],
+		config: { disk_gb: 500 },
+	})
+	await page.getByRole('button', { name: 'Resize server', exact: true }).click()
+	await expect(locked(page, 'Pro', 'Needs Intermediate tier')).toHaveText(
+		/₹23,000/,
+	)
+	for (const name of ['Hobby', 'Standard', 'Growth'])
+		await expect(locked(page, name, 'Needs Emerging tier')).toBeDisabled()
+
+	await page.getByRole('radio', { name: 'Increase storage' }).click()
+	for (const name of ['Growth', 'Pro'])
+		await expect(card(page, name)).toHaveText(/Needs at least 500 GB storage/)
+	await expect(locked(page, 'Elite', 'Over your spending limit')).toBeDisabled()
+})
+
+test('the running plan carries no lock reason when it is over the limit', async ({
+	page,
+}) => {
+	await openControls(page, 0, false, true, {
+		lockedPlans,
+		config: { plan: 'roomy', disk_gb: 100 },
+	})
+	await page.getByRole('button', { name: 'Resize server', exact: true }).click()
+	await expect(card(page, 'Growth')).toContainText('Current')
+	await expect(page.getByText("Can't use this size")).toHaveCount(0)
+	await expect(page.getByRole('group', { name: /^Growth/ })).toHaveCount(0)
+	await expect(card(page, 'Growth')).toBeDisabled()
+	await expect(card(page, 'Growth')).toHaveCount(1)
+	await expect(
+		page.getByRole('button', { name: 'Resize', exact: true }),
+	).toBeDisabled()
+})
+
+test('a member without billing access and a manual limit are sent to support', async ({
+	page,
+}) => {
+	await openControls(page, 2000, false, true, {
+		lockedPlans,
+		capabilities: ['server:resize'],
+	})
+	await openResize(page)
+	await expect(page.getByRole('button', { name: 'See tiers' })).toHaveCount(0)
+	await page
+		.getByRole('group', { name: /^Pro\. Over your spending limit/ })
+		.hover()
+	await expect(page.getByText('Contact support')).toBeVisible()
+
+	await page.unrouteAll()
+	await openControls(page, 2000, false, true, {
+		lockedPlans,
+		capabilities: ['server:resize', 'billing:view'],
+		spendingLimit: 4000,
+	})
+	await openResize(page)
+	await expect(page.getByRole('button', { name: 'See tiers' })).toHaveCount(0)
+	await page
+		.getByRole('group', { name: /^Pro\. Over your spending limit/ })
+		.hover()
+	await expect(page.getByText('Contact support')).toBeVisible()
+})
+
+test('no higher tier is offered when removing a server is enough', async ({
+	page,
+}) => {
+	await openControls(page, 2000, false, true, {
+		lockedPlans: lockedPlans.slice(0, 1),
+		capabilities: ['billing:view'],
+	})
+	await openResize(page)
+	await expect(locked(page, 'Growth', 'Remove a server to fit')).toBeDisabled()
+	await expect(page.getByText(/Raise your limit/)).toHaveCount(0)
+})
+
+test('a custom size says what the next step needs when the limit stops it', async ({
+	page,
+}) => {
+	await openControls(page, 1000)
+	await openResize(page)
+	await page.getByRole('button', { name: /Custom/ }).click()
+	await expect(page.getByText('1 vCPU · Remove a server to fit')).toBeVisible()
+	await expect(page.getByText(/^40 GB/)).toHaveCount(0)
+
+	await page.getByRole('radio', { name: 'Increase storage' }).click()
+	await expect(page.getByText('40 GB · Remove a server to fit')).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: 'More storage' }),
+	).toBeDisabled()
+
+	await page.unrouteAll()
+	await openControls(page, 500, false, true, {
+		currentSpend: 0,
+	})
+	await openResize(page)
+	await page.getByRole('button', { name: /Custom/ }).click()
+	await expect(page.getByText(/This size · /)).toBeVisible()
+})
+
+test('a locked plan says on hover what it needs', async ({ page }) => {
+	await openControls(page, 2000, false, true, {
+		lockedPlans,
+		capabilities: ['server:resize', 'billing:view'],
+	})
+	await openResize(page)
+	const group = (name: string) =>
+		page.getByRole('group', { name: new RegExp(`^${name}`) })
+	const hint = page.locator('[data-slot="content"]', {
+		hasText: 'tier raises your limit',
+	})
+
+	await group('Pro').hover()
+	await expect(hint).toContainText('from ₹5,000 to ₹25,000/mo')
+	await expect(hint.getByRole('listitem')).toHaveText([
+		/3 paid months\s*Done/,
+		/₹5,000 paid\s*₹1,500 so far/,
+	])
+	await expect(
+		hint.getByRole('link', { name: 'How tiers work' }),
+	).toHaveAttribute('href', /billing\/limits#move-to-a-higher-tier$/)
+
+	await group('Growth').focus()
+	await expect(page.getByText('but only ₹2,000 is free')).toBeVisible()
+	await group('Elite').hover()
+	await expect(
+		page.getByText('costs more than your ₹5,000/mo limit'),
+	).toBeVisible()
+})
+
+test.describe('on a touch screen', () => {
+	test.use({ hasTouch: true })
+
+	test('a tap on a locked plan says what it needs', async ({ page }) => {
+		await openControls(page, 2000, false, true, {
+			lockedPlans,
+			capabilities: ['billing:view'],
+		})
+		await openResize(page)
+		await page.getByRole('group', { name: /^Pro/ }).tap()
+		await expect(
+			page.getByText('Emerging tier raises your limit'),
+		).toBeVisible()
+	})
 })

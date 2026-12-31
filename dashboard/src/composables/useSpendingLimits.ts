@@ -16,6 +16,7 @@ interface Gate {
 interface Requirement {
 	text: string
 	met: boolean
+	have?: string
 }
 
 type RungState = 'reached' | 'current' | 'locked'
@@ -129,12 +130,14 @@ export function useSpendingLimits() {
 			requirements.push({
 				text: count === 1 ? __('1 paid month') : __('{0} paid months', [count]),
 				met: paid >= count,
+				have: String(paid),
 			})
 		}
 		if (level.min_cumulative_paid)
 			requirements.push({
 				text: `${money(level.min_cumulative_paid, currency.value, { trimTrailingZeros: true })} paid`,
 				met: cumulative >= Number(level.min_cumulative_paid),
+				have: money(cumulative, currency.value, { trimTrailingZeros: true }),
 			})
 		return requirements.length
 			? requirements

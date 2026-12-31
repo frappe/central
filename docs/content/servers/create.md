@@ -53,7 +53,15 @@ The button shows each stage of the request: **Request accepted**, **Sent to the 
 | **We couldn't create this server** | Read the reason in the message. Correct the settings, then click **Create server** again. |
 | **Couldn't create** and the server name | Click **Try again**, or click **Change configuration** to edit the settings. |
 
-If a plan is grey with **Over your spending limit**, its price is more than your remaining limit.
+Plans that cost more than your remaining [spending limit](/billing/limits) are grey. You cannot select them. Point to a grey plan, or tap it, to see how to get it:
+
+| Reason | What to do |
+| --- | --- |
+| The plan needs a higher tier | Click **See tiers**. Your tier rises as you pay invoices. |
+| The plan fits your limit, but your servers use it | Terminate a server that you do not use. |
+| The plan costs more than your limit | Contact support to raise your limit. |
+
+With **Custom**, the vCPU and disk stop at your spending limit. A line below them shows how to get the next size.
 
 ## See also
 
