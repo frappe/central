@@ -19,10 +19,11 @@ is that checklist line as code:
 
 import ast
 from pathlib import Path
+from unittest.mock import patch
 
 import frappe
 
-from central.billing.tests.utils import BillingTestCase
+from central.billing.tests.utils import BillingTestCase, make_user
 
 BILLING_ROOT = Path(__file__).resolve().parent.parent
 
@@ -30,7 +31,7 @@ BILLING_ROOT = Path(__file__).resolve().parent.parent
 # is a reviewed exception with its reason.
 BOUNDARY_ALLOWLIST = {
 	"payments/webhooks.py",  # signature-first: HMAC-verified before anything runs
-	"tests/e2e.py",  # hard-gated on frappe.conf.allow_tests; dead on production
+	"tests/e2e.py",  # needs allow_tests in the site's own config and a System Manager
 }
 
 # API endpoints allowed WITHOUT a guard token — reviewed: read-only feeds of
@@ -196,3 +197,20 @@ class TestAuditedPrimitivesStayInternal(BillingTestCase):
 			with self.subTest(method=dotted):
 				with self.assertRaises(frappe.PermissionError):
 					frappe.is_whitelisted(frappe.get_attr(dotted))
+
+
+class TestEndToEndEndpointsNeedAnOperator(BillingTestCase):
+	"""A site that sets allow_tests still opens the test-only endpoints to no guest and no customer."""
+
+	def test_a_guest_or_a_customer_is_refused_on_a_site_with_allow_tests(self):
+		from central.billing.tests import e2e
+
+		for user in ("Guest", make_user()):
+			with self.subTest(user=user):
+				frappe.set_user(user)
+				try:
+					with patch("frappe.get_file_json", return_value={"allow_tests": 1}):
+						with self.assertRaises(frappe.PermissionError):
+							e2e.add_credits("any-team", 10)
+				finally:
+					frappe.set_user("Administrator")

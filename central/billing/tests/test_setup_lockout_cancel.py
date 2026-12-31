@@ -13,6 +13,7 @@ from central.billing.payments import payments, setup_lockout_cancel, webhooks
 from central.billing.tests.test_stripe_adapter import make_stripe_gateway
 from central.billing.tests.utils import (
 	BillingTestCase,
+	answer_payment_reads_from_events,
 	complete_billing_profile,
 	configure_gateway,
 	ensure_team,
@@ -43,6 +44,7 @@ class TestSetupLockoutCancel(BillingTestCase):
 		self.adapter = MagicMock()
 		self.adapter.cancel_setup.return_value = "canceled"
 		self.adapter.cancel_order.return_value = "canceled"
+		answer_payment_reads_from_events(self.adapter, StripeAdapter)
 		patcher = patch("central.billing.gateways.registry.get_adapter", return_value=self.adapter)
 		patcher.start()
 		self.addCleanup(patcher.stop)

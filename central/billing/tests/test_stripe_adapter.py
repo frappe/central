@@ -7,7 +7,7 @@ from unittest.mock import patch
 import frappe
 import stripe
 
-from central.billing.gateways.base import GatewayError, GatewayTimeout, GatewayUnsupported
+from central.billing.gateways.base import GatewayError, GatewayTimeout, GatewayUnsupported, PaymentNotFound
 from central.billing.gateways.stripe_adapter import ExportDetailsMissing, StripeAdapter
 from central.billing.payments.decline import REQUEST_REFUSED
 from central.billing.tests.gateway_contract import SavedMethodContract
@@ -200,6 +200,28 @@ class TestStripeAdapter(SavedMethodContract, IntegrationTestCase):
 		with patch.object(stripe.WebhookEndpoint, "retrieve", side_effect=missing):
 			with self.assertRaises(WebhookNotFound):
 				adapter.get_webhook("we_old")
+
+	def test_a_payment_in_another_account_is_not_found(self):
+		missing = stripe.error.InvalidRequestError(
+			"No such payment_intent", "intent", code="resource_missing"
+		)
+		with patch.object(stripe.PaymentIntent, "retrieve", side_effect=missing):
+			with self.assertRaises(PaymentNotFound):
+				self.make_adapter().verify_payment("pi_forged")
+
+	def test_only_a_declined_or_cancelled_intent_reads_as_failed(self):
+		adapter = self.make_adapter()
+		for intent, failed in (
+			({"status": "requires_payment_method"}, False),  # the payer has not paid yet
+			({"status": "processing", "latest_charge": "ch_1"}, False),
+			({"status": "requires_payment_method", "latest_charge": "ch_1"}, True),
+			({"status": "canceled"}, True),
+		):
+			with (
+				self.subTest(intent),
+				patch.object(stripe.PaymentIntent, "retrieve", return_value={"id": "pi_1", **intent}),
+			):
+				self.assertEqual(adapter.verify_payment("pi_1").failed, failed)
 
 	def test_update_webhook_events_replaces_the_event_list(self):
 		adapter = self.make_adapter()
